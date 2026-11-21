@@ -1151,3 +1151,13 @@ Decided by the maintainer: `from_t3` raises for `n` or `r` below a rank and poin
 "`UniformTuckerTensorTrain.from_t3` raises"). A small slice after P16. D1 and D7 still with the maintainer.
 D1 and D7 decided by the maintainer: `point_data(x_cores)` (a required geometry member); the top level exports
 `LeastSquaresOracle`, `LeastSquaresBatch`, `local_model`.
+
+### P16 part 1 (the geometry), review round 1 (2026-11-21)
+
+Built (`P16_part1_HANDOVER.md`): the corewise frame is the point, ragged and uniform; a direct additive uniform
+corewise retraction (`ut3_corewise_frame` no longer used); `aligned_padded_frame` returns `(frame, centers,
+movements)`, the old centers zero-padded. `P16_part1_REVIEW_r1.md` NOT YET (the geometry right; the reviewer's full
+suite: 66 red ids, all corewise fits through the old kinds or model, except four of part 1's own): the two
+`test_dispatch` member tests to update; the expected-red list replaced by the measured one; and a silent wrong answer,
+`CorewiseGeometryOps.base_point` accepting the old four-store frame (the regularizer then counts G three times), to be
+closed by a structural check through `frame_form`. In round 1.
