@@ -794,8 +794,13 @@ the count of four). Built in P14b.
    batch or frame under jit); the guard is the documented contract plus a P16 test that a mutant carrying `held`
    across minibatch draws (MC-SGD, Adam, minibatched Newton) fails.
 2. **`f_resolution` and the regularizer.** The oracle's `f_resolution` covers the misfit only; P16's optimizer adds
-   `eps |rho|` to reproduce today's floor (`objective_floor`, the switch's rounding gate). The regularizer follows the
-   library's minibatch rule, and P17's `point_value_and_gradient` the same rule.
+   `eps |rho|` to reproduce today's floor (`objective_floor`, the switch's rounding gate). **The regularizer is not
+   scaled** under minibatching (corrected 2026-11-21 by Claude, from the P16 reviewer's orientation; an earlier wording
+   here, "the library's minibatch rule", was wrong). Under O-21 a drawn batch's misfit is scaled by `n/b` so that the
+   minibatch objective is an unbiased estimator of the full one, `(n/b) misfit_b + rho`; the regularizer is a term of
+   the full objective, not a sum over samples, so it stays as it is. Today's rule (data unscaled, `lambda` scaled by
+   `b/n`) gives the same objective times `b/n`: the MC-SGD Cauchy step is unchanged, Adam differs only through its
+   `eps`, and reported objective values change by that factor. P17's `point_value_and_gradient` follows the same rule.
 3. **The aligned padded frame returns `(frame, centers)`,** like `frame(x)`. This reverses Claude's P15 ruling
    (frame only). The padded frame keeps the old point's frame bitwise in its leading slots and the old point has zero
    coordinates in the new slots, so the padded point's centers are the old point's centers zero-padded (checked:

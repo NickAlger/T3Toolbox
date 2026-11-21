@@ -1130,3 +1130,7 @@ the module doctests and Sphinx. **The first pair of agents ends here; P16 starts
 A fresh implementer and reviewer (Opus 5.5, high effort), briefed on `BRIEF.md` (the goal first, the required reading,
 the traps, the side branch). Both orient first; the implementer then writes `P16_DESIGN_NOTE.md`. If the session is
 lost, start a fresh pair on the same brief: the state is in the files.
+The P16 reviewer's orientation found the plan's P16 ("the regularizer is not scaled") and P17 ("the minibatch scale
+on f, g and the regularizer") in conflict. Ruled by Claude under O-21: the regularizer is not scaled (the batch's misfit
+is scaled by n/b; the objective is the unbiased estimator (n/b) misfit_b + rho). P17's two sentences and the
+TARGET_DECISIONS note of 2026-11-21 (item 2, which Claude had worded wrongly) corrected; the maintainer told.
