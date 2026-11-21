@@ -1171,3 +1171,16 @@ handover.
 P16 part 2 (the backend model and optimizers) started with a fresh implementer (the part 1 implementer's context was
 near its limit); the reviewer stays. Brief: `BRIEF.md`, the required reading, P16's design note and review, the
 rulings above, part 1's handover, reviews and expected-red list.
+
+### P16 part 2 (the backend model and optimizers) built (2026-11-21)
+
+`P16_part2_HANDOVER.md`: `LocalModel` (one `query` per method, literal wants, the exact hvp one `('JtJp', 'Kp')`
+query), `local_model(..., frame, centers)`, `point_objective`, `point_data` on the four geometries, the optimizers on
+`(geom, oracle, batch, x0, regularizer)`, a fresh model per draw, the regularizer unscaled, `padded_start` returning
+centers, the floor `f_resolution + eps|rho|`, the `oracle` lap; `Problem` and its kin removed. Full suite: 105 red ids
+measured (`P16_part2_EXPECTED_RED.txt`: 2 for D9, 13 display, 90 frontend; 43 of part 1's ids green). Side by side
+with the pre-P16 library: 35 of 36 cases the same to 1e-9 (one tie in the default radius). **D9 (open):** near the
+floor the acceptance compares the frame-route `f` of the current point with the raw-cores `f` of a trial, rounded
+differently (line-search exhaustion never fires; float32 exact Newton accepts a spurious step). The implementer
+recommends (a) `point_objective(x)` per accepted point; Claude proposes (d) carrying the accepted trial's
+`point_objective` value forward as the next reference (no extra cost); the reviewer assesses both with part 2.
