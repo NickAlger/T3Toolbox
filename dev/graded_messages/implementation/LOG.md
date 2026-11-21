@@ -1134,3 +1134,16 @@ The P16 reviewer's orientation found the plan's P16 ("the regularizer is not sca
 on f, g and the regularizer") in conflict. Ruled by Claude under O-21: the regularizer is not scaled (the batch's misfit
 is scaled by n/b; the objective is the unbiased estimator (n/b) misfit_b + rho). P17's two sentences and the
 TARGET_DECISIONS note of 2026-11-21 (item 2, which Claude had worded wrongly) corrected; the maintainer told.
+
+### P16 designed (2026-11-21)
+
+`P16_DESIGN_NOTE.md` (the fresh implementer), `P16_DESIGN_REVIEW.md` (the fresh reviewer: the design is right; four
+changes; five tests added). Ruled by Claude: D2 (`padded_start(geom, oracle, batch, x0, x_old, ...) -> (frame,
+centers, movements)`), D3 (backend `local_model(..., frame=None, centers=None)`; centers without a frame raise), D4
+(`order` explicit in the display), D5 (the uniform minimal-rank guard placed by the frontend path), D6 (frontend
+`LocalModel(geometry, backend)`, the frame derived), D8 (the lap rename and the floor in part 2); the alignment
+projector memoized but `with_frame` at every pass; a direct additive uniform corewise retraction; the translation a
+decorator, its custom-draw wrapper doing the full per-draw conversion; the review's five test additions, among them a
+side-by-side script against the pre-P16 library. **With the maintainer:** D1 (a required geometry member, proposed
+name `point_data(x_cores)`) and D7 (top-level exports: `LeastSquaresOracle`, `LeastSquaresBatch`, `local_model` in
+place of the six factories). Part 1 (the geometry) is being built.
