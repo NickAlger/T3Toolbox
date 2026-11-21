@@ -1184,3 +1184,9 @@ floor the acceptance compares the frame-route `f` of the current point with the 
 differently (line-search exhaustion never fires; float32 exact Newton accepts a spurious step). The implementer
 recommends (a) `point_objective(x)` per accepted point; Claude proposes (d) carrying the accepted trial's
 `point_objective` value forward as the next reference (no extra cost); the reviewer assesses both with part 2.
+`P16_part2_REVIEW_r1.md`: NOT YET on D9 only (the red list exact; the reviewer's 18 side-by-side cases and the
+implementer's 36 match; routing, `held`, the regularizer and compile keys right). **D9 ruled by Claude: (d)**, the
+accepted trial's `point_objective` value carried forward as the next reference (one evaluation per run start), sound
+per the reviewer's prototype and the same comparison 2026.5.0 made, without its extra forward per accepted point; the
+history reports the carried value; tests that relied on the mixed routes get a route-independent mechanism. Backlog:
+the pre-existing default-radius tie. In round 1.
