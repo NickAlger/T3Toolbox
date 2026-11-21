@@ -1124,3 +1124,9 @@ the hold-list names `computed_names` says the call computes anyway (the rules ru
 exactly: holding adds no work); the public `frame_shape` beside `frame_form`; the plan's text brought in line with the
 decisions of 2026-11-21. Gate at `-n 2` before `frame_shape`: suite 1,857; after it, the oracle tests on both envs,
 the module doctests and Sphinx. **The first pair of agents ends here; P16 starts with a fresh pair.**
+
+### P16 started with a fresh pair (2026-11-21), on the local branch `p16-wip`
+
+A fresh implementer and reviewer (Opus 5.5, high effort), briefed on `BRIEF.md` (the goal first, the required reading,
+the traps, the side branch). Both orient first; the implementer then writes `P16_DESIGN_NOTE.md`. If the session is
+lost, start a fresh pair on the same brief: the state is in the files.
