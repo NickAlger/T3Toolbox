@@ -1161,3 +1161,10 @@ suite: 66 red ids, all corewise fits through the old kinds or model, except four
 `test_dispatch` member tests to update; the expected-red list replaced by the measured one; and a silent wrong answer,
 `CorewiseGeometryOps.base_point` accepting the old four-store frame (the regularizer then counts G three times), to be
 closed by a structural check through `frame_form`. In round 1.
+Round 1 (`P16_part1_RESPONSE_r1.md`): the two `test_dispatch` tests and `TestUniformGeometryOps` fixed; a private
+`_require_frame_form` (through `frame_form`) on the corewise and manifold `base_point`s and the manifold
+`point_tangent`s, so the old four-store frame (and a uniform point given to the manifold geometry) raises; the measured
+expected-red list. `P16_part1_REVIEW_r2.md`: four more ids red for the stated reason, missing from the list; added by
+Claude (the reviewer signs off on that alone). **P16 part 1 committed to `p16-wip`.** The implementer's context is
+near its limit: a fresh implementer for part 2, oriented on the brief, P16's design note and review and part 1's
+handover.

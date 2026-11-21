@@ -3406,8 +3406,8 @@ class TestPaddedStartSeam(unittest.TestCase):
 
     def test_members_and_padded_start(self):
         """numpy in -> numpy out, jax in -> jax out, the same movements; and (the Newton timing plan's T7, eager jax)
-        the member with timing=True on jax: its frame and movements those of the untimed call, bitwise, then one
-        positive float per pass."""
+        the member with timing=True on jax: its frame, centers (P16 part 1) and movements those of the untimed call,
+        bitwise, then one positive float per pass. The member's centers are jax too."""
         import t3toolbox.backend.optimizers as bopt
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for layer in ('ragged', 'uniform'):
@@ -3426,17 +3426,20 @@ class TestPaddedStartSeam(unittest.TestCase):
                 for name, args in (('member', None), ('padded_start', None)):
                     if name == 'member':
                         r0 = bopt.cw.corewise_sub(jproblem.kind.point_forward(jx, jproblem.sample), jproblem.data)
-                        F, m = geom.aligned_padded_frame(jx, jold, bopt._misfit_gradient_at, (jproblem, r0),
-                                                         max_passes=2, tol=0.0)
+                        F, centers, m = geom.aligned_padded_frame(jx, jold, bopt._misfit_gradient_at, (jproblem, r0),
+                                                                  max_passes=2, tol=0.0)
                         timed = geom.aligned_padded_frame(jx, jold, bopt._misfit_gradient_at, (jproblem, r0),
                                                           max_passes=2, tol=0.0, timing=True)
-                        for a, b in zip(jax.tree_util.tree_leaves(arrays(timed[0])) + [timed[1]],
-                                        jax.tree_util.tree_leaves(arrays(F)) + [m]):
+                        self.assertEqual(len(timed), 4)
+                        for a, b in zip(jax.tree_util.tree_leaves(arrays(timed[0])) + jax.tree_util.tree_leaves(timed[1])
+                                        + [timed[2]],
+                                        jax.tree_util.tree_leaves(arrays(F)) + jax.tree_util.tree_leaves(centers) + [m]):
                             self.assertTrue(np.array_equal(np.asarray(a, dtype=float), np.asarray(b, dtype=float),
                                                            equal_nan=True))
                         self._leaves(arrays(timed[0]))
-                        self.assertEqual(len(timed[2]), len(bopt._movement_record(m)))
-                        self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in timed[2]))
+                        self._leaves(centers)
+                        self.assertEqual(len(timed[3]), len(bopt._movement_record(m)))
+                        self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in timed[3]))
                     else:
                         F, m = bopt.padded_start(jproblem, jx, jold, max_passes=2, tol=0.0)
                     self._leaves(arrays(F))
@@ -3508,15 +3511,17 @@ class TestAlignmentTiming(unittest.TestCase):
                 on = call(timing=True)
                 self.assertEqual(program._cache_size(), size, 'timing=True compiled another program')
                 arrays = (lambda F: F) if layer == 'ragged' else (lambda F: F[:4])
-                for a, b in zip(jax.tree_util.tree_leaves(arrays(on[0])) + [on[1]],
-                                jax.tree_util.tree_leaves(arrays(off[0])) + [off[1]]):
+                self.assertEqual((len(off), len(on)), (3, 4))                 # (frame, centers, movements[, seconds])
+                for a, b in zip(jax.tree_util.tree_leaves(arrays(on[0])) + jax.tree_util.tree_leaves(on[1]) + [on[2]],
+                                jax.tree_util.tree_leaves(arrays(off[0])) + jax.tree_util.tree_leaves(off[1])
+                                + [off[2]]):
                     self.assertTrue(np.array_equal(np.asarray(a, dtype=float), np.asarray(b, dtype=float),
                                                    equal_nan=True))
                 if layer == 'uniform':
-                    self.assertIsNone(on[2])
+                    self.assertIsNone(on[3])
                 else:
-                    self.assertEqual(len(on[2]), len(off[1]))
-                    self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in on[2]))
+                    self.assertEqual(len(on[3]), len(off[2]))
+                    self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in on[3]))
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")

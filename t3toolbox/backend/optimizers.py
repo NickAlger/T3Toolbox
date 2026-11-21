@@ -84,8 +84,9 @@ class Geometry(typ.Protocol):
     ``frame(x_cores)`` returns the pair ``(frame, centers)`` (graded messages, P15): the linearization frame, and its
     centers ``(Vc, Hc)`` (on the uniform layout the two supercores), from the same sweep: at every site the center in
     the frame's hole is the point. They are not the point as a tangent (read so, ``(frame, centers)`` is ``2d`` times
-    the point; the point as a tangent is ``point_tangent(frame)``). A corewise geometry, whose frame is the point
-    itself, returns ``None`` as centers. An oracle may read the probe ``z`` through the centers (``Vc``) instead of
+    the point; the point as a tangent is ``point_tangent(frame)``). A corewise geometry's frame is the point itself,
+    as the engine reads a corewise call (ragged ``(B, G)``, uniform ``(B_sc, G_sc, shape, masks)``), and its centers
+    are ``None``. An oracle may read the probe ``z`` through the centers (``Vc``) instead of
     the base point's sweep.
 
     **Optional member** (looked up duck-typed, ``getattr(geom, 'zero_point_frame', None)``; a geometry
@@ -106,10 +107,12 @@ class Geometry(typ.Protocol):
       this geometry's frame at ``x_cores``, from integers and held masks only (never orthogonalizes); needed by
       ``Problem.local_model(frame=)``.
     * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
-      alternate, seed, use_jit)`` -- the padded frame of ``x0`` from ``x_old`` (``None``: the zero tensor) aligned
-      with ``hint`` through ``project(frame, hint)``, and the movements; needed by ``padded_start``,
-      ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. One more keyword is optional, ``timing=False``: with
-      ``timing=True`` the member returns a third element, the seconds per pass (``None`` when it cannot read them,
+      alternate, seed, use_jit)`` -- ``(frame, centers, movements)``: the padded frame of ``x0`` from ``x_old``
+      (``None``: the zero tensor) aligned with ``hint`` through ``project(frame, hint)``, its centers as ``frame(x)``
+      returns them (the old point's zero-padded; zeros from the zero tensor; ``None`` if the geometry has none), and
+      the movements; needed by ``padded_start``, ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. One more
+      keyword is optional, ``timing=False``: with ``timing=True`` the member returns a fourth element, the seconds
+      per pass (``None`` when it cannot read them,
       as under the uniform whole-loop jit). The optimizers pass ``timing`` only to a member whose signature names it
       (a ``**kwargs`` catch-all does not count), so a member without it keeps working: ``newton_cg(timing=True)``,
       the only caller that asks, then reports ``alignment_passes`` and ``reference_passes`` as ``None``.
@@ -954,8 +957,10 @@ def _aligned_padded_frame(
         except (TypeError, ValueError):      # no signature to read
             parameter = None
         if parameter is not None and parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY):
-            return member(x0, x_old, _misfit_gradient_at, hint, use_jit=use_jit, timing=True, **options)
-    frame, movements = member(x0, x_old, _misfit_gradient_at, hint, use_jit=use_jit, **options)
+            frame, _centers, movements, seconds = member(x0, x_old, _misfit_gradient_at, hint, use_jit=use_jit,
+                                                         timing=True, **options)
+            return frame, movements, seconds       # P16 part 2 reads the centers (the member returns them since part 1)
+    frame, _centers, movements = member(x0, x_old, _misfit_gradient_at, hint, use_jit=use_jit, **options)
     return frame, movements, None
 
 

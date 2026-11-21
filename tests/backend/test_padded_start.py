@@ -34,8 +34,15 @@ T14, the seam (both layers unless stated):
 
 (T14 (i), the uniform ``use_jit`` paths, is in ``tests/test_dispatch.py``, where x64 is on.) numpy-only.
 
-The Newton timing plan's T7 at the member level (``TestMemberTiming``): both members return two elements without
-``timing`` and three with ``timing=True``, the frame and movements bitwise those of ``timing=False``; one positive float
+P16 part 1 (``TestThePaddedFrameCenters``): both members return the aligned frame's centers, the old point's zero-padded
+(zeros from the zero tensor): consistent with the frame to rounding (``fv_centers_consistency_residual`` and its uniform
+twin) with zero, one and the default passes; the probe ``z`` read through them equals ``dense_probe`` of ``x0``; the
+uniform helper ignores garbage in the old centers' padding; and zero-padding at the trailing slots instead (a mutant)
+would fail the residual.
+
+The Newton timing plan's T7 at the member level (``TestMemberTiming``): both members return three elements (the frame,
+its centers -- P16 part 1 -- and the movements) without ``timing`` and four with ``timing=True``, the frame, centers and
+movements bitwise those of ``timing=False``; one positive float
 per pass run, every kind of pass included; ``()`` when no pass runs; the start frame synchronized before pass 1, each
 pass ending synchronized, and nothing synchronized when off; the public loops and ``padded_start`` keep their
 signatures and return two; the uniform kernel refuses a clock under ``use_jit``. (Its jax and ``use_jit`` cases are in
@@ -76,6 +83,11 @@ import t3toolbox.backend.sharing as sharing_module
 import t3toolbox.backend.common as common
 import t3toolbox.backend.tv_operations as tvo
 import t3toolbox.backend.utv_operations as utvo
+import t3toolbox.backend.fv_operations as fvo
+import t3toolbox.backend.ufv_operations as ufvo
+import t3toolbox.backend.ufv_masking as umasking
+import t3toolbox.backend.probing as probing
+import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.corewise as cw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -595,6 +607,11 @@ def frame_arrays(layer, frame):
     return list(frame[:4]) + list(frame[5])
 
 
+def center_arrays(centers):
+    """The centers' arrays in order (ragged: every core of Vc then Hc; uniform: the two supercores)."""
+    return [np.asarray(a) for part in centers for a in (part if isinstance(part, (tuple, list)) else (part,))]
+
+
 def passes_run(layer, movements):
     """The passes a member's movements record (ragged: one per pass; uniform: the non-NaN slots, C = ())."""
     return len(movements) if layer == 'ragged' else int(np.sum(~np.isnan(np.asarray(movements))))
@@ -610,23 +627,25 @@ class TestMemberTiming(unittest.TestCase):
              'defaults':               ('old', {}),
              'the zero tensor':        (None, dict(max_passes=5))}
 
-    def test_two_elements_off_three_on(self):
-        """Off (the keyword absent, or False): (frame, movements). On: the same frame and movements bitwise, then one
-        positive float per pass run."""
+    def test_three_elements_off_four_on(self):
+        """Off (the keyword absent, or False): (frame, centers, movements) (P16 part 1: the centers). On: the same
+        frame, centers and movements bitwise, then one positive float per pass run."""
         for layer in LAYERS:
             for name, (x_old, kw) in self.CASES.items():
                 with self.subTest(layer=layer, case=name):
                     off = aligned_by_member(layer, x_old, **kw)
                     off_explicit = aligned_by_member(layer, x_old, timing=False, **kw)
                     on = aligned_by_member(layer, x_old, timing=True, **kw)
-                    self.assertEqual((len(off), len(off_explicit), len(on)), (2, 2, 3))
+                    self.assertEqual((len(off), len(off_explicit), len(on)), (3, 3, 4))
                     for got in (off_explicit, on):
                         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(frame_arrays(layer, got[0]),
                                                                                  frame_arrays(layer, off[0]))))
-                        np.testing.assert_array_equal(np.asarray(got[1], dtype=float), np.asarray(off[1], dtype=float))
-                    seconds = on[2]
+                        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(center_arrays(got[1]),
+                                                                                 center_arrays(off[1]))))
+                        np.testing.assert_array_equal(np.asarray(got[2], dtype=float), np.asarray(off[2], dtype=float))
+                    seconds = on[3]
                     self.assertIsInstance(seconds, tuple)
-                    self.assertEqual(len(seconds), passes_run(layer, off[1]))
+                    self.assertEqual(len(seconds), passes_run(layer, off[2]))
                     self.assertGreater(len(seconds), 0)
                     self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in seconds))
 
@@ -635,7 +654,7 @@ class TestMemberTiming(unittest.TestCase):
         the target) -- so the seconds are ()."""
         for layer in LAYERS:
             with self.subTest(layer=layer, case='max_passes=0'):
-                self.assertEqual(aligned_by_member(layer, max_passes=0, timing=True)[2], ())
+                self.assertEqual(aligned_by_member(layer, max_passes=0, timing=True)[3], ())
         _, old, uold, _, _, widths = uniform_tests.loop_case(SHAPE, OLD, OLD)
         with self.subTest(layer='ragged', case='nothing to complete'):
             self.assertEqual(padded_frames._fv_aligned_padded_frame(old, *OLD, None, None, timing=True)[2], ())
@@ -670,15 +689,15 @@ class TestMemberTiming(unittest.TestCase):
                         continue
                     self.assertEqual(len(starts), 1)
                     trees = [c.args[0] for c in sync.call_args_list]
-                    self.assertEqual(len(trees), passes_run(layer, out[1]) + 1)
+                    self.assertEqual(len(trees), passes_run(layer, out[2]) + 1)
                     if layer == 'ragged':
                         self.assertIs(trees[0], starts[0])                              # the start frame itself
-                        self.assertTrue(all(t[1] is m for t, m in zip(trees[1:], out[1])))   # pass k's movement
+                        self.assertTrue(all(t[1] is m for t, m in zip(trees[1:], out[2])))   # pass k's movement
                     else:
                         cores, _ = trees[0]                                             # (start cores, the record)
                         self.assertTrue(all(a is b for a, b in zip(cores, starts[0][0][:4])))
                         self.assertTrue(all(len(t) == 2 and len(t[0]) == 4 for t in trees[1:]))
-                        record = np.asarray(out[1])
+                        record = np.asarray(out[2])
                         self.assertTrue(all(np.array_equal(np.asarray(t[1]), record[k])   # pass k's own movement
                                             for k, t in enumerate(trees[1:])))
 
@@ -717,7 +736,7 @@ class _FixedSignatureMember(bgeo.ManifoldGeometryOps):
 @dc.dataclass(frozen=True, eq=False)
 class _KwargsMember(bgeo.ManifoldGeometryOps):
     """A custom geometry whose member forwards a ``**kwargs`` catch-all to the public loop, which has no ``timing``:
-    passing ``timing=True`` to it would raise."""
+    passing ``timing=True`` to it would raise. It returns no centers (``None``: the protocol allows it)."""
 
     def aligned_padded_frame(self, x0, x_old, project, hint, **kwargs):
         tucker = tuple(int(B.shape[-2]) for B in x0[0])
@@ -726,7 +745,8 @@ class _KwargsMember(bgeo.ManifoldGeometryOps):
             old = padded_frames.fv_empty_frame(tuple(int(B.shape[-1]) for B in x0[0]))
         else:
             old = self.frame(x_old)[0]
-        return padded_frames.fv_aligned_padded_frame(old, tucker, tt, hint, project, **kwargs)
+        frame, movements = padded_frames.fv_aligned_padded_frame(old, tucker, tt, hint, project, **kwargs)
+        return frame, None, movements
 
 
 class _Unreadable:
@@ -873,3 +893,103 @@ def dense_tied_project(dense, S, groups, X):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestThePaddedFrameCenters(unittest.TestCase):
+    """P16 part 1: the members return the aligned frame's centers, the old point's zero-padded (zeros from the zero
+    tensor). Checked against the frame through the consistency residual (the tensor with each center in the frame's
+    hole, against the base point), and against an independent dense construction: the probe ``z`` read through the
+    centers equals ``dense_probe`` of ``x0``."""
+
+    PASSES = {'no pass': dict(max_passes=0), 'one pass': dict(max_passes=1), 'defaults': {}}
+
+    def residual(self, layer, frame, centers):
+        if layer == 'ragged':
+            return np.asarray(fvo.fv_centers_consistency_residual(frame, centers))
+        return np.asarray(ufvo.ufv_centers_consistency_residual(frame, centers))
+
+    def test_consistent_and_reproducing_x0(self):
+        for layer in LAYERS:
+            setup, _, _, x0 = fit_case(layer)
+            ww = [np.random.RandomState(5).randn(9, n) for n in SHAPE]
+            want = probing.dense_probe(np.asarray(x0.to_dense()), ww)
+            for name, kw in self.PASSES.items():
+                for x_old in ('old', None):
+                    with self.subTest(layer=layer, passes=name, old='the old point' if x_old else 'the zero tensor'):
+                        frame, centers, movements = aligned_by_member(layer, x_old, **kw)
+                        self.assertLess(float(self.residual(layer, frame, centers).max()), 1e-12)
+                        if x_old is None:                                   # the cone: zero centers, a zero point
+                            self.assertTrue(all(not np.any(a) for a in center_arrays(centers)))
+                            continue
+                        (z,) = sv.sampling_variables('probe', frame, ww, ('z',), Vc=centers[0])
+                        z = z if layer == 'ragged' else [np.asarray(z[i])[..., :n] for i, n in enumerate(SHAPE)]
+                        self.assertLess(max(float(np.max(np.abs(a - b))) for a, b in zip(z, want)),
+                                        1e-12 * max(float(np.max(np.abs(b))) for b in want))
+
+    def test_a_stack_and_garbage_in_the_old_point(self):
+        """C = (2,), both layers through the members with a fixed hint (one tensor projected at each frame); on the
+        uniform layer the old point carries garbage in its padding, which must not reach the centers."""
+        np.random.seed(17)
+        C = (2,)
+        x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD, stack_shape=C)
+        x0 = x_old.resize(SHAPE, *TARGET)
+        hint = t3.TuckerTensorTrain.randn(SHAPE, *TARGET, stack_shape=C)
+        geom = bgeo.ManifoldGeometryOps()
+        frame, centers, _ = geom.aligned_padded_frame(x0.data, x_old.data, tvo.tv_project_t3_onto_tangent_space,
+                                                      hint.data, max_passes=3)
+        self.assertEqual(self.residual('ragged', frame, centers).shape, C)
+        self.assertLess(float(self.residual('ragged', frame, centers).max()), 1e-12)
+        ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
+        ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
+        ind = type(ux_old)(np.ones_like(ux_old.data[0]), np.ones_like(ux_old.data[1]), ux_old.shape,
+                           ux_old.masks).apply_masks()
+        dirty = (ux_old.data[0] + 1e3 * (1 - np.asarray(ind.data[0])), ux_old.data[1] - 1e3 * (1 - np.asarray(ind.data[1])),
+                 ux_old.data[2], ux_old.data[3])
+        uhint = ut3.UniformTuckerTensorTrain.from_t3(hint, N=8)
+        ugeom = bgeo.UniformManifoldGeometryOps.from_point(ux0.data)
+        for old in (ux_old.data, dirty):
+            uframe, ucenters, _ = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), old,
+                                                             utvo.utv_project_ut3_onto_tangent_space, uhint.data,
+                                                             max_passes=3)
+            residual = self.residual('uniform', uframe, ucenters)
+            self.assertEqual(residual.shape, C)
+            self.assertLess(float(residual.max()), 1e-12)
+
+    def test_the_uniform_helper_ignores_garbage_in_the_old_centers(self):
+        _, _, _, x0 = fit_case('uniform')
+        x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
+        ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
+        variations = ufc.ut3_orthogonal_representations(ux_old.data)[1]
+        ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
+        frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).frame((ux0.data[0], ux0.data[1]))[0]
+        V, H = (np.asarray(a) for a in variations[:2])
+        ones = umasking.ufv_apply_variations_masks((np.ones_like(V), np.ones_like(H)) + tuple(variations[2:]))
+        dirty = (V + 1e3 * (1 - np.asarray(ones[0])), H - 1e3 * (1 - np.asarray(ones[1]))) + tuple(variations[2:])
+        clean = bgeo._ufv_padded_centers(variations, frame)
+        got = bgeo._ufv_padded_centers(dirty, frame)
+        for a, b in zip(got, clean):
+            self.assertTrue(np.array_equal(a, b))
+        self.assertTrue(any(np.any(a) for a in clean))
+
+    def test_the_uniform_helper_reads_real_slots_anywhere(self):
+        """The helper places the old centers' REAL slots first, in their order, wherever they sit: the old centers with
+        the last (padded) slot of every rank axis moved to the front (the masks moved alike, so the real slots no longer
+        form a prefix, and keep their order) give the same padded centers."""
+        _, _, _, x0 = fit_case('uniform')
+        x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
+        ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
+        V, H, shape, (down, up, left, right) = ufc.ut3_orthogonal_representations(ux_old.data)[1]
+        ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
+        frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).frame((ux0.data[0], ux0.data[1]))[0]
+        for m in (down, up, left, right):
+            self.assertFalse(np.any(np.asarray(m)[..., -1]))                    # the last slot is padding everywhere
+        pu, pl, pd, pr = (np.roll(np.arange(m.shape[-1]), 1) for m in (up, left, down, right))
+        V2 = np.asarray(V)[..., pu, :]
+        H2 = np.asarray(H)[..., pl, :, :][..., pd, :][..., pr]
+        masks2 = (np.asarray(down)[..., pd], np.asarray(up)[..., pu], np.asarray(left)[..., pl],
+                  np.asarray(right)[..., pr])
+        self.assertFalse(all(np.array_equal(a, b) for a, b in zip(masks2, (down, up, left, right))))
+        want = bgeo._ufv_padded_centers((V, H, shape, (down, up, left, right)), frame)
+        got = bgeo._ufv_padded_centers((V2, H2, shape, masks2), frame)
+        for a, b in zip(got, want):
+            self.assertTrue(np.array_equal(a, b))

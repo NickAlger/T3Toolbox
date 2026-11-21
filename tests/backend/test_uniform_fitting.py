@@ -58,7 +58,14 @@ class TestUniformGeometryOps(unittest.TestCase):
         """Backend ops (on bare supercore pairs) vs the frontend geometry (on typed objects), at point x."""
         x_sc = (x.data[0], x.data[1])
         frame_front, frame_back = geom_front.frame(x), ops.frame(x_sc)[0]
-        self.assertTrue(_frame_close(frame_front.data, frame_back), 'frame')
+        if len(frame_back) == 4:                    # a corewise geometry: its frame is the point (P16); the frontend's
+            fd = frame_front.data                   #   is still (B, G, G, G, shape, (tk, tk, tt, tt) masks) until part 4
+            self.assertTrue(_sc_close((fd[0], fd[2]), frame_back[:2]) and np.array_equal(fd[2], fd[1])
+                            and tuple(fd[4]) == tuple(frame_back[2])
+                            and np.array_equal(fd[5][0], frame_back[3][0])
+                            and np.array_equal(fd[5][2], frame_back[3][1]), 'frame')
+        else:
+            self.assertTrue(_frame_close(frame_front.data, frame_back), 'frame')
 
         v1 = ubv.UT3Variations.randn_like(frame_front)     # ungauged variations at the frame
         v2 = ubv.UT3Variations.randn_like(frame_front)
