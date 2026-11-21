@@ -820,6 +820,12 @@ valid ask, but it belongs in `resize`, not in a conversion. At the backend conve
 it; `from_t3weights` checked for the same gap; P15's uniform frame-centers test (its shared case) fixed to use widths at
 least the ranks; a CHANGELOG line. A small slice after P16, on `graded-messages`.
 
+**P16's D1 and D7** (the maintainer, 2026-11-21). **D1:** a required `Geometry` member `point_data(x_cores)`: the
+point's full `.data` from its bare cores (ragged: the cores unchanged; uniform: `(B_sc, G_sc, shape, masks)`, the
+geometry's own shape and point masks), so the backend optimizers can sample a trial point without importing T3
+classes; used by `point_objective` and P17's `point_value_and_gradient`. **D7:** the top level exports
+`LeastSquaresOracle`, `LeastSquaresBatch` and `local_model` in place of the six model factories.
+
 ## Carried to Part 2 from the implementation of Part 1
 
 **The measured slowdown of Part 1, and its cause** (2026-11-21, at the third planned pause; the maintainer asked

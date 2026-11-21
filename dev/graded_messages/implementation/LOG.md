@@ -1149,3 +1149,5 @@ name `point_data(x_cores)`) and D7 (top-level exports: `LeastSquaresOracle`, `Le
 place of the six factories). Part 1 (the geometry) is being built.
 Decided by the maintainer: `from_t3` raises for `n` or `r` below a rank and points to `resize` (TARGET_DECISIONS,
 "`UniformTuckerTensorTrain.from_t3` raises"). A small slice after P16. D1 and D7 still with the maintainer.
+D1 and D7 decided by the maintainer: `point_data(x_cores)` (a required geometry member); the top level exports
+`LeastSquaresOracle`, `LeastSquaresBatch`, `local_model`.
