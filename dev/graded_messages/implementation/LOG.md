@@ -1168,3 +1168,6 @@ expected-red list. `P16_part1_REVIEW_r2.md`: four more ids red for the stated re
 Claude (the reviewer signs off on that alone). **P16 part 1 committed to `p16-wip`.** The implementer's context is
 near its limit: a fresh implementer for part 2, oriented on the brief, P16's design note and review and part 1's
 handover.
+P16 part 2 (the backend model and optimizers) started with a fresh implementer (the part 1 implementer's context was
+near its limit); the reviewer stays. Brief: `BRIEF.md`, the required reading, P16's design note and review, the
+rulings above, part 1's handover, reviews and expected-red list.
