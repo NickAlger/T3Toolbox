@@ -810,6 +810,16 @@ the count of four). Built in P14b.
    consistency residual at a padded start, with and without alignment passes.
 4. **`pack_sample(kind, order, sample, N)` and `pack_data(kind, order, y, N)`** replace the old-kind-name forms in P16.
 
+**`UniformTuckerTensorTrain.from_t3` raises for a width below a rank** (the maintainer, 2026-11-21; found by the P16
+implementer, confirmed on released `main`). Today `from_t3(x, n=...)` and `r=...` below the largest Tucker or TT rank
+silently truncate by slicing (8.8% and 62% relative error in Claude's check), while `N` below a mode size already
+raises. Decided: `from_t3` is a pure change of representation (the uniform equivalence contract) and raises a
+`ValueError` for `n` or `r` below a rank, as for `N`, with a message pointing to `TuckerTensorTrain.resize` (truncation
+by slicing, a deliberate operation the library keeps) or `t3svd`. The maintainer's view: truncation when "padding" is a
+valid ask, but it belongs in `resize`, not in a conversion. At the backend conversion too, so raw-`.data` users get
+it; `from_t3weights` checked for the same gap; P15's uniform frame-centers test (its shared case) fixed to use widths at
+least the ranks; a CHANGELOG line. A small slice after P16, on `graded-messages`.
+
 ## Carried to Part 2 from the implementation of Part 1
 
 **The measured slowdown of Part 1, and its cause** (2026-11-21, at the third planned pause; the maintainer asked

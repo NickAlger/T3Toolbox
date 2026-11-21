@@ -1147,3 +1147,5 @@ decorator, its custom-draw wrapper doing the full per-draw conversion; the revie
 side-by-side script against the pre-P16 library. **With the maintainer:** D1 (a required geometry member, proposed
 name `point_data(x_cores)`) and D7 (top-level exports: `LeastSquaresOracle`, `LeastSquaresBatch`, `local_model` in
 place of the six factories). Part 1 (the geometry) is being built.
+Decided by the maintainer: `from_t3` raises for `n` or `r` below a rank and points to `resize` (TARGET_DECISIONS,
+"`UniformTuckerTensorTrain.from_t3` raises"). A small slice after P16. D1 and D7 still with the maintainer.
