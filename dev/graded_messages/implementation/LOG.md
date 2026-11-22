@@ -1273,3 +1273,9 @@ think we may be mixing and matching Banach space transposes with Hilbert space t
 types every operation this way (data side and parameter side), and marks each place where a Riesz map (data: the
 weight and the jet flip; parameters: the geometry's metric and projection) is applied implicitly or partly.
 The maintainer: the audit for the pause is done by an agent (to preserve Claude's context), when the pause arrives.
+P16 part 4b built (`P16_part4b_HANDOVER.md`): `test_fitting` rewritten (one `y` per stacked model; derivative fits
+against the dense `oracle.py`); the other frontend files converted; `TestTheTranslation` against pinned pre-P16 numbers;
+the frontend-only fit; user oracles; the pages' and examples' factory calls moved to `local_model`. Gate at `-n 2`: the
+suite 1,896 passed with one order-dependent 4a test failing (fixed, passes alone; the suite not re-run); the other five
+steps pass; the slow tier passes; lowest MemAvailable 4.0 GB. Ruled by Claude: a new weight does not recompile (the
+weight is a batch leaf), each jitted result checked against its eager model. In review; the reviewer re-runs the suite.
