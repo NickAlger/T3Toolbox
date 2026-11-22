@@ -1259,3 +1259,11 @@ check on given frames; `effective_rtol`; the corewise `frame=` raises). `P16_par
 old-form cases and 4 new-form cases still match the pre-P16 library). **P16 part 4a committed to `p16-wip`.** For 4b
 from the review: a per-mode probe weight on noisy data in the translation test; a bad `val_batch` in the bad-batch
 test. Next: 4b, the same implementer.
+Also for the pause after P16 (the maintainer, thinking aloud, not final): which corewise operations are methods of
+`TuckerTensorTrain` and which standalone functions. His lean: the raw sampling operations, their derivatives and
+transposes as methods (independent of an objective); the Hessian-related ones as functions (they combine sampling with
+an objective). Claude's view: the corewise "Hessian" is the second derivative of phi_c(x) = <c, z(x)> (O-22), the
+derivative of the transpose along a direction, needing only a data covector, like the transpose; so it belongs with
+the methods, and the objective-dependent Hessian of a fit (Gauss-Newton plus the curvature term, c = omega^2 r) is
+already in the fitting layer. The real issue may be the name "Hessian" (candidate: `*_corewise_transpose_derivative`).
+To decide together with first-class weights.
