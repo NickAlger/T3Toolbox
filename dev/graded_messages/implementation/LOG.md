@@ -1247,3 +1247,5 @@ raise), an untied given frame on a shared geometry (safe-mode check, for `local_
 `newton_cg(start_frame=)`; the same gap existed in 2026.5.0), the stacked-`y` shim, `_is_packed`, the duplicated batch
 logic, test form; the translation tests in 4b to cover a regularized custom draw and order >= 2. The 4b implementer
 fixes 4a first; the reviewer checks; then 4b.
+For the pause after P16, the maintainer's principle (2026-11-21): "any place where there is a silent conversion of a
+data space co-vector to vector without the option to use weights should be viewed as a kind of type error."
