@@ -1228,3 +1228,15 @@ examples that call a factory, the side-by-side translation cases, the full gate 
 tests that call the optimizers in the old form, which the translation keeps working, are converted in P17, as the plan
 already says ("What the translation keeps working moves in P17"). Committed as an UNREVIEWED checkpoint on `p16-wip`;
 a fresh reviewer reviews 4a (briefed by `P16_REVIEWER_HANDOFF.md`) while a fresh implementer orients for 4b.
+
+### A planned pause after P16 (the maintainer, 2026-11-21)
+
+The maintainer asked why `t3_probe_corewise_hessian` has no weights. Claude's answer: by O-22 the transposes and
+Hessians take a data-space covector under the plain pairing (for a weighted fit, `c = omega^2 r`; the engine forms it
+as `w_tilde` from `r` and `weight` inside the fitting layer), and the parameter-space Riesz map is the geometry's.
+**The maintainer: "almost all fits will involve data-space weights of some kind, so weighting should be first-class in
+all these functions. Let's work in a pause after P16 to discuss this more."** So: a PAUSE after P16 (before P17), on
+first-class data-space weights in the sampling functions. Also for that pause (from the 4b implementer's orientation):
+the oracle's `y` cannot carry the frame stack `C`, so a stacked local model now shares one `y` across its elements,
+where the old factories took a residual per element (a capability narrowing, accepted for P16, noted for the
+CHANGELOG, to discuss with the data-space design).
