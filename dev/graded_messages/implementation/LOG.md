@@ -1249,3 +1249,8 @@ logic, test form; the translation tests in 4b to cover a regularized custom draw
 fixes 4a first; the reviewer checks; then 4b.
 For the pause after P16, the maintainer's principle (2026-11-21): "any place where there is a silent conversion of a
 data space co-vector to vector without the option to use weights should be viewed as a kind of type error."
+And (the maintainer): the jet reversal and the weighting are two parts of one Riesz map. Claude confirmed in the code:
+the engine's `w_tilde_step` calls `jets.jet_to_dual_jet(kind, order, r, weight)`, weight squared then every jet axis
+flipped, one function; the standalone transposes and Hessians reach it with no weight, so they apply the flip and fix
+the weight to the identity, with no option. The pause's audit covers every `jet_to_dual_jet` / `dual_jet_to_jet` call
+site and whether a weight reaches it.
