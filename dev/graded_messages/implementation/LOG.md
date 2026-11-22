@@ -1298,3 +1298,13 @@ corewise as a flat manifold); its typing under the maintainer's scheme (J: X -> 
 X -> X'; input space); which metric or Riesz map it applies (data weight, jet flip, parameter metric, input weights),
 fully, partly or silently as the identity; whether weights can be passed; and where it would live under the proposal.
 Then the findings and the options, not decisions.
+The maintainer refines (2026-11-21): the ambient tensor space is implicitly Hilbert-Schmidt almost everywhere, so the
+dividing line is not whether a function needs a metric but **whether it depends on the objective function**.
+**Claude's correction of its own earlier statement** (that the standalone transposes apply "half of the Riesz map",
+the jet flip without the weight): checked in the code, the transposes' contract is the plain slot-wise pairing
+`phi(x) = <residual, z(x)>` (their adjoint doctests pair `sum(r * J x_dot)` slot by slot), and `jet_to_dual_jet`
+stores the functional `a -> sum_k weight[k]^2 r[k] a[k]` turned so that the engine can read it as the corner
+coefficient of a jet product. So the flip is a change of representation of that pairing inside the engine, needed for
+any weight, not a metric; the only metric choice is the weight, which is the objective's. With no weight, the
+standalone transposes are exact metric-free transposes for the slot-wise pairing on Taylor coefficients. The remaining
+type issue is the name: the argument is a data-space element paired slot by slot, not a residual.
