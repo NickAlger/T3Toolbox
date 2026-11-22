@@ -51,6 +51,13 @@ _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
+
+def _fmodel(geometry, x, kind, sample, data, order=None, weight=None, **kw):
+    '''The frontend local model of a fit stated in the 2026.5.0 vocabulary (``F.old_vocabulary``): plain kinds at the
+    jet shape (), derivative data along lines through ``prepare_derivative_data``.'''
+    oracle, batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
+    return fitting.local_model(geometry, oracle, batch, x, **kw)
+
 try:
     import jax
     import jax.numpy as jnp
@@ -1590,23 +1597,23 @@ class TestDispatch(unittest.TestCase):
                                    jnp.asarray(np.random.randn(2, 2, 1))))
         geom = sgm.shared_manifold((0, 0))
         ww = tuple(jnp.asarray(np.random.randn(5, 6)) for _ in range(2))
-        r = jnp.asarray(np.random.randn(5))
-        model = fitting.apply_model(geom, xt, ww, r)
+        y = jnp.asarray(np.random.randn(5))
+        model = _fmodel(geom, xt, 'apply', ww, y)
         p = geom.randn(model.frame)
         self.assert_jit_jax(lambda m, q: m.gn_hessian(q), model, p)
         self.assert_jit_jax(lambda m: m.gradient, model)
 
     # ---------------------------------------------------- jit bucket: Gauss-Newton fitting (fitting.py)
     def test_jit_fitting(self):
-        # the geometry-generic GN model, every (kind x geometry): cached sweep + frame fold in as closure
-        # constants; the trial tangent pp is the traced input (frame survives jit as aux). evaluate exercises
-        # the kind's sumsq reducer; gn_hessian exercises forward + transpose + geometry.project.
+        # the geometry-generic GN model, every (kind x geometry): the model's held values and frame fold in as
+        # closure constants; the trial tangent pp is the traced input. evaluate exercises the oracle's quadratic and
+        # the projection; gn_hessian exercises the oracle's JtJp + geometry.project.
         index = jnp.array([[1, 2], [2, 3], [3, 0]])              # (d,)+W, W=(2,)
-        probe_r = tuple(jnp.ones((2, N)) for N in STRUCT[0])     # d probe residual vectors, W=(2,)
+        probe_y = tuple(jnp.ones((2, N)) for N in STRUCT[0])     # d probe data vectors, W=(2,)
         for geom in (t3m.MANIFOLD, t3m.COREWISE):                # corewise: NO Π; manifold: gauged
-            models = [fitting.apply_model(geom, self.x, self.ww, jnp.ones(2)),
-                      fitting.entries_model(geom, self.x, index, jnp.ones(2)),
-                      fitting.probe_model(geom, self.x, self.ww, probe_r)]
+            models = [_fmodel(geom, self.x, 'apply', self.ww, jnp.ones(2)),
+                      _fmodel(geom, self.x, 'entries', index, jnp.ones(2)),
+                      _fmodel(geom, self.x, 'probe', self.ww, probe_y)]
             for model in models:
                 _ = model.gradient; _ = model.objective_value     # warm the caches -> concrete jax constants
                 p = geom.randn(model.frame)                       # a tangent at the model's frame (jax)
@@ -1614,15 +1621,14 @@ class TestDispatch(unittest.TestCase):
                 self.assert_jit_jax(lambda pp: model.jacobian(pp), p)      # J p (forward), sample-space
                 self.assert_jit_jax(lambda pp: model.gn_quadratic(pp), p)  # pᵀHp = ‖Jp‖², a jax scalar
                 self.assert_jit_jax(lambda pp: model.evaluate(pp), p)      # m(p), returns a jax scalar
-        # weighted probe kinds jit-clean: a per-mode probe weight (d,) and a full ω[mode,order] matrix are
-        # host-numpy static -> fold in as device constants (no tracer leak through the weighted sumsq/transpose).
+        # weighted probe fits jit-clean: a per-mode probe weight (d,) and a full ω[mode,order] matrix are batch
+        # leaves (no tracer leak through the weighted sums and transposes).
         d, order = len(STRUCT[0]), 2
         pp = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])
-        jet_r = tuple(jnp.ones((order + 1, 2, N)) for N in STRUCT[0])
-        wmodels = [fitting.probe_model(t3m.MANIFOLD, self.x, self.ww, probe_r,
-                                       weight=np.linspace(0.4, 1.8, d)),
-                   fitting.probe_derivatives_model(t3m.MANIFOLD, self.x, self.ww, pp, order, jet_r,
-                                                   weight=np.linspace(0.3, 2.0, d * (order + 1)).reshape(d, order + 1))]
+        jet_y = tuple(jnp.ones((order + 1, 2, N)) for N in STRUCT[0])
+        wmodels = [_fmodel(t3m.MANIFOLD, self.x, 'probe', self.ww, probe_y, weight=np.linspace(0.4, 1.8, d)),
+                   _fmodel(t3m.MANIFOLD, self.x, 'probe_derivatives', (self.ww, pp), jet_y, order,
+                           np.linspace(0.3, 2.0, d * (order + 1)).reshape(d, order + 1))]
         for model in wmodels:
             _ = model.gradient; _ = model.objective_value
             p = t3m.MANIFOLD.randn(model.frame)
@@ -1643,8 +1649,7 @@ class TestDispatch(unittest.TestCase):
         @jax.jit
         def step(X):
             traces[0] += 1                                       # +1 per TRACE (compile), not per call
-            r = X.apply(ww) - b
-            model = fitting.apply_model(t3m.MANIFOLD, X, ww, r)
+            model = _fmodel(t3m.MANIFOLD, X, 'apply', ww, b)
             g = model.gradient
             alpha = g.corewise_inner(g) / model.gn_quadratic(g)           # Cauchy step (one forward; no H assembly)
             return t3m.MANIFOLD.retract((-alpha) * g)
@@ -1688,10 +1693,9 @@ class TestDispatch(unittest.TestCase):
     def test_jit_uniform_local_model(self):
         # U7b (the roll-your-own surface): a uniform fitting.LocalModel matvec `jit(lambda m, p: m.gn_hessian(p))`
         # -- model AS AN ARGUMENT -- must compile ONCE across REBUILT models of the same rank. This exercises
-        # the value-hashed aux design: the model's aux is (geometry, kind_name, x0_masks, order, weight) -- all
-        # value-hashable -- and the packed kind is rebuilt lazily from it (a fresh-closure kind stored as aux
-        # would recompile every rebuild). One clean trace also proves the matvec is jit-clean (UT3Tangent
-        # wrap/unwrap + gauge projection, no stray np on a tracer).
+        # the value-hashed aux design: the model's aux is the frontend geometry and the backend model's geometry
+        # and oracle -- all value-hashable -- and its data (frame, batch, held) are leaves. One clean trace also
+        # proves the matvec is jit-clean (UT3Tangent wrap/unwrap + gauge projection, no stray np on a tracer).
         import t3toolbox.uniform_manifold as ut3m
         SH, TK, TT = STRUCT
         W = 12
@@ -1700,8 +1704,8 @@ class TestDispatch(unittest.TestCase):
         def build(seed):
             np.random.seed(seed)
             x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SH, TK, TT)).to_jax()
-            r = jnp.asarray(np.asarray(x.apply(ww)) - np.random.randn(W))
-            return fitting.apply_model(ut3m.UNIFORM_MANIFOLD, x, ww, r)
+            y = jnp.asarray(np.random.randn(W))
+            return _fmodel(ut3m.UNIFORM_MANIFOLD, x, 'apply', ww, y)
 
         traces = [0]
         @jax.jit
@@ -1713,8 +1717,7 @@ class TestDispatch(unittest.TestCase):
             p = ut3m.UNIFORM_MANIFOLD.randn(m.frame)
             hp = Hmatvec(m, p)
             jax.block_until_ready(hp.variations.supercores)
-        self.assertEqual(traces[0], 1, "uniform fitting.LocalModel matvec recompiled -- aux must be value-hashed "
-                                       "(kind rebuilt lazily, not stored as a fresh closure)")
+        self.assertEqual(traces[0], 1, "uniform fitting.LocalModel matvec recompiled -- aux must be value-hashed")
         self._leaves_all_jax(hp)
 
     def _apply_problem_jax(self):
@@ -1815,7 +1818,7 @@ class TestDispatch(unittest.TestCase):
         self.assertEqual(traces[0], 2)
 
     def test_jit_exact_frontend_local_model(self):
-        """The frontend exact model (``fitting.probe_derivatives_model(..., hessian='exact')``) with the model AS
+        """The frontend exact model (``fitting.local_model(..., hessian='exact')``, probe derivatives), the model AS
         AN ARGUMENT: every exact action -- hessian, quadratic, curvature_hessian, curvature_quadratic, evaluate,
         gradient -- jits to pure jax, ONCE across models rebuilt at new points with new dampings (the
         ``curvature`` child's arrays are leaves); jit == eager; the mode is tree structure; and since the
@@ -1832,11 +1835,10 @@ class TestDispatch(unittest.TestCase):
         def build(seed, cd, hessian='exact'):
             np.random.seed(seed)
             x = t3.TuckerTensorTrain.randn(*STRUCT).to_jax()
-            r = [z - y for z, y in zip(dd.forward(x, 'probe', ww, pp, ORDER), data)]
             if hessian != 'exact':
-                return fitting.probe_derivatives_model(t3m.MANIFOLD, x, ww, pp, ORDER, r)
-            return fitting.probe_derivatives_model(t3m.MANIFOLD, x, ww, pp, ORDER, r, hessian=hessian,
-                                                   curvature_damping=cd)
+                return _fmodel(t3m.MANIFOLD, x, 'probe_derivatives', (ww, pp), data, ORDER)
+            return _fmodel(t3m.MANIFOLD, x, 'probe_derivatives', (ww, pp), data, ORDER, hessian=hessian,
+                           curvature_damping=cd)
 
         traces = [0]
 
@@ -1862,8 +1864,8 @@ class TestDispatch(unittest.TestCase):
         leaves = jax.tree_util.tree_leaves(m)
         self.assertTrue(all(hasattr(l, 'dtype') and np.asarray(l).dtype != bool for l in leaves))
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(*STRUCT)).to_jax()
-        ur = [jnp.asarray(rng.standard_normal((ORDER + 1, W, n))) for n in SH]
-        um = fitting.probe_derivatives_model(ut3m.UNIFORM_MANIFOLD, ux, ww, pp, ORDER, ur)
+        uy = [jnp.asarray(rng.standard_normal((ORDER + 1, W, n))) for n in SH]
+        um = _fmodel(ut3m.UNIFORM_MANIFOLD, ux, 'probe_derivatives', (ww, pp), uy, ORDER)
         uleaves = jax.tree_util.tree_leaves(um)
         self.assertEqual([l for l in uleaves if not hasattr(l, 'dtype')], [], "a Python int traced as a leaf")
         self.assertEqual([l for l in uleaves if np.asarray(l).dtype == bool], [], "a mask traced as a leaf")
@@ -1887,7 +1889,7 @@ class TestDispatch(unittest.TestCase):
         pp = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
         data = [z + 0.1 for z in dd.forward(tied_point(), 'probe', ww, pp, order)]
         geom = bgeo.ManifoldGeometryOps().with_sharing(labels, SH)
-        problem = bopt.least_squares_problem(geom, bfit.ProbeDerivativesKind(order=order), (ww, pp), data)
+        problem = F.Fit(geom, *F.old_vocabulary('probe_derivatives', (ww, pp), data, SH, order))
         x0 = tied_point()
         fd = geom.frame(x0.data)[0]
         sfd = geom.precompute(fd)
@@ -1935,8 +1937,7 @@ class TestDispatch(unittest.TestCase):
 
         sgeom = sgm.shared_manifold(labels)
         for x, cd in ((x0, None), (tied_point(), 1e-3)):
-            r = [z - yy for z, yy in zip(dd.forward(x, 'probe', ww, pp, order), data)]
-            fm = fitting.probe_derivatives_model(sgeom, x, ww, pp, order, r, hessian='exact', curvature_damping=cd)
+            fm = _fmodel(sgeom, x, 'probe_derivatives', (ww, pp), data, order, hessian='exact', curvature_damping=cd)
             fout = fcurvature(fm, sgeom.randn(fm.frame))
             jax.block_until_ready(fout)
         self.assertEqual(ftraces[0], 1, "the shared exact frontend LocalModel recompiled across points / dampings")
@@ -2125,32 +2126,32 @@ class TestDispatch(unittest.TestCase):
         pp = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
         data = [jnp.asarray(z) + 0.1 for z in pd.t3_probe_derivatives(ww, pp, tied_ragged().to_jax().data, order)]
         ux0 = tied_point()
-        prob = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', ux0, (ww, pp), data, order=order,
-                                                sharing=labels)
+        oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), data, SH, order)
+        prob = F.uniform(F.Fit(bgeo.ManifoldGeometryOps(), oracle, batch), ux0, labels)[0]
         frame = prob.geom.frame((ux0.data[0], ux0.data[1]))[0]
         sfd = prob.geom.precompute(frame)
         sc4, shape, fmasks = tuple(frame[:4]), tuple(frame[4]), frame[5]
-        F = lambda s4: tuple(s4) + (shape, fmasks)
-        self.assert_jit_jax(lambda s4, s: ufo.ufv_tied_lift_factors(F(s4), 1e-6, s), sc4, sfd)
+        F4 = lambda s4: tuple(s4) + (shape, fmasks)
+        self.assert_jit_jax(lambda s4, s: ufo.ufv_tied_lift_factors(F4(s4), 1e-6, s), sc4, sfd)
         lf = ufo.ufv_tied_lift_factors(frame, 1e-6, sfd)
         self.assertTrue(all(hasattr(l, 'dtype') and np.asarray(l).dtype != bool for l in jax.tree_util.tree_leaves(lf)))
         tk_shape, tt_shape = ufo.ufv_variation_shapes(frame)
         v = (jnp.asarray(rng.standard_normal(tk_shape[:1] + (2,) + tk_shape[1:])),
              jnp.asarray(rng.standard_normal(tt_shape[:1] + (2,) + tt_shape[1:])))
         vmK = ufm.ufv_variation_masks_over_stack(fmasks, (), (2,))
-        self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift(F(s4), (a, b, shape, vmK), l)[:2], sc4, *v, lf)
+        self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift(F4(s4), (a, b, shape, vmK), l)[:2], sc4, *v, lf)
         D = (jnp.asarray(rng.standard_normal(frame[0].shape[:1] + (2,) + frame[0].shape[1:])),
              jnp.asarray(rng.standard_normal(frame[2].shape[:1] + (2,) + frame[2].shape[1:])))
         self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift_transpose(
-            F(s4), (a, b, shape, (fmasks[0], fmasks[2])), l)[:2], sc4, *D, lf)
+            F4(s4), (a, b, shape, (fmasks[0], fmasks[2])), l)[:2], sc4, *D, lf)
         g = prob.local_model((ux0.data[0], ux0.data[1])).gradient
-        self.assert_jit_jax(lambda s4, g0, g1, s: prob.geom.curvature_precompute(F(s4), (g0, g1), s, 1e-6),
+        self.assert_jit_jax(lambda s4, g0, g1, s: prob.geom.curvature_precompute(F4(s4), (g0, g1), s, 1e-6),
                             sc4, *g, sfd)
 
         for geometry, dampings in (('manifold', (None, 1e-3, 0.0)), ('corewise', (None, None, None))):
             with self.subTest(geometry=geometry):
-                gprob = uf.uniform_least_squares_problem(geometry, 'probe_derivatives', ux0, (ww, pp), data,
-                                                         order=order, sharing=labels)
+                base = bgeo.ManifoldGeometryOps() if geometry == 'manifold' else bgeo.CorewiseGeometryOps()
+                gprob = F.uniform(F.Fit(base, oracle, batch), ux0, labels)[0]
                 traces = [0]
 
                 @jax.jit
@@ -2303,37 +2304,35 @@ class TestDispatch(unittest.TestCase):
         self.assertGreater(pred, 10.0 * float(np.finfo(np.float64).eps) * scale)
 
     def test_a_derived_kind_does_not_inherit_its_parents_cache_key(self):
-        """A kind with DIFFERENT math must not share a jit cache key with the one it derives from.
+        """An oracle with DIFFERENT math must not share a jit cache key with the one it derives from.
 
-        Regression test for a silent miscompile in the pre-class design. Kinds were a dataclass of
-        lambdas plus a hand-maintained ``identity`` tuple, and ``dataclasses.replace`` copied that tuple
-        unchanged -- so ``dc.replace(APPLY, forward=<something else>)`` compared EQUAL to ``APPLY``,
-        jax reused ``APPLY``'s compiled program, and jit returned the unscaled answer while eager
-        returned the scaled one (measured on the fitting.LocalModel docstring's fixture: 115.302888 vs
-        28.825722; this fixture is smaller, but the failure is the same).
-
-        Parameters are fields now and behaviour is methods, so the failure is unrepresentable: a variant
-        is a subclass, which is a different type, which the value-based ``__eq__`` rejects up front."""
+        Regression test for a silent miscompile in the pre-class design: kinds were a dataclass of lambdas plus a
+        hand-maintained ``identity`` tuple, and ``dataclasses.replace`` copied that tuple unchanged -- so a variant
+        compared EQUAL to its parent, jax reused the parent's compiled program, and jit returned the parent's answer
+        while eager returned the variant's (measured on the fitting.LocalModel docstring's fixture: 115.302888 vs
+        28.825722). The oracle rides as aux_data of the model. Parameters are fields and behaviour is methods, so a
+        variant is a subclass, which is a different type, which the value-based ``__eq__`` rejects up front."""
         SH, TK, TT = STRUCT
 
         @dc.dataclass(frozen=True, eq=False)
-        class HalfApplyKind(bfit.ApplyKind):
-            def forward(self, v, ww_, frame, sweep):
-                return 0.5 * super().forward(v, ww_, frame, sweep)
+        class HalfOracle(bfit.LeastSquaresOracle):
+            def query(self, frame, batch, want, *args, **kwargs):
+                values, held = super().query(frame, batch, want, *args, **kwargs)
+                return tuple(0.5 * v if name == 'Jp_norm_sq' else v for name, v in zip(want, values)), held
 
-        self.assertNotEqual(HalfApplyKind(), bfit.APPLY)
-        self.assertNotEqual(hash(HalfApplyKind()), hash(bfit.APPLY))
+        self.assertNotEqual(HalfOracle('apply', ()), bfit.LeastSquaresOracle('apply', ()))
+        self.assertNotEqual(hash(HalfOracle('apply', ())), hash(bfit.LeastSquaresOracle('apply', ())))
 
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn(SH, TK, TT)
         x = t3.TuckerTensorTrain(tuple(jnp.asarray(c) for c in x.data[0]),
                                  tuple(jnp.asarray(c) for c in x.data[1]))
         ww = [jnp.asarray(np.random.randn(15, n)) for n in SH]
-        r = jnp.asarray(np.random.randn(15))
+        y = jnp.asarray(np.random.randn(15))
 
         quad = jax.jit(lambda m, p: m.gn_quadratic(p))
-        plain = fitting.apply_model(t3m.MANIFOLD, x, ww, r)
-        derived = dc.replace(plain, kind=HalfApplyKind())
+        plain = _fmodel(t3m.MANIFOLD, x, 'apply', ww, y)
+        derived = dc.replace(plain, backend=dc.replace(plain.backend, oracle=HalfOracle('apply', ())))
         p0 = t3m.MANIFOLD.randn(plain.frame)
 
         q_plain = float(quad(plain, p0))
@@ -2342,13 +2341,11 @@ class TestDispatch(unittest.TestCase):
         self.assertNotAlmostEqual(q_derived, q_plain, places=6)                        # and NOT the parent's
 
     def test_jit_ragged_local_model_parameterized_kind(self):
-        # The ragged twin of the test above, for the PARAMETERIZED kinds. A fitting.LocalModel carries its
-        # SamplingKind as jax aux_data, and jax keys the compilation cache on the aux. APPLY/ENTRIES/PROBE
-        # are module singletons, so they were always one object and always one compile -- but the derivative
-        # and weighted kinds are BUILT PER MODEL, out of fresh closures, so under dataclass field equality
-        # every rebuilt model was a new cache key and the documented "roll your own optimizer" loop
-        # recompiled every outer step (measured: 3 traces for 3 rebuilds). Value-typed kinds fix it by
-        # comparing the PARAMETERS (name, order, weight, chunk_size) instead of the lambdas.
+        # The ragged twin of the test above, for the PARAMETERIZED fits. A fitting.LocalModel carries its oracle as
+        # jax aux_data (value-hashed: kind and jet shape), and jax keys the compilation cache on the aux. The old
+        # derivative and weighted kinds were BUILT PER MODEL, out of fresh closures, so every rebuilt model was a
+        # new cache key and the documented "roll your own optimizer" loop recompiled every outer step (measured:
+        # 3 traces for 3 rebuilds). The oracle compares by its PARAMETERS; the weight is a batch leaf.
         SH, TK, TT = STRUCT
         W, ORDER = 12, 2
         ww = [np.random.randn(W, n) for n in SH]
@@ -2360,9 +2357,8 @@ class TestDispatch(unittest.TestCase):
             x = t3.TuckerTensorTrain.randn(SH, TK, TT)
             x = t3.TuckerTensorTrain(tuple(jnp.asarray(c) for c in x.data[0]),
                                      tuple(jnp.asarray(c) for c in x.data[1]))
-            r = [jnp.asarray(np.asarray(z) - np.random.randn(*np.shape(z)))
-                 for z in dd.forward(x, 'probe', ww, pp, ORDER)]
-            return fitting.probe_derivatives_model(t3m.MANIFOLD, x, ww, pp, ORDER, r, weight=wt)
+            y = [jnp.asarray(np.random.randn(*np.shape(z))) for z in dd.forward(x, 'probe', ww, pp, ORDER)]
+            return _fmodel(t3m.MANIFOLD, x, 'probe_derivatives', (ww, pp), y, ORDER, wt)
 
         for label, wt in (('unweighted', None), ('weighted', weight)):
             with self.subTest(kind=label):
@@ -2379,15 +2375,23 @@ class TestDispatch(unittest.TestCase):
                                  'fitting.LocalModel matvec recompiled on rebuild -- SamplingKind must '
                                  'compare by identity (parameters), not by its closure fields')
 
-        # ... and a genuinely different kind MUST still get its own compile
+        # ... the weight is a batch LEAF (P16): a new weight value shares the compilation. Derivative data always
+        # carry a weight (prepare_derivative_data's t! Taylor weight, ones times t! when none is given), so the
+        # unweighted fit has the same tree structure and shares it too; its numbers are its own.
         traces = [0]
         @jax.jit
         def Hmatvec2(m, p):
             traces[0] += 1
             return m.gn_hessian(p)
-        Hmatvec2(build(1, None), t3m.MANIFOLD.randn(build(1, None).frame))
-        Hmatvec2(build(1, weight), t3m.MANIFOLD.randn(build(1, weight).frame))
-        self.assertEqual(traces[0], 2, 'different residual weights must not share a compilation')
+        outs = []
+        for wt in (weight, 2.0 * weight, None):
+            m = build(1, wt)
+            p = t3m.MANIFOLD.randn(m.frame)
+            outs.append((Hmatvec2(m, p), m.gn_hessian(p)))
+        self.assertEqual(traces[0], 1, 'a new weight value recompiled -- the weight must be a batch leaf')
+        for jitted, eager in outs:                                     # each compile-shared call is its own model's
+            for a, b in zip(jax.tree_util.tree_leaves(jitted.variations), jax.tree_util.tree_leaves(eager.variations)):
+                self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-10 * max(norm(np.asarray(b)), 1.0))
 
     def test_jit_shared_uniform_local_model(self):
         # The SHARED uniform model (slice 11): SharedGeometry(UNIFORM_MANIFOLD, sharing) is value-hashed
@@ -2406,8 +2410,8 @@ class TestDispatch(unittest.TestCase):
             tk_b, tt_b = xr.data
             x = ut3.UniformTuckerTensorTrain.from_t3(
                 t3.TuckerTensorTrain((tk_b[0], tk_b[0], tk_b[2]), tt_b)).to_jax()
-            r = jnp.asarray(np.asarray(x.apply(ww)) - np.random.randn(W))
-            return fitting.apply_model(geom, x, ww, r)
+            y = jnp.asarray(np.random.randn(W))
+            return _fmodel(geom, x, 'apply', ww, y)
 
         traces = [0]
         @jax.jit
@@ -2438,14 +2442,14 @@ class TestDispatch(unittest.TestCase):
         def build_probe(seed):
             np.random.seed(seed)
             x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SH, TK, TT)).to_jax()
-            r = [jnp.asarray(np.random.randn(W, n)) for n in SH]
-            return fitting.probe_model(ut3m.UNIFORM_MANIFOLD, x, ww, r, weight=omega_mode)
+            y = [jnp.asarray(np.random.randn(W, n)) for n in SH]
+            return _fmodel(ut3m.UNIFORM_MANIFOLD, x, 'probe', ww, y, weight=omega_mode)
 
         def build_deriv(seed):
             np.random.seed(seed)
             x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SH, TK, TT)).to_jax()
-            r = [jnp.asarray(np.random.randn(order + 1, W, n)) for n in SH]
-            return fitting.probe_derivatives_model(ut3m.UNIFORM_MANIFOLD, x, ww, pp, order, r, weight=wmat)
+            y = [jnp.asarray(np.random.randn(order + 1, W, n)) for n in SH]
+            return _fmodel(ut3m.UNIFORM_MANIFOLD, x, 'probe_derivatives', (ww, pp), y, order, wmat)
 
         for build in (build_probe, build_deriv):
             traces = [0]

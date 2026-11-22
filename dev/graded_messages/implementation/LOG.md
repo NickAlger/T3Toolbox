@@ -1308,3 +1308,9 @@ coefficient of a jet product. So the flip is a change of representation of that 
 any weight, not a metric; the only metric choice is the weight, which is the objective's. With no weight, the
 standalone transposes are exact metric-free transposes for the slot-wise pairing on Taylor coefficients. The remaining
 type issue is the name: the argument is a data-space element paired slot by slot, not a residual.
+`P16_part4b_REVIEW_r1.md`: SIGN OFF. **P16's gate:** the reviewer's full suite on the final tree at `-n 2`: 1,897
+passed, 5 skipped, 1 xfailed, 90,942 subtests, exit 0; the implementer's module doctests (321), quickstart, 47 pages,
+14 examples, Sphinx with 0 warnings; the slow tier serially (66 passed). The translation's 19 pins equal the pre-P16
+library's own numbers. Notes: the weight compile test may also assert the eager products differ (optional); stale
+`uniform_least_squares_problem` docstrings in two test files (P19); the test-vocabulary helpers and the stacked `y`
+for P17 and the CHANGELOG. **P16 complete; squashed into one commit on `graded-messages`.**
