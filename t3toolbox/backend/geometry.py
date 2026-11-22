@@ -390,6 +390,14 @@ class ManifoldGeometryOps(ValueHashedFields):
         _require_frame_form(frame, ('ragged', 'manifold'), 'ManifoldGeometryOps.point_tangent')
         return fv_base_point_tangent(frame)
 
+    def point_data(
+            self,
+            x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
+    ) -> typ.Tuple:                # (B, G): the point as an oracle reads it, a ragged corewise frame
+        """The point as an oracle reads it, a corewise frame: on the ragged layout the cores themselves. The
+        optimizers sample a point with no local model through it (``backend.optimizers.point_objective``)."""
+        return x_cores
+
     def zero_point_frame(
             self,
             frame:  typ.Tuple,   # (D, U, L, R) -- a frame of this geometry: the STRUCTURE to copy
@@ -614,6 +622,14 @@ class CorewiseGeometryOps(ValueHashedFields):
         """The cores ``(B, G)`` as a tangent (the projection is the identity here; ``X_ref = 0``)."""
         return self.base_point(frame)
 
+    def point_data(
+            self,
+            x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
+    ) -> typ.Tuple:                # (B, G): the point as an oracle reads it, frame(x_cores)[0]
+        """The point as an oracle reads it, a corewise frame: the cores themselves, which is :py:meth:`frame`'s frame
+        here (see :py:meth:`ManifoldGeometryOps.point_data`)."""
+        return x_cores
+
     def zero_point_frame(self, frame) -> None:
         """``None``: this geometry has no zero-point reference. The objective is multilinear in the cores,
         so the zero cores are a critical point of every corewise objective and the gradient there is exactly
@@ -789,8 +805,27 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         """The geometry at ``x0``'s fixed rank. The variation masks come from ``x0``'s orthogonal
         representation (:py:func:`~t3toolbox.backend.ufv_conversions.ut3_orthogonal_representations`),
         which is where the SVD-prefix mask contract is established -- do not build them by hand
-        (``docs/contributor/uniform_svd_prefix_orthogonalization.md``)."""
+        (``docs/contributor/uniform_svd_prefix_orthogonalization.md``).
+
+        **``x0`` must have minimal ranks** (with ``sharing``, the shared notion), checked structurally from its host
+        masks: from a non-minimal point the retraction truncates to the realizable rank, which no longer matches the
+        masks held here, so an optimizer's next step would desync mid-run. Reduce it first with
+        :py:func:`~t3toolbox.backend.uniform_fitting.uniform_minimal` (the same tensor). A local model at a
+        non-minimal point (which is never retracted) builds its geometry from the frame in hand with
+        :py:meth:`from_frame`, which does not check."""
         _tk_sc, _tt_sc, shape, base_masks = x0_data
+        require_concrete_masks(*base_masks)
+        tucker_ranks, tt_ranks = (np.asarray(m).sum(axis=-1) for m in base_masks)
+        min_tucker, min_tt = ranks.compute_minimal_ranks(tuple(shape), tucker_ranks, tt_ranks, sharing=sharing)
+        if not (np.array_equal(tucker_ranks, np.asarray(min_tucker)) and np.array_equal(tt_ranks, np.asarray(min_tt))):
+            raise ValueError(
+                'UniformManifoldGeometryOps.from_point requires a minimal-rank point (Tucker ranks %s, TT ranks %s; '
+                'minimal: %s, %s%s): a non-minimal nominal rank is unrealizable and would desync the retraction from the '
+                'held masks mid-optimization. Reduce it first: uniform_minimal(x0%s); or, for a local model at this '
+                'point, build the geometry with from_frame'
+                % (tucker_ranks.tolist(), tt_ranks.tolist(), np.asarray(min_tucker).tolist(), np.asarray(min_tt).tolist(),
+                   '; with sharing, the shared notion' if sharing is not None else '',
+                   ', sharing=...' if sharing is not None else ''))
         _frame, variation_data = ufv_conversions.ut3_orthogonal_representations(x0_data)
         return cls(tuple(shape), readonly_mask_copies(base_masks), readonly_mask_copies(variation_data[3]),
                    canonical_groups(sharing, tuple(shape)))
@@ -900,6 +935,16 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         (structural)."""
         _require_frame_form(frame_data, ('uniform', 'manifold'), 'UniformManifoldGeometryOps.point_tangent')
         return ufv_base_point_tangent(frame_data)
+
+    def point_data(
+            self,
+            x_sc:  typ.Tuple,   # bare (tucker_supercore, tt_supercore) at this geometry's rank
+    ) -> typ.Tuple:             # (B_sc, G_sc, shape, masks): the point's UniformTuckerTensorTrain.data
+        """The point as an oracle reads it, a uniform corewise frame: the bare pair with this geometry's ``shape`` and
+        point ``masks`` (the plain-UT3 masks, never the frame's), which the bare pair does not carry. The optimizers
+        sample a point with no local model through it (``backend.optimizers.point_objective``); a point retracted from
+        this geometry's frame keeps its ranks, so these masks are its own."""
+        return (x_sc[0], x_sc[1], self.shape, self.masks)
 
     def zero_point_frame(
             self,
@@ -1173,6 +1218,14 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
     def point_tangent(self, frame_data):
         """The cores ``(B, G)`` as a tangent (the projection is the identity here)."""
         return self.base_point(frame_data)
+
+    def point_data(
+            self,
+            x_sc:  typ.Tuple,   # bare (tucker_supercore, tt_supercore)
+    ) -> typ.Tuple:             # (B_sc, G_sc, shape, masks): frame(x_sc)[0]
+        """The point as an oracle reads it: the bare pair with this geometry's shape and masks, which is
+        :py:meth:`frame`'s frame here (see :py:meth:`UniformManifoldGeometryOps.point_data`)."""
+        return (x_sc[0], x_sc[1], self.shape, self.masks)
 
     def zero_point_frame(self, frame_data) -> None:
         """``None``: no zero-point reference on a corewise geometry (see

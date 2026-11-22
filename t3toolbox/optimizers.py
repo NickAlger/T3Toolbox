@@ -195,7 +195,7 @@ class LeastSquaresSetup:
 
     A named result, not a bare tuple, so that the frontend constructor's three outputs are not mistaken
     for the backend :py:func:`t3toolbox.backend.optimizers.least_squares_problem`'s single ``Problem``."""
-    problem:  bopt.Problem    # the backend problem: .local_model(x_cores) / .objective(x_cores) / .geom
+    problem:  typ.Any         # the backend problem (bopt.Problem is gone in P16 part 2; this class goes in part 4)
     x0_cores: typ.Any         # x0 as backend cores, maybe rank-reduced: x0.data (ragged) / the supercore pair (uniform)
     rewrap:   typ.Callable    # backend cores -> the frontend tensor, in x0's representation
 

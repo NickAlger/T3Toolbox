@@ -49,6 +49,7 @@ import _jet_contract_cases as jet_cases     # the literal jet_contract strings a
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
+import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
 try:
     import jax
@@ -1480,12 +1481,13 @@ class TestDispatch(unittest.TestCase):
                 for a, b in zip(jitted, eager):
                     self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
                 # the exact local model, ragged and uniform: one cache key across points
-                data = kind.point_forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data, s)
+                forward = {'probe': probing.t3_probe, 'apply': bapply.t3_apply, 'entries': bentries.t3_entries}[name]
+                data = forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data, s)
                 data = [d + 0.1 for d in data] if name == 'probe' else data + 0.1
-                problems = ((bopt.least_squares_problem(bgeo.ManifoldGeometryOps(), kind, s, data),
-                             [t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data for _ in range(2)]),
-                            (uf.uniform_least_squares_problem('manifold', name, ux, s, data,
-                                                              weight=[0.5, 1.0, 2.0] if name == 'probe' else None),
+                fit = F.fit(bgeo.ManifoldGeometryOps(), name, s, data,
+                            weight=jnp.asarray([0.5, 1.0, 2.0]) if name == 'probe' else None)
+                problems = ((fit, [t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data for _ in range(2)]),
+                            (F.uniform(fit, ux)[0],
                              [tuple(jnp.asarray(a) for a in ut3.UniformTuckerTensorTrain.from_t3(
                                  t3.TuckerTensorTrain.randn(*STRUCT)).data[:2]) for _ in range(2)]))
                 for prob, points in problems:
@@ -1556,11 +1558,13 @@ class TestDispatch(unittest.TestCase):
                 for a, b in zip(jitted, eager):
                     self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
                 # the exact local model, ragged and uniform: one cache key across points
-                data = kind.point_forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data, s) + 0.1
-                problems = ((bopt.least_squares_problem(bgeo.ManifoldGeometryOps(), kind, s, data),
-                             [t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data for _ in range(2)]),
-                            (uf.uniform_least_squares_problem('manifold', name, ux, s, data, order=order,
-                                                              weight=[1.0, 0.5, 0.25]),
+                base = name[:-len('_derivatives')]
+                data = jnp.asarray(dd.forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax(), base, s[0], s[1],
+                                              order)) + 0.1
+                fit = F.derivative_fit(bgeo.ManifoldGeometryOps(), base, order, s[0], s[1], data,
+                                       weight=np.array([1.0, 0.5, 0.25]), shape=STRUCT[0])
+                problems = ((fit, [t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data for _ in range(2)]),
+                            (F.uniform(fit, ux)[0],
                              [tuple(jnp.asarray(a) for a in ut3.UniformTuckerTensorTrain.from_t3(
                                  t3.TuckerTensorTrain.randn(*STRUCT)).data[:2]) for _ in range(2)]))
                 for prob, points in problems:
@@ -1666,7 +1670,7 @@ class TestDispatch(unittest.TestCase):
         data = jnp.asarray(bapply.t3_apply(x_true.data, [np.asarray(w) for w in ww]))
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SH, TK, TT)).to_jax()
         sc = (ux0.data[0], ux0.data[1])                     # jax supercores; masks stay host numpy
-        prob = uf.uniform_least_squares_problem('manifold', 'apply', ux0, ww, data)
+        prob = F.uniform(F.fit(bgeo.ManifoldGeometryOps(), 'apply', ww, data), ux0)[0]
         traces = [0]
         @jax.jit
         def step(supercores):
@@ -1720,7 +1724,7 @@ class TestDispatch(unittest.TestCase):
         cores = (tuple(jnp.asarray(c) for c in A.data[0]), tuple(jnp.asarray(c) for c in A.data[1]))
         ww = [jnp.asarray(np.random.randn(40, n)) for n in SH]
         b = jnp.asarray(np.asarray(A.apply([np.asarray(w) for w in ww])))
-        return bopt.least_squares_problem(bgeo.ManifoldGeometryOps(), bfit.APPLY, ww, b), cores
+        return F.fit(bgeo.ManifoldGeometryOps(), 'apply', ww, b), cores
 
     def test_local_model_rebuilt_each_step_is_one_jit_cache_key(self):
         """A backend LocalModel is rebuilt at every Newton iteration by construction. It must flatten to the SAME
@@ -1756,11 +1760,10 @@ class TestDispatch(unittest.TestCase):
         x_true = t3.TuckerTensorTrain.randn(SH, TK, TT)
         ww = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
         pp = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
-        data = [jnp.asarray(z) + 0.1 for z in pd.t3_probe_derivatives(ww, pp, x_true.to_jax().data, order)]
-        kind = bfit.ProbeDerivativesKind(order=order, weight=np.linspace(0.3, 1.5, len(SH) * (order + 1))
-                                         .reshape(len(SH), order + 1))
+        data = [jnp.asarray(z) + 0.1 for z in dd.forward(x_true.to_jax(), 'probe', ww, pp, order)]
+        weight = np.linspace(0.3, 1.5, len(SH) * (order + 1)).reshape(len(SH), order + 1)
         x0 = t3.TuckerTensorTrain.randn(SH, TK, TT).to_jax().data
-        return bopt.least_squares_problem(geom, kind, (ww, pp), data), x0
+        return F.derivative_fit(geom, 'probe', order, ww, pp, data, weight=weight), x0
 
     def test_jit_exact_local_model(self):
         """The exact-mode backend LocalModel (hessian='exact') -- hvp, quadratic, curvature_hvp, curvature_quadratic,
@@ -1948,13 +1951,13 @@ class TestDispatch(unittest.TestCase):
         np.random.seed(seed)
         ww = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
         pp = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
-        data = [jnp.asarray(z) + 0.1 for z in pd.t3_probe_derivatives(ww, pp, t3.TuckerTensorTrain.randn(*STRUCT)
-                                                                     .to_jax().data, order)]
+        data = [jnp.asarray(z) + 0.1 for z in dd.forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax(), 'probe', ww, pp,
+                                                         order)]
         weight = np.linspace(0.3, 1.5, len(SH) * (order + 1)).reshape(len(SH), order + 1)
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SH, TK, TT)).to_jax()
-        prob = uf.uniform_least_squares_problem(geometry, 'probe_derivatives', ux0, (ww, pp), data, order=order,
-                                                weight=weight, chunk_size=chunk_size)
-        return prob, (ux0.data[0], ux0.data[1]), (ww, pp), data, weight, ux0
+        base = bgeo.ManifoldGeometryOps() if geometry == 'manifold' else bgeo.CorewiseGeometryOps()
+        prob, sc = F.uniform(F.derivative_fit(base, 'probe', order, ww, pp, data, weight=weight), ux0)
+        return prob, sc, (ww, pp), data, weight, ux0
 
     def test_jit_uniform_exact_ops(self):
         """S8: every uniform exact-mode op jits to pure jax with the masks closed over (host constants, never
@@ -1968,10 +1971,13 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.ut3_linalg as ut3la
         import t3toolbox.backend.ut3_sampling as ut3s
         import t3toolbox.backend.ut3_operations as ut3o
+        import t3toolbox.backend.uniform_fitting as uf
         order, W = 1, 7
         prob, sc, (ww, pp), _data, _w, _ux = self._uniform_pd_problem_jax('manifold', seed=5, W=W, order=order,
                                                                            chunk_size=2)
         frame = prob.geom.frame(sc)[0]
+        okind = uf.UniformProbeDerivativesKind.from_point(_ux.data, order=order, weight=_w, chunk_size=2)   # the OLD
+        osample = (ut3o.pack_if_ragged(ww, _ux.N), ut3o.pack_if_ragged(pp, _ux.N))     # uniform kind (until P20)
         sc4, shape, fmasks = tuple(frame[:4]), tuple(frame[4]), frame[5]
         tmasks = (fmasks[0], fmasks[2])
         F = lambda s4: tuple(s4) + (shape, fmasks)
@@ -2007,13 +2013,13 @@ class TestDispatch(unittest.TestCase):
         eager = two_hole(*(np.asarray(t) for t in (zt, pww, ppp, frame[0], frame[2]) + D))
         for a, b in zip(jitted, eager):
             self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
-        sweep = prob.kind.precompute(frame, prob.sample)
+        sweep = okind.precompute(frame, osample)
         self.assert_jit_jax(lambda zz, u, l, a, b, sw: ut3s.ut3_probe_corewise_derivatives_hessian_from_sweep(
             zz, TH(u, l), (a, b), order, (sw[0], sw[1], sw[2], shape, sw[4]), chunk_size=2),
             zt, frame[0], frame[2], *D, (sweep[0], sweep[1], sweep[2], None, sweep[4]))
         r = jnp.asarray(rng.standard_normal((len(shape), order + 1, W, N)))
-        self.assert_jit_jax(lambda a, b, rr, s4, sw: prob.kind.corewise_hessian(
-            (a, b), rr, prob.sample, F(s4), (sw[0], sw[1], sw[2], shape, sw[4]), (s4[0], s4[2])),
+        self.assert_jit_jax(lambda a, b, rr, s4, sw: okind.corewise_hessian(
+            (a, b), rr, osample, F(s4), (sw[0], sw[1], sw[2], shape, sw[4]), (s4[0], s4[2])),
             *D, r, sc4, (sweep[0], sweep[1], sweep[2], None, sweep[4]))
         geom = prob.geom
         self.assert_jit_jax(lambda s4, g0, g1: geom.curvature_precompute(F(s4), (g0, g1), None, 1e-6), sc4, *g)
@@ -2071,12 +2077,12 @@ class TestDispatch(unittest.TestCase):
         cg = bopt._jitted(bopt._cg_core, (4,))
         before = cg._cache_size() if hasattr(cg, '_cache_size') else None
         t0 = time.perf_counter()
-        x, stats = bopt.newton_cg(prob, sc, max_newton=4, hessian='exact', use_jit=True)
+        x, stats = prob.newton_cg(sc, max_newton=4, hessian='exact', use_jit=True)
         first = time.perf_counter() - t0
         mid = cg._cache_size() if before is not None else None
         other = tuple(jnp.asarray(a) for a in ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn(*STRUCT)).data[:2])
-        _, stats2 = bopt.newton_cg(prob, other, max_newton=3, hessian='exact', use_jit=True)
+        _, stats2 = prob.newton_cg(other, max_newton=3, hessian='exact', use_jit=True)
         self._leaves_all_jax(x)
         self.assertGreaterEqual(stats['newton_steps'], 2)
         self.assertGreaterEqual(sum(row['cg_iters'] or 0 for row in stats['history'] + stats2['history']), 4)
@@ -2169,10 +2175,10 @@ class TestDispatch(unittest.TestCase):
 
         cg = bopt._jitted(bopt._cg_core, (4,))
         before = cg._cache_size() if hasattr(cg, '_cache_size') else None
-        x, stats = bopt.newton_cg(prob, (ux0.data[0], ux0.data[1]), max_newton=4, hessian='exact', use_jit=True)
+        x, stats = prob.newton_cg((ux0.data[0], ux0.data[1]), max_newton=4, hessian='exact', use_jit=True)
         mid = cg._cache_size() if before is not None else None
         other = tied_point()
-        _, stats2 = bopt.newton_cg(prob, (other.data[0], other.data[1]), max_newton=3, hessian='exact', use_jit=True)
+        _, stats2 = prob.newton_cg((other.data[0], other.data[1]), max_newton=3, hessian='exact', use_jit=True)
         self._leaves_all_jax(x)
         self.assertGreaterEqual(sum(row['cg_iters'] or 0 for row in stats['history'] + stats2['history']), 4)
         if before is not None:
@@ -2264,10 +2270,9 @@ class TestDispatch(unittest.TestCase):
         target = t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1))
         ww = [rng.standard_normal((20, n)) for n in SH]
         pp = [rng.standard_normal((20, n)) for n in SH]
-        kind = bfit.ProbeDerivativesKind(order=1)
-        data = kind.point_forward(target.data, (ww, pp))
-        problem = bopt.least_squares_problem(bgeo.ManifoldGeometryOps(), kind, (ww, pp), data)
-        x1, _ = bopt.newton_cg(problem, t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1)).data,
+        problem = F.derivative_fit(bgeo.ManifoldGeometryOps(), 'probe', 1, ww, pp, dd.forward(target, 'probe', ww, pp, 1))
+        data = problem.batch.y                                                  # order 1: Taylor = derivatives
+        x1, _ = problem.newton_cg(t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1)).data,
                                max_newton=80, gtol_rel=1e-10)               # eager float64: the level-1 fit
         restart = t3.TuckerTensorTrain(*x1).resize(SH, (3, 3, 3), (1, 3, 3, 1)).data
         start = t3.TuckerTensorTrain.randn(SH, (3, 3, 3), (1, 3, 3, 1)).data
@@ -2276,9 +2281,10 @@ class TestDispatch(unittest.TestCase):
         try:
             cg = bopt._jitted(bopt._cg_core, (4,))
             before = cg._cache_size() if hasattr(cg, '_cache_size') else None
-            _, far = bopt.newton_cg(problem, start, max_newton=6, hessian='exact', use_jit=True)
-            _, floor = bopt.newton_cg(problem, restart, max_newton=10, hessian='exact', g0_reference='warm_start',
-                                      use_jit=True)
+            _, far = problem.newton_cg(start, max_newton=6, hessian='exact', use_jit=True)
+            seen = []
+            _, floor = problem.newton_cg(restart, max_newton=10, hessian='exact', g0_reference='warm_start',
+                                      use_jit=True, callback=seen.append)
             after = cg._cache_size() if before is not None else None
         finally:
             jax.config.update('jax_enable_x64', x64)
@@ -2290,7 +2296,9 @@ class TestDispatch(unittest.TestCase):
         self.assertEqual((len(h), floor['newton_accepted']), (1, 0))
         y = float(np.sqrt(sum(np.sum(np.asarray(z, dtype=float) ** 2) for z in data)))
         pred = abs(h[0]['slope'] + 0.5 * h[0]['pHp'])
-        scale = y * np.sqrt(2.0 * h[0]['misfit']) + abs(h[0]['objective'])
+        # |r| as the floor sizes it: the model's residual (its frame-route misfit, lm.misfit). The reported misfit is the
+        # point route's (D9), whose float32 rounding at the floor is a different noise of the same size.
+        scale = y * np.sqrt(2.0 * float(seen[0].lm.misfit)) + abs(h[0]['objective'])
         self.assertLessEqual(pred, 10.0 * float(np.finfo(np.float32).eps) * scale)
         self.assertGreater(pred, 10.0 * float(np.finfo(np.float64).eps) * scale)
 
@@ -2790,9 +2798,9 @@ class TestDispatch(unittest.TestCase):
         ww = [np.random.randn(30, N) for N in STRUCT[0]]
         data = np.asarray(self.x_np.apply(ww))
         x0 = t3.TuckerTensorTrain.zeros(*STRUCT).data
-        problem = bopt.least_squares_problem(geom, bfit.APPLY, ww, data)
-        row_np = bopt.newton_cg(problem, x0, max_newton=1)[1]['history'][0]
-        row_jit = bopt.newton_cg(problem, x0, max_newton=1, use_jit=True)[1]['history'][0]
+        problem = F.fit(geom, 'apply', ww, data)
+        row_np = problem.newton_cg(x0, max_newton=1)[1]['history'][0]
+        row_jit = problem.newton_cg(x0, max_newton=1, use_jit=True)[1]['history'][0]
         self.assertEqual((row_np['g0_reference'], row_jit['g0_reference']), ('zero', 'zero'))
         self.assertAlmostEqual(row_jit['g0norm'], row_np['g0norm'], delta=1e-10 * row_np['g0norm'])
 
@@ -3415,20 +3423,19 @@ class TestPaddedStartSeam(unittest.TestCase):
                 setup, old, _, _ = self.case(layer)
                 problem, x = setup.problem, setup.x0_cores
                 geom = problem.geom
-                F_np, m_np = bopt.padded_start(problem, x, old, max_passes=2, tol=0.0)
+                F_np, _, m_np = problem.padded_start(x, old, max_passes=2, tol=0.0)
                 arrays = (lambda F: F) if layer == 'ragged' else (lambda F: F[:4])
                 self.assertTrue(all(common.is_numpy_ndarray(a) for a in jax.tree_util.tree_leaves(arrays(F_np))))
                 self.assertIs(type(geom.with_frame(F_np)), type(geom))
                 geom.require_frame_structure(x, F_np)
                 jx = to_jax(x)
                 jold = to_jax(old) if layer == 'ragged' else tuple(jnp.asarray(a) for a in old[:2]) + tuple(old[2:])
-                jproblem = bopt._prepare_jit_inputs(True, x, problem)[1]
+                jproblem = problem.with_(batch=bopt._prepare_jit_inputs(True, x, problem.batch)[1])
                 for name, args in (('member', None), ('padded_start', None)):
                     if name == 'member':
-                        r0 = bopt.cw.corewise_sub(jproblem.kind.point_forward(jx, jproblem.sample), jproblem.data)
-                        F, centers, m = geom.aligned_padded_frame(jx, jold, bopt._misfit_gradient_at, (jproblem, r0),
+                        F, centers, m = geom.aligned_padded_frame(jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
                                                                   max_passes=2, tol=0.0)
-                        timed = geom.aligned_padded_frame(jx, jold, bopt._misfit_gradient_at, (jproblem, r0),
+                        timed = geom.aligned_padded_frame(jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
                                                           max_passes=2, tol=0.0, timing=True)
                         self.assertEqual(len(timed), 4)
                         for a, b in zip(jax.tree_util.tree_leaves(arrays(timed[0])) + jax.tree_util.tree_leaves(timed[1])
@@ -3441,7 +3448,8 @@ class TestPaddedStartSeam(unittest.TestCase):
                         self.assertEqual(len(timed[3]), len(bopt._movement_record(m)))
                         self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in timed[3]))
                     else:
-                        F, m = bopt.padded_start(jproblem, jx, jold, max_passes=2, tol=0.0)
+                        F, centers, m = jproblem.padded_start(jx, jold, max_passes=2, tol=0.0)
+                        self._leaves(centers)
                     self._leaves(arrays(F))
                     geom.require_frame_structure(jx, F)
                     self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(bopt._movement_record(m),
@@ -3461,7 +3469,7 @@ class TestPaddedStartSeam(unittest.TestCase):
         runs = {}
         for use_jit in (False, True):
             frames = []
-            _, stats = bopt.newton_cg(setup.problem, setup.x0_cores, max_newton=1, padded_from=old,
+            _, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=1, padded_from=old,
                                       g0_reference='cone', use_jit=use_jit,
                                       callback=lambda info: frames.append(info.lm.frame))
             runs[use_jit] = (stats, frames[0])
@@ -3498,10 +3506,9 @@ class TestAlignmentTiming(unittest.TestCase):
             with self.subTest(layer=layer):
                 setup, old, _, _ = TestPaddedStartSeam.case(layer)
                 problem, x = setup.problem, setup.x0_cores
-                jproblem = bopt._prepare_jit_inputs(True, x, problem)[1]
+                jproblem = problem.with_(batch=bopt._prepare_jit_inputs(True, x, problem.batch)[1])
                 jx = jax.tree_util.tree_map(jnp.asarray, x)
-                r0 = bopt.cw.corewise_sub(jproblem.kind.point_forward(jx, jproblem.sample), jproblem.data)
-                call = lambda **kw: problem.geom.aligned_padded_frame(jx, old, bopt._misfit_gradient_at, (jproblem, r0),
+                call = lambda **kw: problem.geom.aligned_padded_frame(jx, old, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
                                                                       use_jit=True, max_passes=2, tol=0.0, **kw)
                 program = programs[layer]
                 _release_jax_programs()                                   # every program's cache now empty
@@ -3558,7 +3565,7 @@ class TestNewtonTiming(unittest.TestCase):
 
     def timed(self, problem, x0, **kw):
         seen = []
-        out = bopt.newton_cg(problem, x0, timing=True, callback=seen.append, **kw)
+        out = problem.newton_cg(x0, timing=True, callback=seen.append, **kw)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_optimizers as optimizer_tests
         optimizer_tests.check_timing(self, out[1], seen, compiled=self.listening())
@@ -3573,12 +3580,12 @@ class TestNewtonTiming(unittest.TestCase):
         (x, stats), seen, untimed = self.timed(problem, x0, max_newton=2)
         self.assertEqual(self.listeners(), before)
         self.assertTrue(common.is_jax_ndarray(x[0][0]))
-        self.assertEqual(untimed((x, stats)), untimed(bopt.newton_cg(problem, x0, max_newton=2)))
+        self.assertEqual(untimed((x, stats)), untimed(problem.newton_cg(x0, max_newton=2)))
 
         def raising(info):
             raise RuntimeError('a failing callback')
         with self.assertRaisesRegex(RuntimeError, 'a failing callback'):
-            bopt.newton_cg(problem, x0, max_newton=1, timing=True, callback=raising)
+            problem.newton_cg(x0, max_newton=1, timing=True, callback=raising)
         self.assertEqual(self.listeners(), before)
 
     def check_no_new_program(self, problem, x0, layer, **kw):
@@ -3588,7 +3595,7 @@ class TestNewtonTiming(unittest.TestCase):
         cg = bopt._jitted(bopt._cg_core, (4,))
         loop = padded_frames._jitted(uniform_padded_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))
         _release_jax_programs()
-        off = bopt.newton_cg(problem, x0, use_jit=True, **kw)
+        off = problem.newton_cg(x0, use_jit=True, **kw)
         sizes = (cg._cache_size(), loop._cache_size())
         self.assertGreater(sizes[0], 0, 'the untimed run did not use this CG program')
         self.assertEqual(sizes[1] > 0, layer == 'uniform' and 'padded_from' in kw)
@@ -3614,7 +3621,7 @@ class TestNewtonTiming(unittest.TestCase):
             self.assertIsNone(seen[0].timing.compile_seconds)
             self.assertIsNone(first[1]['timing']['compile'])
         self.check_no_new_program(problem, x0, 'ragged', max_newton=3)
-        self.assertEqual(untimed(first), untimed(bopt.newton_cg(problem, x0, max_newton=3, use_jit=True)))
+        self.assertEqual(untimed(first), untimed(problem.newton_cg(x0, max_newton=3, use_jit=True)))
 
     def test_use_jit_uniform_padded(self):
         """use_jit, uniform, padded_from: the whole-loop alignment is one program, so row 0's alignment_passes is None
@@ -3656,9 +3663,8 @@ class TestSwitchNewton(unittest.TestCase):
         np.random.seed(7)
         target = t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1))
         ww, pp = ([rng.standard_normal((20, n)) for n in SH] for _ in range(2))
-        kind = bfit.ProbeDerivativesKind(order=1)
-        data = kind.point_forward(target.data, (ww, pp))
-        problem = bopt.least_squares_problem(bgeo.ManifoldGeometryOps(), kind, (ww, pp), data)
+        problem = F.derivative_fit(bgeo.ManifoldGeometryOps(), 'probe', 1, ww, pp, dd.forward(target, 'probe', ww, pp, 1))
+        data = problem.batch.y                                                  # order 1: Taylor = derivatives
         start = t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1)).data
         floors, verdicts = [], []
         real = bopt._switch_sample
@@ -3672,7 +3678,7 @@ class TestSwitchNewton(unittest.TestCase):
         jax.config.update('jax_enable_x64', False)
         try:
             with unittest.mock.patch.object(bopt, '_switch_sample', recording):
-                x, stats = bopt.newton_cg(problem, start, max_newton=30, gtol_rel=1e-12, hessian='switch',
+                x, stats = problem.newton_cg(start, max_newton=30, gtol_rel=1e-12, hessian='switch',
                                           use_jit=True)
         finally:
             jax.config.update('jax_enable_x64', x64)
@@ -3712,23 +3718,23 @@ class TestSwitchNewton(unittest.TestCase):
             self.skipTest("this jax has no jit _cache_size()")
         problem, x0 = self.cases()._switch_case(layer, geometry)
         kw = dict(tr_radius0=self.cases()._untied_radius(problem, x0), use_jit=True)
-        bopt.newton_cg(problem, x0, max_newton=3, step_control='trust_region', **kw)
+        problem.newton_cg(x0, max_newton=3, step_control='trust_region', **kw)
         size = cg._cache_size()
-        x, stats = bopt.newton_cg(problem, x0, max_newton=3, hessian='switch', switch_tau=0.0, **kw)
+        x, stats = problem.newton_cg(x0, max_newton=3, hessian='switch', switch_tau=0.0, **kw)
         self.assertEqual(cg._cache_size(), size, 'the Gauss-Newton phase compiled another CG program')
         self._leaves(x)
         self.assertTrue(any(row['switch_e_n'] is not None for row in stats['history']))
-        x, stats = bopt.newton_cg(problem, x0, max_newton=16, hessian='switch', **kw)
+        x, stats = problem.newton_cg(x0, max_newton=16, hessian='switch', **kw)
         self._leaves(x)
         self.assertIsNotNone(stats['switched_at'])
         self.assertLessEqual(cg._cache_size() - size, 1, 'the switch compiled more than the exact CG program')
         size = cg._cache_size()
-        again = bopt.newton_cg(problem, x0, max_newton=16, hessian='switch', **kw)
+        again = problem.newton_cg(x0, max_newton=16, hessian='switch', **kw)
         self.assertEqual(cg._cache_size(), size, 'a second switch run compiled a CG program')
         self.assertEqual(again[1]['switched_at'], stats['switched_at'])
         if layer == 'ragged':
             jx, jproblem = bopt._prepare_jit_inputs(True, x0, problem)
-            _, eager = bopt.newton_cg(jproblem, jx, max_newton=16, hessian='switch', tr_radius0=kw['tr_radius0'])
+            _, eager = jproblem.newton_cg(jx, max_newton=16, hessian='switch', tr_radius0=kw['tr_radius0'])
             self.assertEqual(eager['switched_at'], stats['switched_at'])
             self.assertEqual(len(eager['losses']), len(stats['losses']))
             for a, b in zip(eager['losses'], stats['losses']):

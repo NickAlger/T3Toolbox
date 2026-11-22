@@ -222,11 +222,11 @@ def _format_header(info: "bopt.NewtonInfo", obj_unweighted: typ.Optional[float])
 # --------------------------------------------------------------------------------------------------
 # Timing: newton_cg(timing=True)'s NewtonInfo.timing, as a line per row and a closing table per run
 # --------------------------------------------------------------------------------------------------
-_PHASE_LABELS = {'previous_callback': 'cb', 'frame': 'frame', 'sweep': 'sweep', 'companion': 'comp',
-                 'residual': 'resid', 'curvature': 'curv', 'gradient': 'grad', 'reference': 'ref', 'cg': 'cg',
+_PHASE_LABELS = {'previous_callback': 'cb', 'frame': 'frame', 'oracle': 'oracle', 'companion': 'comp',
+                 'curvature': 'curv', 'gradient': 'grad', 'reference': 'ref', 'cg': 'cg',
                  'forms': 'forms', 'trial_retraction': 'retr', 'trial_objective': 'obj', 'tracking': 'track',
                  'remainder': 'rest'}                      # PhaseSeconds field -> its label on the time line
-_MODEL_PHASES = ('frame', 'sweep', 'companion', 'residual', 'curvature')
+_MODEL_PHASES = ('frame', 'oracle', 'companion', 'curvature')
 _COMPILE_SHOWN = 1e-6    # seconds: a compile wait below this is the remainder's rounding, not a compile
 
 
@@ -428,8 +428,8 @@ def format_newton_iter(
     retractions and objectives tried (``×1``), ``cb`` the previous row's callback and ``rest`` what no phase covers; a
     phase that did not run on the row (here ``ref``, row 0's) is left out:
 
-    >>> seconds = bopt.PhaseSeconds(previous_callback=2.4e-4, frame=4.6e-4, sweep=9.1e-4, companion=3.4e-6,
-    ...                             residual=9.8e-4, curvature=1.1e-3, gradient=2.7e-3, reference=None, cg=7.3e-2,
+    >>> seconds = bopt.PhaseSeconds(previous_callback=2.4e-4, frame=4.6e-4, oracle=1.9e-3, companion=3.4e-6,
+    ...                             curvature=1.1e-3, gradient=2.7e-3, reference=None, cg=7.3e-2,
     ...                             forms=1.2e-2, trial_retraction=7.8e-4, trial_objective=1.0e-3, tracking=None,
     ...                             remainder=1.6e-4)
     >>> timing = bopt.NewtonTiming(window=9.3e-2, seconds=seconds, compile_seconds=None, trials=1,
@@ -442,7 +442,7 @@ def format_newton_iter(
     ...                        lift_eps=1.4e-4, timing=timing)
     >>> print(disp.format_newton_iter(info, np.array([[1.2e-2]])))
     iter  2 | obj 4.620e+02  ‖g‖ 5.23e+02 (9.3e-03·g₀) | CG 5/200 tol 4.8e+00 resid 2.5e+00 ✓ | TR Δ 6.92e+01 ✓ ‖Δx‖/‖x‖ 1.3e-02 | Δf -4.62e+02 ρ 1.01 | 0.09s | κ +1.2e-02 σ 1.0e+01 ε 1.4e-04
-      time  model 3.5e-03 [frame 4.6e-04 sweep 9.1e-04 comp 3.4e-06 resid 9.8e-04 curv 1.1e-03] | grad 2.7e-03 | cg 7.3e-02 (1.5e-02/it) | forms 1.2e-02 | trials 1.8e-03 ×1 [retr 7.8e-04 obj 1.0e-03] | cb 2.4e-04 | rest 1.6e-04
+      time  model 3.5e-03 [frame 4.6e-04 oracle 1.9e-03 comp 3.4e-06 curv 1.1e-03] | grad 2.7e-03 | cg 7.3e-02 (1.5e-02/it) | forms 1.2e-02 | trials 1.8e-03 ×1 [retr 7.8e-04 obj 1.0e-03] | cb 2.4e-04 | rest 1.6e-04
       rel err   1.2e-02
     """
     header = _format_header(info, obj_unweighted)

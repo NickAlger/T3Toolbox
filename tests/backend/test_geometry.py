@@ -420,10 +420,11 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
         from t3toolbox.backend.ufv_operations import ufv_centers_consistency_residual
         for label, x, labels in self.ragged_points():
             with self.subTest(point=label):
-                xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=10, n=4, r=4)
-                ugeom = bgeo.UniformManifoldGeometryOps.from_point(xu.data)
-                if labels is not None:
-                    ugeom = ugeom.with_sharing(labels)
+                # widths at least the ranks (from_t3 below a rank truncates: the slice after P16), and from_point with
+                # the sharing (D5: it requires a minimal point, the shared notion for a shared one)
+                xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=10, n=max(4, max(x.tucker_ranks)),
+                                                          r=max(4, max(x.tt_ranks)))
+                ugeom = bgeo.UniformManifoldGeometryOps.from_point(xu.data, labels)
                 frame, centers = ugeom.frame((xu.data[0], xu.data[1]))
                 ref_frame, ref_variations = ufv_conversions.ut3_orthogonal_representations(xu.data)
                 self.assertEqual(len(centers), 2)

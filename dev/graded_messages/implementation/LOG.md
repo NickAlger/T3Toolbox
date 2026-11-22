@@ -1190,3 +1190,9 @@ accepted trial's `point_objective` value carried forward as the next reference (
 per the reviewer's prototype and the same comparison 2026.5.0 made, without its extra forward per accepted point; the
 history reports the carried value; tests that relied on the mixed routes get a route-independent mechanism. Backlog:
 the pre-existing default-radius tie. In round 1.
+Round 1 (`P16_part2_RESPONSE_r1.md`): D9 built as (d) (`_point_objective_parts`, `_scored`; one scoring per start;
+the carried value through every path; the history reports it; route-independent mechanisms in the tests that relied on
+mixed routes; a like-with-like test). `P16_part2_REVIEW_r2.md`: SIGN OFF (the build bitwise equal to the reviewer's
+prototype on 36 cases; no test weakened, four reviewer mutants killed; the frame-route `f_resolution` is the right
+scale for point-route values, by the rounding analysis). Expected red: 103 ids (display 13, frontend 90). **P16 part 2
+committed to `p16-wip`.** Next: part 3 (the display and record), the same implementer.
