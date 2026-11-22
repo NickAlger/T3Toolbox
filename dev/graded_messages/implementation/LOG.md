@@ -1205,3 +1205,9 @@ weight-shaped records; header-only for an oracle without block sums); `format_ne
 the multi-index table for `m >= 2`. Full suite: 90 red, all frontend (`P16_part3_EXPECTED_RED.txt`). Claude confirmed
 the implementer's reading that the plan's "the display reads `f_resolution`" is the floor (part 2), no printed cell.
 In review.
+`P16_part3_REVIEW_r1.md` NOT YET on one finding: the training table's numerator (`info.lm.batch`) and denominator (the
+display's `batch`) could come from different batches (0.550 recorded against a true 2.469). Ruled by Claude: the
+display reports its errors on the batch it is given, numerator and denominator both; when that batch is the run's
+(`is`), the numerator reuses the held `r` (no sweep), otherwise it is queried at the model's frame without `held`, as
+validation is. Keeps the planned signature and gives `batch` its meaning. For part 4: the frontend hands the display
+the object the optimizer runs on; the translation keeps the both-or-neither check on `val_sample`/`val_data`.
