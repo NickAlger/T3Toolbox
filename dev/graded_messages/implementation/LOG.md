@@ -1267,3 +1267,8 @@ derivative of the transpose along a direction, needing only a data covector, lik
 the methods, and the objective-dependent Hessian of a fit (Gauss-Newton plus the curvature term, c = omega^2 r) is
 already in the fitting layer. The real issue may be the name "Hessian" (candidate: `*_corewise_transpose_derivative`).
 To decide together with first-class weights.
+And (the maintainer): "the transpose should take a vector. J: X -> Y', J^T: Y'' -> X' or Y -> X'. The (Gauss-Newton)
+Hessian: Hgn = J^T W J, where W: Y' -> Y is the Riesz map. We need to get this all settled and typed consistently. I
+think we may be mixing and matching Banach space transposes with Hilbert space transposes." The audit for the pause
+types every operation this way (data side and parameter side), and marks each place where a Riesz map (data: the
+weight and the jet flip; parameters: the geometry's metric and projection) is applied implicitly or partly.
