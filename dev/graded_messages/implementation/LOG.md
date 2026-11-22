@@ -1196,3 +1196,12 @@ mixed routes; a like-with-like test). `P16_part2_REVIEW_r2.md`: SIGN OFF (the bu
 prototype on 36 cases; no test weakened, four reviewer mutants killed; the frame-route `f_resolution` is the right
 scale for point-route values, by the rounding analysis). Expected red: 103 ids (display 13, frontend 90). **P16 part 2
 committed to `p16-wip`.** Next: part 3 (the display and record), the same implementer.
+
+### P16 part 3 (the display and record) built (2026-11-21)
+
+`P16_part3_HANDOVER.md`: `make_newton_display(oracle, batch, val_batch, ...)` (denominators once per batch; the
+training numerator through `info.lm`'s held `r`, no sweep; validation without `held`; unweighted, unscaled block sums;
+weight-shaped records; header-only for an oracle without block sums); `format_newton_iter(..., order, error_table)`;
+the multi-index table for `m >= 2`. Full suite: 90 red, all frontend (`P16_part3_EXPECTED_RED.txt`). Claude confirmed
+the implementer's reading that the plan's "the display reads `f_resolution`" is the floor (part 2), no printed cell.
+In review.
