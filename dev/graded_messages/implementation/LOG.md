@@ -1240,3 +1240,10 @@ first-class data-space weights in the sampling functions. Also for that pause (f
 the oracle's `y` cannot carry the frame stack `C`, so a stacked local model now shares one `y` across its elements,
 where the old factories took a residual per element (a capability narrowing, accepted for P16, noted for the
 CHANGELOG, to discuss with the data-space design).
+`P16_part4a_REVIEW_r1.md` (the fresh reviewer): NOT YET, nothing blocking; the translation keeps the old meaning on 25
+old-form calls against the pre-P16 library (dx at most 1.4e-14; Adam 9e-8 by its eps). Ruled by Claude: fix the
+`(1,)` probe weight broadcast, the frame orthogonality tolerance (effective_rtol), the corewise `frame=` (structural
+raise), an untied given frame on a shared geometry (safe-mode check, for `local_model(frame=)` and
+`newton_cg(start_frame=)`; the same gap existed in 2026.5.0), the stacked-`y` shim, `_is_packed`, the duplicated batch
+logic, test form; the translation tests in 4b to cover a regularized custom draw and order >= 2. The 4b implementer
+fixes 4a first; the reviewer checks; then 4b.
