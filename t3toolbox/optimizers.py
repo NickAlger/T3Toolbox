@@ -100,34 +100,26 @@ class _Setup:
         return t3.TuckerTensorTrain(*cores)
 
 
-def _setup(geometry, oracle, batch, x0, who) -> _Setup:
+def _setup(geometry, oracle, batch, x0) -> _Setup:
     """The frontend's work before a backend optimizer: the layer check, the batch check (structural, before any
-    work), x0's reduction to minimal ranks, the backend geometry, the batch packed for a uniform x0."""
+    work), x0's reduction to minimal ranks, the backend geometry, the batch packed for a uniform x0 (the reduction
+    keeps the packed width N, so packing at the given x0 is packing at the reduced one)."""
     _fitting._require_layer(geometry, x0)
-    if hasattr(oracle, 'check_batch') and not _fitting._is_packed(oracle, batch):
-        oracle.check_batch(batch, tuple(x0.shape))
+    bbatch = _fitting.prepare_batch(oracle, batch, x0)
     sharing = _fitting._sharing_of(geometry)
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
         x0 = uf.uniform_minimal(x0, sharing=sharing)          # transparent SHARED-minimal reduction (no-op if minimal)
     elif _fitting._is_manifold(geometry):
         x0 = _ragged_minimal(x0, sharing)                     # mirror of uniform_minimal (no-op if minimal)
-    bbatch = _pack(oracle, batch, x0)
     return _Setup(_fitting.backend_geometry(geometry, x0), x0, (x0.data[0], x0.data[1]), bbatch)
 
 
-def _pack(oracle, batch, x0):
-    """A least-squares batch packed for a uniform x0 (an already packed one, and another oracle's, unchanged)."""
-    if batch is not None and isinstance(x0, ut3.UniformTuckerTensorTrain) and isinstance(batch, LeastSquaresBatch) \
-            and not _fitting._is_packed(oracle, batch):
-        return uf.pack_batch(oracle.kind, oracle.order, batch, x0.N)
-    return batch
-
-
 def _frontend_draw(oracle, draw, x0):
-    """A draw for a uniform x0 packs what it returns (a ragged batch from the caller's draw)."""
+    """A draw for a uniform x0 packs what it returns (a ragged batch from the caller's draw; not re-checked each
+    step)."""
     if draw is None or not isinstance(x0, ut3.UniformTuckerTensorTrain):
         return draw
-    return lambda rng: _pack(oracle, draw(rng), x0)
+    return lambda rng: _fitting.prepare_batch(oracle, draw(rng), x0, check=False)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -182,8 +174,8 @@ def _old_fit(
         if weight is not None and kind in ('apply', 'entries'):
             raise ValueError(f"the plain '{kind}' kind takes no residual weight (no mode or order axis); "
                              "per-mode weighting is defined for probe, per-order for the derivative kinds.")
-        wm = _fitting._canonical_weight(weight, kind, d, 0)
-        w = None if wm is None else np.ascontiguousarray(wm[:d, 0])
+        wm = _fitting._canonical_weight(weight, kind, d, 0)       # (1, 1) or (m >= d, 1): one row broadcasts
+        w = None if wm is None else np.ascontiguousarray(np.broadcast_to(wm[:d, 0], (d,)))
         return LeastSquaresOracle(kind, ()), LeastSquaresBatch(sample, data, w)
     if kind not in _OLD_DERIVATIVE:
         raise ValueError(f"unknown sampling kind {kind!r}; expected one of "
@@ -304,7 +296,7 @@ def gradient_descent(
     >>> stats['losses'][-1] < 0.1 * stats['losses'][0]
     True
     """
-    s = _setup(geometry, oracle, batch, x0, 'gradient_descent')
+    s = _setup(geometry, oracle, batch, x0)
     x_cores, stats = bopt.gradient_descent(s.geom, oracle, s.batch, s.x0_cores, regularizer,
                                            g0_reference=g0_reference, **kwargs)
     return s.rewrap(x_cores), stats
@@ -327,7 +319,7 @@ def mc_sgd(
     :py:func:`gradient_descent`). Each step builds a model afresh on a drawn batch: the oracle scales the misfit to
     estimate the full one, and the ``regularizer`` is not scaled. A custom ``draw(rng)`` returns a batch (ragged; it
     is packed for a uniform ``x0``). See :py:func:`t3toolbox.backend.optimizers.mc_sgd`."""
-    s = _setup(geometry, oracle, batch, x0, 'mc_sgd')
+    s = _setup(geometry, oracle, batch, x0)
     x_cores, stats = bopt.mc_sgd(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
                                  draw=_frontend_draw(oracle, draw, s.x0), use_jit=use_jit, **kwargs)
     return s.rewrap(x_cores), stats
@@ -355,7 +347,7 @@ def adam(
                       "representation (measured ~1e-2 between numpy, jax and uniform). It runs, but COREWISE "
                       "is the intended geometry for adam; mc_sgd / newton_cg are the gauge-invariant "
                       "manifold optimizers.", RuntimeWarning, stacklevel=3)
-    s = _setup(geometry, oracle, batch, x0, 'adam')
+    s = _setup(geometry, oracle, batch, x0)
     x_cores, stats = bopt.adam(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
                                draw=_frontend_draw(oracle, draw, s.x0), use_jit=use_jit, **kwargs)
     return s.rewrap(x_cores), stats
@@ -533,7 +525,8 @@ def newton_cg(
     ranks first, and a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe
     mode ``x0`` must equal ``x_old`` (the zero padding) and, with sharing, ``x_old``'s factors must be tied.
     ``start_frame`` gives the frame directly (a ``T3Frame`` / ``UT3Frame`` of ``x0`` after its reduction; checked
-    structurally, and in safe mode orthonormal, consistent and representing ``x0``). ``g0_reference='cone'`` takes the reference
+    structurally, and in safe mode orthonormal, consistent, tied on a shared geometry and representing ``x0``).
+    ``g0_reference='cone'`` takes the reference
     ``‖g0‖`` at the zero tensor at the frame aligned with the data gradient there (the ``cone_*`` options;
     ``cone_max_passes=0`` evaluates it at the zero tensor's hint-free start). ``use_jit`` governs the alignment as well as CG. These need a
     manifold geometry. Every set option is forwarded and unset ones are not, so without these keywords the run and
@@ -819,18 +812,17 @@ def newton_cg(
     bopt._check_switch_options(mode, switch_tau, switch_k, switch_cg_forcing_power, switch_track)   # likewise
     if not isinstance(timing, (bool, np.bool_)):
         raise TypeError('newton_cg: timing must be a bool, got %r' % (timing,))
-    if val_batch is not None and hasattr(oracle, 'check_batch') and not _fitting._is_packed(oracle, val_batch):
+    if val_batch is not None:                        # checked (structural, before any work) and packed for a uniform x0
         _fitting._require_layer(geometry, x0)
-        oracle.check_batch(val_batch, tuple(x0.shape))               # structural, before any work
-    s = _setup(geometry, oracle, batch, x0, 'newton_cg')
+        val_batch = _fitting.prepare_batch(oracle, val_batch, x0)
+    s = _setup(geometry, oracle, batch, x0)
     x0_cores, run_batch = s.x0_cores, s.batch
     to_jax = bool(use_jit) and common.jax_available
     if to_jax:                                       # convert here, so the display holds the very batch the run uses
         x0_cores, run_batch = bopt._prepare_jit_inputs(True, x0_cores, run_batch)
     records = None
     if callback is None and verbose:
-        callback, records = bdisp.make_newton_display(oracle, run_batch, _pack(oracle, val_batch, s.x0),
-                                                      error_table=error_table)
+        callback, records = bdisp.make_newton_display(oracle, run_batch, val_batch, error_table=error_table)
     seam = _padded_start_keywords(geometry, s, x0, start_frame, padded_from, to_jax, g0_reference, dict(
         padded_oversampling=padded_oversampling, padded_oversampled_passes=padded_oversampled_passes,
         padded_max_passes=padded_max_passes, padded_tol=padded_tol, padded_alternate=padded_alternate,

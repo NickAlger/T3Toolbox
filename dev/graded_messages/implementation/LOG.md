@@ -1254,3 +1254,8 @@ the engine's `w_tilde_step` calls `jets.jet_to_dual_jet(kind, order, r, weight)`
 flipped, one function; the standalone transposes and Hessians reach it with no weight, so they apply the flip and fix
 the weight to the identity, with no option. The pause's audit covers every `jet_to_dual_jet` / `dual_jet_to_jet` call
 site and whether a weight reaches it.
+Round 1 (`P16_part4a_RESPONSE_r1.md`): all ten 4a findings dealt with (`prepare_batch` the one batch helper; the tie
+check on given frames; `effective_rtol`; the corewise `frame=` raises). `P16_part4a_REVIEW_r2.md`: SIGN OFF (25
+old-form cases and 4 new-form cases still match the pre-P16 library). **P16 part 4a committed to `p16-wip`.** For 4b
+from the review: a per-mode probe weight on noisy data in the translation test; a bad `val_batch` in the bad-batch
+test. Next: 4b, the same implementer.

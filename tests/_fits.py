@@ -142,8 +142,9 @@ def old_model(
     """The 2026.5.0 factory ``<kind>_model(geometry, x, sample, residual, ...)`` in the new form: the data
     ``y = z(x) - residual`` (``z`` from the ragged point; derivative kinds through the derivative data), then
     ``fitting.local_model``. The model's residual is ``residual`` to rounding. The data cannot carry the point's stack
-    (the oracle's ``y`` broadcasts over it), so a stacked ``x`` needs a residual whose ``y`` is the same for every
-    element."""
+    (the oracle's ``y`` broadcasts over it: one ``y`` per stacked model), so for a stacked ``x`` the residual must be
+    ``z(x) - y`` with one ``y`` for every element; another raises (it would fit another residual than the one
+    stated)."""
     import t3toolbox.fitting as fitting
     import t3toolbox.uniform_tucker_tensor_train as ut3
     import _derivative_data as dd
@@ -153,18 +154,27 @@ def old_model(
         z = dd.forward(rx, base, first, pp, order)
     else:
         z = rx.entries(sample) if kind == 'entries' else (rx.probe(sample) if kind == 'probe' else rx.apply(sample))
+    stack = len(rx.stack_shape)
     if isinstance(z, (list, tuple)):
         y = [np.asarray(zi) - np.asarray(ri) for zi, ri in zip(z, residual)]
-        stack = len(rx.stack_shape)
         if stack:
-            y = [yi[(slice(None),) * (yi.ndim - 1 - stack) + (0,) * stack] for yi in y]
+            y = [_one_over_the_stack(yi, (slice(None),) * (yi.ndim - 1 - stack), stack) for yi in y]
     else:
         y = np.asarray(z) - np.asarray(residual)
-        stack = len(rx.stack_shape)
         if stack:
-            y = y[(Ellipsis,) + (0,) * stack]
+            y = _one_over_the_stack(y, (Ellipsis,), stack)
     oracle, batch = old_vocabulary(kind, sample, y, tuple(rx.shape), order, weight)
     return fitting.local_model(geometry, oracle, batch, x, **kwargs)
+
+
+def _one_over_the_stack(y, lead, stack):
+    """``y``'s element 0 over the stack axes (the last ``stack`` axes after ``lead``), after checking every element
+    has the same ``y`` (to rounding)."""
+    first = y[lead + (0,) * stack]
+    if not np.allclose(y, first[lead + (None,) * stack], rtol=1e-9, atol=1e-9 * max(1.0, float(np.max(np.abs(y))))):
+        raise ValueError('old_model: a stacked point needs one y for every element (the residual z(x_c) - y); this '
+                         'residual gives a different y per element')
+    return first
 
 
 def old_factory(kind: str):

@@ -585,8 +585,8 @@ class LocalModel:
 
     def retract(self, p):                        # the geometry's retraction from this frame: a frontend point
         _require_at_frame(self.frame, p)
-        if isinstance(self.geometry, sg.SharedGeometry):
-            return self.geometry.retract(p, shared_data=self.geometry.precompute(self.frame))
+        if isinstance(self.geometry, sg.SharedGeometry):        # the companion the build computed (geom.precompute)
+            return self.geometry.retract(p, shared_data=self.backend.geom_aux)
         return self.geometry.retract(p)
 
 
@@ -671,7 +671,8 @@ def _tied(geometry, x):
 
 
 def _is_packed(oracle, batch) -> bool:
-    '''Whether a least-squares batch is already packed for the uniform layer (its sample a supercore, not a list).'''
+    '''Whether a least-squares batch is already packed for the uniform layer (its sample a supercore, not a list).
+    Asked only for a uniform point: a ragged point's batch is always checked.'''
     return (getattr(oracle, 'kind', None) in ('probe', 'apply') and isinstance(batch, LeastSquaresBatch)
             and not isinstance(batch.sample, (tuple, list)))
 
@@ -680,33 +681,34 @@ def prepare_batch(
         oracle,
         batch,
         x,                           # the point: its shape, and on the uniform layer its width N
-        who:   str,
+        check:  bool = True,         # False: pack only (a draw's batch, made by the caller's draw every step)
 ):                                   # the batch the backend takes (packed on the uniform layer)
-    '''The frontend's batch handling (private to the frontend; the optimizers and :py:func:`local_model` share it):
-    ``oracle.check_batch(batch, x.shape)`` on a ragged batch when the oracle has it (structural, before any work;
-    O-18), then, for a uniform ``x``, a ``LeastSquaresBatch`` packed with
-    :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch` (an already packed one, and another oracle's batch,
-    pass unchanged).'''
+    '''The frontend's batch handling, the one place for it (private to the frontend; the optimizers and
+    :py:func:`local_model` share it): ``oracle.check_batch(batch, x.shape)`` when the oracle has it (structural,
+    before any work; O-18), then, for a uniform ``x``, a ``LeastSquaresBatch`` packed with
+    :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`. A batch already packed for a uniform ``x`` is neither
+    checked (the checker reads the ragged form) nor packed again; another oracle's batch passes unchanged.'''
     if batch is None:
         return None
-    if hasattr(oracle, 'check_batch') and not _is_packed(oracle, batch):
+    uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
+    packed = uniform and _is_packed(oracle, batch)
+    if check and hasattr(oracle, 'check_batch') and not packed:
         oracle.check_batch(batch, tuple(x.shape))
-    if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(batch, LeastSquaresBatch) \
-            and not _is_packed(oracle, batch):
+    if uniform and isinstance(batch, LeastSquaresBatch) and not packed:
         return ufit.pack_batch(oracle.kind, oracle.order, batch, x.N)
     return batch
 
 
 def check_given_frame(
-        geometry,
+        geometry,                    # a manifold geometry (a corewise one has no frame of its own: the point)
         frame,                       # a T3Frame / UT3Frame the caller supplied
         x,                           # the point it must be a frame of
         who:  str,
 ) -> None:
-    '''Safe mode (O-5): a frame the caller supplies is checked once, numerically -- on a manifold geometry that it
-    is orthonormal, represents ``x``, and is consistent (``consistency_residual`` within
-    ``safety.effective_rtol``; ``L`` against ``R`` through ``D``); on a corewise one that it is the ``(B, G, G, G)``
-    frame of ``x``. Skipped in unsafe mode and under a jax trace. Its type is checked always (structural).'''
+    '''Safe mode (O-5): a frame the caller supplies is checked once, numerically: that it is orthonormal and
+    consistent (``orthogonality_residual`` and ``consistency_residual`` within ``safety.effective_rtol``, so a
+    float32 frame passes), that it represents ``x``, and on a shared geometry that its down cores are tied under the
+    geometry's sharing. Skipped in unsafe mode and under a jax trace. Its type is checked always (structural).'''
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     frame_type = ubv.UT3Frame if uniform else bvf.T3Frame
     if not isinstance(frame, frame_type):
@@ -720,12 +722,16 @@ def check_given_frame(
         base = ut3.UniformTuckerTensorTrain(data[0], data[2], tuple(data[4]), ut3.UT3Masks(data[5][0], data[5][2]))
     else:
         base = t3.TuckerTensorTrain(data[0], data[2])
-    if _is_manifold(geometry):
-        safety.require(bool(np.all(frame.is_orthogonal())), '%s: the frame is not orthonormal' % who)
-        rtol = safety.effective_rtol(*arrays)
-        safety.require(bool(np.all(np.asarray(frame.consistency_residual) <= rtol)),
-                       '%s: the frame is not consistent (its left and right cores do not describe one point through '
-                       'its down cores; consistency_residual above %.1e)' % (who, rtol))
+    rtol = safety.effective_rtol(*arrays)
+    safety.require(bool(np.all(frame.is_orthogonal(atol=rtol))), '%s: the frame is not orthonormal' % who)
+    safety.require(bool(np.all(np.asarray(frame.consistency_residual) <= rtol)),
+                   '%s: the frame is not consistent (its left and right cores do not describe one point through '
+                   'its down cores; consistency_residual above %.1e)' % (who, rtol))
+    sharing = _sharing_of(geometry)
+    if sharing is not None:
+        safety.require(bool(np.all(base.has_shared_tucker_factors(sharing, rtol=rtol))),
+                       '%s: the frame\'s down cores are not tied under the geometry\'s sharing %r (a shared '
+                       'geometry\'s frame is the frame of a tied point)' % (who, tuple(sharing)))
     safety.require(bool(np.all(base.allclose(x))), '%s: the frame does not represent the point' % who)
 
 
@@ -737,16 +743,18 @@ def local_model(
         regularizer:        typ.Any = None,        # e.g. IdentityRegularizer(lam)
         hessian:            str = 'gauss_newton',  # or 'exact'
         curvature_damping:  typ.Optional[float] = None,   # exact only; None = the geometry's default
-        frame:              typ.Any = None,        # a T3Frame / UT3Frame of x the caller supplies (O-5), or None
+        frame:              typ.Any = None,        # manifold only: a T3Frame / UT3Frame of x the caller supplies (O-5)
 ) -> LocalModel:                                   # tangents in and out, the same-frame guard
     '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
-    It checks the batch (``oracle.check_batch`` on a ragged batch, when the oracle has it), packs it for a uniform
-    ``x``, and in safe mode checks a ``frame`` the caller gives (:py:func:`check_given_frame`), then calls the
+    It checks the batch (``oracle.check_batch``, when the oracle has it), packs it for a uniform ``x``, and in safe
+    mode checks a ``frame`` the caller gives (:py:func:`check_given_frame`: orthonormal, consistent, tied on a shared
+    geometry, representing ``x``), then calls the
     backend :py:func:`~t3toolbox.backend.optimizers.local_model`. The model keeps the user's point: no reduction to
     minimal ranks (the tangents the user builds live at its frame). A shared geometry ties ``x``'s factors first, as
     its ``frame`` does. A uniform manifold model is built from the frame (``from_frame``), so a non-minimal ``x``
-    works (D5).
+    works (D5). ``frame=`` is for a manifold geometry; on a corewise one the frame is the point itself, and a given
+    frame raises (structural).
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -770,17 +778,18 @@ def local_model(
     ValueError: ...
     '''
     _require_layer(geometry, x)
+    uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
+    if frame is not None and not manifold:
+        raise ValueError('local_model: frame= needs a manifold geometry (MANIFOLD / UNIFORM_MANIFOLD, or a shared '
+                         'wrapper over one); on a corewise geometry the frame is the point itself: pass frame=None')
     if frame is not None:
         check_given_frame(geometry, frame, x, 'local_model')
     else:
         x = _tied(geometry, x)
-    bbatch = prepare_batch(oracle, batch, x, 'local_model')
-    uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
+    bbatch = prepare_batch(oracle, batch, x)
     frame_data = centers = None
     if frame is not None:                                                # the caller's frame, without centers
         frame_data = frame.data
-        if not manifold:                                                 # the corewise frame is the point
-            frame_data = (frame_data[0], frame_data[2]) + ((tuple(frame_data[4]), x.masks.data) if uniform else ())
     elif uniform and manifold:                                           # D5's path: the geometry from the frame
         frame_data, variations = ufv_conversions.ut3_orthogonal_representations(x.data)
         centers = (variations[0], variations[1])
