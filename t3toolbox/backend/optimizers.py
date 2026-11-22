@@ -1836,7 +1836,9 @@ def _objective_resolution(
     ``1/2 |S(x) - y|^2``, ``eps (|omega y| |omega r| + |f|)``, scaled on a drawn batch), queried here at the model's
     frame with its ``held``; the regularizer adds ``eps |rho|`` (the oracle's covers the misfit only; together they are
     the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). An oracle without ``f_resolution``: ``eps |f|`` and
-    ``eps |rho|``. ``eps`` is read off the dtype of the model's ``f`` (TARGET_DECISIONS 8.4)."""
+    ``eps |rho|``. ``eps`` is read off the dtype of the model's ``f`` (TARGET_DECISIONS 8.4). The resolution is a scale
+    estimate, so either route's ``|r|`` serves: the frame route's here sizes the point-route values the acceptance
+    compares (D9) as well."""
     eps = _resolution_eps(lm.f)
     rho = 0.0 if regularization is None else abs(float(regularization))
     if 'f_resolution' in tuple(getattr(lm.oracle, 'optional_outputs', ())):

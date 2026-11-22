@@ -1211,3 +1211,8 @@ display reports its errors on the batch it is given, numerator and denominator b
 (`is`), the numerator reuses the held `r` (no sweep), otherwise it is queried at the model's frame without `held`, as
 validation is. Keeps the planned signature and gives `batch` its meaning. For part 4: the frontend hands the display
 the object the optimizer runs on; the translation keeps the both-or-neither check on `val_sample`/`val_data`.
+Round 1 (`P16_part3_RESPONSE_r1.md`): the display's errors on its own `batch` (fast path on the run's batch, a
+held-free forward otherwise; no unwt on another batch); `P16_part3_REVIEW_r2.md`: SIGN OFF (the reviewer's case now
+equals the dense errors on the display's batch). Expected red: 90, all frontend. **P16 part 3 committed to
+`p16-wip`.** Next: part 4 (the frontend and the translation), the same implementer; a fresh reviewer for part 4 (the
+reviewer's context is near its limit), briefed by the reviewer's own handoff note.
