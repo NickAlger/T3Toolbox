@@ -1272,3 +1272,4 @@ Hessian: Hgn = J^T W J, where W: Y' -> Y is the Riesz map. We need to get this a
 think we may be mixing and matching Banach space transposes with Hilbert space transposes." The audit for the pause
 types every operation this way (data side and parameter side), and marks each place where a Riesz map (data: the
 weight and the jet flip; parameters: the geometry's metric and projection) is applied implicitly or partly.
+The maintainer: the audit for the pause is done by an agent (to preserve Claude's context), when the pause arrives.
