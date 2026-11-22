@@ -28,6 +28,7 @@ import t3toolbox.corewise as cw
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
+import _fits as F                   # the 2026.5.0 factories' vocabulary, in the new form (P16)
 
 SHAPE = (7, 8, 9)
 TUCKER_RANKS = (3, 4, 2)
@@ -35,7 +36,7 @@ TT_RANKS = (1, 2, 3, 1)
 N_SAMPLES = 20
 KINDS = ('apply', 'entries', 'probe')
 GEOMS = {'manifold': t3m.MANIFOLD, 'corewise': t3m.COREWISE}
-_FACTORY = {'apply': fitting.apply_model, 'entries': fitting.entries_model, 'probe': fitting.probe_model}
+_FACTORY = {k: F.old_factory(k) for k in KINDS}
 # tol: manifold matches to ~1e-13, corewise to ~1e-9 (large raw-core magnitudes) -> a relative band.
 RTOL, ATOL = 1e-9, 1e-9
 
@@ -181,8 +182,8 @@ class TestLocalModel(unittest.TestCase):
         r = [np.random.randn(20, N) for N in (6, 7, 8)]
         for ug, rg in [(ut3m.UNIFORM_MANIFOLD, t3m.MANIFOLD), (ut3m.UNIFORM_COREWISE, t3m.COREWISE)]:
             with self.subTest(geom=type(ug).__name__):
-                um = fitting.probe_model(ug, Xu, ww, r, regularizer=R)
-                rm = fitting.probe_model(rg, Xr, ww, r, regularizer=R)
+                um = F.old_factory('probe')(ug, Xu, ww, r, regularizer=R)
+                rm = F.old_factory('probe')(rg, Xr, ww, r, regularizer=R)
                 p = ug.randn(um.frame)
                 two_form = (um.objective_value + um.gradient.corewise_inner(p)
                             + 0.5 * p.corewise_inner(um.gn_hessian(p)))
@@ -328,13 +329,13 @@ class TestLocalModel(unittest.TestCase):
         pp = [rng.standard_normal((NW, N)) for N in shape]
         index = np.stack([rng.integers(0, N, size=NW) for N in shape], axis=0)
         cases = [
-            ('apply', fitting.apply_derivatives_model, (X, ww, pp, order),
+            ('apply', F.old_factory('apply_derivatives'), (X, ww, pp, order),
              bfit.apply_derivatives_kind(order, omega), (ww, pp),
              np.asarray(pd.t3_apply_derivatives(ww, pp, X.data, order))),
-            ('entries', fitting.entries_derivatives_model, (X, index, pp, order),
+            ('entries', F.old_factory('entries_derivatives'), (X, index, pp, order),
              bfit.entries_derivatives_kind(order, omega), (index, pp),
              np.asarray(pd.t3_entries_derivatives(index, pp, X.data, order))),
-            ('probe', fitting.probe_derivatives_model, (X, ww, pp, order),
+            ('probe', F.old_factory('probe_derivatives'), (X, ww, pp, order),
              bfit.probe_derivatives_kind(order, omega), (ww, pp),
              [np.asarray(z) for z in pd.t3_probe_derivatives(ww, pp, X.data, order)]),
         ]
@@ -442,11 +443,11 @@ class TestResidualWeighting(unittest.TestCase):
         W = rng.uniform(0.2, 2.0, size=(d, order + 1))           # a genuine full matrix
         for geom in (t3m.MANIFOLD, t3m.COREWISE):
             with self.subTest(geom=type(geom).__name__):   # name, not the object -- xdist reports must serialize (execnet)
-                w = fitting.probe_derivatives_model(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'], weight=W)
+                w = F.old_factory('probe_derivatives')(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'], weight=W)
                 self.assertTrue(np.allclose(float(w.objective_value),
                                             self._probe_obj_oracle(s['r_probe'], W, order)))
                 # weighted gradient 𝒥ᵀ(ω²r) == unweighted gradient on the explicitly-scaled ω²⊙r
-                u2 = fitting.probe_derivatives_model(geom, s['x'], s['ww'], s['pp'], order,
+                u2 = F.old_factory('probe_derivatives')(geom, s['x'], s['ww'], s['pp'], order,
                                                      self._probe_scale(s['r_probe'], W, order, 2), weight=None)
                 self.assertTrue(w.gradient.allclose(u2.gradient, rtol=1e-9, atol=1e-11).all())
                 # Hessian consistency: pᵀHp == ‖ω⊙Jp‖², and H p == 𝒥ᵀ(ω²⊙𝒥Πp) (hand-rolled, ω explicit)
@@ -469,13 +470,13 @@ class TestResidualWeighting(unittest.TestCase):
         for w_in, full in [(row, np.broadcast_to(row, (d, order + 1))),
                            (col, np.broadcast_to(col, (d, order + 1)))]:
             with self.subTest(shape=np.shape(w_in)):
-                a = fitting.probe_derivatives_model(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'], weight=w_in)
-                b = fitting.probe_derivatives_model(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'], weight=full)
+                a = F.old_factory('probe_derivatives')(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'], weight=w_in)
+                b = F.old_factory('probe_derivatives')(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'], weight=full)
                 self.assertTrue(np.allclose(float(a.objective_value), float(b.objective_value)))
                 self.assertTrue(a.gradient.allclose(b.gradient, rtol=1e-10, atol=1e-12).all())
         # bare 1-D order vector == explicit (1, order+1) row (backward compat)
-        bare = fitting.probe_derivatives_model(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'], weight=row)
-        rowm = fitting.probe_derivatives_model(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'],
+        bare = F.old_factory('probe_derivatives')(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'], weight=row)
+        rowm = F.old_factory('probe_derivatives')(geom, s['x'], s['ww'], s['pp'], order, s['r_probe'],
                                                weight=row.reshape(1, -1))
         self.assertTrue(np.allclose(float(bare.objective_value), float(rowm.objective_value)))
 
@@ -487,15 +488,15 @@ class TestResidualWeighting(unittest.TestCase):
         rng = np.random.default_rng(3)
         omega = rng.uniform(0.3, 1.5, size=order + 1)
         index = np.stack([np.random.randint(0, N, size=s['r_scalar'].shape[1]) for N in SHAPE], axis=0)
-        for name, model in [('apply', fitting.apply_derivatives_model(geom, s['x'], s['ww'], s['pp'], order, s['r_scalar'], weight=omega)),
-                            ('entries', fitting.entries_derivatives_model(geom, s['x'], index, s['pp'], order, s['r_scalar'], weight=omega))]:
+        for name, model in [('apply', F.old_factory('apply_derivatives')(geom, s['x'], s['ww'], s['pp'], order, s['r_scalar'], weight=omega)),
+                            ('entries', F.old_factory('entries_derivatives')(geom, s['x'], index, s['pp'], order, s['r_scalar'], weight=omega))]:
             with self.subTest(kind=name):
                 oracle = 0.5 * np.sum((omega.reshape((order + 1,) + (1,) * (s['r_scalar'].ndim - 1)) * s['r_scalar']) ** 2)
                 self.assertTrue(np.allclose(float(model.objective_value), oracle))
         # a per-mode weight (d, order+1) with d>1 rows -> structural error (backend raises when applied)
         bad = np.ones((s['d'], order + 1))
         with self.assertRaises(ValueError):
-            fitting.apply_derivatives_model(geom, s['x'], s['ww'], s['pp'], order, s['r_scalar'], weight=bad).objective_value
+            F.old_factory('apply_derivatives')(geom, s['x'], s['ww'], s['pp'], order, s['r_scalar'], weight=bad).objective_value
 
     def test_plain_probe_per_mode(self):
         '''Plain probe (order 0) per-mode weight (d,): hand-summed ½Σ_i ω_i²‖r_i‖² + the ω²r-scaled gradient
@@ -541,8 +542,8 @@ class TestPerModeWeightRowCount(unittest.TestCase):
 
     def test_over_long_is_truncated(self):
         import t3toolbox.backend.fitting as bfit
-        m_long = fitting.probe_model(t3m.MANIFOLD, self.x, self.ww, self.r, weight=self.w5)
-        m_d = fitting.probe_model(t3m.MANIFOLD, self.x, self.ww, self.r, weight=self.w5[:3])
+        m_long = F.old_factory('probe')(t3m.MANIFOLD, self.x, self.ww, self.r, weight=self.w5)
+        m_d = F.old_factory('probe')(t3m.MANIFOLD, self.x, self.ww, self.r, weight=self.w5[:3])
         self.assertAlmostEqual(float(m_long.objective_value), float(m_d.objective_value), places=10)
         k_long = bfit.probe_kind(weight=self.w5)
         k_d = bfit.probe_kind(weight=self.w5[:3])
@@ -551,13 +552,13 @@ class TestPerModeWeightRowCount(unittest.TestCase):
     def test_short_is_rejected(self):
         import t3toolbox.backend.fitting as bfit
         with self.assertRaises(ValueError):
-            fitting.probe_model(t3m.MANIFOLD, self.x, self.ww, self.r, weight=self.w5[:2])
+            F.old_factory('probe')(t3m.MANIFOLD, self.x, self.ww, self.r, weight=self.w5[:2])
         with self.assertRaises(ValueError):
             bfit.probe_kind(weight=self.w5[:2]).sumsq(self.r, 1)
 
 
 class TestUniformLayerLocalModel(unittest.TestCase):
-    '''U7b: the uniform roll-your-own surface. ``fitting.apply_model`` &c. dispatch a
+    '''U7b: the uniform roll-your-own surface. ``F.old_factory('apply')`` &c. dispatch a
     ``UniformTuckerTensorTrain`` x to a ``fitting.LocalModel`` on a UT3Frame (UT3Tangent-valued gradient /
     Hessian) -- one model class serves both representations.
     Oracle: the tested backend ``LocalModel`` (== ragged) -- objective / gradient / gn_quadratic /
@@ -585,14 +586,14 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         jet_v = [rng.standard_normal((order + 1, NW, N)) for N in shape]  # probe-deriv observed
         # (kind_name, frontend factory, factory sample-args, backend sample, backend data, order, weight)
         return x, order, omega, [
-            ('apply',   fitting.apply_model,   (ww,),        ww,           scal,  None,  None),
-            ('entries', fitting.entries_model, (index,),     index,        scal,  None,  None),
-            ('probe',   fitting.probe_model,   (ww,),        ww,           vecs,  None,  None),
-            ('probe',   fitting.probe_model,   (ww,),        ww,           vecs,  None,  omega_mode),   # per-mode
-            ('apply_derivatives',   fitting.apply_derivatives_model,   (ww, pp, order),    (ww, pp),    jet_s, order, omega),
-            ('entries_derivatives', fitting.entries_derivatives_model, (index, pp, order), (index, pp), jet_s, order, omega),
-            ('probe_derivatives',   fitting.probe_derivatives_model,   (ww, pp, order),    (ww, pp),    jet_v, order, omega),
-            ('probe_derivatives',   fitting.probe_derivatives_model,   (ww, pp, order),    (ww, pp),    jet_v, order, wmat),  # matrix
+            ('apply',   F.old_factory('apply'),   (ww,),        ww,           scal,  None,  None),
+            ('entries', F.old_factory('entries'), (index,),     index,        scal,  None,  None),
+            ('probe',   F.old_factory('probe'),   (ww,),        ww,           vecs,  None,  None),
+            ('probe',   F.old_factory('probe'),   (ww,),        ww,           vecs,  None,  omega_mode),   # per-mode
+            ('apply_derivatives',   F.old_factory('apply_derivatives'),   (ww, pp, order),    (ww, pp),    jet_s, order, omega),
+            ('entries_derivatives', F.old_factory('entries_derivatives'), (index, pp, order), (index, pp), jet_s, order, omega),
+            ('probe_derivatives',   F.old_factory('probe_derivatives'),   (ww, pp, order),    (ww, pp),    jet_v, order, omega),
+            ('probe_derivatives',   F.old_factory('probe_derivatives'),   (ww, pp, order),    (ww, pp),    jet_v, order, wmat),  # matrix
         ]
 
     def test_matches_backend_local_model(self):
@@ -646,9 +647,9 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         ww = [rng.standard_normal((10, N)) for N in shape]
         r = rng.standard_normal(10)
         with self.assertRaises(ValueError):   # uniform x + ragged geometry
-            fitting.apply_model(t3m.MANIFOLD, ux, ww, r)
+            F.old_factory('apply')(t3m.MANIFOLD, ux, ww, r)
         with self.assertRaises(ValueError):   # ragged x + uniform geometry
-            fitting.apply_model(ut3m.UNIFORM_MANIFOLD, rx, ww, r)
+            F.old_factory('apply')(ut3m.UNIFORM_MANIFOLD, rx, ww, r)
 
     def test_same_frame_guard(self):
         '''A trial tangent at a different frame is rejected (the numerical same-frame guard).'''
@@ -659,7 +660,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         other = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         ww = [rng.standard_normal((10, N)) for N in shape]
-        m = fitting.apply_model(ut3m.UNIFORM_MANIFOLD, x, ww, rng.standard_normal(10))
+        m = F.old_factory('apply')(ut3m.UNIFORM_MANIFOLD, x, ww, rng.standard_normal(10))
         p_other = ut3m.UNIFORM_MANIFOLD.randn(ut3m.UNIFORM_MANIFOLD.frame(other))
         with self.assertRaises(ValueError):
             m.gn_hessian(p_other)
@@ -674,25 +675,25 @@ class TestFactoryValidation(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
         ww = tuple(np.random.randn(7, n) for n in x.shape)
         r = x.apply(ww)
-        fitting.apply_model(t3m.MANIFOLD, x, ww, r)                                    # the good case
+        F.old_factory('apply')(t3m.MANIFOLD, x, ww, r)                                    # the good case
         with self.assertRaises(ValueError):
-            fitting.apply_model(t3m.MANIFOLD, x, ww, r[:5])                            # residual shape
+            F.old_factory('apply')(t3m.MANIFOLD, x, ww, r[:5])                            # residual shape
         with self.assertRaises(ValueError):
-            fitting.apply_model(t3m.MANIFOLD, x, ww[:2], r)                            # len(ww)
+            F.old_factory('apply')(t3m.MANIFOLD, x, ww[:2], r)                            # len(ww)
         bad = (ww[0], np.random.randn(7, 9), ww[2])
         with self.assertRaises(ValueError):
-            fitting.apply_model(t3m.MANIFOLD, x, bad, r)                               # N_i
+            F.old_factory('apply')(t3m.MANIFOLD, x, bad, r)                               # N_i
         pr = x.probe(ww)
         with self.assertRaises(ValueError):
-            fitting.probe_model(t3m.MANIFOLD, x, ww, pr[:2])                           # probe residual len
+            F.old_factory('probe')(t3m.MANIFOLD, x, ww, pr[:2])                           # probe residual len
         idx = np.random.randint(0, 4, size=(3, 7)) % np.array(x.shape)[:, None]
         with self.assertRaises(ValueError):
-            fitting.entries_model(t3m.MANIFOLD, x, idx[:2], x.entries(idx))            # index rows
+            F.old_factory('entries')(t3m.MANIFOLD, x, idx[:2], x.entries(idx))            # index rows
         pp = tuple(np.random.randn(7, n) for n in x.shape)
         jets = dd.forward(x, 'apply', ww, pp, 2)
-        fitting.apply_derivatives_model(t3m.MANIFOLD, x, ww, pp, 2, jets)
+        F.old_factory('apply_derivatives')(t3m.MANIFOLD, x, ww, pp, 2, jets)
         with self.assertRaises(ValueError):
-            fitting.apply_derivatives_model(t3m.MANIFOLD, x, ww, pp, 2, jets[:2])     # order axis
+            F.old_factory('apply_derivatives')(t3m.MANIFOLD, x, ww, pp, 2, jets[:2])     # order axis
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -771,7 +772,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                 geom = ut3m.UNIFORM_MANIFOLD if sharing is None else sg.shared(ut3m.UNIFORM_MANIFOLD, sharing)
                 ww = [rng.standard_normal((6, N)) for N in struct[0]]
                 r = [rng.standard_normal((6,) + C + (N,)) for N in struct[0]]
-                m = fitting.probe_model(geom, x, ww, r)
+                m = F.old_factory('probe')(geom, x, ww, r)
                 with mock.patch.object(ufc, 'ut3_orthogonal_representations',
                                        wraps=ufc.ut3_orthogonal_representations) as spy:
                     built = m._bgeom
@@ -799,7 +800,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
         x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(*_EX_MINIMAL))
         ww = [rng.standard_normal((9, N)) for N in _EX_MINIMAL[0]]
         r = [rng.standard_normal((9, N)) for N in _EX_MINIMAL[0]]
-        m = fitting.probe_model(ut3m.UNIFORM_MANIFOLD, x, ww, r, regularizer=R)
+        m = F.old_factory('probe')(ut3m.UNIFORM_MANIFOLD, x, ww, r, regularizer=R)
         ref = bgeo.UniformManifoldGeometryOps.from_point((m.frame.data[0], m.frame.data[2], m.kind.shape,
                                                           m.kind.masks))
         p = ut3m.UNIFORM_MANIFOLD.randn(m.frame)
@@ -844,8 +845,8 @@ class TestExactLocalModel(unittest.TestCase):
         rng = np.random.default_rng(71)
         x, sample, data = _ex_problem(_EX_MINIMAL, 1, 8, rng)
         r = _ex_residual(x, sample, data, 1)
-        gn = fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, r)
-        ex = fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, r, hessian='EXACT')
+        gn = F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, r)
+        ex = F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, r, hessian='EXACT')
         self.assertFalse(gn.is_exact)
         self.assertIsNone(gn.curvature)
         self.assertTrue(ex.is_exact)
@@ -859,12 +860,12 @@ class TestExactLocalModel(unittest.TestCase):
         self.assertIsInstance(vars(fitting.LocalModel)['is_exact'], property)  # read-only, derived
         with self.assertRaises(AttributeError):
             ex.is_exact = False
-        self.assertFalse(fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, r,
+        self.assertFalse(F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, r,
                                                          hessian='Gauss_Newton').is_exact)
         for bad in (True, None, 'newton', 'Gauss-Newton', ''):
             with self.subTest(hessian=bad):
                 with self.assertRaisesRegex(ValueError, "hessian must be 'gauss_newton' or 'exact'"):
-                    fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, r, hessian=bad)
+                    F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, r, hessian=bad)
         p = t3m.MANIFOLD.randn(gn.frame)
         for method in ('curvature_hessian', 'curvature_quadratic'):
             with self.subTest(method=method):
@@ -893,7 +894,7 @@ class TestExactLocalModel(unittest.TestCase):
                 w = {None: None, 'row': rng.uniform(0.3, 2.0, order + 1),
                      'matrix': rng.uniform(0.3, 2.0, (d, order + 1))}[wkind]
                 blm = self._backend_twin(geom_ops, x, sample, data, order, w, reg, hessian='exact')
-                m = fitting.probe_derivatives_model(geom, x, *sample, order, blm.residual, weight=w,
+                m = F.old_factory('probe_derivatives')(geom, x, *sample, order, blm.residual, weight=w,
                                                     regularizer=reg, hessian='exact')
                 self.assertTrue(_bitwise(m.frame.data, blm.frame))
                 self.assertEqual(float(m.objective_value), float(blm.objective))
@@ -929,9 +930,9 @@ class TestExactLocalModel(unittest.TestCase):
                     prob = ufit.uniform_least_squares_problem(name, 'probe_derivatives', ux, sample, data, order=order,
                                                               weight=w)
                     blm = prob.local_model((ux.data[0], ux.data[1]), hessian='exact')
-                    m = fitting.probe_derivatives_model(geom, ux, *sample, order, blm.residual, weight=w,
+                    m = F.old_factory('probe_derivatives')(geom, ux, *sample, order, blm.residual, weight=w,
                                                         hessian='exact')
-                    gn = fitting.probe_derivatives_model(geom, ux, *sample, order, blm.residual, weight=w)
+                    gn = F.old_factory('probe_derivatives')(geom, ux, *sample, order, blm.residual, weight=w)
                     self.assertTrue(m.is_exact)
                     self.assertTrue(_bitwise(m.frame.data[:4], blm.frame[:4]))
                     self.assertEqual(float(m.objective_value), float(blm.objective))
@@ -979,7 +980,7 @@ class TestExactLocalModel(unittest.TestCase):
                     prob = ufit.uniform_least_squares_problem(gname, 'probe_derivatives', ux, sample, data,
                                                               order=order, weight=w, sharing=labels)
                     blm = prob.local_model((ux.data[0], ux.data[1]), hessian='exact')
-                    m = fitting.probe_derivatives_model(geom, ux, *sample, order, blm.residual, weight=w,
+                    m = F.old_factory('probe_derivatives')(geom, ux, *sample, order, blm.residual, weight=w,
                                                         hessian='exact')
                     self.assertTrue(m.is_exact)
                     self.assertTrue(_bitwise(m.frame.data[:4], blm.frame[:4]))
@@ -1021,11 +1022,11 @@ class TestExactLocalModel(unittest.TestCase):
         for reg in (None, bopt.IdentityRegularizer(0.3)):
             for geom in (t3m.MANIFOLD, t3m.COREWISE):
                 with self.subTest(regularizer=reg is not None, geometry=type(geom).__name__):
-                    gn = fitting.probe_derivatives_model(geom, x, *sample, 2, r, weight=[1.0, 0.5, 0.25],
+                    gn = F.old_factory('probe_derivatives')(geom, x, *sample, 2, r, weight=[1.0, 0.5, 0.25],
                                                          regularizer=reg)
                     with mock.patch.object(fb.ProbeDerivativesKind, 'transpose', autospec=True,
                                            side_effect=fb.ProbeDerivativesKind.transpose) as spy:
-                        ex = fitting.probe_derivatives_model(geom, x, *sample, 2, r, weight=[1.0, 0.5, 0.25],
+                        ex = F.old_factory('probe_derivatives')(geom, x, *sample, 2, r, weight=[1.0, 0.5, 0.25],
                                                              regularizer=reg, hessian='exact')
                         self.assertEqual(spy.call_count, 1)                    # the one misfit transpose
                         g_ex = ex.gradient
@@ -1042,8 +1043,8 @@ class TestExactLocalModel(unittest.TestCase):
         x, sample, data = _ex_problem(_EX_MINIMAL, 1, 8, rng)
         r = _ex_residual(x, sample, data, 1)
         R = bopt.IdentityRegularizer(0.2)
-        gn = fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, r, regularizer=R)
-        ex = fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, r, regularizer=R, hessian='exact')
+        gn = F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, r, regularizer=R)
+        ex = F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, r, regularizer=R, hessian='exact')
         p = t3m.MANIFOLD.randn(gn.frame)
         self.assertTrue(_bitwise(gn.hessian(p).variations.data, gn.gn_hessian(p).variations.data))
         self.assertEqual(float(gn.quadratic(p)), float(gn.gn_quadratic(p)))
@@ -1081,7 +1082,7 @@ class TestExactLocalModel(unittest.TestCase):
                 x, sample, data = _ex_problem(struct, order, 8, rng)
 
                 def model_at(y, hessian='gauss_newton'):
-                    return fitting.probe_derivatives_model(t3m.MANIFOLD, y, *sample, order,
+                    return F.old_factory('probe_derivatives')(t3m.MANIFOLD, y, *sample, order,
                                                            _ex_residual(y, sample, data, order),
                                                            regularizer=reg, hessian=hessian)
 
@@ -1122,7 +1123,7 @@ class TestExactLocalModel(unittest.TestCase):
             with self.subTest(case=name):
                 x, sample, data = _ex_problem(_EX_SHAREABLE, 1, 7, rng, sharing=(0, 0, 1))
                 blm = self._backend_twin(geom_ops, x, sample, data, 1, None)
-                m = fitting.probe_derivatives_model(geom, x, *sample, 1, blm.residual)
+                m = F.old_factory('probe_derivatives')(geom, x, *sample, 1, blm.residual)
                 p = geom.randn(m.frame) * 0.1
                 with mock.patch.object(sg.SharedGeometry, 'shared_frame_data',
                                        wraps=sg.SharedGeometry.shared_frame_data, autospec=True) as spy:
@@ -1131,7 +1132,7 @@ class TestExactLocalModel(unittest.TestCase):
                 self.assertIsInstance(y, t3.TuckerTensorTrain)
                 self.assertTrue(_bitwise(y.data, geom.retract(p).data))
                 self.assertTrue(_bitwise(y.data, blm.retract(p.variations.data)))
-                ex = fitting.probe_derivatives_model(geom, x, *sample, 1, blm.residual, hessian='exact')
+                ex = F.old_factory('probe_derivatives')(geom, x, *sample, 1, blm.residual, hessian='exact')
                 with mock.patch.object(sg.SharedGeometry, 'shared_frame_data',
                                        wraps=sg.SharedGeometry.shared_frame_data, autospec=True) as spy:
                     y_ex = ex.retract(p)
@@ -1146,7 +1147,7 @@ class TestExactLocalModel(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         ulm = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', ux, sample, data, 1
                                                ).local_model((ux.data[0], ux.data[1]))
-        um = fitting.probe_derivatives_model(ut3m.UNIFORM_MANIFOLD, ux, *sample, 1, ulm.residual)
+        um = F.old_factory('probe_derivatives')(ut3m.UNIFORM_MANIFOLD, ux, *sample, 1, ulm.residual)
         up = ut3m.UNIFORM_MANIFOLD.randn(um.frame) * 0.1
         uy = um.retract(up)
         self.assertIsInstance(uy, ut3.UniformTuckerTensorTrain)
@@ -1165,7 +1166,7 @@ class TestExactLocalModel(unittest.TestCase):
         r = _ex_residual(x, sample, data, 1)
         for cd, ref in ((0.0, 0.0), (1e-3, 1e-3), (None, bgeo.DEFAULT_CURVATURE_DAMPING)):
             with self.subTest(curvature_damping=cd):
-                m = fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, r, hessian='exact',
+                m = F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, r, hessian='exact',
                                                     curvature_damping=cd)
                 lf, direct = m.curvature.geometry_data.lift_factors, fvo.fv_lift_factors(m.frame.data, ref)
                 self.assertTrue(_bitwise(lf.tucker_pinvs + lf.bond_pinvs + (lf.eps,),
@@ -1174,18 +1175,18 @@ class TestExactLocalModel(unittest.TestCase):
             with self.subTest(gauss_newton=type(geom).__name__):
                 with self.assertRaisesRegex(ValueError, "probe_derivatives_model: curvature_damping is only "
                                                         "meaningful with hessian='exact'"):
-                    fitting.probe_derivatives_model(geom, x, *sample, 1, r, curvature_damping=1e-6)
+                    F.old_factory('probe_derivatives')(geom, x, *sample, 1, r, curvature_damping=1e-6)
         with self.assertRaisesRegex(ValueError, 'curvature_damping must be >= 0'):
-            fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, r, hessian='exact', curvature_damping=-1.0)
+            F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, r, hessian='exact', curvature_damping=-1.0)
         xs, ssample, sdata = _ex_problem(_EX_SHAREABLE, 1, 8, rng, sharing=(0, 0, 1))
         rs = _ex_residual(xs, ssample, sdata, 1)
         for name, geom, xx, ss, rr in (('corewise', t3m.COREWISE, x, sample, r),
                                        ('shared_corewise', sg.shared_corewise((0, 0, 1)), xs, ssample, rs)):
             with self.subTest(exact=name):
-                self.assertTrue(fitting.probe_derivatives_model(geom, xx, *ss, 1, rr, hessian='exact').is_exact)
+                self.assertTrue(F.old_factory('probe_derivatives')(geom, xx, *ss, 1, rr, hessian='exact').is_exact)
                 for cd in (0.0, 1e-6):
                     with self.assertRaisesRegex(ValueError, 'no effect on a corewise geometry'):
-                        fitting.probe_derivatives_model(geom, xx, *ss, 1, rr, hessian='exact', curvature_damping=cd)
+                        F.old_factory('probe_derivatives')(geom, xx, *ss, 1, rr, hessian='exact', curvature_damping=cd)
 
     def test_shared_corewise_matches_the_backend(self):
         '''Shared COREWISE exact mode is live (the tied Hessian): the frontend model equals the backend one.'''
@@ -1194,7 +1195,7 @@ class TestExactLocalModel(unittest.TestCase):
         x, sample, data = _ex_problem(_EX_SHAREABLE, 1, 8, rng, sharing=(0, 0, 1))
         blm = self._backend_twin(bgeo.CorewiseGeometryOps().with_sharing((0, 0, 1), _EX_SHAREABLE[0]),
                                  x, sample, data, 1, None, hessian='exact')
-        m = fitting.probe_derivatives_model(sg.shared_corewise((0, 0, 1)), x, *sample, 1, blm.residual,
+        m = F.old_factory('probe_derivatives')(sg.shared_corewise((0, 0, 1)), x, *sample, 1, blm.residual,
                                             hessian='exact')
         p = sg.shared_corewise((0, 0, 1)).randn(m.frame)
         self.assertTrue(_bitwise(m.gradient.variations.data, blm.gradient))
@@ -1213,7 +1214,7 @@ class TestExactLocalModel(unittest.TestCase):
         import t3toolbox.backend.optimizers as bopt
         import t3toolbox.backend.uniform_fitting as ufit
         rng = np.random.default_rng(84)
-        factories = {'apply': fitting.apply_model, 'entries': fitting.entries_model, 'probe': fitting.probe_model}
+        factories = {'apply': F.old_factory('apply'), 'entries': F.old_factory('entries'), 'probe': F.old_factory('probe')}
         for kind in ('apply', 'entries', 'probe'):
             for struct, labels in ((_EX_MINIMAL, None), (_EX_SHAREABLE, (0, 0, 1))):
                 x, other = _ex_unit_point(struct), _ex_unit_point(struct)
@@ -1277,8 +1278,8 @@ class TestExactLocalModel(unittest.TestCase):
         import t3toolbox.backend.uniform_fitting as ufit
         rng = np.random.default_rng(86)
         order, w = 2, [1.0, 0.5, 0.25]
-        factories = {'apply_derivatives': fitting.apply_derivatives_model,
-                     'entries_derivatives': fitting.entries_derivatives_model}
+        factories = {'apply_derivatives': F.old_factory('apply_derivatives'),
+                     'entries_derivatives': F.old_factory('entries_derivatives')}
         for kind in factories:
             for struct, labels in ((_EX_MINIMAL, None), (_EX_SHAREABLE, (0, 0, 1))):
                 x, other = _ex_unit_point(struct), _ex_unit_point(struct)
@@ -1341,13 +1342,13 @@ class TestExactLocalModel(unittest.TestCase):
         ww = [rng.standard_normal((6, N)) for N in x.shape]
         pp = [rng.standard_normal((6, N)) for N in x.shape]
         idx = np.stack([rng.integers(0, N, size=6) for N in x.shape])
-        builds = {'apply': (fitting.apply_model, (ww, x.apply(ww))),
-                  'entries': (fitting.entries_model, (idx, x.entries(idx))),
-                  'probe': (fitting.probe_model, (ww, x.probe(ww))),
-                  'apply_derivatives': (fitting.apply_derivatives_model, (ww, pp, 1, dd.forward(x, 'apply', ww, pp, 1))),
-                  'entries_derivatives': (fitting.entries_derivatives_model,
+        builds = {'apply': (F.old_factory('apply'), (ww, x.apply(ww))),
+                  'entries': (F.old_factory('entries'), (idx, x.entries(idx))),
+                  'probe': (F.old_factory('probe'), (ww, x.probe(ww))),
+                  'apply_derivatives': (F.old_factory('apply_derivatives'), (ww, pp, 1, dd.forward(x, 'apply', ww, pp, 1))),
+                  'entries_derivatives': (F.old_factory('entries_derivatives'),
                                           (idx, pp, 1, dd.forward(x, 'entries', idx, pp, 1))),
-                  'probe_derivatives': (fitting.probe_derivatives_model, (ww, pp, 1, dd.forward(x, 'probe', ww, pp, 1)))}
+                  'probe_derivatives': (F.old_factory('probe_derivatives'), (ww, pp, 1, dd.forward(x, 'probe', ww, pp, 1)))}
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         for name, (factory, args) in builds.items():
             for geom, xx in ((t3m.MANIFOLD, x), (ut3m.UNIFORM_MANIFOLD, ux), (ut3m.UNIFORM_COREWISE, ux)):
@@ -1362,13 +1363,13 @@ class TestExactLocalModel(unittest.TestCase):
         for base in (ut3m.UNIFORM_MANIFOLD, ut3m.UNIFORM_COREWISE):
             with self.subTest(shared_uniform=type(base).__name__):
                 ugeom = sg.shared(base, (0, 0, 1))
-                self.assertFalse(fitting.probe_derivatives_model(ugeom, uxt, wws, pps, 1, rt).is_exact)
-                self.assertTrue(fitting.probe_derivatives_model(ugeom, uxt, wws, pps, 1, rt, hessian='exact').is_exact)
+                self.assertFalse(F.old_factory('probe_derivatives')(ugeom, uxt, wws, pps, 1, rt).is_exact)
+                self.assertTrue(F.old_factory('probe_derivatives')(ugeom, uxt, wws, pps, 1, rt, hessian='exact').is_exact)
         xs, ssample, sdata = _ex_problem(_EX_SHAREABLE, 1, 8, rng, sharing=(0, 0, 1))
         rs = _ex_residual(xs, ssample, sdata, 1)
         geom = sg.shared_manifold((0, 0, 1))
-        self.assertFalse(fitting.probe_derivatives_model(geom, xs, *ssample, 1, rs).is_exact)
-        self.assertTrue(fitting.probe_derivatives_model(geom, xs, *ssample, 1, rs, hessian='exact').is_exact)
+        self.assertFalse(F.old_factory('probe_derivatives')(geom, xs, *ssample, 1, rs).is_exact)
+        self.assertTrue(F.old_factory('probe_derivatives')(geom, xs, *ssample, 1, rs, hessian='exact').is_exact)
 
     def test_shared_manifold_matches_the_backend(self):
         '''S7 (the DEFERRED S6 gate): the exact frontend model on a shared MANIFOLD geometry is the backend exact
@@ -1391,7 +1392,7 @@ class TestExactLocalModel(unittest.TestCase):
                 geom = sg.shared_manifold(labels)
                 blm = self._backend_twin(bgeo.ManifoldGeometryOps().with_sharing(labels, struct[0]),
                                          x, sample, data, order, w, hessian='exact')
-                m = fitting.probe_derivatives_model(geom, x, *sample, order, blm.residual, weight=w, hessian='exact')
+                m = F.old_factory('probe_derivatives')(geom, x, *sample, order, blm.residual, weight=w, hessian='exact')
                 self.assertTrue(m.is_exact)
                 self.assertIs(m._blm.geom_aux, m.geometry_aux)
                 self.assertIs(m.curvature.geometry_data.lift_factors.shared_data, m.geometry_aux)
@@ -1431,7 +1432,7 @@ class TestExactLocalModel(unittest.TestCase):
         exact, with no curvature data, and its hessian / quadratic are the Gauss-Newton ones.'''
         rng = np.random.default_rng(80)
         x, sample, data = _ex_problem(((5,), (3,), (1, 1)), 1, 8, rng)
-        m = fitting.probe_derivatives_model(t3m.MANIFOLD, x, *sample, 1, _ex_residual(x, sample, data, 1),
+        m = F.old_factory('probe_derivatives')(t3m.MANIFOLD, x, *sample, 1, _ex_residual(x, sample, data, 1),
                                             hessian='exact')
         self.assertTrue(m.is_exact)
         self.assertIsNone(m.curvature.geometry_data)
@@ -1463,7 +1464,7 @@ class TestFiniteDifferenceHessianCheckInSafeMode(unittest.TestCase):
 
         def model_at(x, hessian='gauss_newton'):
             r = [z - yi for z, yi in zip(dd.forward(x, 'probe', ww, pp, 1), y)]
-            return fitting.probe_derivatives_model(M, x, ww, pp, 1, r, hessian=hessian)
+            return F.old_factory('probe_derivatives')(M, x, ww, pp, 1, r, hessian=hessian)
 
         mx = model_at(t3.TuckerTensorTrain.randn(shape, *ranks), 'exact')
         self.assertIsNotNone(safety.current_safety())                            # safe mode (the default)

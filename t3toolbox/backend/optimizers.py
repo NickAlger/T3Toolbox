@@ -719,7 +719,13 @@ def _prepare_jit_inputs(use_jit, x0, batch):
         return x0, batch
     import jax
     import jax.numpy as jnp
-    return tree_to_jax(x0), jax.tree_util.tree_map(lambda a: jnp.asarray(a) if is_ndarray(a) else a, batch)
+
+    def converted(tree):                     # an already-jax tree is returned AS IS: the same object (a caller that
+        leaves = jax.tree_util.tree_leaves(tree)   # converted first, e.g. to hand a display this very batch, keeps it)
+        if all(is_jax_ndarray(a) or not is_ndarray(a) for a in leaves):
+            return tree
+        return jax.tree_util.tree_map(lambda a: jnp.asarray(a) if is_ndarray(a) else a, tree)
+    return converted(x0), converted(batch)
 
 
 def _jit_engaged(use_jit, x0, batch) -> bool:

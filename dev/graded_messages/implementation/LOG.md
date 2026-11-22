@@ -1216,3 +1216,15 @@ held-free forward otherwise; no unwt on another batch); `P16_part3_REVIEW_r2.md`
 equals the dense errors on the display's batch). Expected red: 90, all frontend. **P16 part 3 committed to
 `p16-wip`.** Next: part 4 (the frontend and the translation), the same implementer; a fresh reviewer for part 4 (the
 reviewer's context is near its limit), briefed by the reviewer's own handoff note.
+
+### P16 part 4 (the frontend), first half built; the implementer's context full (2026-11-21)
+
+`P16_part4_HANDOVER.md` (in progress). Built (4a): the frontend `LocalModel(geometry, backend)` and `local_model`; the
+optimizers' heads `(geometry, oracle, batch, x0, ...)`, `_setup`, `start_frame`'s consistency check, the display handed
+the run's batch (also under `use_jit`, via `_prepare_jit_inputs` returning a jax tree as is); the translation as a
+decorator; the removals; D7; `test_optimizers_frontend` and `test_aligned_padded_frame_frontend` migrated. Not done
+(4b): `test_fitting` and the other frontend test files, the translation and frontend-only tests, the pages and
+examples that call a factory, the side-by-side translation cases, the full gate and the slow tier. **Ruled by Claude:**
+tests that call the optimizers in the old form, which the translation keeps working, are converted in P17, as the plan
+already says ("What the translation keeps working moves in P17"). Committed as an UNREVIEWED checkpoint on `p16-wip`;
+a fresh reviewer reviews 4a (briefed by `P16_REVIEWER_HANDOFF.md`) while a fresh implementer orients for 4b.

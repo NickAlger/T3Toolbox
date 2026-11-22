@@ -103,3 +103,87 @@ def uniform(
     geom = cls.from_point(ux.data, sharing)
     batch = uf.pack_batch(ragged.oracle.kind, ragged.oracle.order, ragged.batch, ux.N)
     return Fit(geom, ragged.oracle, batch, ragged.regularizer), (ux.data[0], ux.data[1])
+
+
+def old_vocabulary(
+        kind:    str,                 # a 2026.5.0 kind name: 'probe', ..., 'probe_derivatives', ...
+        sample,                       # ww / index, or (ww, pp) / (index, pp)
+        data,                         # the data (derivatives for a derivative kind)
+        shape,                        # the mode sizes
+        order=None,                   # derivative kinds: the highest order
+        weight=None,                  # plain probe (d,); a derivative kind: (n+1,) per order, or probe (d, n+1)
+):                                    # (oracle, batch)
+    """(oracle, batch) of a fit stated in the 2026.5.0 vocabulary, built with the public helpers: a plain kind at the
+    jet shape ``()``; a derivative kind along the lines ``affine_jet(ww, pp)`` (entries: the apply kind at the one-hot
+    jet) with ``prepare_derivative_data``; a 1-D per-order weight of a probe fit broadcast over the modes. (Test-only;
+    independent of ``optimizers``' translation of the old call form.)"""
+    if kind.endswith('_derivatives'):
+        base, (first, pp) = kind[:-len('_derivatives')], sample
+        w = None if weight is None else np.asarray(weight, dtype=float)
+        if w is not None and base == 'probe' and w.ndim == 1:
+            w = np.broadcast_to(w, (len(shape), order + 1)).copy()
+        fit = derivative_fit(None, base, order, first, pp, data, weight=w, shape=shape)
+    else:
+        fit = globals()['fit'](None, kind, sample, data,
+                               weight=None if weight is None else np.asarray(weight, dtype=float))
+    return fit.oracle, fit.batch
+
+
+def old_model(
+        kind:      str,               # the 2026.5.0 factory's kind: 'apply' -> apply_model, ...
+        geometry,                     # the frontend geometry
+        x,                            # the point (ragged or uniform; unstacked, or data shared over its stack)
+        sample,
+        residual,                     # the residual r = z(x) - y in the old form (derivative kinds: derivatives)
+        order=None,
+        weight=None,
+        **kwargs,                     # regularizer, hessian, curvature_damping, frame
+):                                    # the frontend LocalModel whose residual is `residual`
+    """The 2026.5.0 factory ``<kind>_model(geometry, x, sample, residual, ...)`` in the new form: the data
+    ``y = z(x) - residual`` (``z`` from the ragged point; derivative kinds through the derivative data), then
+    ``fitting.local_model``. The model's residual is ``residual`` to rounding. The data cannot carry the point's stack
+    (the oracle's ``y`` broadcasts over it), so a stacked ``x`` needs a residual whose ``y`` is the same for every
+    element."""
+    import t3toolbox.fitting as fitting
+    import t3toolbox.uniform_tucker_tensor_train as ut3
+    import _derivative_data as dd
+    rx = x.to_t3() if isinstance(x, ut3.UniformTuckerTensorTrain) else x
+    if kind.endswith('_derivatives'):
+        base, (first, pp) = kind[:-len('_derivatives')], sample
+        z = dd.forward(rx, base, first, pp, order)
+    else:
+        z = rx.entries(sample) if kind == 'entries' else (rx.probe(sample) if kind == 'probe' else rx.apply(sample))
+    if isinstance(z, (list, tuple)):
+        y = [np.asarray(zi) - np.asarray(ri) for zi, ri in zip(z, residual)]
+        stack = len(rx.stack_shape)
+        if stack:
+            y = [yi[(slice(None),) * (yi.ndim - 1 - stack) + (0,) * stack] for yi in y]
+    else:
+        y = np.asarray(z) - np.asarray(residual)
+        stack = len(rx.stack_shape)
+        if stack:
+            y = y[(Ellipsis,) + (0,) * stack]
+    oracle, batch = old_vocabulary(kind, sample, y, tuple(rx.shape), order, weight)
+    return fitting.local_model(geometry, oracle, batch, x, **kwargs)
+
+
+def old_factory(kind: str):
+    """The 2026.5.0 factory ``fitting.<kind>_model`` with its exact signature, in the new form (:py:func:`old_model`):
+    ``apply_model`` / ``entries_model(geometry, x, sample, residual, regularizer, hessian, curvature_damping)``,
+    ``probe_model(geometry, x, ww, residual, weight, ...)``, ``<kind>_derivatives_model(geometry, x, first, pp,
+    order, residual, weight, ...)``."""
+    if kind.endswith('_derivatives'):
+        def factory(geometry, x, first, pp, order, residual, weight=None, regularizer=None, hessian='gauss_newton',
+                    curvature_damping=None):
+            return old_model(kind, geometry, x, (first, pp), residual, order, weight, regularizer=regularizer,
+                             hessian=hessian, curvature_damping=curvature_damping)
+    elif kind == 'probe':
+        def factory(geometry, x, ww, residual, weight=None, regularizer=None, hessian='gauss_newton',
+                    curvature_damping=None):
+            return old_model(kind, geometry, x, ww, residual, None, weight, regularizer=regularizer, hessian=hessian,
+                             curvature_damping=curvature_damping)
+    else:
+        def factory(geometry, x, sample, residual, regularizer=None, hessian='gauss_newton', curvature_damping=None):
+            return old_model(kind, geometry, x, sample, residual, regularizer=regularizer, hessian=hessian,
+                             curvature_damping=curvature_damping)
+    return factory
