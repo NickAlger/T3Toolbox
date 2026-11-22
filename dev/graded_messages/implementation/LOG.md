@@ -1279,3 +1279,22 @@ the frontend-only fit; user oracles; the pages' and examples' factory calls move
 suite 1,896 passed with one order-dependent 4a test failing (fixed, passes alone; the suite not re-run); the other five
 steps pass; the slow tier passes; lowest MemAvailable 4.0 GB. Ruled by Claude: a new weight does not recompile (the
 weight is a batch leaf), each jitted result checked against its eager model. In review; the reviewer re-runs the suite.
+
+### For the pause after P16: where the sampling functions live (the maintainer, 2026-11-21; a proposal, not a decision)
+
+The maintainer's proposal, to be assessed: separate the sampling functions and methods (1) by the object they act on,
+a manifold point (with the base modules) or a tangent (in the tangent layer); corewise is a flat manifold with another
+geometry, as the MANIFOLD and COREWISE singletons already treat it; and (2) by whether they need a metric or weighting
+(Riesz maps). Data-space metrics and weights are used only for fitting and optimization (e.g. the Hessian operations),
+so the functions that need them would be confined to the fitting and optimization layers (and the engine), and the rest
+of the library stays valid in the Banach setting. The input space has no weights today (to be checked); input weighting
+can be applied by preparing the data. Data weights could be handled the same way for least squares, but not for
+future nonlinear losses, whose Hessian acts as a data-space metric. "This refactor is the easiest time to reorganize
+sampling functions. Let's get it right now instead of having to break things again if we do it later."
+
+**The audit at the pause (one agent, Claude's judgement: combined with the typing audit, one inventory):** every
+sampling-related function and method, backend and frontend: where it lives; what it acts on (point or tangent;
+corewise as a flat manifold); its typing under the maintainer's scheme (J: X -> Y', W: Y' -> Y, J^T: Y -> X', R_X:
+X -> X'; input space); which metric or Riesz map it applies (data weight, jet flip, parameter metric, input weights),
+fully, partly or silently as the identity; whether weights can be passed; and where it would live under the proposal.
+Then the findings and the options, not decisions.
