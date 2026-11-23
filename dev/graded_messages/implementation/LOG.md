@@ -1445,3 +1445,7 @@ M2 part 2 (the engine): `M2_part2_REVIEW_r1.md` NOT YET (the join of the modes' 
 added `test_modes_with_different_size_1_axes`; `M2_part2_REVIEW_r2.md` SIGN OFF. **Committed to `m2-wip`** (with the
 earlier unreviewed checkpoint `fe7c7250`, one review unit). 194 ids red, one cause, for parts 4 and 5. The reviewer's
 handoff note for a successor: `M_REVIEWER_HANDOFF.md`. Next: part 3 (`jets`).
+M2 part 3 (`jets`): `M2_part3_HANDOVER.md`, `M2_part3_REVIEW_r1.md` SIGN OFF (the checkers against 138 objects of the
+reviewer's own construction; the converters bitwise in four precision pairings; the factorials by hand; the
+re-pinned bridge independent). **Committed to `m2-wip`.** 123 red, for parts 4 and 5. Parts 4 and 5 go to a fresh
+implementer and a fresh reviewer (both previous contexts long), from the handovers and `M_REVIEWER_HANDOFF.md`.

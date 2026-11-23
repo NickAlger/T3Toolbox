@@ -978,7 +978,7 @@ class LeastSquaresOracle(ValueHashedFields):
         jets.check_sample(self.kind, self.order, batch.sample, shape)
         if batch.y is not None:
             jets.check_data(self.kind, self.order, batch.sample, batch.y)
-        jets.check_weight(self.kind, self.order, batch.weight, len(shape))
+        jets.check_weight(self.kind, self.order, batch.sample, batch.weight)
 
     def _w_axes(self, batch):
         '''(where W starts in the sample, the number of W axes): after the jets (and the packed d), or after the

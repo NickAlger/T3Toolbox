@@ -586,9 +586,11 @@ class TestDispatch(unittest.TestCase):
             F = tuple(n + 1 for n in order)
             y_probe = [f(rng.standard_normal(F + W + (n,))) for n in shape]
             y_apply = f(rng.standard_normal(F + W))
-            w_probe, w_apply = f(0.5 + rng.random((3,) + F)), f(0.5 + rng.random(F))
+            b_probe, b_apply = f(0.5 + rng.random((3,) + F)), f(0.5 + rng.random(F))       # per block
+            w_probe = jets.blocks_to_weight('probe', order, b_probe, y_probe)               # of the type of z
+            w_apply = jets.blocks_to_weight('apply', order, b_apply, y_apply)
             lengths = f(3.0) if len(order) == 1 else f([3.0, 0.5])             # one length, and one per variable
-            for label, y, weight in (('probe', y_probe, w_probe), ('apply', y_apply, w_apply)):
+            for label, y, weight, blocks in (('probe', y_probe, w_probe, b_probe), ('apply', y_apply, w_apply, b_apply)):
                 tag = '/%s %s' % (label, order)
                 cases += [
                     ('jet_to_dual_jet' + tag, lambda y, weight, kind=label, order=order: jets.jet_to_dual_jet(kind, order, y, weight), (y, weight)),
@@ -597,13 +599,14 @@ class TestDispatch(unittest.TestCase):
                     ('derivatives_to_taylor' + tag, lambda y, kind=label, order=order: jets.derivatives_to_taylor(kind, order, y), (y,)),
                     ('taylor_to_derivatives' + tag, lambda y, kind=label, order=order: jets.taylor_to_derivatives(kind, order, y), (y,)),
                     ('derivative_weight_to_taylor_weight' + tag,
-                     lambda weight, order=order: jets.derivative_weight_to_taylor_weight(weight, order), (weight,)),
+                     lambda weight, kind=label, order=order: jets.derivative_weight_to_taylor_weight(kind, order, weight),
+                     (weight,)),
                     ('prepare_derivative_data' + tag,
                      lambda y, weight, kind=label, order=order: jets.prepare_derivative_data(kind, order, y, weight, y), (y, weight)),
                     ('prepare_derivative_data, no weight' + tag,
                      lambda y, kind=label, order=order: jets.prepare_derivative_data(kind, order, y)[:2], (y,)),
                     ('data_block_norms' + tag, lambda y, kind=label, order=order: prep.data_block_norms(kind, order, y), (y,)),
-                    ('equalizing_weight' + tag, lambda weight: prep.equalizing_weight(weight), (weight,)),
+                    ('equalizing_weight' + tag, lambda blocks: prep.equalizing_weight(blocks), (blocks,)),
                     ('rescale_direction' + tag,
                      lambda sample, y, kind=label, order=order: prep.rescale_direction(kind, order, sample, y, 3.0), (sample, y)),
                     ('rescale_direction, the length an array' + tag,      # traced under jit; closed over in the mixed case
@@ -625,7 +628,8 @@ class TestDispatch(unittest.TestCase):
             ]
         y_entries = f(rng.standard_normal(W))
         cases += [
-            ('jet_to_dual_jet/entries ()', lambda y, weight: jets.jet_to_dual_jet('entries', (), y, weight), (y_entries, f(2.0))),
+            ('jet_to_dual_jet/entries ()', lambda y, weight: jets.jet_to_dual_jet('entries', (), y, weight),
+             (y_entries, f([[2.0]]))),
             ('prepare_derivative_data/entries ()', lambda y: jets.prepare_derivative_data('entries', (), y, None, y), (y_entries,)),
             ('data_block_norms/entries ()', lambda y: prep.data_block_norms('entries', (), y), (y_entries,)),
             ('rescale_coordinates, no jets/probe',
@@ -749,7 +753,7 @@ class TestDispatch(unittest.TestCase):
         scales = [0.5 + rng.random(n) for n in shape]
         y = [rng.standard_normal((3,) + W + (n,)) for n in shape]
         y_plane = rng.standard_normal((2, 3) + W)                   # apply at (1, 2)
-        weight = 0.5 + rng.random((3, 3))
+        weight = (0.5 + rng.random((3, 3))).reshape(3, 3, 1, 1)      # per mode and slot, of the type of z
         mixed = [y[0], jnp.asarray(y[1]), y[2]]                     # one mode of the probe tuple on jax
         jscales = [scales[0], jnp.asarray(scales[1]), scales[2]]
         x = self.x_np.data
@@ -792,16 +796,17 @@ class TestDispatch(unittest.TestCase):
             jet = np.arange(12.0).reshape(3, 4)
             with warnings.catch_warnings():
                 warnings.simplefilter('error')
-                outs = (jets.jet_to_dual_jet('apply', (2,), jet, jnp.asarray([1, 2, 3])),
-                        jets.dual_jet_to_jet('apply', (2,), jet, jnp.asarray([1, 2, 3])),
-                        jets.jet_to_dual_jet('apply', (2,), jet, jnp.asarray([1.0, 2.0, 3.0])),
+                outs = (jets.jet_to_dual_jet('apply', (2,), jet, jnp.asarray([[1], [2], [3]])),
+                        jets.dual_jet_to_jet('apply', (2,), jet, jnp.asarray([[1], [2], [3]])),
+                        jets.jet_to_dual_jet('apply', (2,), jet, jnp.asarray([[1.0], [2.0], [3.0]])),
                         jets.jet_to_dual_jet('probe', (2,), [jet, jnp.asarray(jet)], None)[0],
                         prep.rescale_direction('apply', (2,), [np.stack([jet, jet])], jet, jnp.asarray(2.0))[1],
                         prep.rescale_coordinates('apply', (), [jet], jet, [jnp.ones(4)])[0][0])
             for out in outs:
                 self.assertTrue(common.is_jax_ndarray(out))
                 self.assertEqual(out.dtype, np.float32)
-            self.assertLess(norm(np.asarray(outs[0]) - jets.jet_to_dual_jet('apply', (2,), jet, np.array([1, 2, 3]))), 1e-5 * 1e3)
+            self.assertLess(norm(np.asarray(outs[0]) - jets.jet_to_dual_jet('apply', (2,), jet, np.array([[1], [2], [3]]))),
+                            1e-5 * 1e3)
         finally:
             jax.config.update('jax_enable_x64', x64)
 
@@ -856,12 +861,13 @@ class TestDispatch(unittest.TestCase):
         line = [jnp.asarray(w) for w in jets.affine_jet(ww, pp)]            # F_in = (2,)
         index = jnp.asarray(np.stack([rng.integers(0, n, size=W) for n in shape]))
         y_probe = [jnp.zeros((3,) + W + (n,)) for n in shape]
-        y_apply, w_probe, w_apply = jnp.zeros((3,) + W), jnp.ones((3, 3)), jnp.ones(3)
+        y_apply, w_probe, w_apply = jnp.zeros((3,) + W), jnp.ones((3, 3, 1, 1)), jnp.ones((3, 1))   # of the type of z
+        bad_y = {'probe': [jnp.zeros((3, 5, n)) for n in shape], 'apply': jnp.zeros((3, 5)), 'entries': jnp.zeros(5)}
 
         def check(kind, order, sample, y, weight):
             jets.check_sample(kind, order, sample, shape)
             jets.check_data(kind, order, sample, y)
-            jets.check_weight(kind, order, weight, len(shape))
+            jets.check_weight(kind, order, sample, weight)
             return jnp.zeros(())
 
         import t3toolbox.backend.data_preparation as prep
@@ -871,15 +877,15 @@ class TestDispatch(unittest.TestCase):
             jax.jit(lambda scales: (prep.check_coordinate_scales(scales[::-1], shape), jnp.zeros(()))[1])(jscales)
 
         for kind, order, sample, y, weight in (('probe', (2,), line, y_probe, w_probe), ('apply', (2,), line, y_apply, w_apply),
-                                               ('entries', (), index, jnp.zeros(W), jnp.ones(()))):
+                                               ('entries', (), index, jnp.zeros(W), jnp.ones((1,)))):
             with self.subTest(kind=kind):
                 jax.jit(lambda sample, y, weight: check(kind, order, sample, y, weight))(sample, y, weight)
                 with self.assertRaisesRegex(ValueError, 'one array per mode|index must have shape'):
                     jax.jit(lambda sample, y, weight: check(kind, order, sample[:2], y, weight))(sample, y, weight)
                 with self.assertRaisesRegex(ValueError, 'the data y'):
-                    jax.jit(lambda sample, y, weight: check(kind, order, sample, weight, weight))(sample, y, weight)
+                    jax.jit(lambda sample, y, weight: check(kind, order, sample, bad_y[kind], weight))(sample, y, weight)
                 with self.assertRaisesRegex(ValueError, 'the weight of the %s kind' % kind):
-                    jax.jit(lambda sample, y, weight: check(kind, order, sample, y, jnp.ones((1,))))(sample, y, weight)
+                    jax.jit(lambda sample, y, weight: check(kind, order, sample, y, jnp.ones((3,))))(sample, y, weight)
 
     # ---------------------------------------------------- jit bucket: the sampling engine
     def test_jit_the_least_squares_oracle(self):
