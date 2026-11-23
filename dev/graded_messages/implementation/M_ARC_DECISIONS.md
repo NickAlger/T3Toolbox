@@ -46,3 +46,9 @@ decision, the reason, where it is recorded. Larger rulings are also in `LOG.md`.
     library): ruled in scope, since its full-form reading is part 1's subject ("no library code" meant the engine,
     `jets`, fitting and the frontend). The 20 MB pre-M2 battery record stays out of the repository (deterministic,
     regenerable from `85c6e54d`).
+16. M2 part 3: on `m2-wip` the oracle's `f_resolution` is wrong between parts 3 and 4 (its old `weight**2 *
+    y_block_sumsq` broadcasts into cross terms on the full-form default weight that `prepare_derivative_data` now
+    returns; a factor of about 1.02 on the objective floor); left to part 4, whose first item rewrites it. The branch
+    is squashed before it reaches `graded-messages`, and the float32 rounding-gate test is red meanwhile as its guard.
+17. M2 implementers are rotated when their context fills (part 2 was finished by a second implementer from the
+    first's handover; a third takes parts 4 and 5); the sub-arc's reviewer keeps a handoff note for a successor.
