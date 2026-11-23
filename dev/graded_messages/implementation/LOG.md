@@ -1433,3 +1433,7 @@ M2 part 1 (the independent oracles and the pre-M2 battery): `M2_part1_HANDOVER.m
 of `z` untested: a larger weight was accepted on a one-sample batch, `f` five times too large); round 1 added the
 refusals; `M2_part1_REVIEW_r2.md` SIGN OFF (the battery re-recorded independently, bytewise equal). **Committed to
 `m2-wip`.** Next: part 2, the engine.
+M2 part 2 (the engine) in progress: the library changes are in (`r_step` by position, `_weighted_sum`, the seed as
+`flip(data_metric(...))`, `_with_K`, `_check_data_space`, the uniform packing and masking); the implementer's context
+filled, so an UNREVIEWED checkpoint is committed on `m2-wip` and a fresh implementer finishes part 2 from
+`M2_part2_HANDOVER.md`.
