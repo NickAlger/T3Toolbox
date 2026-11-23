@@ -36,6 +36,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.backend.jets as jets
 import t3toolbox.backend.sampling_definitions as sdef
 import t3toolbox.backend.sampling_variables as sv
 
@@ -295,11 +296,13 @@ class TestTheReferenceAnchor(unittest.TestCase):
                 for c in (tuple(np.ndindex(*case.C)) or ((),)):
                     arguments = case.arguments(k, c)
                     frame = case.element_at(c)
+                    # the reference's weight is of the type of z (the engine's stays per block until M2 switches it)
+                    reference_weight = jets.blocks_to_weight('probe', case.order, case.weight, case.y)
                     for name in names:
                         if name == 'r_block_sumsq':
                             continue                    # a sum over C: the matrix checks it against the engine
                         expected = getattr(sdef, name)('probe', frame, case.sample, None, case.order,
-                                                       y=case.y, weight=case.weight,
+                                                       y=case.y, weight=reference_weight,
                                                        variations=arguments['variations'],
                                                        core_directions=arguments['core_directions'])
                         k_ = k if name in case.with_K() else ()

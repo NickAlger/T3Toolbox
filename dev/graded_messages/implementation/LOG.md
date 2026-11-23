@@ -1429,3 +1429,7 @@ implementer; the sub-arc's reviewer is kept.
 corrections to the plan found in design (three of them silent wrong answers the plan would have allowed: a `y` without
 `C` right-aligned on a stacked model; an edge-1 `y` unmasked on the uniform layout; `f_resolution` and `y_block_sumsq`
 not over `z`'s shape).
+M2 part 1 (the independent oracles and the pre-M2 battery): `M2_part1_HANDOVER.md`; review r1 NOT YET (a size-1 axis
+of `z` untested: a larger weight was accepted on a one-sample batch, `f` five times too large); round 1 added the
+refusals; `M2_part1_REVIEW_r2.md` SIGN OFF (the battery re-recorded independently, bytewise equal). **Committed to
+`m2-wip`.** Next: part 2, the engine.
