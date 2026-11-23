@@ -42,3 +42,7 @@ decision, the reason, where it is recorded. Larger rulings are also in `LOG.md`.
 14. M2's gate: the battery bitwise for `w_tilde`, `g`, `JtJp`, `Kp`, `r`, `z`, `Jp`, the block sums; to rounding for
     `f`, `Jp_norm_sq`, `f_resolution` (`r.(omega^2 r)` regroups `omega^2 (r.r)`) and for the jitted run; the short
     optimizer runs with the same iteration count and stop reason. Expected-red lists recorded by a run per part.
+15. M2 part 1 changes the reference module `sampling_definitions.py` (in the package, called by nothing in the
+    library): ruled in scope, since its full-form reading is part 1's subject ("no library code" meant the engine,
+    `jets`, fitting and the frontend). The 20 MB pre-M2 battery record stays out of the repository (deterministic,
+    regenerable from `85c6e54d`).
