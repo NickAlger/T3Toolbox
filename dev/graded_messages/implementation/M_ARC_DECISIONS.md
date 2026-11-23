@@ -28,3 +28,17 @@ decision, the reason, where it is recorded. Larger rulings are also in `LOG.md`.
 12. The law helper is `tests/_typing_laws.py` (the plan's `_typing` shadows a CPython module).
 
 ## M2 onward
+13. M2 (design, `M2_DESIGN_NOTE.md`, `M2_DESIGN_REVIEW.md`): six corrections to the plan, found by the implementer and
+    verified by the reviewer, adopted. (a) The engine checks `y` and `omega` structurally against `z` (equal rank, each
+    axis 1 or `z`'s size, exact mode count): without the old alignment a `y` without `C` on a stacked model is
+    right-aligned and silently wrong (plan section 2 said "fails in broadcasting", true of sizes, not of rank).
+    (b) The probe `y` is masked on the uniform layout whatever its edge (an edge-1 `y` otherwise put `-y` on the
+    padding of `r`, and `f` summed it). (c) `f_resolution`'s `<y, M y>` and M3's `y_block_sumsq` are taken over `z`'s
+    shape (`y` broadcast to `r` first; the plan's literal sum undercounted by `|W|` and raised for a fuller `omega`);
+    today's display ratio on a stacked model with shared `y` is already off by `sqrt|C|`, which M3 fixes. (d) The
+    checkers accept a `d`-leading array, first axis exactly `d`. (e) `check_batch` (the protocol's optional member,
+    unreleased) gains `stack_shape`, always passed by the frontend. (f) The "weight's shape" wording fixed where M2
+    makes it false.
+14. M2's gate: the battery bitwise for `w_tilde`, `g`, `JtJp`, `Kp`, `r`, `z`, `Jp`, the block sums; to rounding for
+    `f`, `Jp_norm_sq`, `f_resolution` (`r.(omega^2 r)` regroups `omega^2 (r.r)`) and for the jitted run; the short
+    optimizer runs with the same iteration count and stop reason. Expected-red lists recorded by a run per part.
