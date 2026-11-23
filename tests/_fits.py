@@ -205,10 +205,10 @@ def old_model(
 ):                                    # the frontend LocalModel whose residual is `residual`
     """The 2026.5.0 factory ``<kind>_model(geometry, x, sample, residual, ...)`` in the new form: the data
     ``y = z(x) - residual`` (``z`` from the ragged point; derivative kinds through the derivative data), then
-    ``fitting.local_model``. The model's residual is ``residual`` to rounding. The data cannot carry the point's stack
-    (the oracle's ``y`` broadcasts over it: one ``y`` per stacked model), so for a stacked ``x`` the residual must be
-    ``z(x) - y`` with one ``y`` for every element; another raises (it would fit another residual than the one
-    stated)."""
+    ``fitting.local_model``. The model's residual is ``residual`` to rounding. The old factories took one ``y`` for a
+    stacked model, so for a stacked ``x`` the residual must be ``z(x) - y`` with one ``y`` for every element; another
+    raises (it would fit another residual than the one stated). That one ``y`` (and the weight) is then given size-1
+    ``C`` axes (:func:`shared_over`), the new form of data shared by the stack."""
     import t3toolbox.fitting as fitting
     import t3toolbox.uniform_tucker_tensor_train as ut3
     import _derivative_data as dd
@@ -228,7 +228,8 @@ def old_model(
         if stack:
             y = _one_over_the_stack(y, (Ellipsis,), stack)
     oracle, batch = old_vocabulary(kind, sample, y, tuple(rx.shape), order, weight)
-    return fitting.local_model(geometry, oracle, batch, x, **kwargs)
+    shared = shared_over(Fit(None, oracle, batch), tuple(rx.stack_shape))
+    return fitting.local_model(geometry, oracle, shared.batch, x, **kwargs)
 
 
 def _one_over_the_stack(y, lead, stack):

@@ -363,6 +363,17 @@ class TestFResolution(Base):
                                 n += 1
         self.assertEqual(n, 5 * 2 * 4 * 3)
 
+    def test_it_needs_y_even_with_a_held_r(self):
+        """``f`` can come from a held ``r`` with no ``y``; ``<y, M y>`` cannot: a ``ValueError`` saying so."""
+        sample = sample_of('apply', self.rng, (), (4,))
+        batch = LeastSquaresBatch(sample, self.data('apply', self.target, sample, ()))
+        oracle = LeastSquaresOracle('apply', ())
+        (f,), held = oracle.query(self.x.data, batch, ('f',))
+        (f_held,), _ = oracle.query(self.x.data, dc.replace(batch, y=None), ('f',), held=held)
+        self.assertEqual(float(f_held), float(f))
+        with self.assertRaisesRegex(ValueError, "f_resolution .* needs the batch's data y"):
+            oracle.query(self.x.data, dc.replace(batch, y=None), ('f', 'f_resolution'), held=held)
+
 
 class TestAZeroWeightDeletesASample(Base):
 

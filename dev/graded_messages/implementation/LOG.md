@@ -1453,3 +1453,11 @@ M2 part 4 (the backend fitting layer): `M2_part4_HANDOVER.md`, `M2_part4_REVIEW_
 2,135 independent cases, 0 failures; 7 mutants killed; the diff audit clean). **Committed to `m2-wip`.** 23 red, all
 part 5's frontend routes. Two minor points carried to part 5 (a doctest flag; a clear error for `f_resolution` with a
 held `r` and no `y`). Next: part 5, the frontend, the old forms, the pages, the battery comparison, the full gate.
+M2 part 5 (the frontend, the old forms, the pages, the gate): `M2_part5_HANDOVER.md`, `M2_part5_REVIEW_r1.md` SIGN OFF
+(the translation against the pre-M2 library over every old weight form: 163 of 196 arrays bitwise, losses within
+1.4e-15; stacked `y` against dense misfits; the battery re-recorded independently, bytewise equal). The battery's
+gauge explanation corrected per the review (a sign-gauge flip of the SVD retraction, possible from any start).
+**M2 gate:** suite 1,954 passed, 92,096 subtests, 0 failed; 325 module doctests; quickstart; 47 pages; 14 examples;
+Sphinx 0 warnings; slow tier 66 passed; the battery AS EXPECTED (24,427 of 25,476 arrays bitwise, the rest within
+3.6e-16); the node tally against part 1's log only the expected differences; the diff audit clean. **M2 squashed onto
+`graded-messages`.** Next: M3 (the display and the weighted block sums).

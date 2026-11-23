@@ -2441,6 +2441,34 @@ class TestDispatch(unittest.TestCase):
             for a, b in zip(jax.tree_util.tree_leaves(jitted.variations), jax.tree_util.tree_leaves(eager.variations)):
                 self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-10 * max(norm(np.asarray(b)), 1.0))
 
+        # ... and the weight's SHAPE is structure (M2, the data-metric plan section 4): the same weight written out
+        # full on W, where it had size 1, is a new program (with the same numbers); another value of that shape is not.
+        def build_on_W(seed, scale):
+            np.random.seed(seed)
+            x = t3.TuckerTensorTrain.randn(SH, TK, TT)
+            x = t3.TuckerTensorTrain(tuple(jnp.asarray(c) for c in x.data[0]),
+                                     tuple(jnp.asarray(c) for c in x.data[1]))
+            y = [jnp.asarray(np.random.randn(*np.shape(z))) for z in dd.forward(x, 'probe', ww, pp, ORDER)]
+            oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), y, tuple(x.shape), ORDER, weight)
+            w = jnp.asarray(batch.weight)                                 # (d,) + F + (1,) + (1,): size 1 on W
+            full = scale * jnp.broadcast_to(w, w.shape[:2] + (W,) + w.shape[3:])
+            return fitting.local_model(t3m.MANIFOLD, oracle, dc.replace(batch, weight=full), x)
+
+        traces = [0]
+        @jax.jit
+        def Hmatvec3(m, p):
+            traces[0] += 1
+            return m.gn_hessian(p)
+        block = build(1, weight)
+        p = t3m.MANIFOLD.randn(block.frame)
+        on_block = Hmatvec3(block, p)
+        on_W = Hmatvec3(build_on_W(1, 1.0), p)
+        self.assertEqual(traces[0], 2, 'a weight full on W where it had size 1 is a new shape: one new program')
+        jax.block_until_ready(Hmatvec3(build_on_W(1, 2.0), p).variations.tucker_variations[0])
+        self.assertEqual(traces[0], 2, 'a new value of the same weight shape recompiled')
+        for a, b in zip(jax.tree_util.tree_leaves(on_W.variations), jax.tree_util.tree_leaves(on_block.variations)):
+            self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-10 * max(norm(np.asarray(b)), 1.0))
+
     def test_jit_shared_uniform_local_model(self):
         # The SHARED uniform model (slice 11): SharedGeometry(UNIFORM_MANIFOLD, sharing) is value-hashed
         # aux, the SF-T3 companion rides as the geometry_aux LEAF, and the tied matvec (companion-fed

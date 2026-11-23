@@ -946,7 +946,8 @@ class LeastSquaresOracle(ValueHashedFields):
     ``r_block_sumsq`` and ``y_block_sumsq`` plain sums of squares. ``f_resolution`` is
     ``eps * (sqrt(<y, M y>) * sqrt(2 f) + |f|)``, ``eps`` of ``f``'s dtype: a bound on the rounding of ``f``, per
     element of ``C`` like ``f``, with ``<y, M y>`` summed over every entry of ``z`` (``y`` broadcast to ``z``'s shape,
-    so a ``y`` shared by the samples counts once per sample, as ``f`` does).
+    so a ``y`` shared by the samples counts once per sample, as ``f`` does). It needs the batch's ``y``
+    even when ``f`` comes from a held ``r`` (a ``ValueError`` otherwise).
 
     **What it holds.** ``query`` returns, with its values, a
     :py:class:`~t3toolbox.backend.sampling_variables.HeldVariables`: the ``held`` it was given plus each of ``xi``,
@@ -1049,6 +1050,10 @@ class LeastSquaresOracle(ValueHashedFields):
                 y = ut3_operations.unpack_vectors(y, sampling_variables.frame_shape(frame))
             values['y_block_sumsq'] = data_preparation.data_block_norms(self.kind, self.order, y) ** 2
         if 'f_resolution' in want:                    # from the unscaled batch values; the scale once, below
+            if batch.y is None:                         # f can come from a held r; <y, M y> cannot
+                raise ValueError('LeastSquaresOracle.query: f_resolution is eps (sqrt(<y, M y>) sqrt(2 f) + |f|) and '
+                                 'needs the batch\'s data y, which is None (f alone can come from a held r; the '
+                                 'resolution cannot)')
             f = values['f']
             xnp, _, _ = get_backend(False, tree_contains_jax((f, batch.y, batch.weight)))
             y_norm_sq = _y_metric_y(self.kind, self.order, batch.y, batch.weight, self._W(batch), tuple(np.shape(f)),
@@ -1082,6 +1087,7 @@ class LeastSquaresOracle(ValueHashedFields):
         >>> shared = LeastSquaresBatch(ww, np.zeros((10, 1)))                     # one y for a stack C = (2,)
         >>> oracle.check_batch(shared, (4, 5, 6), stack_shape=(2,))
         >>> oracle.check_batch(LeastSquaresBatch(ww, np.zeros((10, 3))), (4, 5, 6), stack_shape=(2,))
+        ... # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
             ...
         ValueError: the data y of the apply kind has shape (10, 3); it is of the type of z, ...
