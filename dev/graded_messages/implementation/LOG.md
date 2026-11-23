@@ -1421,3 +1421,11 @@ SIGN OFF. **M1 committed.** Next: M2, the switch to the rule (one change, built 
 you make and we will discuss them after the M slice arc is complete." Claude's decisions are tracked in
 `implementation/M_ARC_DECISIONS.md` (M0 and M1 entered). M2 starts on a local side branch `m2-wip` with a fresh
 implementer; the sub-arc's reviewer is kept.
+
+### M2 designed (2026-11-22, on `m2-wip`), in critique
+
+`M2_DESIGN_NOTE.md` (a fresh implementer): five parts (independent oracles and the pre-M2 battery first; the engine;
+`jets`; the backend fitting layer; the frontend and old forms); the gate with the reviewer's two strengthenings; six
+corrections to the plan found in design (three of them silent wrong answers the plan would have allowed: a `y` without
+`C` right-aligned on a stacked model; an edge-1 `y` unmasked on the uniform layout; `f_resolution` and `y_block_sumsq`
+not over `z`'s shape).
