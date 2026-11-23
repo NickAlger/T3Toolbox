@@ -201,7 +201,7 @@ class TestIdentities(unittest.TestCase):
                     Jp, JtJp, norm_sq, r, g = apply_call(problem, case, ('Jp', 'JtJp', 'Jp_norm_sq', 'r', 'g'), at=at,
                                                          **arguments)
                     lead = case.m + len(problem.W)
-                    weight_2 = np.asarray(weight).reshape(case.box + (1,) * (r.ndim - case.m)) ** 2
+                    weight_2 = np.asarray(weight) ** 2                  # of the type of z: z's rank
                     pair = lambda blocks, p: sum(float(np.sum(a * b)) for a, b in zip(blocks[0] + blocks[1],
                                                                                        tuple(p[0]) + tuple(p[1])))
                     for k in range(2):

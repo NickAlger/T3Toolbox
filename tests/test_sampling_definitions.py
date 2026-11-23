@@ -281,21 +281,24 @@ class Problem:
     def sample(self, kind, case):
         return self.index if kind == 'entries' else self.input_jets(case)
 
-    def data(self, kind, case):
+    def blocks(self, kind, case):
         """``(y, blocks)``: the data, of the type of ``z``, and one weight per block (``(d,) + F`` probe, ``F``
-        otherwise), the form the engine takes until M2 switches it. The reference takes the weight of the type of ``z``,
-        `full_weight`."""
+        otherwise), from which `data` places the weight."""
         rng = np.random.default_rng(2000 + JET_CASES.index(case))
         F = case.box
         if kind == 'probe':
             return [rng.standard_normal(F + self.W + (n,)) for n in self.shape], 0.5 + rng.random((self.d,) + F)
         return rng.standard_normal(F + self.W), 0.5 + rng.random(F)
 
+    def data(self, kind, case):
+        """``(y, weight)``: the data and the weight, both of the type of ``z``; the weight is the blocks of `blocks`
+        placed on the jet axes, size 1 on the sample axes and the mode edge (``blocks_to_weight``)."""
+        y, blocks = self.blocks(kind, case)
+        return y, jets.blocks_to_weight(kind, case.order, blocks, y)
+
     def full_weight(self, kind, case):
-        """The weight of `data` of the type of ``z``: its blocks on the jet axes, size 1 on the sample axes and the
-        mode edge (``blocks_to_weight``)."""
-        y, blocks = self.data(kind, case)
-        return jets.blocks_to_weight(kind, case.order, blocks, y)
+        """The weight of `data`, of the type of ``z``."""
+        return self.data(kind, case)[1]
 
     def arguments(self, kind, case):
         """The reference's arguments: the weight of the type of ``z``."""
@@ -651,7 +654,7 @@ class TestTheWeightIsOfTheTypeOfZ(unittest.TestCase):
         P = small()
         for kind, case in (('probe', LINE_3), ('apply', LINE_3), ('entries', NO_JETS)):
             sample = P.sample(kind, case)
-            y, blocks = P.data(kind, case)
+            y, blocks = P.blocks(kind, case)
             full = P.full_weight(kind, case)
             d, F = P.d, case.box
             bad = {'one per block (the old form)': blocks,
