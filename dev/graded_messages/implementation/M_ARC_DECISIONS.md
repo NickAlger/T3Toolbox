@@ -55,3 +55,7 @@ decision, the reason, where it is recorded. Larger rulings are also in `LOG.md`.
 18. M2 part 4: `take` raises on a data-space object whose `W` axes are missing or of the wrong size (structural), so a
     block weight on apply cannot be silently reread as a legal per-slot weight on a drawn batch. The test helper
     `tests/_fits.py` keeps the block vocabulary, placed through `blocks_to_weight` (test code only).
+19. M2 part 5: the battery's two `mc_sgd` runs started at the zero tensor, where the SVD gauge is arbitrary at
+    rounding level, so their cores differed between the trees while losses (4e-16), counts, stop reasons and the
+    represented tensors (4e-15) agreed. Under the knife-edge ruling (change the run, not the tolerance) they start at a
+    seeded random point; the pre-M2 record was re-recorded on the base tree (bitwise equal to part 1's elsewhere).
