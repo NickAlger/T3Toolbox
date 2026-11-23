@@ -52,3 +52,6 @@ decision, the reason, where it is recorded. Larger rulings are also in `LOG.md`.
     is squashed before it reaches `graded-messages`, and the float32 rounding-gate test is red meanwhile as its guard.
 17. M2 implementers are rotated when their context fills (part 2 was finished by a second implementer from the
     first's handover; a third takes parts 4 and 5); the sub-arc's reviewer keeps a handoff note for a successor.
+18. M2 part 4: `take` raises on a data-space object whose `W` axes are missing or of the wrong size (structural), so a
+    block weight on apply cannot be silently reread as a legal per-slot weight on a drawn batch. The test helper
+    `tests/_fits.py` keeps the block vocabulary, placed through `blocks_to_weight` (test code only).
