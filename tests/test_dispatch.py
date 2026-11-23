@@ -984,7 +984,7 @@ class TestDispatch(unittest.TestCase):
         for order, sample in (((), ww), ((2,), list(jets.affine_jet(ww, pp)))):
             F = tuple(n + 1 for n in order)
             y = [rng.standard_normal(F + (2, n)) for n in N]
-            weight = 0.5 + rng.random((3,) + F)
+            weight = jets.blocks_to_weight('probe', order, 0.5 + rng.random((3,) + F), y)
             fn = lambda frame, sample, y, weight: sv.sampling_variables('probe', frame, sample, ('f', 'g'),
                                                                         order=order, y=y, weight=weight)
             on_numpy, g_numpy = fn(frame, sample, y, weight)
@@ -1015,7 +1015,7 @@ class TestDispatch(unittest.TestCase):
         ww = [rng.standard_normal((2, n)) for n in N]
         pp = [rng.standard_normal((2, n)) for n in N]
         sample = list(jets.affine_jet(ww, pp))
-        weight = 0.5 + rng.random((3, 3))
+        weight = jets.blocks_to_weight('probe', (2,), 0.5 + rng.random((3, 3)), [np.zeros((3, 2, n)) for n in N])
         fn = lambda frame, sample, weight, variations: sv.sampling_variables(
             'probe', frame, sample, ('Jp', 'JtJp', 'Jp_norm_sq'), order=(2,), weight=weight, variations=variations)
         on_numpy = fn(frame, sample, weight, variations)
@@ -1043,7 +1043,7 @@ class TestDispatch(unittest.TestCase):
         pp = [rng.standard_normal((2, n)) for n in N]
         sample = list(jets.affine_jet(ww, pp))
         y = [rng.standard_normal((3, 2, n)) for n in N]
-        weight = 0.5 + rng.random((3, 3))
+        weight = jets.blocks_to_weight('probe', (2,), 0.5 + rng.random((3, 3)), y)
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for label, at, want in (('manifold', frame, ('Kp',)), ('corewise', (frame[0], frame[2]), ('Kp', 'g', 'JtJp'))):
             fn = lambda at, sample, y, weight, core_directions: sv.sampling_variables(
@@ -1076,7 +1076,7 @@ class TestDispatch(unittest.TestCase):
         pp = [rng.standard_normal((2, n)) for n in N]
         sample = list(jets.affine_jet(ww, pp))
         y = rng.standard_normal((3, 2))
-        weight = 0.5 + rng.random(3)
+        weight = jets.blocks_to_weight('apply', (2,), 0.5 + rng.random(3), y)
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for label, at, want, var in (('manifold', frame, ('z', 'f', 'g', 'Kp', 'JtJp', 'Jp_norm_sq'), variations),
                                      ('corewise', (frame[0], frame[2]), ('g', 'Kp'), None)):
@@ -1096,6 +1096,7 @@ class TestDispatch(unittest.TestCase):
         index in a mode (the gather and the scatter-add): ``z``, ``g``, ``Kp`` and ``JtJp`` on a manifold frame, ``g``
         and ``Kp`` on a corewise point; jax in, jax out, the numbers numpy's."""
         import t3toolbox.backend.sampling_variables as sv
+        from t3toolbox.backend.jets import blocks_to_weight
         rng = np.random.default_rng(4)
         N, nD, nU, rL, rR = (4, 5, 3), (2, 3, 2), (3, 2, 3), (1, 2, 3, 2), (1, 3, 2, 3)
         frame = (tuple(rng.standard_normal((nD[i], N[i])) for i in range(3)),
@@ -1108,7 +1109,7 @@ class TestDispatch(unittest.TestCase):
                            tuple(rng.standard_normal((2, rL[i], nD[i], rL[i + 1])) for i in range(3)))
         index = np.array([[0, 3, 3, 1], [4, 4, 0, 2], [2, 0, 2, 2]])
         y = rng.standard_normal(4)
-        weight = np.asarray(0.7)
+        weight = blocks_to_weight('entries', (), np.asarray(0.7), y)
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for label, at, want, var in (('manifold', frame, ('z', 'g', 'Kp', 'JtJp'), variations),
                                      ('corewise', (frame[0], frame[2]), ('g', 'Kp'), None)):

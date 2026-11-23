@@ -1896,8 +1896,9 @@ def sampling_variables(
         for name in floating:                           # a held variable by its table (padding is not a value)
             if name in ('y', 'weight') and kind != 'probe':          # apply's and entries' have no N edge
                 continue
-            if name == 'weight' and np.shape(values[name])[-1] == 1:    # an edge of 1: no padding to mask
-                continue                                # (the probe y always: its value must not reach r's padding)
+            if name == 'weight' and (values[name] is None or np.shape(values[name])[-1] == 1):
+                continue                                # None is ones; an edge of 1 has no padding to mask (the probe
+                                                        # y always: its value must not reach r's padding)
             if name in _UNIFORM_MASKS:
                 values[name] = _masked(values[name], _UNIFORM_MASKS[name], masks)
         for name in held_counted:

@@ -1441,3 +1441,7 @@ M2 part 2 finished by the second implementer (`M2_part2_HANDOVER.md`): a `None`-
 gauge-blind test corrected; `TestAgainstTheReference` (the engine against the part-1 reference over the jet matrix,
 135 subtests); 14 mutants killed or justified; the full suite's 194 red ids recorded, all one cause (old-form objects
 reaching the new check through the oracle), for parts 4 and 5. In review.
+M2 part 2 (the engine): `M2_part2_REVIEW_r1.md` NOT YET (the join of the modes' shapes in packing untested); round 1
+added `test_modes_with_different_size_1_axes`; `M2_part2_REVIEW_r2.md` SIGN OFF. **Committed to `m2-wip`** (with the
+earlier unreviewed checkpoint `fe7c7250`, one review unit). 194 ids red, one cause, for parts 4 and 5. The reviewer's
+handoff note for a successor: `M_REVIEWER_HANDOFF.md`. Next: part 3 (`jets`).
