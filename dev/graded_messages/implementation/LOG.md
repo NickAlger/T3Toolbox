@@ -1449,3 +1449,7 @@ M2 part 3 (`jets`): `M2_part3_HANDOVER.md`, `M2_part3_REVIEW_r1.md` SIGN OFF (th
 reviewer's own construction; the converters bitwise in four precision pairings; the factorials by hand; the
 re-pinned bridge independent). **Committed to `m2-wip`.** 123 red, for parts 4 and 5. Parts 4 and 5 go to a fresh
 implementer and a fresh reviewer (both previous contexts long), from the handovers and `M_REVIEWER_HANDOFF.md`.
+M2 part 4 (the backend fitting layer): `M2_part4_HANDOVER.md`, `M2_part4_REVIEW_r1.md` SIGN OFF (the fresh reviewer's
+2,135 independent cases, 0 failures; 7 mutants killed; the diff audit clean). **Committed to `m2-wip`.** 23 red, all
+part 5's frontend routes. Two minor points carried to part 5 (a doctest flag; a clear error for `f_resolution` with a
+held `r` and no `y`). Next: part 5, the frontend, the old forms, the pages, the battery comparison, the full gate.

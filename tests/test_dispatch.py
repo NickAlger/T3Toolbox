@@ -900,7 +900,7 @@ class TestDispatch(unittest.TestCase):
         oracle = LeastSquaresOracle('probe', (1,))
         jet = [jnp.asarray(w) for w in jets.affine_jet(list(self.ww), list(self.zz))]
         y = [jnp.asarray(a) for a in self.x_other.probe(jet, (1,))]
-        batch = LeastSquaresBatch(jet, y, jnp.ones((3, 2)))
+        batch = LeastSquaresBatch(jet, y, jets.blocks_to_weight('probe', (1,), jnp.ones((3, 2)), y))
         uframe = ubv.UT3Frame.from_t3frame(self.frame)
         layouts = {'ragged': (self.frame.data, batch, self.var.data),
                    'uniform': (uframe.data, pack_batch('probe', (1,), batch, uframe.data[0].shape[-1]),
