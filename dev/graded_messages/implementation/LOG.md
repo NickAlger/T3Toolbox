@@ -1437,3 +1437,7 @@ M2 part 2 (the engine) in progress: the library changes are in (`r_step` by posi
 `flip(data_metric(...))`, `_with_K`, `_check_data_space`, the uniform packing and masking); the implementer's context
 filled, so an UNREVIEWED checkpoint is committed on `m2-wip` and a fresh implementer finishes part 2 from
 `M2_part2_HANDOVER.md`.
+M2 part 2 finished by the second implementer (`M2_part2_HANDOVER.md`): a `None`-guard bug in the weight mask fixed; a
+gauge-blind test corrected; `TestAgainstTheReference` (the engine against the part-1 reference over the jet matrix,
+135 subtests); 14 mutants killed or justified; the full suite's 194 red ids recorded, all one cause (old-form objects
+reaching the new check through the oracle), for parts 4 and 5. In review.
