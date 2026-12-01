@@ -453,3 +453,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
   `typ.Union[typ.Sequence[NDArray], NDArray]` under a name of its own. Without it most of the `typ.Any`s that K1
   defers "to K2" have no type to become. To be put in K2's design with the name as an open point, unless he prefers
   to settle it in the `typ.Any` audit after K7.
+73. **Correction to entry 72 (a): the packed old-form probe dataset on a uniform `x0` is restored behaviour, not new
+    behaviour.** The ninth reviewer ran the release itself (`git archive v2026.5.0`): 2026.5.0 accepts it and gives the
+    ragged dataset's numbers bitwise. Only this branch refused it, from the refactor's P16 to K1's part 3. Part 4's
+    handover and one test docstring said "refused by 2026.5.0" and proposed a release-notes line; both are corrected
+    and no line is due. (To the maintainer the claim had been reported as unchecked.) **Noted for P17**, which
+    removes the translation: a regression of the old call form introduced inside this refactor went unseen by the 19
+    pins taken before P16, because none of them uses packed data.
+74. **Part 4's review, round 1 (the ninth reviewer): the code is right; NOT YET on the false account above and on a
+    case nothing tests** (`K1_part4_REVIEW_r1.md`): with no weight the translation gives a derivative kind the `k!`
+    table as its block weight, and a mutant passing `None` survives every test, since every no-weight derivative case
+    is at order 0 or 1, where `k! = 1`; at order 2 it changes the losses by 60%. An order-2 case is added, its number
+    taken from the tree before K1. Also added: a stacked harness fit with a full weight (the one property tested
+    before K1 that part 4's conversion left untested).
