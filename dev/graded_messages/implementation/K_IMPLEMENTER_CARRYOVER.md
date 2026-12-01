@@ -789,3 +789,15 @@ changes, recorded as such (D11, the ruled `TypeError`). The re-export is invisib
 renders nothing and raises no warning. `check_vectors`' messages say `vectors[i]` (the old said `ww[i]`): the old
 tables' rows match words, so carry the new words into `test_packing.py`. `jets.py:1814` is 121 columns already (not
 K2's). The scratch prototype is deleted; `k2/proto_edit.py` remakes it.
+
+## K2: the builder (from 2026-12-01 afternoon)
+
+- `K2_BUILD_NOTES.md` (orientation, B1 to B9; §7 the orchestrator's rulings). Design revision 2 is mine
+  (`K2_DESIGN_RESPONSE_r2.md`): R2-1 (a number is a 0-d array: `_is_member`), R2-2 (`affine_jet`'s modes), B1
+  (`_form`, `_given`), B2, B3 to B5, B7, B8, F1 to F5. `k2/proto_edit.py` now also makes R2-2's code edit.
+- My attack script `k2/builder_attack.py` (`PYTHONPATH=<tree> python -B k2/builder_attack.py`): 211 cases, all as
+  expected on the revised prototype, current env and `tttt`.
+- Build order and evidence: `K2_BUILD_NOTES.md` §4, §5, §7 (re-export first and alone, then a targeted run; stop and
+  report if anything turns red there).
+- `k2/core_compare.py [FILE]`: the moved core against `jets.py` at `6229d101` (body byte for byte; the header differs
+  exactly in `value`'s annotation). Design revision 2 also carries F1 to F5 and the maintainer's types ruling (O6).

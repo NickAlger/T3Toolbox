@@ -13,7 +13,10 @@ rebuilt prototype.
 test stands (R2-1); `affine_jet` refuses a mode that is neither an array nor a number with a `TypeError` (R2-2, §2.2
 (f)); the builder's points as ruled (`K2_BUILD_NOTES.md` §7): one private form reader, each caller's own message (B1);
 no mode a `ValueError` in the checkers (B2); the messages and `Raises` lists of B3 to B5; two private `typ.Any`s
-tightened (B7); `affine_jet`'s numpydoc type lines (B8, §2.2 (b)). The draft's doctests pass on the rebuilt prototype.
+tightened (B7); `affine_jet`'s numpydoc type lines (B8, §2.2 (b)); the second reviewer's preparation, F1 to F5:
+`pack_if_ragged`'s relative role (§2.6), the data checkers reading their sample as its checker does, `pack_index`'s
+own message for an uneven nested list, the member test exactly numeric (`np.number`, `np.bool_`), unpacking no mode
+refused. The draft's doctests pass on the rebuilt prototype.
 
 **Status.** §1 in full (the new module: every docstring, every signature, the module docstring; the examples were run
 on a prototype and their outputs pasted from that run: `python -m doctest packing_draft.py` passes on the scratch
@@ -340,7 +343,21 @@ After:
 - `_stack_of_frame` (`:346-355`) is deleted; its one call (`:630`) becomes `sampling_variables.frame_stack_shape(frame)`.
   `fitting` imports `t3toolbox.backend.packing as packing`.
 
-### 2.4 The moved core's docstring (`packing._check_against_z`)
+### 2.4 The moved core's docstring (`packing._check_against_z`), and its header's one change
+
+The header is `jets`' but for `value`'s annotation (the maintainer's ruling on types, note §5.4): `typ.Any` becomes the
+exact type, in a blank-line group of its own, the comment re-split (in the draft, as it stands):
+
+```python
+        kind:      str,                     # 'probe' | 'apply' | 'entries', for the messages
+
+        value:     typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],   # y or the full weight: probe len=d,
+                                                                                #   or one array; else one array
+
+        expected:  ...
+```
+
+The body is byte for byte `jets`'.
 
 Before (`jets.py:1845-1862`), its first paragraph: "The rule of a data-space object, ``y`` or the full weight, against
 ``z``'s shape: its one statement for the checkers (:py:func:`check_data`, through :py:func:`_check_of_type_of_z`, and
@@ -395,15 +412,20 @@ convention (user-facing ops mirror the input's packedness). ``pack_vectors`` and
 import line, `from t3toolbox.backend.packing import pack_vectors, unpack_vectors     # re-exported (__all__)`; the
 `__all__` entries stay.
 
+`pack_if_ragged`'s docstring (`:206-207`, F1 of the second reviewer's preparation): its relative role
+`` :py:func:`pack_vectors` `` resolves today and to nothing after the move (autoapi documents no re-export, and `-W`
+does not warn). Before: "``len_P`` as in\n    :py:func:`pack_vectors`." After: "``len_P`` as in\n
+:py:func:`~t3toolbox.backend.packing.pack_vectors`." (the second line, 4 + 53 columns).
+
 ### 2.7 `backend/uniform_fitting.py`
 
 Two references to the packer's home: `:68` `:py:func:`~t3toolbox.backend.ut3_operations.pack_vectors`` →
 `:py:func:`~t3toolbox.backend.packing.pack_vectors``; `:7` "(with :py:func:`pack_sample` and ``pack_vectors``)" →
 "(with :py:func:`pack_sample` and :py:func:`~t3toolbox.backend.packing.pack_vectors`)". Nothing else.
 
-## 3. Texts that depend on an open point
+## 3. The open point, closed
 
-- O6 (the union alias, the maintainer's; until he answers, no alias, ruled): if he names it in K2, its definition goes in `common.py` after
-  `RaggedOrPacked`, with a comment of the same form ("held in either form; nothing is returned in it"), and it
-  replaces `typ.Union[typ.Sequence[NDArray], NDArray]` in `form_of`'s header and `typ.Any` in `_check_against_z`'s
-  `value` (and, if he says so, the batch's six; the note's §5.4).
+O6 (the union alias): **none** (the maintainer, `K_ARC_DECISIONS.md` 92: "spell out the exact type in the function
+signature"). No text depends on it any longer: `form_of` writes `typ.Union[typ.Sequence[NDArray], NDArray]` out; the
+moved core's `value` and `_check_data`'s write their exact type, `typ.Union[typ.Sequence[NDArray], NDArray,
+numbers.Number]` (§2.4's header note); the batch's and the engine's signatures are their next slices'.

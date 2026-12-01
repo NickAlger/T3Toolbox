@@ -203,7 +203,9 @@ run('Shaped probe y', lambda: P.check_probe_data([Shaped(0, (7, N)) for N in sha
 run('Shaped vectors', lambda: P.check_vectors([Shaped(0, (7, N)) for N in shape], (), shape), TypeError)
 run('Shaped full weight entries', lambda: P.check_entries_full_weight(Shaped(0, ()), (1, 2, 3)), TypeError)
 run('Shaped pack_vectors', lambda: P.pack_vectors([Shaped(0, (7, N)) for N in shape]), TypeError)
-run('a string y (np.generic: a 0-d array, dtype not read)', lambda: P.check_entries_data(np.str_('a'), (1, 2, 3)))
+run('np.str_ y: not a number (F4)', lambda: P.check_entries_data(np.str_('a'), (1, 2, 3)), TypeError)
+run('np.bool_ full weight: a number', lambda: P.check_entries_full_weight(np.bool_(True), (1, 2, 3)))
+run('np.complex128 y: a number', lambda: P.check_entries_data(np.complex128(1j), (1, 2, 3)))
 
 print('--- B1: neither form, to every public function that takes a per-mode object; no message names form_of')
 neither = [None, (w for w in ww), 3.0, {'a': 1}, range(3)]
@@ -251,5 +253,19 @@ run('a direction of lists', lambda: jets.affine_jet(ww, [w.tolist() for w in ww]
 run('ww of lists', lambda: jets.affine_jet([w.tolist() for w in ww], ww), TypeError)
 run('numbers as 0-d members', lambda: [a.shape for a in jets.affine_jet([1.0, np.float64(2.0)], [3.0, 4.0])])
 run('a number beside an array', lambda: jets.affine_jet([1.0, ww[1]], [ww[0], ww[1]]), ValueError)
+
+print('--- F2, F3, F5 (the second reviewer)')
+nums = [1.0, 2.0, 3.0]
+run('probe y against a sample of numbers', lambda: P.check_probe_data([np.zeros(1)] * 3, nums, ()), ValueError)
+run('probe full weight against a sample of numbers', lambda: P.check_probe_full_weight([np.zeros(1)] * 3, nums, ()),
+    ValueError)
+run('apply y against a sample of Shaped', lambda: P.check_apply_data(np.zeros(7), [Shaped(0, (7, N)) for N in shape], ()),
+    TypeError)
+run('apply y against a sample whose W disagree', lambda: P.check_apply_data(np.zeros(7), [ww[0], np.zeros((3, 5)), ww[2]],
+                                                                            ()), ValueError)
+run('entries y against an index of floats', lambda: P.check_entries_data(np.zeros(2), [np.zeros(2)] * 3), ValueError)
+run('pack_index of an uneven nested list', lambda: P.pack_index([[[1, 2], [3]], [[1, 2], [3, 4]]]), ValueError)
+run('unpack_vectors of no mode', lambda: P.unpack_vectors(np.zeros((0, 4)), ()), ValueError)
+run('unpack_index of no mode', lambda: P.unpack_index(np.zeros((0, 2), int)), ValueError)
 
 print('\n%d of %d as expected' % (sum(results), len(results)))

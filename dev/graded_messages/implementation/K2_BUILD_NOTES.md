@@ -176,3 +176,8 @@ before: the reviewer's round 2 is on the draft and the prose as they stand). The
   behaviour of the old packers is a finding about the library, not something to work around.
 
 The build starts on the orchestrator's message, after the reviewer's round 2 and the approval of the design.
+
+**Applied in the design's revision 2** (`K2_DESIGN_RESPONSE_r2.md`), together with round 2's R2-1 to R2-4 and the second
+reviewer's preparation (F1 to F5): the draft and the prose now carry them, so the build pastes them as they stand. The
+maintainer's ruling on types (no union alias; the exact type written out, `K_ARC_DECISIONS.md` 92) is in too: the moved
+core's header differs from `jets`' in its `value` annotation only (§2's comparison expects that, the body identical).
