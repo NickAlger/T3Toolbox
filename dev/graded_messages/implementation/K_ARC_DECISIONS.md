@@ -512,3 +512,11 @@ Disk: 19 GB free now (8 GB when the session stopped).
     `Union` of the two kinds' types: a sequence for probe, one array for apply; it does not wait for
     `RaggedOrPacked`). `docs/contributor/signature_style.md`'s sentences follow its new example; the library's
     signature is not changed to fit the page.
+80. **Part 5's prose and plan approved for the build on one review round** (`K1_part5_PROSE_REVIEW_r1.md`: NOT YET on
+    four should-fix findings; the texts themselves verbatim and accurate). Three of the four were already settled
+    with the builder (the phrase "a later slice ends it"; the refusal rows for "a weight never grows `r`"; the
+    `typ.Any` table); the fourth is seven items missing from the final list of what K1 leaves to later slices, which
+    the builder adds. No second prose round: the build review checks them. **For P19, from the review:** of what K1
+    changed, nothing was in a release except `flat_draw` (2026.5.0 has no `jets` module, no batch, no oracle), so the
+    upgrade note is about the old call form and `flat_draw`, not about the names K1 added and removed; and the `ω`
+    sites to reword are also in `backend/geometry.py` and `t3toolbox/optimizers.py`.

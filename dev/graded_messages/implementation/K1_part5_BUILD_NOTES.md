@@ -190,3 +190,31 @@ Then `K1_part5_HANDOVER.md` with K1's summary. About 2.5 hours of wall time for 
   non-bitwise single-weight row, both listed, so it cannot pass silently.
 - **Memory:** the suite at `-n 2` and the slow tier never overlap; the battery and `r9_record` run before the suite,
   never beside it.
+
+## 5. The orchestrator's rulings (2026-12-01, on these notes; the build waits for the go and the reviewer's findings)
+
+1. **Step order:** `TestFrontendReach`'s absence assertion and its "Fourteen" move to step 2. Accepted.
+2. **Both non-independent re-bases are fixed:** `test_no_weight_returns_the_factorials` checks the prepared data
+   against factorials written out by a loop (not `derivatives_to_taylor`: both go through `_scale_slots`);
+   `test_sampling_typed`'s misfit gets one side by an index loop, not the library's metric on both sides.
+3. **"A weight never grows `r`":** two rows in `test_the_refusals` (apply; probe, named by its mode). Accepted.
+4. The scan's stale reason text for `signature_style.md` is corrected.
+5. The 4 fewer subtests of `test_every_public_function_has_a_doctest` are accounted for in the tally.
+6. **The witness** (`k1/part5_witness.py`, run once after step 1 with the old functions present; record
+   `k1/part5_rebase_witness.txt`): accepted. The handover gives each re-based test's class (bitwise; rounding, both
+   weights; old refused, with the reason) and lists the tests it cannot cover (the signature-only test, the
+   jax-absent subprocess).
+7. **`signature_style.md`:** the page's sentence follows the library's example: `(B, G)` becomes
+   `(tucker_cores, tt_cores)`; the library's signature is not changed. The "a function of any kind" rule keeps its
+   inline example; nothing added.
+8. **All 16 `typ.Any`s of §2 are tightened, the three `_prepare_derivative_data` unions included** (a sequence for
+   probe, one array for apply: two kinds, not two forms). 83 → 67. `_prepare_derivative_data`'s header takes the
+   grouped layout, its comment columns aligned within each group. Annotations only.
+9. **The two blind spots** closed as in §3 (`tally_chain.py`; `diff_audit.py` binding positional arguments by
+   `inspect` with the old→new callee map): accepted, **each tool tested on a planted case before it is relied on**.
+10. **Mutations:** the `_taylor_block_weight` mutant moves the factors onto the leading axes (dropping the `lead`
+    reshape is equivalent under right-aligned broadcasting).
+11. **From the reviewer's reading of K1 as one change:** `_y_metric_y_terms`' docstring (`backend/fitting.py:384`)
+    loses "; a later slice ends it": the sentence states the present fact only, "(``pack_if_ragged``, as the engine
+    does), then both are masked ..." (one line, shorter, nothing re-filled). No library text refers to a part or a
+    slice (a grep of `t3toolbox/` for "later slice" finds only this line).
