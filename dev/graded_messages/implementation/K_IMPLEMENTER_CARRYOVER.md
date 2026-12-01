@@ -746,12 +746,46 @@ Scratch: `scratchpad/implementer10/`. Notes: `K1_part5_BUILD_NOTES.md` (§5 the 
   §8 lists what is left (the audit extension and whole-K1 weights audit, audit (b) comparison, the `tttt` runs).
   Nothing running.
 
-## K2: the plan phase (the K2 implementer, 2026-12-01)
+## K2: for the builder (written by the K2 implementer, 2026-12-01, after design revision 1)
 
-Records: `K2_DESIGN_NOTE.md`, `k2/prose_edits.md`; the module itself, texts and code, is `k2/packing_draft.py` (paste it
-in the build; its doctests pass). Tools in `k2/`: `k2_sites.py [REPO] [--detail]` (the scan; record
-`sites_6229d101.md`), `rule_table_packing.py` (K1's rule table through packing and the engine; needs a tree with
-packing), `proto_edit.py TREE` (the prototype's edits of the five existing modules, on a scratch copy; not the build's
-texts), `proto_code_diff.txt`, `signatures_draft.txt`. Learned: napoleon reads a colon in the first line of an
-attribute's docstring as `Type : ...`; the Sphinx trial takes ~15 min; never run tests beside it (I stopped one).
-Scratch `scratchpad/k2_implementer/proto/` (a prototype tree) may be deleted.
+**Where it stands.** `K2_DESIGN_NOTE.md` revision 1, answering `K2_DESIGN_REVIEW_r1.md` in `K2_DESIGN_RESPONSE_r1.md`;
+the orchestrator ruled O1 to O5 and D1 (all in the note's §9). Round 2 of the review and the orchestrator's approval
+come before the build. Open with the maintainer: the union alias (O6); until he answers, none.
+
+**What to paste, not retype.** `k2/packing_draft.py` is the module, texts and code (its doctests pass); its private
+`_check_against_z` carries a placeholder docstring "(moved verbatim from jets; body unchanged)": paste the real one,
+`jets.py`'s text with prose §2.4's two replaced paragraphs. Every other text is in `k2/prose_edits.md` §2 (before and
+after).
+
+**The order of the build** (note §7):
+1. `common.py`: `RaggedOrPacked` with its docstring (no colon in its first line: napoleon reads one as `Type :`), in
+   `__all__`; `xcat`'s sequence branch `return tuple(x) + tuple(y)`; the three headers.
+2. `backend/packing.py` from the draft. `sampling_variables.frame_stack_shape` (prose §2.5) after `frame_shape`, in
+   `__all__`.
+3. `jets.py`: `import t3toolbox.backend.packing as packing`; delete `_check_against_z`; `_check_of_type_of_z` calls
+   `packing._check_against_z`; `affine_jet` (header, `m == 0` returns `tuple(ww)` for a sequence, the mixed-form
+   `TypeError`s and its `Raises`, prose §2.2 (b), (e)); `probe_data_metric`'s header (§2.2 (c)); the six texts and two
+   doctest imports (§2.2 (a)).
+4. `fitting.py` (§2.3: the import, `_check_data_space`, `_stack_of_frame` gone, the call and three texts);
+   `ut3_operations.py` (§2.6: the two definitions replaced by the re-export line; the module docstring);
+   `uniform_fitting.py` (§2.7). Module doctests of the seven modules.
+5. `tests/test_packing.py` (note §6.1) and the edits of §6.2: `test_import_graph.py:169` (+ the `packing` pin),
+   `test_jets.py:865` (the checker names), `test_sampling_definitions.py:2175` (`assertIs` per member of a tuple) and
+   `:2201` (`TypeError`, plus a row for an array beside a ragged `ww`), `test_dispatch.py` (one test under `jit`),
+   `test_jax_absent.py` (the jets script). A targeted run of the touched files first.
+6. The scan `k2/k2_sites.py` on the built tree; `k1/any_table.py`; the grep of the old path (no `:py:` role names
+   `ut3_operations.pack_vectors` / `unpack_vectors`); the mutations of §6.3; the gate (`run_gate.sh --detach -n 2`),
+   the tally against `k1/part5_suite_v.log.gz`; the surface by a copy of `k1/reviewer_tools/r10_surface.py` with
+   `packing`, `common`, `sampling_variables` added; the floor (`tttt`) on the new and edited test files.
+
+**The prototype.** `python3 k2/proto_edit.py TREE`, run inside a `git archive 6229d101 t3toolbox tests pyproject.toml`
+copy, copies the draft in and makes the code edits of the five existing modules (not their texts). It is good for: the
+draft's doctests, `k2/rule_table_packing.py` (172 cases), `k1/reviewer_tools/r10_rule_table.py` (1,308), and a
+targeted test run (expect exactly 3 red: the import pin, `:2175`, `:2201`). It is not the build: the texts of prose §2
+are not in it.
+
+**Pitfalls.** Never run tests beside Sphinx (a trial build takes ~15 min). The two planned test edits are behaviour
+changes, recorded as such (D11, the ruled `TypeError`). The re-export is invisible to autoapi: a role to the old path
+renders nothing and raises no warning. `check_vectors`' messages say `vectors[i]` (the old said `ww[i]`): the old
+tables' rows match words, so carry the new words into `test_packing.py`. `jets.py:1814` is 121 columns already (not
+K2's). The scratch prototype is deleted; `k2/proto_edit.py` remakes it.

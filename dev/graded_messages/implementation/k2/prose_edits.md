@@ -1,7 +1,13 @@
-# K2: the texts (round 0)
+# K2: the texts (revision 1)
 
 Implementer, 2026-12-01, against `6229d101`. The design is `K2_DESIGN_NOTE.md`; this file holds the texts it changes or
 writes, as K1's `k1/prose_edits.md` did. For the new module the texts are the design.
+
+**Revision 1** (`K2_DESIGN_RESPONSE_r1.md`): the names of §1 as ruled (`vectors`, `sample`, `y`, `full_weight`;
+`shape` and `mode_sizes` explained once in the module docstring); array members required; `check_probe_data`'s
+paragraph on `z`, `r`, `c`; the rule of errors stated for the layer; the apply and entries checkers say why they take
+the ragged sample; `affine_jet`'s mixed-form refusal a `TypeError` (§2.2 (e)). The draft's doctests pass again on the
+rebuilt prototype.
 
 **Status.** §1 in full (the new module: every docstring, every signature, the module docstring; the examples were run
 on a prototype and their outputs pasted from that run: `python -m doctest packing_draft.py` passes on the scratch
@@ -40,9 +46,9 @@ def unpack_index(
 ) -> typ.Tuple[NDArray, ...]:                      # index^d: len=d, elm_shape=W, int; on numpy views of index
 
 def check_vectors(
-        ww:     typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        order:  typ.Tuple[int, ...],          # the jet shape (n_1, ..., n_m): m = len(order) leading jet axes
-        shape:  typ.Sequence[int],            # the mode sizes (N_0, ..., N_(d-1))
+        vectors:  typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+        order:    typ.Tuple[int, ...],        # the jet shape (n_1, ..., n_m): m = len(order) leading jet axes
+        shape:    typ.Sequence[int],          # the mode sizes (N_0, ..., N_(d-1))
 ) -> None:
 
 def check_index(
@@ -101,11 +107,6 @@ jax by the inputs, zero padding exactly; unpackers return views on numpy); the r
 they run under `jit`). Its example runs the workflow end to end (`check_vectors`, `check_probe_data`, `pack_vectors`,
 `ut3_sampling.ut3_probe` on the packed sample, `unpack_vectors`, against `x.probe`), then shows the checker refusing
 packed data (the widths are gone).
-
-(If the orchestrator rules against the three full-weight checkers, O1, the last three functions go, and the sentences
-naming them in the module docstring and in `check_probe_data` with them; if it rules `vectors` / `value` as in the
-plan, O3, the first parameters are renamed back and the messages of `check_vectors` say `ww` still, since they are the
-frontend's.)
 
 ## 2. The existing texts K2 edits
 
@@ -231,9 +232,50 @@ def probe_data_metric(
 (The comment column moves from 52 to 60 for the first group, as `Optional[RaggedOrPacked]` is longer than the old
 `Optional[typ.Any]`; the two continuation lines move with it.)
 
-**(d) The rule core moves** (decision 2, recommended): `_check_against_z` (`jets.py:1833-1898`) is deleted from
+**(d) The rule core moves** (decision 2, ruled): `_check_against_z` (`jets.py:1833-1898`) is deleted from
 `jets` and `_check_of_type_of_z`'s one call becomes `packing._check_against_z(...)`. `jets` imports
 `t3toolbox.backend.packing as packing`. No message changes (the body moves verbatim).
+
+**(e) `affine_jet`'s mixed forms are a `TypeError`** (ruled; `jets.py:1563-1574`). Before:
+
+```python
+    if is_ndarray(ww):
+        for j, p in enumerate(directions):
+            if not is_ndarray(p) or tuple(p.shape) != tuple(ww.shape):
+                raise ValueError('affine_jet: direction %d must be packed like ww, an array of shape %s; got %s'
+                                 % (j, tuple(ww.shape), tuple(p.shape) if is_ndarray(p) else type(p).__name__))
+        return _affine_jet_of_one_array(ww, directions, 1, xnp)
+    d = len(ww)
+    for j, p in enumerate(directions):
+        if is_ndarray(p) or len(p) != d:
+            raise ValueError('affine_jet: direction %d must be a sequence of %d arrays, as ww is' % (j, d))
+```
+
+After:
+
+```python
+    if is_ndarray(ww):
+        for j, p in enumerate(directions):
+            if not is_ndarray(p):
+                raise TypeError('affine_jet: direction %d must be packed like ww, one array of shape %s; got a %s'
+                                % (j, tuple(ww.shape), type(p).__name__))
+            if tuple(p.shape) != tuple(ww.shape):
+                raise ValueError('affine_jet: direction %d must be packed like ww, an array of shape %s; got %s'
+                                 % (j, tuple(ww.shape), tuple(p.shape)))
+        return _affine_jet_of_one_array(ww, directions, 1, xnp)
+    d = len(ww)
+    for j, p in enumerate(directions):
+        if is_ndarray(p):
+            raise TypeError('affine_jet: direction %d must be a sequence of %d arrays, as ww is; got one array'
+                            % (j, d))
+        if len(p) != d:
+            raise ValueError('affine_jet: direction %d must be a sequence of %d arrays, as ww is' % (j, d))
+```
+
+Its numpydoc `Raises`, before: "ValueError / If a direction does not have the form of ``ww`` (a sequence of as many
+arrays, or one array) or the shape of ``ww`` in some mode." After: "TypeError / If a direction is not in the form of
+``ww`` (a sequence where ``ww`` is one array, or the reverse). ValueError / If a direction has another number of
+arrays than ``ww``, or another shape in some mode."
 
 ### 2.3 `backend/fitting.py`
 
@@ -312,8 +354,7 @@ Two references to the packer's home: `:68` `:py:func:`~t3toolbox.backend.ut3_ope
 
 ## 3. Texts that depend on an open point
 
-- O1 (the full-weight checkers): as §1 says.
-- O6 (the union alias, the maintainer's): if he names it in K2, its definition goes in `common.py` after
+- O6 (the union alias, the maintainer's; until he answers, no alias, ruled): if he names it in K2, its definition goes in `common.py` after
   `RaggedOrPacked`, with a comment of the same form ("held in either form; nothing is returned in it"), and it
   replaces `typ.Union[typ.Sequence[NDArray], NDArray]` in `form_of`'s header and `typ.Any` in `_check_against_z`'s
   `value` (and, if he says so, the batch's six; the note's §5.4).

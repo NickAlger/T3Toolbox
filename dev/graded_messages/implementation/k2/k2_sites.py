@@ -143,10 +143,10 @@ CLASSES = {
     ('LeastSquaresBatch.__init__', 'full_weight'): 'the union alias, if ruled (the batch: either form, past K5)',
     ('LeastSquaresBatch.data_metric', 'r'): 'RaggedOrPacked fits (M r in r\'s form); not K2\'s (the batch is K4\'s)',
     ('LeastSquaresBatch.data_metric', 'return'): 'RaggedOrPacked fits (M r in r\'s form); not K2\'s (the batch is K4\'s)',
-    ('_probe_pairs', 'r'): 'the union alias (private, either form; jets)',
-    ('_probe_pairs', 'full_weight'): 'the union alias (private, either form; jets)',
+    ('_probe_pairs', 'r'): 'RaggedOrPacked fits (r and the full weight co-vary); private',
+    ('_probe_pairs', 'full_weight'): 'RaggedOrPacked fits (r and the full weight co-vary); private',
     ('_check_data_space', 'value'): 'the union alias (private; the oracle reads either form)',
-    ('_take_data_space', 'value'): 'the union alias (private; a draw takes either form)',
+    ('_take_data_space', 'value'): 'RaggedOrPacked fits (the form in is the form out); private',
     ('_take_data_space', 'return'): 'RaggedOrPacked fits (the form in is the form out); private',
     ('_check_of_type_of_z', 'value'): 'deleted in K3 (with check_data)',
     ('_check_of_type_of_z', 'sample'): 'deleted in K3 (with check_data)',
@@ -181,7 +181,7 @@ def section_e():
             if sig in ENGINE and param in ('sample', 'y', 'full_weight', 'value'):
                 cls = 'the union alias, K5 (the engine reads either form by its frame\'s layer)'
             elif sig in STEPS and param in ('full_weight', 'value', 'r', 'Jp', 'z', 'y'):
-                cls = 'the union alias, K5 (the steps run on both layouts)'
+                cls = 'RaggedOrPacked fits (a step\'s per-mode arguments co-vary, its result in their form): K5'
             elif sig == 'sampling_variables' and param == 'return':
                 cls = 'predates K1 (a tuple of anything the names give): the audit'
             else:

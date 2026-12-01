@@ -587,3 +587,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
     meet the stricter packers, and a caller that relied on a silent behaviour of the old ones is a finding about the
     library. Found clean by the same reading: no function of the draft returns its input or a view where it promises
     a new array; no container is passed to `np.shape`; the padding is exactly zero.
+89. **K2's design, round 2: NOT YET on one finding that the fix of a round-1 finding introduced** (requiring array
+    members refused numpy scalars, and the library's own `z` for apply and entries is a numpy scalar when `W = ()`:
+    from K3 the batch's `check` would have refused a batch the engine accepts). Ruled: numbers and numpy scalars are
+    accepted wherever the member test stands and read as 0-d arrays; an object whose `.shape` is not its array's
+    stays a `TypeError`. The revision is made by the builder (the design's author is out of context), together with
+    its own accepted points, and gets a short third round before I approve. The recount of the union alias is
+    confirmed by the reviewer: 17 take the alias, 24 take `RaggedOrPacked`, 4 go with K3, 22 are not forms (67).
+    **For K3:** whether `vectors[i]` in a checker's message is right for a user who called `x.probe(ww)`.
+90. **A second reviewer prepares for K2's build review** while the design's last revision is made (the first is at
+    three quarters of its context and takes only the short third design round). Besides the checks the design
+    reviews left to the build, it tries the module as K3, K4 and a backend user will call it: a module whose only
+    callers are its tests can pass them and still be awkward to use.

@@ -22,9 +22,9 @@ def unpack_index(
 ) -> typ.Tuple[NDArray, ...]:                      # index^d: len=d, elm_shape=W, int; on numpy views of index
 
 def check_vectors(
-        ww:     typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        order:  typ.Tuple[int, ...],          # the jet shape (n_1, ..., n_m): m = len(order) leading jet axes
-        shape:  typ.Sequence[int],            # the mode sizes (N_0, ..., N_(d-1))
+        vectors:  typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+        order:    typ.Tuple[int, ...],        # the jet shape (n_1, ..., n_m): m = len(order) leading jet axes
+        shape:    typ.Sequence[int],          # the mode sizes (N_0, ..., N_(d-1))
 ) -> None:
 
 def check_index(

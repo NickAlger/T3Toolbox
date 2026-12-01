@@ -496,3 +496,49 @@ on `tttt`.**
   `scratchpad/reviewer10/built/`, which is the built tree at 11:33; check that the working tree has not changed since
   with `git diff HEAD --stat`). Then turn the verdict into SIGN OFF if nothing fails for K1's own reasons. Findings 2
   and 3 are minor texts of the handover.
+
+## K2 (reviewer of K2's design, 2026-12-01)
+
+One reviewer took K2's design: pre-notes, then rounds 1 and 2.
+- `k2/REVIEWER_PRENOTES.md`: my own first look, before the note.
+- `K2_DESIGN_REVIEW_r1.md`: NOT YET, three should-fix; resolved and ruled (`K_ARC_DECISIONS.md` 85 to 87).
+- `K2_DESIGN_REVIEW_r2.md`: NOT YET on one finding, R2-1. The member test refuses numpy scalars, which are the
+  library's own apply and entries `z` at `W = ()`. The fix: accept `numbers.Number` and `np.generic` as 0-d values.
+
+**My tools (`k2/reviewer_tools/`, run with `PYTHONPATH=<tree>`, current env and `tttt`):**
+
+| tool | what it shows | last result (revised draft, round 2) |
+|---|---|---|
+| `k2_packers_dense.py [--api old] [--jax]` | the packers against index loops (values bitwise, padding `+0` by sign bit, `unpack(pack(v))`, canonical from junk), 21+ refusal rows, `form_of` on 19 containers, two of them traced | 4,916 checks; 1 row differs (`pack_vectors([np.float64]*3)`: `TypeError`, expected `ValueError`, R2-1) |
+| `k2_under_jit.py` | every public function of `packing` traced with tracer arguments; eager jax returns jax | PASS |
+| `k2_rule_table.py --full-checker 'check_{kind}_full_weight' [--form-error T]` | reviewer 10's cases through the six new checkers, plus form rows | 376, PASS |
+| `k2_old_vs_new.py` | `TestCheckers`' tables, old checkers against new, type included, each row classed | 2 rows differ (the Python-float member, R2-1) |
+| `k2_surface.py OUT.json` / `--diff A B` | the public surface (wraps `k1/reviewer_tools/r10_surface.py`) | exactly the new names; `ut3_operations`' two re-homed and their parameters renamed |
+| `k2_import_graph.py <tree>` | `packing`'s imports and what it takes from `contractions`; acyclic; non-uniform -> uniform edges | PASS; 30 edges, unchanged |
+| `today_packers.py` | today's packers on the edge cases (before K2) | reference only |
+
+The prototype: `git archive 6229d101 t3toolbox tests | tar -x -C <dir>`, then
+`python k2/proto_edit.py <dir>` (it copies `k2/packing_draft.py` in). Compare with `k2/proto_code_diff.txt`.
+
+**What K2's build review must check first:**
+1. R2-1's fix and its rows: the library's own `z` at `W = ()` passes `check_apply_data` and `check_entries_data`; a
+   number full weight passes; non-numeric objects with a `.shape` are refused. Then my four tools, current and floor.
+2. That `packing.py` is the draft pasted, by `diff`. The moved core's docstring is prose §2.4, not the draft's
+   placeholder.
+3. That the move is verbatim (a `diff` of the body against `jets.py` at `6229d101`). `r10_rule_table.py` gives
+   1,308 PASS.
+4. The grep: no `:py:` role names `ut3_operations.pack_vectors` or `unpack_vectors` (autoapi documents no re-export,
+   and a broken role is silent under `-W`).
+5. The suite `-v` tally against K1's last log. The only differences are the new tests and the three planned edits
+   (the `jets` import pin; `test_sampling_definitions.py:2175`, `:2201`).
+6. Sphinx `-W` with the re-export and `RaggedOrPacked`'s docstring: its first line must hold no colon, or napoleon
+   renders it as a "Type" line.
+7. The mutations of note §6.3, plus "member test dropped" and "numbers refused".
+8. The floor: `tests/test_packing.py` and the edited files on `tttt`.
+
+**Lessons:**
+- Check the library's own outputs against a new checker: the gap R2-1 sat at `W = ()`, a shape no table used.
+- A rule that tightens types should be run on scalars and 0-d values.
+
+**Context:** about three quarters used after round 2. A fresh reviewer should take K2's build review, from this
+section and the two design reviews.

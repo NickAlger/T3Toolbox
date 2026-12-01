@@ -2,11 +2,9 @@ import pathlib, sys, re
 root = pathlib.Path(sys.argv[1]) / 't3toolbox' / 'backend'
 def sub(path, old, new, count=1):
     t = path.read_text(); assert t.count(old) == count, (path.name, old[:60], t.count(old)); path.write_text(t.replace(old, new))
-# packing: tidy W read and empty sample
-p = root / 'packing.py'
-sub(p, "    W = tuple(int(n) for n in np.shape(sample[0])[(m if kind != 'entries' else 0):(-1 if kind != 'entries' else None)])\n",
-       "    if len(sample) == 0:\n        raise ValueError('%s has no mode (an empty %s)' % ('the index' if kind == 'entries' else 'the sample', type(sample).__name__))\n"
-       "    lead = np.shape(sample[0])\n    W = tuple(int(n) for n in (lead if kind == 'entries' else lead[m:-1]))\n")
+# packing: the draft, as it stands
+import shutil
+shutil.copy(pathlib.Path(__file__).resolve().parent / 'packing_draft.py', root / 'packing.py')
 # common
 c = root / 'common.py'
 sub(c, "    'NDArray',\n", "    'NDArray',\n    'RaggedOrPacked',\n")
@@ -28,6 +26,22 @@ t = t.replace("import t3toolbox.backend.contractions as contractions\n",
               "import t3toolbox.backend.contractions as contractions\nimport t3toolbox.backend.packing as packing\n", 1)
 t = t.replace("    _check_against_z(kind, value, expected, tuple(range(start, first + len(W) + len(C))), size_one, what, describe)",
               "    packing._check_against_z(kind, value, expected, tuple(range(start, first + len(W) + len(C))), size_one, what,\n                             describe)", 1)
+t = t.replace("""            if not is_ndarray(p) or tuple(p.shape) != tuple(ww.shape):
+                raise ValueError('affine_jet: direction %d must be packed like ww, an array of shape %s; got %s'
+                                 % (j, tuple(ww.shape), tuple(p.shape) if is_ndarray(p) else type(p).__name__))""",
+"""            if not is_ndarray(p):
+                raise TypeError('affine_jet: direction %d must be packed like ww, one array of shape %s; got a %s'
+                                % (j, tuple(ww.shape), type(p).__name__))
+            if tuple(p.shape) != tuple(ww.shape):
+                raise ValueError('affine_jet: direction %d must be packed like ww, an array of shape %s; got %s'
+                                 % (j, tuple(ww.shape), tuple(p.shape)))""", 1)
+t = t.replace("""        if is_ndarray(p) or len(p) != d:
+            raise ValueError('affine_jet: direction %d must be a sequence of %d arrays, as ww is' % (j, d))""",
+"""        if is_ndarray(p):
+            raise TypeError('affine_jet: direction %d must be a sequence of %d arrays, as ww is; got one array'
+                            % (j, d))
+        if len(p) != d:
+            raise ValueError('affine_jet: direction %d must be a sequence of %d arrays, as ww is' % (j, d))""", 1)
 t = t.replace("""    m = len(directions)
     if m == 0:
         return ww

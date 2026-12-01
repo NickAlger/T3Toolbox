@@ -1,5 +1,5 @@
 --- t3toolbox/backend/common.py	2026-11-25 18:33:29.680254452 -0600
-+++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/common.py	2026-12-01 13:21:20.639816837 -0600
++++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/common.py	2026-12-01 13:42:14.241373480 -0600
 @@ -21,6 +21,7 @@
      'jax_available',
      #
@@ -32,7 +32,7 @@
  
  def xappend(
 --- t3toolbox/backend/jets.py	2026-12-01 13:04:38.068106175 -0600
-+++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/jets.py	2026-12-01 13:21:20.639816837 -0600
++++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/jets.py	2026-12-01 13:42:14.245373599 -0600
 @@ -182,6 +182,7 @@
  import numpy as np
  
@@ -41,7 +41,7 @@
  from t3toolbox.backend.common import *
  
  __all__ = [
-@@ -1560,7 +1561,7 @@
+@@ -1560,17 +1561,23 @@
      """
      m = len(directions)
      if m == 0:
@@ -50,7 +50,26 @@
      xnp, _, _ = get_backend(True, tree_contains_jax((ww, directions)))
      if is_ndarray(ww):
          for j, p in enumerate(directions):
-@@ -1827,76 +1828,8 @@
+-            if not is_ndarray(p) or tuple(p.shape) != tuple(ww.shape):
++            if not is_ndarray(p):
++                raise TypeError('affine_jet: direction %d must be packed like ww, one array of shape %s; got a %s'
++                                % (j, tuple(ww.shape), type(p).__name__))
++            if tuple(p.shape) != tuple(ww.shape):
+                 raise ValueError('affine_jet: direction %d must be packed like ww, an array of shape %s; got %s'
+-                                 % (j, tuple(ww.shape), tuple(p.shape) if is_ndarray(p) else type(p).__name__))
++                                 % (j, tuple(ww.shape), tuple(p.shape)))
+         return _affine_jet_of_one_array(ww, directions, 1, xnp)
+     d = len(ww)
+     for j, p in enumerate(directions):
+-        if is_ndarray(p) or len(p) != d:
++        if is_ndarray(p):
++            raise TypeError('affine_jet: direction %d must be a sequence of %d arrays, as ww is; got one array'
++                            % (j, d))
++        if len(p) != d:
+             raise ValueError('affine_jet: direction %d must be a sequence of %d arrays, as ww is' % (j, d))
+         for i, (w_i, p_i) in enumerate(zip(ww, p)):
+             if tuple(p_i.shape) != tuple(w_i.shape):
+@@ -1827,76 +1834,8 @@
          expected = (F + W + C) if kind == 'apply' else (W + C)
      first = m if kind != 'entries' else 0                   # where W starts
      start = first if 'W' in size_one else first + len(W)
@@ -130,7 +149,7 @@
  
  def check_data(
 --- t3toolbox/backend/fitting.py	2026-12-01 13:04:38.068106175 -0600
-+++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/fitting.py	2026-12-01 13:21:20.643817244 -0600
++++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/fitting.py	2026-12-01 13:42:14.245373599 -0600
 @@ -24,6 +24,7 @@
  import t3toolbox.backend.contractions as contractions
  import t3toolbox.backend.sampling_variables as sampling_variables
@@ -177,7 +196,7 @@
              xnp, _, _ = get_backend(False, tree_contains_jax((terms,)))
              n_C, edge = len(C), (1 if batch.kind == 'probe' else 0)
 --- t3toolbox/backend/sampling_variables.py	2026-12-01 13:04:38.072106191 -0600
-+++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/sampling_variables.py	2026-12-01 13:21:20.643817244 -0600
++++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/sampling_variables.py	2026-12-01 13:42:14.245373599 -0600
 @@ -343,6 +343,7 @@
      'HeldVariables',
      'frame_form',
@@ -204,7 +223,7 @@
          kind:              str,                              # 'probe' | 'apply' | 'entries'
          frame:             typ.Tuple,                        # any of the four forms (frame_form)
 --- t3toolbox/backend/ut3_operations.py	2026-12-01 13:04:38.072106191 -0600
-+++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/ut3_operations.py	2026-12-01 13:21:20.647817652 -0600
++++ /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k2_implementer/proto/t3toolbox/backend/ut3_operations.py	2026-12-01 13:42:14.245373599 -0600
 @@ -22,6 +22,7 @@
  import t3toolbox.backend.stacking as stacking
  import t3toolbox.backend.ut3_masking as ut3_masking
