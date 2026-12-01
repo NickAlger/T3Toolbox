@@ -187,7 +187,73 @@ of the public metrics must catch it. Run `part2_review_mutants.py --only M8,M1,M
 `battery.py --expect part2` still applies to part 3's tree (the batch is one-weight until part 4). Scratch copies
 deleted; `scratchpad/reviewer6/bat/` keeps the battery records (`old`, `part2`) and the bridge records.
 
+### Part 3's prose: signed off (2026-12-01, about 03:40 CT); for the successor who reviews part 3's build
+
+Prose: `K1_part3_PROSE_REVIEW_r1.md` (NOT YET: 2 should fix, 5 minor) → `K1_part3_PROSE_RESPONSE_r1.md` (all accepted,
+ruling 51) → `K1_part3_PROSE_REVIEW_r2.md` **SIGN OFF** (one nit: the literal ``F + W + C`` split across two lines in
+`prepare_apply_derivative_data`'s first paragraph). The texts are `k1/prose_edits.md` §2, and its §2.9 is the list of
+what the code must do. Read §2.0, §2.9 and the note `K1_part3_PROSE_NOTE.md` (P3-1 to P3-7) first.
+
+**What I prepared for part 3** (`k1/reviewer_tools/`):
+- `part3_math.py`: 35 dense checks of the mathematics the texts state. It covers the dual jet as metric-then-flip,
+  the pairing law keeping `K + C`, and the inverse. It checks P3-1's divisor `_metric(ones)`: bitwise `b*b * f*f` in
+  48 dtype pairings, in the forward metric's dtype. It covers the zero and underflowing weights, the `k!` in the block
+  weight only (at `(3,)`, `(1, 2)`, `(2, 1)`), the default table, and the relative-weight caution both ways. It uses
+  the library only for `_metric` and `derivatives_to_taylor`. On the built tree, extend it to call the new public
+  functions against its loops: that is the check of the build, and today it checks the prototype's mathematics only.
+- `part3_check_data_scan.py`: a pytest plugin recording where part 3's `y` rule would newly refuse at `check_data`.
+  On `a6167bdb` over 21 files (19.6 min, `-n 2`) it found one node, `test_jets.py:773`, which part 3 rewrites. On the
+  built tree the same nodes should simply pass or be the rewritten ones; the expected red is still part 2's list.
+- `part2_review_mutants.py` (22 mutants). **M8 takes `_metric`'s dtype from `r_X` alone.** It cannot show through the
+  engine (which casts first); part 3's public-metric dtype tests must catch it. Run
+  `--only M8,M1,M12 --tests tests/test_data_metric.py tests/test_jets.py`, after checking that the target texts still
+  occur once in the built `jets._metric`. Add mutants for the new code:
+  - the inverse dividing at the flipped slot;
+  - the converters flipping before weighing;
+  - the probe converters accepting a packed array;
+  - `probe_data_metric` accepting a mode axis of 1 in a packed full weight;
+  - `prepare_*` returning a read-only `broadcast_to` table (P3-4);
+  - `prepare_*` reading mode 0's dtype only (P3-5);
+  - the dispatch reading only `r` (a jax block weight beside numpy data).
+- Earlier tools that still apply on part 3's tree:
+  - `engine_dense_pins.py`, `engine_refusals.py`, `metric_dtype_matrix.py` (`--api new`; its `data_metric` rows are
+    P3-1's bitwise condition);
+  - `battery.py --expect part2` (the batch is one-weight until part 4);
+  - `bridge_by_hand.py`.
+
+  `dense_checks.py` (reviewer 3's) imports the removed `jet_to_dual_jet`: it no longer runs from part 3 on.
+
+**Part 2's three carried items (ruling 50; §2.9 makes them the build's first step):**
+1. `_weighted_sum`'s "the library's one place for it": **settled, no edit** (part 3's `_metric` sentence names the
+   dense reference as the exception).
+2. The engine's and `computed_names`' `block_weight` annotated `typ.Optional[typ.Union[NDArray, float]]`: to check.
+3. `test_engine_data_space.py`: `r_block_sumsq` compared in `TestAgainstTheReference` (mutant M18 must then fail
+   there), and `y`'s uniform mask tested without a masked full weight beside it (M20 must fail there): to check, with
+   `part2_review_mutants.py --only M18,M20 --tests tests/test_engine_data_space.py`.
+
+**What part 3's build review must establish:**
+- **P3-1's condition:** `data_metric` through `_metric` is bitwise the old one, dtype included. Use the battery's
+  rows (`old` vs the built tree, `--expect part2`) and `metric_dtype_matrix.py`. `_omega_squared` and the pair are
+  gone, with no caller left (grep `t3toolbox tests docs examples`).
+- **Each new function against §2.2 to §2.5 and §2.9:** the signatures as written; every check and its exception type
+  (P3-3: a container is a `TypeError`); the forms (the probe converters and `prepare_probe_derivative_data` ragged
+  only, naming `unpack_vectors`; `probe_data_metric` both forms, a mix refused); the dtype rule; the inverse casting
+  the dual jet first; the numpy-or-jax rule over every array input; `np.errstate` in the inverse.
+- **The mathematics** of the built functions against dense loops (extend `part3_math.py`). Use coinciding sizes and
+  asymmetric tables.
+- **The departures P3-4 and P3-5,** shown by a test or the battery and listed in the handover.
+- **The texts as signed off:** the module docstring's 92 unchanged lines; the doctest outputs pasted from the build's
+  run; the blank line before each doctest.
+- **The tests:** the rewrites §2.8 lists, including `:936` with the four converters; the new metric tests catch M8;
+  `test_dispatch` rows with a jax block weight beside numpy data; `check_data`'s messages kept ("the data y", "(mode
+  %d) has shape", "of the type of z").
+- **The red:** no new red node against `k1/part2_EXPECTED_RED.txt`, by a recorded run, and the tally.
+- **`typ.Any`:** only the probe metric's `r`, full weight and return, plus `check_data`'s `y`.
+
 ## Context
 
-At the end of part 0's round 1 I have used most of my context (roughly three quarters). I can take part 0's round 2
+Reviewer 6, at the sign-off of part 3's prose: about three quarters used. A fresh reviewer takes part 3's build review
+from the section above.
+
+Reviewer 3, at the end of part 0's round 1 I have used most of my context (roughly three quarters). I can take part 0's round 2
 if it is small; a fresh reviewer should take part 1 onwards, starting from this page.

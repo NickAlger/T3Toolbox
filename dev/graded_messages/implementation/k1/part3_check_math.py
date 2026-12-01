@@ -14,8 +14,9 @@ Plain numpy with index loops; no library code is the oracle. Each check prints o
   5. the k! of derivative coordinates goes into the block weight only, once, also beside a full weight given in
      derivative coordinates (equal misfits), and a full weight is the same in both coordinates;
   6. with no weight the Taylor block weight is the k! table ((d,)+F for probe, F for apply);
-  7. a relative full weight (1/|y|) is the same in both coordinates; passing the k! table beside it multiplies the
-     weight of slot k by k_1! ... k_m! once more (the caution of the module docstring);
+  7. the relative misfit is the same in both coordinates (7b: a relative weight 1/|y| computed on the Taylor data and
+     passed beside the k! table weighs slot k by k_1! ... k_m! more than it; computed on the derivative data it gives
+     the derivatives' relative misfit exactly: the caution of the module docstring);
   8. the throwaway prototype (scratchpad, not the library) agrees with 1 to 6 (when given as argv[1], its folder).
 """
 import itertools
@@ -122,7 +123,16 @@ mis_both = 0.5 * np.sum((fact[..., None] * rel_t * (z_t - y_t)) ** 2)
 mis_extra = 0.5 * np.sum((fact[..., None] * rel_d * (z_d - y_d)) ** 2)
 assert np.isclose(mis_rel_d, mis_rel_t, rtol=1e-13) and np.isclose(mis_both, mis_extra, rtol=1e-13)
 assert not np.isclose(mis_both, mis_rel_t)
-print('7. 1/|y| is the same in both coordinates; with the k! table too, slot k weighs k! more: ok')
+print('7. the relative misfit is the same in both coordinates: ok')
+# 7b (prose round 1, finding 1): which data the relative weight is computed on decides what the k! table beside it does
+mis_rel_t_with_table = 0.5 * np.sum((fact[..., None] * (1.0 / np.abs(y_t)) * (z_t - y_t)) ** 2)   # on the Taylor data
+mis_rel_d_with_table = 0.5 * np.sum((fact[..., None] * (1.0 / np.abs(y_d)) * (z_t - y_t)) ** 2)   # on the derivatives
+k_more = 0.5 * np.sum((fact[..., None] * (z_d - y_d) / np.abs(y_d)) ** 2)        # the derivatives' relative misfit, slot k times k!
+assert np.isclose(mis_rel_t_with_table, k_more, rtol=1e-13) and not np.isclose(mis_rel_t_with_table, mis_rel_d)
+assert np.isclose(mis_rel_d_with_table, mis_rel_d, rtol=1e-13)
+assert not np.allclose(1.0 / np.abs(y_t), 1.0 / np.abs(y_d))                  # 1/|y| is not the same array
+print('7b. 1/|y_taylor| beside the k! table: slot k weighs k! more than the relative misfit; 1/|y_derivatives| '
+      'beside it: exactly the derivatives\' relative misfit: ok')
 
 # ---- 8. the throwaway prototype against 1 to 6 ----------------------------------------------------------------------
 if len(sys.argv) > 1:

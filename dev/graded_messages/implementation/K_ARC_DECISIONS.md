@@ -291,3 +291,19 @@ Disk: 19 GB free now (8 GB when the session stopped).
     uniform mask never tested without a masked full weight beside it), each caught elsewhere in the suite today.
     **For part 3's tests:** a mutant that takes `_metric`'s dtype from the data alone cannot show through the engine
     (which casts every input first); the public metrics' tests must catch it.
+51. **Part 3's prose, round 1: NOT YET on two text findings** (`K1_part3_PROSE_REVIEW_r1.md`); ruled: (a) the caution
+    on a relative full weight gets back the condition the plan's §2.2 has and the draft lost (computed on the Taylor
+    data and passed beside the `k!` table it weighs slot `k` by `k!` more; computed on the derivative data it gives
+    the derivatives' relative misfit), and "a full weight is the same in both coordinates" becomes "a full weight
+    chosen for the derivative residuals is passed as it is"; (b) sentences that tell the reader to pass a block weight
+    "to the fit" stay as the final text, with one marked transitional sentence saying that on part 3's tree a block
+    weight reaches a fit only through the old `blocks_to_weight`, which part 4 deletes: the tree is honest at each
+    part at the cost of one sentence, and nothing is written twice; (c) `derivative_block_weight_to_taylor` does not
+    promise to refuse a weight of the type of `z`: it checks shapes only (the price of the one kind-free function the
+    plan's §12.2 chose); (d) entry 50's edit of `_weighted_sum`'s sentence is dropped: the sentence is true once
+    `_metric`'s text names the dense reference as the exception.
+52. **Part 3's prose signed off after two rounds** (`K1_part3_PROSE_REVIEW_r2.md`); the build starts from
+    `k1/prose_edits.md` §2. The fifth implementer builds the library code and the tests (it holds a working prototype
+    of part 3's functions from the prose round); if its context does not carry the evidence (the suite, the red
+    record, the battery, the mutations), a successor produces it from the carry-over. A seventh reviewer orients
+    during the build for its review.
