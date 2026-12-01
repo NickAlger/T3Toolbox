@@ -427,3 +427,25 @@ Disk: 19 GB free now (8 GB when the session stopped).
     two sums are finite with junk in either padding; (c) a weight written out to `z`'s shape is not always bitwise
     the broadcast one (an apply `Jp_norm_sq` moves by 1e-16 in the engine's reduction): such rows are in the
     battery's rounding class, by name and count.
+
+## The maintainer's instructions during the arc (continued)
+
+- **2026-12-01, the name of the form-preserving type: `RaggedOrPackedArrays`** (the plan's `PerSite`, to be added in
+  K2). He asked to see the proposed definition (`PerSite = typ.TypeVar('PerSite', typ.Tuple[NDArray, ...],
+  NDArray)`), and then: "The concept is good but the name is opaque (to me, at least). It will be used in many places
+  so we need to think through the name more; the user of the function needs to be able to look at the type and
+  understand immediately that it is a sequential collection of arrays per site, which can be either a sequence of
+  individual arrays, or one stacked supercore." His own candidates: `ArrayStack`, `PerSiteCores`, `StackedCores`,
+  `PerSiteArrays`, `SiteArrays`, `ArraysOrSupercore` (his lean, "though it is very long and inelegant"). Claude's
+  reasoning: the type is used for sample vectors and data of the type of `z` as well as for cores, so a name with
+  "cores" or "supercore" is wrong on the two user-facing functions (`affine_jet`, `probe_data_metric`); "stack"
+  already has three meanings in the library; the two forms have names, "ragged" and "packed", which K2's `form_of`
+  returns; recommended `RaggedOrPacked`, with `SiteArrays` second. **His ruling: `RaggedOrPackedArrays`** (the forms
+  and the content both). Recorded in `PACKING_PLAN.md` §3.3 and `K_BRIEF.md` §5. Nothing built uses the old name
+  (none in `t3toolbox/`, `tests/`, `docs/`, `examples/`); the records of K1 that say "until K2's `PerSite`" are left
+  as written.
+- **Open with the maintainer, raised 2026-12-01, not yet answered:** a second, plain alias for objects that hold
+  either form without returning it (the batch's `sample`, `y`, `full_weight`; the engine's arguments), for instance
+  `typ.Union[typ.Sequence[NDArray], NDArray]` under a name of its own. Without it most of the `typ.Any`s that K1
+  defers "to K2" have no type to become. To be put in K2's design with the name as an open point, unless he prefers
+  to settle it in the `typ.Any` audit after K7.
