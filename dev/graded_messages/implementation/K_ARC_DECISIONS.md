@@ -365,3 +365,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
 61. **The pages' red, retaken page by page on part 3's tree** (`k1/part3_pages_by_page.txt`, by the changed
     `run_gate.sh`): two pages, `fitting_and_optimization.md` (35 examples) and `numerical_contracts.md` (9), both
     since part 2. Part 4 turns both green.
+62. **The builder of part 4 reads the prose before building it** (a seventh implementer, with a build plan,
+    `K1_part4_BUILD_PLAN.md`), and its reading changed the design of the oracle's helper in two places, both
+    accepted: (a) the helper checks the block weight too, by the engine's reader (a query for `y_block_sumsq` alone
+    never reaches the engine, and `_metric` left-aligns whatever table it is given: a `(d,)` table at `order = (2,)`
+    was accepted silently on the prototype); (b) `jets._check_of_type_of_z` is split into a shape reader and one
+    private rule core that takes the expected shapes, so that the helper can check against shapes read off the frame
+    and check before it packs (the old function reads its widths off the sample, which on a uniform frame may be
+    packed while `y` is ragged: a mode wider than its `N_i` and within `N` would have passed). The general rule now
+    stated in the texts: **the rule of `y` and the weights is enforced wherever the object is read without the
+    engine**, by the same reader.
+63. **The battery's rounding rule never matched its keys** (found by the same reading: the tags are not substrings
+    of the keys, so rows meant to be compared to rounding were compared bitwise; the error was on the strict side, so
+    nothing passed that should not have). The matcher is fixed in part 4 and the handover lists the keys per class.
+    The slow tier is run in part 4, the first tree since part 1 where the weighted and derivative fits run.
