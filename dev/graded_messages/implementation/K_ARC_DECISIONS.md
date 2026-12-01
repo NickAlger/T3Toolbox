@@ -316,3 +316,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
     `-W` is run in part 3's evidence, not left to part 5's gate. **For K3 or K7** (the reviewer's observation): a
     tuple given as apply data raises a `TypeError` in the new metrics and a `ValueError` in `check_data` and the
     engine; one rule for the exception type of a wrong container is wanted across the layer.
+54. **Part 3's last evidence runs are made by its reviewer, not by a new implementer.** The fifth implementer built
+    the library and the tests, ran the targeted tests, the dtype matrix, the old-against-new comparison of
+    `data_metric` and nine mutations, and stopped before the suite run because its context could not have examined
+    the result. The runs that are left (the `-v` suite and its red against part 2's, the doctests, the pages, the
+    examples, Sphinx, the two audits) are ones the reviewer would check anyway and has tools prepared for, so it
+    makes them and keeps the logs. A run is evidence whoever starts it; what is not delegated is the judgement, and
+    the reviewer's judgement of the code does not rest on the implementer's account.
+55. **A sixth implementer writes part 4's prose while part 3 is reviewed** (no test runs, no library change), and
+    fixes part 3's findings if the review has any, since part 3's implementer is gone. Part 4's prose must hold the
+    account of how each recorded cause of the red since part 2 turns green.
