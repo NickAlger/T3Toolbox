@@ -133,6 +133,26 @@ no counterpart in the reference, which accepts them, so test it as a refusal on 
   reference; the engine side is for part 2's tests. `ref_mutations.py`'s patches are for the reference at `31e3d100`.
 - **My context** at this point: about three quarters used. A fresh reviewer may be needed for part 2's build review.
 
+## Fifth reviewer: prepared for part 2 (2026-12-01)
+
+Reviewer 5 (Claude) takes K1 from part 2's build review. Oriented on the briefs, the plan, the note, `prose_edits.md`
+§3, the prose reviews, the prenotes, rulings 22 to 41 and part 1's review; traced `probe` -> `t3_probe` -> the engine
+(entry, checks, dtype, uniform packing and masking, the whole steps) -> `jets.data_metric`, and the oracle's `query`.
+Only `a68a8989` was read (a `git archive`); the working tree was not reviewed. No test was run.
+
+- **The plan of my review: `k1/REVIEWER5_PLAN.md`** (my tools and what each showed; 14 points part 2's review must
+  establish; four questions on the design, none blocking).
+- **My tools, in `k1/reviewer_tools/`:** `engine_dense_pins.py` (the engine against my own dense model, ragged and
+  uniform with junk, `C`, `K`, corewise, `Kp`, `sum_over_samples` both: 1,210 checks pass with `--api old` on
+  `a68a8989`; `--api new` is the check of part 2; `engine_dense_pins_mutants.sh` shows it fails on six mutants of
+  today's engine), `engine_refusals.py` (160 rows of note §4.2's rule), `metric_dtype_matrix.py` (the signed-off dtype
+  rule, bitwise against today's `data_metric`; `jets._metric` and the engine with `--api new`), `part2_textcheck.py`
+  (units, `Rule` rows, the 41 prose blocks of §3, test files), `red_scan.py` + `red_compare.py` (a pytest plugin that
+  predicts part 2's red on the base and later repairs the red nodes to show what they hide; not yet run: a suite run).
+- **Things to know:** today's engine checks `y` and the weight whatever is wanted; it packs a ragged probe `y` and
+  weight on a uniform frame *before* checking them (Q1 of my plan); it casts before masking, so finite float64 junk
+  can become `inf` on a float32 frame (Q3, K5's).
+
 ## Context
 
 At the end of part 0's round 1 I have used most of my context (roughly three quarters). I can take part 0's round 2

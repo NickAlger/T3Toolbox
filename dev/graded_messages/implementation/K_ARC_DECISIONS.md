@@ -242,3 +242,14 @@ and how many were there before it; the answer, for the audit after K7:
   as "new" may be an old annotation moved or re-wrapped; blame cannot tell.
 
 Disk: 19 GB free now (8 GB when the session stopped).
+42. **A fourth implementer builds part 2 and a fifth reviewer prepares for it** (the session's restart ended the
+    earlier agents; both of the last pair were at three quarters of their context anyway). As before, the reviewer
+    orients while the implementer builds and writes its own checks first.
+43. **Three points for part 2 passed to the implementer during its build**, from the fifth reviewer's preparation: the
+    structural checks come before the packing (today a ragged probe object on a uniform frame is packed first, so
+    modes that disagree would be refused by the packer's message, not the engine's); the block weight is annotated
+    `typ.Optional[typ.Union[NDArray, float]]`, not `typ.Any`; and what is red between parts 2 and 4 outside the suite
+    (the probe derivative fits of one page's doctests and of three examples) is recorded by a run with its cause.
+    **For K5** (the reviewer's measurement): the engine casts before it masks, so a full weight whose padding holds a
+    value finite in float64 and infinite in float32 (`1e200`) gives `nan` on a float32 frame today; "the padding of
+    data may hold anything" needs the selection to come before the cast, or to be done on the uncast array.
