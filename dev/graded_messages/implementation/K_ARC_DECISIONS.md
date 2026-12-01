@@ -379,3 +379,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
     of the keys, so rows meant to be compared to rounding were compared bitwise; the error was on the strict side, so
     nothing passed that should not have). The matcher is fixed in part 4 and the handover lists the keys per class.
     The slow tier is run in part 4, the first tree since part 1 where the weighted and derivative fits run.
+64. **The engine's own checkers of `y` and the full weight are left as a second statement of the rule in K1.** Part
+    4's private rule core in `jets` (`_check_against_z`) could serve them without a new import, but it would change
+    the engine's messages, which tests match, in a part that does not touch the engine. **For K2, K3 and K5:** the
+    rule "a size of 1 only on a stack axis" should end in one place (K2 adds the public checkers on plain arguments,
+    K3 replaces the old ones, K5 rewrites the engine's reading of the forms); the design note of the slice that
+    removes the duplicate says so.
