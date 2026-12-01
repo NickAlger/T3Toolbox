@@ -543,3 +543,11 @@ Disk: 19 GB free now (8 GB when the session stopped).
     case (no weight at order 2) that no test covered and a mutant survived; the gate's pages step stopping at the
     first failing page. What kept holding: the reviewers' own dense models written before they saw a build, and
     three independent records of the numbers before K1.
+
+## K2, the plan phase (2026-12-01)
+
+84. **K2 starts with a fresh pair while K1's CI runs** (it came back green on both legs). The design note must settle
+    what K1 handed over: the full weight's public checkers; where the shape rule lives so that it is stated once;
+    whether Sphinx builds with the `RaggedOrPacked` `TypeVar` (by a trial build); and, for the maintainer, the union
+    alias for objects held in either form. As in K1, the new module's public texts are written in full in the design
+    phase, and site lists are scans.

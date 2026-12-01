@@ -1700,3 +1700,6 @@ selection in the engine (and before the cast), the shape rules stated twice (thr
 cases of `TestKpAtTTSlack`; P17, the translation's pins (none covers packed data); P19, the narrative pages on the
 weight, the `ω` sites, the upgrade note (`flat_draw` and the old call form are all that was released).
 Decisions: `K_ARC_DECISIONS.md` 21 to 83. Tokens, K1: about 12M (Opus), by the agents' own counts.
+K1's CI (`6229d101`): green on both legs (py3.11 / numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the
+docs. K2 started (2026-12-01, 13:10): a fresh implementer writes `K2_DESIGN_NOTE.md` with the new module's texts in
+full; a fresh reviewer has written its own first look (`k2/REVIEWER_PRENOTES.md`).
