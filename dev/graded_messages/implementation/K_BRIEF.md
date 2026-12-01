@@ -119,7 +119,7 @@ output is pasted from a real run; no email address in any file. In addition:
   `typ.Any` of the sampling layer and what is downstream, case by case; "sometimes typ.Any may be unavoidable, but
   often it signals a sub-optimal design"). When a slice writes or changes a signature, annotate what Python can
   express (`CLAUDE.md`, "Signature shape comments": real `Union` / `Optional`, a sequence type, the
-  `RaggedOrPackedArrays` `TypeVar` from K2 on: the plan's `PerSite`, renamed by the maintainer on 2026-12-01) and do not reach for `typ.Any` out of habit. Each handover lists the `typ.Any`s left in the
+  `RaggedOrPacked` `TypeVar` from K2 on: the plan's `PerSite`, renamed by the maintainer on 2026-12-01) and do not reach for `typ.Any` out of habit. Each handover lists the `typ.Any`s left in the
   signatures the slice touched, each with its reason (a per-mode object in two forms; a pytree of the caller's; a
   duck-typed batch; ...). Do not go hunting for the ones a slice does not touch: that is the audit's. **The dense reference
   `backend/sampling_definitions.py` is exempt** (the maintainer): not audited, not listed.

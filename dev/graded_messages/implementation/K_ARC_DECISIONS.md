@@ -444,6 +444,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
   and the content both). Recorded in `PACKING_PLAN.md` §3.3 and `K_BRIEF.md` §5. Nothing built uses the old name
   (none in `t3toolbox/`, `tests/`, `docs/`, `examples/`); the records of K1 that say "until K2's `PerSite`" are left
   as written.
+- **2026-12-01, later the same day: "Changed my mind. Go with RaggedOrPacked."** The name is **`RaggedOrPacked`**
+  (`RaggedOrPacked = typ.TypeVar('RaggedOrPacked', typ.Tuple[NDArray, ...], NDArray)`); the entry above records
+  how it was arrived at and the name he held for an hour. `PACKING_PLAN.md` §3.3 and `K_BRIEF.md` §5 say
+  `RaggedOrPacked`.
 - **Open with the maintainer, raised 2026-12-01, not yet answered:** a second, plain alias for objects that hold
   either form without returning it (the batch's `sample`, `y`, `full_weight`; the engine's arguments), for instance
   `typ.Union[typ.Sequence[NDArray], NDArray]` under a name of its own. Without it most of the `typ.Any`s that K1
