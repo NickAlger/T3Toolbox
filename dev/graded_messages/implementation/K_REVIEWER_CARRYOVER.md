@@ -557,3 +557,18 @@ to 90. **My plan: `k2/REVIEWER2_PLAN.md`** (tools and results, prepared findings
 - **Check first at the build:** F1 (`ut3_operations.py:207`'s relative `:py:func:`pack_vectors`` role, which links
   today and resolves to nothing after the move; the note's grep misses it), then the witness diff, then F2.
 - **Lesson:** a grep for an old path misses a relative role; read the built HTML for the link.
+
+### K2 design: signed off (round 3, 2026-12-01)
+
+`K2_DESIGN_REVIEW_r3.md`: SIGN OFF. R2-1 is fixed by `_is_member`: arrays, plus `numbers.Number`, `np.number` and
+`np.bool_`.
+
+On revision 2, both environments:
+- my four tools: `k2_packers_dense.py` 4,916, 0 failed; `k2_rule_table.py` 376; `k2_old_vs_new.py` PASS;
+  `k2_under_jit.py` PASS;
+- `r10_rule_table.py`: 1,308;
+- the nine-file targeted run: 3 failed, exactly the planned edits, 141 passed.
+
+The build review (the second reviewer) starts from the list at the end of that file. The table's "last result" column
+above is round 2's. Only one nit is left: `np.bool_` is accepted by the member test but sits outside the core's
+annotation.

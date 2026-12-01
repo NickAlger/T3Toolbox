@@ -621,3 +621,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
     readers); the 17 sites counted in entry 89 (the batch's 6, the engine's 9, 2 helpers) are taken by the slice
     that next rewrites each signature (K3 and K4 the batch's, K5 the engine's), and what is left goes to the audit
     after K7. No slice edits a signature only to change its annotation.
+93. **K2's design approved** (signed off in round 3, 2026-12-01, 14:55 CT; three rounds, three readers: the designer's
+    reviewer, the builder and the second reviewer each found something the others had not). The build is in one
+    part, in the working tree, by the builder who made the last revision; the second reviewer takes the build
+    review. One nit left as it is: the member test admits `np.bool_`, which is outside the core's written
+    annotation (a Python `True` is a `numbers.Number`; refusing numpy's bool beside it would be the odder rule).
+    The two message witnesses (the builder's and the second reviewer's) are written independently.
