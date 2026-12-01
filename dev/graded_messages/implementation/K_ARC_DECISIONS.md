@@ -487,3 +487,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
     only. After part 5 a `typ.Any` on a signature K1 touched has one of three reasons, stated in the handover's
     table: an object in two forms (waiting for `RaggedOrPacked` or the union alias); duck-typed by design; a
     pytree of the caller's; or it predates K1.
+78. **K1 read as one change, by the tenth reviewer, before part 5 is built** (nine reviewers had each seen a part).
+    What it established on `ff31188e`: the public surface is the plan's (the ten new functions of `jets` with the
+    plan's argument order; the batch and the fieldless oracle; `pack_batch(batch, N=None)`; the only public change
+    the plan does not have is `flat_draw(batch, batch_size)`, entry 22); the rule "a size of 1 only on a stack axis"
+    gives the same verdict, exception type included, in the five places that enforce it (1,308 cases: the engine on
+    both layouts, `check_data`, the batch's `check`, the oracle's sums-only path, the dense reference); K1 added no
+    slice or part name to `t3toolbox/` or `docs/` and left no unused import; K1's test files pass on the Python 3.9
+    floor environment (207 tests in nine files; all 58 modules import). Findings for part 5 are with its prose
+    review. **Added to entry 64 (for the slice that removes the duplicate):** the block weight's rule is also stated
+    twice, in `sampling_variables._check_block_weight` and `jets._read_block_weight`, both new in K1. **For K2:**
+    eight texts name `unpack_vectors(packed, mode_sizes)` while the function's parameter is `unpacking_shape` until
+    K2 moves and renames it. **Recorded, not changed:** the batch's `take` does not itself refuse a `y` with a sample
+    axis of 1 (the engine, the oracle's sums and `check` do). **Ruled:** the phrase "a later slice ends it" in
+    `backend/fitting.py` goes in part 5 (no reference to the build in a library text).

@@ -450,3 +450,29 @@ two texts of finding 1 and finding 4; nothing else needs rerunning unless the li
   (`shared_over`).
 - Start the long runs first, detached. A `-v` suite at `-n 2` takes 35 to 40 minutes here, and foreground waits are
   moved to the background after 3 minutes.
+
+## Tenth reviewer: prepared for part 5 and for K1 whole (2026-12-01)
+
+Reviewer 10 (Claude) takes part 5's review and K1's review as one change, before the squash. Oriented on the briefs,
+`CLAUDE.md`, the plan whole, the notes §3d and §7 to §9, the design note whole, `prose_edits.md` §5 and §7, every part's
+handover and review, `K_ARC_DECISIONS.md` (to 75). Traced `probe` / `probe_corewise_transpose` to the engine and
+`_metric`; the batch, the oracle's helper, `pack_batch`, the frontend's batch handling and the translation; `jets`
+whole. No suite run on the project environment. Part 5's prose and plan (`00cb767e`, decisions 76, 77) appeared while
+I prepared; not yet read: the orchestrator sends them.
+
+- **The plan of my review: `k1/REVIEWER10_PLAN.md`** (tools and their results on `ff31188e`; the public surface against
+  the plan; findings F1 to F10 with `file:line`; my list of what K1 leaves to later slices; the gate, long runs first).
+- **My tools, `k1/reviewer_tools/r10_*.py`:**
+  - `r10_record_ext.py`: r9's gaps (`K = (2,)` at the oracle; a uniform corewise point; `d = 2`, `4`; jax x64 eager
+    and jitted). `PASS` on `ff31188e` against `282b46a9`: 4,320 keys numpy, 510 jax.
+  - `r10_surface.py`: the public surface per tree and its diff (records in `scratchpad/reviewer10/rec/`).
+  - `r10_rule_table.py`: the rule of `y` and the weights through the engine, `check_data`, the batch's `check`, the
+    oracle's sums-only path and the reference: 1,308 verdicts, all agree.
+  - `r10_old_name_users.py`: every test scope naming one of the four, with the new names it uses too.
+  - Also rerun: `r9_record.py` (PASS on `ff31188e`; its `new` adapter names none of the four).
+- **Floor trial** (`tttt`, serial): all 58 modules import; every K1-changed file compiles; nine changed test files
+  pass (207 tests: `test_jets`, `test_data_metric`, `test_least_squares_oracle`, `test_type_laws`,
+  `test_oracle_data_space`, `test_block_sums`, `test_engine_data_space`, `test_sampling_definitions`,
+  `test_dense_oracle`; about 5 min).
+- Scratch: `scratchpad/reviewer10/` (`old282/`, `k1head/` archives; `rec/` records). Regenerate with
+  `git archive <commit> t3toolbox tests examples | tar -x -C <dir>`.
