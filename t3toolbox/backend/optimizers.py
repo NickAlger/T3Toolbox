@@ -304,7 +304,8 @@ class LocalModel:
     **Two modes**, derived rather than stored (:py:attr:`is_exact` is ``curvature is not None``):
 
     * **Gauss-Newton** (``hessian='gauss_newton'``, the default): ``hvp(p) = Pi J^T M J Pi p (+ H_R p)``, the
-      oracle's ``JtJp`` at ``Pi p``, projected (``M`` the batch's data metric, ``gamma * omega**2``).
+      oracle's ``JtJp`` at ``Pi p``, projected (``M`` the batch's data metric, ``gamma * omega**2``; in this module
+      ``omega`` is the product of the batch's two weights, ``block_weight * full_weight``).
     * **Exact** (``hessian='exact'``): the exact Riemannian Hessian,
 
       ``hvp(p) = Pi [J^T M J Pi p + L^T (K_{A^T M r} - K_{grad f}) L Pi p] (+ H_R p)``,
@@ -723,7 +724,7 @@ def _array_leaves(
 def _prepare_jit_inputs(use_jit, x0, batch):
     """When ``use_jit``, move the optimizer inputs onto jax so the jit path actually engages -- the
     **auto-convert** contract: asking for jit is opting into "jax world" (device residency + jax's default
-    float32), so we ``jnp.asarray`` ``x0`` and every array of the ``batch`` (any pytree: its sample, data and weight)
+    float32), so we ``jnp.asarray`` ``x0`` and every array of the ``batch`` (any pytree: its sample, data and weights)
     rather than silently dropping the request. The geometry, the oracle and the regularizer (and any uniform masks
     they hold) are left untouched -- masks stay host-numpy per the uniform jit recipe. Returns ``(x0, batch)``
     unchanged when ``use_jit`` is False.
@@ -1808,7 +1809,7 @@ _TR_SHRINK = 0.25
 _TR_EXPAND_ABOVE = 0.75        # ρ above this on a boundary step: Δ ← min(_TR_EXPAND·Δ, Δ_max)
 _TR_EXPAND = 2.0
 _TR_RADIUS_MAX_REL = 1e4       # Δ_max = this·Δ0
-_TR_RESOLUTION_FACTOR = 10     # objective_floor iff |pred| ≤ this·ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|)  (rejection only)
+_TR_RESOLUTION_FACTOR = 10     # objective_floor iff |pred| ≤ this·ε·(‖y‖_M·‖r‖_M + |f|)  (rejection only)
 _TR_RADIUS_FLOOR_REL = 1e-12   # trust_region_floor iff Δ < this·Δ0                         (rejection only)
 
 
@@ -1860,12 +1861,12 @@ def _objective_resolution(
     the switch's rounding gate (times ``_SWITCH_ROUNDING`` on top).
 
     The misfit's part is the oracle's optional ``f_resolution`` (for least squares the cancellation error of
-    ``1/2 |S(x) - y|^2``, ``eps (|omega y| |omega r| + |f|)``, scaled on a drawn batch), queried here at the model's
-    frame with its ``held``; the regularizer adds ``eps |rho|`` (the oracle's covers the misfit only; together they are
-    the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). An oracle without ``f_resolution``: ``eps |f|`` and
-    ``eps |rho|``. ``eps`` is read off the dtype of the model's ``f`` (TARGET_DECISIONS 8.4). The resolution is a scale
-    estimate, so either route's ``|r|`` serves: the frame route's here sizes the point-route values the acceptance
-    compares (D9) as well."""
+    ``1/2 <r, M r>``, ``eps (|y|_M |r|_M + |f|)`` with ``|v|_M = <v, M v>^(1/2)``, ``M`` with a draw's scale), queried
+    here at the model's frame with its ``held``; the regularizer adds ``eps |rho|`` (the oracle's covers the misfit
+    only; together they are the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). An oracle without
+    ``f_resolution``: ``eps |f|`` and ``eps |rho|``. ``eps`` is read off the dtype of the model's ``f``
+    (TARGET_DECISIONS 8.4). The resolution is a scale estimate, so either route's ``|r|`` serves: the frame route's here
+    sizes the point-route values the acceptance compares (D9) as well."""
     eps = _resolution_eps(lm.f)
     rho = 0.0 if regularization is None else abs(float(regularization))
     if 'f_resolution' in tuple(getattr(lm.oracle, 'optional_outputs', ())):
@@ -2079,7 +2080,7 @@ def newton_cg(
     must have predicted the objective at least four times better, on two clean steps in a row**. A row is countable
     iff it took the full model step (an accepted trust-region trial; an Armijo step with ``α = 1``), so a rejected
     trial, a backtrack, the ``−g`` fallback and a forced ``'accept'`` reset the count, as do a miss and a sample whose
-    two errors are both at the objective's rounding level, ``1000·ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|)`` (the trust region's floor
+    two errors are both at the objective's rounding level, ``1000·ε·(‖y‖_M·‖r‖_M + |f|)`` (the trust region's floor
     times 100; under float32 only large early steps clear it -- prefer jax x64); a CG step stopped on the region's
     boundary, or truncated, counts like any other. ``switch_track='all'`` runs the product on every Gauss-Newton step
     row (reported, never counted: the switch fires at the same row). The default step control is the trust region,
@@ -2109,7 +2110,8 @@ def newton_cg(
       (``tr_accepted=False``) and counts toward ``max_newton``. Two **floors**, checked only after a rejection
       (an accepted step never stops the run): ``'objective_floor'`` when the predicted change is below the
       objective's floating-point resolution, ``|pred| ≤ 10·(f_resolution + ε|ρ|)`` with ``f_resolution`` the oracle's
-      (for least squares ``ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|)``; ``ε|f|`` for an oracle without it) and ``ε`` the machine epsilon
+      (for least squares ``ε·(‖y‖_M·‖r‖_M + |f|)``, ``‖v‖_M = ⟨v, M v⟩^½`` the norm of the data metric, scale
+      included; ``ε|f|`` for an oracle without it) and ``ε`` the machine epsilon
       of ``f``'s dtype -- the attainable accuracy is reached, which is **not a failure** (``converged``
       stays ``False`` because the gradient test did not fire); else ``'trust_region_floor'`` when ``Δ`` has
       fallen below ``10⁻¹²·Δ0``. ``tr_radius0`` with ``'line_search'`` raises, as does

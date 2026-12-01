@@ -52,6 +52,7 @@ import t3toolbox.backend.optimizers as bopt
 import t3toolbox.backend.optimizer_display as bdisp
 import t3toolbox.backend.uniform_fitting as uf
 import t3toolbox.backend.jets as jets
+import t3toolbox.backend.ut3_operations as ut3_operations
 import t3toolbox.safety as safety
 import t3toolbox.backend.common as common
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
@@ -202,10 +203,14 @@ def _old_fit(
     """The oracle and the batch of an old-form fit. Plain kinds: jet shape ``()``; the derivative kinds at order
     ``n``: ``(n,)`` (``(0,)`` at order 0: the old data carry an order axis of length 1), the sample ``(ww, pp)`` the
     lines ``affine_jet(ww, pp)`` (``entries_derivatives``: the apply kind at ``affine_jet(index_to_one_hot(index,
-    shape), pp)``), the derivative data and weight through ``prepare_derivative_data`` (the old objective exactly).
-    The old weight goes through the old canonicalization (``_canonical_weight``), is broadcast to one value per block
-    (probe ``(d,)`` or ``(d, n+1)``, else ``(n+1,)``), and is placed on the data by ``blocks_to_weight``, a weight of
-    the type of ``z``. The old data, one dataset for a stacked point, gain size-1 ``C`` axes (shared by the stack)."""
+    shape), pp)``), the derivative data and block weight through ``prepare_probe_derivative_data`` or
+    ``prepare_apply_derivative_data`` (the old objective exactly). The old weight goes through the old
+    canonicalization (``_canonical_weight``) and is broadcast to one value per block (probe ``(d,)`` or ``(d, n+1)``,
+    else ``(n+1,)``): the batch's block weight, chosen for the derivatives of a derivative kind, which the conversion
+    multiplies by ``k!``; with no weight a derivative kind's block weight is the ``k!`` table itself (ones in the
+    derivatives' coordinates), and a plain kind's is ``None``. An old probe dataset given as one array (the uniform
+    layer took one) is first unpacked to its modes. The old data, one dataset for a stacked point, gain size-1 ``C``
+    axes (shared by the stack)."""
     kind = str(kind).lower()
     d = len(shape)
     if kind in _OLD_PLAIN:
@@ -213,10 +218,11 @@ def _old_fit(
             raise ValueError(f"the plain '{kind}' kind takes no residual weight (no mode or order axis); "
                              "per-mode weighting is defined for probe, per-order for the derivative kinds.")
         wm = _fitting._canonical_weight(weight, kind, d, 0)       # (1, 1) or (m >= d, 1): one row broadcasts
+        if kind == 'probe' and not isinstance(data, (tuple, list)):
+            data = ut3_operations.unpack_vectors(data, shape)     # an old packed dataset, to its modes
         data = _shared_by_the_stack(kind, data, stack_shape)
-        w = None if wm is None else jets.blocks_to_weight(kind, (), np.ascontiguousarray(
-            np.broadcast_to(wm[:d, 0], (d,))), data)
-        return LeastSquaresOracle(), LeastSquaresBatch(kind, (), sample, data, weight=w)
+        block = None if wm is None else np.ascontiguousarray(np.broadcast_to(wm[:d, 0], (d,)))
+        return LeastSquaresOracle(), LeastSquaresBatch(kind, (), sample, data, block_weight=block)
     if kind not in _OLD_DERIVATIVE:
         raise ValueError(f"unknown sampling kind {kind!r}; expected one of "
                          f"{sorted(_OLD_PLAIN) + sorted(_OLD_DERIVATIVE)}")
@@ -233,16 +239,18 @@ def _old_fit(
     main, pp = sample
     if base == 'entries':
         base, main = 'apply', jets.index_to_one_hot(main, shape)
+    if base == 'probe' and not isinstance(data, (tuple, list)):
+        data = ut3_operations.unpack_vectors(data, shape)         # an old packed dataset, to its modes
     data = _shared_by_the_stack(base, data, stack_shape)
-    w = None if w is None else jets.blocks_to_weight(base, (n,), w, data)          # on the derivatives, then converted
-    y, w, _ = jets.prepare_derivative_data(base, (n,), data, w)
-    return LeastSquaresOracle(), LeastSquaresBatch(base, (n,), jets.affine_jet(main, pp), y, weight=w)
+    prepare = jets.prepare_probe_derivative_data if base == 'probe' else jets.prepare_apply_derivative_data
+    y, block, _ = prepare((n,), data, w)                          # chosen for the derivatives; k! with none
+    return LeastSquaresOracle(), LeastSquaresBatch(base, (n,), jets.affine_jet(main, pp), y, block_weight=block)
 
 
 def _old_draw(draw, kind, shape, order, weight, scale, who, stack_shape=()):
     """An old custom draw ``draw(rng) -> (sample_B, data_B)`` as a new one returning a batch: the full per-draw
-    conversion (the jets, the data and the weight), with ``minibatch_scale = n / min(batch, n)``, the 2026.5.0
-    nominal factor."""
+    conversion (the jets, the data and the block weight), with ``minibatch_scale = n / min(batch, n)``, the
+    2026.5.0 nominal factor."""
     def new_draw(rng):
         sample_b, data_b = draw(rng)
         _, b = _old_fit(kind, sample_b, data_b, shape, order, weight, who, stack_shape)
@@ -551,7 +559,8 @@ def newton_cg(
     and the per-block relative-error table ``‖ω⊙r_b‖ / ‖ω⊙y_b‖``, in the block shape); pass ``val_batch`` (a batch of
     the same kind and jet shape as ``batch``; another raises a ``ValueError`` at entry) to add a validation column, and
     ``error_table=False`` to print the header lines only (the records are unchanged). Each table is under its own
-    batch's weight: give ``val_batch`` a weight of the same form as ``batch``'s, or the training and validation cells
+    batch's weights; the block weight, one number per block, cancels in each ratio, as does a full weight constant
+    within a block: give ``val_batch`` a full weight of the form of ``batch``'s, or the training and validation cells
     are different quantities. With a ``regularizer`` attached the objective is shown split as ``obj = misfit + reg``
     (the ``½‖ω⊙r‖²`` data misfit vs ``ρ(x)``); both parts are on every record as ``misfit`` / ``regularization`` (the
     latter ``None`` when unregularized), in ``stats['history']`` (always) and ``stats['diagnostics']`` (when verbose).

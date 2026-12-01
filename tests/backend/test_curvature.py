@@ -954,7 +954,7 @@ def _probe_weight(weight, d, order):
     return None if weight is None else np.broadcast_to(np.asarray(weight, dtype=float), (d, order + 1)).copy()
 
 
-def _pd_fit(struct, order, W, rng, C=(), weight=None, geom=_MANIFOLD, regularizer=None):
+def _pd_fit(struct, order, W, rng, C=(), block_weight=None, geom=_MANIFOLD, regularizer=None):
     """A fit of probe-derivative data along lines (the probe oracle at the jet shape ``(order,)``) whose data come from
     ANOTHER unit point (plus noise), so the residual -- hence the curvature term -- is O(1), and the point ``x`` to
     linearize at (stacked ``C``: the data are of one point and shared by the stack, size-1 ``C`` axes; an element's fit
@@ -965,7 +965,7 @@ def _pd_fit(struct, order, W, rng, C=(), weight=None, geom=_MANIFOLD, regularize
     data = [z + 0.1 * rng.standard_normal(z.shape)
             for z in dd.forward(t3.TuckerTensorTrain(*other), 'probe', ww, pp, order)]
     return F.shared_over(F.derivative_fit(geom, 'probe', order, ww, pp, data, regularizer=regularizer,
-                                          weight=_probe_weight(weight, len(struct[0]), order)), C), x
+                                          block_weight=_probe_weight(block_weight, len(struct[0]), order)), C), x
 
 
 def _K_r(lm, theta_hat):
@@ -975,14 +975,19 @@ def _K_r(lm, theta_hat):
 
 
 def _w2r(lm):
-    """``omega^2 r``, of the type of z, from the model's residual: the batch's weight is of the type of z (each axis 1
-    or r's size), so it multiplies by position."""
-    r, w = lm.residual, lm.batch.weight
-    if w is None:
-        return r
-    if isinstance(r, (tuple, list)):                                   # probe: w is (d,)-leading (blocks_to_weight)
-        return [np.asarray(w[i]) ** 2 * a for i, a in enumerate(r)]
-    return np.asarray(w) ** 2 * r
+    """``omega^2 r``, of the type of z, from the model's residual: the batch's block weight (one value per block, on
+    the leading jet axes) and its full weight (of the type of z, by position) squared, the two multiplied (K1 part
+    4)."""
+    r, b, f = lm.residual, lm.batch.block_weight, lm.batch.full_weight
+
+    def one(a, b_i, f_i):                                              # b_i on the leading jet axes, f_i by position
+        if b_i is not None:
+            b_i = np.asarray(b_i)
+            a = b_i.reshape(b_i.shape + (1,) * (np.ndim(a) - b_i.ndim)) ** 2 * a
+        return a if f_i is None else np.asarray(f_i) ** 2 * a
+    if isinstance(r, (tuple, list)):                                   # probe: the block weight is (d,) + F
+        return [one(a, None if b is None else b[i], None if f is None else f[i]) for i, a in enumerate(r)]
+    return one(r, b, f)
 
 
 def _unit_tangent(geom, frame, K=(), C=()):
@@ -1077,7 +1082,7 @@ class TestExactLocalModel(unittest.TestCase):
         for name, (struct, order, weight) in cases.items():
             for cd in (0.0, None):
                 with self.subTest(case=name, curvature_damping=cd):
-                    prob, x = _pd_fit(struct, order, (12,), rng, weight=weight)
+                    prob, x = _pd_fit(struct, order, (12,), rng, block_weight=weight)
                     self._check_retraction_fd(prob, x, cd)
         # the apply kind (block-sum oracle two-hole): the model's machinery is kind-generic
         for cd in (0.0, None):
@@ -1108,7 +1113,7 @@ class TestExactLocalModel(unittest.TestCase):
         for name, struct in (('d3', _MINIMAL), ('d4', _D4), ('d2', _D2), ('tucker_slack', _TUCKER_SLACK),
                              ('tt_slack', _TT_SLACK)):
             with self.subTest(structure=name):
-                prob, x = _pd_fit(struct, 2, (10,), rng, weight=[1.0, 0.5, 0.25])
+                prob, x = _pd_fit(struct, 2, (10,), rng, block_weight=[1.0, 0.5, 0.25])
                 lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                 geom, frame, data = prob.geom, lm.frame, lm.curvature.geometry_data
                 D, U, L, R = frame
@@ -1154,11 +1159,11 @@ class TestExactLocalModel(unittest.TestCase):
                                             ('d2', ((4, 5), (2, 3), (1, 2, 1)), 1, [[1.0, 0.7], [0.3, 1.5]])):
             with self.subTest(structure=name):
                 shape = struct[0]
-                prob, x = _pd_fit(struct, order, (4,), rng, weight=weight)
+                prob, x = _pd_fit(struct, order, (4,), rng, block_weight=weight)
                 line = prob.batch.sample
                 lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                 frame = lm.frame
-                omega = prob.batch.weight                                         # the Taylor weight, (d, order+1)
+                omega = prob.batch.block_weight                                   # the Taylor weight, (d, order+1)
 
                 def measure(cores):                                               # omega (.) S(X), flattened
                     out = probing.t3_probe(cores, line, (order,))                 # the Taylor coefficients
@@ -1239,13 +1244,46 @@ class TestExactLocalModel(unittest.TestCase):
                         self.assertAlmostEqual(float(qc[kk + cc]), float(lm_c.curvature_quadratic(p_kc)),
                                                delta=1e-11 * abs(qc[kk + cc]))
 
+    def test_stacked_with_a_full_weight_equals_per_element(self):
+        """K1 part 4 (review r1, finding 3): the harness's ``shared_over`` places, and ``at_element`` picks, ``C`` on a
+        full weight (a block weight has no ``C``). A plain probe fit whose data carry a full weight per entry and a
+        block weight, shared over ``C = (2,)``: the full weight gains its size-1 ``C`` axis and loses it again; each
+        element of the stacked exact model's gradient, hvp and quadratic is the element's model, and that is the
+        unstacked fit's on the same arrays. (Before K1 every weighted stacked harness fit took that branch.)"""
+        rng = np.random.default_rng(38)
+        C, W = (2,), (6,)
+        x, other = _unit_point(_MINIMAL, C), _unit_point(_MINIMAL)
+        ww = [rng.standard_normal(W + (N,)) for N in _MINIMAL[0]]
+        data = [np.asarray(z) + 0.1 * rng.standard_normal(np.shape(z)) for z in probing.t3_probe(other, ww)]
+        full = [0.5 + rng.random(np.shape(a)) for a in data]                   # per entry, z's shape
+        block = 0.5 + rng.random(len(_MINIMAL[0]))
+        unstacked = F.fit(_MANIFOLD, 'probe', ww, data, block_weight=block, full_weight=full)
+        prob = F.shared_over(unstacked, C)
+        self.assertEqual([np.shape(a) for a in prob.batch.full_weight], [W + (1, N) for N in _MINIMAL[0]])
+        self.assertIs(prob.batch.block_weight, unstacked.batch.block_weight)
+        lm = prob.local_model(x, hessian='exact')
+        p = _unit_tangent(prob.geom, lm.frame, C=C)
+        Hp, q = lm.hvp(p), np.asarray(lm.quadratic(p))
+        for cc in np.ndindex(*C):
+            with self.subTest(element=cc[0]):
+                element = F.at_element(prob, cc)
+                self.assertEqual([np.shape(a) for a in element.batch.full_weight], [np.shape(a) for a in full])
+                lm_c = element.local_model(_elem(x, cc), hessian='exact')
+                lm_u = unstacked.local_model(_elem(x, cc), hessian='exact')
+                p_c = _elem(p, cc)
+                self.assertLess(_relerr_tree(_elem(lm.gradient, cc), lm_c.gradient), 1e-12)
+                self.assertLess(_relerr_tree(lm_c.gradient, lm_u.gradient), 1e-15)
+                self.assertLess(_relerr_tree(_elem(Hp, cc), lm_c.hvp(p_c)), 1e-12)
+                self.assertAlmostEqual(float(q[cc]), float(lm_c.quadratic(p_c)), delta=1e-11 * abs(q[cc]))
+
     def test_mode_is_derived_and_the_gradient_is_the_gauss_newton_one(self):
         """``is_exact`` is ``curvature is not None``; the exact gradient is the Gauss-Newton gradient bit for bit
         (it is the model's one misfit transpose, stored); GN-only methods mean the same in both modes; the
         curvature-only methods raise on a GN model; the modes are case-insensitive strings."""
         from unittest import mock
         rng = np.random.default_rng(37)
-        prob, x = _pd_fit(_MINIMAL, 2, (8,), rng, weight=[1.0, 0.5, 0.25], regularizer=bopt.IdentityRegularizer(0.3))
+        prob, x = _pd_fit(_MINIMAL, 2, (8,), rng, block_weight=[1.0, 0.5, 0.25],
+                          regularizer=bopt.IdentityRegularizer(0.3))
         gn, ex = prob.local_model(x), prob.local_model(x, hessian='EXACT')
         self.assertFalse(gn.is_exact)
         self.assertIsNone(gn.curvature)
@@ -1363,7 +1401,7 @@ class TestExactLocalModel(unittest.TestCase):
         from unittest import mock
         rng = np.random.default_rng(39)
         w = rng.uniform(0.3, 2.0, (3, 3))
-        prob, x = _pd_fit(_MINIMAL, 2, (8,), rng, weight=w)
+        prob, x = _pd_fit(_MINIMAL, 2, (8,), rng, block_weight=w)
         lm = prob.local_model(x, hessian='exact')
         th = _raw_like_frame_cores(lm.frame, (), rng)              # unstacked: the doubled point's transpose has no K
         base = _MANIFOLD.base_point(lm.frame)
@@ -1384,7 +1422,7 @@ class TestExactLocalModel(unittest.TestCase):
         self.assertEqual(calls, [(('JtJp', 'Kp'), True, True, True)])
 
 
-def _plain_fit(kind, struct, W, rng, C=(), weight=None, geom=_MANIFOLD, noise=0.1):
+def _plain_fit(kind, struct, W, rng, C=(), block_weight=None, geom=_MANIFOLD, noise=0.1):
     """A plain-kind least-squares problem (probe / apply / entries) whose data come from ANOTHER unit point plus
     noise -- so the residual, hence the curvature term, is O(1) -- and the point ``x`` to linearize at."""
     x, other = _unit_point(struct, C), _unit_point(struct)                 # the data shared by C (size-1 C axes)
@@ -1397,16 +1435,17 @@ def _plain_fit(kind, struct, W, rng, C=(), weight=None, geom=_MANIFOLD, noise=0.
     data = ([z + noise * rng.standard_normal(z.shape) for z in clean] if kind == 'probe'
             else clean + noise * rng.standard_normal(clean.shape))
     return F.shared_over(F.fit(geom, kind, sample, data,
-                               weight=None if weight is None else np.asarray(weight, dtype=float)), C), x
+                               block_weight=None if block_weight is None else np.asarray(block_weight,
+                                                                                         dtype=float)), C), x
 
 
-def _plain_fit_away_from_singular(test, kind, struct, W, seed, weight=None, cd=None):
+def _plain_fit_away_from_singular(test, kind, struct, W, seed, block_weight=None, cd=None):
     """:py:func:`_plain_fit` drawn until the exact model's smallest lift singular value exceeds 1e-3 (deterministic:
     the first passing seed from ``seed``) -- the retraction's finite difference resolves the curvature term only away
     from a near-singular lift (E1; ~4 % of random draws fall below, so a bare assert would fail on some reseed)."""
     for s in range(seed, seed + 20):
         np.random.seed(s)
-        prob, x = _plain_fit(kind, struct, W, np.random.default_rng(s), weight=weight)
+        prob, x = _plain_fit(kind, struct, W, np.random.default_rng(s), block_weight=block_weight)
         lm = prob.local_model(x, hessian='exact', curvature_damping=cd)
         if float(np.min(lm.curvature.geometry_data.sigma_min)) > 1e-3:
             return prob, x
@@ -1441,8 +1480,8 @@ class TestPlainKindsExactLocalModel(unittest.TestCase):
                 for cd in (0.0, None):
                     with self.subTest(kind=kind, case=name, curvature_damping=cd):
                         prob, x = _plain_fit_away_from_singular(self, kind, struct, (40,),
-                                                                610 + 20 * k + 2 * j + (cd is None), weight=weight,
-                                                                cd=cd)
+                                                                610 + 20 * k + 2 * j + (cd is None),
+                                                                block_weight=weight, cd=cd)
                         self._check_retraction_fd(prob, x, cd)
 
     def test_normal_curvature_annihilates_a_lifted_vertical_direction(self):
@@ -1453,7 +1492,7 @@ class TestPlainKindsExactLocalModel(unittest.TestCase):
             for name, struct in (('d3', _MINIMAL), ('d4', _D4), ('tt_slack', _TT_SLACK)):
                 with self.subTest(kind=kind, structure=name):
                     w = list(np.linspace(0.5, 2.0, len(struct[0]))) if kind == 'probe' else None   # per mode
-                    prob, x = _plain_fit(kind, struct, (20,), rng, weight=w)
+                    prob, x = _plain_fit(kind, struct, (20,), rng, block_weight=w)
                     lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                     geom, frame, data = prob.geom, lm.frame, lm.curvature.geometry_data
                     D, U, L, R = frame
@@ -1481,7 +1520,7 @@ class TestPlainKindsExactLocalModel(unittest.TestCase):
             for name, struct in (('d3', _MINIMAL), ('d4', _D4), ('d1', _D1), ('tt_slack', _TT_SLACK)):
                 with self.subTest(kind=kind, structure=name):
                     w = list(np.linspace(0.5, 2.0, len(struct[0]))) if kind == 'probe' else None   # per mode
-                    prob, x = _plain_fit(kind, struct, (12,), rng, geom=_COREWISE, weight=w)
+                    prob, x = _plain_fit(kind, struct, (12,), rng, geom=_COREWISE, block_weight=w)
                     lm, gn = prob.local_model(x, hessian='exact'), prob.local_model(x)
                     self.assertEqual(lm.curvature.geometry_data, ())
                     p = (tuple(rng.standard_normal(u.shape) for u in x[0]),
@@ -1534,7 +1573,8 @@ class TestPlainKindsExactLocalModel(unittest.TestCase):
         rng = np.random.default_rng(65)
         for kind in _PLAIN_KINDS:
             with self.subTest(kind=kind):
-                prob, x = _plain_fit(kind, _MINIMAL, (8,), rng, weight=[0.3, 1.0, 2.0] if kind == 'probe' else None)
+                prob, x = _plain_fit(kind, _MINIMAL, (8,), rng,
+                                     block_weight=[0.3, 1.0, 2.0] if kind == 'probe' else None)
                 lm = prob.local_model(x, hessian='exact')
                 th = _raw_like_frame_cores(lm.frame, (2,), rng)
                 base = _MANIFOLD.base_point(lm.frame)
@@ -1551,7 +1591,7 @@ class TestPlainKindsExactLocalModel(unittest.TestCase):
                 self.assertEqual(calls, [(('JtJp', 'Kp'), True, True)])
 
 
-def _deriv_fit(kind, struct, order, W, rng, C=(), weight=None, geom=_MANIFOLD, noise=0.1, labels=None):
+def _deriv_fit(kind, struct, order, W, rng, C=(), block_weight=None, geom=_MANIFOLD, noise=0.1, labels=None):
     """A derivative-kind least-squares problem (apply / entries derivatives) whose data come from ANOTHER unit point
     plus noise -- so the residual, hence the curvature term, is O(1) -- and the point ``x`` to linearize at; with
     ``labels``, both points tied (for a shared geometry)."""
@@ -1561,17 +1601,17 @@ def _deriv_fit(kind, struct, order, W, rng, C=(), weight=None, geom=_MANIFOLD, n
     base = kind[:-len('_derivatives')]                                        # 'apply' | 'entries'
     clean = np.asarray(dd.forward(t3.TuckerTensorTrain(*other), base, sample, pp, order))
     data = clean + noise * rng.standard_normal(clean.shape)
-    return F.shared_over(F.derivative_fit(geom, base, order, sample, pp, data, weight=None if weight is None else
-                                          np.asarray(weight, dtype=float), shape=struct[0]), C), x
+    return F.shared_over(F.derivative_fit(geom, base, order, sample, pp, data, block_weight=None if block_weight is None
+                                          else np.asarray(block_weight, dtype=float), shape=struct[0]), C), x
 
 
-def _deriv_fit_away_from_singular(test, kind, struct, order, W, seed, weight=None, cd=None):
+def _deriv_fit_away_from_singular(test, kind, struct, order, W, seed, block_weight=None, cd=None):
     """:py:func:`_deriv_fit` drawn until the exact model's smallest lift singular value exceeds 1e-3 (deterministic:
     the first passing seed from ``seed``) -- the retraction's finite difference resolves the curvature term only away
     from a near-singular lift (E1; the S10 / S11 review's recommendation over a bare assert)."""
     for s in range(seed, seed + 20):
         np.random.seed(s)
-        prob, x = _deriv_fit(kind, struct, order, W, np.random.default_rng(s), weight=weight)
+        prob, x = _deriv_fit(kind, struct, order, W, np.random.default_rng(s), block_weight=block_weight)
         lm = prob.local_model(x, hessian='exact', curvature_damping=cd)
         if float(np.min(lm.curvature.geometry_data.sigma_min)) > 1e-3:
             return prob, x
@@ -1598,7 +1638,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
                     with self.subTest(kind=kind, case=name, curvature_damping=cd):
                         prob, x = _deriv_fit_away_from_singular(self, kind, struct, order, (40,),
                                                                 810 + 100 * k + 10 * j + 5 * (cd is None),
-                                                                weight=weight, cd=cd)
+                                                                block_weight=weight, cd=cd)
                         TestExactLocalModel._check_retraction_fd(self, prob, x, cd)
 
     def test_normal_curvature_annihilates_a_lifted_vertical_direction(self):
@@ -1608,7 +1648,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
         for kind in _DERIV_KINDS:
             for name, struct in (('d3', _MINIMAL), ('d4', _D4), ('tt_slack', _TT_SLACK)):
                 with self.subTest(kind=kind, structure=name):
-                    prob, x = _deriv_fit(kind, struct, 2, (20,), rng, weight=[1.0, 0.5, 0.25])
+                    prob, x = _deriv_fit(kind, struct, 2, (20,), rng, block_weight=[1.0, 0.5, 0.25])
                     lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                     geom, frame, data = prob.geom, lm.frame, lm.curvature.geometry_data
                     D, U, L, R = frame
@@ -1635,7 +1675,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
             for name, struct, order in (('d3', _MINIMAL, 2), ('d4', _D4, 1), ('d1', _D1, 1), ('tt_slack', _TT_SLACK, 0)):
                 with self.subTest(kind=kind, structure=name, order=order):
                     w = [1.0] + [0.5] * order
-                    prob, x = _deriv_fit(kind, struct, order, (12,), rng, geom=_COREWISE, weight=w)
+                    prob, x = _deriv_fit(kind, struct, order, (12,), rng, geom=_COREWISE, block_weight=w)
                     lm, gn = prob.local_model(x, hessian='exact'), prob.local_model(x)
                     self.assertEqual(lm.curvature.geometry_data, ())
                     p = (tuple(rng.standard_normal(u.shape) for u in x[0]),
@@ -1657,7 +1697,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
         for kind in _DERIV_KINDS:
             for geom_name, geom in (('manifold', _MANIFOLD), ('corewise', _COREWISE)):
                 with self.subTest(kind=kind, geometry=geom_name):
-                    prob, x = _deriv_fit(kind, _D4, 2, (16,), rng, geom=geom, weight=[1.0, 0.5, 0.25])
+                    prob, x = _deriv_fit(kind, _D4, 2, (16,), rng, geom=geom, block_weight=[1.0, 0.5, 0.25])
                     lm = prob.local_model(x, hessian='exact')
                     n_dir = 4
                     p = _unit_tangent(geom, lm.frame, K=(n_dir,))
@@ -1667,7 +1707,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
                     self.assertTrue(np.allclose(np.asarray(lm.quadratic(p)), np.diag(gram), rtol=1e-12, atol=0))
             with self.subTest(kind=kind, stacks='K+C'):
                 K, C = (2,), (2,)
-                prob, x = _deriv_fit(kind, _MINIMAL, 1, (8,), rng, C=C, weight=[1.0, 0.5])
+                prob, x = _deriv_fit(kind, _MINIMAL, 1, (8,), rng, C=C, block_weight=[1.0, 0.5])
                 lm = prob.local_model(x, hessian='exact')
                 p = _unit_tangent(prob.geom, lm.frame, K=K, C=C)
                 Hp, q = lm.hvp(p), np.asarray(lm.quadratic(p))
@@ -1689,7 +1729,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
         rng = np.random.default_rng(85)
         for kind in _DERIV_KINDS:
             with self.subTest(kind=kind):
-                prob, x = _deriv_fit(kind, _MINIMAL, 2, (8,), rng, weight=[1.0, 0.3, 2.0])
+                prob, x = _deriv_fit(kind, _MINIMAL, 2, (8,), rng, block_weight=[1.0, 0.3, 2.0])
                 lm = prob.local_model(x, hessian='exact')
                 th = _raw_like_frame_cores(lm.frame, (2,), rng)
                 base = _MANIFOLD.base_point(lm.frame)
@@ -1716,7 +1756,8 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
         geom = _MANIFOLD.with_sharing(labels, struct[0])
         for kind in _DERIV_KINDS:
             with self.subTest(kind=kind):
-                prob, x = _deriv_fit(kind, struct, 2, (12,), rng, weight=[1.0, 0.5, 0.25], geom=geom, labels=labels)
+                prob, x = _deriv_fit(kind, struct, 2, (12,), rng, block_weight=[1.0, 0.5, 0.25], geom=geom,
+                                     labels=labels)
                 lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                 frame, aux = lm.frame, lm.geom_aux
                 v = _unit_tangent(geom, frame)
@@ -1747,7 +1788,7 @@ class TestCorewiseExact(unittest.TestCase):
         rng = np.random.default_rng(41)
         for name, struct, order in (('d3', _MINIMAL, 2), ('d4', _D4, 1), ('d1', _D1, 1), ('tt_slack', _TT_SLACK, 0)):
             with self.subTest(structure=name):
-                prob, x = _pd_fit(struct, order, (8,), rng, geom=_COREWISE, weight=None)
+                prob, x = _pd_fit(struct, order, (8,), rng, geom=_COREWISE, block_weight=None)
                 lm, gn = prob.local_model(x, hessian='exact'), prob.local_model(x)
                 self.assertEqual(lm.curvature.geometry_data, ())
                 p = (tuple(rng.standard_normal(u.shape) for u in x[0]),
@@ -1775,7 +1816,7 @@ class TestCorewiseExact(unittest.TestCase):
         geom = _COREWISE.with_sharing(labels, struct[0])
         for order, weight in ((1, [1.0, 0.5]), (2, None)):
             with self.subTest(order=order):
-                prob, x = _pd_fit(struct, order, (8,), rng, geom=geom, weight=weight)
+                prob, x = _pd_fit(struct, order, (8,), rng, geom=geom, block_weight=weight)
                 x = ((x[0][0], x[0][0], x[0][2]), x[1])                          # a tied point
                 lm = prob.local_model(x, hessian='exact')
                 lm_untied = prob.with_(geom=_COREWISE).local_model(x, hessian='exact')
@@ -1801,7 +1842,7 @@ class TestFlatSlotsModel(unittest.TestCase):
 
     def test_manifold_d1_is_gauss_newton(self):
         rng = np.random.default_rng(42)
-        prob, x = _pd_fit(_D1, 2, (8,), rng, weight=[1.0, 0.5, 0.25])
+        prob, x = _pd_fit(_D1, 2, (8,), rng, block_weight=[1.0, 0.5, 0.25])
         ex, gn = prob.local_model(x, hessian='exact'), prob.local_model(x)
         self.assertTrue(ex.is_exact)
         self.assertIsNone(ex.curvature.geometry_data)
@@ -1919,7 +1960,7 @@ _EPS64 = float(np.finfo(np.float64).eps)
 
 def _data_norm(problem):
     """``|omega (.) y|`` of a probe fit's batch (the Taylor data and weight; the same on the derivatives)."""
-    y, w = problem.batch.y, problem.batch.weight
+    y, w = problem.batch.y, problem.batch.block_weight            # the block weight, (d,) + F
     if w is None:
         return float(np.sqrt(sum(np.sum(np.asarray(a) ** 2) for a in y)))
     return float(np.sqrt(sum(np.sum((np.asarray(w[i]).reshape((-1,) + (1,) * (np.ndim(a) - 1)) * a) ** 2)
@@ -2038,7 +2079,8 @@ class TestExactNewtonRestart(unittest.TestCase):
         pp = [rng.standard_normal((W, N)) for N in shape]
         data = [z + 0.05 * np.linalg.norm(z) / z.size ** 0.5 * rng.standard_normal(z.shape)
                 for z in dd.forward(target, 'probe', ww, pp, 2)]
-        problem = F.derivative_fit(_MANIFOLD, 'probe', 2, ww, pp, data, weight=_probe_weight([1.0, 0.5, 0.25], 3, 2))
+        problem = F.derivative_fit(_MANIFOLD, 'probe', 2, ww, pp, data,
+                                   block_weight=_probe_weight([1.0, 0.5, 0.25], 3, 2))
         x1, _ = problem.newton_cg(t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data,
                                max_newton=80, gtol_rel=1e-10)
         restart = t3.TuckerTensorTrain(*x1).resize(shape, (3, 3, 3), (1, 3, 3, 1)).data
@@ -2133,7 +2175,7 @@ def _shared_unit_point(struct, labels, C=()):
     return tuple(tk), tuple(tt[:-1]) + (tt[-1] / nrm[..., None, None, None],)
 
 
-def _shared_fit(struct, labels, order, W, rng, C=(), weight=None, regularizer=None):
+def _shared_fit(struct, labels, order, W, rng, C=(), block_weight=None, regularizer=None):
     """:py:func:`_pd_fit` on the shared manifold: data from another tied unit point (plus noise), a tied ``x``."""
     geom = _MANIFOLD.with_sharing(labels, struct[0])
     x, other = _shared_unit_point(struct, labels, C), _shared_unit_point(struct, labels)   # data shared by C (size-1 C axes)
@@ -2142,7 +2184,7 @@ def _shared_fit(struct, labels, order, W, rng, C=(), weight=None, regularizer=No
     data = [z + 0.1 * rng.standard_normal(z.shape)
             for z in dd.forward(t3.TuckerTensorTrain(*other), 'probe', ww, pp, order)]
     return F.shared_over(F.derivative_fit(geom, 'probe', order, ww, pp, data, regularizer=regularizer,
-                                          weight=_probe_weight(weight, len(struct[0]), order)), C), x
+                                          block_weight=_probe_weight(block_weight, len(struct[0]), order)), C), x
 
 
 def _per_mode_twin(lm):
@@ -2263,7 +2305,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
         for name, ((struct, labels), order, weight) in cases.items():
             for cd in (0.0, None):
                 with self.subTest(case=name, curvature_damping=cd):
-                    prob, x = _shared_fit(struct, labels, order, (12,), rng, weight=weight)
+                    prob, x = _shared_fit(struct, labels, order, (12,), rng, block_weight=weight)
                     lm = prob.local_model(x, hessian='exact', curvature_damping=cd)
                     v = _unit_tangent(prob.geom, lm.frame)
                     q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
@@ -2319,7 +2361,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
         rng = np.random.default_rng(54)
         for name, (struct, labels) in _SH_STRUCTURES.items():
             with self.subTest(structure=name):
-                prob, x = _shared_fit(struct, labels, 2, (12,), rng, weight=[1.0, 0.5, 0.25])
+                prob, x = _shared_fit(struct, labels, 2, (12,), rng, block_weight=[1.0, 0.5, 0.25])
                 lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                 geom, frame, aux = prob.geom, lm.frame, lm.geom_aux
                 v = _unit_tangent(geom, frame)
@@ -2350,12 +2392,12 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 ('two_groups', ((4, 4, 4, 4), (3, 2, 3, 2), (1, 2, 2, 2, 1)), (0, 1, 0, 1), 1, [[1.0, 0.7]] * 4)):
             with self.subTest(structure=name):
                 shape = struct[0]
-                prob, x = _shared_fit(struct, labels, order, (4,), rng, weight=weight)
+                prob, x = _shared_fit(struct, labels, order, (4,), rng, block_weight=weight)
                 line = prob.batch.sample
                 lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                 frame, aux = lm.frame, lm.geom_aux
                 self.assertLess(min(o.shape[-2] for o in frame[1]), max(u.shape[-2] for u in frame[0]))
-                omega = prob.batch.weight                                         # the Taylor weight, (d, order+1)
+                omega = prob.batch.block_weight                                   # the Taylor weight, (d, order+1)
 
                 def measure(cores):                                               # omega (.) S(X), flattened
                     out = probing.t3_probe(cores, line, (order,))                 # the Taylor coefficients
@@ -2562,7 +2604,7 @@ def _shared_restart_problem(W):
     data = [z + 0.05 * np.linalg.norm(z) / z.size ** 0.5 * rng.standard_normal(z.shape)
             for z in dd.forward(target, 'probe', ww, pp, 2)]
     problem = F.derivative_fit(_MANIFOLD.with_sharing(labels, shape), 'probe', 2, ww, pp, data,
-                               weight=_probe_weight([1.0, 0.5, 0.25], 3, 2))
+                               block_weight=_probe_weight([1.0, 0.5, 0.25], 3, 2))
     x0 = sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data, labels)
     x1, _ = problem.newton_cg(x0, max_newton=30, gtol_rel=1e-10)
     return problem, t3.TuckerTensorTrain(*x1).resize(shape, (3, 3, 3), (1, 3, 3, 1), sharing=labels)

@@ -377,3 +377,76 @@ No test suite was run.
   dataset on a uniform `x0` raises (P4-5 turns it into a run). An old full weight with a size-1 jet axis, written out,
   moves the engine's `Jp_norm_sq` by 1e-16 (rounding, not bitwise). Scratch: `scratchpad/reviewer9/` (`old282/`,
   `part3tree/` = `914ee32d`, `rec/old.*` the record: regenerate with `r9_record.py rec/old old` on `old282/` in 20 s).
+
+### Reviewer 9: part 4's build review, round 1 (2026-12-01, about 10:40 CT)
+
+`K1_part4_REVIEW_r1.md`: **NOT YET**, two should-fix findings (the handover's and a test docstring's claim that
+2026.5.0 refused packed old-form probe data: it accepted it, bitwise the ragged run, checked on `git archive
+v2026.5.0`; mutant R10, the translation's `k!` table with no weight dropped, survives the part's tests because no
+no-weight derivative case is at order >= 2), two minor (the harness's `shared_over`/`at_element` full-weight branch
+never run, R11; a stale sentence in `tests/test_data_preparation.py:10-11`). Established and not to redo: my record
+against 282b46a9 PASS (every single-weight row bitwise, optimizer runs included); the red's text reading; the helper
+(3,266 checks), the batch (627); the scans; the weights audit read; my own `-v` suite (1,908 passed, 90,811
+subtests; `scratchpad/reviewer9/runs/suite_v.log.gz`), the 47 pages one by one, the 14 examples against 282b46a9's
+outputs; mutants R1 to R11. Sphinx and the slow tier were taken from the implementer's logs (after the tree's last
+write). For round 2: rerun `r9_mutants.py <tree> <scratch> --only R10,R11` (R10 must fail on the new test), check the
+two texts of finding 1 and finding 4; nothing else needs rerunning unless the library changes.
+
+### Reviewer 9: part 4 signed off (round 2, 2026-12-01); for the successor who takes part 5
+
+`K1_part4_REVIEW_r2.md`: **SIGN OFF** (round 1's four findings resolved; R10 and R11 now die).
+
+**My tools (`k1/reviewer_tools/r9_*.py`), what each covers, how to rerun:**
+- `r9_record.py`, **the reference for "the numbers before K1".** Its record of `282b46a9` covers:
+  - the oracle on every weight form, with `take`, `pack_batch` and the drawn metric;
+  - the backend optimizers on the harness's patterns, and the stacked local model;
+  - the 2026.5.0 call form with every old weight form, and the new form with a full weight.
+
+  To rerun: `git archive 282b46a9 t3toolbox tests examples | tar -x -C <s>/old282`. Then
+  `cd <s>/old282 && PYTHONPATH=$PWD python -B r9_record.py ../rec/old old` (20 s), and the same on the tree under
+  review with `new`. Compare with `--compare rec/old rec/new` and check the P4-5 pairs with `--pairs rec/new`.
+  - On part 4 it PASSES: every single-weight row bitwise, optimizer runs included.
+  - To rounding, only: both weights; the uniform layer's own sums; 7 `Jp_norm_sq` of a size-1 jet axis written out.
+  - **Part 5 deletes `blocks_to_weight` and the old one-weight functions, which the `old` adapter does not need**:
+    the `new` form calls only the two-weight API. So the record must still PASS bitwise on part 5's tree.
+- `r9_data_sums.py --api new`: the oracle's two sums by loops, junk in the padding, and the helper's refusals
+  (3,266 checks).
+- `r9_batch_methods.py`: `take`, `check`, `data_metric`, `pack_batch`, the pytree, and the six re-exports (627
+  checks). In part 5 the re-export check must still hold, with the four old names gone.
+- `r9_red_textdiff.py`: a red list's outcome in a `-v` log, and each test's text against `282b46a9` with K1's renames
+  normalized; `--files` covers every test of given files.
+- `r9_sites_scan.py`, `r9_keep_check.py`: what `part4_sites.py` can miss. The TEXT section lists every line naming a
+  deleted name, so it lists part 5's deletions once their names are added to its `DELETED` pattern.
+- `r9_mutants.py`: R1 to R11 on the helper, the batch, the translation and the harness. Each patch's text must occur
+  exactly once; refit any that part 5 moves.
+- `r9_examples_compare.py` with `r9_examples_282b46a9/`: the 14 examples' printed outputs before K1. Wall-time lines
+  are masked, but not the display's per-row seconds (`| 0.02s`); diff that one with the seconds masked.
+- Scratch, `scratchpad/reviewer9/`, which may be cleared:
+  - `old282/` and `v265/` (`v2026.5.0`), the archives;
+  - `built2/`, part 4 as signed off;
+  - `rec/`, the records; `ex_old/`, `ex_new/`, the examples' outputs;
+  - `runs/suite_v.log.gz`, my `-v` suite of part 4.
+
+**What part 5's review must establish:**
+- The four old names (`data_metric`, `blocks_to_weight`, `derivative_weight_to_taylor_weight`,
+  `prepare_derivative_data`) are deleted with their last callers:
+  - `t3toolbox.fitting`'s re-exports, its `__all__` and its module list;
+  - `jets`' "functions of one weight" paragraph;
+  - the tests' uses, re-based, with no test left comparing the library with itself;
+  - `tests/oracle_sweeps/oracle.py`'s one-weight helpers, if no caller is left;
+  - `k1_sites.py` finds none left.
+- `TestFrontendReach` updated to the new names.
+- The one-line references in the six docstring-only modules (note §5.3).
+- The pages' prose stays P19's; their doctests pass, each page run on its own.
+- K1's full gate before the squash: suite `-v`, module doctests, quickstart, pages one by one, examples (against
+  `282b46a9`'s outputs), Sphinx `-W`, the slow tier run serially, the battery `old` vs `new`, my record, the tally,
+  the diff audit.
+
+**Lessons:**
+- Check a historical claim at its source. 2026.5.0 ran packed old-form probe data; only the branch refused it.
+- A mutant that survives because every case sits where a factor is 1 (`k!` at order 0 or 1) is a gap in the tests,
+  not an equivalent mutant: run the case where it is not 1.
+- A rename that sends one kind of weight past a helper can leave that helper's branch for the other kind untested
+  (`shared_over`).
+- Start the long runs first, detached. A `-v` suite at `-n 2` takes 35 to 40 minutes here, and foreground waits are
+  moved to the background after 3 minutes.

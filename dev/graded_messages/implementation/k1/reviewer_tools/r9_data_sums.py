@@ -216,7 +216,7 @@ def values():
                     f = {'none': None, 'block': None, 'full_entry': full['entry'], 'full_W1': full['W1'],
                          'both': full['W1']}[wl]
                     yMy, yb, fv, rb, fres = loop_sums(kind, m, z, y, b, f, len(C), scale)
-                    layouts = ['manifold', 'corewise'] + (['uniform'] if not C else [])
+                    layouts = ['manifold', 'corewise', 'uniform']   # uniform stacked too
                     for which in layouts:
                         label = '%s%s C%s%s %s scale=%s %s' % (kind, order, C, 'sep' if y_sep else '', wl, scale,
                                                                which)

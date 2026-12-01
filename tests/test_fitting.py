@@ -30,7 +30,6 @@ import t3toolbox.backend.uniform_fitting as ufit
 import t3toolbox.fitting as fitting
 import t3toolbox.corewise as cw
 from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
-from t3toolbox.backend.jets import blocks_to_weight
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'oracle_sweeps'))
@@ -494,9 +493,7 @@ class TestResidualWeighting(unittest.TestCase):
         oracle = LeastSquaresOracle()
         for geom in (t3m.MANIFOLD, t3m.COREWISE):
             with self.subTest(geom=type(geom).__name__):   # name, not the object -- xdist reports must serialize (execnet)
-                w = fitting.local_model(geom, oracle, LeastSquaresBatch('probe', (), ww, y,
-                                                                      weight=blocks_to_weight('probe', (), omega, y)),
-                                        x)
+                w = fitting.local_model(geom, oracle, LeastSquaresBatch('probe', (), ww, y, block_weight=omega), x)
                 obj_oracle = 0.5 * sum((omega[i] ** 2) * np.sum(r[i] ** 2) for i in range(d))
                 self.assertTrue(np.allclose(float(w.objective_value), obj_oracle))
                 u = fitting.local_model(geom, oracle, LeastSquaresBatch('probe', (), ww, y2), x)
@@ -520,16 +517,16 @@ class TestPerModeWeightRowCount(unittest.TestCase):
     def test_over_long_is_rejected(self):
         oracle = LeastSquaresOracle()
         with self.assertRaisesRegex(ValueError, 'weight'):
-            fitting.local_model(t3m.MANIFOLD, oracle, LeastSquaresBatch('probe', (), self.ww, self.y, weight=self.w5),
+            fitting.local_model(t3m.MANIFOLD, oracle,
+                                LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5),
                                 self.x)
         fitting.local_model(t3m.MANIFOLD, oracle,
-                            LeastSquaresBatch('probe', (), self.ww, self.y,
-                                              weight=blocks_to_weight('probe', (), self.w5[:3], self.y)), self.x)
+                            LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5[:3]), self.x)
 
     def test_short_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'weight'):
             fitting.local_model(t3m.MANIFOLD, LeastSquaresOracle(),
-                                LeastSquaresBatch('probe', (), self.ww, self.y, weight=self.w5[:2]), self.x)
+                                LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5[:2]), self.x)
 
 
 class TestUniformLayerLocalModel(unittest.TestCase):

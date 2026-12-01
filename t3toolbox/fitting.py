@@ -34,17 +34,20 @@ The functions a user calls before fitting are reachable here under their backend
 import from ``t3toolbox.backend``:
 
   * derivative data to the library's Taylor coefficients: :py:func:`derivatives_to_taylor`,
-    :py:func:`taylor_to_derivatives`, :py:func:`derivative_weight_to_taylor_weight`, and
-    :py:func:`prepare_derivative_data`, which does the data, the validation data and the weight in one call
-    (:py:mod:`t3toolbox.backend.jets`);
+    :py:func:`taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
+    :py:func:`prepare_probe_derivative_data` / :py:func:`prepare_apply_derivative_data`, which do the data, the
+    validation data and the block weight in one call (:py:mod:`t3toolbox.backend.jets`); and, for one weight of the
+    type of ``z``, :py:func:`derivative_weight_to_taylor_weight` and :py:func:`prepare_derivative_data`;
   * badly scaled data: :py:func:`data_block_norms`, :py:func:`equalizing_weight`, :py:func:`rescale_direction`
     and :py:func:`t3_unscale_coordinates` (:py:mod:`t3toolbox.backend.data_preparation`), and this module's own
     :py:func:`rescale_coordinates`, which checks the form of the scales (one per coordinate) and then calls the
     backend function of the same name, which does not; a tensor fitted in rescaled coordinates also has the
     method ``x.unscale_coordinates(scales)``, which makes the same check;
-  * the data metric: :py:func:`data_metric`, ``gamma * omega**2 * r`` elementwise, what a transpose is applied to for
-    the gradient of a weighted fit (a batch has it as the method ``batch.data_metric(r)``), and
-    :py:func:`blocks_to_weight`, which makes its weight (of the type of ``z``) from one value per block;
+  * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
+    ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
+    fit (a batch has the metric of its kind as the method ``batch.data_metric(r)``); and the metric of one weight of
+    the type of ``z``, :py:func:`data_metric`, with :py:func:`blocks_to_weight`, which makes that weight from one value
+    per block;
   * the input jets a sampling function with a jet shape takes: :py:func:`affine_jet` (the line ``w + s p``, or a
     point moved along several directions) and :py:func:`index_to_one_hot` (the one-hot vectors of a grid point),
     also reachable from ``t3toolbox`` itself.
@@ -79,8 +82,14 @@ from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch   # 
 from t3toolbox.backend.jets import (                # reachable here under their backend names
     derivatives_to_taylor,
     taylor_to_derivatives,
+    derivative_block_weight_to_taylor,
+    prepare_probe_derivative_data,
+    prepare_apply_derivative_data,
     derivative_weight_to_taylor_weight,
     prepare_derivative_data,
+    probe_data_metric,
+    apply_data_metric,
+    entries_data_metric,
     data_metric,
     blocks_to_weight,
     affine_jet,
@@ -97,9 +106,11 @@ from t3toolbox.backend.common import *
 
 __all__ = ['LocalModel', 'local_model',
            'LeastSquaresOracle', 'LeastSquaresBatch',
-           # derivative data, the data metric and its weight (the backend functions)
-           'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_weight_to_taylor_weight',
-           'prepare_derivative_data', 'data_metric', 'blocks_to_weight',
+           # derivative data and the data metric (the backend functions)
+           'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_block_weight_to_taylor',
+           'prepare_probe_derivative_data', 'prepare_apply_derivative_data',
+           'derivative_weight_to_taylor_weight', 'prepare_derivative_data',
+           'probe_data_metric', 'apply_data_metric', 'entries_data_metric', 'data_metric', 'blocks_to_weight',
            # the input jets (the backend functions)
            'affine_jet', 'index_to_one_hot',
            # preparing the data of a fit (the backend functions, and this module's own rescale_coordinates)
@@ -593,7 +604,7 @@ def prepare_batch(
 ):                                   # the batch the backend takes (packed on the uniform layer)
     '''The frontend's batch handling, the one place for it (private to the frontend; the optimizers and
     :py:func:`local_model` share it): ``batch.check(x.shape, stack_shape=x.stack_shape)`` when the batch has it
-    (structural, before any work; O-18: the data and the weight of a stacked ``x`` carry its stack ``C``, of size 1
+    (structural, before any work; O-18: the data and the full weight of a stacked ``x`` carry its stack ``C``, of size 1
     where they are shared), then, for a uniform ``x``, a ``LeastSquaresBatch`` packed with
     :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`. A batch already packed for a uniform ``x`` is neither
     checked (the checker reads the ragged form) nor packed again; a batch of another type passes unchanged.'''

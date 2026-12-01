@@ -14,7 +14,6 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.common import jax_available
-from t3toolbox.backend.jets import blocks_to_weight
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd
@@ -1255,7 +1254,7 @@ class TestReview4aChecks(unittest.TestCase):
         _, full = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, yp, x0, weight=[2.0, 2.0, 2.0], max_newton=3)
         self.assertEqual(one['losses'], full['losses'])
         oracle, batch = topt._old_fit('probe', self.ww, yp, self.x.shape, None, [2.0], 'test')
-        self.assertTrue(np.array_equal(batch.weight, blocks_to_weight('probe', (), np.full(3, 2.0), yp)))
+        self.assertTrue(np.array_equal(batch.block_weight, np.full(3, 2.0)) and batch.full_weight is None)
 
     def test_shared_retract_reuses_the_builds_companion(self):
         """The frontend model's ``retract`` on a shared manifold geometry is the geometry's retraction with the
@@ -1423,6 +1422,10 @@ class TestTheTranslation(unittest.TestCase):
         'N_gd_apply_chunk': (12.532266293638418, 11.876981899733108),
         'O_uniform_probed1_matrix': (10.120824747290046, 25.124930941667206),
         'O2_uniform_mcsgd_draw_reg': (None, 24.335923870026893),
+        # K1 part 4 (review r1, finding 2): no weight at order 2, where the k! table is not ones; pinned from 282b46a9
+        # by k1/part4_pin_order2.py (that tree's own helpers; the same numbers on part 4's)
+        'Q_applyd2_noweight': (23.557029760782687, 24.51594928189586),
+        'R_probed2_noweight': (453.9038406334754, 25.28044125905997),
     }
     J_TRAIN = [[0.1852343569440412, 0.17971357316154093], [0.19511138094346941, 0.2001638232247505],
                [0.1750628675113875, 0.13378721155165466]]
@@ -1448,7 +1451,9 @@ class TestTheTranslation(unittest.TestCase):
                  ('G2_probed1_row', 'probe_derivatives', 1, [[1., 3.]]),
                  ('H_entriesd1', 'entries_derivatives', 1, [1., 2.]),
                  ('I_probed0', 'probe_derivatives', 0, [[1.], [2.], [.5]]),
-                 ('I2_applyd0', 'apply_derivatives', 0, None)]
+                 ('I2_applyd0', 'apply_derivatives', 0, None),
+                 ('Q_applyd2_noweight', 'apply_derivatives', 2, None),
+                 ('R_probed2_noweight', 'probe_derivatives', 2, None)]
         for name, kind, order, weight in cases:
             with self.subTest(case=name):
                 sample, data = _tr_problem(kind, order or 0)
@@ -1524,21 +1529,25 @@ class TestTheTranslation(unittest.TestCase):
             with self.subTest(weight=np.shape(weight)):
                 oracle, batch = topt._old_fit('probe_derivatives', s, y, shape, 2, weight, 'test')
                 self.assertEqual((batch.kind, batch.order), ('probe', (2,)))
-                self.assertTrue(np.array_equal(batch.weight, blocks_to_weight('probe', (2,), full * fact2, y)))
+                self.assertTrue(np.array_equal(batch.block_weight, full * fact2) and batch.full_weight is None)
                 for got, want in zip(batch.y, y):
                     self.assertTrue(np.allclose(got, want / fact2[:, None, None], rtol=1e-15, atol=0))
                 for got, want in zip(batch.sample, affine_jet(*s)):
                     self.assertTrue(np.array_equal(got, want))
+        for kind, table in (('probe_derivatives', np.tile(fact2, (d, 1))), ('apply_derivatives', fact2)):
+            with self.subTest(kind=kind, weight='none'):                 # no weight: the k! table, not ones
+                oracle, batch = topt._old_fit(kind, *_tr_problem(kind, 2), shape, 2, None, 'test')
+                self.assertTrue(np.array_equal(batch.block_weight, table) and batch.full_weight is None)
         s, y = _tr_problem('entries_derivatives', 1)
         oracle, batch = topt._old_fit('ENTRIES_DERIVATIVES', s, y, shape, 1, [1., 2.], 'test')
         self.assertEqual((batch.kind, batch.order), ('apply', (1,)))
         for got, want in zip(batch.sample, affine_jet(index_to_one_hot(s[0], shape), s[1])):
             self.assertTrue(np.array_equal(got, want))
-        self.assertTrue(np.array_equal(batch.weight, blocks_to_weight('apply', (1,), np.array([1., 2.]), y)))
+        self.assertTrue(np.array_equal(batch.block_weight, np.array([1., 2.])) and batch.full_weight is None)
         s, y = _tr_problem('probe', 0)
         oracle, batch = topt._old_fit('probe', s, y, shape, None, [1., 2., .5, 9.], 'test')   # extra rows dropped
         self.assertEqual((batch.kind, batch.order), ('probe', ()))
-        self.assertTrue(np.array_equal(batch.weight, blocks_to_weight('probe', (), np.array([1., 2., .5]), y)))
+        self.assertTrue(np.array_equal(batch.block_weight, np.array([1., 2., .5])) and batch.full_weight is None)
         with self.assertRaisesRegex(ValueError, "takes no residual weight"):
             topt._old_fit('apply', *_tr_problem('apply', 0), shape, None, [1.], 'test')
         with self.assertRaisesRegex(ValueError, 'mode dimension'):
@@ -1556,6 +1565,26 @@ class TestTheTranslation(unittest.TestCase):
                 drawn = kw['draw'](np.random.default_rng(1))
                 self.assertEqual(drawn.minibatch_scale, scale)
 
+    def test_a_packed_old_probe_dataset_on_a_uniform_start_is_the_ragged_one(self):
+        """A pin of released behaviour: 2026.5.0 ran a probe dataset given packed, one array ``(d,) + ... + (N,)``, on a
+        uniform ``x0``, with the ragged dataset's numbers. The graded-messages branch refused it from P16 on (each
+        mode's array checked against its real size); K1 part 4's translation unpacks it first (P4-5), which restores
+        the released run: the ragged dataset's, bitwise (the losses and the result's cores). Plain probe and probe
+        derivatives, weighted."""
+        from t3toolbox.backend.ut3_operations import pack_vectors
+        for kind, n, weight in (('probe', 0, [1., 2., .5]), ('probe_derivatives', 1, [[1., .5], [2., .3], [.7, 1.1]])):
+            sample, data = _tr_problem(kind, n)
+            ux0 = _tr_x0(uniform=True)
+            N = int(np.shape(ux0.data[0])[-1])
+            order = {'order': n} if n else {}
+            runs = [topt.newton_cg(ut3m.UNIFORM_MANIFOLD, kind, sample, y, _tr_x0(uniform=True), weight=weight,
+                                   max_newton=3, **order) for y in (data, pack_vectors(data, N))]
+            with self.subTest(kind=kind):
+                self.assertEqual(np.shape(pack_vectors(data, N))[0], len(_TR_SHAPE))
+                (x_ragged, s_ragged), (x_packed, s_packed) = runs
+                self.assertEqual(s_ragged['losses'], s_packed['losses'])
+                for a, b in zip(x_ragged.data[:2], x_packed.data[:2]):
+                    self.assertEqual(np.asarray(a).tobytes(), np.asarray(b).tobytes())
 
 
 class TestOneKindAndOrderPerFit(unittest.TestCase):
@@ -1618,7 +1647,7 @@ class TestFrontendOnlyAndUserOracles(unittest.TestCase):
 
     def test_a_frontend_only_fit_from_derivative_data(self):
         """Derivatives of a rank-(2, 2, 2) tensor along lines, up to order 2, are fitted from the zero tensor with the
-        frontend alone (the oracle, the batch, ``affine_jet`` and ``prepare_derivative_data`` from
+        frontend alone (the oracle, the batch, ``affine_jet`` and ``prepare_probe_derivative_data`` from
         ``t3toolbox.fitting``; ``t3toolbox.optimizers.newton_cg``); the source of this test names no backend
         module."""
         import inspect
@@ -1640,11 +1669,10 @@ class TestFrontendOnlyAndUserOracles(unittest.TestCase):
         line = fitting.affine_jet(ww, pp)                                    # the lines ww + s pp
         derivatives = fitting.taylor_to_derivatives('probe', (order,), target.probe(line, (order,)))   # the data
         blocks = np.tile([1.0, 0.5, 0.25], (len(shape), 1))                  # on the derivatives, per (mode, order)
-        weight = fitting.blocks_to_weight('probe', (order,), blocks, derivatives)    # of the type of z
-        y, w, _ = fitting.prepare_derivative_data('probe', (order,), derivatives, weight)
+        y, block, _ = fitting.prepare_probe_derivative_data((order,), derivatives, blocks)   # k! times the blocks
         oracle = fitting.LeastSquaresOracle()
         x0 = t3.TuckerTensorTrain.zeros(shape, (2, 2, 2), (1, 2, 2, 1))
-        batch = fitting.LeastSquaresBatch('probe', (order,), line, y, weight=w)
+        batch = fitting.LeastSquaresBatch('probe', (order,), line, y, block_weight=block)
         x, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=30)
         return x, target
 

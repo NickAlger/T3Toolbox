@@ -26,8 +26,9 @@ converged line and every row of the other modes print as before.
 
 The relative-error table is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖`` per block ``b``, from the oracle's block sums ``<r, M r>`` and
 ``<y, M y>`` (``r_block_sumsq`` at the model's frame with its ``held``, ``y_block_sumsq``), ``M`` the data metric: the
-per-block recovery error under the fit's own weight. A draw's scale is in both sums and cancels; a weight constant
-within each block cancels too (the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
+per-block recovery error under the fit's own weights. A draw's scale is in both sums and cancels, and so does the block
+weight, one number per block (a block weighted zero shows ``—``); a full weight constant within each block cancels too
+(the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
 the block shape: ``(d,) + F`` for probe (modes, then the jet axes ``F``), ``F`` for apply, ``()`` for entries; the
 records keep them in that shape. The printed layout follows the jet shape ``order`` (D4: given, never read off the
 model): with at most one jet variable it is the 2026.5.0 table -- modes in rows and the orders in columns
@@ -570,10 +571,11 @@ def make_newton_display(
 
     The validation numerator is likewise a forward at the same frame on ``val_batch``, never with the model's ``held``.
     The block sums are ``<r, M r>`` and ``<y, M y>`` per block, so each error is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖``: the per-block
-    recovery error under the weight, a draw's scale cancelling (a weight constant within each block cancels too: the
-    plain ``‖r_b‖ / ‖y_b‖``). **Each table is under its own batch's weight**: the validation cells use ``val_batch``'s
-    weight, so give ``val_batch`` a weight of the same form as ``batch``'s, or the two halves of a ``train|val`` cell
-    are different quantities (a weighted ratio beside an unweighted one, say). A ``val_batch`` of another kind or jet
+    recovery error under the weights, a draw's scale and the block weight cancelling (a full weight constant within
+    each block cancels too: the plain ``‖r_b‖ / ‖y_b‖``). **Each table is under its own batch's weights**: the
+    validation cells use ``val_batch``'s full weight, so give ``val_batch`` a full weight of the same form as
+    ``batch``'s, or the two halves of a ``train|val`` cell are different quantities (a weighted ratio beside an
+    unweighted one, say). A ``val_batch`` of another kind or jet
     shape than ``batch`` raises a ``ValueError`` at once: its table would set two different quantities side by side.
     An oracle that lacks either block sum (not in its ``optional_outputs``) gets the header lines and no table, and its
     records no error arrays.

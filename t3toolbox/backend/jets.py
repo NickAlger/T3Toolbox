@@ -2,8 +2,8 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Jets of the sampling outputs: the dual jet, derivative data, the input jets, and the checkers of a sample, its data
-and its weight.
+"""Jets of the sampling outputs: the dual jet, derivative data, the input jets, and the checkers of a sample and its
+data.
 
 A **jet** here is what a sampling function returns with a jet shape ``order = (n_1, ..., n_m)``: the Taylor
 coefficients of its output as a polynomial in the jet variables ``s_1 ... s_m``, on the box ``F = (n_1 + 1, ...,
@@ -39,7 +39,7 @@ Five groups of functions:
 
 - **The data metric** ``M: Y* -> Y``, ``gamma * block_weight**2 * full_weight**2 * r``: what a transpose is applied
   to for the gradient of a weighted fit. :py:func:`probe_data_metric`, :py:func:`apply_data_metric`,
-  :py:func:`entries_data_metric`; :py:func:`data_metric` is the metric of the batch's one weight (below).
+  :py:func:`entries_data_metric`; :py:func:`data_metric` is the metric of one weight of the type of ``z`` (below).
 - **The dual jet,** the engine's form of an element of ``Y``: the data metric at ``gamma = 1``, then the turn, a
   flip of every jet axis (:py:func:`probe_jet_to_dual_jet`, :py:func:`apply_jet_to_dual_jet`), and its inverse
   (:py:func:`probe_dual_jet_to_jet`, :py:func:`apply_dual_jet_to_jet`). They are for the engine's ``w_tilde`` and
@@ -55,8 +55,8 @@ Five groups of functions:
   vectors as polynomials in the jet variables. :py:func:`affine_jet` makes the input jet of a point moved along
   directions, ``w + s_1 p_1 + ... + s_m p_m`` (the line ``w + s p`` with one), and :py:func:`index_to_one_hot` the
   one-hot vectors of a grid point, the apply kind's sample of an entry.
-- **Checkers.** :py:func:`check_sample`, :py:func:`check_data` and :py:func:`check_weight` raise a ``ValueError``
-  that names what is wrong with the form or the shape of a sample, its data or its weight. They are checkers, not
+- **Checkers.** :py:func:`check_sample` and :py:func:`check_data` raise a ``ValueError`` that names what is wrong
+  with the form or the shape of a sample or its data (the batch's weights: its ``check``). They are checkers, not
   guarantees: no backend function calls them but :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`,
   itself a checker. A backend function given a wrong shape computes a wrong answer or fails deep inside; call the
   checker first if you want the error. Shapes are static, so every checker also runs under ``jax.jit``.
@@ -82,14 +82,12 @@ computed on the Taylor data, ``1 / abs(y_taylor)``, passed beside the ``k!`` tab
 relative misfit; computed on the derivative data, ``1 / abs(y_derivatives)``, it gives the derivatives' relative misfit
 exactly.
 
-**The batch's one weight.** A :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` carries one weight, of the type
-of ``z`` with each axis 1 or ``z``'s size, which the oracle passes to the engine as the full weight (so a size-1 mode,
-jet or edge axis is refused there). The functions of that weight are :py:func:`data_metric` (its metric,
-``gamma * weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py:func:`blocks_to_weight` (a weight
-from one value per block), :py:func:`derivative_weight_to_taylor_weight`, :py:func:`prepare_derivative_data` and
-:py:func:`check_weight`. **Until the batch takes the two weights, a block weight reaches a fit only as that one
-weight**: placed by :py:func:`blocks_to_weight` for the apply and entries kinds, and written out to ``z``'s shape for
-probe (``blocks_to_weight``'s probe weight has an edge of 1, which the engine refuses).
+**The functions of one weight of the type of** ``z`` (each axis 1 or ``z``'s size): :py:func:`data_metric` (its
+metric, ``gamma * weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py:func:`blocks_to_weight`
+(such a weight from one value per block), :py:func:`derivative_weight_to_taylor_weight` and
+:py:func:`prepare_derivative_data`. A :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` takes the two weights
+above, a block weight as it is; a weight of this one form is a full weight only where its mode, jet and edge axes are
+full (the probe weight of :py:func:`blocks_to_weight`, with an edge of 1, is not).
 
 **The data coordinates are Taylor coefficients, everywhere.** Data measured as derivatives are converted once, at the
 boundary, data and block weight together (:py:func:`prepare_probe_derivative_data`,
@@ -217,10 +215,9 @@ __all__ = [
     # The input jets
     'affine_jet',
     'index_to_one_hot',
-    # The checkers of a sample, its data and its weight
+    # The checkers of a sample and its data
     'check_sample',
     'check_data',
-    'check_weight',
 ]
 
 _KINDS = ('probe', 'apply', 'entries')
@@ -963,8 +960,8 @@ def _metric(                                                # the data metric's 
     when both are given; then ``* r_X``; ``gamma`` last, cast to that dtype (it does not raise it). ``None`` is ones
     for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics,
     the dual-jet converters, whose divisor is ``_metric`` of ones, the diagonal of ``M``, and :py:func:`data_metric`
-    of this module). Values in a packed ``r_X``'s padding come back multiplied by the weights; masking them is the
-    engine's.'''
+    of this module; the oracle's two sums of the data). Values in a packed ``r_X``'s padding come back multiplied by
+    the weights; masking them is the caller's (the engine's, by a product; the oracle's, by selection).'''
     dtype = _lowest_precision_dtype(xnp, r_X, block_X, full_X)
     if dtype is None:
         dtype = np.dtype(xnp.result_type(float))
@@ -1174,7 +1171,8 @@ def data_metric(
     transposes take, paired with ``z`` slot by slot. So the gradient of a weighted fit is a transpose applied to
     this function's result, ``t3_apply_corewise_transpose(x, ww, data_metric(r, weight, minibatch_scale), order)``
     for instance; a transpose applies no weight of its own. On a batch the method
-    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` passes the batch's own weight and scale.
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` applies the metric of the batch's kind with its
+    two weights and its scale (:py:func:`probe_data_metric` and its siblings), not this function.
 
     **The weight is of the type of** ``z``: the same structure and the same rank as ``r``, each axis of size 1 or
     ``r``'s size (a size of 1 means the same along that axis: a weight per slot, per sample, per entry, ...). It
@@ -1275,12 +1273,12 @@ def data_metric(
     >>> print(jets.data_metric(r, wrong, None)[1].tolist())              # mode 1 weighted by mode 0's entries
     [[1.0, 4.0, 9.0, 0.0]]
 
-    The checker catches it on the ragged form, before packing (:py:func:`check_weight`):
+    The metric of the probe kind, which knows the mode axis, refuses it (:py:func:`probe_data_metric`):
 
-    >>> jets.check_weight('probe', (), ragged, wrong)                    # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> jets.probe_data_metric((), r, None, wrong, None)                 # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: the weight of the probe kind has exactly d = 2 arrays, one per mode: ...
+    ValueError: probe_data_metric: the full weight has shape (1, 1, 4), against (2, 1, 4): it has their rank, ...
 
     A residual with a stack of directions has no weight of its rank:
 
@@ -2275,7 +2273,6 @@ def check_sample(
     See Also
     --------
     check_data
-    check_weight
     affine_jet
 
     Examples
@@ -2327,24 +2324,63 @@ def _check_of_type_of_z(
         kind:         str,
         order:        typ.Tuple[int, ...],  # read
         sample:       typ.Any,              # a good sample
-        value:        typ.Any,              # y or a weight: probe len=d or a mode-leading array; else one array
+        value:        typ.Any,              # y or the full weight: probe len=d or a mode-leading array; else one array
         stack_shape:  typ.Tuple[int, ...],  # C
-        what:         str,                  # 'the data y' or 'the weight', for the messages
-        exact:        bool = False,         # True (y): z's shape but for C axes of 1, one C pattern; False (the
-                                            #   weight): each axis 1 or z's size
+        what:         str,                  # 'the data y' or 'the full weight', for the messages
+        size_one:     typ.Tuple[str, ...],  # the stacks whose axes may be 1: ('C',) for y, ('W', 'C') the full weight
 ) -> None:
     '''The rule of a data-space object, against ``z``'s shape read from the sample and the stack: for ``'probe'`` exactly
     ``d`` arrays (a tuple, a list, or one array whose first axis is the mode, of length exactly ``d``), each of shape
-    ``F + W + C + (N_i,)``; for ``'apply'`` one array ``F + W + C``, for ``'entries'`` ``W + C``. ``exact`` (``y``):
-    that shape exactly but that each ``C`` axis may be 1, the ``d`` arrays of probe data with one pattern of size-1
-    ``C`` axes; not ``exact`` (the weight): each axis 1 or that size.'''
+    ``F + W + C + (N_i,)``; for ``'apply'`` one array ``F + W + C``, for ``'entries'`` ``W + C``. That shape exactly,
+    but that each axis of the stacks named in ``size_one`` may be 1 (``y``: ``C``; the full weight: ``W`` and ``C``);
+    the ``d`` arrays of a probe object with one pattern of those size-1 axes, the refusal naming ``np.broadcast_to``.'''
     m = len(order)
     F = tuple(n + 1 for n in order)
     C = tuple(int(n) for n in stack_shape)
     W = tuple(np.shape(sample)[1:]) if kind == 'entries' else tuple(np.shape(sample[0])[m:-1])
     describe = '(F = %s, W = %s, C = %s)' % (F, W, C)
-    if kind == 'probe':
-        d = len(sample)
+    if kind == 'probe':                                     # one shape per mode, the edge N_i read off the sample
+        expected = tuple(F + W + C + (int(np.shape(w)[-1]),) for w in sample)
+    else:
+        expected = (F + W + C) if kind == 'apply' else (W + C)
+    first = m if kind != 'entries' else 0                   # where W starts
+    start = first if 'W' in size_one else first + len(W)
+    _check_against_z(kind, value, expected, tuple(range(start, first + len(W) + len(C))), size_one, what, describe)
+
+
+def _check_against_z(
+        kind:      str,                     # 'probe' | 'apply' | 'entries', for the messages
+        value:     typ.Any,                 # y or the full weight: probe len=d, or one array; else one array
+
+        expected:  typ.Union[typ.Tuple[int, ...], typ.Sequence[typ.Tuple[int, ...]]],   # z's shape: one (read whole),
+                                                                                         #   or d, one per probe mode
+
+        loose:     typ.Tuple[int, ...],     # the axes of each shape that may be 1: those of the stacks in size_one
+        size_one:  typ.Tuple[str, ...],     # those stacks: ('C',) for y, ('W', 'C') for the full weight
+        what:      str,                     # 'the data y' or 'the full weight', for the messages
+        describe:  str,                     # what z's shape is made of, '(F = ..., W = ..., C = ...)'
+) -> None:
+    '''The rule of a data-space object, ``y`` or the full weight, against ``z``'s shape: its one statement for the
+    checkers (:py:func:`check_data`, through :py:func:`_check_of_type_of_z`, and the batch's ``check``) and for the
+    oracle's own sums of the data, which read ``y`` and the full weight without the engine.
+
+    **Each array has exactly the shape of** ``z`` **there, its rank included, but that an axis of a stack named in**
+    ``size_one`` **may be 1.** The stacks, ``W`` (the samples) and ``C`` (the base points), are collections of
+    independent instances, and a size of 1 there means the same for every instance; the structural axes (the mode,
+    the jet slots, the edge) are the parts of one measurement and are never broadcast. ``y`` names ``C`` only (data
+    the same for every sample are not a dataset); the full weight names ``W`` and ``C``. The rank is exact, so neither
+    carries the stack of directions ``K``. The ``d`` arrays of a probe object read mode by mode have one pattern of
+    size-1 axes, so that they pack into one array (the refusal names ``np.broadcast_to``).
+
+    ``expected`` says how ``value`` is read: one shape, ``value`` one array read whole (apply; entries; a probe object
+    packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode (a
+    tuple or a list of exactly ``d`` arrays, or one array along its first axis, of length exactly ``d``), each mode
+    against its own edge. The caller reads the shapes, off the sample (:py:func:`_check_of_type_of_z`) or off the
+    frame (the oracle). A ``ValueError`` naming the mode and the shapes. The engine states the same rule for itself,
+    in its own words, in ``sampling_variables._check_y`` and ``_check_full_weight``.'''
+    per_mode = len(expected) > 0 and isinstance(expected[0], (tuple, list))
+    if per_mode:                                            # a probe object read mode by mode
+        d = len(expected)
         if isinstance(value, (tuple, list)):
             count = len(value)
         else:
@@ -2354,30 +2390,31 @@ def _check_of_type_of_z(
                              'array whose first axis is the mode, of length d (a mode axis of 1 is not broadcast); got '
                              '%s' % (what, d, 'shape %s' % (tuple(np.shape(value)),) if count is None or not
                                      isinstance(value, (tuple, list)) else '%d arrays' % count))
-        pairs = [(' (mode %d)' % i, value[i], F + W + C + (int(np.shape(sample[i])[-1]),), 'F+W+C+(N_%d,)' % i)
-                 for i in range(d)]
-    else:
+        pairs = [(' (mode %d)' % i, value[i], tuple(expected[i]), 'F+W+C+(N_%d,)' % i) for i in range(d)]
+    else:                                                   # one array read whole
         if isinstance(value, (tuple, list)):
             raise ValueError('%s of the %s kind is one array, of the type of z; got a %s of length %d'
                              % (what, kind, type(value).__name__, len(value)))
-        pairs = [('', value, (F + W + C) if kind == 'apply' else (W + C), 'F+W+C' if kind == 'apply' else 'W+C')]
-    first = (m if kind != 'entries' else 0) + len(W)
-    loose = range(first, first + len(C)) if exact else range(len(F + W + C) + 1)   # the axes that may be 1
-    rule = ('exactly that shape, but that each C axis may be 1 (data shared by a stack); never the stack of directions '
-            'K' if exact else 'the same rank, each axis 1 or that size, never the stack of directions K')
-    for where, array, expected, form in pairs:
+        form = {'probe': '(d,)+F+W+C+(N,)', 'apply': 'F+W+C', 'entries': 'W+C'}[kind]
+        pairs = [('', value, tuple(expected), form)]
+    stacks = ' and each '.join(size_one)
+    rule = ('exactly that shape, but that each %s axis may be 1 (%s); never the stack of directions K'
+            % (stacks, 'data shared by a stack' if size_one == ('C',)
+               else 'the same for every sample, or for every model of a stack'))
+    for where, array, shape, form in pairs:
         got = tuple(np.shape(array))
-        if len(got) != len(expected) or any(a != b and not (k in loose and a == 1)
-                                            for k, (a, b) in enumerate(zip(got, expected))):
+        if len(got) != len(shape) or any(a != b and not (k in loose and a == 1)
+                                         for k, (a, b) in enumerate(zip(got, shape))):
             raise ValueError('%s of the %s kind%s has shape %s; it is of the type of z, whose array there has shape %s '
-                             '= %s %s: %s' % (what, kind, where, got, form, expected, describe, rule))
-    if exact and kind == 'probe':
-        patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _, _ in pairs]
-        for i, pattern in enumerate(patterns):
-            if pattern != patterns[0]:
-                raise ValueError('%s of the probe kind: the d arrays have one pattern of size-1 C axes; mode 0 has the '
-                                 'C axes %s, mode %d %s; write the shared ones out with np.broadcast_to'
-                                 % (what, patterns[0], i, pattern))
+                             '= %s %s: %s' % (what, kind, where, got, form, shape, describe, rule))
+    patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _, _ in pairs]
+    for i, pattern in enumerate(patterns):
+        if pattern != patterns[0]:
+            names = ' and '.join(size_one)
+            raise ValueError('%s of the probe kind: the d arrays have one pattern of size-1 %s axes; mode 0 has the %s '
+                             'axes %s, mode %d %s; write the shared ones out with np.broadcast_to'
+                             % (what, names, names, patterns[0], i, pattern))
+
 
 
 def check_data(
@@ -2411,7 +2448,7 @@ def check_data(
     This is a checker, not a guarantee: no backend function calls it but
     :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker (the engine checks the same rule
     on entry). It is the checker of ``y`` and of a residual, not of a weight, whose ``W`` axes may be 1: the batch's
-    weight is checked by :py:func:`check_weight`.
+    full weight is checked by the batch's :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`.
 
     Parameters
     ----------
@@ -2436,7 +2473,6 @@ def check_data(
     See Also
     --------
     check_sample
-    check_weight
 
     Examples
     --------
@@ -2478,87 +2514,4 @@ def check_data(
     >>> jets.check_data('apply', (), line, np.zeros((2, 7)))   # passes: it should have been order=(1,)
     """
     order = _kind_and_order(kind, order, 'check_data')
-    _check_of_type_of_z(kind, order, sample, y, stack_shape, 'the data y', exact=True)
-
-
-def check_weight(
-        kind:         str,                      # 'probe' | 'apply' | 'entries'
-        order:        typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...). entries: ()
-        sample:       typ.Any,                  # P_in_i⊗V_i (the input jets ww) | index^d, a good sample
-        weight:       typ.Optional[typ.Any],    # omega, of the type of z (each axis 1 or z's size), or None
-        stack_shape:  typ.Tuple[int, ...] = (), # C, the model's stack of base points; () for an unstacked model
-) -> None:
-    """Check the form and the shapes of a weight against a sample and the model's stack; raise a ``ValueError`` if
-    wrong.
-
-    The weight ``omega`` is of the type of ``z``, by the rule of :py:func:`check_data`: for ``'probe'`` ``d`` arrays (a
-    tuple, a list, or one array whose first axis is the mode, of length exactly ``d``), each of the shape of ``z``'s
-    array, ``F + W + C + (N_i,)``, up to axes of size 1; for ``'apply'`` ``F + W + C``; for ``'entries'`` ``W + C``. A
-    size of 1 is the same weight along that axis: a weight per slot has size 1 on ``W``, ``C`` and the edge, a weight
-    per sample size 1 on the jet axes. :py:func:`blocks_to_weight` makes one from a value per block (per mode and slot,
-    per slot, or one number), the form older code used, which is refused here unless it coincides with the full form
-    (no samples axes, no stack). ``None`` is good and means ones. The weight never carries the stack of directions
-    ``K``.
-
-    A shape check cannot see what the axes mean: axes given in another order pass when their sizes coincide. And the
-    jet shape is taken as given, never inferred (the trap of :py:func:`check_sample`): with a forgotten jet shape the
-    weight is checked against the wrong ``z``, and caught only if it then has the wrong shape.
-
-    This is a checker, not a guarantee: no backend function calls it but
-    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker. The engine checks a stricter rule
-    on entry: the oracle passes the weight to it as the full weight, whose jet and edge axes are exact.
-
-    Parameters
-    ----------
-    kind: str
-        ``'probe'``, ``'apply'`` or ``'entries'``.
-    order: tuple of int
-        The jet shape. ``()`` for no jets, and the only one the entries kind takes.
-    sample
-        A good sample for ``kind`` and ``order`` (see :py:func:`check_sample`).
-    weight: tuple of NDArray or NDArray, or None
-        The weight.
-    stack_shape: tuple of int
-        The model's stack of base points ``C``; ``()`` (the default) for an unstacked model.
-
-    Raises
-    ------
-    ValueError
-        Naming the shape found and the shape expected; and for a jet shape given to the entries kind.
-    TypeError
-        If ``order`` is not a tuple of integers.
-
-    See Also
-    --------
-    check_sample
-    check_data
-    blocks_to_weight
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.backend.jets as jets
-    >>> np.random.seed(0)
-    >>> ww = [np.random.randn(7, N) for N in (4, 5, 6)]         # W = (7,)
-    >>> line = jets.affine_jet(ww, [np.random.randn(7, N) for N in (4, 5, 6)])
-    >>> y = [np.zeros((3, 7, N)) for N in (4, 5, 6)]            # probe at (2,): F + W + (N_i,)
-    >>> jets.check_weight('probe', (2,), line, [np.ones((3, 7, N)) for N in (4, 5, 6)])   # per entry: good
-    >>> jets.check_weight('probe', (2,), line, np.ones((3, 1, 7, 1)))                     # per sample: good
-    >>> jets.check_weight('apply', (2,), line, None)                                     # None is ones
-
-    A weight per mode and slot, from its blocks:
-
-    >>> per_mode_and_slot = np.array([[1.0, 0.5, 0.25]] * 3)
-    >>> jets.check_weight('probe', (2,), line, jets.blocks_to_weight('probe', (2,), per_mode_and_slot, y))
-
-    The blocks themselves are not of the type of ``z``:
-
-    >>> jets.check_weight('probe', (2,), line, per_mode_and_slot)    # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: the weight of the probe kind (mode 0) has shape (3,); it is of the type of z, ...
-    """
-    order = _kind_and_order(kind, order, 'check_weight')
-    if weight is None:
-        return
-    _check_of_type_of_z(kind, order, sample, weight, stack_shape, 'the weight')
+    _check_of_type_of_z(kind, order, sample, y, stack_shape, 'the data y', size_one=('C',))

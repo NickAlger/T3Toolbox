@@ -12,7 +12,7 @@ SKIPPED, as CI skips `doctest_style.md`). Each source is parsed with `ast`; a do
 What is a site:
 - W=   a call with the keyword `weight=` (any callee). Its verdict is the callee's in KEEP below (a callee that keeps a
        parameter named `weight` after part 4, with the reason), else CHANGE;
-- DEF  a function or lambda with a parameter named `weight`: KEEP by its name in KEEP, else CHANGE (a test-local
+- DEF  a function or lambda with a parameter named `weight`: KEEP by (file, name) in KEEP, KEEP_FILES, else CHANGE (a test-local
        helper that takes a block table is renamed `block_weight`, D5);
 - .w   a read of the attribute `.weight`: KEEP by the (file, expression) of KEEP_ATTRIBUTES (an object that is not a
        batch), else CHANGE;
@@ -76,6 +76,46 @@ KEEP = {
     'query': 'test_sampling_typed.py: an engine-level helper (part 2)',
     'run': 'test_sampling_typed.py: an engine-level helper (part 2)',
 }
+# where each name of KEEP may be kept: (file, name) is the key (review r2 of part 4's prose, finding 2); a name of
+# KEEP met in another file is CHANGE. subTest labels, old-form optimizer calls, the one-weight functions of jets
+# and the lambdas over them or over the engine are kept by rule, wherever they are (each is what it is by its
+# callee, not by its file).
+KEEP_FILES = {
+    '_canonical_weight': ('t3toolbox/fitting.py',),
+    '_fmodel': ('tests/test_dispatch.py',),
+    '_model': ('tests/test_fitting.py',),
+    '_old_draw': ('t3toolbox/optimizers.py',),
+    '_old_fit': ('t3toolbox/optimizers.py',),
+    '_old_gradient_descent': ('t3toolbox/optimizers.py',),
+    '_old_mc_sgd': ('t3toolbox/optimizers.py',),
+    '_old_newton_cg': ('t3toolbox/optimizers.py',),
+    '_pair': ('tests/test_fitting.py',),
+    '_probe_weight': ('tests/backend/test_curvature.py',),
+    'build_exact_model': ('tests/oracle_sweeps/sweep_exact.py',),
+    'build_model': ('tests/oracle_sweeps/sweep_models.py',),
+    'dense_sums': ('tests/test_block_sums.py',),
+    'dict': ('tests/oracle_sweeps/sweep_optimizers.py',),
+    'engine_weight': ('tests/test_block_sums.py',),
+    'factory': ('tests/_fits.py',),
+    'function': ('tests/test_engine_data_space.py',),
+    'hand_objective': ('tests/oracle_sweeps/sweep_optimizers.py',),
+    'loop': ('tests/test_dense_oracle.py',),
+    'misfit': ('tests/oracle_sweeps/oracle.py',),
+    'misfit_full': ('tests/oracle_sweeps/oracle.py',),
+    'mode_weights': ('tests/test_jets.py',),
+    'objective': ('tests/test_jets.py',),
+    'old_model': ('tests/_fits.py',),
+    'old_vocabulary': ('tests/_fits.py', 'tests/test_optimizers_frontend.py'),
+    'query': ('tests/test_sampling_typed.py',),
+    'run': ('tests/test_sampling_typed.py',),
+    'sampling_matrix': ('tests/oracle_sweeps/sweep_exact.py',),
+    'twin': ('tests/_generic_twin.py',),
+    'weight_of': ('tests/test_sampling_definitions.py',),
+    'weighted': ('tests/test_sampling_definitions.py',),
+    'weighted_full': ('tests/oracle_sweeps/oracle.py',),
+    'weighted_residual': ('tests/oracle_sweeps/oracle.py',),
+    'weighted_residual_full': ('tests/oracle_sweeps/oracle.py',),
+}
 # the one-weight functions of jets (a weight of the type of z), kept until part 5 deletes them with their last callers
 ONE_WEIGHT = ('data_metric', 'blocks_to_weight', 'derivative_weight_to_taylor_weight', 'prepare_derivative_data',
               '_taylor_weight', '_taylor_weights', '_mode_weights')
@@ -86,6 +126,8 @@ KEEP_ATTRIBUTES = {
     ('tests/test_sampling_stacks.py', 'case.weight'): "an engine test Case's own field",
     ('tests/test_sampling_stacks.py', 'one.weight'): "an engine test Case's own field",
     ('tests/test_sampling_uniform.py', 'self.weight'): "an engine test Case's own field",
+    ('tests/test_dispatch.py', 'case.weight'): "an engine test Case's own field (test_sampling_uniform.UniformCase, "
+                                               "passed to the engine as its full weight: an engine row of part 2)",
 }
 KEEP_STRINGS = {
     ('tests/test_fitting.py', "with self.assertRaisesRegex(ValueError, 'weight'):"): 'a message pattern',
@@ -99,6 +141,11 @@ KEEP_STRINGS = {
         "the old data_metric's parameters (part 5 deletes it)",
 }
 DELETED = ('check_weight', 'pack_data', '_pack_data_space')
+
+
+def kept(rel, name):
+    '''A name of KEEP, in a file where it is kept (subTest everywhere: a label).'''
+    return name in KEEP and (name == 'subTest' or rel in KEEP_FILES.get(name, ()))
 
 
 def callee(node):
@@ -125,7 +172,7 @@ def sites(source, rel, lines, offset=0):
                     out.append(('W=', 'KEEP', name, 'a one-weight function of jets, deleted in part 5') + at(node))
                 elif name in OPTIMIZERS:          # the new form takes (geometry, oracle, batch, x0): no weight keyword
                     out.append(('W=', 'KEEP', name, 'an old-form optimizer call (translated)') + at(node))
-                elif name in KEEP:
+                elif kept(rel, name):
                     out.append(('W=', 'KEEP', name, KEEP[name]) + at(node))
                 else:
                     out.append(('W=', 'CHANGE', name, '') + at(node))
@@ -136,7 +183,7 @@ def sites(source, rel, lines, offset=0):
             if any(p.arg == 'weight' for p in a.posonlyargs + a.args + a.kwonlyargs):
                 name = getattr(node, 'name', 'lambda')
                 inner = {callee(c) for c in ast.walk(node) if isinstance(c, ast.Call)} - {None}
-                if name in KEEP:
+                if kept(rel, name):
                     verdict = ('KEEP', KEEP[name])
                 elif name in ONE_WEIGHT or (name == 'lambda' and inner & set(ONE_WEIGHT)):
                     verdict = ('KEEP', 'a one-weight function of jets, or a lambda over one: deleted in part 5')

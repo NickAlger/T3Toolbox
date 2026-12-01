@@ -206,7 +206,7 @@ class TestUniformProblem(unittest.TestCase):
                 with self.subTest(geometry=geom, kind=kind_name):
                     (sample, pp), data = self._sample_data(kind_name + '_derivatives')
                     weight = np.tile(WEIGHT, (3, 1)) if kind_name == 'probe' else WEIGHT
-                    self._check(geom, F.derivative_fit(bgeom, kind_name, O, sample, pp, data, weight=weight,
+                    self._check(geom, F.derivative_fit(bgeom, kind_name, O, sample, pp, data, block_weight=weight,
                                                        shape=_STRUCT[0]))
 
 
@@ -336,10 +336,11 @@ class TestUniformMinimalRank(unittest.TestCase):
 
 
 class TestPackSampleAndData(unittest.TestCase):
-    """pack_sample(kind, order, sample, N) and pack_data(kind, order, y, N), the forms of P16 (in place of the old kind
+    """pack_sample(kind, order, sample, N) and pack_batch(batch, N), the forms of P16 (in place of the old kind
     names): the input jets packed with their jet axes brought to the largest size by zero coefficients and the modes
-    padded to N with zeros, the probe data packed likewise; the index and the scalar data unchanged; pack_batch is
-    the two. Checked against the ragged arrays slot by slot (a jet slot beyond a mode's own is zero: data, O-45)."""
+    padded to N with zeros, the probe data packed likewise (by pack_batch, K1); the index and the scalar data
+    unchanged, the block weight passed through. Checked against the ragged arrays slot by slot (a jet slot beyond a
+    mode's own is zero: data, O-45)."""
 
     def test_the_forms(self):
         rng = np.random.default_rng(0)
@@ -353,15 +354,18 @@ class TestPackSampleAndData(unittest.TestCase):
             self.assertFalse(np.any(packed[i, w.shape[0]:]))                         # the missing jet slot: zero
             self.assertFalse(np.any(packed[i, :, :, n:]))                            # the mode padding: zero
         self.assertIs(uf.pack_sample('apply', (2,), packed, N), packed)               # a packed sample is kept
-        py = uf.pack_data('probe', (2,), y, N)
+        blocks = np.ones((3, 3))
+        batch = uf.pack_batch(bfit.LeastSquaresBatch('probe', (2,), ww, y, block_weight=blocks), N)
+        py = batch.y
         self.assertEqual(py.shape, (3, 3, W, N))
         self.assertTrue(all(np.array_equal(py[i, ..., :n], a) for i, (a, n) in enumerate(zip(y, shape))))
+        self.assertFalse(any(np.any(py[i, ..., n:]) for i, n in enumerate(shape)))      # the mode padding: zero
+        self.assertTrue(np.array_equal(batch.sample, packed))
+        self.assertIs(batch.block_weight, blocks)                                     # no edge: passed through
         index = np.stack([rng.integers(0, n, W) for n in shape])
         self.assertIs(uf.pack_sample('entries', (), index, N), index)
         scalar = rng.standard_normal((3, W))
-        self.assertIs(uf.pack_data('apply', (2,), scalar, N), scalar)
-        batch = uf.pack_batch(bfit.LeastSquaresBatch('probe', (2,), ww, y, weight=np.ones((3, 3))), N)
-        self.assertTrue(np.array_equal(batch.sample, packed) and np.array_equal(batch.y, py))
+        self.assertIs(uf.pack_batch(bfit.LeastSquaresBatch('apply', (2,), ww, scalar), N).y, scalar)
 
 
 class TestSlackPaddedStart(unittest.TestCase):

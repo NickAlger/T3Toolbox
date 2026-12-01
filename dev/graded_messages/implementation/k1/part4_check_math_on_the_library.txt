@@ -1,0 +1,21 @@
+PASS 1a  the block sums counted over z's shape are |C| times those over y's own shape
+PASS 1b  <y, M y> per element of C is the same for each element (y and the weights shared by the stack)
+PASS 1c  prototype, ragged: <y, M y> and y_block_sumsq against the loops
+PASS 1d  prototype, packed with inf and nan in the padding of y and the full weight, masked by selection: finite, and the loops' to rounding
+PASS 1e  prototype: a y with a W of 1 is refused (no silent count per sample)
+PASS 1f  prototype, apply: both sums against the loops
+PASS 1g  prototype, entries: both sums against the loops
+PASS 2a  take, full weight per sample: the drawn metric is gamma times the full metric at the drawn samples
+PASS 2b  take, full weight per sample: y_block_sumsq of the draws is unbiased (exact enumeration)
+PASS 2a  take, full weight per coordinate (W of 1): the drawn metric is gamma times the full metric at the drawn samples
+PASS 2b  take, full weight per coordinate (W of 1): y_block_sumsq of the draws is unbiased (exact enumeration)
+PASS 2a  take, full weight none: the drawn metric is gamma times the full metric at the drawn samples
+PASS 2b  take, full weight none: y_block_sumsq of the draws is unbiased (exact enumeration)
+PASS 2c  a full weight with W of 1 keeps its axis of 1 (no gather), the block weight passes unchanged
+PASS 3a  plain probe, one value per mode: data_metric(blocks_to_weight(omega)) is probe_data_metric(omega), bitwise
+PASS 3b  probe derivatives at (1,), weight per (mode, order): the data, the placed weight and the metric, bitwise
+Traceback (most recent call last):
+  File "/home/nick/repos/T3Toolbox/dev/graded_messages/implementation/k1/part4_check_math.py", line 200, in <module>
+    old_bs = bfit._y_block_metric_y('probe', o, y_new, w_old, W_, (), Ns)
+             ^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: module 't3toolbox.backend.fitting' has no attribute '_y_block_metric_y'

@@ -12,19 +12,20 @@ forms are pinned by the module doctests, by ``tests/backend/test_optimizers.py``
 
 The builders:
 - :func:`fit` -- a plain fit (or a fit of Taylor data at a jet shape ``order``): ``LeastSquaresOracle()`` and
-  ``LeastSquaresBatch(kind, order, sample, y, weight=weight)``;
+  ``LeastSquaresBatch(kind, order, sample, y, block_weight=block_weight, full_weight=full_weight)``;
 - :func:`derivative_fit` -- a fit of derivative data along the line ``w + s p`` (what the old derivative kinds fitted):
   the sample ``affine_jet(ww, pp)`` (entries: the apply kind at ``affine_jet(index_to_one_hot(index, shape), pp)``),
-  the data and the weight through ``prepare_derivative_data``, so the objective is the old kinds' exactly
-  (``1/2 sum_t |omega_t (d_t(x) - y_t)|^2`` on the derivatives);
+  the data and the block weight through ``prepare_probe_derivative_data`` or ``prepare_apply_derivative_data``, so
+  the objective is the old kinds' exactly (``1/2 sum_t |omega_t (d_t(x) - y_t)|^2`` on the derivatives);
 
-  both take the weight as **one value per block** (probe ``(d,)+F``, apply ``F``, entries ``()``: the form the tests
-  were written in, a weight per mode and slot) and place it on the data with ``jets.blocks_to_weight``, which reads
-  the rank of ``y`` (its stack ``C`` included), so the batch carries a weight of the type of ``z`` (data-metric plan
-  §2; M2 part 4). A test that wants another full-form weight (per sample, per entry) builds its batch itself;
+  both take the two weights by name (K1): ``block_weight``, **one value per block** (probe ``(d,)+F``, apply ``F``,
+  entries ``()``: the form the tests were written in, a weight per mode and slot), passed straight in (``fit``) or
+  converted with the data, ``k!`` times it, the ``k!`` table itself with none (``derivative_fit``); ``full_weight``
+  (``fit`` only), one value per measured number, ``z``'s shape with each ``W`` and ``C`` axis 1 or full;
 - :func:`shared_over` -- the same fit for a model stacked over ``C`` whose data are shared by every element: ``y`` and
-  the weight with size-1 ``C`` axes (a stacked model's data carry ``C``; the elements' models use the fit as built);
-  :func:`at_element` the inverse, a stacked fit's data at one element of ``C``;
+  the full weight with size-1 ``C`` axes (a stacked model's data carry ``C``; the elements' models use the fit as
+  built; a block weight has no ``C`` and is left as it is); :func:`at_element` the inverse, a stacked fit's data at one
+  element of ``C``;
 - :func:`uniform` -- the same fit on the uniform layout: the geometry ``from_point`` of the packed start, the batch
   ``pack_batch``-ed, and the start's bare supercore pair.
 """
@@ -78,12 +79,15 @@ def fit(
         sample,                                      # ww (input jets at `order`) | index
         y,                                           # of the type of z
         regularizer=None,
-        weight=None,                                 # one value per block: probe (d,)+F, apply F, entries (); None = ones
+        block_weight=None,                           # one value per block: probe (d,)+F, apply F, entries ();
+                                                     #   None = ones
+        full_weight=None,                            # z's shape, each W and C axis 1 or full; None = ones
         order:        typ.Tuple[int, ...] = (),
 ) -> Fit:
     order = tuple(order)
-    omega = None if weight is None else jets.blocks_to_weight(kind, order, np.asarray(weight), y)
-    return Fit(geom, LeastSquaresOracle(), LeastSquaresBatch(kind, order, sample, y, weight=omega), regularizer)
+    block = None if block_weight is None else np.asarray(block_weight)
+    return Fit(geom, LeastSquaresOracle(), LeastSquaresBatch(kind, order, sample, y, block_weight=block,
+                                                             full_weight=full_weight), regularizer)
 
 
 def derivative_fit(
@@ -94,24 +98,24 @@ def derivative_fit(
         pp,                                          # the line's direction
         derivatives,                                 # derivative data: slot t the t-th derivative along the line
         regularizer=None,
-        weight=None,                                 # one value per block on the derivative residuals: probe (d, n+1),
+        block_weight=None,                           # one value per block on the derivative residuals: probe (d, n+1),
                                                      #   else (n+1,); None = ones
         shape=None,                                  # entries: the mode sizes (for the one-hot vectors)
 ) -> Fit:
     o = (int(order),)
     if kind == 'entries':
         kind, sample = 'apply', jets.index_to_one_hot(sample, shape)
-    omega = None if weight is None else jets.blocks_to_weight(kind, o, np.asarray(weight), derivatives)
-    y, w, _ = jets.prepare_derivative_data(kind, o, derivatives, omega)
-    return Fit(geom, LeastSquaresOracle(), LeastSquaresBatch(kind, o, jets.affine_jet(sample, pp), y, weight=w),
-               regularizer)
+    prepare = jets.prepare_probe_derivative_data if kind == 'probe' else jets.prepare_apply_derivative_data
+    y, block, _ = prepare(o, derivatives, None if block_weight is None else np.asarray(block_weight))
+    return Fit(geom, LeastSquaresOracle(), LeastSquaresBatch(kind, o, jets.affine_jet(sample, pp), y,
+                                                             block_weight=block), regularizer)
 
 
 def shared_over(
-        fit:  Fit,                                   # a fit whose y (and weight) have no stack C
+        fit:  Fit,                                   # a fit whose y (and full weight) have no stack C
         C:    typ.Tuple[int, ...],                   # the model's stack of base points
 ) -> Fit:                                            # the same fit for a model stacked over C, its data shared
-    """The fit for a model stacked over ``C`` whose data are shared by every element: ``y`` and the weight with
+    """The fit for a model stacked over ``C`` whose data are shared by every element: ``y`` and the full weight with
     ``len(C)`` axes of size 1 in the place of ``C`` (data-metric plan §2: data shared by a stack have size-1 ``C``
     axes). ``C`` is the last group before the probe kind's mode edge, and the last of apply's and entries' arrays,
     whatever the form (a ragged tuple, one mode-leading array, packed). ``C = ()`` returns the fit unchanged."""
@@ -130,15 +134,16 @@ def shared_over(
         if isinstance(value, (tuple, list)):
             return [placed(a) for a in value]
         return placed(value)
-    return fit._replace(batch=dataclasses.replace(fit.batch, y=each(fit.batch.y), weight=each(fit.batch.weight)))
+    return fit._replace(batch=dataclasses.replace(fit.batch, y=each(fit.batch.y),
+                                                  full_weight=each(fit.batch.full_weight)))
 
 
 def at_element(
-        fit:  Fit,                                   # a fit for a model stacked over C (y and the weight carry C)
+        fit:  Fit,                                   # a fit for a model stacked over C (y and the full weight carry C)
         cc:   typ.Tuple[int, ...],                   # an index into C
-) -> Fit:                                            # the fit of element cc: y and the weight at cc, C dropped
-    """The fit of one element of a stacked model: ``y`` and the weight at the element ``cc`` of their ``C`` axes (an
-    axis of size 1 is the same for every element, read at 0), ``C`` dropped. The inverse of :func:`shared_over`, and
+) -> Fit:                                            # the fit of element cc: y and the full weight at cc, C dropped
+    """The fit of one element of a stacked model: ``y`` and the full weight at the element ``cc`` of their ``C`` axes
+    (an axis of size 1 is the same for every element, read at 0), ``C`` dropped. The inverse of :func:`shared_over`, and
     the per-element fit of data that differ by element. ``C`` is located as there."""
     probe = fit.batch.kind == 'probe'
     n = len(cc)
@@ -155,7 +160,8 @@ def at_element(
         if isinstance(value, (tuple, list)):
             return [picked(a) for a in value]
         return picked(value)
-    return fit._replace(batch=dataclasses.replace(fit.batch, y=each(fit.batch.y), weight=each(fit.batch.weight)))
+    return fit._replace(batch=dataclasses.replace(fit.batch, y=each(fit.batch.y),
+                                                  full_weight=each(fit.batch.full_weight)))
 
 
 def uniform(
@@ -187,10 +193,10 @@ def old_vocabulary(
         w = None if weight is None else np.asarray(weight, dtype=float)
         if w is not None and base == 'probe' and w.ndim == 1:
             w = np.broadcast_to(w, (len(shape), order + 1)).copy()
-        fit = derivative_fit(None, base, order, first, pp, data, weight=w, shape=shape)
+        fit = derivative_fit(None, base, order, first, pp, data, block_weight=w, shape=shape)
     else:
         fit = globals()['fit'](None, kind, sample, data,
-                               weight=None if weight is None else np.asarray(weight, dtype=float))
+                               block_weight=None if weight is None else np.asarray(weight, dtype=float))
     return fit.oracle, fit.batch
 
 
@@ -208,8 +214,8 @@ def old_model(
     ``y = z(x) - residual`` (``z`` from the ragged point; derivative kinds through the derivative data), then
     ``fitting.local_model``. The model's residual is ``residual`` to rounding. The old factories took one ``y`` for a
     stacked model, so for a stacked ``x`` the residual must be ``z(x) - y`` with one ``y`` for every element; another
-    raises (it would fit another residual than the one stated). That one ``y`` (and the weight) is then given size-1
-    ``C`` axes (:func:`shared_over`), the new form of data shared by the stack."""
+    raises (it would fit another residual than the one stated). That one ``y`` (and the full weight) is then given
+    size-1 ``C`` axes (:func:`shared_over`), the new form of data shared by the stack."""
     import t3toolbox.fitting as fitting
     import t3toolbox.uniform_tucker_tensor_train as ut3
     import _derivative_data as dd

@@ -1646,3 +1646,23 @@ Sphinx 0 warnings. Found on the way: the gate's pages step stopped at the first 
 **Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 47 to 70. Part 4's prose is written and approved for the build
 (`k1/prose_edits.md` §8; the builder's own reading found two silent wrong answers in the oracle's helper before any
 code was written); a seventh implementer builds part 4, a ninth reviewer prepares for it.
+K1 part 4 (the fitting layer and the translation), 2026-12-01 09:25: `LeastSquaresBatch(kind, order, sample, y, *,
+block_weight=, full_weight=, minibatch_scale=, drawn_indices=)`; its `data_metric`, `check`, `take` on the two
+weights; the oracle's bridging line gone; its two data sums through one helper that checks `y`, the full weight and
+the block weight by the engine's rule against shapes read off the frame, then packs, then masks by selection (the
+checks were added to the design by the builder's and the reviewer's readings: a query for `y_block_sumsq` alone
+never reaches the engine, and would have broadcast a size-1 axis or placed a wrong block table silently);
+`pack_batch` with one packer; `pack_data`, `_pack_data_space`, `check_weight` deleted; six two-weight names
+re-exported from `t3toolbox.fitting`; the translation of the 2026.5.0 call form passes the old weight matrix as the
+block weight (and again accepts packed probe data on a uniform start, which 2026.5.0 ran and the branch had refused
+since P16); 226 sites in 26 test files converted, by a scan that now finds none. **The branch is green again:**
+suite 1,908 passed, 5 skipped, 1 xfailed (the reviewer's own run); all 172 nodes red since part 2 green; module
+doctests 327; 47 pages, each run on its own; 14 examples, every printed number as before K1; Sphinx 0 warnings; slow
+tier 52 passed. **Every fit gives the numbers it gave before K1,** by the reviewer's own record of `282b46a9`
+(13,246 arrays: bitwise with one weight or none, optimizer paths included; to rounding, worst 1.9e-14, with both
+weights or on the uniform layer's own sums) and by the battery (its rounding matcher fixed). No test turned green by
+being made easier: of the 172 tests, 151 unchanged against the tree before K1 after the intended renames, 6 changed
+on purpose (size-1 structural axes are now refusals), 15 read one by one. Found in review and fixed: a translation
+case no test covered (no weight at order 2: a mutant changed the losses by 60% and survived; two pins added from the
+tree before K1); a harness branch no test ran. **Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 57 to 75. Next:
+part 5 (the four old names deleted with their last callers, the transitional texts, K1's full gate), then the squash.

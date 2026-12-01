@@ -21,8 +21,8 @@ batch's method (``LeastSquaresBatch.data_metric``): graded messages, the data-me
    (``_squared_weights``, the divisor and factor of the dual-jet converters) **bitwise**, the bridge of M2. With a
    scale the two agree only to rounding (``(gamma omega**2) r`` against a scale applied to the sums), which is not
    tested here. Wrong blocks raise.
-5. **The batch method** (`TestBatchMethod`): ``data_metric(r, batch.weight, batch.minibatch_scale)``; a batch whose
-   weight is one value per block raises by rank (until the batch takes the full form).
+5. **The batch method** (`TestBatchMethod`): the metric of the batch's kind with its two weights and its scale, for
+   the three kinds, against ``two_weight_loop``; a block weight of another shape raises through the method.
 
 numpy only, by the house convention; jax and jit are in ``test_dispatch.py``.
 """
@@ -309,32 +309,53 @@ class TestBlocksToWeight(unittest.TestCase):
 
 class TestBatchMethod(unittest.TestCase):
 
-    def test_it_is_data_metric_with_the_batch_s_weight_and_scale(self):
+    def test_it_is_the_metric_of_its_kind_with_the_batch_s_two_weights_and_scale(self):
+        """K1 part 4: ``batch.data_metric(r)`` is the metric of the batch's kind (``probe_data_metric``,
+        ``apply_data_metric``, ``entries_data_metric``) with the batch's order, block weight, full weight and scale,
+        checked bitwise against that call and against ``two_weight_loop``, for no weight, either and both. Sizes
+        distinct (``d = 2``, ``F = (3,)``, ``W = (4,)``, ``N_i = 5, 6``); the block tables asymmetric; the full weight
+        per sample (``z``'s shape)."""
         rng = np.random.default_rng(11)
-        y = tuple(rng.standard_normal((3, 4, n)) for n in (5, 6))
-        r = tuple(rng.standard_normal((3, 4, n)) for n in (5, 6))
-        weight = jets.blocks_to_weight('probe', (2,), 0.5 + rng.random((2, 3)), y)
-        for scale in (None, 2.0):
-            batch = LeastSquaresBatch('probe', (2,), None, y, weight=weight, minibatch_scale=scale)
-            with self.subTest(scale=repr(scale)):
-                got, wanted = batch.data_metric(r), jets.data_metric(r, weight, scale)
-                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(got, wanted)))
-                for a, r_i, w_i in zip(got, r, weight):
-                    self.assertLessEqual(relerr(a, metric_loop(r_i, w_i, scale)), TOL)
+        y_probe = tuple(rng.standard_normal((3, 4, n)) for n in (5, 6))
+        r_probe = tuple(rng.standard_normal((3, 4, n)) for n in (5, 6))
+        y_apply, r_apply = rng.standard_normal((3, 4)), rng.standard_normal((3, 4))
+        cases = (('probe', (2,), y_probe, r_probe, 0.5 + rng.random((2, 3)),
+                  [0.5 + rng.random((3, 4, n)) for n in (5, 6)], 1, 1),
+                 ('apply', (2,), y_apply, r_apply, 0.5 + rng.random(3), 0.5 + rng.random((3, 4)), 1, 0),
+                 ('entries', (), y_apply[0], r_apply[0], np.asarray(0.5 + rng.random()), 0.5 + rng.random(4), 0, 0))
+        metrics = {'probe': jets.probe_data_metric, 'apply': jets.apply_data_metric}
+        for kind, order, y, r, block, full, m, lead in cases:
+            for weights, (b, f) in (('neither', (None, None)), ('block', (block, None)), ('full', (None, full)),
+                                    ('both', (block, full))):
+                for scale in (None, 2.0):
+                    batch = LeastSquaresBatch(kind, order, None, y, block_weight=b, full_weight=f,
+                                              minibatch_scale=scale)
+                    with self.subTest(kind=kind, weights=weights, scale=repr(scale)):
+                        got = batch.data_metric(r)
+                        wanted = (jets.entries_data_metric(r, b, f, scale) if kind == 'entries' else
+                                  metrics[kind](order, r, b, f, scale))
+                        pairs = list(zip(got, wanted)) if kind == 'probe' else [(got, wanted)]
+                        self.assertTrue(all(np.array_equal(u, v) for u, v in pairs))
+                        rs = r if kind == 'probe' else [r]
+                        fs = [None] * len(rs) if f is None else (f if kind == 'probe' else [f])
+                        outs = got if kind == 'probe' else [got]
+                        for i, (out, r_i, f_i) in enumerate(zip(outs, rs, fs)):
+                            b_i = None if b is None else (b[i] if kind == 'probe' else b)
+                            self.assertLessEqual(relerr(out, two_weight_loop(r_i, b_i, f_i, scale, m, 0)), TOL)
 
-    def test_a_batch_with_a_weight_per_block_raises_by_rank(self):
-        """Until the batch takes the full form, a weight of one value per block is not of the type of ``z``: it raises,
-        and is never read as a full-form weight. (The forms coincide only with no sample or stack axes.)"""
+    def test_a_batch_with_a_block_weight_of_another_shape_raises(self):
+        """K1 part 4: the old subject (a weight per block given as the one weight) is the block weight now; a block
+        weight of another shape than the block shape raises through the method, never read per mode or broadcast."""
         rng = np.random.default_rng(12)
         y_apply, y_probe = rng.standard_normal((3, 4)), tuple(rng.standard_normal((3, 4, n)) for n in (5, 6))
-        for label, batch, r in (('apply', LeastSquaresBatch('apply', (2,), None, y_apply, weight=0.5 + rng.random(3)),
-                                  y_apply),
+        for label, batch, r in (('apply', LeastSquaresBatch('apply', (2,), None, y_apply,
+                                                            block_weight=0.5 + rng.random(4)), y_apply),
                                 ('probe', LeastSquaresBatch('probe', (2,), None, y_probe,
-                                                            weight=0.5 + rng.random((2, 3))), y_probe),
-                                ('entries', LeastSquaresBatch('entries', (), None, y_apply[0], weight=np.asarray(0.5)),
-                                 y_apply[0])):
+                                                            block_weight=0.5 + rng.random((3, 2))), y_probe),
+                                ('entries', LeastSquaresBatch('entries', (), None, y_apply[0],
+                                                              block_weight=np.full((1,), 0.5)), y_apply[0])):
             with self.subTest(kind=label):
-                with self.assertRaisesRegex(ValueError, 'rank'):
+                with self.assertRaisesRegex(ValueError, 'block weight'):
                     batch.data_metric(r)
 
 

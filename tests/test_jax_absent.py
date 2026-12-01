@@ -179,7 +179,8 @@ with warnings.catch_warnings():
         weight = on_numpy(fitting.blocks_to_weight(kind, order, blocks, y))     # of the type of z
         jets.check_sample(kind, order, sample, shape)
         jets.check_data(kind, order, sample, y)
-        jets.check_weight(kind, order, sample, weight)
+        full = [0.5 + np.abs(a) for a in y] if kind == 'probe' else 0.5 + np.abs(y)   # K1 part 4: the batch's check
+        fitting.LeastSquaresBatch(kind, order, sample, y, block_weight=blocks, full_weight=full).check(shape)
         if kind == 'probe':                                                     # K1 part 3: the two weights
             dual = on_numpy(jets.probe_jet_to_dual_jet(order, y, blocks, None))
             on_numpy(jets.probe_dual_jet_to_jet(order, dual, blocks, None))

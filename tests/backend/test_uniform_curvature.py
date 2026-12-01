@@ -587,11 +587,11 @@ def _ragged_exact_model(rframe, oracle, batch, curvature_damping=None, geom=_MAN
                             curvature_damping=curvature_damping, frame=rframe)
 
 
-def _pd(geom, ww, pp, data, order, weight=None):
-    """A fit of probe-derivative data along lines on ``geom`` (the probe oracle at the jet shape ``(order,)``); ``weight``
-    the old per-order row, on every mode."""
-    w = None if weight is None else np.tile(np.asarray(weight, dtype=float), (len(ww), 1))
-    return F.derivative_fit(geom, 'probe', order, ww, pp, data, weight=w)
+def _pd(geom, ww, pp, data, order, block_weight=None):
+    """A fit of probe-derivative data along lines on ``geom`` (the probe oracle at the jet shape ``(order,)``);
+    ``block_weight`` the old per-order row, on every mode."""
+    w = None if block_weight is None else np.tile(np.asarray(block_weight, dtype=float), (len(ww), 1))
+    return F.derivative_fit(geom, 'probe', order, ww, pp, data, block_weight=w)
 
 
 def _derivatives(cores, ww, pp, order):
@@ -669,7 +669,7 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
         ww = [rng.standard_normal((W, N)) for N in shape]
         pp = [rng.standard_normal((W, N)) for N in shape]
         r = [rng.standard_normal((order + 1, W, N)) for N in shape]                   # the data (random)
-        fit = F.derivative_fit(_MANIFOLD, 'probe', order, ww, pp, r, weight=np.tile([1.0, 0.5], (len(shape), 1)))
+        fit = F.derivative_fit(_MANIFOLD, 'probe', order, ww, pp, r, block_weight=np.tile([1.0, 0.5], (len(shape), 1)))
         ubatch = _uniform_batch(fit, shape, ux.N)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, ux.data[3])          # held masks: the POINT's
         self.assertFalse(np.array_equal(geom.masks[1], frame[5][2]))
@@ -728,12 +728,12 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
         self.assertIsNone(cgeo.tangential_curvature(f, v, ()))
 
 
-def _kind_setup(kind, shape, W, n, rng, masks, N, order=1, weight=(1.0, 0.5)):
+def _kind_setup(kind, shape, W, n, rng, masks, N, order=1, block_weight=(1.0, 0.5)):
     """The fit of ``kind`` (``_MANIFOLD``; the caller sets the geometry) on random data, and its packed batch with
     garbage beyond each N_i (``_uniform_batch``). Derivative kinds are along lines: the oracle at the jet shape
-    ``(order,)`` (entries: apply at the one-hot jet), the data and the per-order ``weight`` through
-    ``prepare_derivative_data``; plain probe takes a per-mode weight (``linspace(0.5, 2.0, d)``); apply / entries are
-    unweighted. One ``y`` for every stack element (the packed batch's ``y`` and weight shared by the stack ``C = (n,)``,
+    ``(order,)`` (entries: apply at the one-hot jet), the data and the per-order ``block_weight`` through the
+    harness's ``derivative_fit``; plain probe takes a per-mode block weight (``linspace(0.5, 2.0, d)``); apply / entries
+    are unweighted. One ``y`` for every stack element (the packed batch's ``y`` shared by the stack ``C = (n,)``,
     size-1 ``C`` axes; the returned ragged fit is an element's): the residuals differ per element through the points.
     (``masks`` is accepted for the callers' signature and unread.)"""
     d = len(shape)
@@ -744,24 +744,25 @@ def _kind_setup(kind, shape, W, n, rng, masks, N, order=1, weight=(1.0, 0.5)):
         pp = [rng.standard_normal((W, N_)) for N_ in shape]
         y = ([rng.standard_normal((order + 1, W, N_)) for N_ in shape] if base == 'probe'
              else rng.standard_normal((order + 1, W)))
-        w = np.tile(np.asarray(weight, float), (d, 1)) if base == 'probe' else np.asarray(weight, float)
-        fit = F.derivative_fit(_MANIFOLD, base, order, first, pp, y, weight=w, shape=shape)
+        w = np.tile(np.asarray(block_weight, float), (d, 1)) if base == 'probe' else np.asarray(block_weight, float)
+        fit = F.derivative_fit(_MANIFOLD, base, order, first, pp, y, block_weight=w, shape=shape)
     else:
         sample = (np.stack([rng.integers(0, N_, size=W) for N_ in shape]) if kind == 'entries'
                   else [rng.standard_normal((W, N_)) for N_ in shape])
         y = [rng.standard_normal((W, N_)) for N_ in shape] if kind == 'probe' else rng.standard_normal(W)
-        fit = F.fit(_MANIFOLD, kind, sample, y, weight=np.linspace(0.5, 2.0, d) if kind == 'probe' else None)
+        fit = F.fit(_MANIFOLD, kind, sample, y, block_weight=np.linspace(0.5, 2.0, d) if kind == 'probe' else None)
     return fit, _uniform_batch(F.shared_over(fit, (n,) if n > 1 else ()), shape, N)
 
 
-def _exact_models(name, seed, rng, geometry='manifold', order=1, W=7, weight=(1.0, 0.5), kind='probe_derivatives'):
+def _exact_models(name, seed, rng, geometry='manifold', order=1, W=7, block_weight=(1.0, 0.5),
+                  kind='probe_derivatives'):
     """(uniform exact model at a frame packed from the ragged ones, the ragged exact models per element,
     the uniform frame, the per-element variation shapes, n_elements): residual and sample garbage-padded."""
     _points, rframes, uframe, dims, n = _case(name, seed)
     shape = tuple(uframe[4])
     N = uframe[0].shape[-1]
     masks = (uframe[5][0], uframe[5][2])
-    fit, ubatch = _kind_setup(kind, shape, W, n, rng, masks, N, order, weight)
+    fit, ubatch = _kind_setup(kind, shape, W, n, rng, masks, N, order, block_weight)
     if geometry == 'manifold':
         lm = _uniform_exact_model(uframe, masks, fit.oracle, ubatch, 1e-4)
         rlm = [_ragged_exact_model(rframes[c], fit.oracle, fit.batch, 1e-4) for c in range(n)]
@@ -1428,7 +1429,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
             utvo.utv_corewise_lift(uframe, v, dc.replace(tied, tied_filters=()))
 
 
-def _shared_exact_models(name, seed, rng, geometry='manifold', order=1, W=7, weight=(1.0, 0.5), cd=1e-4,
+def _shared_exact_models(name, seed, rng, geometry='manifold', order=1, W=7, block_weight=(1.0, 0.5), cd=1e-4,
                          kind='probe_derivatives'):
     """The shared twin of :py:func:`_exact_models`: the uniform shared exact model at the frame packed from the
     ragged ones (its companion built once), the ragged shared exact models per element, the uniform frame, the
@@ -1438,7 +1439,7 @@ def _shared_exact_models(name, seed, rng, geometry='manifold', order=1, W=7, wei
     shape = tuple(uframe[4])
     N = uframe[0].shape[-1]
     masks = (uframe[5][0], uframe[5][2])
-    fit, ubatch = _kind_setup(kind, shape, W, n, rng, masks, N, order, weight)
+    fit, ubatch = _kind_setup(kind, shape, W, n, rng, masks, N, order, block_weight)
     if geometry == 'manifold':
         geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels)
         lm = _uniform_exact_model(uframe, masks, fit.oracle, ubatch, cd, geom=geom)
@@ -1728,7 +1729,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         masks = (uframe[5][0], uframe[5][2])
         ulm = _uniform_exact_model(uframe, masks, rprob.oracle, _uniform_batch(rprob, shape, N, seed=90), 0.0,
                                    geom=bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels))
-        omega, line = rprob.batch.weight, rprob.batch.sample                  # the Taylor weight, (d, order+1)
+        omega, line = rprob.batch.block_weight, rprob.batch.sample            # the Taylor weight, (d, order+1)
 
         def measure(cores):                                               # omega (.) S(X), flattened
             out = probing.t3_probe(cores, line, (order,))                 # the Taylor coefficients
@@ -1799,7 +1800,7 @@ _T22 = ((6, 6, 6), ((2, 2, 2), (1, 2, 2, 1)), ((3, 3, 3), (1, 3, 3, 1)), ((4, 4,
 _CEILING_RESTART = ((7, 7, 4), ((3, 3, 2), (1, 2, 2, 1)), ((4, 4, 2), (1, 2, 2, 1)), ((5, 5, 3), (1, 3, 3, 1)), 60)
 
 
-def _uniform_shared_problem(problem, sample, data, weight, x):
+def _uniform_shared_problem(problem, sample, data, block_weight, x):
     """The uniform twin of the shared ragged ``problem`` at ``x`` (the shared geometry from the packed point, the batch
     packed); returns (the uniform fit, the UniformTuckerTensorTrain)."""
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)

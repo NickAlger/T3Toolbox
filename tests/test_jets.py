@@ -49,6 +49,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.jets as jets
 import t3toolbox.backend.probing as probing
+from t3toolbox.backend.fitting import LeastSquaresBatch
 
 TOL = 1e-13
 SHAPE = (4, 5, 6)           # the mode sizes N_i
@@ -598,8 +599,9 @@ class TestDerivativeData(unittest.TestCase):
 
     def test_no_weight_returns_the_factorials(self):
         """``k_1! ... k_m!`` per slot, in the form of ``blocks_to_weight`` (size 1 off the jet axes): for apply ``F +
-        (1,)``; for probe one mode-leading array ``(d,) + F + (1,) + (1,)``, every mode's factorials. A weight of the
-        kind (``check_weight``)."""
+        (1,)``; for probe one mode-leading array ``(d,) + F + (1,) + (1,)``, every mode's factorials: the block weight
+        of the two-weight function (``prepare_probe_derivative_data``, ``prepare_apply_derivative_data``), placed,
+        which a batch's ``check`` accepts as its block weight (K1 part 4: ``check_weight`` is deleted)."""
         rng = np.random.default_rng(10)
         for order in ((1,), (2,), (5,), (1, 2), (2, 0)):
             for kind in ('probe', 'apply'):
@@ -614,7 +616,11 @@ class TestDerivativeData(unittest.TestCase):
                     self.assertEqual(weight.tolist(), expected.tolist())
                     self.assertEqual(weight.dtype, np.float64)
                     sample = [rng.standard_normal(F_of(order) + (4, N)) for N in SHAPE]
-                    jets.check_weight(kind, order, sample, weight)               # it is a weight of the kind
+                    prepare = jets.prepare_probe_derivative_data if kind == 'probe' else \
+                        jets.prepare_apply_derivative_data
+                    _, block, _ = prepare(order, y)
+                    self.assertTrue(np.array_equal(jets.blocks_to_weight(kind, order, block, y_taylor), weight))
+                    LeastSquaresBatch(kind, order, sample, y_taylor, block_weight=block).check(SHAPE)
                     self.assertIsNone(validation)
                     for a, b in zip(per_mode(kind, y_taylor), per_mode(kind, jets.derivatives_to_taylor(kind, order, y))):
                         self.assertTrue(np.array_equal(a, b))
@@ -681,6 +687,12 @@ class TestCheckers(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, pattern):
             function(*args)
 
+    @staticmethod
+    def check_full_weight(kind, order, sample, full, C=()):
+        """The batch's ``check`` of a full weight alone (K1 part 4: the rows of the deleted ``check_weight``, re-ruled
+        to the full weight's rule: ``z``'s shape, each ``W`` and ``C`` axis 1 or full)."""
+        return LeastSquaresBatch(kind, order, sample, full_weight=full).check(SHAPE, C)
+
     # ------------------------------------------------------------------------------------------ check_sample
     def test_check_sample_passes_every_good_sample(self):
         for kind in ('probe', 'apply', 'entries'):
@@ -731,7 +743,7 @@ class TestCheckers(unittest.TestCase):
         line = jets.affine_jet(self.ww, self.pp)                        # (2, 7, N_i)
         self.assertIsNone(jets.check_sample('probe', (), line, SHAPE))
         self.assertIsNone(jets.check_sample('probe', (1, 2), line, SHAPE))
-        for checker in (jets.check_sample, jets.check_data, jets.check_weight):
+        for checker in (jets.check_sample, jets.check_data):          # the full weight is checked by check_data's rule
             self.assertIn('forgotten jet shape', checker.__doc__)
         y = np.zeros((2, 7))                                            # the jets of the line at (1,), for apply
         self.assertIsNone(jets.check_data('apply', (1,), line, y))
@@ -747,8 +759,7 @@ class TestCheckers(unittest.TestCase):
         self.assert_raises('index must be one integer array', jets.check_sample, 'entries', (), index.tolist(), SHAPE)
 
     def test_the_checkers_raise_on_an_unknown_kind_and_a_bad_jet_shape(self):
-        for function, args in ((jets.check_sample, (self.ww, SHAPE)), (jets.check_data, (self.ww, np.zeros(7))),
-                               (jets.check_weight, (None, D))):
+        for function, args in ((jets.check_sample, (self.ww, SHAPE)), (jets.check_data, (self.ww, np.zeros(7)))):
             with self.subTest(function=function.__name__):
                 self.assert_raises('unknown sampling kind', function, 'apply_derivatives', (), *args)
                 self.assert_raises('every entry of the jet shape is >= 0', function, 'apply', (-1,), *args)
@@ -819,9 +830,9 @@ class TestCheckers(unittest.TestCase):
                 good = mapped(kind, lambda a: np.zeros(tuple(1 if n == 3 else n for n in a.shape)), z)
                 with self.subTest(case=label, kind=kind):
                     self.assertIsNone(jets.check_data(kind, order, sample, good))
-                    self.assertIsNone(jets.check_weight(kind, order, sample, good))
+                    self.assertIsNone(self.check_full_weight(kind, order, sample, good))
                     self.assert_raises('has shape', jets.check_data, kind, order, sample, z)
-                    self.assert_raises('has shape', jets.check_weight, kind, order, sample, z)
+                    self.assert_raises('has shape', self.check_full_weight, kind, order, sample, z)
 
     def test_check_data_passes_size_1_C_axes_and_refuses_every_other_size_1_axis(self):
         """K1 part 3: ``y`` has ``z``'s shape exactly, but that each ``C`` axis may be 1 (data shared by a stack),
@@ -851,33 +862,48 @@ class TestCheckers(unittest.TestCase):
                 sample = self.index if kind == 'entries' else line
                 self.assert_raises(words, jets.check_data, kind, () if kind == 'entries' else order, sample, y, C)
 
-    # ------------------------------------------------------------------------------------------ check_weight
-    def test_check_weight_passes_the_full_form_and_none(self):
-        """Every form of the type of z: ``z``'s shape, every axis of 1, the blocks placed by ``blocks_to_weight``, a
-        mode-leading probe array, and a stack ``C``; and ``None``."""
+    # ------------------------------------------------ the batch's check of the two weights (check_weight deleted, K1)
+    def test_the_batch_check_passes_each_good_weight_and_none(self):
+        """K1 part 4: what ``check_weight`` passed, re-ruled. The full weight passes at ``z``'s shape and with every
+        ``W`` and ``C`` axis 1, with a stack ``C`` and without; the block weight at the block shape; ``None`` for both.
+        The old forms of every axis 1 and of the blocks placed by ``blocks_to_weight`` (size 1 off ``F``) pass as a full
+        weight exactly when each axis outside ``W`` and ``C`` has ``z``'s size (apply's and entries' placed blocks,
+        never probe's, whose edge is 1), and raise otherwise."""
         rng = self.rng
         for kind in ('probe', 'apply', 'entries'):
             for order in (JET_SHAPES if kind != 'entries' else ((),)):
                 for C in ((), (2,)):
                     sample = self.good_sample(kind, order)
+                    m = len(order) if kind != 'entries' else 0
+                    stacks = range(m, m + len(self.W) + len(C))           # the W and C axes of each array
                     z = [np.zeros(F_of(order) + self.W + C + (N,)) for N in SHAPE] if kind == 'probe' else \
                         np.zeros((F_of(order) if kind == 'apply' else ()) + self.W + C)
                     blocks = 0.5 + rng.random(((D,) if kind == 'probe' else ()) + (F_of(order) if kind != 'entries'
                                                                                    else ()))
-                    forms = {'z\'s shape': mapped(kind, np.ones_like, z),
-                             'every axis 1': mapped(kind, lambda a: np.ones((1,) * a.ndim), z),
-                             'from its blocks': jets.blocks_to_weight(kind, order, blocks, z)}
-                    if kind == 'probe':
-                        forms['mode-leading, per sample'] = np.ones((D,) + (1,) * len(order) + self.W + C + (1,))
-                    for label, weight in forms.items():
+                    on_stacks = lambda a: np.ones(tuple(1 if k in stacks else n for k, n in enumerate(a.shape)))
+                    for label, full in (('z\'s shape', mapped(kind, np.ones_like, z)),
+                                        ('every W and C axis 1', mapped(kind, on_stacks, z))):
                         with self.subTest(kind=kind, order=order, C=C, form=label):
-                            self.assertIsNone(jets.check_weight(kind, order, sample, weight, C))
-                    self.assertIsNone(jets.check_weight(kind, order, sample, None, C))
+                            self.assertIsNone(self.check_full_weight(kind, order, sample, full, C))
+                    with self.subTest(kind=kind, order=order, C=C, form='the block weight; None'):
+                        self.assertIsNone(LeastSquaresBatch(kind, order, sample, block_weight=blocks).check(SHAPE, C))
+                        self.assertIsNone(LeastSquaresBatch(kind, order, sample).check(SHAPE, C))
+                    for label, full in (('every axis 1', mapped(kind, lambda a: np.ones((1,) * a.ndim), z)),
+                                        ('from its blocks', jets.blocks_to_weight(kind, order, blocks, z))):
+                        exact = all(np.shape(a)[k] == np.shape(b)[k]
+                                    for a, b in zip(mode_weights(kind, full), mode_weights(kind, z))
+                                    for k in range(np.ndim(b)) if k not in stacks)
+                        with self.subTest(kind=kind, order=order, C=C, form=label, legal=exact):
+                            if exact:
+                                self.assertIsNone(self.check_full_weight(kind, order, sample, full, C))
+                            else:
+                                self.assert_raises('the full weight of the %s kind' % kind, self.check_full_weight,
+                                                   kind, order, sample, full, C)
 
-    def test_check_weight_raises_on_every_other_shape(self):
-        """The old table (``d = 3``, ``W = (7,)``, ``n = 3``, ``C = ()``), re-ruled by the data-space rule: two cases
-        become legal (a full form with a ``W`` axis of 1), the other 17 raise, by the mode count or by shape (rank,
-        or a size that is neither 1 nor ``z``'s)."""
+    def test_the_batch_check_raises_on_every_other_full_weight(self):
+        """The old table of ``check_weight`` (``d = 3``, ``W = (7,)``, ``n = 3``, ``C = ()``), each weight given to the
+        batch as its full weight: two cases are legal (a full form with a ``W`` axis of 1), the other 17 raise, by the
+        mode count or by shape (rank, or a size that is neither 1 nor ``z``'s)."""
         n = 3
         cases = [
             ('probe', (n,), np.ones(n + 1), 'a bare per-slot vector', 'count'),
@@ -905,23 +931,26 @@ class TestCheckers(unittest.TestCase):
             with self.subTest(kind=kind, order=order, what=what):
                 sample = self.good_sample(kind, order)
                 if reason is None:
-                    self.assertIsNone(jets.check_weight(kind, order, sample, weight))
+                    self.assertIsNone(self.check_full_weight(kind, order, sample, weight))
                     continue
                 read = weight.shape[1:] if kind == 'probe' else weight.shape      # probe: mode 0's slice
                 shape = str(read).replace('(', r'\(').replace(')', r'\)')
-                pattern = ('exactly d = 3 arrays' if reason == 'count' else
-                           r'the weight of the %s kind(?: \(mode 0\))? has shape %s; it is of the type of z' % (kind, shape))
-                self.assert_raises(pattern, jets.check_weight, kind, order, sample, weight)
-        self.assert_raises('the entries kind has no jets', jets.check_weight, 'entries', (n,), self.index, np.ones(n + 1))
+                pattern = ('the full weight of the probe kind has exactly d = 3 arrays' if reason == 'count' else
+                           r'the full weight of the %s kind(?: \(mode 0\))? has shape %s; it is of the type of z'
+                           % (kind, shape))
+                self.assert_raises(pattern, self.check_full_weight, kind, order, sample, weight)
+        self.assert_raises('the entries kind has no jets', self.check_full_weight, 'entries', (n,), self.index,
+                           np.ones(n + 1))
 
-    def test_check_weight_cannot_see_a_transposed_square_weight(self):
-        """The limit the docstring states: a weight whose axes are given in another order passes when their sizes
-        coincide (apply at ``(2,)`` with ``W = (3,)``: ``F + W = (3, 3)``)."""
+    def test_the_batch_check_cannot_see_a_transposed_square_full_weight(self):
+        """The limit ``check_data``'s docstring states, whose rule the batch's ``check`` applies to the full weight: a
+        weight whose axes are given in another order passes when their sizes coincide (apply at ``(2,)`` with ``W =
+        (3,)``: ``F + W = (3, 3)``)."""
         sample = [self.rng.standard_normal((3, 3, N)) for N in SHAPE]
         weight = np.arange(1.0, 10.0).reshape(3, 3)
-        self.assertIsNone(jets.check_weight('apply', (2,), sample, weight))
-        self.assertIsNone(jets.check_weight('apply', (2,), sample, weight.T))
-        self.assertIn('another order', jets.check_weight.__doc__)
+        self.assertIsNone(self.check_full_weight('apply', (2,), sample, weight))
+        self.assertIsNone(self.check_full_weight('apply', (2,), sample, weight.T))
+        self.assertIn('another order', jets.check_data.__doc__)
 
     # ------------------------------------------------------------------------------------------ the tier
     def test_no_backend_module_calls_a_checker(self):
@@ -952,7 +981,7 @@ class TestCheckers(unittest.TestCase):
                     outside = {n.attr for n in ast.walk(tree) if id(n) not in inner and isinstance(n, ast.Attribute)} \
                         | {n.id for n in ast.walk(tree) if id(n) not in inner and isinstance(n, ast.Name)}
                     self.assertEqual(outside & names, set())
-                    self.assertEqual(inside & names, {'check_sample', 'check_data', 'check_weight'})
+                    self.assertEqual(inside & names, {'check_sample', 'check_data'})
                 else:
                     self.assertEqual(used & names, set())
                 # and nothing in the backend calls a batch's check: a checker, called by the frontend only (round 1)
@@ -979,13 +1008,15 @@ class TestFrontendReach(unittest.TestCase):
 
     def test_the_names_of_t3toolbox_fitting(self):
         """The preparation functions and the jet helpers are reachable from ``t3toolbox.fitting`` under their
-        backend names. Twelve are the backend functions themselves. One is the frontend's own function, with the
+        backend names. Eighteen are the backend functions themselves. One is the frontend's own function, with the
         backend's name and parameters, which makes a check and calls the backend one: ``rescale_coordinates`` (the
         form of the scales, always). The checkers are not re-exported, and neither are the dual-jet converters: the
         engine's turned form is the backend's (M1, 9.2), so no frontend name takes or returns it."""
         import t3toolbox.backend.data_preparation as data_preparation
         from_jets = ('derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_weight_to_taylor_weight',
-                     'prepare_derivative_data', 'data_metric', 'blocks_to_weight', 'affine_jet', 'index_to_one_hot')
+                     'prepare_derivative_data', 'data_metric', 'blocks_to_weight', 'affine_jet', 'index_to_one_hot',
+                     'derivative_block_weight_to_taylor', 'prepare_probe_derivative_data',
+                     'prepare_apply_derivative_data', 'probe_data_metric', 'apply_data_metric', 'entries_data_metric')
         from_preparation = ('data_block_norms', 'equalizing_weight', 'rescale_direction', 't3_unscale_coordinates')
         for module, names in ((jets, from_jets), (data_preparation, from_preparation)):
             for name in names:

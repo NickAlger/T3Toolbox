@@ -3061,7 +3061,9 @@ def _y_metric_y_terms(
     ``y``, the full weight and the block weight are first checked by the engine's rule, before anything is packed:
     ``y`` of ``z``'s shape but that each ``C`` axis may be 1, the full weight of ``z``'s shape but that each ``W`` and
     each ``C`` axis may be 1 (:py:func:`~t3toolbox.backend.jets._check_against_z`, against shapes read off the frame:
-    a ragged object against ``N_i``, a packed one against ``N``); the block weight of exactly the block shape,
+    on a ragged frame every probe object mode by mode against ``N_i``, a mode-leading array included, as the engine
+    reads it; on a uniform frame a ragged object mode by mode against ``N_i``, a packed one whole against
+    ``(d,) + F + W + C + (N,)``); the block weight of exactly the block shape,
     ``(d,) + F``, ``F`` or ``()`` (:py:func:`~t3toolbox.backend.jets._read_block_weight`, ``d`` the frame's). A
     ``ValueError`` (a ``TypeError`` for a block weight given as a tuple or a list), so that a sum the engine is not
     asked for (``y_block_sumsq`` alone) neither broadcasts a size-1 sample or structural axis nor places a block
@@ -4168,7 +4170,9 @@ numbers are part 3's tree's):
   weight by `_take_data_space` and passes the block weight through.
 - The oracle: the bridge's two comment lines go; the engine gets both fields; the four helpers are deleted and
   `_y_metric_y_terms` is the one helper (§8.1.8), with its check of `y` and the full weight by `jets._check_against_z`
-  against shapes read off the frame (a ragged object against `N_i`, a packed one whole against `(d,)+F+W+C+(N,)`) and
+  against shapes read off the frame (`N_i` by `sampling_variables.frame_shape`: on a ragged frame every probe object
+  mode by mode against `N_i`, a mode-leading array included, as the engine reads it; on a uniform frame a ragged
+  object mode by mode against `N_i`, a packed one whole against `(d,)+F+W+C+(N,)`) and
   of the block weight by `jets._read_block_weight` (`d` the frame's), before any packing or broadcast, the packing of
   a ragged object on a uniform frame, the mask by selection with the zero of the array's dtype on both `y` and the
   full weight, one product and one reduction on the packed array, no loop over the modes on the uniform layer, and

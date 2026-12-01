@@ -327,7 +327,7 @@ class TestBackendOptimizers(unittest.TestCase):
             with self.subTest(kind=name):
                 weight = np.tile(omega, (len(SHAPE), 1)) if name == 'probe' else omega
                 data = dd.forward(Xtrue, name, sample, pp, order)
-                prob = F.derivative_fit(bgeo.CorewiseGeometryOps(), name, order, sample, pp, data, weight=weight,
+                prob = F.derivative_fit(bgeo.CorewiseGeometryOps(), name, order, sample, pp, data, block_weight=weight,
                                         shape=SHAPE)
                 d0 = dd.forward(X0, name, sample, pp, order)                  # the derivatives at X0
                 w = weight.reshape(weight.shape + (1,) * (np.ndim(data[0] if name == 'probe' else data) - 1))
@@ -354,7 +354,7 @@ class TestBackendOptimizers(unittest.TestCase):
                 self.assertTrue(np.isfinite(float(opt.local_model(prob.geom, prob.oracle, drawn, X0.data).objective)))
         # recovery: mc_sgd (manifold) from a zero start, apply-derivative data + the flat default draw
         prob_m = F.derivative_fit(bgeo.ManifoldGeometryOps(), 'apply', order, ww, pp,
-                                  dd.forward(Xtrue, 'apply', ww, pp, order), weight=omega)
+                                  dd.forward(Xtrue, 'apply', ww, pp, order), block_weight=omega)
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT).data
         _, stats = prob_m.mc_sgd(x0, np.random.default_rng(1), 6, max_iter=400)
         self.assertLess(stats['losses'][-1], 0.1 * stats['losses'][0])
@@ -800,7 +800,7 @@ class TestBackendOptimizers(unittest.TestCase):
             ppa = [jnp.asarray(rng.standard_normal((NW, N))) for N in SHAPE]
             da = jnp.ones((order + 1, NW))
             prob_d = F.derivative_fit(bgeo.ManifoldGeometryOps(), 'apply', order, wwa, ppa, da,
-                                      weight=np.array([1.0, .5, .3]))
+                                      block_weight=np.array([1.0, .5, .3]))
             xd, _ = prob_d.mc_sgd(x0z, np.random.default_rng(7), batch_size=20, max_iter=120, use_jit=True)
             self.assertIsInstance(xd[0][0], jnp.ndarray)        # jit-compiled (a stray np.* on a tracer raises)
 
@@ -873,7 +873,7 @@ def _pred(row):
 def _resolution(problem, row):
     """ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|) at a row's point: the objective's floating-point resolution (float64), by hand from the
     batch (the Taylor data and weight: ω⊙y is the same on the derivatives)."""
-    y, w = problem.batch.y, problem.batch.weight
+    y, w = problem.batch.y, problem.batch.block_weight             # the block weight, (d,) + F
     wy = math.sqrt(sum(float(np.sum((w[i].reshape((-1,) + (1,) * (np.ndim(a) - 1)) * a) ** 2)) for i, a in enumerate(y)))
     return _EPS64 * (wy * math.sqrt(2.0 * row['misfit']) + abs(row['objective']))
 
@@ -1593,9 +1593,12 @@ class TestOracleSeam(unittest.TestCase):
         fit = self._probe_fit()
         x0 = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
         b = fit.batch
-        no_draw = fit.with_(batch=_BareBatch(b.kind, b.order, b.sample, b.y, weight=b.weight))
-        old_protocol = fit.with_(batch=_MethodCountBatch(b.kind, b.order, b.sample, b.y, weight=b.weight))
-        not_an_int = fit.with_(batch=_FloatCountBatch(b.kind, b.order, b.sample, b.y, weight=b.weight))
+        no_draw = fit.with_(batch=_BareBatch(b.kind, b.order, b.sample, b.y, block_weight=b.block_weight,
+                                             full_weight=b.full_weight))
+        old_protocol = fit.with_(batch=_MethodCountBatch(b.kind, b.order, b.sample, b.y, block_weight=b.block_weight,
+                                                         full_weight=b.full_weight))
+        not_an_int = fit.with_(batch=_FloatCountBatch(b.kind, b.order, b.sample, b.y, block_weight=b.block_weight,
+                                                      full_weight=b.full_weight))
         for (name, call), (label, problem, message) in itertools.product(
                 (('mc_sgd', lambda p: p.mc_sgd(x0, np.random.default_rng(0), 10, max_iter=1)),
                  ('adam', lambda p: p.adam(x0, np.random.default_rng(0), 10, max_iter=1))),
@@ -1750,7 +1753,7 @@ class TestWeightCombinations(unittest.TestCase):
         data = dense_probe(t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).to_dense(), ww)
 
         geom = bgeo.ManifoldGeometryOps()
-        stacked_obj = np.asarray(F.shared_over(F.fit(geom, 'probe', ww, data, weight=omega), (K,))
+        stacked_obj = np.asarray(F.shared_over(F.fit(geom, 'probe', ww, data, block_weight=omega), (K,))
                                  .local_model(stacked.data).objective)
         self.assertEqual(stacked_obj.shape, (K,))
         self.assertGreater(float(np.min(stacked_obj)), 1.0, 'objective must be far from zero to compare')
@@ -1774,7 +1777,7 @@ class TestWeightCombinations(unittest.TestCase):
 
         for name, geom in (('manifold', bgeo.ManifoldGeometryOps()), ('corewise', bgeo.CorewiseGeometryOps())):
             with self.subTest(geometry=name):
-                problem = F.derivative_fit(geom, 'probe', order, ww, pp, data, regularizer=reg, weight=omega)
+                problem = F.derivative_fit(geom, 'probe', order, ww, pp, data, regularizer=reg, block_weight=omega)
                 lm = problem.local_model(t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data)   # far from A: f > 0
                 self.assertGreater(float(lm.misfit), 1.0)
                 self.assertAlmostEqual(float(lm.objective),

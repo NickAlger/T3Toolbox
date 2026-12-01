@@ -291,7 +291,7 @@ class TestTheOracle(Fixture):
 
     def query(self, kind, order, base, sample, y, weight, directions):
         oracle = LeastSquaresOracle()
-        drawn = LeastSquaresBatch(kind, order, sample, y, weight=weight).take(self.INDICES)
+        drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(self.INDICES)
         self.assertEqual(float(drawn.minibatch_scale), 2.0)
         values, _ = oracle.query(base, drawn, self.WANT, **directions)
         return values

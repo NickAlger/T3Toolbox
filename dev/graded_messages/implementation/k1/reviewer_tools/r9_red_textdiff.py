@@ -95,6 +95,22 @@ class Normalize(ast.NodeTransformer):
             node.arg = 'W8'
         return node
 
+    def visit_Name(self, node):
+        if node.id in ('weight', 'block_weight', 'full_weight'):
+            node.id = 'W8'
+        return node
+
+    def visit_arg(self, node):
+        if node.arg in ('weight', 'block_weight', 'full_weight'):
+            node.arg = 'W8'
+        return node
+
+    def visit_Expr(self, node):                    # docstrings and bare strings: prose, read in the text check
+        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            return None
+        self.generic_visit(node)
+        return node
+
     def visit_Attribute(self, node):
         self.generic_visit(node)
         if node.attr in ('weight', 'block_weight', 'full_weight'):

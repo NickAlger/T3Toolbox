@@ -8,7 +8,7 @@ The jet shape ``order = (n_1, ..., n_m)`` is a tuple, the box ``F = (n_1 + 1, ..
 apply kinds is its input jets ``ww`` (``F_in_i + W + (Ni,)``); the entries kind has no jets.
 
 1. **The block norms and the equalizing weight** (`TestEqualizing`): the norms against ``numpy.linalg.norm``
-   block by block, in the block shape for every jet shape (placed by ``blocks_to_weight``, ``check_weight`` accepts
+   block by block, in the block shape for every jet shape (as a batch's block weight, its ``check`` accepts
    them); the weight
    against ``1 / max(x, floor * max(x))``, the floor weight on a zero block, and that the floor is relative.
 2. **Rescaling the direction** (`TestRescaleDirection`): the rescaled data are the data of the SAME dense
@@ -41,6 +41,7 @@ import t3toolbox.backend.entries as bentries
 import t3toolbox.backend.jets as jets
 import t3toolbox.backend.probing as probing
 import t3toolbox.backend.ut3_conversions as ut3_conversions
+from t3toolbox.backend.fitting import LeastSquaresBatch
 
 TOL = 1e-12
 SHAPE = (4, 5, 6)           # the mode sizes N_i
@@ -90,8 +91,8 @@ def slot_factor(lengths, k):
 class TestEqualizing(unittest.TestCase):
 
     def test_the_block_norms_have_the_block_shape(self):
-        """The block shape ``(d,) + F``, ``F`` or ``()`` (per-block quantities, not weights: the data-metric arc); placed
-        by ``blocks_to_weight`` they are a weight the checker accepts."""
+        """The block shape ``(d,) + F``, ``F`` or ``()`` (per-block quantities, not weights: the data-metric arc); as
+        a batch's block weight they are accepted by its ``check``."""
         rng = np.random.default_rng(0)
         for kind in ('probe', 'apply', 'entries'):
             for order in (JET_SHAPES if kind != 'entries' else ((),)):
@@ -103,7 +104,7 @@ class TestEqualizing(unittest.TestCase):
                     with self.subTest(kind=kind, order=order, W=W):
                         self.assertEqual(norms.shape, ((D,) if kind == 'probe' else ()) + F_of(order))
                         for blocks in (norms, prep.equalizing_weight(norms)):
-                            jets.check_weight(kind, order, sample, jets.blocks_to_weight(kind, order, blocks, y))
+                            LeastSquaresBatch(kind, order, sample, y, block_weight=blocks).check(SHAPE)
 
     def test_the_block_norms_are_the_norms_of_the_blocks(self):
         rng = np.random.default_rng(1)

@@ -827,10 +827,12 @@ class TestDispatch(unittest.TestCase):
                                 jax.jit(bad)(*jargs)
 
     def test_the_checkers_run_under_jit(self):
-        """Shapes are static, so the checkers of a sample, its data and its weight run on tracers: a good input
+        """Shapes are static, so the checkers of a sample, its data and its two weights run on tracers: a good input
         passes inside a jitted function, a wrong one raises its ``ValueError`` while the function is traced. Input
-        jets at ``(2,)`` for probe and apply; an index with no jets for entries."""
+        jets at ``(2,)`` for probe and apply; an index with no jets for entries. Since K1 part 4 the batch's ``check``
+        (``check_weight`` is deleted): a full weight per sample and a block weight, each refused at a wrong shape."""
         import t3toolbox.backend.jets as jets
+        from t3toolbox.backend.fitting import LeastSquaresBatch
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2,)
         ww = [rng.standard_normal(W + (n,)) for n in shape]
@@ -838,13 +840,13 @@ class TestDispatch(unittest.TestCase):
         line = [jnp.asarray(w) for w in jets.affine_jet(ww, pp)]            # F_in = (2,)
         index = jnp.asarray(np.stack([rng.integers(0, n, size=W) for n in shape]))
         y_probe = [jnp.zeros((3,) + W + (n,)) for n in shape]
-        y_apply, w_probe, w_apply = jnp.zeros((3,) + W), jnp.ones((3, 3, 1, 1)), jnp.ones((3, 1))   # of the type of z
+        y_apply = jnp.zeros((3,) + W)
+        w_probe, w_apply = [jnp.ones((3, 1, n)) for n in shape], jnp.ones((3, 1))   # full weights: W of 1
+        blocks = {'probe': jnp.ones((3, 3)), 'apply': jnp.ones(3), 'entries': jnp.ones(())}
         bad_y = {'probe': [jnp.zeros((3, 5, n)) for n in shape], 'apply': jnp.zeros((3, 5)), 'entries': jnp.zeros(5)}
 
-        def check(kind, order, sample, y, weight):
-            jets.check_sample(kind, order, sample, shape)
-            jets.check_data(kind, order, sample, y)
-            jets.check_weight(kind, order, sample, weight)
+        def check(kind, order, sample, y, full, block):
+            LeastSquaresBatch(kind, order, sample, y, block_weight=block, full_weight=full).check(shape)
             return jnp.zeros(())
 
         import t3toolbox.backend.data_preparation as prep
@@ -856,13 +858,19 @@ class TestDispatch(unittest.TestCase):
         for kind, order, sample, y, weight in (('probe', (2,), line, y_probe, w_probe), ('apply', (2,), line, y_apply, w_apply),
                                                ('entries', (), index, jnp.zeros(W), jnp.ones((1,)))):
             with self.subTest(kind=kind):
-                jax.jit(lambda sample, y, weight: check(kind, order, sample, y, weight))(sample, y, weight)
+                b = blocks[kind]
+                jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, b))(sample, y, weight, b)
                 with self.assertRaisesRegex(ValueError, 'one array per mode|index must have shape'):
-                    jax.jit(lambda sample, y, weight: check(kind, order, sample[:2], y, weight))(sample, y, weight)
+                    jax.jit(lambda sample, y, full, b: check(kind, order, sample[:2], y, full, b))(sample, y, weight, b)
                 with self.assertRaisesRegex(ValueError, 'the data y'):
-                    jax.jit(lambda sample, y, weight: check(kind, order, sample, bad_y[kind], weight))(sample, y, weight)
-                with self.assertRaisesRegex(ValueError, 'the weight of the %s kind' % kind):
-                    jax.jit(lambda sample, y, weight: check(kind, order, sample, y, jnp.ones((3,))))(sample, y, weight)
+                    jax.jit(lambda sample, y, full, b: check(kind, order, sample, bad_y[kind], full, b))(
+                        sample, y, weight, b)
+                with self.assertRaisesRegex(ValueError, 'the full weight of the %s kind' % kind):
+                    jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, jnp.ones((3,)), b))(
+                        sample, y, weight, b)
+                with self.assertRaisesRegex(ValueError, 'the block weight has shape'):
+                    jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, jnp.ones((7,))))(
+                        sample, y, weight, b)
 
     # ---------------------------------------------------- jit bucket: the sampling engine
     def test_jit_the_least_squares_oracle(self):
@@ -877,8 +885,7 @@ class TestDispatch(unittest.TestCase):
         oracle = LeastSquaresOracle()
         jet = [jnp.asarray(w) for w in jets.affine_jet(list(self.ww), list(self.zz))]
         y = [jnp.asarray(a) for a in self.x_other.probe(jet, (1,))]
-        batch = LeastSquaresBatch('probe', (1,), jet, y,
-                                  weight=jets.blocks_to_weight('probe', (1,), jnp.ones((3, 2)), y))
+        batch = LeastSquaresBatch('probe', (1,), jet, y, block_weight=jnp.ones((3, 2)))
         uframe = ubv.UT3Frame.from_t3frame(self.frame)
         layouts = {'ragged': (self.frame.data, batch, self.var.data),
                    'uniform': (uframe.data, pack_batch(batch, uframe.data[0].shape[-1]),
@@ -1470,7 +1477,7 @@ class TestDispatch(unittest.TestCase):
                 data = forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data, s)
                 data = [d + 0.1 for d in data] if name == 'probe' else data + 0.1
                 fit = F.fit(bgeo.ManifoldGeometryOps(), name, s, data,
-                            weight=jnp.asarray([0.5, 1.0, 2.0]) if name == 'probe' else None)
+                            block_weight=jnp.asarray([0.5, 1.0, 2.0]) if name == 'probe' else None)
                 problems = ((fit, [t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data for _ in range(2)]),
                             (F.uniform(fit, ux)[0],
                              [tuple(jnp.asarray(a) for a in ut3.UniformTuckerTensorTrain.from_t3(
@@ -1508,7 +1515,7 @@ class TestDispatch(unittest.TestCase):
                 data = jnp.asarray(dd.forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax(), base, s[0], s[1],
                                               order)) + 0.1
                 fit = F.derivative_fit(bgeo.ManifoldGeometryOps(), base, order, s[0], s[1], data,
-                                       weight=np.array([1.0, 0.5, 0.25]), shape=STRUCT[0])
+                                       block_weight=np.array([1.0, 0.5, 0.25]), shape=STRUCT[0])
                 problems = ((fit, [t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data for _ in range(2)]),
                             (F.uniform(fit, ux)[0],
                              [tuple(jnp.asarray(a) for a in ut3.UniformTuckerTensorTrain.from_t3(
@@ -1705,7 +1712,7 @@ class TestDispatch(unittest.TestCase):
         data = [jnp.asarray(z) + 0.1 for z in dd.forward(x_true.to_jax(), 'probe', ww, pp, order)]
         weight = np.linspace(0.3, 1.5, len(SH) * (order + 1)).reshape(len(SH), order + 1)
         x0 = t3.TuckerTensorTrain.randn(SH, TK, TT).to_jax().data
-        return F.derivative_fit(geom, 'probe', order, ww, pp, data, weight=weight), x0
+        return F.derivative_fit(geom, 'probe', order, ww, pp, data, block_weight=weight), x0
 
     def test_jit_exact_local_model(self):
         """The exact-mode backend LocalModel (hessian='exact') -- hvp, quadratic, curvature_hvp, curvature_quadratic,
@@ -1896,7 +1903,7 @@ class TestDispatch(unittest.TestCase):
         weight = np.linspace(0.3, 1.5, len(SH) * (order + 1)).reshape(len(SH), order + 1)
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SH, TK, TT)).to_jax()
         base = bgeo.ManifoldGeometryOps() if geometry == 'manifold' else bgeo.CorewiseGeometryOps()
-        prob, sc = F.uniform(F.derivative_fit(base, 'probe', order, ww, pp, data, weight=weight), ux0)
+        prob, sc = F.uniform(F.derivative_fit(base, 'probe', order, ww, pp, data, block_weight=weight), ux0)
         return prob, sc, (ww, pp), data, weight, ux0
 
     def test_jit_uniform_exact_ops(self):
@@ -2290,7 +2297,7 @@ class TestDispatch(unittest.TestCase):
                                  'compare by its parameters, not by identity')
 
         # ... the weight is a batch LEAF (P16): a new weight value shares the compilation. Derivative data always
-        # carry a weight (prepare_derivative_data's t! Taylor weight, ones times t! when none is given), so the
+        # carry a block weight (prepare_probe_derivative_data's t! table, ones times t! when none is given), so the
         # unweighted fit has the same tree structure and shares it too; its numbers are its own.
         traces = [0]
         @jax.jit
@@ -2307,8 +2314,9 @@ class TestDispatch(unittest.TestCase):
             for a, b in zip(jax.tree_util.tree_leaves(jitted.variations), jax.tree_util.tree_leaves(eager.variations)):
                 self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-10 * max(norm(np.asarray(b)), 1.0))
 
-        # ... and the weight's SHAPE is structure (M2, the data-metric plan section 4): the same weight written out
-        # full on W, where it had size 1, is a new program (with the same numbers); another value of that shape is not.
+        # ... and the weight's SHAPE is structure (M2, the data-metric plan section 4): the same weight given as a full
+        # weight written out full on W (K1 part 4: the block weight's numbers, in place of the block weight), where the
+        # block weight had no W, is a new program (with the same numbers); another value of that shape is not.
         def build_on_W(seed, scale):
             np.random.seed(seed)
             x = t3.TuckerTensorTrain.randn(SH, TK, TT)
@@ -2316,9 +2324,9 @@ class TestDispatch(unittest.TestCase):
                                      tuple(jnp.asarray(c) for c in x.data[1]))
             y = [jnp.asarray(np.random.randn(*np.shape(z))) for z in dd.forward(x, 'probe', ww, pp, ORDER)]
             oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), y, tuple(x.shape), ORDER, weight)
-            w = jnp.asarray(batch.weight)                                 # (d,) + F + (1,) + (1,): size 1 on W
-            full = scale * jnp.broadcast_to(w, w.shape[:2] + (W,) + w.shape[3:])
-            return fitting.local_model(t3m.MANIFOLD, oracle, dc.replace(batch, weight=full), x)
+            b = jnp.asarray(batch.block_weight)                           # (d,) + F: the block weight, no W
+            full = [scale * jnp.broadcast_to(b[i][:, None, None], np.shape(y_i)) for i, y_i in enumerate(batch.y)]
+            return fitting.local_model(t3m.MANIFOLD, oracle, dc.replace(batch, block_weight=None, full_weight=full), x)
 
         traces = [0]
         @jax.jit

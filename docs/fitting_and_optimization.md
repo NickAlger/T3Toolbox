@@ -424,16 +424,14 @@ on both layers.
 >>> y3 = derivative_data('probe', A, ww3, pp3, 3)                              # derivatives, len=d, (order+1)+W+(Ni,)
 >>> mode_w, order_w = [1.0, 0.6, 0.3], [1.0, 0.5, 0.3, 0.2]                    # (d=3,) and (order+1=4,)
 >>> blocks = np.outer(mode_w, order_w)                                          # ω[mode,order], (3, 4)
->>> omega = fitting.blocks_to_weight('probe', (3,), blocks, y3)                 # a weight of the type of z
->>> y, w, _ = fitting.prepare_derivative_data('probe', (3,), y3, omega)
->>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(),
-...                             fitting.LeastSquaresBatch('probe', (3,), affine_jet(ww3, pp3), y, weight=w), x)
->>> np.shape(w)                                                                 # (d,) + F + W + (edge,), W and edge 1
-(3, 4, 1, 1)
->>> # plain probe: one value per mode, placed the same way:
->>> per_mode = fitting.blocks_to_weight('probe', (), np.array([0.5, 1.0, 2.0]), pdata)
->>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(),
-...                             fitting.LeastSquaresBatch('probe', (), ww, pdata, weight=per_mode), x)
+>>> y, block, _ = fitting.prepare_probe_derivative_data((3,), y3, blocks)      # the Taylor block weight, k! blocks
+>>> batch = fitting.LeastSquaresBatch('probe', (3,), affine_jet(ww3, pp3), y, block_weight=block)
+>>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
+>>> np.shape(block)                                                             # the block shape (d,) + F
+(3, 4)
+>>> # plain probe: one value per mode, the block weight as it is:
+>>> batch = fitting.LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array([0.5, 1.0, 2.0]))
+>>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
 >>> print(model.gradient.is_gauged())
 True
 

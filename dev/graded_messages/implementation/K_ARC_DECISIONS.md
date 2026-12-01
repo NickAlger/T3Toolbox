@@ -466,3 +466,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
     is at order 0 or 1, where `k! = 1`; at order 2 it changes the losses by 60%. An order-2 case is added, its number
     taken from the tree before K1. Also added: a stacked harness fit with a full weight (the one property tested
     before K1 that part 4's conversion left untested).
+75. **Part 4 approved and committed to `k1-wip`** (`K1_part4_HANDOVER.md`; `K1_part4_REVIEW_r1.md` NOT YET on a false
+    account and a missing test, `K1_part4_RESPONSE_r1.md`, `K1_part4_REVIEW_r2.md` SIGN OFF). Built by the seventh
+    and the eighth implementer, reviewed by the ninth reviewer against its own record of the tree before K1. The
+    branch is green again for the first time since part 1.

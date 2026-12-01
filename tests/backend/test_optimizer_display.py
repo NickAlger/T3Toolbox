@@ -19,7 +19,7 @@ import t3toolbox.backend.uniform_fitting as uf
 import t3toolbox.backend.optimizer_display as bdisp
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
 from t3toolbox.backend.regularization import IdentityRegularizer
-from t3toolbox.backend.jets import affine_jet, blocks_to_weight
+from t3toolbox.backend.jets import affine_jet
 import _derivative_data as dd
 import _fits as F                    # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
@@ -309,18 +309,16 @@ def _jets(order, W, rng):
     return [np.stack([np.stack([w, p]), np.stack([q, np.zeros_like(w)])]) for w, p, q in zip(ww, pp, qq)]
 
 
-def _batch(kind, order, W, rng, target, weight=None):
-    """A batch of ``target``'s exact data at a random sample; ``weight`` one value per block (``_weight_shape``),
-    placed on the data by ``blocks_to_weight``."""
+def _batch(kind, order, W, rng, target, block_weight=None):
+    """A batch of ``target``'s exact data at a random sample; ``block_weight`` one value per block
+    (``_weight_shape``), the batch's block weight."""
     if kind == 'entries':
         index = np.stack([rng.integers(0, N, W) for N in SH])
         y = target.entries(index)
-        return LeastSquaresBatch(kind, order, index, y,
-                                 weight=None if weight is None else blocks_to_weight(kind, order, weight, y))
+        return LeastSquaresBatch(kind, order, index, y, block_weight=block_weight)
     sample = _jets(order, W, rng)
     y = target.probe(sample, order) if kind == 'probe' else target.apply(sample, order)
-    return LeastSquaresBatch(kind, order, sample, y,
-                             weight=None if weight is None else blocks_to_weight(kind, order, weight, y))
+    return LeastSquaresBatch(kind, order, sample, y, block_weight=block_weight)
 
 
 def _weight_shape(kind, order):
@@ -399,8 +397,8 @@ class TestMakeNewtonDisplay(unittest.TestCase):
 
     def test_the_errors_against_dense_residuals(self):
         """Each row's train and validation errors are the dense per-block relative errors at the row's point (probe
-        per mode, apply and entries a scalar). The weight is constant within each block (one value per block through
-        blocks_to_weight), so the weighted ratio ‖ω⊙r_b‖/‖ω⊙y_b‖ is the plain one, the 2026.5.0 numbers."""
+        per mode, apply and entries a scalar). The weight is constant within each block (one value per block, the
+        batch's block weight), so the weighted ratio ‖ω⊙r_b‖/‖ω⊙y_b‖ is the plain one, the 2026.5.0 numbers."""
         dense = {'probe': lambda T, b: _dense_probe(T, b.sample),
                  'apply': lambda T, b: _dense_apply(T, b.sample),
                  'entries': lambda T, b: T[tuple(b.sample)]}
@@ -436,10 +434,12 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                 ys = [np.array(a) for a in (batch.y if kind == 'probe' else [batch.y])]
                 for a in ys:
                     a[(slice(None),) * m + (bad,)] += 1e3 * np.linalg.norm(a)
-                omega = [np.ones((1,) * m + (40, 1)) for _ in SH] if kind == 'probe' else np.ones((40,))
+                F = tuple(n + 1 for n in order)                              # K1 part 4: a full weight per sample,
+                omega = [np.ones(F + (40, N)) for N in SH] if kind == 'probe' else np.ones((40,))   # written out
                 for a in (omega if kind == 'probe' else [omega]):
-                    a[(0,) * m + (bad,)] = 0.0
-                batch = LeastSquaresBatch(kind, order, batch.sample, ys if kind == 'probe' else ys[0], weight=omega)
+                    a[(slice(None),) * m + (bad,)] = 0.0
+                batch = LeastSquaresBatch(kind, order, batch.sample, ys if kind == 'probe' else ys[0],
+                                          full_weight=omega)
                 _, records, _, infos = self.run_display(LeastSquaresOracle(), batch, max_newton=12)
                 for rec, info in zip(records, infos):
                     z = getattr(t3.TuckerTensorTrain(*info.x_cores), kind)(batch.sample, order)
@@ -462,8 +462,9 @@ class TestMakeNewtonDisplay(unittest.TestCase):
             with self.subTest(kind=kind):
                 omega = 0.2 + 2.0 * self.rng.random(40)                    # one weight per sample
                 batch = _batch(kind, (), 40, self.rng, self.target)
-                batch = dc.replace(batch, y=_perturb(batch.y, 0.2, self.rng),
-                                   weight=[omega[:, None] for _ in SH] if kind == 'probe' else omega)
+                batch = dc.replace(batch, y=_perturb(batch.y, 0.2, self.rng),        # the edge written out (K1)
+                                   full_weight=[np.broadcast_to(omega[:, None], (40, N)).copy() for N in SH]
+                                   if kind == 'probe' else omega)
                 val_batch = _batch(kind, (), 40, self.rng, self.target)
                 val_batch = dc.replace(val_batch, y=_perturb(val_batch.y, 0.2, self.rng))
                 _, records, _, infos = self.run_display(LeastSquaresOracle(), batch, val_batch, max_newton=2)
@@ -487,7 +488,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
     def test_no_unwt_figure_on_any_run(self):
         """M3: no row prints an ``(unwt …)`` figure: weighted, regularized, or on a drawn batch."""
         oracle = LeastSquaresOracle()
-        weighted = dc.replace(_batch('apply', (), 40, self.rng, self.target), weight=0.5 + self.rng.random(40))
+        weighted = dc.replace(_batch('apply', (), 40, self.rng, self.target), full_weight=0.5 + self.rng.random(40))
         runs = [dict(batch=weighted), dict(batch=weighted, newton=dict(regularizer=IdentityRegularizer(1e-2))),
                 dict(batch=weighted.take(np.arange(0, 40, 2)))]
         for i, run in enumerate(runs):
@@ -495,6 +496,17 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                 _, _, printed, _ = self.run_display(oracle, run['batch'], max_newton=2, newton=run.get('newton'))
                 for text in printed:
                     self.assertNotIn('unwt', text)
+
+    def test_a_validation_block_weight_of_another_shape_is_refused(self):
+        """K1 part 4 (review r1, finding 1): the display asks the validation batch for ``y_block_sumsq`` alone, a
+        query that never reaches the engine; a per-slot block weight ``(n + 1,)`` on a probe batch with ``d = n + 1``
+        (``(3,)`` at ``order = (2,)``, ``d = 3``) would be read per mode over every slot, silently, without the
+        oracle's own check of its sums. The run raises, by the oracle's own sums (the message names its query)."""
+        self.assertEqual(len(SH), 3)
+        batch = _batch('probe', (2,), 40, self.rng, self.target)
+        val_batch = dc.replace(_batch('probe', (2,), 15, self.rng, self.target), block_weight=np.array([1., .5, .25]))
+        with self.assertRaisesRegex(ValueError, r'LeastSquaresOracle\.query: the block weight has shape \(3,\)'):
+            self.run_display(LeastSquaresOracle(), batch, val_batch, max_newton=1)
 
     def test_the_queries(self):
         """What the display asks of the oracle: y_block_sumsq once per batch for the callback's life (two runs); each

@@ -246,7 +246,7 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
                 w.reshape(-1)[::5] = 0.0
             y, weight = (y, weight) if kind == 'probe' else (y[0], weight[0])
             oracle = LeastSquaresOracle()
-            drawn = LeastSquaresBatch(kind, order, sample, y, weight=weight).take(indices)
+            drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(indices)
             gamma = float(drawn.minibatch_scale)
             forward = (lambda T: T.entries(drawn.sample)) if kind == 'entries' else \
                 (lambda T: getattr(T, kind)(drawn.sample, order))
@@ -259,7 +259,7 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
 
             def misfit(cores):
                 X = t3.TuckerTensorTrain(*cores).to_dense()
-                return gamma * dense_oracle.misfit_full(kind, X, dense_sample, drawn.y, drawn.weight, order)
+                return gamma * dense_oracle.misfit_full(kind, X, dense_sample, drawn.y, drawn.full_weight, order)
 
             self.assertEqual(gamma, 2.0)
             for family, blocks in ((0, gB), (1, gG)):

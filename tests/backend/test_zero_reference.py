@@ -412,7 +412,7 @@ class TestLayerIndependence(unittest.TestCase):
         else:
             pp = _unit_rows(rng, 40, shape)
             omega = np.tile(np.array([1.0, 0.5, 0.25]), (len(shape), 1))      # per order, every mode
-            fit = F.derivative_fit(geom, 'probe', 2, ww, pp, dd.forward(A, 'probe', ww, pp, 2), weight=omega)
+            fit = F.derivative_fit(geom, 'probe', 2, ww, pp, dd.forward(A, 'probe', ww, pp, 2), block_weight=omega)
         ufit, ux = F.uniform(fit, uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(x), sharing), sharing)
         return (fit, x.data), (ufit, ux)
 

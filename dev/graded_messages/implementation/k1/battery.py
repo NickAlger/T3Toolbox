@@ -43,8 +43,26 @@ import traceback
 
 import numpy as np
 
-ROUNDING_TAGS = ('/both/', 'uniform/y_block_sumsq', 'uniform/f_resolution')
-RTOL_ROUNDING, RTOL_JAX = 1e-13, 1e-12
+ROUNDING_TAGS = ('/both/', 'uniform/y_block_sumsq', 'uniform/f_resolution')   # kept for the record: the last two
+RTOL_ROUNDING, RTOL_JAX = 1e-13, 1e-12                                        # never matched a key (decision 63)
+# (part 4) the rows compared to rounding under --expect new, each with its reason: a key is in this class when it
+# contains the tag (and, for the uniform sums, ends with the output's name)
+ROUNDING_REASONS = {
+    '/both/': 'both weights: the product of the two weights regrouped (block**2 * full**2 against (block * full)**2)',
+    '/both float32': 'both weights, in float32: the product regrouped, to float32\'s precision',
+    '/written_out/': 'a weight written out to z\'s shape where the old form broadcast it: the engine reduces a full '
+                     'array where it reduced a broadcast one (the orchestrator\'s point 3, 2026-12-01)',
+}
+
+
+def rounding_reason(key):
+    '''Why ``key`` is compared to rounding under --expect new, or None (bitwise).'''
+    for tag, reason in ROUNDING_REASONS.items():
+        if tag in key:
+            return reason
+    if '/uniform/' in key and (key.endswith('/y_block_sumsq') or key.endswith('/f_resolution')):
+        return 'the oracle\'s own sums on the uniform layer: one reduction over the packed array (note section 3)'
+    return None
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -111,6 +129,19 @@ class _Api:
         if self.form == 'old':
             return self.bopt.flat_draw(oracle, batch, size)
         return self.bopt.flat_draw(batch, size)
+
+    # (part 4) the batch's data metric, its full weight, and the test harness's block-weight keyword
+    def data_metric(self, batch, r):
+        if self.form == 'new':
+            return batch.data_metric(r)
+        return self.jets.data_metric(r, batch.weight, batch.minibatch_scale)
+
+    def full_of(self, batch):
+        '''A batch made with a full weight only: that weight as the batch holds it (packed, drawn).'''
+        return batch.full_weight if self.form == 'new' else batch.weight
+
+    def harness_block(self, block):
+        return dict(block_weight=block) if self.form == 'new' else dict(weight=block)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -277,6 +308,8 @@ def oracle_rows(api, rec):
                         if which == 'uniform':
                             batch = api.pack(kind, order, batch, max(SHAPE))
                             rec.put(case + '/packed_sample', batch.sample)
+                            if wl == 'full':                     # (part 4) pack_batch of a full weight
+                                rec.put(case + '/packed_full_weight', api.full_of(batch))
                         want = want_all
                         extra = {}
                         if which != 'uniform':
@@ -290,6 +323,18 @@ def oracle_rows(api, rec):
                         sub = api.take(oracle, batch, idx)
                         rec.put(case + '/take/minibatch_scale', np.asarray(sub.minibatch_scale))
                         rec.put(case + '/take/y', sub.y)
+                        if wl == 'full':                         # (part 4) take of a full weight
+                            rec.put(case + '/take/full_weight', api.full_of(sub))
+                        if which == 'manifold':                  # (part 4) the batch's data metric, full and drawn
+                            r = [rng.standard_normal(np.shape(a)) for a in y] if kind == 'probe' else \
+                                rng.standard_normal(np.shape(y))
+                            r = [np.broadcast_to(a, np.shape(a)[:-1 - len(C)] + C + np.shape(a)[-1:]) if C else a
+                                 for a in r] if kind == 'probe' else r
+                            if C and kind != 'probe':
+                                r = np.broadcast_to(r, np.shape(r)[:-len(C)] + C)
+                            rec.put(case + '/data_metric/full', api.data_metric(batch, r))
+                            r_sub = api.take(oracle, api.batch(kind, order, sample, r), idx).y
+                            rec.put(case + '/data_metric/drawn', api.data_metric(sub, r_sub))
                         values, _ = oracle.query(frame, sub, want, **extra)
                         for name, value in zip(want, values):
                             rec.put('%s/drawn/%s' % (case, name), value)
@@ -422,6 +467,92 @@ def optimizer_rows(api, rec):
                                                                   x0, order=1, weight=wmat, max_newton=4))
     run('opt/old_form_probe', lambda: topt.newton_cg(t3m.MANIFOLD, 'probe', ww, list(target.probe(ww)), x0,
                                                      weight=block, max_newton=4))
+    # (part 4) the old call form for apply and entries derivatives with weights, and a packed probe dataset on a
+    # uniform x0 (2026.5.0 ran it; the branch refused it from P16, 282b46a9 included; the translation unpacks it
+    # first, P4-5: the released run restored)
+    adata = np.stack([np.asarray(target.apply(ww)), np.asarray(target.apply(pp))])
+    run('opt/old_form_apply_derivatives', lambda: topt.newton_cg(t3m.MANIFOLD, 'apply_derivatives', (ww, pp), adata,
+                                                                  x0, order=1, weight=[1.0, 0.4], max_newton=4))
+    index = np.stack([rng.integers(0, n, size=40) for n in SHAPE])
+    edata = np.stack([np.asarray(target.entries(index)), rng.standard_normal(40)])
+    run('opt/old_form_entries_derivatives', lambda: topt.newton_cg(t3m.MANIFOLD, 'entries_derivatives', (index, pp),
+                                                                    edata, x0, order=1, weight=[0.7, 1.3],
+                                                                    max_newton=4))
+    from t3toolbox.backend.ut3_operations import pack_vectors
+    packed = pack_vectors(list(target.probe(ww)), int(np.shape(ux0.data[0])[-1]))
+    run('opt/old_form_probe_packed_uniform', lambda: topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', ww, packed, ux0,
+                                                                    weight=block, max_newton=4))
+    run('opt/old_form_probe_ragged_uniform', lambda: topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', ww,
+                                                                    list(target.probe(ww)), ux0, weight=block,
+                                                                    max_newton=4))
+
+
+def harness_rows(api, rec):
+    '''(part 4) Short backend ``newton_cg`` runs of the test harness's fit patterns (``tests/_fits.py`` of the tree):
+    derivative fits of the three kinds with no weight and with a block weight, a uniform derivative fit, the objective
+    of a stacked fit whose data are shared by the stack; and batches built here with a full weight per sample (the
+    same written-out array on every tree) and with both weights.'''
+    import os
+    import t3toolbox
+    import t3toolbox.tucker_tensor_train as t3
+    import t3toolbox.uniform_tucker_tensor_train as ut3
+    from t3toolbox.backend.geometry import ManifoldGeometryOps
+    tests = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(t3toolbox.__file__))), 'tests')
+    if tests not in sys.path:
+        sys.path.insert(0, tests)
+    import _fits as F
+    import _derivative_data as dd
+    geom, n, W = ManifoldGeometryOps(), 2, 20
+    for kind in ('probe', 'apply', 'entries'):
+        for wl in ('none', 'block'):
+            case = 'harness/derivative_fit/%s/%s' % (kind, wl)
+            try:
+                rng = np.random.default_rng(51)
+                np.random.seed(51)
+                target = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
+                x0 = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
+                first = (np.stack([rng.integers(0, N, size=W) for N in SHAPE]) if kind == 'entries'
+                         else [rng.standard_normal((W, N)) for N in SHAPE])
+                pp = [rng.standard_normal((W, N)) for N in SHAPE]
+                data = dd.forward(target, kind, first, pp, n)
+                block = (0.5 + rng.random((len(SHAPE), n + 1)) if kind == 'probe' else 0.5 + rng.random(n + 1))
+                fit = F.derivative_fit(geom, kind, n, first, pp, data, shape=SHAPE,
+                                       **(api.harness_block(block) if wl == 'block' else {}))
+                x, stats = fit.newton_cg(x0.data, max_newton=4)
+                rec.put(case + '/dense', t3.TuckerTensorTrain(*x).to_dense())     # gauge-free (the cores are not)
+                rec.put(case + '/stats', _history(stats))
+                if kind == 'probe':
+                    ux = ut3.UniformTuckerTensorTrain.from_t3(x0)
+                    ufit, start = F.uniform(fit, ux)
+                    x, stats = ufit.newton_cg(start, max_newton=4)
+                    rec.put(case + '/uniform/x', x)
+                    rec.put(case + '/uniform/stats', _history(stats))
+                    xs = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=(2,))
+                    rec.put(case + '/shared_over_C2/objective', F.shared_over(fit, (2,)).objective(xs.data))
+            except Exception as exc:
+                rec.error(case, exc)
+                traceback.print_exc()
+    for kind, order in (('probe', (1,)), ('apply', (2,)), ('entries', ())):
+        for wl in ('full_per_sample', 'both'):
+            case = 'harness/batch/%s%s/%s' % (kind, order, wl)
+            try:
+                rng, x, sample, y, block, _ = _problem(61, kind, order, W=12)
+                m = len(order)
+                per_sample = 0.5 + rng.random(12)                  # one value per sample, written out
+                shapes = [np.shape(a) for a in y] if kind == 'probe' else [np.shape(y)]
+                full = [np.array(np.broadcast_to(per_sample.reshape((1,) * m + (12,) + (1,) * (len(s) - m - 1)), s))
+                        for s in shapes]
+                full = full if kind == 'probe' else full[0]
+                oracle = api.oracle(kind, order)
+                batch = api.batch(kind, order, sample, y, block if wl == 'both' else None, full)
+                np.random.seed(62)
+                x0 = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
+                xo, stats = api.bopt.newton_cg(geom, oracle, batch, x0, max_newton=4)
+                rec.put(case + '/dense', t3.TuckerTensorTrain(*xo).to_dense())
+                rec.put(case + '/stats', _history(stats))
+            except Exception as exc:
+                rec.error(case, exc)
+                traceback.print_exc()
 
 
 def jit_rows(api, rec):
@@ -448,7 +579,8 @@ def jit_rows(api, rec):
 def main_record(prefix, form):
     api = _Api(form)
     rec = _Record()
-    for part in (engine_rows, engine_dtype_rows, oracle_rows, batch_rows, display_rows, optimizer_rows, jit_rows):
+    for part in (engine_rows, engine_dtype_rows, oracle_rows, batch_rows, display_rows, optimizer_rows, harness_rows,
+                 jit_rows):
         try:                                            # an intermediate tree may refuse a whole part (part2:
             part(api, rec)                              # the display's probe block weight, through the bridge)
         except Exception as exc:
@@ -515,34 +647,72 @@ def compare_part2(a, b):
     return not bad
 
 
+# (part 4) rows whose change is the point, under --expect new: listed with what each tree recorded, never judged
+EXPECTED_CHANGES = {
+    'opt/old_form_probe_packed_uniform': 'P4-5: the branch refused a packed probe dataset on a uniform x0 from P16 '
+                                         '(282b46a9 included; 2026.5.0 ran it); the '
+                                         'translation unpacks it first (its run must be the ragged one, '
+                                         'opt/old_form_probe_ragged_uniform, bitwise: checked below)',
+}
+
+
 def compare(a, b, expect):
     if expect == 'part2':
         return compare_part2(a, b)
     za, zb = np.load(a + '.npz'), np.load(b + '.npz')
     na, nb = json.load(open(a + '.json')), json.load(open(b + '.json'))
     bad = []
-    if set(za.files) != set(zb.files):
-        bad.append('array keys differ: only in %s %s; only in %s %s' % (a, sorted(set(za.files) - set(zb.files))[:20],
-                                                                        b, sorted(set(zb.files) - set(za.files))[:20]))
+    if expect == 'new':
+        for prefix, reason in EXPECTED_CHANGES.items():
+            ina = sorted(k for k in set(za.files) | set(na) if k.startswith(prefix))
+            inb = sorted(k for k in set(zb.files) | set(nb) if k.startswith(prefix))
+            print('EXPECTED CHANGE %s (%s): %s: %s; %s: %d keys' % (prefix, reason, a, [na.get(k, 'array') for k in ina],
+                                                                   b, len(inb)))
+            twin = prefix.replace('_packed_', '_ragged_')
+            for k in inb:
+                t = twin + k[len(prefix):]
+                same = (k in zb.files and t in zb.files and zb[k].tobytes() == zb[t].tobytes()
+                        and zb[k].shape == zb[t].shape) or (k in nb and nb.get(t) == nb[k])
+                if not same:
+                    bad.append('%s is not its ragged twin %s bitwise' % (k, t))
+            za_files = [k for k in za.files if not k.startswith(prefix)]
+            zb_files = [k for k in zb.files if not k.startswith(prefix)]
+            na = {k: v for k, v in na.items() if not k.startswith(prefix)}
+            nb = {k: v for k, v in nb.items() if not k.startswith(prefix)}
+    else:
+        za_files, zb_files = list(za.files), list(zb.files)
+    if set(za_files) != set(zb_files):
+        bad.append('array keys differ: only in %s %s; only in %s %s' % (a, sorted(set(za_files) - set(zb_files))[:20],
+                                                                        b, sorted(set(zb_files) - set(za_files))[:20]))
     if na != nb:
         diff = sorted(k for k in set(na) | set(nb) if na.get(k) != nb.get(k))
         bad.append('notes differ at %d keys, e.g. %s' % (len(diff), [(k, na.get(k), nb.get(k)) for k in diff[:10]]))
     counts = dict(bitwise=0, rounding=0, jax=0)
-    for key in sorted(set(za.files) & set(zb.files)):
+    by_class = {}                                       # (class, the row's family) -> count, for the handover
+    for key in sorted(set(za_files) & set(zb_files)):
         x, y = za[key], zb[key]
+        family = key.split('/')[0]
         if x.dtype == y.dtype and x.shape == y.shape and x.tobytes() == y.tobytes():
             counts['bitwise'] += 1
+            cls = 'bitwise' if not (expect == 'new' and rounding_reason(key)) else 'bitwise, in a rounding class'
+            by_class[(cls, family)] = by_class.get((cls, family), 0) + 1
             continue
         if expect == 'new':
-            tol = RTOL_JAX if key.startswith('jit') else (RTOL_ROUNDING if any(t in key for t in ROUNDING_TAGS)
-                                                         else None)
+            tol = RTOL_JAX if key.startswith('jit') else (RTOL_ROUNDING if rounding_reason(key) else None)
             if tol is not None and x.shape == y.shape:
                 rel = float(np.linalg.norm((x - y).ravel()) / max(np.linalg.norm(y.ravel()), 1e-300))
+                if tol == RTOL_ROUNDING and x.dtype == np.float32:
+                    tol = 1e-6                                  # float32 to its precision (as compare_part2)
                 if rel <= tol:
-                    counts['rounding' if tol == RTOL_ROUNDING else 'jax'] += 1
+                    counts['rounding' if tol != RTOL_JAX else 'jax'] += 1
+                    cls = 'jax' if tol == RTOL_JAX else 'rounding: ' + rounding_reason(key)[:40]
+                    cls += ' (float32)' if x.dtype == np.float32 else ''
+                    by_class[(cls, family)] = by_class.get((cls, family), 0) + 1
                     continue
         bad.append('%s: %s %s vs %s %s' % (key, x.dtype, x.shape, y.dtype, y.shape))
-    print('compared %d keys: %s; %d notes equal: %s' % (len(set(za.files) & set(zb.files)), counts, len(na), na == nb))
+    print('compared %d keys: %s; %d notes equal: %s' % (len(set(za_files) & set(zb_files)), counts, len(na), na == nb))
+    for (cls, family), count in sorted(by_class.items()):
+        print('  %-60s %-12s %d' % (cls, family, count))
     for line in bad[:50]:
         print('MISMATCH', line)
     print('RESULT:', 'PASS' if not bad else 'FAIL (%d)' % len(bad))

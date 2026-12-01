@@ -45,7 +45,6 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.backend.jets as jets
 import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.backend.ut3_operations as ut3o
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
@@ -80,7 +79,7 @@ def jet_sample(kind, rng, order, n=6):
     return [rng.standard_normal(F_in + (n, N)) for F_in, N in zip(sizes, SHAPE)]
 
 
-def weight_of(kind, rng, order):                    # one value per block (placed by blocks_to_weight in Fixture.batch)
+def weight_of(kind, rng, order):                    # one value per block (the block weight of Fixture.batch)
     F = tuple(k + 1 for k in order)
     if kind == 'entries':
         return np.asarray(0.5 + rng.random())
@@ -93,24 +92,19 @@ def data_of(kind, target, sample, order):
     return getattr(target, kind)(sample, order)
 
 
-def y_metric_y(kind, y, weight, z):
-    """<y, M y> at gamma = 1, written out: y and the weight expanded to z's shape by np.repeat (no broadcasting),
-    summed over every entry of z."""
-    zs = list(z) if kind == 'probe' else [z]
-    ys = list(y) if kind == 'probe' else [y]
-    ws = [None] * len(zs) if weight is None else ([weight[i] for i in range(len(zs))] if kind == 'probe' else [weight])
-    total = 0.0
-    for z_i, y_i, w_i in zip(zs, ys, ws):
-        Y = dense_oracle.expand(y_i, np.shape(z_i))
-        O = np.ones(np.shape(z_i)) if w_i is None else dense_oracle.expand(w_i, np.shape(z_i))
-        total += float(np.sum(O * O * Y * Y))
-    return total
+def y_metric_y(kind, y, block_weight, full_weight, z):
+    """<y, M y> at gamma = 1, written out: the block weight placed by a loop over the blocks, y and the full weight
+    expanded to z's shape by np.repeat (the dense oracle's weighted_two, no broadcasting), summed over every entry of
+    z."""
+    weighted = dense_oracle.weighted_two(kind, z, y, block_weight, full_weight)
+    return float(sum(np.sum(a * a) for a in (weighted if kind == 'probe' else [weighted])))
 
 
-def y_block_metric_y(kind, order, y, weight, z):
-    """<y, M y> at gamma = 1 per block, written out: y and the weight expanded to z's shape by np.repeat (the dense
-    oracle's weighted_full), then a loop over the blocks (block_sumsq_full)."""
-    return dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_full(kind, z, y, weight), len(order))
+def y_block_metric_y(kind, order, y, block_weight, full_weight, z):
+    """<y, M y> at gamma = 1 per block, written out: y weighed as in y_metric_y (the dense oracle's weighted_two),
+    then a loop over the blocks (block_sumsq_full)."""
+    return dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_two(kind, z, y, block_weight, full_weight),
+                                         len(order))
 
 
 class Fixture(unittest.TestCase):
@@ -126,8 +120,7 @@ class Fixture(unittest.TestCase):
     def batch(self, kind, order, scale=None):
         s = jet_sample(kind, self.rng, order)
         y = data_of(kind, self.target, s, order)
-        return LeastSquaresBatch(kind, order, s, y,
-                                 weight=jets.blocks_to_weight(kind, order, weight_of(kind, self.rng, order), y),
+        return LeastSquaresBatch(kind, order, s, y, block_weight=weight_of(kind, self.rng, order),
                                  minibatch_scale=scale)
 
 
@@ -162,7 +155,8 @@ class TestTheEngineAdditions(Fixture):
             b = self.batch(kind, order)
             for (layout, call), (frame, dirs) in layouts.items():
                 for want in patterns:
-                    args = dict(order=order, y=b.y, full_weight=b.weight, **dirs)    # the bridge's form (K1 part 2)
+                    args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
+                                **dirs)                                    # the oracle's form (K1 part 4)
                     variants = [('plain', args)]
                     if kind == 'probe' and call == 'manifold' and layout == 'ragged' and 'z' in want:
                         variants.append(('Vc', dict(args, Vc=self.frame.data[0])))      # a z route through Vc
@@ -216,7 +210,8 @@ class TestTheEngineAdditions(Fixture):
                         return original(rule, *a, **k)
                     with unittest.mock.patch.object(sv, '_run', side_effect=counting):
                         _, held = oracle.query(self.frame.data, b, want, **d)
-                    args = dict(order=order, y=b.y, full_weight=b.weight, **d)       # the bridge's form (K1 part 2)
+                    args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
+                                **d)                                       # the oracle's form (K1 part 4)
                     free = sv.computed_names(kind, self.frame.data, b.sample, want, **args)
                     # holding adds no work: the oracle runs exactly what want alone runs (nothing computed to be held)
                     self.assertEqual(frozenset(n for n in ran if not n.startswith('_')), free)
@@ -230,8 +225,8 @@ class TestTheEngineAdditions(Fixture):
                         self.assertIs(held2[name], held[name])
                     self.assertEqual(set(held2.keys()) - set(held.keys()),
                                      set(HOLD) & sv.computed_names(kind, self.frame.data, b.sample, ('g',),
-                                                                   order=order, y=b.y, full_weight=b.weight,
-                                                                   held=held))
+                                                                   order=order, y=b.y, block_weight=b.block_weight,
+                                                                   full_weight=b.full_weight, held=held))
 
     def test_frame_shape(self):
         """The mode sizes for the four forms: from the Tucker cores on ragged, from the static shape on uniform (not
@@ -281,17 +276,18 @@ class TestQuery(Fixture):
                         d = dict(core_directions=self.dirs, **({'variations': self.v} if call == 'manifold' else {}))
                         got, held = oracle.query(frame, b, WANT, **d)
                         ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y,
-                                                    full_weight=b.weight, **d)
+                                                    block_weight=b.block_weight, full_weight=b.full_weight, **d)
                         for name, a, c in zip(WANT, got, ref):
                             self.assertEqual(relerr(a, c), 0.0, name)
                         self.assertTrue(set(held.keys()) <= set(HOLD))
                         free = sv.computed_names(kind, frame, b.sample, WANT, order=order, y=b.y,
-                                                 full_weight=b.weight, **d)
+                                                 block_weight=b.block_weight, full_weight=b.full_weight, **d)
                         self.assertEqual(set(held.keys()), free & set(HOLD))
                         (ybs, fres, f), _ = oracle.query(frame, b, ('y_block_sumsq', 'f_resolution', 'f'))
-                        ybs_ref = y_block_metric_y(kind, order, b.y, b.weight, dict(zip(WANT, got))['r'])
+                        ybs_ref = y_block_metric_y(kind, order, b.y, b.block_weight, b.full_weight,
+                                                   dict(zip(WANT, got))['r'])
                         self.assertLess(relerr(ybs, ybs_ref), 1e-13)
-                        wy = math.sqrt(y_metric_y(kind, b.y, b.weight, b.y))         # the fixture's y has z's shape
+                        wy = math.sqrt(y_metric_y(kind, b.y, b.block_weight, b.full_weight, b.y))  # y has z's shape
                         eps = np.finfo(float).eps
                         self.assertLess(abs(float(fres) - eps * (wy * math.sqrt(2 * float(f)) + float(f))),
                                         1e-12 * float(fres))
@@ -336,11 +332,12 @@ class TestTheResolutionDtype(Fixture):
         b = self.batch('apply', (2,))
         f32 = lambda t: tuple(f32(a) for a in t) if isinstance(t, (tuple, list)) else np.asarray(t, np.float32)
         frame = f32(self.frame.data)
-        b32 = LeastSquaresBatch('apply', (2,), f32(b.sample), f32(b.y), weight=f32(b.weight))
+        b32 = LeastSquaresBatch('apply', (2,), f32(b.sample), f32(b.y), block_weight=f32(b.block_weight))
         (f, fres, ybs), _ = LeastSquaresOracle().query(frame, b32, ('f', 'f_resolution', 'y_block_sumsq'))
         self.assertEqual(np.asarray(f).dtype, np.float32)
         self.assertEqual(np.asarray(ybs).dtype, np.float32)                  # the block sums in the result dtype too
-        wy = math.sqrt(y_metric_y('apply', np.asarray(b32.y, float), np.asarray(b32.weight, float), b32.y))
+        wy = math.sqrt(y_metric_y('apply', np.asarray(b32.y, float), np.asarray(b32.block_weight, float), None,
+                                  b32.y))
         expected = float(np.finfo(np.float32).eps) * (wy * math.sqrt(2 * float(f)) + float(f))
         self.assertLess(abs(float(fres) - expected), 1e-5 * expected)
 
@@ -365,7 +362,8 @@ class TestTheCorewiseDirection(Fixture):
         # on a manifold frame both forms go through as given
         (JtJp, Kp), _ = oracle.query(self.frame.data, b, ('JtJp', 'Kp'), variations=self.v, core_directions=self.dirs)
         ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y,
-                                    full_weight=b.weight, variations=self.v, core_directions=self.dirs)
+                                    block_weight=b.block_weight, full_weight=b.full_weight, variations=self.v,
+                                    core_directions=self.dirs)
         self.assertEqual(relerr((JtJp, Kp), ref), 0.0)
 
 
@@ -408,24 +406,23 @@ class TestTheMinibatchScale(Fixture):
                     for name in ('f', 'g', 'Jp_norm_sq', 'JtJp', 'Kp', 'f_resolution', 'r_block_sumsq',
                                  'y_block_sumsq'):                                      # times the scale, once (M3)
                         self.assertLess(relerr(values[name], [s * a for a in leaves(unscaled[name])]), 1e-15, name)
-                    w = sub.weight
-                    def inner(a, c):                                              # scale * <a, w^2 c>
+                    bw, fw = sub.block_weight, sub.full_weight
+                    weighed = lambda a: dense_oracle.weighted_two(kind, a, a, bw, fw)   # b * f * a, written out
+                    def inner(a, c):                                              # scale * <a, (b f)^2 c>
                         if kind == 'probe':
-                            return s * sum(float(np.sum(dense_oracle.expand(w[i], a[i].shape) ** 2 * a[i] * c[i]))
-                                           for i in range(3))
-                        return s * float(np.sum(dense_oracle.expand(w, np.shape(a)) ** 2 * a * c))
+                            return s * sum(float(np.sum(p * q)) for p, q in zip(weighed(a), weighed(c)))
+                        return s * float(np.sum(weighed(a) * weighed(c)))
                     f, r, Jp = float(values['f']), values['r'], values['Jp']
                     pg = sum(float(np.sum(p * q)) for P, Q in zip(self.v, values['g']) for p, q in zip(P, Q))
                     self.assertLess(abs(f - 0.5 * inner(r, r)), 1e-13 * f)
                     self.assertLess(abs(inner(Jp, r) - pg), 1e-12 * max(abs(pg), 1.0))
                     Jn = float(values['Jp_norm_sq'])
                     self.assertLess(abs(Jn - inner(Jp, Jp)), 1e-12 * Jn)
-                    blocks = s * dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_full(kind, r, r, w),
-                                                               len(order))      # scale * <r, w^2 r> per block
+                    blocks = s * dense_oracle.block_sumsq_full(kind, weighed(r), len(order))  # scale * <r, M r>/block
                     self.assertLess(relerr(values['r_block_sumsq'], blocks), 1e-13)
                     # f_resolution from the UNSCALED values, then the scale once (not s**1.5)
                     fb = f / s
-                    wy = math.sqrt(y_metric_y(kind, sub.y, w, values['r']))
+                    wy = math.sqrt(y_metric_y(kind, sub.y, bw, fw, values['r']))
                     expected = s * np.finfo(float).eps * (wy * math.sqrt(2 * fb) + fb)
                     self.assertLess(abs(float(values['f_resolution']) - expected), 1e-12 * expected)
 
@@ -445,6 +442,7 @@ class TestTheBatch(Fixture):
                     self.assertEqual(sub.minibatch_scale, 2.0)
                     self.assertIs(sub.drawn_indices, idx)
                     self.assertEqual(sub.take(np.array([0])).minibatch_scale, 6.0)     # nested: multiplied
+                    self.assertIs(sub.block_weight, full.block_weight)                # constant over the samples
                     m = len(order)
                     if kind == 'entries':
                         self.assertTrue(np.array_equal(sub.sample, full.sample[:, idx]))
@@ -474,7 +472,10 @@ class TestTheBatch(Fixture):
             order = ORDERS[kind][-1]
             good = self.batch(kind, order)
             good.check(SHAPE)
-            bad = {'weight': dc.replace(good, weight=np.ones(7))}
+            z_shaped = [np.ones(np.shape(a)) for a in good.y] if kind == 'probe' else np.ones(np.shape(good.y))
+            dc.replace(good, full_weight=z_shaped).check(SHAPE)                 # both weights, each of its shape
+            bad = {'block weight': dc.replace(good, block_weight=np.ones(7)),
+                   'full weight': dc.replace(good, full_weight=np.ones(7))}
             if kind == 'entries':
                 bad['index rows'] = dc.replace(good, sample=good.sample[:2])
                 bad['y W'] = dc.replace(good, y=good.y[:3])
@@ -494,11 +495,11 @@ class TestTheBatch(Fixture):
         except ImportError:
             self.skipTest('jax is not installed')
         b = self.batch('probe', (2,), scale=2.0)
-        b = dc.replace(b, drawn_indices=np.array([1, 2]))
+        b = dc.replace(b, drawn_indices=np.array([1, 2]), full_weight=[0.5 + np.abs(a) for a in b.y])   # both weights
         leaves_, treedef = jax.tree_util.tree_flatten(b)
         back = jax.tree_util.tree_unflatten(treedef, leaves_)
         self.assertIsInstance(back, LeastSquaresBatch)
-        for name in ('sample', 'y', 'weight', 'minibatch_scale', 'drawn_indices'):
+        for name in ('sample', 'y', 'block_weight', 'full_weight', 'minibatch_scale', 'drawn_indices'):
             self.assertEqual(relerr(getattr(back, name), getattr(b, name)), 0.0)
         bare = LeastSquaresBatch('probe', (2,), b.sample)
         none = jax.tree_util.tree_unflatten(*reversed(jax.tree_util.tree_flatten(bare)))
@@ -559,8 +560,12 @@ class TestTheBatchConstructor(unittest.TestCase):
         ww = [np.ones((4, n)) for n in SHAPE]
         with self.assertRaises(TypeError):
             LeastSquaresBatch('apply', (), ww, np.zeros(4), np.ones(4))
-        b = LeastSquaresBatch('apply', (), ww, np.zeros(4), weight=np.ones(4), minibatch_scale=2.0,
-                              drawn_indices=np.arange(4))
+        with self.assertRaises(TypeError):
+            LeastSquaresBatch('apply', (), ww, np.zeros(4), np.ones(()), np.ones(4))     # both weights, positional
+        with self.assertRaisesRegex(TypeError, r'block_weight=\.\.\., full_weight=\.\.\.'):
+            LeastSquaresBatch(ww, np.zeros(4), None)                   # the constructor's text names both
+        b = LeastSquaresBatch('apply', (), ww, np.zeros(4), block_weight=np.ones(()), full_weight=np.ones(4),
+                              minibatch_scale=2.0, drawn_indices=np.arange(4))
         self.assertEqual(b.minibatch_scale, 2.0)
         r = dc.replace(b, minibatch_scale=None)                        # replace passes every field by keyword
         self.assertEqual((r.kind, r.order, r.minibatch_scale), ('apply', (), None))

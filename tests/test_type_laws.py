@@ -82,11 +82,10 @@ class TestDataMetric(unittest.TestCase):
                 with self.subTest(kind=kind, order=order, function='blocks_to_weight'):
                     assert_law(self, lambda b: jets.blocks_to_weight(kind, order, b, y), (blocks,),
                                (law.P_star(blocks, lead=lead),), lambda w: law.P_star(w, lead=lead))
-                weight = jets.blocks_to_weight(kind, order, blocks, y)
-                method = lambda r, w: LeastSquaresBatch(kind, order, None, y, weight=w,
+                method = lambda r, b: LeastSquaresBatch(kind, order, None, y, block_weight=b,
                                                         minibatch_scale=0.5).data_metric(r)
                 with self.subTest(kind=kind, order=order, function='LeastSquaresBatch.data_metric'):
-                    assert_law(self, method, (y, weight), (law.P(y), law.P_star(weight, lead=lead)), law.P_star)
+                    assert_law(self, method, (y, blocks), (law.P(y), law.P_star(blocks, lead=lead)), law.P_star)
 
 
 class TestConverters(unittest.TestCase):

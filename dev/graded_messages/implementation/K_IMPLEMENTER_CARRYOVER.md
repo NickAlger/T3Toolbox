@@ -590,3 +590,104 @@ Scratch: `scratchpad/implementer7/` (`sites.py REPO`: the part's sites in `tests
 `section8.md`, §8 cut out for `scratchpad/implementer6/check_section8.py`). Wrote `K1_part4_BUILD_PLAN.md` (findings on
 §8, the build order, the evidence); no library change, no test run. Waiting for part 3's commit and part 4's prose
 sign-off before building.
+
+## Part 4: the build (the seventh implementer, from 2026-12-01, on `914ee32d`)
+
+Scratch: `scratchpad/implementer7/`. The build scripts there paste §8's After blocks (`sec8.py`: `blocks(heading)` reads
+the ```text blocks of a subsection; `replace_once` asserts one occurrence). **Do not rerun them**: each refuses a built
+file (its Before text is gone). `libshim/proto_fitting.py` gives `k1/part4_check_math.py` the library's helper in the
+prototype's interface (checks 1 and 2 pass on it: the two sums against loops, `inf`/`nan` in the padding, `take`;
+check 3 compares with the deleted one-weight helpers and stops there, as it must).
+
+Prose first (the orchestrator's two points on review r2): §8.1.8's helper docstring and §8.11 (c) carry the reviewer's
+sentence (the shapes chosen by the frame's layout: on a ragged frame every probe object mode by mode against `N_i`, a
+mode-leading array included); `k1/part4_sites.py`'s keep table is keyed by (file, name) (`KEEP_FILES`; still 226 sites).
+
+- **Step 1 done (backend).** `backend/fitting.py` (§8.1: the fields, `__init__`, `_BATCH_LEAVES`, `data_metric`, `check`,
+  `take`; `_y_metric_y_terms` with its private `_check_data_space` (over `jets._check_against_z`) and `_selected` (the
+  mask by selection); the four old helpers deleted; the bridge gone; the reductions in `query`, the terms once);
+  `backend/jets.py` (§8.4: `check_weight` deleted, `_check_of_type_of_z` with `size_one` over the new core
+  `_check_against_z`, the texts); `uniform_fitting.py` (`pack_data` deleted; `pack_batch` with its three refusals,
+  in order, before any packing); `ut3_operations._pack_data_space` deleted; the texts of `backend/optimizers.py` and
+  `optimizer_display.py`. Two lines re-split for width beyond §8 (`_take_data_space`'s `value` comment and its
+  docstring; `pack_batch`'s third refusal). Module doctests: fitting 53, jets 252, uniform_fitting 13, ut3_operations
+  6, optimizer_display 38, backend optimizers 71, sampling_variables 71, all pass; every "to be pasted" pasted from a
+  run (the refusal lines too). The helper's refusals checked by hand: a `(n+1,)` block weight at `d = n + 1` (ragged
+  and uniform), a padded `y` on a ragged frame, a ragged mode wider than `N_i` within `N` on a uniform frame, a `y`
+  with a `W` of 1: each refused; a good packed batch passes.
+- **Step 2 done (translation, re-exports).** `t3toolbox/optimizers.py` (§8.7: the texts; `_old_fit` with
+  `block_weight=`, the derivative kinds through `prepare_{probe,apply}_derivative_data`, an old packed probe dataset
+  unpacked first; `ut3_operations` imported); `t3toolbox/fitting.py` (§8.8: six re-exports in the docstring's order,
+  each old name at the end of its group; the list; one word). `TestTheTranslation`: its pinned tests pass; only
+  `test_each_old_form_is_the_new_form` is red (it reads `batch.weight`: step 5 converts it).
+- **Step 3 done (pages).** `docs/fitting_and_optimization.md` and `docs/numerical_contracts.md` (§8.9), each run on its
+  own: both pass (outputs pasted; `numerical_contracts.md`'s outputs below the rewrite unchanged).
+- **Red now, by design (steps 4 and 5 turn it green):** every test that builds a batch with `weight=`, reads
+  `.weight`, calls `check_weight` or `pack_data` (the scan's 226 sites less the library's and the pages'), every fit
+  through `tests/_fits.py` (its `weight=`), `tests/test_oracle_data_space.py` and `tests/backend/test_uniform_fitting.py`
+  at collection or on `pack_data`. No suite run has been made on this tree.
+- **Next:** step 4, `tests/_fits.py` (build plan §2); then step 5, the tests file by file by the scan's table
+  (`python3 k1/part4_sites.py . --detail`), the new tests of note §6.3 and §8.11 (b); then the evidence of plan §3 and
+  the orchestrator's message (the battery with its matcher fixed first, `old` from `282b46a9`; the full gate with the
+  slow tier serially; the audits; the mutations; the examples against `282b46a9`).
+- **Step 4 written (the harness), not yet run through its callers.** `tests/_fits.py`: `fit(..., regularizer=None,
+  block_weight=None, full_weight=None, order=())`, `derivative_fit(..., regularizer=None, block_weight=None,
+  shape=None)` through `prepare_{probe,apply}_derivative_data`; `shared_over` / `at_element` on `y` and the full weight
+  only; `old_vocabulary` passes its 2026.5.0 weight as `block_weight=`; the module docstring's builders paragraph.
+  It imports; every caller that passes `weight=` to `fit` / `derivative_fit` is red (`TypeError`) until step 5 renames
+  the keyword (22 calls, the scan's table).
+- **The four examples red since part 2 now run** (exit 0 each, after steps 1 and 2): `fit_hilbert_uniform_probe_
+  derivatives_newton_cg`, `fit_per_mode_weight_probes`, `fit_probe_display`, `fit_shared_factors_jetted_probes`; their
+  outputs in `scratchpad/implementer7/ex/*.log`, **not yet compared with `282b46a9`'s** (that comparison is part of the
+  evidence: run all 14 on a `git archive` of `282b46a9` and on part 4, diff the printed numbers).
+- **Stopped here (the seventh implementer's context, 2026-12-01).** The tree is importable; nothing is running. A
+  successor starts at step 5 (the build plan §2; the scan's table is the list of what to convert), then the evidence.
+
+## Part 4: the tests and the evidence (the eighth implementer, from 2026-12-01 06:10 CT)
+
+Scratch: `scratchpad/implementer8/` (`subs.py`: `sub(path, old, new)` asserts one occurrence; every conversion is a
+pasted Before/After, checked by a targeted run). Steps 1 to 4 read and found sound (nothing questioned so far).
+- **Converted, targeted run green:** `test_transposes_typed`, `test_sampling_typed` (per-entry weights:
+  `full_weight=`), `test_type_laws` (the law on `block_weight=` the blocks), `test_data_preparation` (the batch's
+  `check` with the blocks as its block weight), `backend/test_zero_reference`, `backend/test_uniform_fitting`
+  (`TestPackSampleAndData` on `pack_batch`; the padding asserted zero; the block weight passed through),
+  `test_jets` (the `check_weight` rows rewritten **in place** on the batch's `check`, as a full weight, re-ruled; a
+  departure of place from §8.11 (b), which put them in `test_oracle_data_space.TestCheckBatch`), `test_fitting`,
+  `test_least_squares_oracle` (its two oracles on `oracle_sweeps/oracle.py`'s `weighted_two`), `test_data_metric`.
+- **`test_oracle_data_space` rewritten** (green, 15 tests): every old size-1 pattern on `y`'s non-`C` axes and the
+  full weight's structural axes written out (`written_out`, `np.broadcast_to`); new `TestCheckBatch.test_each_part_
+  wrong_with_both_weights`, `TestPacking.test_pack_batch_refuses_what_packing_would_hide`, `TestTheOraclesOwnSums`
+  (two tests: `inf`/`nan` in the padding read by nothing, the engine's rule when the engine is not asked);
+  the named laws with a block weight beside (zero sample, stacked separate, unbiased). `TestFResolution`: a fifth
+  trial with both weights (count 120 -> 150). The orchestrator's point 2 is how the `inf`/`nan` test is written.
+- **To do from the orchestrator's message (2026-12-01):** (1) a test pinning that the packed old-form probe dataset
+  on a uniform `x0` runs and equals the ragged old form bitwise (a refusal that became a run: a departure in the
+  handover); (3) written-out weights moving `Jp_norm_sq` by 1e-16: the battery's rounding class, rows listed.
+- **Converted (step 5 done, scan exits 0, 2026-12-01 ~07:30 CT):** also `test_block_sums`, `test_dispatch`,
+  `test_jax_absent`, `test_optimizers_frontend` (+ the orchestrator's point-1 test `test_a_packed_old_probe_dataset_
+  on_a_uniform_start_is_the_ragged_one`, not yet run), `backend/test_optimizers`, `backend/test_curvature`,
+  `backend/test_optimizer_display` (+ the validation block-weight refusal), `backend/test_uniform_curvature`.
+  `k1/part4_sites.py`: one keep row added (`test_dispatch.py`, `case.weight`: an engine Case's field). Next: a
+  targeted run of the heavy files, then the `-v` suite detached.
+- **06:31 CT: the `-v` suite started** (`-n 2`, detached, log `scratchpad/implementer8/part4_suite_v.log`).
+- **The weights audit**: `k1/part4_reasons.py` (rules, first match wins) writes `k1/full_weight_reasons_part4.tsv`
+  (159 lines); `diff_audit.py 914ee32d --part 4 --reasons ...` PASS (rerun at the end, the tree may move).
+- **The battery** (`k1/battery.py`): matcher fixed (`rounding_reason(key)`), rows added (data metric, take / pack of
+  a full weight, `harness_rows`, old-form apply/entries derivatives, packed probe on a uniform x0 as an EXPECTED
+  CHANGE compared with its ragged twin bitwise); not yet run. Old trees extracted: `scratchpad/implementer8/old`
+  (282b46a9), `.../p3` (914ee32d). `scratchpad/implementer8/run_examples.sh TREE OUTDIR` for the examples.
+- **07:05 CT: the `-v` suite is GREEN** (1908 passed, 5 skipped, 1 xfailed, 90,809 subtests, 34 min;
+  `k1/part4_suite_v.log.gz`); all 172 recorded nodes pass; tally vs `k1/part3_fixed_suite_v.log.gz` in
+  `k1/tally_part3_vs_part4.txt` (190 nodes differ: the 172, plus 18 accounted for in the handover; 3 of them are part
+  3's review fixes made after that log was taken). Next: doc steps, examples, battery, mutations, Sphinx, slow tier.
+- **07:10 CT: doc steps green** (modules 327, quickstart, 47 pages); **battery PASS** (`k1/battery_old_vs_part4.txt`:
+  7968 bitwise + 1620 rounding (both weights, the uniform own sums); engine rows vs part 3 2860/2860 bitwise,
+  `k1/battery_part3_vs_part4_engine.txt`; records in `scratchpad/implementer8/bat/`). Examples (new then old tree)
+  and the mutations (`k1/part4_mutations.py`, out in `scratchpad/implementer8/mut/out.txt`) running detached.
+  Left: compare the examples, Sphinx, the slow tier, the handover's §3 rest, §4, §5.
+- **07:35 CT: mutations 18/18 caught** (`k1/part4_mutations.txt`); **the 14 examples exit 0 on both trees, printed
+  output identical to 282b46a9's but the wall times** (`k1/part4_examples_logs.tar.gz`). Sphinx then the slow tier
+  started detached (`run_gate.sh --detach -l scratchpad/implementer8/gate_sphinx sphinx slow`).
+- **08:10 CT: part 4 complete.** Sphinx PASS (0 warnings), slow tier PASS (52 passed, 13,076 subtests,
+  `k1/part4_slow.log.gz`); scan exit 0; audit PASS. `K1_part4_HANDOVER.md` written. Nothing running.
+- **Review r1 answered** (`K1_part4_RESPONSE_r1.md`): five findings fixed; touched files rerun green; Q18-Q20 caught.

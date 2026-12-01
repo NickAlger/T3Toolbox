@@ -11,17 +11,18 @@
   per stack element from the reference module (``sampling_definitions``, the dense definitions); every kind, the jet
   shapes ``()``, ``(2,)``, ``(1, 1)``; weights per entry with zeros, per sample with a zero, constant per block, none;
   ``y`` full, shared by the stack, shared by the samples, and (probe) constant over the mode edge. Since K1's part 2
-  the engine gets the per-block weight as its block weight and every other weight, and ``y``, written out to ``z``'s
-  shape but on the stack axes it may share; the oracle half keeps the old forms until K1's part 4.
-- **Data shared by the stack or the samples** count once per entry of ``z``: ``y_block_sumsq`` is ``|C|`` (or ``|W|``)
-  times one copy's (the display's ratio was off by ``sqrt |C|`` before M3).
+  the engine, and since K1's part 4 the oracle, get the per-block weight as the block weight and every other weight,
+  and ``y``, written out to ``z``'s shape but on the stack axes it may share (the values identical).
+- **Data shared by the stack** count once per entry of ``z``: ``y_block_sumsq`` is ``|C|`` times one copy's (the
+  display's ratio was off by ``sqrt |C|`` before M3); a full weight shared by the samples likewise ``|W|`` times. A
+  ``y`` shared by the samples (a ``W`` of 1) is refused since K1's part 4, even for ``y_block_sumsq`` alone.
 - **No weight is the sum of squares**: no weight, a full weight of ones and a block weight of ones give ``Σ r²``
   bitwise; ``y_block_sumsq`` unweighted on a full ``y`` is ``data_block_norms(y)**2``.
 - **The scale**: on a drawn batch both sums are ``n / b`` times the dense sums over the drawn samples, and their ratio
   is the plain subset's; the law ``1/2 Σ_b r_block_sumsq = Σ_C f`` (two routes of the engine, a consistency check).
 
-Garbage in a padding is finite by the house rule (``pack_vectors``: masking multiplies). numpy only (jax dispatch is
-``tests/test_dispatch.py``'s).
+Garbage in a padding is finite here (the engine masks by multiplication until a later slice). numpy only (jax
+dispatch is ``tests/test_dispatch.py``'s).
 """
 import dataclasses as dc
 import math
@@ -182,7 +183,7 @@ def dense_sums(kind, order, frame_at, sample, y, weight, C):
 def with_garbage(pb):
     """A packed probe batch with finite garbage in the padding of every array whose edge is N."""
     garbage = {}
-    for name in ('sample', 'y', 'weight'):
+    for name in ('sample', 'y', 'full_weight'):
         value = getattr(pb, name)
         if value is None:
             continue
@@ -213,7 +214,8 @@ class TestAgainstDenseSums(unittest.TestCase):
                     for w_label, weight in weight_forms(rng, kind, order, C).items():
                         r_ref, y_ref = dense_sums(kind, order, lambda c: tree_at(frame, c[0]) if C else frame,
                                                   sample, y, weight, C)
-                        batch = LeastSquaresBatch(kind, order, sample, y, weight=weight)
+                        batch = LeastSquaresBatch(kind, order, sample, written_out(kind, order, y, C, 'C'),
+                                                  **engine_weight(kind, order, w_label, weight, C))
                         pb = pack_batch(batch, NPACK)
                         if kind == 'probe':
                             pb = with_garbage(pb)
@@ -238,9 +240,12 @@ class TestAgainstDenseSums(unittest.TestCase):
 
 
 class TestSharedData(unittest.TestCase):
-    """A ``y`` shared by the stack (or by the samples) counts once per entry of ``z``: ``y_block_sumsq`` is ``|C|``
-    (``|W|``) times one copy's. Summed over ``y``'s own shape it would count once, and the display's ratio
-    ``sqrt(r_block_sumsq / y_block_sumsq)`` would be ``sqrt |C|`` (``sqrt |W|``) too large."""
+    """A ``y`` shared by the stack counts once per entry of ``z``: ``y_block_sumsq`` is ``|C|`` times one copy's.
+    Summed over ``y``'s own shape it would count once, and the display's ratio ``sqrt(r_block_sumsq /
+    y_block_sumsq)`` would be ``sqrt |C|`` too large. K1 part 4: a ``y`` shared by the samples (a ``W`` of 1) is
+    refused, for ``y_block_sumsq`` alone too (the oracle's own check); the count by ``|W|`` is kept for what may be
+    shared by the samples, a full weight with a ``W`` of 1 (``y`` ones of ``z``'s shape: ``y_block_sumsq`` is then the
+    full weight's squares, ``|W|`` times one copy's)."""
 
     def test_shared_by_the_stack_and_by_the_samples(self):
         rng = np.random.default_rng(5)
@@ -261,10 +266,16 @@ class TestSharedData(unittest.TestCase):
                 y = of_type(kind, copies)
                 one_copy = [np.sum(a ** 2, axis=tuple(range(m, a.ndim))) for a in copies]
                 one_copy = np.stack(one_copy) if kind == 'probe' else one_copy[0]
+                z_like = [np.ones(F + Wb + C + ((N,) if kind == 'probe' else ())) for N in SHAPE[:arrays]]
+                batch = (LeastSquaresBatch(kind, order, sample, y) if label == 'stack' else
+                         LeastSquaresBatch(kind, order, sample, of_type(kind, z_like), full_weight=y))
                 with self.subTest(kind=kind, shared_by=label):
-                    (ybs,), _ = oracle.query(frame, LeastSquaresBatch(kind, order, sample, y, weight=None),
-                                             ('y_block_sumsq',))
+                    (ybs,), _ = oracle.query(frame, batch, ('y_block_sumsq',))
                     self.assertLess(relerr(ybs, counted * one_copy), 1e-13)
+                if label == 'samples':
+                    with self.subTest(kind=kind, refused='a y shared by the samples'):
+                        with self.assertRaisesRegex(ValueError, 'the data y'):
+                            oracle.query(frame, LeastSquaresBatch(kind, order, sample, y), ('y_block_sumsq',))
 
 
 class TestNoWeight(unittest.TestCase):
@@ -294,8 +305,7 @@ class TestNoWeight(unittest.TestCase):
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(plain).tobytes())
                 if not C:
                     with self.subTest(kind=kind, order=order, name='y_block_sumsq'):
-                        (ybs,), _ = LeastSquaresOracle().query(frame, LeastSquaresBatch(kind, order, sample, y,
-                                                                                        weight=None),
+                        (ybs,), _ = LeastSquaresOracle().query(frame, LeastSquaresBatch(kind, order, sample, y),
                                                                           ('y_block_sumsq',))
                         ref = data_preparation.data_block_norms(kind, order, y) ** 2
                         self.assertLess(relerr(ybs, ref), 1e-14)
@@ -318,8 +328,9 @@ class TestTheScale(unittest.TestCase):
             m = len(order)
             weight = of_type(kind, patterned(rng, full, [[False] * m + [True] + [False] * (len(s) - m - 1)
                                                          for s in full], positive=True))
+            weight = written_out(kind, order, weight, (), 'W')      # K1 part 4: the jet axes and edge written out
             oracle = LeastSquaresOracle()
-            drawn = LeastSquaresBatch(kind, order, sample, y, weight=weight).take(indices)
+            drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(indices)
             pick = lambda a: np.take(np.asarray(a), indices, axis=m)           # W is the axis after the jets
             if kind == 'entries':
                 sub_sample = np.asarray(sample)[:, indices]
