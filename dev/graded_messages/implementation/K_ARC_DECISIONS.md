@@ -216,3 +216,29 @@ where it is recorded. Larger rulings are also in `LOG.md`. The design's decision
     (`K_ORCHESTRATOR_HANDOFF.md` §0), since a new session starts from that branch's `CLAUDE.md`. Tokens so far (Opus,
     from the agents' own counts): K0 about 2.0M; K1 so far about 3.6M (the design 1.0M, part 0 about 1.5M, part 1 and
     part 2's prose about 0.9M, the reviewers' orientations within those figures).
+
+## The session resumed (2026-11-30, 23:48 CT)
+
+The maintainer, on resuming: "We can continue the K slice arc now. I'm ambivalent about whether the full weight gets
+public checkers. Probably good for completeness, but also it is small. You can use your judgement. The decisions are
+fine." So entry 29 is Claude's to decide, in K2's design. He asked how many of the `typ.Any`s are new to the refactor
+and how many were there before it; the answer, for the audit after K7:
+
+- **Measured on `k1-wip` at `c0172056` against the branch's base `c96b19db`** (`main`, three `dev/` commits after
+  `v2026.5.0`), counting lines that contain `typ.Any` (annotations, with a few mentions in prose), and reading
+  `git blame -w c96b19db..HEAD` for which of today's lines are unchanged since the base.
+- **The library: 153 lines at the base, 532 now.** Without the exempt dense reference (`sampling_definitions`, 227, a
+  new file): **305 now, of which 63 are lines unchanged since the base and 242 are new or rewritten in the refactor.**
+- By module (base, now, unchanged, new): `backend/optimizers` 63, 108, 35, 73; `backend/jets` (new file) 0, 47, 0,
+  47; `backend/sampling_variables` (new) 0, 28, 0, 28; `backend/fitting` 3, 26, 0, 26; `backend/sampling_steps` (new)
+  0, 23, 0, 23; `t3toolbox/optimizers` 34, 19, 6, 13; `backend/data_preparation` (new) 0, 17, 0, 17;
+  `t3toolbox/fitting` 22, 10, 1, 9; `backend/uniform_fitting` 8, 6, 2, 4; `backend/contractions` 0, 1, 0, 1;
+  `backend/optimizer_display` 2, 1, 0, 1. Untouched by the refactor: `uniform_padded_frames` 6, `geometry` 5,
+  `padded_frames` 3, `common` 2, `fv_operations` 1, the two frame-variations frontends 1 each. The deleted
+  `sampling_derivatives` had 2.
+- Reading it: the refactor did not inherit this debt, it made most of it. Four of the five new sampling modules and
+  the rewritten fitting layer carry 150 of the 242; the two optimizer modules 86, where the frontend's count fell
+  (34 to 19) and the backend's rose (63 to 108) as the oracle's and the batch's duck typing arrived. A line counted
+  as "new" may be an old annotation moved or re-wrapped; blame cannot tell.
+
+Disk: 19 GB free now (8 GB when the session stopped).

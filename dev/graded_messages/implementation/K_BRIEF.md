@@ -99,7 +99,7 @@ output is pasted from a real run; no email address in any file. In addition:
   time, never Sphinx beside tests, nothing left running at the end of a turn. Run the gate detached and wait for it
   (`run_gate.sh --detach`, then `run_gate.sh wait`), since a foreground command is cut off after ten minutes:
   `PATH=/home/nick/miniconda3/envs/t3toolbox/bin:$PATH dev/graded_messages/implementation/run_gate.sh --detach -n 2 -l <logdir>`.
-- **Disk: about 8 GB free** (measured 2026-11-25; less than `BRIEF.md` says). Delete a gate's `sphinx_html` and
+- **Disk: about 19 GB free** (measured 2026-11-30; 8 GB on 2026-11-25). Delete a gate's `sphinx_html` and
   `sphinx_doctrees` once its result is read; delete scratch copies of the code when done; keep logs small (gzip a
   `-v` log that is kept).
 - **Scratch work** goes under
