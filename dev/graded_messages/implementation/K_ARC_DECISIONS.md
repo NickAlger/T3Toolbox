@@ -501,3 +501,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
     K2 moves and renames it. **Recorded, not changed:** the batch's `take` does not itself refuse a `y` with a sample
     axis of 1 (the engine, the oracle's sums and `check` do). **Ruled:** the phrase "a later slice ends it" in
     `backend/fitting.py` goes in part 5 (no reference to the build in a library text).
+79. **Part 5's builder read the plan before building and its points are accepted** (`K1_part5_BUILD_NOTES.md`): two
+    re-based assertions were not independent of the function under test (the prepared derivative data checked
+    against `derivatives_to_taylor`, which shares its scaling helper; a misfit with the library's metric on both
+    sides): both get an index loop on one side, since a re-base is the moment to remove a circular oracle; a
+    property that would have been lost with a deleted test class ("a weight never grows `r`") gets two refusal rows;
+    each re-based test is witnessed once against the old function while it still exists (a plugin that recomputes
+    every call of a new function with the old one and classes it bitwise, rounding or old-refused). **`typ.Any`:** 16
+    of the 83 on K1's signatures become precise (83 to 67), the three of `_prepare_derivative_data` included (a
+    `Union` of the two kinds' types: a sequence for probe, one array for apply; it does not wait for
+    `RaggedOrPacked`). `docs/contributor/signature_style.md`'s sentences follow its new example; the library's
+    signature is not changed to fit the page.
