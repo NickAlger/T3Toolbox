@@ -634,3 +634,20 @@ Disk: 19 GB free now (8 GB when the session stopped).
     `common.xcat` returning a tuple when one side is empty is a fix (2026.5.0's own signature said a tuple), not a
     change of documented behaviour. **For K7's fixtures:** no test row has an index with an empty sample stack,
     `W = (0,)` (checked by hand: it works).
+
+## K3, the plan phase (2026-12-01)
+
+95. **K3's reviewer wrote its first look before the design exists** (`k3/REVIEWER_PRENOTES.md`, seven tools, records
+    of today's tree), and the implementer does not see it until its note is written, as in K2. Found, and kept for
+    the design review: no silent reinterpretation of an array index (an array of shape `(d,)+W` iterates to exactly
+    its `d` members); the batch's readers on two forms between K3 and K5 as the first risk (a packed index read the
+    ragged way gathers modes instead of samples, silently); the uniform frontend's `_check_sample` calls
+    `jets.check_sample`, which K3 deletes, so K3 touches the uniform frontend though the plan does not say so.
+    **Recorded for the maintainer, not K3's to fix beyond what its design already owes:** (a) in 2026.5.0 and today a
+    Python bool in an entries index is read as 1 (`x.entries((True, 0, 1))` is `x.to_dense()[1, 0, 1]`, where numpy's
+    `T[True, 0, 1]` adds an axis); K2's checker refuses a bool and K3 makes the engine and the dense reference
+    refuse it. (b) `sampling_steps.py:795-829` holds a dead nested copy of `xi_gather_step` inside
+    `H_readout_step`, left by P10: for K6 (the remaining helpers) or the backlog. (c) The dense reference's entries
+    one-hot reads the Tucker rank instead of the mode size on a stacked frame (`sampling_definitions.py:281`); the
+    reference documents that it does not support stacked frames, but nothing checks it and `sdef.f` on one returns
+    a wrong shape with no error: a refusal there is cheap and is put to K3's design.
