@@ -355,3 +355,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
 59. **Part 3's findings are fixed by the sixth implementer** (part 3's own is gone), with the should-fix one treated
     as a class: every public function of part 3 is checked for returning its input or a view of it where the
     docstring promises a new array. Part 4's build then goes to a seventh implementer.
+60. **Aliasing in part 3's functions: fixed where a text promises a new array, stated where it does not.** The
+    should-fix finding (with no jets the block weight returned by `derivative_block_weight_to_taylor` and the two
+    `prepare_*` is the caller's own array, integer dtype kept) is fixed for the block weight only. Two inherited
+    aliases that no text promises against stay as behaviour (with nothing to apply, the metrics return `r` itself and
+    the converters a view; at `order = ()` the `prepare_*` give back the caller's `y`), since copying unchanged data
+    costs memory for nothing; each docstring gains one sentence saying so ("copy before writing into it"), and tests
+    pin both. The eighth reviewer measured the class on numpy and jax across the edge cases before the ruling.
+61. **The pages' red, retaken page by page on part 3's tree** (`k1/part3_pages_by_page.txt`, by the changed
+    `run_gate.sh`): two pages, `fitting_and_optimization.md` (35 examples) and `numerical_contracts.md` (9), both
+    since part 2. Part 4 turns both green.

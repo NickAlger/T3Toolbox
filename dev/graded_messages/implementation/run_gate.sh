@@ -291,7 +291,9 @@ step_doctest-quickstart() {
 
 step_doctest-pages() {
   local pages; pages=$(ls docs/*.md docs/contributor/*.md 2> "$LOGDIR/doctest-pages.ls-errors" | grep -v 'doctest_style.md')
-  timed doctest-pages python3 -m doctest $pages          # CI's command. The count of pages is in the summary:
+  # Each page on its own: `python -m doctest a b c` (CI's command) returns at the first file with a failure, so on
+  # a red tree the pages after it were never run (found 2026-12-01; K_ARC_DECISIONS.md 57). Same result when green.
+  timed doctest-pages bash -c 'rc=0; for p in "$@"; do python3 -m doctest "$p" || rc=1; done; exit $rc' doctest-pages $pages
   record doctest-pages $? "$(doctest_counts "$LOGDIR/doctest-pages.log" "$(echo "$pages" | wc -l)")"   # 48 at P0
 }
 
