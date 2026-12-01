@@ -21,6 +21,7 @@ __all__ = [
     'jax_available',
     #
     'NDArray',
+    'RaggedOrPacked',
     'is_ndarray',
     'is_boolean_ndarray',
     'is_jax_ndarray',
@@ -75,6 +76,14 @@ except ImportError:
 NDArray = np.ndarray
 if jax_available:
     NDArray = typ.Union[np.ndarray, jnp.ndarray]
+
+RaggedOrPacked = typ.TypeVar('RaggedOrPacked', typ.Tuple[NDArray, ...], NDArray)
+'''A per-site object in either of its two forms, ragged or packed, the same form in and out.
+
+Ragged is a tuple of ``d`` arrays (a list is accepted where a tuple is, and a tuple is returned); packed is one array
+with the site axis leading (a supercore, or packed vectors). A function annotated with it in several places takes
+them all in one form and returns that form; mixed forms are a structural error. The two words are the ones
+:py:func:`~t3toolbox.backend.packing.form_of` returns.'''
 
 is_ndarray = lambda x: isinstance(x, np.ndarray)
 if jax_available:
@@ -360,10 +369,11 @@ def xwhile(
 
 
 def xcat(
-        x: typ.Union[NDArray, typ.Sequence],  # array (concat on axis 0) or sequence (concat as tuples); same kind as y
-        y: typ.Union[NDArray, typ.Sequence],  # same kind as x
-) -> typ.Union[NDArray, typ.Tuple]:           # x and y concatenated
-    """Concatenate arrays or sequences.
+        x:  RaggedOrPacked,     # an array (joined on axis 0), or a tuple or a list (joined as a tuple); y's form
+        y:  RaggedOrPacked,     # x's form
+) -> RaggedOrPacked:            # x and y joined: one array, or a tuple
+    """Join two arrays on their first axis, or two sequences as one tuple (a list is taken as a tuple is). Mixed forms
+    raise a ``TypeError``.
     """
     if is_ndarray(x):
         if not is_ndarray(y):
@@ -376,18 +386,13 @@ def xcat(
     if not (isinstance(x, typ.Sequence) and isinstance(y, typ.Sequence)):
         raise TypeError('expected two sequences, got %s and %s' % (type(x).__name__, type(y).__name__))
 
-    if len(x) == 0:
-        return y
-    elif len(y) == 0:
-        return x
-    else:
-        return tuple(x) + tuple(y)
+    return tuple(x) + tuple(y)
 
 
 def xappend(
-        S: typ.Union[NDArray, typ.Sequence],  # array or sequence to append to
-        x,                                     # slice (if S is an array) or element (if S is a sequence)
-) -> typ.Union[NDArray, typ.Tuple]:            # S with x appended
+        S:  RaggedOrPacked,     # an array, or a tuple or a list
+        x:  NDArray,            # a slice of S (S an array) or an element (S a sequence)
+) -> RaggedOrPacked:            # S with x appended: one array, or a tuple
     """Append slice to array or element to sequence
     """
     if is_ndarray(S):
@@ -408,9 +413,9 @@ def xappend(
 
 
 def xprepend(
-        x,                                     # slice (if S is an array) or element (if S is a sequence)
-        S: typ.Union[NDArray, typ.Sequence],   # array or sequence to prepend to
-) -> typ.Union[NDArray, typ.Tuple]:            # S with x prepended
+        x:  NDArray,            # a slice of S (S an array) or an element (S a sequence)
+        S:  RaggedOrPacked,     # an array, or a tuple or a list
+) -> RaggedOrPacked:            # S with x prepended: one array, or a tuple
     """Prepend slice to array or element to sequence
     """
     if is_ndarray(S):

@@ -17,7 +17,7 @@ Six facts are pinned:
 - the padded-frame modules import only the modules their plan names (downward; no new cycle);
 - no backend module imports ``t3toolbox.safety``: there is no safe mode in the backend, which gives checkers and not
   guarantees, and the frontend enforces (graded messages, P3);
-- ``backend/jets.py`` and ``backend/data_preparation.py`` import only what they are built on;
+- ``backend/jets.py``, ``backend/packing.py`` and ``backend/data_preparation.py`` import only what they are built on;
 - the old sampling kernels' module, ``backend/sampling_derivatives.py``, is gone (deleted in K0; the engine,
   ``backend/sampling_variables.py``, computes every sampling variable).
 """
@@ -165,8 +165,12 @@ class TestImportGraph(unittest.TestCase):
         self.assertIn('t3toolbox.safety', GRAPH['t3toolbox.manifold'])                     # a module that uses it today
 
     def test_the_jet_and_preparation_modules_import_downward(self):
-        # jets reads the jet shape with contractions' one reader (P4d); contractions does not import jets
-        self.assertEqual(GRAPH['t3toolbox.backend.jets'], {'t3toolbox.backend.common', 't3toolbox.backend.contractions'})
+        # jets reads the jet shape with contractions' one reader (P4d); contractions does not import jets; jets reads
+        # the rule of the data with packing's core (K2), and packing imports only common and contractions
+        self.assertEqual(GRAPH['t3toolbox.backend.jets'],
+                         {'t3toolbox.backend.common', 't3toolbox.backend.contractions', 't3toolbox.backend.packing'})
+        self.assertEqual(GRAPH['t3toolbox.backend.packing'],
+                         {'t3toolbox.backend.common', 't3toolbox.backend.contractions'})
         self.assertNotIn('t3toolbox.backend.jets', GRAPH['t3toolbox.backend.contractions'])
         self.assertEqual(GRAPH['t3toolbox.backend.data_preparation'],
                          {'t3toolbox.backend.common', 't3toolbox.backend.jets', 't3toolbox.backend.ut3_operations'})

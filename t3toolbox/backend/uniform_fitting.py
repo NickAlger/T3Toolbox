@@ -4,7 +4,8 @@
 """Uniform-layer fitting: packing a least-squares batch for the uniform layout, and the minimal-rank reduction of
 a uniform start.
 
-:py:func:`pack_batch` (with :py:func:`pack_sample` and ``pack_vectors``) packs the loop-invariant sample and data
+:py:func:`pack_batch` (with :py:func:`pack_sample` and :py:func:`~t3toolbox.backend.packing.pack_vectors`) packs
+the loop-invariant sample and data
 of a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` ONCE, so the optimizers run fully packed -- no
 per-matvec pack/unpack: ``newton_cg(geom, oracle, pack_batch(batch, N), (x_sc[0], x_sc[1]))`` with a uniform
 geometry (:py:mod:`t3toolbox.backend.geometry`, ``from_point``). :py:func:`uniform_minimal` reduces a
@@ -65,7 +66,7 @@ def pack_batch(
     """Pack a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` once for the uniform layout, by its kind and
     jet shape: the input jets with ``pack_if_ragged(sample, N, len_P=len(order))``, which brings each jet axis to its
     largest size across the modes by writing zero coefficients (data, not padding: an input jet is zero beyond its
-    slots, O-45), and a probe ``y`` and full weight with :py:func:`~t3toolbox.backend.ut3_operations.pack_vectors`,
+    slots, O-45), and a probe ``y`` and full weight with :py:func:`~t3toolbox.backend.packing.pack_vectors`,
     the one packer (the ``d`` arrays of a probe object agree in everything but the edge), each to
     ``(d,)+F+W+C+(N,)`` with zero padding. The entries ``index``, the data and the full weight of apply and entries
     (one array, no edge), the block weight (the same array on both layouts), the scale and the drawn indices are not

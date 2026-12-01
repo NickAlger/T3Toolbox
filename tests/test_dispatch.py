@@ -865,6 +865,39 @@ class TestDispatch(unittest.TestCase):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, jnp.ones((7,))))(
                         sample, y, weight, b)
 
+    def test_packing_runs_under_jit(self):
+        """K2: the packers and the unpackers trace (jax in, jax out; ``N`` and ``len_P`` static), ``form_of`` reads a
+        tracer as packed, and the checkers of ``backend/packing.py`` run on tracers: a good input passes inside a
+        jitted function, a wrong one raises while the function is traced."""
+        import t3toolbox.backend.packing as packing
+        rng = np.random.default_rng(0)
+        shape, W = (4, 3, 5), (2,)
+        ww = [jnp.asarray(rng.standard_normal(W + (n,))) for n in shape]
+        index = [jnp.asarray(rng.integers(0, n, size=W)) for n in shape]
+        packed = jax.jit(lambda *v: packing.pack_vectors(list(v), N=6))(*ww)
+        self.assertTrue(common.is_jax_ndarray(packed))
+        self.assertEqual((3,) + W + (6,), packed.shape)
+        back = jax.jit(lambda p: packing.unpack_vectors(p, shape))(packed)
+        self.assertTrue(all(np.array_equal(np.asarray(a), np.asarray(b)) for a, b in zip(back, ww)))
+        packed_index = jax.jit(lambda *i: packing.pack_index(list(i)))(*index)
+        self.assertEqual((3,) + W, packed_index.shape)
+        self.assertEqual(3, len(jax.jit(packing.unpack_index)(packed_index)))
+        forms = []
+        jax.jit(lambda p: (forms.append(packing.form_of(p)), p)[1])(packed)
+        self.assertEqual(['packed'], forms)
+
+        def checked(*v):
+            packing.check_vectors(list(v), (), shape)
+            packing.check_index(index, shape)
+            packing.check_probe_data(list(v), list(v), ())
+            packing.check_apply_full_weight(jnp.ones(W), list(v), ())
+            return jnp.zeros(())
+        jax.jit(checked)(*ww)
+        with self.assertRaisesRegex(ValueError, r'vectors\[2\] has the mode size'):
+            jax.jit(lambda *v: (packing.check_vectors(list(v), (), (4, 3, 6)), jnp.zeros(()))[1])(*ww)
+        with self.assertRaisesRegex(ValueError, 'the data y of the probe kind'):
+            jax.jit(lambda *v: (packing.check_probe_data([a[:1] for a in v], list(v), ()), jnp.zeros(()))[1])(*ww)
+
     # ---------------------------------------------------- jit bucket: the sampling engine
     def test_jit_the_least_squares_oracle(self):
         """P14: ``LeastSquaresOracle.query`` jitted on both layouts (the oracle closed over, the frame and the batch

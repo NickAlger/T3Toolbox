@@ -5,8 +5,9 @@
 """Structural operations on uniform supercore data, and the uniform weighted-layer core ops.
 
 ``ut3_squash_tails``/``ut3_reverse``, stack/unstack + leaf structure, and the packing seam
-(``pack_vectors``/``unpack_vectors``/``is_packed``/``pack_if_ragged``) behind the
-packedness-mirror convention (user-facing ops mirror the input's packedness).
+(``is_packed``/``pack_if_ragged``) behind the
+packedness-mirror convention (user-facing ops mirror the input's packedness). ``pack_vectors`` and ``unpack_vectors``
+are :py:mod:`~t3toolbox.backend.packing`'s, re-exported here.
 
 The weighted layer (uniform twins of the ragged ``t3_*_weights`` ops, same module split):
 ``ut3_absorb_weights`` / ``ut3_weights_consistent`` / ``ut3_reciprocal_weights`` /
@@ -22,6 +23,7 @@ import typing as typ
 import t3toolbox.backend.stacking as stacking
 import t3toolbox.backend.ut3_masking as ut3_masking
 from t3toolbox.backend.common import *
+from t3toolbox.backend.packing import pack_vectors, unpack_vectors        # re-exported (__all__)
 from t3toolbox.backend.tt_operations import tt_reverse, tt_squash_tails
 
 __all__ = [
@@ -125,69 +127,6 @@ def ut3_reverse(data: UT3Data) -> UT3Data:
     return tk[::-1], tt_reverse(tt), shape[::-1], (tkm[::-1], ttm[::-1])
 
 
-def pack_vectors(
-        unpacked_vectors: typ.Sequence[NDArray],  # len=d, ith elm_shape=F_in_i+stack_shape+(Ni,)
-        N: int = None,                            # padded length (default max(Ni))
-        len_P: int = 0,                           # the number of leading jet axes (sizes may differ by mode)
-) -> NDArray:                                     # packed, shape=(d,)+F_in+stack_shape+(N,), F_in the largest F_in_i
-    """Zero-pad and stack a sequence of (ragged-length) vectors into one supercore-shaped tensor.
-
-    The pad fill is zeros, and must stay FINITE: masking works by multiplication, and
-    ``0 * nan = nan`` -- a ``nan``/``inf`` fill would poison masked reductions downstream
-    (``docs/uniform_equivalence_contract.md``). Shape information always travels alongside the
-    packed array; the fill is never used to infer shape.
-
-    With ``len_P`` leading jet axes (input jets, ``F_in_i + W + (Ni,)``), each of those axes is brought to its
-    largest size across the modes with zeros. Those zeros are coefficients, not padding: an input jet's
-    coefficients beyond its sizes are zero, so the packed jet is the same polynomial (every slot of a jet axis
-    is data). Every other axis but the last must agree across the modes; a mismatch raises a ``ValueError``.
-    The packed jet sizes are written ``F_in``: the largest ``F_in_i`` on each jet axis (the shape comments of the
-    uniform sampling functions, ``(d,)+F_in+W+(N,)``, mean this). With ``len_P=0`` (the default) it is the function
-    it always was.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.ut3_operations import pack_vectors
-    >>> line = np.ones((2, 3, 4))                     # a line input: 2 jet slots, W = (3,), N0 = 4
-    >>> still = np.ones((1, 3, 5))                    # a mode that does not move: 1 jet slot, N1 = 5
-    >>> packed = pack_vectors([line, still], len_P=1)
-    >>> print(packed.shape, float(packed[1, 1].sum()), float(packed[0, :, :, 4].sum()))
-    (2, 2, 3, 5) 0.0 0.0
-    """
-    if not unpacked_vectors:
-        return np.array(())
-    use_jax = tree_contains_jax(unpacked_vectors)
-    xnp, _, _ = get_backend(False, use_jax)
-
-    F_in = tuple(max(v.shape[j] for v in unpacked_vectors) for j in range(len_P))
-    stack_shape = unpacked_vectors[0].shape[len_P:-1]
-    for i, v in enumerate(unpacked_vectors):
-        if v.shape[len_P:-1] != stack_shape:
-            raise ValueError('pack_vectors: every vector must have the stack shape of the first after its %d jet '
-                             'axes: vector %d has shape %s, where the first gives %s'
-                             % (len_P, i, v.shape, stack_shape))
-    if N is None:
-        N = max(v.shape[-1] for v in unpacked_vectors)
-
-    padded = []
-    for v in unpacked_vectors:
-        pad = tuple((0, a - b) for a, b in zip(F_in, v.shape[:len_P])) + ((0, 0),) * len(stack_shape) \
-            + ((0, N - v.shape[-1]),)
-        padded.append(xnp.pad(v, pad))
-    return xnp.stack(padded)
-
-
-def unpack_vectors(
-        packed_vectors:  NDArray,            # shape=(d,)+stack_shape+(N,)
-        unpacking_shape: typ.Sequence[int],  # (N0,...,N(d-1))
-) -> typ.Tuple[NDArray, ...]:                # len=d, ith elm_shape=stack_shape+(Ni,)
-    """Slice a packed supercore-shaped tensor back into a tuple of (ragged-length) vectors.
-    """
-    return tuple(
-        packed_vectors[ii, ..., :unpacking_shape[ii]]
-        for ii in range(len(unpacking_shape))
-    )
-
-
 def is_packed(
         vectors,  # a packed supercore array (single ndarray) OR a ragged len=d sequence of per-mode vectors
 ) -> bool:        # True if already packed (one array), False if a ragged list/tuple of d per-mode arrays
@@ -204,7 +143,7 @@ def pack_if_ragged(
 ) -> NDArray:            # packed, shape=(d,)+F_in+stack_shape+(N,)
     """Pack ``vectors`` iff ragged (a ``len=d`` sequence); an already-packed array is returned unchanged.
     The input side of the sampling-op packedness mirror (:py:func:`is_packed`). ``len_P`` as in
-    :py:func:`pack_vectors`."""
+    :py:func:`~t3toolbox.backend.packing.pack_vectors`."""
     return vectors if is_packed(vectors) else pack_vectors(vectors, N, len_P=len_P)
 
 

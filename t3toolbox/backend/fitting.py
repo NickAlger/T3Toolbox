@@ -24,6 +24,7 @@ import numpy as np
 import t3toolbox.backend.contractions as contractions
 import t3toolbox.backend.sampling_variables as sampling_variables
 import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.ut3_operations as ut3_operations
 from t3toolbox.backend.common import *
 
@@ -343,23 +344,11 @@ def _scale_tree(
     return value * scale
 
 
-def _stack_of_frame(
-        frame:  typ.Tuple,                  # any of the four forms (sampling_variables.frame_form)
-) -> typ.Tuple[int, ...]:                   # C, the stack of base points
-    '''The stack of base points ``C`` of a frame or a corewise point: the leading axes of the first Tucker core
-    (``D[0]`` or ``B[0]``) on the ragged layout, the axes after ``d`` of the Tucker supercore on the uniform one.
-    The data and the full weight cannot give it: shared by the stack, they have size-1 ``C`` axes.'''
-    layout, _ = sampling_variables.frame_form(frame)
-    if layout == 'uniform':
-        return tuple(int(n) for n in np.shape(frame[0])[1:-2])
-    return tuple(int(n) for n in np.shape(frame[0][0])[:-2])
-
-
 def _y_metric_y_terms(
         batch:  LeastSquaresBatch,          # its kind, order, y (not None), block_weight and full_weight
         frame:  typ.Tuple,                  # a manifold frame or a corewise point: its layout, its N_i and its N
         W:      typ.Tuple[int, ...],        # the sample stack, read off the sample
-        C:      typ.Tuple[int, ...],        # the stack of base points (_stack_of_frame)
+        C:      typ.Tuple[int, ...],        # the stack of base points (frame_stack_shape)
 ) -> typ.List[NDArray]:                     # y * M y at gamma = 1, at z's shape: one array per mode for a probe y on a
                                             #   ragged frame; else one: packed (d,)+F+W+C+(N,) with zero padding, apply
                                             #   F+W+C, entries W+C
@@ -369,7 +358,7 @@ def _y_metric_y_terms(
 
     ``y``, the full weight and the block weight are first checked by the engine's rule, before anything is packed:
     ``y`` of ``z``'s shape but that each ``C`` axis may be 1, the full weight of ``z``'s shape but that each ``W`` and
-    each ``C`` axis may be 1 (:py:func:`~t3toolbox.backend.jets._check_against_z`, against shapes read off the frame:
+    each ``C`` axis may be 1 (:py:func:`~t3toolbox.backend.packing._check_against_z`, against shapes read off the frame:
     on a ragged frame every probe object mode by mode against ``N_i``, a mode-leading array included, as the engine
     reads it; on a uniform frame a ragged object mode by mode against ``N_i``, a packed one whole against
     ``(d,) + F + W + C + (N,)``); the block weight of exactly the block shape,
@@ -437,12 +426,12 @@ def _check_data_space(
         n_C:       int,
         describe:  str,                     # what z's shape is made of, for the messages
 ) -> None:
-    """``value`` against ``z``'s shapes read off the frame, by the rule core of :py:mod:`~t3toolbox.backend.jets`: the
-    axes of the stacks in ``size_one`` may be 1."""
+    """``value`` against ``z``'s shapes read off the frame, by the rule core of :py:mod:`~t3toolbox.backend.packing`,
+    the checkers' own: the axes of the stacks in ``size_one`` may be 1."""
     if value is None:
         return
     start = first if 'W' in size_one else first + n_W
-    jets._check_against_z(kind, value, expected, tuple(range(start, first + n_W + n_C)), size_one, what, describe)
+    packing._check_against_z(kind, value, expected, tuple(range(start, first + n_W + n_C)), size_one, what, describe)
 
 
 def _selected(
@@ -627,7 +616,7 @@ class LeastSquaresOracle(ValueHashedFields):
                              'needs the batch\'s data y, which is None (f alone can come from a held r; the '
                              'resolution cannot)')
         if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
-            W, C = batch._W(), _stack_of_frame(frame)
+            W, C = batch._W(), sampling_variables.frame_stack_shape(frame)
             terms = _y_metric_y_terms(batch, frame, W, C)
             xnp, _, _ = get_backend(False, tree_contains_jax((terms,)))
             n_C, edge = len(C), (1 if batch.kind == 'probe' else 0)

@@ -2172,7 +2172,11 @@ class TestInputJets(unittest.TestCase):
                             self.assertTrue(np.array_equal(x[k], directions[k.index(1)][i]))   # slot e_j: p_j
                         else:
                             self.assertTrue(np.all(x[k] == 0))                            # every other slot: zero
-        self.assertIs(self.ww, jets.affine_jet(self.ww))                                  # no direction: ww itself
+        no_direction = jets.affine_jet(self.ww)                                           # no direction: ww's arrays,
+        self.assertIsInstance(no_direction, tuple)                                        # a tuple for a list (K2)
+        self.assertEqual(len(self.ww), len(no_direction))
+        for got, w in zip(no_direction, self.ww):
+            self.assertIs(w, got)
         as_list = jets.affine_jet(list(self.ww), list(self.directions[0]))
         self.assertIsInstance(as_list, tuple)
         nan_point = [np.full_like(w, np.nan) for w in self.ww]                            # a zero slot is made,
@@ -2198,8 +2202,10 @@ class TestInputJets(unittest.TestCase):
             jets.affine_jet(self.ww, [p[0] for p in self.directions[0]])                # a mode of another shape
         with self.assertRaisesRegex(ValueError, 'affine_jet: direction 1 must be a sequence of 3'):
             jets.affine_jet(self.ww, self.directions[0], self.directions[1][:2])        # too few modes
-        with self.assertRaisesRegex(ValueError, 'affine_jet: direction 0 must be packed'):
+        with self.assertRaisesRegex(TypeError, 'affine_jet: direction 0 must be packed'):      # a container: K2
             jets.affine_jet(np.stack([w[:, :2] for w in self.ww]), self.directions[0])  # a tuple beside packed
+        with self.assertRaisesRegex(TypeError, 'affine_jet: direction 0 must be a sequence of 3 arrays'):
+            jets.affine_jet(self.ww, np.stack([w[:, :2] for w in self.ww]))             # packed beside a tuple
 
     def test_index_to_one_hot_is_the_rows_of_the_identity(self):
         import t3toolbox.backend.jets as jets

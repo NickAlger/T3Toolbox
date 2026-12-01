@@ -343,6 +343,7 @@ __all__ = [
     'HeldVariables',
     'frame_form',
     'frame_shape',
+    'frame_stack_shape',
     'computed_names',
 ]
 
@@ -1648,6 +1649,31 @@ def frame_shape(
     if layout == 'uniform':
         return tuple(int(n) for n in frame[-2])
     return tuple(int(np.shape(core)[-1]) for core in frame[0])
+
+
+def frame_stack_shape(
+        frame:  typ.Tuple,                  # any of the four forms (frame_form)
+) -> typ.Tuple[int, ...]:                   # C, the stack of base points
+    '''The stack of base points ``C`` of a frame or a corewise point, for any of its four forms (:py:func:`frame_form`):
+    the leading axes of the first Tucker core (``D[0]``, or ``B[0]`` of a point) on the ragged layout, the axes after
+    the mode axis of the Tucker supercore on the uniform one; Python ints. It raises as :py:func:`frame_form` does.
+    With :py:func:`frame_shape` it is what the data checkers of :py:mod:`~t3toolbox.backend.packing` need from a
+    frame. The data and the full weight cannot give ``C``: shared by the stack, their ``C`` axes may be 1.
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.sampling_variables import frame_stack_shape
+    >>> B = (np.ones((5, 2, 4)), np.ones((5, 2, 5)))                # C = (5,)
+    >>> G = (np.ones((5, 1, 2, 2)), np.ones((5, 2, 2, 1)))
+    >>> frame_stack_shape((B, G)), frame_stack_shape((B, G, G, G))
+    ((5,), (5,))
+    >>> Bsc, Gsc = np.ones((2, 5, 2, 6)), np.ones((2, 5, 2, 2, 2))  # supercores: d leads, then C
+    >>> frame_stack_shape((Bsc, Gsc, (4, 5), None))
+    (5,)
+    '''
+    layout, _ = frame_form(frame)
+    if layout == 'uniform':
+        return tuple(int(n) for n in np.shape(frame[0])[1:-2])
+    return tuple(int(n) for n in np.shape(frame[0][0])[:-2])
 
 
 def computed_names(

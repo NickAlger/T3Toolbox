@@ -866,7 +866,9 @@ class TestCheckers(unittest.TestCase):
         """Checkers, not guarantees: outside ``jets`` itself, no backend module refers to one of the checkers, except
         ``LeastSquaresBatch.check`` in ``fitting.py``, itself a checker built from them (the plan's 2.2, O-29; P14;
         the batch's method since K1); and no backend module calls a batch's ``check``."""
-        names = {'check_sample', 'check_data', 'check_weight', 'check_coordinate_scales'}
+        names = {'check_sample', 'check_data', 'check_weight', 'check_coordinate_scales',
+                 'check_vectors', 'check_index', 'check_probe_data', 'check_apply_data', 'check_entries_data',
+                 'check_probe_full_weight', 'check_apply_full_weight', 'check_entries_full_weight'}     # packing's (K2)
         backend = pathlib.Path(t3toolbox.__file__).resolve().parent / 'backend'
         files = sorted(backend.glob('*.py'))
         self.assertGreater(len(files), 30)
@@ -876,7 +878,7 @@ class TestCheckers(unittest.TestCase):
                  | {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} \
                  | {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
             with self.subTest(module=path.name):
-                if path.name in ('jets.py', 'data_preparation.py'):          # where they are defined
+                if path.name in ('jets.py', 'data_preparation.py', 'packing.py'):     # where they are defined
                     calls = {node.func.id for node in ast.walk(tree)
                              if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
                     self.assertEqual(calls & names, set())                   # not even their own modules call them

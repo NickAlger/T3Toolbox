@@ -19,7 +19,7 @@ depends on it: the data metrics, the dual-jet converters and the preparation of 
 ``apply_*`` functions (and :py:func:`entries_data_metric`); the other functions that depend on it take ``kind``
 (below). A ``probe_*`` function takes one array per mode, a tuple or a list, and returns a tuple; a single array (probe
 values packed for the uniform layout) raises a ``TypeError`` naming
-:py:func:`~t3toolbox.backend.ut3_operations.unpack_vectors`, except in :py:func:`probe_data_metric`, which also takes
+:py:func:`~t3toolbox.backend.packing.unpack_vectors`, except in :py:func:`probe_data_metric`, which also takes
 one packed array, ``(d,) + F + ... + (N,)``, and returns that form. An ``apply_*`` function takes one array whose
 leading axes are the jet axes. The entries kind has data and no jets: it has a metric and no converter.
 
@@ -182,6 +182,7 @@ import typing as typ
 import numpy as np
 
 import t3toolbox.backend.contractions as contractions
+import t3toolbox.backend.packing as packing
 from t3toolbox.backend.common import *
 
 __all__ = [
@@ -414,7 +415,7 @@ def _probe_pairs(
     order = contractions._read_order(order, name)
     F, m = tuple(n + 1 for n in order), len(order)
     unpack = ('a single array (packed for the uniform layout) is refused: unpack it with '
-              'ut3_operations.unpack_vectors(packed, mode_sizes)')
+              'packing.unpack_vectors(packed, mode_sizes)')
     if isinstance(r, (tuple, list)):
         d = len(r)
         if d == 0:
@@ -517,7 +518,7 @@ def _prepare_derivative_data(
         if kind == 'probe':
             if not isinstance(value, (tuple, list)):
                 raise TypeError('%s: %s is one array per mode, a tuple or a list of d; a single array (packed for the '
-                                'uniform layout) is refused: unpack it with ut3_operations.unpack_vectors(packed, '
+                                'uniform layout) is refused: unpack it with packing.unpack_vectors(packed, '
                                 'mode_sizes)' % (name, what))
             if len(value) == 0:
                 raise ValueError('%s: %s has no mode (an empty %s)' % (name, what, type(value).__name__))
@@ -578,7 +579,7 @@ def probe_jet_to_dual_jet(
 
     **The jet is one array per mode**, a tuple or a list of ``d``, and the result is a tuple. A single array (a jet
     packed for the uniform layout) raises a ``TypeError`` naming
-    :py:func:`~t3toolbox.backend.ut3_operations.unpack_vectors`: the converters work on the ragged form, and packing
+    :py:func:`~t3toolbox.backend.packing.unpack_vectors`: the converters work on the ragged form, and packing
     comes last. **The weights** are :py:func:`probe_data_metric`'s and are checked as it checks them: the block
     weight of shape ``(d,) + F`` exactly, row ``i`` on the jet axes of mode ``i``; the full weight a tuple or a list of
     ``d`` arrays, each of its mode's rank, ``F`` and the edge exact and each axis between them 1 or the jet's size. So
@@ -644,7 +645,7 @@ def probe_jet_to_dual_jet(
 
     A jet packed for the uniform layout is refused (unpack it first):
 
-    >>> from t3toolbox.backend.ut3_operations import pack_vectors
+    >>> from t3toolbox.backend.packing import pack_vectors
     >>> jets.probe_jet_to_dual_jet((2,), pack_vectors(r), block, None)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
@@ -760,7 +761,7 @@ def probe_dual_jet_to_jet(
         ``jet[k] = dual_jet[order - k] / (block_weight[k]**2 * full_weight[k]**2)``.
 
     The dual jet and the weights are taken and checked as :py:func:`probe_jet_to_dual_jet` takes them: one array per
-    mode, and a single array raises a ``TypeError`` naming :py:func:`~t3toolbox.backend.ut3_operations.unpack_vectors`
+    mode, and a single array raises a ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`
     (on a packed array the padding of a full weight would divide by zero). **Where a weight is zero this divides by
     zero**: the result is ``inf`` or ``nan`` there, and nothing is raised or warned, on numpy and on jax alike. The
     dual jet of a zero weight keeps nothing of the jet, so there is nothing to give back. The divisor is formed as the
@@ -918,15 +919,15 @@ def _metric(                                                # the data metric's 
 
 
 def probe_data_metric(
-        order:            typ.Tuple[int, ...],      # the jet shape; F = tuple(n+1 for n in order)
-        r:                typ.Any,                  # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
-                                                    #   (d,)+F+W+[K]+C+(N,)
-        block_weight:     typ.Optional[NDArray],    # shape=(d,)+F exactly; None = ones
-        full_weight:      typ.Optional[typ.Any],    # in r's form and rank: the mode, F and the edge exact, each
-                                                    #   other axis 1 or r's size; None = ones
+        order:            typ.Tuple[int, ...],              # the jet shape; F = tuple(n+1 for n in order)
+        r:                RaggedOrPacked,                   # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
+                                                            #   (d,)+F+W+[K]+C+(N,)
+        block_weight:     typ.Optional[NDArray],            # shape=(d,)+F exactly; None = ones
+        full_weight:      typ.Optional[RaggedOrPacked],     # in r's form and rank: the mode, F and the edge exact,
+                                                            #   each other axis 1 or r's size; None = ones
 
         minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   # gamma: a number or a 0-d array; None = 1
-) -> typ.Any:                                       # M r: Y, in r's form
+) -> RaggedOrPacked:                                        # M r: Y, in r's form
     """The data metric ``M: Y* -> Y`` of the probe kind: ``gamma * block_weight**2 * full_weight**2 * r``.
 
     The misfit of a least-squares fit is ``f = 1/2 <M r, r>`` with ``r = z - y``, and its gradient is ``J^T (M r)``.
@@ -993,7 +994,7 @@ def probe_data_metric(
     The packed form, its full weight packed too. The mode axis is exact: a full weight with a mode axis of 1 would weigh
     every mode with mode 0's numbers.
 
-    >>> from t3toolbox.backend.ut3_operations import pack_vectors
+    >>> from t3toolbox.backend.packing import pack_vectors
     >>> packed = pack_vectors(r)                                      # (d,) + F + W + (N,), N = 6, zero padding
     >>> full = 0.5 + rng.random((2, 3, 1, 6))                         # the mode, F and the edge exact; W of 1
     >>> print(jets.probe_data_metric((2,), packed, block, full, None).shape)
@@ -1337,7 +1338,7 @@ def prepare_probe_derivative_data(
 
     **The data are one array per mode**, a tuple or a list of ``d`` arrays ``F + W + C + (N_i,)``, and so are the
     validation data; the data come back as tuples. A single array (data packed for the uniform layout) raises a
-    ``TypeError`` naming :py:func:`~t3toolbox.backend.ut3_operations.unpack_vectors`: prepare the data ragged, then
+    ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`: prepare the data ragged, then
     pack. Each array leads with ``F`` exactly; nothing else of its shape is read. The block weight returned is a new
     array, in the block weight's floating precision, or with none given in the lowest floating precision of the data
     (the default float for integer data). The result is on jax if any array given is a jax array. With nothing to
@@ -1485,10 +1486,9 @@ def _affine_jet_of_one_array(
 
 
 def affine_jet(
-        ww:             typ.Union[typ.Sequence[NDArray], NDArray],  # V_i, len=d, elm_shape=W+(Ni,); or packed
-                                                                    #   (d,)+W+(N,)
-        *directions:    typ.Union[typ.Sequence[NDArray], NDArray],  # V_i, m of them, each of the form and shapes of ww
-) -> typ.Union[typ.Tuple[NDArray, ...], NDArray]:   # P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
+        ww:             RaggedOrPacked,             # V_i, len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)
+        *directions:    RaggedOrPacked,             # V_i, m of them, each of the form and shapes of ww
+) -> RaggedOrPacked:                                # P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
                                                     #   (d,)+(2,)*m+W+(N,)
     """The input jet of the point ``ww`` moved along ``m`` directions: ``w + s_1 p_1 + ... + s_m p_m``.
 
@@ -1502,26 +1502,29 @@ def affine_jet(
 
     It returns the form it is given: for a tuple or a list, a tuple, one array per mode; for vectors packed for the
     uniform layout, one array ``(d,) + W + (N,)``, the packed array ``(d,) + (2,) * m + W + (N,)``. With no
-    direction it returns ``ww`` as it is (``m = 0``: no jets). The dtype is the one the point and the directions
-    promote to. It checks only what it needs to stack: each direction has the form and the shapes of ``ww``.
+    direction it returns ``ww``'s arrays as they are (``m = 0``: no jets): a tuple of them, or the packed array
+    itself. The dtype is the one the point and the directions promote to. It checks only what it needs to stack: each
+    direction has the form and the shapes of ``ww``.
 
     Parameters
     ----------
-    ww: typ.Union[typ.Sequence[NDArray], NDArray]
+    ww: RaggedOrPacked
         The point. len=d, elm_shape=W+(Ni,); or packed, shape=(d,)+W+(N,)
-    *directions: typ.Union[typ.Sequence[NDArray], NDArray]
+    *directions: RaggedOrPacked
         The directions ``p_1 ... p_m``, each of the form and the shapes of ``ww``.
 
     Returns
     -------
-    typ.Union[typ.Tuple[NDArray, ...], NDArray]
+    RaggedOrPacked
         The input jet. len=d, elm_shape=(2,)*m+W+(Ni,); or packed, shape=(d,)+(2,)*m+W+(N,)
 
     Raises
     ------
+    TypeError
+        If a direction is not in the form of ``ww`` (a sequence where ``ww`` is one array, or the reverse), or a mode
+        of ``ww`` or of a direction is neither an array nor a number (a number is a 0-d array).
     ValueError
-        If a direction does not have the form of ``ww`` (a sequence of as many arrays, or one array) or the shape
-        of ``ww`` in some mode.
+        If a direction has another number of arrays than ``ww``, or another shape in some mode.
 
     See Also
     --------
@@ -1560,23 +1563,34 @@ def affine_jet(
     """
     m = len(directions)
     if m == 0:
-        return ww
+        return ww if is_ndarray(ww) else tuple(ww)
     xnp, _, _ = get_backend(True, tree_contains_jax((ww, directions)))
     if is_ndarray(ww):
         for j, p in enumerate(directions):
-            if not is_ndarray(p) or tuple(p.shape) != tuple(ww.shape):
+            if not is_ndarray(p):
+                raise TypeError('affine_jet: direction %d must be packed like ww, one array of shape %s; got a %s'
+                                % (j, tuple(ww.shape), type(p).__name__))
+            if tuple(p.shape) != tuple(ww.shape):
                 raise ValueError('affine_jet: direction %d must be packed like ww, an array of shape %s; got %s'
-                                 % (j, tuple(ww.shape), tuple(p.shape) if is_ndarray(p) else type(p).__name__))
+                                 % (j, tuple(ww.shape), tuple(p.shape)))
         return _affine_jet_of_one_array(ww, directions, 1, xnp)
     d = len(ww)
     for j, p in enumerate(directions):
-        if is_ndarray(p) or len(p) != d:
+        if is_ndarray(p):
+            raise TypeError('affine_jet: direction %d must be a sequence of %d arrays, as ww is; got one array'
+                            % (j, d))
+        if len(p) != d:
             raise ValueError('affine_jet: direction %d must be a sequence of %d arrays, as ww is' % (j, d))
         for i, (w_i, p_i) in enumerate(zip(ww, p)):
-            if tuple(p_i.shape) != tuple(w_i.shape):
+            for what, a in (('ww', w_i), ('direction %d' % j, p_i)):
+                if not packing._is_member(a):
+                    raise TypeError('affine_jet: mode %d of %s is one array (numpy or jax) or a number; got a %s'
+                                    % (i, what, type(a).__name__))
+            if tuple(np.shape(p_i)) != tuple(np.shape(w_i)):
                 raise ValueError('affine_jet: direction %d has the shape %s in mode %d, where ww has %s'
-                                 % (j, tuple(p_i.shape), i, tuple(w_i.shape)))
-    return tuple(_affine_jet_of_one_array(ww[i], [p[i] for p in directions], 0, xnp) for i in range(d))
+                                 % (j, tuple(np.shape(p_i)), i, tuple(np.shape(w_i))))
+    array = lambda a: a if is_ndarray(a) else np.asarray(a)                 # a number: a 0-d array
+    return tuple(_affine_jet_of_one_array(array(ww[i]), [array(p[i]) for p in directions], 0, xnp) for i in range(d))
 
 
 def index_to_one_hot(
@@ -1827,76 +1841,8 @@ def _check_of_type_of_z(
         expected = (F + W + C) if kind == 'apply' else (W + C)
     first = m if kind != 'entries' else 0                   # where W starts
     start = first if 'W' in size_one else first + len(W)
-    _check_against_z(kind, value, expected, tuple(range(start, first + len(W) + len(C))), size_one, what, describe)
-
-
-def _check_against_z(
-        kind:      str,                     # 'probe' | 'apply' | 'entries', for the messages
-        value:     typ.Any,                 # y or the full weight: probe len=d, or one array; else one array
-
-        expected:  typ.Union[typ.Tuple[int, ...], typ.Sequence[typ.Tuple[int, ...]]],   # z's shape: one (read whole),
-                                                                                         #   or d, one per probe mode
-
-        loose:     typ.Tuple[int, ...],     # the axes of each shape that may be 1: those of the stacks in size_one
-        size_one:  typ.Tuple[str, ...],     # those stacks: ('C',) for y, ('W', 'C') for the full weight
-        what:      str,                     # 'the data y' or 'the full weight', for the messages
-        describe:  str,                     # what z's shape is made of, '(F = ..., W = ..., C = ...)'
-) -> None:
-    '''The rule of a data-space object, ``y`` or the full weight, against ``z``'s shape: its one statement for the
-    checkers (:py:func:`check_data`, through :py:func:`_check_of_type_of_z`, and the batch's ``check``) and for the
-    oracle's own sums of the data, which read ``y`` and the full weight without the engine.
-
-    **Each array has exactly the shape of** ``z`` **there, its rank included, but that an axis of a stack named in**
-    ``size_one`` **may be 1.** The stacks, ``W`` (the samples) and ``C`` (the base points), are collections of
-    independent instances, and a size of 1 there means the same for every instance; the structural axes (the mode,
-    the jet slots, the edge) are the parts of one measurement and are never broadcast. ``y`` names ``C`` only (data
-    the same for every sample are not a dataset); the full weight names ``W`` and ``C``. The rank is exact, so neither
-    carries the stack of directions ``K``. The ``d`` arrays of a probe object read mode by mode have one pattern of
-    size-1 axes, so that they pack into one array (the refusal names ``np.broadcast_to``).
-
-    ``expected`` says how ``value`` is read: one shape, ``value`` one array read whole (apply; entries; a probe object
-    packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode (a
-    tuple or a list of exactly ``d`` arrays, or one array along its first axis, of length exactly ``d``), each mode
-    against its own edge. The caller reads the shapes, off the sample (:py:func:`_check_of_type_of_z`) or off the
-    frame (the oracle). A ``ValueError`` naming the mode and the shapes. The engine states the same rule for itself,
-    in its own words, in ``sampling_variables._check_y`` and ``_check_full_weight``.'''
-    per_mode = len(expected) > 0 and isinstance(expected[0], (tuple, list))
-    if per_mode:                                            # a probe object read mode by mode
-        d = len(expected)
-        if isinstance(value, (tuple, list)):
-            count = len(value)
-        else:
-            count = int(np.shape(value)[0]) if np.ndim(value) >= 1 else None
-        if count != d:
-            raise ValueError('%s of the probe kind has exactly d = %d arrays, one per mode: a tuple, a list, or one '
-                             'array whose first axis is the mode, of length d (a mode axis of 1 is not broadcast); got '
-                             '%s' % (what, d, 'shape %s' % (tuple(np.shape(value)),) if count is None or not
-                                     isinstance(value, (tuple, list)) else '%d arrays' % count))
-        pairs = [(' (mode %d)' % i, value[i], tuple(expected[i]), 'F+W+C+(N_%d,)' % i) for i in range(d)]
-    else:                                                   # one array read whole
-        if isinstance(value, (tuple, list)):
-            raise ValueError('%s of the %s kind is one array, of the type of z; got a %s of length %d'
-                             % (what, kind, type(value).__name__, len(value)))
-        form = {'probe': '(d,)+F+W+C+(N,)', 'apply': 'F+W+C', 'entries': 'W+C'}[kind]
-        pairs = [('', value, tuple(expected), form)]
-    stacks = ' and each '.join(size_one)
-    rule = ('exactly that shape, but that each %s axis may be 1 (%s); never the stack of directions K'
-            % (stacks, 'data shared by a stack' if size_one == ('C',)
-               else 'the same for every sample, or for every model of a stack'))
-    for where, array, shape, form in pairs:
-        got = tuple(np.shape(array))
-        if len(got) != len(shape) or any(a != b and not (k in loose and a == 1)
-                                         for k, (a, b) in enumerate(zip(got, shape))):
-            raise ValueError('%s of the %s kind%s has shape %s; it is of the type of z, whose array there has shape %s '
-                             '= %s %s: %s' % (what, kind, where, got, form, shape, describe, rule))
-    patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _, _ in pairs]
-    for i, pattern in enumerate(patterns):
-        if pattern != patterns[0]:
-            names = ' and '.join(size_one)
-            raise ValueError('%s of the probe kind: the d arrays have one pattern of size-1 %s axes; mode 0 has the %s '
-                             'axes %s, mode %d %s; write the shared ones out with np.broadcast_to'
-                             % (what, names, names, patterns[0], i, pattern))
-
+    packing._check_against_z(kind, value, expected, tuple(range(start, first + len(W) + len(C))), size_one, what,
+                             describe)
 
 
 def check_data(

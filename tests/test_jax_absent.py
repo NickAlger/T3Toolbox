@@ -151,6 +151,7 @@ sys.modules['jax.numpy'] = None
 import numpy as np
 import t3toolbox.backend.common as common
 import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.data_preparation as prep
 import t3toolbox.fitting as fitting
 import t3toolbox.tucker_tensor_train as t3
@@ -223,6 +224,16 @@ with warnings.catch_warnings():
     import t3toolbox
     assert t3toolbox.affine_jet is jets.affine_jet and t3toolbox.index_to_one_hot is jets.index_to_one_hot
     assert np.allclose(ux.unscale_coordinates(scales).to_dense(), x.unscale_coordinates(scales).to_dense())
+    # K2: the packers, the unpackers and the checkers of the ragged form, on numpy
+    packed = on_numpy(packing.pack_vectors(ww, N=8))
+    assert all(np.array_equal(a, b) for a, b in zip(on_numpy(packing.unpack_vectors(packed, shape)), ww))
+    assert np.array_equal(on_numpy(packing.unpack_index(on_numpy(packing.pack_index(tuple(index))))), index)
+    assert packing.form_of(ww) == 'ragged' and packing.form_of(packed) == 'packed'
+    packing.check_vectors(ww, (), shape)
+    packing.check_index(tuple(index), shape)
+    packing.check_probe_data(ww, ww, ())
+    packing.check_apply_full_weight(np.ones(W), ww, ())
+    packing.check_entries_data(np.zeros(W), tuple(index))
 print('JAX_ABSENT_OK')
 '''
 
