@@ -250,6 +250,31 @@ what the code must do. Read §2.0, §2.9 and the note `K1_part3_PROSE_NOTE.md` (
 - **The red:** no new red node against `k1/part2_EXPECTED_RED.txt`, by a recorded run, and the tally.
 - **`typ.Any`:** only the probe metric's `r`, full weight and return, plus `check_data`'s `y`.
 
+## Seventh reviewer: prepared for part 3 (2026-12-01)
+
+Reviewer 7 (Claude) takes part 3's build review. Oriented on the briefs, the plan, the note, `prose_edits.md` §2, the
+prose note and reviews, and rulings 22 to 52. Traced `probe` -> `t3_probe` -> the engine's data-space checks, and
+`probe_corewise_transpose` -> the held `Jp`. Traced the steps through `jets._metric`, then `jets.py` whole, and
+`backend/fitting.py:174`, `:362`. Only `367f3e3e` was read (`scratchpad/reviewer7/tree/`); no test was run.
+
+- **The plan of my review: `k1/REVIEWER7_PLAN.md`.** It holds my tools and what each showed, 14 points the review must
+  establish (8 from the list above, 6 of mine), three minor questions, and the order of the review.
+- **New tools in `k1/reviewer_tools/`:**
+  - `part3_pins.py`: the dense model. `--api old` gives 1,613 / 0 on `367f3e3e`, and fails on three mutants of
+    today's functions. `--api new --old-jets <old jets.py>` is the check of the build, with P3-1 in-process.
+  - `part3_refusals.py`: the refusal table (exception types), `check_data`'s rows, the dtype matrix with M8's trap,
+    and the jax rows.
+  - `part3_textcheck.py`: units, prose blocks, the signatures exact, the 92 kept lines.
+  - `part3_red.py`: part 2's log against part 3's.
+  - `part3_review_mutants.py`: P1 to P18, their texts to be filled from the build.
+- **Things to know:**
+  - The battery is bitwise deterministic. My record of `367f3e3e` (`scratchpad/reviewer7/bat/start367`) equals
+    reviewer 6's part-2 record in every key. Part 3's tree must equal it bitwise too.
+  - The battery reaches `data_metric` only through the oracle's `<y, M y>` sums (`fitting.py:362`). It has no
+    `prepare_*` row.
+  - 20 of part 2's red nodes are in test files part 3 edits (`test_dispatch`, `test_jax_absent`). Today's rows of
+    the dual-jet pair are all in green nodes.
+
 ## Context
 
 Reviewer 6, at the sign-off of part 3's prose: about three quarters used. A fresh reviewer takes part 3's build review

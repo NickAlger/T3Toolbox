@@ -307,3 +307,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
     of part 3's functions from the prose round); if its context does not carry the evidence (the suite, the red
     record, the battery, the mutations), a successor produces it from the carry-over. A seventh reviewer orients
     during the build for its review.
+53. **Two rulings on what part 3's texts left open** (found by the seventh reviewer's preparation): the inverse
+    dual-jet converters follow the metric's dtype rule (an integer dual jet with no weight gives the default float,
+    where the old pair kept an integer: one rule for everything that applies or undoes `M`; a recorded departure);
+    `derivative_block_weight_to_taylor(order, None)` raises a `TypeError` (at `order = ()` a `None` would pass the
+    rank check). And two for the evidence: P3-1's bitwise condition is shown by the dtype matrix and a direct
+    old-module-against-new comparison, since the battery has no direct `data_metric` or `prepare_*` row; Sphinx with
+    `-W` is run in part 3's evidence, not left to part 5's gate. **For K3 or K7** (the reviewer's observation): a
+    tuple given as apply data raises a `TypeError` in the new metrics and a `ValueError` in `check_data` and the
+    engine; one rule for the exception type of a wrong container is wanted across the layer.
