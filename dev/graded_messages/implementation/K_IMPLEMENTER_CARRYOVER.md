@@ -801,3 +801,7 @@ K2's). The scratch prototype is deleted; `k2/proto_edit.py` remakes it.
   report if anything turns red there).
 - `k2/core_compare.py [FILE]`: the moved core against `jets.py` at `6229d101` (body byte for byte; the header differs
   exactly in `value`'s annotation). Design revision 2 also carries F1 to F5 and the maintainer's types ruling (O6).
+- **K2 built (2026-12-01, ~16:15 CT):** `K2_HANDOVER.md`. Records in `k2/` (`k2_suite_v.log.gz`, the tally) and
+  `k2/records/` (not `k2/build/`: `.gitignore` ignores `build/`). Tools: `k2/message_witness.py`, `k2/mutations.py`,
+  `k2/surface.py`, `k2/core_compare.py`, `k2/builder_attack.py`; `k1/tally.py --part=k2`. Nothing running; scratch
+  deleted. Waiting for the build review.

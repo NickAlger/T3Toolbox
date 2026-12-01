@@ -4,35 +4,41 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-01, 13:10 CT, when K1 was squashed)
+## 0. RESUME HERE (written 2026-12-01, 18:20 CT, when K2 was committed)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
 
-- **K0 is done** (`282b46a9`) **and K1 is done**: one squashed commit on `graded-messages` ("K1: the two weights").
-  K1 was built in six reviewed parts on the side branch `k1-wip`, which is kept (local and on the remote) as the
-  record of the parts; nothing is built on it any more.
-- **The next slice is K2**: `backend/packing.py` (additive), `frame_stack_shape` public, the form-preserving type
-  **`RaggedOrPacked`** (the plan's `PerSite`; the maintainer's name), and what K1 left for it (`LOG.md`, the entry
-  "K1 complete"; `K1_part5_PLAN.md` §4): the public full-weight checkers (Claude's to decide, the maintainer has
-  said; build them on `jets._check_against_z`); the union alias for objects held in either form (**open with the
-  maintainer**: raise it in K2's design); the eight texts that name `unpack_vectors(packed, mode_sizes)`.
-- **How a slice is run** (what K0 and K1 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. An agent
+- **K0 is done** (`282b46a9`), **K1 is done** (`6229d101`, "K1: the two weights"; built in six reviewed parts on the
+  side branch `k1-wip`, kept local and on the remote as the record) **and K2 is done** (`8771fe33`, "K2:
+  backend/packing.py"; one part, built in the working tree; read its CI if `LOG.md` does not record it).
+- **The next slice is K3**: the ragged layer takes sequences only (the plan's §7 "K3"). It is the first slice of the
+  arc that breaks things on purpose (the entries index becomes a tuple of `d` integer arrays: the plan measured 135
+  tests, 9 module doctests, one page and one example; measure again). What K2 left for it: `K2_HANDOVER.md` (the
+  list by slice) and `K_ARC_DECISIONS.md` 85, 89, 91 (the old checkers replaced by `packing`'s and deleted, with the
+  one rule of exception types carried to their callers; the moved core's acceptance of a mode-leading probe array
+  ended; whether `vectors[i]` in a message is right for a user who called `x.probe(ww)`; the batch's `check`
+  rebuilt from the new checkers needs a three-way branch on the kind).
+- **How a slice is run** (what K0 to K2 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. An agent
   lasts about one phase after its orientation, so each hands over in `K_IMPLEMENTER_CARRYOVER.md` or
   `K_REVIEWER_CARRYOVER.md` and a fresh one starts from it; ask each for its remaining context after every turn.
   The reviewer orients while the implementer works and writes its own checks before it sees the work; a new
-  implementer reads its predecessor's texts as their first reader before it builds. Public docstrings are written in
-  full and reviewed before the code (a `prose_edits.md` per slice). Lists of sites are scans, not hand-written.
-  Reviewers start their long runs first, detached. A large slice is built in parts on a side branch, each part
-  committed there when signed off, the unreviewed tree backed up on the remote by `git stash create` and a push to a
-  temporary branch; the squash goes through `git merge --squash`.
-- **Read first:** `LOG.md` from "The packing sub-arc (K0 to K7) starts" to the end; `K_ARC_DECISIONS.md` whole (83
-  entries and the maintainer's instructions during the arc); then this page's sections 3 to 6.
-- **Waiting for the maintainer:** the union alias (above). After the arc: the discussion of the decision log, and
-  the audit of `typ.Any` in the sampling layer and downstream (`backend/sampling_definitions.py` exempt; K1's
-  handover has the table of the 67 on the signatures it touched, each classed).
+  implementer reads its predecessor's texts as their first reader before it builds (in K2 the builder's reading and
+  a second reviewer's preparation each found what the design's own review had not). Public docstrings are written in
+  full and reviewed before the code (a `prose_edits.md` per slice; for a new module, the whole module as a draft
+  file). Lists of sites are scans, not hand-written. Reviewers start their long runs first, detached. A large slice
+  is built in parts on a side branch, each part committed there when signed off; the unreviewed tree is backed up on
+  the remote (a commit made through a temporary index, `git commit-tree`, pushed to a temporary branch; `git stash
+  create` fails when the tree has untracked files added with `-N`); a squash goes through `git merge --squash`.
+- **Read first:** `LOG.md` from "The packing sub-arc (K0 to K7) starts" to the end; `K_ARC_DECISIONS.md` whole (the
+  numbered entries and the maintainer's instructions during the arc); then this page's sections 3 to 6.
+- **Ruled by the maintainer during the arc:** the name `RaggedOrPacked`; **no alias for the plain union** (the exact
+  type is written out in the signature: `K_ARC_DECISIONS.md` 92, `K_BRIEF.md` §5). Nothing waits for him now. After
+  the arc: the discussion of the decision log, and the audit of `typ.Any` in the sampling layer and downstream
+  (`backend/sampling_definitions.py` exempt).
 - **The working tree** is on `graded-messages`; the untracked files at the repository root
   (`release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`) are the maintainer's and are left alone.
+  The remote branch `k2-unreviewed-backup` can be deleted once K2's CI is green.
 
 ## 1. Where things stand (at the arc's start, 2026-11-25)
 

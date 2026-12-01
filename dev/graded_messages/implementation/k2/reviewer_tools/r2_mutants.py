@@ -23,16 +23,17 @@ TESTS = ['tests/test_packing.py']
 
 # (name, file, old, new, tests): my own, beside the note's §6.3 list (which the builder runs)
 MUTANTS = [
-    ('numbers refused', PK, 'return is_ndarray(value) or isinstance(value, (numbers.Number, np.generic))',
+    ('numbers refused', PK, 'return is_ndarray(value) or isinstance(value, (numbers.Number, np.number, np.bool_))',
      'return is_ndarray(value)', TESTS),
-    ('member test dropped', PK, 'return is_ndarray(value) or isinstance(value, (numbers.Number, np.generic))',
+    ('member test dropped', PK, 'return is_ndarray(value) or isinstance(value, (numbers.Number, np.number, np.bool_))',
      'return True', TESTS),
     ('any Sequence is ragged', PK, "    if isinstance(value, (tuple, list)):\n        return 'ragged'",
      "    if isinstance(value, typ.Sequence) and not isinstance(value, str):\n        return 'ragged'", TESTS),
     ('d = 0 not refused by the checkers', PK, '    if not sizes:\n', '    if False:\n', TESTS),
     ('unpack: negative size allowed', PK, 'if not 0 <= n <= N:', 'if not n <= N:', TESTS),
     ('pack: a view at d = 1', PK, '    return xnp.stack(padded)',
-     '    return padded[0][None] if len(padded) == 1 else xnp.stack(padded)', TESTS),
+     '    return arrays[0][None] if len(arrays) == 1 and int(arrays[0].shape[-1]) == N and not len_P '
+     'else xnp.stack(padded)', TESTS),
     ('pack: padding of ones', PK, "+ ((0, N - int(v.shape[-1])),))",
      "+ ((0, N - int(v.shape[-1])),), constant_values=1)", TESTS),
     ('index: dtype unchecked', PK, 'if not np.issubdtype(dtype, np.integer):', 'if False:', TESTS),
@@ -49,6 +50,8 @@ MUTANTS = [
      '    if not len(x):\n        return y\n    return tuple(x) + tuple(y)', TESTS),
     ('affine_jet returns ww at m = 0', 't3toolbox/backend/jets.py', 'return ww if is_ndarray(ww) else tuple(ww)',
      'return ww', TESTS + ['tests/test_sampling_definitions.py']),
+    ('core: the rank check dropped (zip truncates)', PK, '        if len(got) != len(shape) or any(',
+     '        if any(', TESTS),
 ]
 
 

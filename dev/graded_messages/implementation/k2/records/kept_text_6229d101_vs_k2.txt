@@ -1,0 +1,38 @@
+== t3toolbox/backend/common.py: 63 unchanged, 5 changed, 1 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   changed xcat                                               header CHANGED
+   changed xappend                                            header CHANGED
+   changed xprepend                                           header CHANGED
+   added   RaggedOrPacked
+== t3toolbox/backend/fitting.py: 44 unchanged, 4 changed, 1 added, 1 removed
+   changed _y_metric_y_terms                                  header CHANGED
+   changed _check_data_space                                  header same
+   changed LeastSquaresOracle                                 header CHANGED
+   changed LeastSquaresOracle.query                           header same
+   added   import:import t3toolbox.backend.packing as packing
+   removed _stack_of_frame
+== t3toolbox/backend/jets.py: 38 unchanged, 9 changed, 1 added, 1 removed
+   changed <docstring>                                        header CHANGED
+   changed _probe_pairs                                       header same
+   changed _prepare_derivative_data                           header same
+   changed probe_jet_to_dual_jet                              header same
+   changed probe_dual_jet_to_jet                              header same
+   changed probe_data_metric                                  header CHANGED
+   changed prepare_probe_derivative_data                      header same
+   changed affine_jet                                         header CHANGED
+   changed _check_of_type_of_z                                header same
+   added   import:import t3toolbox.backend.packing as packing
+   removed _check_against_z
+== t3toolbox/backend/sampling_variables.py: 181 unchanged, 1 changed, 1 added, 0 removed
+   changed __all__                                            header CHANGED
+   added   frame_stack_shape
+== t3toolbox/backend/uniform_fitting.py: 10 unchanged, 2 changed, 0 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed pack_batch                                         header same
+== t3toolbox/backend/ut3_operations.py: 26 unchanged, 2 changed, 1 added, 2 removed
+   changed <docstring>                                        header CHANGED
+   changed pack_if_ragged                                     header same
+   added   import:from t3toolbox.backend.packing import pack_vectors, unpack_vectors
+   removed pack_vectors
+   removed unpack_vectors

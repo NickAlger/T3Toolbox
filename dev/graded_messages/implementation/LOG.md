@@ -1703,3 +1703,30 @@ Decisions: `K_ARC_DECISIONS.md` 21 to 83. Tokens, K1: about 12M (Opus), by the a
 K1's CI (`6229d101`): green on both legs (py3.11 / numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the
 docs. K2 started (2026-12-01, 13:10): a fresh implementer writes `K2_DESIGN_NOTE.md` with the new module's texts in
 full; a fresh reviewer has written its own first look (`k2/REVIEWER_PRENOTES.md`).
+
+### K2 complete (2026-12-01, 18:20 CT): `backend/packing.py`
+
+Commit `8771fe33`. Design in three rounds (`K2_DESIGN_NOTE.md`, revision 2, with the whole module as a draft,
+`k2/packing_draft.py`, and the texts, `k2/prose_edits.md`), read by three agents before the build (the design's
+reviewer; the builder, `K2_BUILD_NOTES.md`; a second reviewer preparing, `k2/REVIEWER2_PLAN.md`); built in one part
+(`K2_HANDOVER.md`); reviewed in one round (`K2_REVIEW_r1.md`, SIGN OFF).
+**What K2 is:** the new backend module `packing` (`form_of`; `pack_vectors`, `unpack_vectors`, moved as definitions
+and re-exported by `ut3_operations` until K5; `pack_index`, `unpack_index`; the checkers `check_vectors`,
+`check_index`, `check_{probe,apply,entries}_data`, `check_{probe,apply,entries}_full_weight`); the shape rule's core
+moved there from `jets`, its body byte for byte; `frame_stack_shape` public; the `TypeVar` `RaggedOrPacked` on five
+functions; one rule of exception types (a wrong container a `TypeError`; a wrong count, shape, size or dtype a
+`ValueError`). No alias for the plain union (the maintainer): the exact type is written out.
+**Evidence:** suite 1,939 passed, 5 skipped, 1 xfailed, 91,159 subtests (the builder's run and the reviewer's own,
+equal node for node); against K1's log 43 nodes differ (41 new; two gain a subtest from the one more backend
+module); module doctests 337; 47 pages one by one; 14 examples; Sphinx 0 warnings, the 12 roles naming a moved
+function all resolving to `packing`'s page; the moved core verbatim and two independent witnesses of the messages
+(761 and 1,159 outcomes) with none differing; the rule tables (1,308, 172, 376 verdicts); the builder's 32 mutants
+and the reviewer's 16 all killed; the new and touched test files green on the Python 3.9 floor environment.
+`typ.Any`: four removed, eight left on `packing`'s private readers (each accepts any object in order to refuse a
+wrong one).
+**Left to later slices** (`K2_HANDOVER.md`; `K_ARC_DECISIONS.md` 85 to 94): K3, the old checkers deleted and the
+exception rule carried to their callers, the core's acceptance of a mode-leading probe array ended, the wording
+`vectors[i]` for a frontend user; K4, `PackedVectors.pack` reading the widths after `pack_vectors` has checked; K4 or
+K5, a backend function for a uniform frame's padded width `N`; K5, the re-export removed, the engine's own statement
+of the rule and of `C`, the block weight's two statements; K7, an index at `W = (0,)`; P19, the released names that
+changed (`ut3_operations.pack_vectors`, `unpack_vectors`; `common.xcat`). Decisions: `K_ARC_DECISIONS.md` 84 to 94.

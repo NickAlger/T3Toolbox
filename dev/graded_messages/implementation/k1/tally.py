@@ -67,7 +67,8 @@ RENAMED_BY_PART = {'0': RENAMED, '1': {  # K1 part 1's rename of the reference's
     'TestDispatch::test_jit_data_metric_and_blocks_to_weight': 'TestDispatch::test_jit_the_three_data_metrics',
     'TestDataMetric::test_blocks_to_weight_and_the_batch_method': 'TestDataMetric::test_the_batch_method',
     'TestTheHelpers::test_the_weight_converter_and_prepare_derivative_data':
-        'TestTheHelpers::test_the_block_weight_converter_and_the_prepare_functions'}}
+        'TestTheHelpers::test_the_block_weight_converter_and_the_prepare_functions'},
+    'k2': {}}  # K2 renames no test
 PART = next((arg.split('=')[1] for arg in sys.argv if arg.startswith('--part=')), '0')
 sys.argv = [arg for arg in sys.argv if not arg.startswith('--part=')]
 RENAMED = RENAMED_BY_PART[PART]

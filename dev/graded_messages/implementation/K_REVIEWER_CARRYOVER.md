@@ -572,3 +572,11 @@ On revision 2, both environments:
 The build review (the second reviewer) starts from the list at the end of that file. The table's "last result" column
 above is round 2's. Only one nit is left: `np.bool_` is accepted by the member test but sits outside the core's
 annotation.
+
+### K2, second reviewer: build review round 1 (2026-12-01, about 17:20 CT)
+
+`K2_REVIEW_r1.md`: **SIGN OFF**. Two minor findings and two nits: the public apply/entries checkers annotate `y` and
+`full_weight` as `NDArray`, though they take numbers; P19's `xcat` line should be worded as a fix; and two nits. My suite
+`-v` (1,939 passed; 0 nodes differ from the builder's), Sphinx `-W` (0 warnings), 16 of 16 of my mutants killed, the floor
+runs, my message witness (1,159 outcomes, 0 differ) and all tools: PASS. `r2_core_verbatim.py` now expects a header
+that differs in `value`'s annotation only (decision 92); it still prints FAIL for that, which is expected.

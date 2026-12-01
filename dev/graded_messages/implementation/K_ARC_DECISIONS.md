@@ -627,3 +627,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
     review. One nit left as it is: the member test admits `np.bool_`, which is outside the core's written
     annotation (a Python `True` is a `numbers.Number`; refusing numpy's bool beside it would be the odder rule).
     The two message witnesses (the builder's and the second reviewer's) are written independently.
+94. **K2 approved and committed** (`8771fe33`; the build review signed off in round 1 with no blocking or should-fix
+    finding). Two of its points taken before the commit, checked by Claude on the diff and not sent back to the
+    reviewer (annotations and a comment only): the four public checkers that accept a number say so in their
+    signature, `typ.Union[NDArray, numbers.Number]` (the maintainer's "exact type"); a stale comment. **For P19:**
+    `common.xcat` returning a tuple when one side is empty is a fix (2026.5.0's own signature said a tuple), not a
+    change of documented behaviour. **For K7's fixtures:** no test row has an index with an empty sample stack,
+    `W = (0,)` (checked by hand: it works).

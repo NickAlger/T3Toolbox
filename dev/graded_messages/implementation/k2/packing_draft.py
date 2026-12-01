@@ -585,7 +585,7 @@ def _check_data(
 
         value:        typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],   # y or the full weight, as given
 
-        sample:       typ.Any,              # a good ragged sample: the input jets, or the index
+        sample:       typ.Any,              # the input jets, or the index, as given: read as its own checker reads it
         order:        typ.Tuple[int, ...],  # read
         stack_shape:  typ.Tuple[int, ...],  # C
         what:         str,                  # 'the data y' or 'the full weight'
@@ -679,7 +679,8 @@ def check_probe_data(
 
 
 def check_apply_data(
-        y:            NDArray,                    # Y*: shape=F+W+C; each C axis C's size or 1
+        y:            typ.Union[NDArray, numbers.Number],   # Y*: shape=F+W+C or a number; each C axis C's size or 1
+
         sample:       typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
         order:        typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
         stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
@@ -710,7 +711,8 @@ def check_apply_data(
 
 
 def check_entries_data(
-        y:            NDArray,                    # Y*: shape=W+C; each C axis C's size or 1
+        y:            typ.Union[NDArray, numbers.Number],   # Y*: shape=W+C or a number; each C axis C's size or 1
+
         index:        typ.Sequence[NDArray],      # index^d: len=d, elm_shape=W, int, good
         stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
 ) -> None:
@@ -767,7 +769,8 @@ def check_probe_full_weight(
 
 
 def check_apply_full_weight(
-        full_weight:  NDArray,                    # shape=F+W+C; each W and C axis its size or 1
+        full_weight:  typ.Union[NDArray, numbers.Number],   # shape=F+W+C or a number; each W and C axis its size or 1
+
         sample:       typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
         order:        typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
         stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
@@ -787,7 +790,8 @@ def check_apply_full_weight(
 
 
 def check_entries_full_weight(
-        full_weight:  NDArray,                    # shape=W+C; each W and C axis its size or 1
+        full_weight:  typ.Union[NDArray, numbers.Number],   # shape=W+C or a number; each W and C axis its size or 1
+
         index:        typ.Sequence[NDArray],      # index^d: len=d, elm_shape=W, int, good
         stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
 ) -> None:
