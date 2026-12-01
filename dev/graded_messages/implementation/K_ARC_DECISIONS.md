@@ -418,3 +418,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
     helper's sums checked against loops and its refusals by hand; the tests that use the batch still red by design;
     no suite run on this tree). The eighth converts the tests and produces the evidence. The working tree is backed
     up on the remote as `k1-part4-wip` (not a commit on `k1-wip`), so that `git diff HEAD` stays part 4's diff.
+72. **Three points for part 4 passed to the builder from the ninth reviewer's preparation** (its own record of what
+    every fit computed before K1: 13,246 arrays; its own loops for the oracle's sums and the batch's methods): (a)
+    the old call form now runs a packed probe dataset on a uniform `x0` that the branch refused before part 4 (the
+    build unpacks it first; bitwise the ragged run): pinned by a test and listed as a change of behaviour; (b) a test
+    the prose listed, a finite `f_resolution` with `inf` in a packed full weight's padding, cannot hold in part 4
+    (the engine masks the full weight by a product until K5): what part 4 delivers and tests is that the oracle's own
+    two sums are finite with junk in either padding; (c) a weight written out to `z`'s shape is not always bitwise
+    the broadcast one (an apply `Jp_norm_sq` moves by 1e-16 in the engine's reduction): such rows are in the
+    battery's rounding class, by name and count.

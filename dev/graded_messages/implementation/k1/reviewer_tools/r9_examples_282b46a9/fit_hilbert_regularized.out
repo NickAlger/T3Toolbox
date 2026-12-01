@@ -1,0 +1,33 @@
+Fit a Hilbert tensor from noisy ``apply`` measurements, and show that **identity (Tikhonov)
+regularization** denoises the fit -- with the regularization strength ``λ`` chosen automatically by
+held-out validation (no peeking at the true tensor).
+
+Target: Hilbert tensor A[i,j,k]=1/(1+i+j+k), shape (16, 16, 16), ‖A‖ ≈ 3.90.
+Model: fixed rank tucker (3, 3, 3) / tt (1, 3, 3, 1) (manifold dimension 144). Best a rank-(3, 3, 3) model
+  can do, given the WHOLE dense tensor: t3svd floor = 0.0077 relative error.
+Data: 400 noisy training applies + 400 validation applies; noise σ = 0.015.
+
+Seed 0 -- sweep over λ (recovery error needs the true A; validation error does not):
+         λ      ‖X‖  recovery err  validation err
+     0e+00     4.12         0.354          0.4368
+     1e-04     4.10         0.350          0.4335
+     3e-04     4.07         0.343          0.4272
+     1e-03     3.86         0.301          0.3678  <- best recovery  <- validation picks this
+     3e-03     3.66         0.333          0.4013
+     1e-02     3.13         0.371          0.4368
+
+  λ=0 (unregularized) overfits the noise slightly: recovery error 0.354, above both the
+  regularized fit and the t3svd floor (0.0077). Larger λ shrinks ‖X‖ and conditions the
+  poorly-determined directions; too much over-shrinks -- the bias-variance U-curve. Held-out
+  validation finds the bottom WITHOUT seeing A (it picks λ=1e-03, the recovery optimum).
+
+  At λ=1e-03 the final objective splits as misfit 2.301e-02 + reg 7.458e-03 (= 3.047e-02);
+  the same split prints per-iteration under newton_cg(..., verbose=True) and rides along in stats['history'].
+
+Across 6 seeds:
+  unregularized (λ=0)         : mean recovery error 0.352
+  validation-selected λ       : mean recovery error 0.304   (1.16x better)
+  validation picked the recovery-optimal λ in 4/6 seeds (near-optimal in the rest).
+
+On the fixed-rank manifold the rank constraint is the primary regularizer, so identity λ is a
+modest secondary denoiser -- but a genuine one, and validation sets it automatically.

@@ -355,3 +355,25 @@ the fixes.
     an `ast` scan with an explicit keep-table, run again at the end, does not.
   - The gate's pages step must run each page on its own (ruling 57).
   - Never `pkill -f` a pattern your own command contains.
+
+## Ninth reviewer: prepared for part 4 (2026-12-01, about 06:30 CT)
+
+Reviewer 9 (Claude) takes part 4's build review. Oriented on the briefs, the plan, the note, `prose_edits.md` §8, the
+prose note and review, the build plan and rulings 22 to 68; traced `probe` / `probe_corewise_transpose` to the engine
+and `jets._metric`, the oracle and its four sums, the translation, `tests/_fits.py`, the display's sums-only queries.
+No test suite was run.
+
+- **The plan of my review: `k1/REVIEWER9_PLAN.md`** (my tools and what each showed; what the review must establish, the
+  long runs first; the M arc's tests whose assertions part 4 changes on purpose; four questions on §8, none blocking).
+- **My tools, `k1/reviewer_tools/r9_*.py`:** `r9_record.py` (my record of 282b46a9: oracle, take, pack, backend and
+  frontend fits, old call form; `--compare`, `--pairs`, `--self-test`), `r9_data_sums.py` (the oracle's two sums by
+  loops, junk padding, the helper's refusals; `--api old` 1,680 / 0 on 282b46a9), `r9_batch_methods.py` (`take`,
+  `check`, `data_metric`, `pack_batch`, the pytree, one trace), `r9_red_textdiff.py` (the 172 red nodes: outcome and
+  what moved in each test's text vs 282b46a9 and part 3), `r9_sites_scan.py` and `r9_keep_check.py` (what
+  `part4_sites.py` can miss), `r9_examples_compare.py` (each example's output vs 282b46a9's, kept in
+  `k1/reviewer_tools/r9_examples_282b46a9/`).
+- **Things to know:** the tools were debugged on a snapshot of the in-progress build (a copy, not reviewed); every one
+  ran clean there, and `r9_data_sums.py` fails on three mutants of the helper. On 282b46a9 an old-form packed probe
+  dataset on a uniform `x0` raises (P4-5 turns it into a run). An old full weight with a size-1 jet axis, written out,
+  moves the engine's `Jp_norm_sq` by 1e-16 (rounding, not bitwise). Scratch: `scratchpad/reviewer9/` (`old282/`,
+  `part3tree/` = `914ee32d`, `rec/old.*` the record: regenerate with `r9_record.py rec/old old` on `old282/` in 20 s).
