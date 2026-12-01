@@ -575,3 +575,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
 87. **For P19's upgrade note:** `ut3_operations.pack_vectors` and `unpack_vectors` were public in 2026.5.0; their
     renamed parameter (`mode_sizes`), their stricter refusals (too few widths, a width above `N`, a negative width,
     `N` below the largest width) and their deletion in K5 are changes to released names.
+88. **K2's builder read the design and the drafted module before building, and its points are accepted**
+    (`K2_BUILD_NOTES.md`; its attack script, 112 cases, 110 as expected). (a) For an object that is neither form (a
+    generator, `None`, a scalar), eight public functions let `form_of`'s own error through, so a user who called
+    `check_vectors` read about a function they never called: a private reader returns the form or nothing and each
+    caller raises its own message. (b) No mode at all raised an `IndexError` in two checkers: a `ValueError`. (c) The
+    move of the rule core is shown verbatim by a witness of the messages (the rule tables' cases through
+    `check_data`, the batch's `check` and the oracle's sums, before and after, the diff empty), since the rule
+    tables compare verdicts and exception types only. (d) The re-export from `ut3_operations` is built first and
+    alone, followed by a run of every test file that reaches the packers: it is the one step where existing callers
+    meet the stricter packers, and a caller that relied on a silent behaviour of the old ones is a finding about the
+    library. Found clean by the same reading: no function of the draft returns its input or a view where it promises
+    a new array; no container is passed to `np.shape`; the padding is exactly zero.
