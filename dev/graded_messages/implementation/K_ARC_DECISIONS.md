@@ -413,3 +413,8 @@ Disk: 19 GB free now (8 GB when the session stopped).
     ragged frame would have passed a query for `y_block_sumsq` alone). No third round by a reviewer out of context:
     the ninth reviewer, who is reading the prose to prepare for the build review, confirms the sentence, and the
     scan's keep-table keyed by (file, name) instead of by name alone.
+71. **Part 4's build is handed from the seventh implementer to an eighth at the end of its step 4** (the library, the
+    translation, the two pages and the harness built, the module doctests passing with outputs from real runs, the
+    helper's sums checked against loops and its refusals by hand; the tests that use the batch still red by design;
+    no suite run on this tree). The eighth converts the tests and produces the evidence. The working tree is backed
+    up on the remote as `k1-part4-wip` (not a commit on `k1-wip`), so that `git diff HEAD` stays part 4's diff.
