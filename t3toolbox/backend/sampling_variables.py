@@ -1657,7 +1657,7 @@ def computed_names(
         want:              typ.Sequence[str],                # variable names
         order:             typ.Tuple[int, ...] = (),
         y:                 typ.Optional[typ.Any] = None,     # presence only
-        block_weight:      typ.Optional[NDArray] = None,     # not read
+        block_weight:      typ.Optional[typ.Union[NDArray, float]] = None,   # not read
         full_weight:       typ.Optional[typ.Any] = None,     # not read
         variations:        typ.Optional[typ.Tuple] = None,   # presence only
         core_directions:   typ.Optional[typ.Tuple] = None,   # presence only
@@ -1761,8 +1761,8 @@ def sampling_variables(
         order:             typ.Tuple[int, ...] = (),         # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         y:                 typ.Optional[typ.Any] = None,     # the data: Y*, z's shape, only its C axes may be 1:
                                                              #   probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C; entries W+C
-        block_weight:      typ.Optional[NDArray] = None,     # one number per block, exact: probe (d,)+F; apply F;
-                                                             #   entries (); None = ones
+        block_weight:      typ.Optional[typ.Union[NDArray, float]] = None,   # one per block, exact: probe (d,)+F;
+                                                                             #   apply F; entries (); None = ones
         full_weight:       typ.Optional[typ.Any] = None,     # one per measured number: z's shape, its W and C axes 1 or
                                                              #   full, never K; None = ones
         variations:        typ.Optional[typ.Tuple] = None,   # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))

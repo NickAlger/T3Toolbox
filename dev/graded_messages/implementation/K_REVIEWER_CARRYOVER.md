@@ -282,3 +282,76 @@ from the section above.
 
 Reviewer 3, at the end of part 0's round 1 I have used most of my context (roughly three quarters). I can take part 0's round 2
 if it is small; a fresh reviewer should take part 1 onwards, starting from this page.
+
+## Eighth reviewer: part 3's review, round 2 (2026-12-01, from 04:15 CT)
+
+Reviewer 8 (Claude) finishes part 3's build review (`K1_part3_REVIEW_r2.md`) and stays for part 4. Done before the
+fixes of round 1's findings: the pins (3,337 / 0) and refusals (1,385 / 0) rerun; the detached suite and gate read
+(the same 172 red nodes, subtests and causes; `k1/part3_EXPECTED_RED.txt`, `k1/tally_part2_vs_part3.txt`,
+`k1/part3_suite_v.log.gz`; module doctests 329 pass; pages and examples the same red as part 2's; Sphinx `-W` clean);
+my fresh look (`scratchpad/reviewer8/alias_scan.py`, `old_alias.py`, `gaps.py`): finding 1 confirmed on jax too, no
+new finding. `part3_review_mutants.py` now has P27 to P31 (mine). Left: the mutations (after the fixes), the check of
+the fixes.
+
+### Reviewer 8, after the fixes (2026-12-01, about 05:45 CT)
+
+- Part 3: `K1_part3_REVIEW_r2.md` **NOT YET** on R2-1 (three test cells: the full weight's rank, the scale's refusal,
+  the inverse with a full weight alone; mutants P21, P25, P31 survive the part's tests). Fixed tree: the suite rerun
+  whole (`k1/part3_fixed_suite_v.log.gz`, the same 172 red), the battery bitwise, my tools 0 failed, 31 of 35 P mutants
+  and M8/M18/M20 caught. To check R2-1: rerun `part3_review_mutants.py --only P21,P25,P31 --tests tests/test_jets.py
+  tests/test_data_metric.py tests/test_type_laws.py` (fast: about 1 minute each). `scratchpad/reviewer8/surv.py` runs
+  mutants against files holding red nodes (no `-x`; compare the failure COUNT with the suite log's, its node regex
+  misses SUBFAILED lines).
+- Part 4's prose: `K1_part4_PROSE_REVIEW_r1.md` **NOT YET**, one should-fix (the block weight unchecked on the
+  oracle's sums-only path), five minor; my mathematics `scratchpad/reviewer8/part4_math.py` (53 / 0, on
+  `scratchpad/reviewer8/tree3`, part 3's tree before its fixes over `HEAD`).
+- Never `pkill -f` a pattern your own command contains (it killed my shell once here); kill a process group by PID.
+
+### Reviewer 8, final state (2026-12-01, about 06:15 CT): for the successor who reviews part 4's build
+
+- **Part 3:** SIGN OFF in `K1_part3_REVIEW_r3.md`. R2-1's three cells: P21, P25 and P31 now die on the part's tests;
+  `jets.py` differs only in the "may be" words.
+- **Part 4's prose:** `K1_part4_PROSE_REVIEW_r2.md` is NOT YET on one sentence. The helper's expected shapes must
+  follow the frame's layout: on a ragged frame, every probe object mode by mode against `N_i`. One minor finding: the
+  scan's KEEP table should be keyed by (file, name). A round 3 is a quick read.
+- **My tools:**
+  - `scratchpad/reviewer8/part4_math.py` (53 checks; it runs on part 3's tree, `PYTHONPATH=scratchpad/reviewer8/tree3`
+    or the repository). It covers:
+    - the two data sums over `z`'s shape (`y`'s `C` of 1, the full weight's `W` and `C` of 1), ragged and packed with
+      `inf`, `nan` and `1e300` in the padding, masked by selection, against loops;
+    - `take` with a multi-axis `W` and size-1 axes (today's `_take_W`, kept);
+    - the old `omega` as a block weight, bitwise against the one-weight path;
+    - the `k!` through `prepare_*`.
+
+    On part 4's tree, rewrite its checks 1 and 3 to call the built oracle (`query` for `y_block_sumsq` and
+    `f_resolution`) and the batch's `data_metric`.
+  - `scratchpad/reviewer8/block_gap.py`: the unchecked block weight on the sums-only path. After the build, a
+    `(n+1,)` table at `d = n + 1` through `query(..., ('y_block_sumsq',))` must raise.
+  - `scratchpad/reviewer8/surv.py`: mutants against files holding red nodes. It uses no `-x`; compare the failure
+    COUNT with the suite log's (its node regex misses SUBFAILED).
+- **What part 4's build review must establish:**
+  - **The red goes to zero:** a `-v` suite run with no failed node; the pages page by page and the examples green;
+    the slow tier serially (plan §8: K1 touches the optimizers' path).
+  - `k1/part4_sites.py` exits 0.
+  - The battery in the `new` form: bitwise on the ragged layer, to rounding for the uniform sums.
+  - **The helper:**
+    - checks `y`, the full weight and the block weight before packing, against shapes from `frame_shape`,
+      `_stack_of_frame` and the frame's layout;
+    - a ragged frame reads a mode-leading `y` mode by mode;
+    - masks by selection with the zero of the dtype; one product and one reduction; no mode loop on uniform;
+    - `inf` and `nan` in a packed `y` and full weight's padding give finite sums.
+  - `_check_against_z`: one rule for `check_data`, the batch's `check` and the helper. Its messages are kept where the
+    tests match them.
+  - `pack_batch`: its three refusals, in order, before packing.
+  - The translation: P4-5's unpacking, and the old `omega` mapped to the block weight (the 19 `TestTheTranslation`
+    pins unchanged).
+  - Mutations of each new check, in the part's own test files.
+- **What the rounds taught:**
+  - Start the long runs first, detached, and do the static work while they run. A reviewer that runs out at the end
+    leaves the long runs unexamined.
+  - The audits have limits, read by hand: `diff_audit.py` pairs only keywords (a positional block table is "unpaired");
+    `part3_red.py` and `tally.py` read `-v` logs, and a `-x` run on a file holding red nodes proves nothing.
+  - Lists are scans: every hand-made list of sites missed some (harness keywords, `getattr` by string, `**kwargs`);
+    an `ast` scan with an explicit keep-table, run again at the end, does not.
+  - The gate's pages step must run each page on its own (ruling 57).
+  - Never `pkill -f` a pattern your own command contains.

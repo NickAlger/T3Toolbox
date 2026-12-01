@@ -9,8 +9,9 @@ library's own instances of the laws, the two rescalings: graded messages, the da
    by its own (``P*``); and, for probe, ``P (x) V_i*`` to ``P* (x) V_i`` with a full-edge weight moved by ``Delta_i``.
    The scale does not move. ``blocks_to_weight`` maps ``P*`` blocks to a ``P*`` weight; the batch's method follows
    the law with its weight.
-2. **The converters** (`TestConverters`): ``jet_to_dual_jet`` is ``Y* -> Y`` turned (``P`` with the weight moved, to
-   ``P*`` turned), and with no weight ``Y -> Y`` turned (``P*`` to ``P*`` turned); ``dual_jet_to_jet`` the other way.
+2. **The converters** (`TestConverters`): ``probe_jet_to_dual_jet`` and ``apply_jet_to_dual_jet`` are ``Y* -> Y``
+   turned (``P`` with the block weight moved, to ``P*`` turned), and with no weight ``Y -> Y`` turned (``P*`` to
+   ``P*`` turned); ``probe_dual_jet_to_jet`` and ``apply_dual_jet_to_jet`` the other way.
 3. **The rescalings are the laws** (`TestRescalings`): ``rescale_direction`` is the jet law on the sample and the
    data, and the forwards at its sample are the data's law; ``rescale_coordinates`` and ``t3_unscale_coordinates``
    are the input law, and the probe forward at the moved point and sample is the measurement's law.
@@ -97,10 +98,11 @@ class TestConverters(unittest.TestCase):
             for kind, lead in (('probe', 1), ('apply', 0)):
                 r = (tuple(rng.standard_normal(F + W + (n,)) for n in SHAPE) if kind == 'probe'
                      else rng.standard_normal(F + W))
-                blocks = 0.5 + rng.random(((len(SHAPE),) if kind == 'probe' else ()) + F)     # per block
-                weight = jets.blocks_to_weight(kind, order, blocks, r)           # of the type of z (M2 part 3)
-                to_dual = lambda r, w: jets.jet_to_dual_jet(kind, order, r, w)
-                to_jet = lambda c, w: jets.dual_jet_to_jet(kind, order, c, w)
+                weight = 0.5 + rng.random(((len(SHAPE),) if kind == 'probe' else ()) + F)     # the block weight
+                to_dual = ((lambda r, w: jets.probe_jet_to_dual_jet(order, r, w, None)) if kind == 'probe' else
+                           (lambda r, w: jets.apply_jet_to_dual_jet(order, r, w, None)))      # K1 part 3
+                to_jet = ((lambda c, w: jets.probe_dual_jet_to_jet(order, c, w, None)) if kind == 'probe' else
+                          (lambda c, w: jets.apply_dual_jet_to_jet(order, c, w, None)))
                 with self.subTest(kind=kind, order=order, reading='Y* -> Y turned'):
                     assert_law(self, to_dual, (r, weight), (law.P(r), law.P_star(weight, lead=lead)),
                                law.P_star_turned)
@@ -185,8 +187,7 @@ class TestTheLawsCatch(unittest.TestCase):
         one_axis = lambda r, w: no_flip(r, w)[::-1]                             # one jet axis flipped of the two
         self.assertGreater(law_error(one_axis, (r, blocks), (law.P(r), law.P_star(blocks)), law.P_star_turned),
                            self.FAULT)
-        swapped = lambda r, w: jets.jet_to_dual_jet('apply', order, r,       # a dual jet read as a jet
-                                                    jets.blocks_to_weight('apply', order, w, r))
+        swapped = lambda r, w: jets.apply_jet_to_dual_jet(order, r, w, None)   # a dual jet read as a jet
         self.assertGreater(law_error(swapped, (r, blocks), (law.P(r), law.P_star(blocks)), law.P), self.FAULT)
 
     def test_the_input_law_catches_c_read_as_a_measurement(self):

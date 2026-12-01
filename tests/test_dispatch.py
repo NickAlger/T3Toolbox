@@ -518,9 +518,24 @@ class TestDispatch(unittest.TestCase):
             for label, y, weight, blocks in (('probe', y_probe, w_probe, b_probe), ('apply', y_apply, w_apply, b_apply)):
                 tag = '/%s %s' % (label, order)
                 cases += [
-                    ('jet_to_dual_jet' + tag, lambda y, weight, kind=label, order=order: jets.jet_to_dual_jet(kind, order, y, weight), (y, weight)),
-                    ('dual_jet_to_jet' + tag, lambda y, weight, kind=label, order=order: jets.dual_jet_to_jet(kind, order, y, weight), (y, weight)),
-                    ('jet_to_dual_jet, no weight' + tag, lambda y, kind=label, order=order: jets.jet_to_dual_jet(kind, order, y, None), (y,)),
+                    ('%s_jet_to_dual_jet' % label + tag,                 # K1 part 3: the converters, two weights
+                     lambda y, blocks, fn=getattr(jets, label + '_jet_to_dual_jet'), order=order: fn(order, y, blocks, None),
+                     (y, blocks)),
+                    ('%s_dual_jet_to_jet' % label + tag,
+                     lambda y, blocks, fn=getattr(jets, label + '_dual_jet_to_jet'), order=order: fn(order, y, blocks, None),
+                     (y, blocks)),
+                    ('%s_jet_to_dual_jet, no weight' % label + tag,
+                     lambda y, fn=getattr(jets, label + '_jet_to_dual_jet'), order=order: fn(order, y, None, None), (y,)),
+                    ('%s_data_metric' % label + tag,
+                     lambda y, blocks, fn=getattr(jets, label + '_data_metric'), order=order: fn(order, y, blocks, None, 2.0),
+                     (y, blocks)),
+                    ('derivative_block_weight_to_taylor' + tag,
+                     lambda blocks, order=order: jets.derivative_block_weight_to_taylor(order, blocks), (blocks,)),
+                    ('prepare_%s_derivative_data' % label + tag,
+                     lambda y, blocks, fn=getattr(jets, 'prepare_%s_derivative_data' % label), order=order: fn(order, y, blocks, y),
+                     (y, blocks)),
+                    ('prepare_%s_derivative_data, no weight' % label + tag,
+                     lambda y, fn=getattr(jets, 'prepare_%s_derivative_data' % label), order=order: fn(order, y)[:2], (y,)),
                     ('derivatives_to_taylor' + tag, lambda y, kind=label, order=order: jets.derivatives_to_taylor(kind, order, y), (y,)),
                     ('taylor_to_derivatives' + tag, lambda y, kind=label, order=order: jets.taylor_to_derivatives(kind, order, y), (y,)),
                     ('derivative_weight_to_taylor_weight' + tag,
@@ -544,17 +559,15 @@ class TestDispatch(unittest.TestCase):
             packed = f(rng.standard_normal((3,) + F + W + (5,)))          # a probe jet packed for the uniform layout
             tag = ', a packed probe array %s' % (order,)
             cases += [
-                ('jet_to_dual_jet' + tag, lambda y, weight, order=order: jets.jet_to_dual_jet('probe', order, y, weight),
-                 (packed, w_probe)),
-                ('dual_jet_to_jet' + tag, lambda y, weight, order=order: jets.dual_jet_to_jet('probe', order, y, weight),
-                 (packed, w_probe)),
+                ('probe_data_metric' + tag, lambda y, blocks, order=order: jets.probe_data_metric(order, y, blocks, None, None),
+                 (packed, b_probe)),
                 ('derivatives_to_taylor' + tag, lambda y, order=order: jets.derivatives_to_taylor('probe', order, y), (packed,)),
                 ('taylor_to_derivatives' + tag, lambda y, order=order: jets.taylor_to_derivatives('probe', order, y), (packed,)),
             ]
         y_entries = f(rng.standard_normal(W))
         cases += [
-            ('jet_to_dual_jet/entries ()', lambda y, weight: jets.jet_to_dual_jet('entries', (), y, weight),
-             (y_entries, f([[2.0]]))),
+            ('entries_data_metric ()', lambda y, block: jets.entries_data_metric(y, block, None, 2.0),
+             (y_entries, f(2.0))),
             ('prepare_derivative_data/entries ()', lambda y: jets.prepare_derivative_data('entries', (), y, None, y), (y_entries,)),
             ('data_block_norms/entries ()', lambda y: prep.data_block_norms('entries', (), y), (y_entries,)),
             ('rescale_coordinates, no jets/probe',
@@ -679,13 +692,32 @@ class TestDispatch(unittest.TestCase):
         y = [rng.standard_normal((3,) + W + (n,)) for n in shape]
         y_plane = rng.standard_normal((2, 3) + W)                   # apply at (1, 2)
         weight = (0.5 + rng.random((3, 3))).reshape(3, 3, 1, 1)      # per mode and slot, of the type of z
+        blocks = weight[:, :, 0, 0]                                  # the block weight, (d,) + F (K1 part 3)
         mixed = [y[0], jnp.asarray(y[1]), y[2]]                     # one mode of the probe tuple on jax
         jscales = [scales[0], jnp.asarray(scales[1]), scales[2]]
         x = self.x_np.data
         cases = {
-            'jet_to_dual_jet, a mixed tuple': jets.jet_to_dual_jet('probe', order, mixed, weight),
-            'jet_to_dual_jet, a jax weight': jets.jet_to_dual_jet('probe', order, y, jnp.asarray(weight)),
-            'dual_jet_to_jet, a mixed tuple': jets.dual_jet_to_jet('probe', order, mixed, None),
+            'probe_jet_to_dual_jet, a mixed tuple': jets.probe_jet_to_dual_jet(order, mixed, blocks, None),
+            'probe_jet_to_dual_jet, a jax block weight': jets.probe_jet_to_dual_jet(order, y, jnp.asarray(blocks),
+                                                                                    None),
+            'probe_dual_jet_to_jet, a mixed tuple': jets.probe_dual_jet_to_jet(order, mixed, None, None),
+            'probe_dual_jet_to_jet, a jax block weight': jets.probe_dual_jet_to_jet(order, y, jnp.asarray(blocks),
+                                                                                    None),
+            'apply_jet_to_dual_jet, a jax block weight': jets.apply_jet_to_dual_jet(order, y[0][..., 0],
+                                                                                    jnp.asarray(blocks[0]), None),
+            'probe_data_metric, a jax block weight': jets.probe_data_metric(order, y, jnp.asarray(blocks), None, None),
+            'apply_data_metric, a jax block weight': jets.apply_data_metric(order, y[0][..., 0], jnp.asarray(blocks[0]),
+                                                                            None, None),
+            'entries_data_metric, a jax block weight': jets.entries_data_metric(y[0][0, ..., 0], jnp.asarray(2.0),
+                                                                                None, None),
+            'derivative_block_weight_to_taylor, a jax table': jets.derivative_block_weight_to_taylor(
+                order, jnp.asarray(blocks)),
+            'prepare_probe_derivative_data, a jax block weight': jets.prepare_probe_derivative_data(
+                order, y, jnp.asarray(blocks))[:2],
+            'prepare_probe_derivative_data, jax validation': jets.prepare_probe_derivative_data(order, y, blocks,
+                                                                                                mixed),
+            'prepare_apply_derivative_data, a jax block weight': jets.prepare_apply_derivative_data(
+                order, y[0][..., 0], jnp.asarray(blocks[0]))[:2],
             'derivatives_to_taylor': jets.derivatives_to_taylor('probe', order, mixed),
             'taylor_to_derivatives': jets.taylor_to_derivatives('probe', order, mixed),
             'prepare_derivative_data, jax validation': jets.prepare_derivative_data('probe', order, y, weight, mixed),
@@ -705,9 +737,28 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(case=name):
                 self._leaves_all_jax(out)
         # and the numbers are those of the all-numpy call
-        reference = jets.jet_to_dual_jet('probe', order, y, weight)
-        for a, b in zip(cases['jet_to_dual_jet, a mixed tuple'], reference):
+        reference = jets.probe_jet_to_dual_jet(order, y, blocks, None)
+        for a, b in zip(cases['probe_jet_to_dual_jet, a mixed tuple'], reference):
             self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
+
+    def test_the_block_weight_at_no_jets_is_a_new_floating_jax_array(self):
+        """Review r1 of part 3, finding 1, on jax: a jax int32 block table at ``order = ()`` came back int32 (and the
+        caller's own object). Through the converter and both ``prepare_*`` it is a new jax array in a floating dtype."""
+        import t3toolbox.backend.jets as jets
+        rng = np.random.default_rng(1)
+        y_probe = [rng.standard_normal((4, N)) for N in (5, 6)]
+        probe_table, apply_table = jnp.asarray([2, 3], dtype=jnp.int32), jnp.asarray(2, dtype=jnp.int32)
+        cases = {'the converter': (probe_table, jets.derivative_block_weight_to_taylor((), probe_table)),
+                 'prepare_probe_derivative_data': (probe_table,
+                                                   jets.prepare_probe_derivative_data((), y_probe, probe_table)[1]),
+                 'prepare_apply_derivative_data': (apply_table,
+                                                   jets.prepare_apply_derivative_data((), y_probe[0], apply_table)[1])}
+        for name, (table, out) in cases.items():
+            with self.subTest(case=name):
+                self.assertTrue(common.is_jax_ndarray(out))
+                self.assertIsNot(out, table)
+                self.assertTrue(jnp.issubdtype(out.dtype, jnp.floating))
+                self.assertTrue(np.array_equal(np.asarray(out), np.asarray(table)))
 
     def test_a_numpy_float64_array_with_a_jax_array_when_x64_is_off(self):
         """With x64 off jax has no float64. A numpy float64 jet with a jax weight (an integer one too, which has no
@@ -721,17 +772,18 @@ class TestDispatch(unittest.TestCase):
             jet = np.arange(12.0).reshape(3, 4)
             with warnings.catch_warnings():
                 warnings.simplefilter('error')
-                outs = (jets.jet_to_dual_jet('apply', (2,), jet, jnp.asarray([[1], [2], [3]])),
-                        jets.dual_jet_to_jet('apply', (2,), jet, jnp.asarray([[1], [2], [3]])),
-                        jets.jet_to_dual_jet('apply', (2,), jet, jnp.asarray([[1.0], [2.0], [3.0]])),
-                        jets.jet_to_dual_jet('probe', (2,), [jet, jnp.asarray(jet)], None)[0],
+                outs = (jets.apply_jet_to_dual_jet((2,), jet, jnp.asarray([1, 2, 3]), None),
+                        jets.apply_dual_jet_to_jet((2,), jet, jnp.asarray([1, 2, 3]), None),
+                        jets.apply_jet_to_dual_jet((2,), jet, jnp.asarray([1.0, 2.0, 3.0]), None),
+                        jets.probe_jet_to_dual_jet((2,), [jet, jnp.asarray(jet)], None, None)[0],
+                        jets.apply_data_metric((2,), jet, None, jnp.asarray([[1.0], [2.0], [3.0]]), None),
                         prep.rescale_direction('apply', (2,), [np.stack([jet, jet])], jet, jnp.asarray(2.0))[1],
                         prep.rescale_coordinates('apply', (), [jet], jet, [jnp.ones(4)])[0][0])
             for out in outs:
                 self.assertTrue(common.is_jax_ndarray(out))
                 self.assertEqual(out.dtype, np.float32)
-            self.assertLess(norm(np.asarray(outs[0]) - jets.jet_to_dual_jet('apply', (2,), jet, np.array([[1], [2], [3]]))),
-                            1e-5 * 1e3)
+            expected = jets.apply_jet_to_dual_jet((2,), jet, np.array([1, 2, 3]), None)
+            self.assertLess(norm(np.asarray(outs[0]) - expected), 1e-5 * 1e3)
         finally:
             jax.config.update('jax_enable_x64', x64)
 

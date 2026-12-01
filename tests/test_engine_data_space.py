@@ -117,7 +117,7 @@ class TestAgainstTheReference(unittest.TestCase):
 
     PATTERNS = ('per entry', 'per sample, written out', 'per slot: a block weight', 'one per mode: a block weight',
                 'edge and first jet axis, written out', 'with W of 1', 'a block and a full weight')
-    PLAIN, WITH_K = ('f', 'r', 'w_tilde', 'g'), ('Jp', 'Jp_norm_sq', 'JtJp', 'Kp')
+    PLAIN, WITH_K = ('f', 'r', 'w_tilde', 'g', 'r_block_sumsq'), ('Jp', 'Jp_norm_sq', 'JtJp', 'Kp')
 
     @staticmethod
     def full_axes(pattern, kind, m, n_W, ndim):
@@ -574,7 +574,8 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
     def test_finite_junk_in_the_padding_of_y_and_the_full_weight(self):
         """Packed ``y`` and full weight (``W`` of 1) with finite junk in their padding, and a block weight (drawn at
         random, the whole table against the packed residual): the ragged layout's values, the full weight's junk
-        masked on entry as ``y``'s is. Given ragged (packed by the engine) the same."""
+        masked on entry as ``y``'s is. Given ragged (packed by the engine) the same. And the packed ``y`` alone, with
+        no full weight beside it, whose mask would otherwise zero ``y``'s junk through the product: ``y``'s own mask."""
         rng, C, W = self.rng, self.C, self.W
         N = max(SHAPE)
         for order in ((), (2,)):
@@ -593,6 +594,10 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                 with self.subTest(order=repr(order), form=form):
                     self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y_u,
                                                            block_weight=block, full_weight=w_u), ragged)
+            alone = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y, block_weight=block)
+            with self.subTest(order=repr(order), form='packed y alone, junk in the padding, no full weight'):
+                self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y_packed,
+                                                       block_weight=block), alone)
 
     def test_a_weight_whose_padding_would_overflow_when_squared(self):
         """A packed full weight (its edge ``N``) whose padding holds a finite number too large to square (``1e200``:

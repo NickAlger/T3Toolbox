@@ -83,10 +83,10 @@ class LeastSquaresBatch:
       integer ``index`` ``(d,)+W`` (entries).
     - ``y`` and ``weight``: **of the type of** ``z``, with the model's stack of base points ``C``: probe
       ``F+W+C+(Ni,)`` per mode (a tuple or a list of ``d`` arrays, or one array whose first axis is the mode; packed
-      ``(d,)+F+W+C+(e,)`` on the uniform layout), apply ``F+W+C``, entries ``W+C``; each axis 1 or that size, a size of
-      1 meaning the same along the axis (data shared by a stack have size-1 ``C`` axes, a weight per slot size-1 ``W``,
-      ``C`` and edge axes). :py:func:`~t3toolbox.backend.jets.blocks_to_weight` makes a weight from one value per
-      block. ``weight=None`` is ones.
+      ``(d,)+F+W+C+(N,)`` on the uniform layout), apply ``F+W+C``, entries ``W+C``. ``y`` has exactly that shape but
+      that each ``C`` axis may be 1 (data shared by a stack). The weight has each axis 1 or that size, a size of 1
+      meaning the same along the axis; the oracle passes it to the engine as the full weight, so its mode, jet and
+      edge axes are full. ``weight=None`` is ones.
     - ``minibatch_scale``: ``gamma``, ``n / b`` on a batch drawn by :py:meth:`take`, ``None`` (one) on a full batch;
       ``drawn_indices``: the flat sample indices a draw took, relative to the batch it was taken from.
 
@@ -181,10 +181,11 @@ class LeastSquaresBatch:
     ) -> None:
         '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
         ragged form (check before packing): the sample against the jet shape and ``shape``
-        (:py:func:`~t3toolbox.backend.jets.check_sample`), the data and the weight against the sample and the model's
-        stack (``check_data``, ``check_weight``: each of the type of ``z``, every axis 1 or ``z``'s size); raise a
-        ``ValueError`` naming what is wrong. Data of a stacked model checked without its ``stack_shape`` fail by rank.
-        A checker: the oracle's ``query`` does not call it; the frontend does, where a batch enters.
+        (:py:func:`~t3toolbox.backend.jets.check_sample`), ``y`` against the sample and the model's stack, ``z``'s
+        shape exactly but that each ``C`` axis may be 1 (``check_data``), and the weight, each axis 1 or ``z``'s size
+        (``check_weight``); raise a ``ValueError`` naming what is wrong. Data of a stacked model checked without its
+        ``stack_shape`` fail by rank. A checker: the oracle's ``query`` does not call it; the frontend does, where a
+        batch enters.
 
         >>> import numpy as np
         >>> from t3toolbox.backend.fitting import LeastSquaresBatch

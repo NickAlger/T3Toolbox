@@ -401,3 +401,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
     list of test files was found incomplete three times (by the prose's author, by the builder, by the reviewer:
     last, 22 harness calls with `weight=` in seven files and a `getattr(pb, 'weight')` in a green test, which a
     rename would have turned into a silent default). The build's last check is that the scan finds nothing left.
+69. **Part 3 approved and committed to `k1-wip`** (`K1_part3_HANDOVER.md`; reviews `K1_part3_REVIEW_r1.md` (the
+    seventh reviewer, incomplete), `_r2.md` (the eighth: the fixes right, NOT YET on three missing test cells),
+    `_r3.md` SIGN OFF; responses `_r1.md`, `_r2.md`). Built by the fifth implementer, fixed by the sixth and the
+    seventh.
+70. **Part 4's prose is approved for the build on the eighth reviewer's round 2** (`K1_part4_PROSE_REVIEW_r2.md`: all
+    six findings of round 1 resolved, ruling 62 checked and found sound; NOT YET on one sentence, with its
+    replacement written out), **with that sentence replaced as the review gives it**: the helper chooses the shapes
+    it checks against by the frame's layout, not by the object's form (on a ragged frame the engine reads even a
+    single mode-leading `y` mode by mode against `N_i`, and a ragged frame has no `N`; as drafted a padded `y` on a
+    ragged frame would have passed a query for `y_block_sumsq` alone). No third round by a reviewer out of context:
+    the ninth reviewer, who is reading the prose to prepare for the build review, confirms the sentence, and the
+    scan's keep-table keyed by (file, name) instead of by name alone.

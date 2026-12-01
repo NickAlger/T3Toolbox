@@ -9,22 +9,27 @@ The jet shape ``order = (n_1, ..., n_m)`` is a tuple; the box is ``F = (n_1 + 1,
 has no jets. The jet shapes tested: ``()``, ``(1,)``, ``(3,)``, ``(1, 2)`` and ``(2, 0)`` (a second variable of
 order 0).
 
-1. **The dual jet** (`TestDualJet`): ``jet_to_dual_jet`` against its definition written out slot by slot (a flip of
-   every jet axis); the round trip through ``dual_jet_to_jet``; **the pairing identity** at ``m = 1`` and
-   ``m = 2``, with the corner coefficient of the product taken here by explicit loops over multi-indices (and at
-   ``m = 1`` by ``numpy.polynomial``), routes the function does not take; the backend inverse at a zero weight (it
-   divides, and raises and warns nothing).
+1. **The dual jet** (`TestDualJet`): the four converters (``probe_jet_to_dual_jet``, ``apply_jet_to_dual_jet`` and
+   their inverses) against their definition written out slot by slot (the two weights, then a flip of every jet
+   axis), with a block table asymmetric on every jet axis and a full weight; the round trip; **the pairing identity**,
+   with the corner coefficient of the product taken here by explicit loops over multi-indices, a route the functions
+   do not take; the inverse at a zero weight (it divides, and raises and warns nothing); the refusals; the dtype;
+   with no weight, a view of the jet.
 2. **The frontend has no dual-jet converter** (M1, 9.2): the engine's turned form is the backend's. The data metric
    and its weight are tested in ``test_data_metric.py``.
-3. **Derivative data** (`TestDerivativeData`): the conversions against mixed partial derivatives of a known
+3. **The derivative block weight** (`TestTheDerivativeBlockWeight`): ``derivative_block_weight_to_taylor`` and
+   ``prepare_{probe,apply}_derivative_data`` against the factorials written out; the objective on derivatives
+   reproduced with a full weight passed as it is; the block weight returned a new floating array, with jets and
+   without; with no jets the data come back as given; the forms and the validation data.
+4. **Derivative data** (`TestDerivativeData`): the conversions against mixed partial derivatives of a known
    polynomial in two variables (``numpy.polynomial.polyder`` along each axis), against an analytic function, and
    against derivatives of the dense tensor's outputs; the weight conversion and ``prepare_derivative_data``
    reproducing the objective written on derivatives; the weight ``k_1! ... k_m!`` when none is given, for apply and
    for probe with its mode axis; the entries kind with ``()`` returns its data as they are, and with a jet shape
    raises.
-4. **The checkers** (`TestCheckers`): each passes every good input and raises on each wrong form; the trap of a
+5. **The checkers** (`TestCheckers`): each passes every good input and raises on each wrong form; the trap of a
    forgotten jet shape; no backend module calls one; the validators of ``pp`` are gone.
-5. **The reach from the frontend** (`TestFrontendReach`): the names of ``t3toolbox.fitting`` and of ``t3toolbox``.
+6. **The reach from the frontend** (`TestFrontendReach`): the names of ``t3toolbox.fitting`` and of ``t3toolbox``.
 
 Numerical comparisons are to a tolerance, structural ones exact. numpy only, by the house convention; the functions
 under jit are in ``test_dispatch.py``.
@@ -108,279 +113,327 @@ CASES = [(kind, order, W, extra)
          for W, extra in (((7,), ()), ((), ()), ((2, 3), ()), ((7,), (2, 3)))]     # extra: the stacks K + C
 
 
+def dual_by_loops(jet, block, full, order):
+    """``dual[k] = block[order - k]**2 * full[order - k]**2 * jet[order - k]`` by a loop over every index of one array
+    (the full weight read at 0 on its axes of 1): the definition of the dual jet, written out."""
+    m = len(order)
+    out = np.empty(np.shape(jet))
+    for idx in np.ndindex(np.shape(jet)):
+        src = tuple(n - k for n, k in zip(order, idx[:m])) + tuple(idx[m:])
+        b = 1.0 if block is None else float(block[src[:m]])
+        f = 1.0 if full is None else float(full[tuple(0 if s == 1 else i for s, i in zip(full.shape, src))])
+        out[idx] = b * b * f * f * jet[src]
+    return out
+
+
 class TestDualJet(unittest.TestCase):
+    """K1 part 3: the four converters (``probe_jet_to_dual_jet``, ``apply_jet_to_dual_jet`` and their inverses), each
+    against the definition written out by loops, with a block weight drawn at random (no two slots of a jet axis
+    equal: a weight applied after the turn would show) and a full weight with ``W`` and ``K`` axes of 1; sizes distinct
+    and coinciding; the pairing law; the round trip; a zero weight; the refusals of the design note's §4.5."""
+
+    CASES = (((2,), (4,), (2,), (5, 6, 7)), ((2, 1), (3,), (), (4, 5)), ((2,), (3,), (3,), (3, 3, 3)),
+             ((), (4,), (2,), (5, 6)))                     # (order, W, K, the N_i); the third every size 3, d = n + 1
+
+    def problem(self, rng, order, W, K, Ns):
+        F = F_of(order)
+        jet = [rng.standard_normal(F + W + K + (N,)) for N in Ns]
+        block = 0.5 + rng.random((len(Ns),) + F)
+        full = [0.5 + rng.random(F + (1,) * len(W) + (1,) * len(K) + (N,)) for N in Ns]
+        return jet, block, full
 
     def test_the_dual_jet_is_the_weights_then_the_turn(self):
-        """``dual_jet[k] = weight[order - k]**2 * jet[order - k]``, slot by slot, every jet axis flipped; with no
-        jets, ``weight**2 * jet``."""
-        rng = np.random.default_rng(0)
-        for kind, order, W, extra in CASES:
-            jet, weight = random_jet(rng, kind, order, W, extra), random_weight(rng, kind, order, W, extra)
-            dual = jets.jet_to_dual_jet(kind, order, jet, weight)
-            with self.subTest(kind=kind, order=order, W=W, extra=extra):
-                self.assertIsInstance(dual, tuple if kind == 'probe' else (np.ndarray, np.generic))   # W = (): a numpy scalar
-                for jet_FX, dual_FX, omega_F in zip(per_mode(kind, jet), per_mode(kind, dual), mode_weights(kind, weight)):
-                    self.assertEqual(dual_FX.shape, jet_FX.shape)
-                    for k in np.ndindex(*F_of(order)):
-                        flipped = corner_minus(order, k)
-                        self.assertLessEqual(relerr(dual_FX[k], omega_F[flipped] ** 2 * jet_FX[flipped]), TOL)
+        rng = np.random.default_rng(41)
+        for order, W, K, Ns in self.CASES:
+            jet, block, full = self.problem(rng, order, W, K, Ns)
+            for weights, (b, f) in (('neither', (None, None)), ('block', (block, None)), ('full', (None, full)),
+                                    ('both', (block, full))):
+                with self.subTest(order=repr(order), weights=weights):
+                    dual = jets.probe_jet_to_dual_jet(order, jet, b, f)
+                    self.assertIsInstance(dual, tuple)
+                    for i in range(len(Ns)):
+                        expected = dual_by_loops(jet[i], None if b is None else b[i], None if f is None else f[i],
+                                                 order)
+                        self.assertLess(relerr(dual[i], expected), TOL)
+                    a_dual = jets.apply_jet_to_dual_jet(order, jet[0][..., 0], None if b is None else b[0],
+                                                        None if f is None else f[0][..., 0])
+                    expected = dual_by_loops(jet[0][..., 0], None if b is None else b[0],
+                                             None if f is None else f[0][..., 0], order)
+                    self.assertLess(relerr(a_dual, expected), TOL)
 
-    def test_no_weight_is_ones(self):
-        rng = np.random.default_rng(1)
-        for kind, order, W, extra in CASES:
-            jet = random_jet(rng, kind, order, W, extra)
-            ones = mapped(kind, np.ones_like, jet)
-            with self.subTest(kind=kind, order=order, W=W, extra=extra):
-                for a, b, c in zip(per_mode(kind, jets.jet_to_dual_jet(kind, order, jet, None)),
-                                   per_mode(kind, jets.jet_to_dual_jet(kind, order, jet, ones)),
-                                   per_mode(kind, jets.dual_jet_to_jet(kind, order, jet, None))):
-                    self.assertTrue(np.array_equal(a, b))
-                    self.assertTrue(np.array_equal(a, c))        # with no weight both directions are the turn
+    def test_the_pairing_and_the_round_trip(self):
+        """The corner coefficient of the product of the dual jet and a jet ``a`` is ``sum_k M[k] r[k] a[k]``; the
+        inverse gives the jet back."""
+        rng = np.random.default_rng(42)
+        for order, W, K, Ns in self.CASES:
+            jet, block, full = self.problem(rng, order, W, K, Ns)
+            a = [rng.standard_normal(x.shape) for x in jet]
+            dual = jets.probe_jet_to_dual_jet(order, jet, block, full)
+            with self.subTest(order=repr(order)):
+                for i in range(len(Ns)):
+                    corner = weighted = 0.0
+                    for k in itertools.product(*(range(n + 1) for n in order)):
+                        turned = tuple(n - t for n, t in zip(order, k))
+                        corner = corner + dual[i][turned] * a[i][k]
+                        weighted = weighted + block[i][k] ** 2 * full[i][k] ** 2 * jet[i][k] * a[i][k]
+                    self.assertLess(relerr(corner, weighted), TOL)
+                back = jets.probe_dual_jet_to_jet(order, dual, block, full)
+                self.assertTrue(all(relerr(x, y) < TOL for x, y in zip(back, jet)))
+                a_back = jets.apply_dual_jet_to_jet(order, jets.apply_jet_to_dual_jet(order, jet[0], block[0], full[0]),
+                                                    block[0], full[0])
+                self.assertLess(relerr(a_back, jet[0]), TOL)
+            with self.subTest(order=repr(order), weights='full only'):          # no block weight: the inverse still
+                back = jets.probe_dual_jet_to_jet(order, jets.probe_jet_to_dual_jet(order, jet, None, full), None,
+                                                  full)                          #   divides by the full weight
+                self.assertTrue(all(relerr(x, y) < TOL for x, y in zip(back, jet)))
+                a_back = jets.apply_dual_jet_to_jet(order, jets.apply_jet_to_dual_jet(order, jet[0], None, full[0]),
+                                                    None, full[0])
+                self.assertLess(relerr(a_back, jet[0]), TOL)
 
-    def test_the_round_trip(self):
-        """``dual_jet_to_jet(jet_to_dual_jet(x)) == x`` for a nonzero weight, and the other way round."""
-        rng = np.random.default_rng(2)
-        for kind, order, W, extra in CASES:
-            jet, weight = random_jet(rng, kind, order, W, extra), random_weight(rng, kind, order, W, extra)
-            there_and_back = jets.dual_jet_to_jet(kind, order, jets.jet_to_dual_jet(kind, order, jet, weight), weight)
-            back_and_there = jets.jet_to_dual_jet(kind, order, jets.dual_jet_to_jet(kind, order, jet, weight), weight)
-            with self.subTest(kind=kind, order=order, W=W, extra=extra):
-                for x_FX, a_FX, b_FX in zip(per_mode(kind, jet), per_mode(kind, there_and_back),
-                                            per_mode(kind, back_and_there)):
-                    self.assertLessEqual(relerr(a_FX, x_FX), TOL)
-                    self.assertLessEqual(relerr(b_FX, x_FX), TOL)
-        # on a packed probe array too
-        packed, weight = rng.standard_normal((D, 2, 3, 5, 6)), 0.5 + rng.random((D, 2, 3, 1, 6))   # constant in W
-        back = jets.dual_jet_to_jet('probe', (1, 2), jets.jet_to_dual_jet('probe', (1, 2), packed, weight), weight)
-        self.assertLessEqual(relerr(np.stack(back), packed), TOL)
+    def test_no_weight_is_the_turn_alone(self):
+        rng = np.random.default_rng(43)
+        jet = [rng.standard_normal((3, 2, 4, N)) for N in (5, 6)]
+        dual = jets.probe_jet_to_dual_jet((2, 1), jet, None, None)
+        self.assertTrue(all(np.array_equal(x, y[::-1, ::-1]) for x, y in zip(dual, jet)))
+        self.assertTrue(all(np.array_equal(x, y) for x, y in zip(jets.probe_dual_jet_to_jet((2, 1), dual, None, None),
+                                                                  jet)))
 
-    def test_the_pairing_identity(self):
-        """``sum_k weight[k]**2 a[k] b[k]`` is the coefficient of the corner ``s^order`` of ``jet_to_dual_jet(a) * b``
-        as polynomials in ``s``, at ``m = 1`` and ``m = 2``. The product is computed here by explicit loops over the
-        pairs of multi-indices of the two (every pair, no truncation), and its corner read off; at ``m = 1`` also
-        by ``numpy.polynomial``, one entry at a time."""
-        rng = np.random.default_rng(3)
-        for kind in ('probe', 'apply'):
-            for order in ((1,), (2,), (5,), (1, 2), (2, 3), (2, 0)):
-                a, b = random_jet(rng, kind, order, (3,)), random_jet(rng, kind, order, (3,))
-                weight = random_weight(rng, kind, order, (3,))
-                dual = jets.jet_to_dual_jet(kind, order, a, weight)
-                m, F = len(order), F_of(order)
-                with self.subTest(kind=kind, order=order):
-                    for dual_FX, a_FX, b_FX, omega_F in zip(per_mode(kind, dual), per_mode(kind, a), per_mode(kind, b),
-                                                            mode_weights(kind, weight)):
-                        corner = 0.0
-                        for k in np.ndindex(*F):                    # the product's coefficient at the sum k + l
-                            for l in np.ndindex(*F):
-                                if tuple(k_j + l_j for k_j, l_j in zip(k, l)) == tuple(order):
-                                    corner = corner + dual_FX[k] * b_FX[l]
-                        weighted = sum(omega_F[k] ** 2 * a_FX[k] * b_FX[k] for k in np.ndindex(*F))
-                        self.assertLessEqual(relerr(corner, weighted), TOL)
-                        if m == 1:
-                            n = order[0]
-                            flat = lambda x_FX: x_FX.reshape(n + 1, -1)
-                            top = np.array([np.polynomial.polynomial.polymul(p, q)[n]
-                                            for p, q in zip(flat(dual_FX).T, flat(b_FX).T)])
-                            self.assertLessEqual(relerr(top.reshape(weighted.shape), weighted), TOL)
-        # no jets: the pairing is the plain product
-        a, b, weight = rng.standard_normal(3), rng.standard_normal(3), np.asarray([1.5])
-        self.assertLessEqual(relerr(jets.jet_to_dual_jet('apply', (), a, weight) * b, 1.5 ** 2 * a * b), TOL)
+    def test_with_nothing_to_apply_the_result_is_a_view_of_the_jet(self):
+        """Review r1 of part 3, the ruling on the class: with no weight there is nothing to apply, and each converter
+        gives back the input itself or a view of it (its texts say so: copy before writing into it); with a weight it
+        is a new array."""
+        rng = np.random.default_rng(56)
+        jet = [rng.standard_normal((3, 4, N)) for N in (5, 6)]
+        block = 0.5 + rng.random((2, 3))
+        for label, function, given, weight in (
+                ('probe_jet_to_dual_jet', jets.probe_jet_to_dual_jet, jet, block),
+                ('probe_dual_jet_to_jet', jets.probe_dual_jet_to_jet, jet, block),
+                ('apply_jet_to_dual_jet', jets.apply_jet_to_dual_jet, jet[0][..., 0], block[0]),
+                ('apply_dual_jet_to_jet', jets.apply_dual_jet_to_jet, jet[0][..., 0], block[0])):
+            pairs = lambda out: list(zip(out, given)) if isinstance(given, list) else [(out, given)]
+            with self.subTest(function=label, weight='none'):
+                self.assertTrue(all(np.shares_memory(a, b) for a, b in pairs(function((2,), given, None, None))))
+            with self.subTest(function=label, weight='a block weight'):
+                self.assertFalse(any(np.shares_memory(a, b) for a, b in pairs(function((2,), given, weight, None))))
 
-    def test_the_weight_enters_squared_and_every_jet_axis_is_turned(self):
-        """Wrong readings of the definition are told apart from the right one: a plain weight, no turn, and a turn of
-        one jet axis only."""
-        jet, weight = np.array([1.0, 2.0, 3.0]), np.array([2.0, 3.0, 5.0])
-        self.assertEqual(jets.jet_to_dual_jet('apply', (2,), jet, weight).tolist(), [75.0, 18.0, 4.0])  # (4, 18, 75), turned
-        jet2 = np.arange(1.0, 7.0).reshape(2, 3)
-        self.assertEqual(jets.jet_to_dual_jet('apply', (1, 2), jet2, None).tolist(), [[6.0, 5.0, 4.0], [3.0, 2.0, 1.0]])
-
-    def test_the_backend_inverse_divides_by_a_zero_weight_and_raises_nothing(self):
-        rng = np.random.default_rng(4)
-        for kind in ('probe', 'apply'):
-            for order, zero_slot in (((2,), (1,)), ((1, 2), (0, 1))):
-                jet, weight = random_jet(rng, kind, order, (5,)), random_weight(rng, kind, order, (5,))
-                for omega in (weight if kind == 'probe' else [weight]):
-                    omega[zero_slot] = 0.0                                # one slot, in every mode
-                with self.subTest(kind=kind, order=order):
-                    with warnings.catch_warnings():
-                        warnings.simplefilter('error')                    # a warning would be an error here
-                        back = jets.dual_jet_to_jet(kind, order, jet, weight)
-                        all_zero = jets.dual_jet_to_jet(kind, order, jet, mapped(kind, np.zeros_like, weight))
-                    reference = jets.dual_jet_to_jet(kind, order, jet,
-                                                     mapped(kind, lambda w: np.where(w == 0.0, 1.0, w), weight))
-                    for back_FX, zero_FX, reference_FX in zip(per_mode(kind, back), per_mode(kind, all_zero),
-                                                              per_mode(kind, reference)):
-                        self.assertFalse(np.isfinite(back_FX[zero_slot]).any())         # the slot of the zero weight
-                        for k in np.ndindex(*F_of(order)):                                 # the others untouched
-                            if k != zero_slot:
-                                self.assertTrue(np.array_equal(back_FX[k], reference_FX[k]))
-                        self.assertFalse(np.isfinite(zero_FX).any())
+    def test_the_inverse_divides_by_a_zero_weight_and_raises_nothing(self):
+        """A zero weight: ``nan`` for a dual jet made with it (``0/0``), ``inf`` for a nonzero one; a square that
+        underflows divides by zero too. No error and no warning, on numpy."""
+        r = np.ones((3, 7))
+        zero = np.array([1.0, 0.0, 2.0])
         with warnings.catch_warnings():
             warnings.simplefilter('error')
-            self.assertTrue(np.isnan(jets.dual_jet_to_jet('apply', (), np.zeros(3), np.zeros(1))).all())    # 0 / 0
+            made = jets.apply_dual_jet_to_jet((2,), jets.apply_jet_to_dual_jet((2,), r, zero, None), zero, None)
+            other = jets.apply_dual_jet_to_jet((2,), r, zero, None)
+            tiny = jets.apply_dual_jet_to_jet((2,), r, np.array([1.0, 1e-200, 1.0]), None)
+        self.assertTrue(np.isnan(made[1]).all() and np.isfinite(made[[0, 2]]).all())
+        self.assertTrue(np.isinf(other[1]).all() and np.isinf(tiny[1]).all())
 
-    def test_a_converter_refuses_a_weight_not_of_the_type_of_the_jet(self):
-        """The converters read the weight as :py:func:`data_metric` does (the data-metric arc): a weight of another
-        rank (the old block form; or against a jet with a stack of directions ``K``), an axis neither 1 nor the jet's
-        size, or another mode count raises a ``ValueError``; with no weight any jet is turned, ``K`` included. They
-        check the pairing with the jet, not the sample: that is ``check_weight``'s."""
-        rng = np.random.default_rng(5)
-        jet = rng.standard_normal((3, 4))                                       # apply at (2,): F + W
-        with_K = rng.standard_normal((3, 4, 2))                                 # F + W + K
-        probe = random_jet(rng, 'probe', (2,), (4,))
-        bad = {'the block form F': ('apply', jet, np.ones(3)),
-               'a jet with K': ('apply', with_K, np.ones((3, 4))),
-               'an axis neither 1 nor its size': ('apply', jet, np.ones((3, 2))),
-               'a tuple for apply': ('apply', jet, (np.ones((3, 4)),)),
-               'the probe block form (d,) + F': ('probe', probe, np.ones((D, 3))),
-               'd - 1 arrays': ('probe', probe, [np.ones((3, 4, 1))] * (D - 1)),
-               'a mode axis of 1': ('probe', probe, np.ones((1, 3, 4, 1)))}
-        for label, (kind, value, weight) in bad.items():
-            for function in (jets.jet_to_dual_jet, jets.dual_jet_to_jet):
-                with self.subTest(weight=label, function=function.__name__):
-                    with self.assertRaisesRegex(ValueError, '^%s: ' % function.__name__):     # its own message
-                        function(kind, (2,), value, weight)
-        for function in (jets.jet_to_dual_jet, jets.dual_jet_to_jet):
-            self.assertEqual(function('apply', (2,), with_K, None).shape, with_K.shape)
-        with self.assertRaises(ValueError):
-            jets.prepare_derivative_data('apply', (2,), jet, np.ones(3))
+    def test_the_refusals(self):
+        from t3toolbox.backend.ut3_operations import pack_vectors
+        rng = np.random.default_rng(44)
+        jet, block, full = self.problem(rng, (2,), (4,), (), (5, 6, 7))
+        a = jet[0][..., 0]
+        cases = {
+            'a packed jet': (TypeError, 'unpack_vectors', lambda: jets.probe_jet_to_dual_jet((2,), pack_vectors(jet),
+                                                                                        block, None)),
+            'a packed dual jet': (TypeError, 'unpack_vectors', lambda: jets.probe_dual_jet_to_jet(
+                (2,), pack_vectors(jet), None, None)),
+            'a packed full weight': (TypeError, 'unpack_vectors', lambda: jets.probe_jet_to_dual_jet(
+                (2,), jet, None, pack_vectors(full))),
+            'a block weight per slot against d = n + 1 modes': (ValueError, 'block weight', lambda:
+                jets.probe_jet_to_dual_jet((2,), jet, np.ones(3), None)),
+            'a block weight as a list': (TypeError, 'block weight', lambda: jets.probe_jet_to_dual_jet(
+                (2,), jet, list(block), None)),
+            'a full weight with an edge of 1': (ValueError, 'full weight', lambda: jets.probe_jet_to_dual_jet(
+                (2,), jet, None, [np.ones((3, 1, 1))] * 3)),
+            'a jet of a size-1 slot axis': (ValueError, 'jet', lambda: jets.probe_jet_to_dual_jet(
+                (2,), [x[:1] for x in jet], None, None)),
+            'an apply jet as a tuple': (TypeError, 'the jet', lambda: jets.apply_jet_to_dual_jet((2,), (a,), None,
+                                                                                               None)),
+            'an apply block weight of the probe shape': (ValueError, 'block weight', lambda:
+                jets.apply_jet_to_dual_jet((2,), a, block, None)),
+            'an apply full weight with a jet axis of 1': (ValueError, 'full weight', lambda:
+                jets.apply_dual_jet_to_jet((2,), a, None, np.ones((1, 4)))),
+            'an integer jet shape': (TypeError, 'order', lambda: jets.apply_jet_to_dual_jet(2, a, None, None)),
+            'a probe full weight of a lower rank, sizes coinciding (it would broadcast on the edge)':
+                (ValueError, 'full weight', lambda: jets.probe_jet_to_dual_jet(
+                    (2,), [rng.standard_normal((3, 4, 3))] * 2, None, [np.ones(3)] * 2)),
+            'an apply full weight of a lower rank, sizes coinciding (it would broadcast on W)':
+                (ValueError, 'full weight', lambda: jets.apply_jet_to_dual_jet(
+                    (2,), rng.standard_normal((3, 3)), None, np.ones(3))),
+        }
+        for label, (error, words, call) in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaisesRegex(error, words):
+                    call()
 
-    def test_kind_decides_the_type_and_a_packed_probe_array_is_taken_mode_by_mode(self):
-        """``kind`` says which type the object is of; the object is not looked at. With ``kind='probe'`` the
-        functions go over the modes along the first axis, so a list, a tuple and an array packed for the uniform
-        layout, ``(d,) + F + W + (N,)``, give the same result, returned as a tuple, one array per mode. The values
-        are checked against the definition written out on the packed array, at ``(3,)`` and ``(1, 2)``."""
-        rng = np.random.default_rng(13)
-        d, W, N = 3, (5,), 6
-        for order in ((3,), (1, 2)):
-            m, F = len(order), F_of(order)
-            packed = rng.standard_normal((d,) + F + W + (N,))
-            weight = 0.5 + rng.random((d,) + F + (1, 1))         # per mode and slot, mode-leading
-            ragged = [packed[i] for i in range(d)]
-            fact = factorials(order).reshape((1,) + F + (1, 1))
-            w2 = weight ** 2
-            flip = (slice(None),) + (slice(None, None, -1),) * m
-            wanted = {'jet_to_dual_jet': (w2 * packed)[flip],                  # the weights, then the turn, per mode
-                      'dual_jet_to_jet': packed[flip] / w2,
-                      'derivatives_to_taylor': packed / fact,
-                      'taylor_to_derivatives': packed * fact}
-            calls = {'jet_to_dual_jet': lambda x: jets.jet_to_dual_jet('probe', order, x, weight),
-                     'dual_jet_to_jet': lambda x: jets.dual_jet_to_jet('probe', order, x, weight),
-                     'derivatives_to_taylor': lambda x: jets.derivatives_to_taylor('probe', order, x),
-                     'taylor_to_derivatives': lambda x: jets.taylor_to_derivatives('probe', order, x)}
-            for name, call in calls.items():
-                from_packed, from_tuple, from_list = call(packed), call(tuple(packed)), call(ragged)
-                with self.subTest(function=name, order=order):
-                    for out in (from_packed, from_tuple, from_list):
-                        self.assertEqual((type(out), len(out)), (tuple, d))            # a tuple, one array per mode
-                    for a, b, c in zip(from_packed, from_tuple, from_list):
-                        self.assertEqual(a.shape, F + W + (N,))
-                        self.assertTrue(np.array_equal(a, b) and np.array_equal(a, c))
-                    self.assertLessEqual(relerr(np.stack(from_packed), wanted[name]), TOL)
-            # prepare_derivative_data follows: a packed array with kind='probe' gives the tuple, and the factorials
-            y, taylor_weight, validation = jets.prepare_derivative_data('probe', order, packed, validation=packed)
-            self.assertEqual((type(y), len(y), type(validation), taylor_weight.shape), (tuple, d, tuple, (d,) + F + (1, 1)))
-            self.assertLessEqual(relerr(np.stack(y), wanted['derivatives_to_taylor']), TOL)
-        # one mode: the probe type is still a tuple, of one array (the type comes from kind, not from the count)
-        one = rng.standard_normal((4,) + W + (N,))
-        for out in (jets.jet_to_dual_jet('probe', (3,), [one], 0.5 + rng.random((1, 4, 1, 1))), jets.dual_jet_to_jet('probe', (3,), (one,), None),
-                    jets.derivatives_to_taylor('probe', (3,), one[None]), jets.taylor_to_derivatives('probe', (3,), [one])):
-            self.assertEqual((type(out), len(out), out[0].shape), (tuple, 1, one.shape))
-        self.assertEqual(type(jets.derivatives_to_taylor('apply', (3,), one)), np.ndarray)
+    def test_the_dtype_is_the_metric_s_and_a_zero_dimensional_input_gives_an_array(self):
+        rng = np.random.default_rng(45)
+        jet = [rng.standard_normal((3, 4, N)) for N in (5, 6)]
+        b32 = (0.5 + rng.random((2, 3))).astype(np.float32)
+        for name, out in (('to dual', jets.probe_jet_to_dual_jet((2,), jet, b32, None)),
+                          ('to jet', jets.probe_dual_jet_to_jet((2,), jet, b32, None))):
+            with self.subTest(converter=name):
+                self.assertTrue(all(x.dtype == np.float32 for x in out))
+        for name, out in (('to dual', jets.apply_jet_to_dual_jet((2,), np.arange(6).reshape(3, 2), None, None)),
+                          ('to jet', jets.apply_dual_jet_to_jet((2,), np.arange(6).reshape(3, 2), None, None))):
+            with self.subTest(converter=name, data='integer, no weight'):           # the metric's rule: the
+                self.assertEqual(out.dtype, np.float64)                            #   default float
+        for out in (jets.apply_jet_to_dual_jet((), np.float64(2.0), None, None),
+                    jets.apply_dual_jet_to_jet((), np.float64(2.0), 3.0 * np.ones(()), None)):
+            self.assertIsInstance(out, np.ndarray)
 
-    def test_an_object_of_the_other_type_than_kind_says_is_not_guarded_against(self):
-        """What the docstrings say happens, pinned: a tuple given with ``kind='apply'`` is made into one array.
-        Where the modes differ in size that fails; where they do not, the mode axis is read as the jet axis: an
-        error from broadcasting, or a wrong result with no error. And an unknown kind raises."""
-        rng = np.random.default_rng(15)
-        order = (2,)
-        ragged = [rng.standard_normal((3, 5, N)) for N in SHAPE]                    # the probe type, modes of sizes 4, 5, 6
-        same = [rng.standard_normal((3, 5, 6)) for _ in range(4)]                   # four modes of one size
-        weight = 0.5 + rng.random((3, 1, 1))
-        for call in (lambda x: jets.jet_to_dual_jet('apply', order, x, weight),
-                     lambda x: jets.dual_jet_to_jet('apply', order, x, None),
-                     lambda x: jets.derivatives_to_taylor('apply', order, x),
-                     lambda x: jets.taylor_to_derivatives('apply', order, x)):
-            with self.assertRaises(ValueError):                                     # the modes cannot be stacked
-                call(tuple(ragged))
-        with self.assertRaises(ValueError):                                         # 4 modes against F = (3,)
-            jets.derivatives_to_taylor('apply', order, tuple(same))
-        with self.assertRaises(ValueError):
-            jets.jet_to_dual_jet('apply', order, tuple(same), weight)
-        wrong = jets.jet_to_dual_jet('apply', order, tuple(same), None)             # no error: the MODES are turned
-        self.assertEqual(type(wrong), np.ndarray)
-        self.assertTrue(np.array_equal(wrong, np.stack(same)[::-1]))
-        for function, args in ((jets.jet_to_dual_jet, (same[0], weight)), (jets.dual_jet_to_jet, (same[0], weight)),
-                               (jets.derivatives_to_taylor, (same[0],)), (jets.taylor_to_derivatives, (same[0],))):
-            with self.subTest(function=function.__name__):
-                with self.assertRaisesRegex(ValueError, 'unknown sampling kind'):
-                    function('probes', order, *args)
 
-    def test_the_jet_shape_is_a_tuple_and_the_entries_kind_has_none(self):
-        """Every function of the module that takes a jet shape reads it with the library's one reader: an integer,
-        a list or a negative entry raises; a numpy integer is accepted. The entries kind takes ``()`` only (O-47:
-        its data then come back as they are)."""
-        rng = np.random.default_rng(16)
-        y, weight = rng.standard_normal((3, 4)), 0.5 + rng.random((3, 1))
-        calls = {'jet_to_dual_jet': lambda kind, order: jets.jet_to_dual_jet(kind, order, y, None),
-                 'dual_jet_to_jet': lambda kind, order: jets.dual_jet_to_jet(kind, order, y, None),
-                 'derivatives_to_taylor': lambda kind, order: jets.derivatives_to_taylor(kind, order, y),
-                 'taylor_to_derivatives': lambda kind, order: jets.taylor_to_derivatives(kind, order, y),
-                 'prepare_derivative_data': lambda kind, order: jets.prepare_derivative_data(kind, order, y),
-                 'derivative_weight_to_taylor_weight': lambda kind, order: jets.derivative_weight_to_taylor_weight(kind, order, weight)}
-        for name, call in calls.items():
-            with self.subTest(function=name):
-                for bad in (2, [2]):
-                    with self.assertRaisesRegex(TypeError, 'order is the jet shape'):
-                        call('apply', bad)
-                with self.assertRaises(ValueError):
-                    call('apply', (-1,))
-                first = lambda value: value[0] if isinstance(value, tuple) and name == 'prepare_derivative_data' else value
-                self.assertTrue(np.array_equal(first(call('apply', (np.int64(2),))), first(call('apply', (2,)))))
-                with self.assertRaisesRegex(ValueError, 'the entries kind has no jets'):
-                    call('entries', (2,))
-        # the entries kind with no jets: its data as they are, and a weight of ones
-        index_data = rng.standard_normal((5,))
-        for function in (jets.derivatives_to_taylor, jets.taylor_to_derivatives):
-            self.assertTrue(np.array_equal(function('entries', (), index_data), index_data))
-        self.assertTrue(np.array_equal(jets.jet_to_dual_jet('entries', (), index_data, np.asarray([2.0])), 4.0 * index_data))
-        y_taylor, weight_taylor, _ = jets.prepare_derivative_data('entries', (), index_data)
-        self.assertTrue(np.array_equal(y_taylor, index_data))
-        self.assertEqual((weight_taylor.shape, float(weight_taylor[0])), ((1,), 1.0))      # one number, of the type of z
+class TestTheDerivativeBlockWeight(unittest.TestCase):
+    """K1 part 3: ``derivative_block_weight_to_taylor`` and ``prepare_{probe,apply}_derivative_data``, against the
+    factorials written out, and the objective written on derivatives reproduced in Taylor coordinates with a full
+    weight passed as it is beside the converted block weight."""
 
-    def test_the_four_functions_take_kind_then_order(self):
-        """The signatures: ``(kind, order, ...)``, as every other function of the two modules that takes a kind;
-        ``weight`` is required (pass ``None`` for no weight)."""
-        wanted = {'jet_to_dual_jet': ['kind', 'order', 'jet', 'weight'],
-                  'dual_jet_to_jet': ['kind', 'order', 'dual_jet', 'weight'],
-                  'derivatives_to_taylor': ['kind', 'order', 'jets'],
-                  'taylor_to_derivatives': ['kind', 'order', 'jets'],
-                  'derivative_weight_to_taylor_weight': ['kind', 'order', 'weight']}    # gains kind (M2)
-        for name, parameters in wanted.items():
-            signature = inspect.signature(getattr(jets, name))
-            with self.subTest(function=name):
-                self.assertEqual(list(signature.parameters), parameters)
-                self.assertTrue(all(p.default is inspect.Parameter.empty for p in signature.parameters.values()))
+    @staticmethod
+    def factorials(order):
+        F = F_of(order)
+        out = np.ones(F)
+        for k in np.ndindex(F):
+            out[k] = math.prod(math.factorial(t) for t in k)
+        return out
 
-    def test_a_zero_dimensional_input_gives_an_array(self):
-        """The apply kind with no jets and no sample stack: numpy in gives a numpy array out, not a numpy scalar."""
-        for out in (jets.jet_to_dual_jet('apply', (), np.asarray(2.0), np.asarray(3.0)), jets.jet_to_dual_jet('apply', (), 2.0, 3.0),
-                    jets.dual_jet_to_jet('apply', (), np.asarray(2.0), np.asarray(3.0)), jets.dual_jet_to_jet('apply', (), np.asarray(2.0), None),
-                    jets.derivatives_to_taylor('apply', (), np.asarray(2.0)), jets.taylor_to_derivatives('apply', (), np.asarray(2.0)),
-                    jets.derivative_weight_to_taylor_weight('apply', (), np.asarray(2.0))):
-            self.assertIs(type(out), np.ndarray)
-            self.assertEqual(out.shape, ())
-        self.assertEqual(float(jets.jet_to_dual_jet('apply', (), np.asarray(2.0), np.asarray(3.0))), 18.0)
+    def test_the_block_weight_times_the_factorials(self):
+        rng = np.random.default_rng(51)
+        for order in ((2, 1), (3,), ()):
+            fact = self.factorials(order)
+            for label, block in (('apply, F', 0.5 + rng.random(F_of(order))),
+                                 ('probe, (d,)+F', 0.5 + rng.random((3,) + F_of(order)))):
+                with self.subTest(order=repr(order), table=label):
+                    got = jets.derivative_block_weight_to_taylor(order, block)
+                    expected = np.empty(block.shape)
+                    for idx in np.ndindex(block.shape):
+                        expected[idx] = block[idx] * fact[idx[block.ndim - len(order):]]
+                    self.assertTrue(np.allclose(got, expected, rtol=1e-15, atol=0))
 
-    def test_the_result_has_the_lower_precision_of_the_jet_and_the_weight(self):
-        jet64, weight64 = np.ones((2, 3, 4)), np.ones((2, 3, 1))
-        for function in (jets.jet_to_dual_jet, jets.dual_jet_to_jet):
-            for jet_dtype, weight_dtype in itertools.product((np.float32, np.float64), repeat=2):
-                expected = np.float32 if np.float32 in (jet_dtype, weight_dtype) else np.float64
-                with self.subTest(function=function.__name__, jet=jet_dtype.__name__, weight=weight_dtype.__name__):
-                    out = function('apply', (1, 2), jet64.astype(jet_dtype), weight64.astype(weight_dtype))
-                    self.assertEqual(out.dtype, expected)
-                    self.assertEqual(function('apply', (1, 2), jet64.astype(jet_dtype), None).dtype, jet_dtype)
+    def test_the_refusals_of_the_block_weight(self):
+        for label, error, call in (
+                ('a weight of the type of z, F + (1,)', ValueError,
+                 lambda: jets.derivative_block_weight_to_taylor((3,), np.ones((4, 1)))),
+                ('a table of rank m + 2', ValueError,
+                 lambda: jets.derivative_block_weight_to_taylor((3,), np.ones((2, 2, 4)))),
+                ('a list', TypeError, lambda: jets.derivative_block_weight_to_taylor((3,), [1.0, 1.0, 1.0, 1.0])),
+                ('None, at no jets too', TypeError, lambda: jets.derivative_block_weight_to_taylor((), None))):
+            with self.subTest(case=label):
+                with self.assertRaises(error):
+                    call()
+
+    def test_the_objective_written_on_derivatives_is_reproduced(self):
+        """``sum (b_d[k] f[idx] (z_d - y_d)[idx])**2`` on derivatives equals ``sum (b_t[k] f[idx] (z_t - y_t)[idx])**2``
+        with ``(y_t, b_t)`` from ``prepare_*``, the full weight ``f`` passed as it is (loops over every index)."""
+        rng = np.random.default_rng(52)
+        order, W = (2, 1), (4,)
+        F = F_of(order)
+        fact = self.factorials(order)
+        for kind, d, Ns in (('apply', None, None), ('probe', 2, (5, 6))):
+            if kind == 'apply':
+                z_t, y_d = [rng.standard_normal(F + W)], [rng.standard_normal(F + W)]
+                b_d, full = 0.5 + rng.random(F), [0.5 + rng.random(F + W)]
+                y_t, b_t, _ = jets.prepare_apply_derivative_data(order, y_d[0], b_d)
+                y_t, rows_d, rows_t = [y_t], [b_d], [b_t]
+            else:
+                z_t = [rng.standard_normal(F + W + (N,)) for N in Ns]
+                y_d = [rng.standard_normal(F + W + (N,)) for N in Ns]
+                b_d, full = 0.5 + rng.random((d,) + F), [0.5 + rng.random(F + (1,) + (N,)) for N in Ns]
+                y_t, b_t, _ = jets.prepare_probe_derivative_data(order, y_d, b_d)
+                rows_d, rows_t = list(b_d), list(b_t)
+            in_derivatives = in_taylor = 0.0
+            for i in range(len(z_t)):
+                for idx in np.ndindex(z_t[i].shape):
+                    k = idx[:len(order)]
+                    f = full[i][tuple(0 if s == 1 else j for s, j in zip(full[i].shape, idx))]
+                    in_derivatives += (rows_d[i][k] * f * (fact[k] * z_t[i][idx] - y_d[i][idx])) ** 2
+                    in_taylor += (rows_t[i][k] * f * (z_t[i][idx] - y_t[i][idx])) ** 2
+            with self.subTest(kind=kind):
+                self.assertLess(abs(in_derivatives - in_taylor) / in_derivatives, 1e-13)
+
+    def test_no_block_weight_returns_the_factorial_table_fresh_and_in_the_lowest_precision_of_y(self):
+        """P3-4: a new, writable array; P3-5: the lowest floating precision of ``y``'s arrays (a ragged ``y`` whose
+        modes differ in precision gives float32; ``prepare_derivative_data`` read mode 0's alone)."""
+        rng = np.random.default_rng(53)
+        y = [rng.standard_normal((3, 4, 5)), rng.standard_normal((3, 4, 6)).astype(np.float32)]
+        _, block, _ = jets.prepare_probe_derivative_data((2,), y)
+        self.assertEqual(block.shape, (2, 3))
+        self.assertEqual(block.dtype, np.float32)
+        self.assertTrue(np.array_equal(block, [[1.0, 1.0, 2.0]] * 2))
+        block[0, 1] = 0.0                                                   # writable: a user zeroes a block
+        _, block, _ = jets.prepare_apply_derivative_data((), rng.standard_normal(4))
+        self.assertEqual((block.shape, float(block)), ((), 1.0))
+
+    def test_the_block_weight_returned_is_a_new_floating_array_also_with_no_jets(self):
+        """Review r1 of part 3, finding 1: at ``order = ()`` the block weight came back as the caller's own table, and
+        an integer table kept its integer dtype. Through the converter and both ``prepare_*``, with jets and without,
+        it is a new array in the table's floating precision (the default float for an integer table); writing into it
+        leaves the caller's table as it was."""
+        rng = np.random.default_rng(57)
+        for order in ((), (2,)):
+            F = F_of(order)
+            fact = self.factorials(order)
+            y_probe = [rng.standard_normal(F + (4, N)) for N in (5, 6)]
+            y_apply = rng.standard_normal(F + (4,))
+            for dtype, expected_dtype in ((np.int64, np.float64), (np.float32, np.float32), (np.float64, np.float64)):
+                probe_table = np.arange(1, 1 + 2 * math.prod(F)).reshape((2,) + F).astype(dtype)
+                apply_table = np.arange(1, 1 + math.prod(F)).reshape(F).astype(dtype)
+                for label, table, call in (
+                        ('the converter, a probe table', probe_table,
+                         lambda t: jets.derivative_block_weight_to_taylor(order, t)),
+                        ('the converter, an apply table', apply_table,
+                         lambda t: jets.derivative_block_weight_to_taylor(order, t)),
+                        ('prepare_probe_derivative_data', probe_table,
+                         lambda t: jets.prepare_probe_derivative_data(order, y_probe, t)[1]),
+                        ('prepare_apply_derivative_data', apply_table,
+                         lambda t: jets.prepare_apply_derivative_data(order, y_apply, t)[1])):
+                    with self.subTest(order=repr(order), dtype=np.dtype(dtype).name, call=label):
+                        kept = table.copy()
+                        out = call(table)
+                        self.assertIsNot(out, table)
+                        self.assertFalse(np.shares_memory(out, table))
+                        self.assertEqual(out.dtype, np.dtype(expected_dtype))
+                        self.assertTrue(np.array_equal(out, table * fact))
+                        out[...] = 0                                    # a user zeroes blocks of the result
+                        self.assertTrue(np.array_equal(table, kept))
+
+    def test_with_no_jets_the_data_come_back_as_given(self):
+        """The ruling on the class: with no jets there is nothing to apply to the data, and ``prepare_*`` give back the
+        data and the validation data themselves (an integer ``y`` stays integer); their texts say so. With jets the
+        data are divided by the factorials, a new array."""
+        rng = np.random.default_rng(58)
+        y = [rng.standard_normal((4, N)) for N in (5, 6)]
+        validation = [rng.standard_normal((4, N)) for N in (5, 6)]
+        y_t, _, v_t = jets.prepare_probe_derivative_data((), y, None, validation)
+        self.assertTrue(all(a is b for a, b in zip(y_t + v_t, y + validation)))
+        y_int = np.arange(4)
+        y_t, _, _ = jets.prepare_apply_derivative_data((), y_int)
+        self.assertIs(y_t, y_int)
+        y_jets = [rng.standard_normal((3, 4, N)) for N in (5, 6)]
+        y_t, _, _ = jets.prepare_probe_derivative_data((2,), y_jets)
+        self.assertFalse(any(np.shares_memory(a, b) for a, b in zip(y_t, y_jets)))
+
+    def test_the_forms_and_the_validation_data(self):
+        from t3toolbox.backend.ut3_operations import pack_vectors
+        rng = np.random.default_rng(54)
+        y = [rng.standard_normal((3, 4, N)) for N in (5, 6)]
+        _, _, validation = jets.prepare_probe_derivative_data((2,), y, validation=[2.0 * x for x in y])
+        self.assertTrue(all(np.allclose(v[2], x[2]) for v, x in zip(validation, y)))       # 2 y / 2! at slot 2
+        for label, error, call in (
+                ('packed data', TypeError, lambda: jets.prepare_probe_derivative_data((2,), pack_vectors(y))),
+                ('packed validation data', TypeError,
+                 lambda: jets.prepare_probe_derivative_data((2,), y, validation=pack_vectors(y))),
+                ('validation of another mode count', ValueError,
+                 lambda: jets.prepare_probe_derivative_data((2,), y, validation=y[:1])),
+                ('a block weight per slot for probe', ValueError,
+                 lambda: jets.prepare_probe_derivative_data((2,), y, np.ones(3))),
+                ('apply data as a tuple', TypeError, lambda: jets.prepare_apply_derivative_data((2,), (y[0][..., 0],))),
+                ('apply data not leading with F', ValueError,
+                 lambda: jets.prepare_apply_derivative_data((2,), np.ones((2, 4))))):
+            with self.subTest(case=label):
+                with self.assertRaises(error):
+                    call()
 
 
 def interpolated_derivatives(values_of, order, n_points):
@@ -770,20 +823,33 @@ class TestCheckers(unittest.TestCase):
                     self.assert_raises('has shape', jets.check_data, kind, order, sample, z)
                     self.assert_raises('has shape', jets.check_weight, kind, order, sample, z)
 
-    def test_check_data_passes_size_1_axes_and_a_mode_leading_array(self):
-        """A size of 1 is the same datum along the axis: data constant over the samples, shared by a stack, per slot;
-        a probe mode-leading array whose edge is 1 (or every ``N_i``)."""
+    def test_check_data_passes_size_1_C_axes_and_refuses_every_other_size_1_axis(self):
+        """K1 part 3: ``y`` has ``z``'s shape exactly, but that each ``C`` axis may be 1 (data shared by a stack),
+        with one pattern of them across the modes of probe data; a size-1 ``W``, jet or edge axis is refused (the
+        cases this test passed before part 3), as are modes whose size-1 ``C`` axes disagree."""
         line = jets.affine_jet(self.ww, self.pp)
         order = (2,)
-        for label, kind, y, C in (('apply, constant in W', 'apply', np.zeros((3, 1)), ()),
-                                  ('apply, per slot, shared by C', 'apply', np.zeros((3, 1, 1)), (2,)),
+        for label, kind, y, C in (('apply, shared by C', 'apply', np.zeros((3, 7, 1)), (2,)),
                                   ('apply, per element of C', 'apply', np.zeros((3, 7, 2)), (2,)),
-                                  ('probe, constant over the edge', 'probe', [np.zeros((3, 7, 1))] * D, ()),
-                                  ('probe, mode-leading, edge 1', 'probe', np.zeros((D, 3, 1, 1)), ()),
-                                  ('entries, one number', 'entries', np.zeros((1,)), ())):
+                                  ('probe, shared by C', 'probe', [np.zeros((3, 7, 1, N)) for N in SHAPE], (2,)),
+                                  ('probe, mode-leading, every N_i equal', 'probe', np.zeros((D, 3, 7, 1, 4)), (2,)),
+                                  ('entries, shared by C', 'entries', np.zeros((7, 1)), (2,))):
             with self.subTest(case=label):
                 sample = self.index if kind == 'entries' else line
+                if label.startswith('probe, mode-leading'):
+                    sample = [w[..., :4] for w in line]
                 self.assertIsNone(jets.check_data(kind, () if kind == 'entries' else order, sample, y, C))
+        for label, kind, y, C, words in (
+                ('apply, constant in W', 'apply', np.zeros((3, 1)), (), 'exactly that shape'),
+                ('apply, per slot', 'apply', np.zeros((3, 1, 1)), (2,), 'exactly that shape'),
+                ('probe, constant over the edge', 'probe', [np.zeros((3, 7, 1))] * D, (), r'\(mode 0\) has shape'),
+                ('probe, a jet axis of 1', 'probe', [np.zeros((1, 7, N)) for N in SHAPE], (), 'of the type of z'),
+                ('probe, modes disagreeing in C', 'probe',
+                 [np.zeros((3, 7, 1 if i else 2, N)) for i, N in enumerate(SHAPE)], (2,), 'np.broadcast_to'),
+                ('entries, one number', 'entries', np.zeros((1,)), (), 'the data y')):
+            with self.subTest(case=label):
+                sample = self.index if kind == 'entries' else line
+                self.assert_raises(words, jets.check_data, kind, () if kind == 'entries' else order, sample, y, C)
 
     # ------------------------------------------------------------------------------------------ check_weight
     def test_check_weight_passes_the_full_form_and_none(self):
@@ -933,7 +999,7 @@ class TestFrontendReach(unittest.TestCase):
                 self.assertEqual(own.__module__, 't3toolbox.fitting')
                 self.assertEqual(list(inspect.signature(own).parameters), list(inspect.signature(backend).parameters))
                 self.assertIn(name, fitting.__all__)
-        for name in ('jet_to_dual_jet', 'dual_jet_to_jet',
+        for name in ('probe_jet_to_dual_jet', 'apply_jet_to_dual_jet', 'probe_dual_jet_to_jet', 'apply_dual_jet_to_jet',
                      'check_sample', 'check_data', 'check_weight', 'check_coordinate_scales',
                      'check_perturbation_vectors', 'check_perturbation_index', 'ut3_unscale_coordinates'):
             self.assertNotIn(name, fitting.__all__)

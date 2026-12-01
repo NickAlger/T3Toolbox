@@ -1628,3 +1628,21 @@ in `k1/part2_EXPECTED_RED.txt`, each with its cause; 170 predicted independently
 green when the refused objects are written out to their legal shapes, so nothing is hidden behind the red), one page's
 doctests and 4 of 14 examples, until part 4. **Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 42 to 50. Part 3's
 prose is written in full (`k1/prose_edits.md` §2) and goes to review; a fifth implementer builds part 3.
+K1 part 3 (the public surface of `jets`), 2026-12-01 05:57: `probe_data_metric`, `apply_data_metric`,
+`entries_data_metric`; `probe_jet_to_dual_jet`, `apply_jet_to_dual_jet`, `probe_dual_jet_to_jet`,
+`apply_dual_jet_to_jet` (the old pair removed); `derivative_block_weight_to_taylor`;
+`prepare_probe_derivative_data`, `prepare_apply_derivative_data`; `check_data` exact on `y`; the old
+`data_metric` routed through `_metric`, bitwise the same. Its prose was written in full and signed off in two
+rounds before the build (among the findings: the caution on a relative full weight had lost the condition "computed
+on the Taylor data"). Built by a fifth implementer from the signed-off texts; reviewed in three rounds by a seventh
+and an eighth reviewer, each with its own dense model written before it saw the build (3,337 checks of the ten
+functions against index loops; 1,385 refusal and dtype checks; 35 mutants, all caught by the part's own tests at
+the end). Found and fixed in review: with no jets the returned block weight was the caller's own array with an
+integer dtype kept, where the texts promise a new array (fixed; the aliases that no text promised against are now
+stated in each docstring); three behaviours covered by no test (three cells added). The suite on the fixed tree:
+the same 172 red nodes as part 2 (red by design until part 4), no new red, no cause moved; module doctests 329;
+Sphinx 0 warnings. Found on the way: the gate's pages step stopped at the first failing page, so
+`docs/numerical_contracts.md` had been red since part 2 unrecorded; `run_gate.sh` now runs each page on its own.
+**Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 47 to 70. Part 4's prose is written and approved for the build
+(`k1/prose_edits.md` §8; the builder's own reading found two silent wrong answers in the oracle's helper before any
+code was written); a seventh implementer builds part 4, a ninth reviewer prepares for it.

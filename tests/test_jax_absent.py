@@ -180,8 +180,19 @@ with warnings.catch_warnings():
         jets.check_sample(kind, order, sample, shape)
         jets.check_data(kind, order, sample, y)
         jets.check_weight(kind, order, sample, weight)
-        dual = on_numpy(jets.jet_to_dual_jet(kind, order, y, weight))
-        on_numpy(jets.dual_jet_to_jet(kind, order, dual, weight))
+        if kind == 'probe':                                                     # K1 part 3: the two weights
+            dual = on_numpy(jets.probe_jet_to_dual_jet(order, y, blocks, None))
+            on_numpy(jets.probe_dual_jet_to_jet(order, dual, blocks, None))
+            on_numpy(jets.probe_data_metric(order, y, blocks, None, 2.0))
+            on_numpy(jets.prepare_probe_derivative_data(order, y, blocks, validation=y))
+        elif kind == 'apply':
+            dual = on_numpy(jets.apply_jet_to_dual_jet(order, y, blocks, None))
+            on_numpy(jets.apply_dual_jet_to_jet(order, dual, blocks, None))
+            on_numpy(jets.apply_data_metric(order, y, blocks, None, 2.0))
+            on_numpy(jets.prepare_apply_derivative_data(order, y, blocks, validation=y))
+        else:
+            on_numpy(jets.entries_data_metric(y, blocks, None, 2.0))
+        on_numpy(jets.derivative_block_weight_to_taylor(order, blocks))
         on_numpy(fitting.data_metric(y, weight, 2.0))
         on_numpy(jets.taylor_to_derivatives(kind, order, jets.derivatives_to_taylor(kind, order, y)))
         on_numpy(jets.prepare_derivative_data(kind, order, y, validation=y))
@@ -194,7 +205,7 @@ with warnings.catch_warnings():
     zero = np.array([[1.0], [0.0], [1.0]])                  # per slot, of the type of z
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')  # the backend divides by zero silently by design
-        assert not np.isfinite(jets.dual_jet_to_jet('apply', (2,), np.ones((3, 7)), zero)[1]).any()
+        assert not np.isfinite(jets.apply_dual_jet_to_jet((2,), np.ones((3, 7)), zero[:, 0], None)[1]).any()
     x = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
     prep.check_coordinate_scales(scales, shape)

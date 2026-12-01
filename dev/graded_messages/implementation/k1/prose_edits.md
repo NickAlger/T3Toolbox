@@ -11,6 +11,11 @@ missing-`sample` example, `flat_draw`'s and `_require_draw`'s texts, the docstri
 guards, the engine's `full_weight` entry, `check_data`'s O3 sentence, the `ω` lines of `backend/optimizers.py`). Parts 2
 to 5 stay listed changes for the design sign-off; each is completed in full and reviewed before its part is built.
 
+**Status (2026-12-01, the sixth implementer), part 4's prose in full, for review:** §8 (the fitting layer, the
+translation, the pages whose doctests build a weighted batch, and the account of how part 2's red turns green),
+written against the working tree with part 3 built. §8.2 supersedes §4; §8.1 completes §1.2 to §1.7 for part 4
+(the corrections are listed there). `K1_part4_PROSE_NOTE.md` has the decisions and the points for the orchestrator.
+
 **Status (2026-12-01), part 3's prose revised after round 1** (`K1_part3_PROSE_REVIEW_r1.md`, NOT YET; answers in
 `K1_part3_PROSE_RESPONSE_r1.md`): the seven findings folded into §2, §7; the revised examples rerun on the prototype.
 
@@ -541,9 +546,9 @@ weight"; "``F + (1,)``, the same for every sample" to "``F``"; the probe paragra
 
     **The batch's one weight.** A :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` carries one weight, of the type
     of ``z`` with each axis 1 or ``z``'s size, which the oracle passes to the engine as the full weight (so a size-1 mode,
-    jet or edge axis is refused there). The functions of that weight are :py:func:`data_metric` (its metric, ``gamma *
-    weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py:func:`blocks_to_weight` (a weight from one
-    value per block), :py:func:`derivative_weight_to_taylor_weight`, :py:func:`prepare_derivative_data` and
+    jet or edge axis is refused there). The functions of that weight are :py:func:`data_metric` (its metric,
+    ``gamma * weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py:func:`blocks_to_weight` (a weight
+    from one value per block), :py:func:`derivative_weight_to_taylor_weight`, :py:func:`prepare_derivative_data` and
     :py:func:`check_weight`. **Until the batch takes the two weights, a block weight reaches a fit only as that one
     weight**: placed by :py:func:`blocks_to_weight` for the apply and entries kinds, and written out to ``z``'s shape for
     probe (``blocks_to_weight``'s probe weight has an edge of 1, which the engine refuses).
@@ -1380,12 +1385,12 @@ def prepare_apply_derivative_data(
 
     """Prepare apply derivative data for a fit: the data, the validation data and the block weight, in one call.
 
-    As :py:func:`prepare_probe_derivative_data`, for the apply kind: the data and the validation data are one array ``F
-    + W + C`` each (a tuple or a list raises a ``TypeError``), and the block weight is one number per slot, ``shape=F``.
-    With ``block_weight=None`` the block weight returned is the ``k_1! ... k_m!`` table, ``shape=F`` (``()`` with no
-    jets: a 0-d array of one). A full weight is not an argument: a full weight chosen for the derivative residuals is
-    passed as it is. The recipe for a weight computed from the data, the precision of the block weight returned and what
-    raises are :py:func:`prepare_probe_derivative_data`'s, for one array.
+    As :py:func:`prepare_probe_derivative_data`, for the apply kind: the data and the validation data are one array
+    ``F + W + C`` each (a tuple or a list raises a ``TypeError``), and the block weight is one number per slot,
+    ``shape=F``. With ``block_weight=None`` the block weight returned is the ``k_1! ... k_m!`` table, ``shape=F``
+    (``()`` with no jets: a 0-d array of one). A full weight is not an argument: a full weight chosen for the derivative
+    residuals is passed as it is. The recipe for a weight computed from the data, the precision of the block weight
+    returned and what raises are :py:func:`prepare_probe_derivative_data`'s, for one array.
 
     Parameters
     ----------
@@ -1825,6 +1830,115 @@ green and move in parts 4 and 5.
 - **Not part 3's** (ruling 3): `docs/contributor/signature_style.md` cites `data_metric`'s signature as its exemplar;
   part 5, which deletes `data_metric`, decides in its prose round what the page shows instead.
 
+### 2.10 Review r1 of part 3: the texts changed by its fixes (the sixth implementer, 2026-12-01)
+
+`K1_part3_RESPONSE_r1.md`. Every hunk of `jets.py` against the tree before the fixes, as a unified diff (`-` before,
+`+` after; line numbers of the tree before, then after). The code hunks are shown with the texts, being few: the
+new private `_taylor_block_weight` (finding 1), the two calls of it, the messages of `_read_block_weight` and
+`_read_full_weight` (finding 2), the re-split `TypeError` (finding 3). The texts: `derivative_block_weight_to_taylor`'s
+"a new array, also with no jets"; one sentence per function, the same words each time, in the three metrics, the
+four converters and the two `prepare_*` (the ruling on the class: with nothing to apply, the result may be the input
+itself or a view of it; copy before writing into it).
+
+Review r2 (the orchestrator's wording, applied by the seventh implementer): "is the input itself" became "may be the
+input itself" in the eight sentences below (on jax the converters return new arrays and the `prepare_*` move numpy
+data onto jax, so "is" over-claimed); two of them re-split one word earlier to stay within 120 columns
+(`probe_dual_jet_to_jet`, `probe_data_metric`). The diff below shows the text as it now stands.
+
+```diff
+@@ -327,0 +328,16 @@
++def _taylor_block_weight(
++        block_weight:  typ.Any,             # a block table: (d,)+F or F, checked by the caller
++        order:         typ.Tuple[int, ...],
++        lead:          int,                 # 1 for a probe table (its mode axis first), else 0
++        xnp,
++) -> NDArray:                               # a new array: slot k times k_1! ... k_m!; with no jets a copy
++    '''The Taylor block weight of a block table chosen for derivative residuals: a new array in the table's floating
++    precision (the default float for an integer table), also with no jets, so that a caller who writes into it (a
++    zero on a block) never writes into its own table. With jets, :py:func:`_taylor_weight` on that copy.'''
++    dtype = _lowest_precision_dtype(xnp, block_weight)
++    if dtype is None:
++        dtype = np.dtype(xnp.result_type(float))
++    table = xnp.array(block_weight, dtype=dtype)            # a copy, on numpy and on jax
++    return _taylor_weight(table, order, lead, xnp) if order else table
++
++
+@@ -392,3 +408,3 @@
+-        raise ValueError('%s: the block weight has shape %s; the block weight of the %s kind at the jet shape %s has '
+-                         'exactly the block shape %s (a block is %s)' % (name, got, kind, order, tuple(expected),
+-                                                                          _BLOCKS[kind]))
++        where = '' if kind == 'entries' else ' at the jet shape %s' % (order,)       # the entries kind has no jets
++        raise ValueError('%s: the block weight has shape %s; the block weight of the %s kind%s has exactly the block '
++                         'shape %s (a block is %s)' % (name, got, kind, where, tuple(expected), _BLOCKS[kind]))
+@@ -429,5 +445,7 @@
+-        raise ValueError('%s: the full weight%s has shape %s, against %s: it has their rank, %s exact, and each axis '
+-                         'between them 1 or their size' % (name, where, full_shape, r_shape,
+-                                                            'the mode axis, the jet axes and the edge' if exact_lead
+-                                                            and edge and not where else
+-                                                            'the jet axes and the edge' if edge else 'the jet axes'))
++        if edge:                                            # probe: packed (no mode named), or one mode's array
++            exact = 'the mode axis, the jet axes and the edge' if not where else 'the jet axes and the edge'
++        else:                                               # apply; entries has no jets, so nothing but the rank
++            exact = 'the jet axes' if exact_lead else ''
++        raise ValueError('%s: the full weight%s has shape %s, against %s: it has their rank, %s' % (
++            name, where, full_shape, r_shape, ('%s exact, and each axis between them 1 or their size' % exact) if exact
++            else 'and each axis 1 or their size'))
+@@ -571 +589 @@
+-        block_taylor = _taylor_weight(block_weight, order, len(d), xnp)
++        block_taylor = _taylor_block_weight(block_weight, order, len(d), xnp)
+@@ -614 +632,2 @@
+-    ``K``. The dtype is :py:func:`probe_data_metric`'s.
++    ``K``. The dtype is :py:func:`probe_data_metric`'s. With nothing to apply (no weight, a floating jet), the result
++    may be the input itself or a view of it; copy before writing into it.
+@@ -700 +719,2 @@
+-    so nothing to turn: its dual jet is :py:func:`entries_data_metric` with no scale.
++    so nothing to turn: its dual jet is :py:func:`entries_data_metric` with no scale. With nothing to apply (no
++    weight, a floating jet), the result may be the input itself or a view of it; copy before writing into it.
+@@ -794 +814,2 @@
+-    square underflows there divides by zero too.
++    square underflows there divides by zero too. With nothing to apply (no weight, a floating dual jet), the result
++    may be the input itself or a view of it; copy before writing into it.
+@@ -851 +872,2 @@
+-    full_weight[k]**2)``. **Where a weight is zero this divides by zero**, silently, as there.
++    full_weight[k]**2)``. **Where a weight is zero this divides by zero**, silently, as there. With nothing to apply
++    (no weight, a floating dual jet), the result may be the input itself or a view of it; copy before writing into it.
+@@ -1012 +1034,2 @@
+-    module follow the same rule.
++    module follow the same rule. With nothing to apply (no weight and no scale, a floating ``r``), the result may be
++    the input itself or a view of it; copy before writing into it.
+@@ -1076 +1099,2 @@
+-    list. The dtype is :py:func:`probe_data_metric`'s.
++    list. The dtype is :py:func:`probe_data_metric`'s. With nothing to apply (no weight and no scale, a floating
++    ``r``), the result may be the input itself or a view of it; copy before writing into it.
+@@ -1125 +1149,3 @@
+-    required (``None`` written out). What raises and the dtype are :py:func:`apply_data_metric`'s.
++    required (``None`` written out). What raises and the dtype are :py:func:`apply_data_metric`'s. With nothing to
++    apply (no weight and no scale, a floating ``r``), the result may be the input itself or a view of it; copy before
++    writing into it.
+@@ -1762,2 +1788,2 @@
+-    The result is in the table's floating precision (the default float for an integer table), and on jax if the table
+-    is.
++    The result is a new array, also with no jets, in the table's floating precision (the default float for an integer
++    table), and on jax if the table is.
+@@ -1784,2 +1810,2 @@
+-        raise TypeError('derivative_block_weight_to_taylor: it converts a block weight chosen for derivative residuals, '
+-                        'one array, (d,)+F or F; got %s (with no weight, prepare_probe_derivative_data and '
++        raise TypeError('derivative_block_weight_to_taylor: it converts a block weight chosen for derivative '
++                        'residuals, one array, (d,)+F or F; got %s (with no weight, prepare_probe_derivative_data and '
+@@ -1794 +1820 @@
+-    return _taylor_weight(block_weight, order, len(shape) - m, xnp)
++    return _taylor_block_weight(block_weight, order, len(shape) - m, xnp)
+@@ -1837 +1863,3 @@
+-    (the default float for integer data). The result is on jax if any array given is a jax array.
++    (the default float for integer data). The result is on jax if any array given is a jax array. With nothing to
++    apply to the data (no jets), the data and the validation data returned may be the input itself or a view of it;
++    copy before writing into them.
+@@ -1908 +1936,2 @@
+-    returned and what raises are :py:func:`prepare_probe_derivative_data`'s, for one array.
++    returned, what raises and what comes back as given with no jets are :py:func:`prepare_probe_derivative_data`'s,
++    for one array.
+```
+
 ---
 
 ## 3. Part 2: the engine, its steps, the private core of `jets`, the oracle's bridge (in full)
@@ -2243,6 +2357,9 @@ by its label, and part 4's green run is the first check of part 2's engine on th
 
 ## 4. Part 4: `pack_batch` and the module docstring of `uniform_fitting`
 
+**Superseded by §8.2** (2026-12-01, part 4's prose round): this draft quotes a module docstring that is not today's
+and lacks the full weight and the modes' refusal. Kept for the record.
+
 `backend/uniform_fitting.py:4-11`, after:
 
     """Uniform-layer fitting: packing a least-squares batch for the uniform layout, and the minimal-rank reduction of
@@ -2504,3 +2621,1585 @@ the residual (the sum of squares with no weight). A block is ... (as today)". Th
   keeps its old letters inside the quotation marks.
 - **Part 4, the oracle's class docstring:** its sentence on `f_resolution` stays as is; nothing in it promises that
   the padding of `y` may hold `inf` (note §9).
+  **Corrected in §8.1.9** (part 4's prose round): the sentence does not stay as is: its "a ``y`` shared by the
+  samples counts once per sample" is false since part 2 (such a `y` is refused); the promise about `inf` is still
+  not made.
+
+---
+
+## 8. Part 4: the fitting layer, and the translation that builds its batches (in full)
+
+**Status (2026-12-01, the sixth implementer): in full, for review.** Every text of part 4, before and after, against
+the working tree (part 3 built, under review; `HEAD` `e4845f98`). Line numbers are that tree's. Each "Before" is quoted
+from the file (checked by `scratchpad/implementer6/check_section8.py`: every Before block occurs verbatim in its file,
+every After line is within 120 columns); each "After" is true of the tree after part 4 and of nothing later: the forms
+are today's (D1: a ragged batch is packed by `pack_batch`, a packed member is kept; the engine still packs a ragged
+`y` or full weight on a uniform frame), the engine still masks by a product (K5's selection), and the oracle's two
+data sums mask by selection from this part. The mathematics the texts state is checked by `k1/part4_check_math.py`
+(dense loops; with the scratch prototype `scratchpad/implementer6/proto_fitting.py` of the oracle's new sums as its
+argument it checks that too): 41 checks, 0 failed. Doctest outputs are marked "to be pasted"; where an output is
+given beside the mark it was computed on the working tree with part 3's public functions, for the reviewer's
+arithmetic, and the build's run is the record. Unchanged lines stay byte for byte; where a paragraph is re-filled the
+section says from which line to which. Two After lines are 121 columns: both are today's lines, kept byte for byte
+(`backend/fitting.py:116`, the field `y`; `jets.py:2307`, `_check_of_type_of_z`'s first docstring line).
+
+What I corrected in the drafts of §1, §4 and §7 (read as their first reviewer) is at the end of each subsection and in
+`K1_part4_PROSE_NOTE.md`. §4 is superseded by §8.2 below.
+
+**Revised by the seventh implementer, the builder (2026-12-01), after the orchestrator's rulings on its reading**
+(`K1_part4_BUILD_PLAN.md` §1; `K1_part4_PROSE_NOTE.md`, "The builder's reading, and the rulings on it"): §8.1.8 (the
+helper checks the block weight too, and checks before it packs, through a rule core of `jets`), §8.1.9 (the terms
+computed once), §8.4.5 (the rule core `jets._check_against_z`, new), §8.11 (b) and (c). Then review r1
+(`K1_part4_PROSE_RESPONSE_r1.md`): §8.5.2 and §8.7 (no orphan line), §8.7's `_old_fit` (the `k!` table with no
+weight), §8.11 (b) the output of the scan `k1/part4_sites.py`. Nothing else in §8 changed.
+
+### 8.1 `t3toolbox/backend/fitting.py`
+
+#### 8.1.1 The module docstring, line 5 (one word; the line is then exactly 120 columns)
+
+Before (`t3toolbox/backend/fitting.py:5`):
+
+```text
+kind and jet shape (static), the sample, ``y``, the weight, the minibatch scale and the drawn indices; it checks itself
+```
+
+After:
+
+```text
+kind and jet shape (static), the sample, ``y``, the weights, the minibatch scale and the drawn indices; it checks itself
+```
+
+#### 8.1.2 The comment over `_flat_gather` (line 41, one word)
+
+Before (`t3toolbox/backend/fitting.py:41`):
+
+```text
+# batch's `take` uses it for the sample (and, through `_take_W`, for y and the weight), wherever W sits in
+```
+
+After:
+
+```text
+# batch's `take` uses it for the sample (and, through `_take_W`, for y and the full weight), wherever W sits in
+```
+
+#### 8.1.3 `LeastSquaresBatch`: the class docstring, the fields, the constructor
+
+The class docstring, before (`t3toolbox/backend/fitting.py:71-95`, its first part; the examples after it are kept):
+
+```text
+    """The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the weight.
+
+    A registered pytree: ``kind`` and ``order`` are static (jax ``aux_data``: a compiled program is for one kind and
+    one jet shape, the same for every draw of a fit), every other field a leaf (``None`` allowed). Every field after
+    ``y`` is keyword-only, so that no positional call puts a scale in a weight:
+    ``LeastSquaresBatch('probe', (2,), ww, y, weight=omega)``.
+
+    - ``kind``: ``'probe'``, ``'apply'`` or ``'entries'``; ``order``: the jet shape of the sample and the data, a
+      tuple of nonnegative integers (``()`` for no jets; the entries kind takes ``()`` only). Both are checked when the
+      batch is made, and ``order`` is kept as Python ints.
+    - ``sample``: the input jets ``ww`` (probe, apply: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``, or packed
+      ``(d,)+F_in+W+(N,)`` on the uniform layout, :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`), or the
+      integer ``index`` ``(d,)+W`` (entries).
+    - ``y`` and ``weight``: **of the type of** ``z``, with the model's stack of base points ``C``: probe
+      ``F+W+C+(Ni,)`` per mode (a tuple or a list of ``d`` arrays, or one array whose first axis is the mode; packed
+      ``(d,)+F+W+C+(N,)`` on the uniform layout), apply ``F+W+C``, entries ``W+C``. ``y`` has exactly that shape but
+      that each ``C`` axis may be 1 (data shared by a stack). The weight has each axis 1 or that size, a size of 1
+      meaning the same along the axis; the oracle passes it to the engine as the full weight, so its mode, jet and
+      edge axes are full. ``weight=None`` is ones.
+    - ``minibatch_scale``: ``gamma``, ``n / b`` on a batch drawn by :py:meth:`take`, ``None`` (one) on a full batch;
+      ``drawn_indices``: the flat sample indices a draw took, relative to the batch it was taken from.
+
+    The arrays are checked against a model by :py:meth:`check`, which the frontend calls where a batch enters, never by
+    the oracle's ``query`` (the engine checks the rule of ``y`` and the weight on entry).
+```
+
+After (the first line changed, and line 76; the `y` bullet rewritten into two bullets from line 84 to line 89; the
+last paragraph's second line changed; every other line as it is):
+
+```text
+    """The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights.
+
+    A registered pytree: ``kind`` and ``order`` are static (jax ``aux_data``: a compiled program is for one kind and
+    one jet shape, the same for every draw of a fit), every other field a leaf (``None`` allowed). Every field after
+    ``y`` is keyword-only, so that no positional call puts a scale in a weight:
+    ``LeastSquaresBatch('probe', (2,), ww, y, block_weight=b)``.
+
+    - ``kind``: ``'probe'``, ``'apply'`` or ``'entries'``; ``order``: the jet shape of the sample and the data, a
+      tuple of nonnegative integers (``()`` for no jets; the entries kind takes ``()`` only). Both are checked when the
+      batch is made, and ``order`` is kept as Python ints.
+    - ``sample``: the input jets ``ww`` (probe, apply: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``, or packed
+      ``(d,)+F_in+W+(N,)`` on the uniform layout, :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`), or the
+      integer ``index`` ``(d,)+W`` (entries).
+    - ``y``: the data, exactly ``z``'s shape with the model's stack of base points ``C``: probe ``F+W+C+(Ni,)`` per
+      mode (a tuple or a list of ``d`` arrays, or one array whose first axis is the mode; packed ``(d,)+F+W+C+(N,)``
+      on the uniform layout), apply ``F+W+C``, entries ``W+C``. Only its ``C`` axes may be 1 (data shared by a stack);
+      data the same for every sample are not a dataset.
+    - ``block_weight``: one number per block, a mode at a slot (probe, ``(d,)+F``), a slot (apply, ``F``) or all of
+      the data (entries, ``()``, a number), the same array on both layouts. ``full_weight``: one number per measured
+      number, in ``y``'s form and of ``z``'s shape, each ``W`` and ``C`` axis 1 or full (a weight the same for every
+      sample has ``W`` axes of 1), the mode, jet and edge axes exact. ``None`` is ones. They multiply: the data metric
+      is ``M = gamma * block_weight**2 * full_weight**2`` (:py:meth:`data_metric`).
+    - ``minibatch_scale``: ``gamma``, ``n / b`` on a batch drawn by :py:meth:`take`, ``None`` (one) on a full batch;
+      ``drawn_indices``: the flat sample indices a draw took, relative to the batch it was taken from.
+
+    The arrays are checked against a model by :py:meth:`check`, which the frontend calls where a batch enters, never by
+    the oracle's ``query`` (the engine, and the oracle's own sums of the data, check the rule of ``y`` and the
+    weights).
+```
+
+The examples (`:96-111`) are unchanged in text; their outputs are re-pasted from the build's run (`apply () 10`; the
+`TypeError` line).
+
+The fields and the constructor, before (`t3toolbox/backend/fitting.py:113-132`):
+
+```text
+    kind:             str                                        # 'probe' | 'apply' | 'entries'; static (aux_data)
+    order:            typ.Tuple[int, ...]                        # the jet shape, Python ints; entries (); static
+    sample:           typ.Any                                    # P_in_i⊗V_i (the input jets ww) | index^d (entries)
+    y:                typ.Any = None                             # Y*: probe len=d, F+W+C+(Ni,); apply F+W+C; entries W+C
+    weight:           typ.Any = None                             # omega, of the type of z likewise; None = ones
+
+    minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None   # gamma: n / b on a drawn batch; None = 1
+    drawn_indices:    typ.Optional[NDArray] = None                     # int, (batch_size,): the draw, flat over W
+
+    def __init__(
+            self,
+            kind:             str,                               # 'probe' | 'apply' | 'entries'
+            order:            typ.Tuple[int, ...],               # a tuple of nonnegative ints; entries: ()
+            sample:           typ.Any,
+            y:                typ.Any = None,
+            *,
+            weight:           typ.Any = None,
+            minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None,
+            drawn_indices:    typ.Optional[NDArray] = None,
+    ) -> None:
+```
+
+After (the plan's order of the fields; the blank line is where the keyword-only fields start, as the constructor's
+`*`: the four of the first group are positional, the four of the second keyword-only, and each group has its own
+comment column):
+
+```text
+    kind:             str                                        # 'probe' | 'apply' | 'entries'; static (aux_data)
+    order:            typ.Tuple[int, ...]                        # the jet shape, Python ints; entries (); static
+    sample:           typ.Any                                    # P_in_i⊗V_i (the input jets ww) | index^d (entries)
+    y:                typ.Any = None                             # Y*: probe len=d, F+W+C+(Ni,); apply F+W+C; entries W+C
+
+    block_weight:     typ.Optional[typ.Union[NDArray, float]] = None   # probe (d,)+F, apply F, entries (); None = ones
+    full_weight:      typ.Any = None                                   # z's shape, W and C axes 1 or full; None = ones
+    minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None   # gamma: n / b on a drawn batch; None = 1
+    drawn_indices:    typ.Optional[NDArray] = None                     # int, (batch_size,): the draw, flat over W
+
+    def __init__(
+            self,
+            kind:             str,                               # 'probe' | 'apply' | 'entries'
+            order:            typ.Tuple[int, ...],               # a tuple of nonnegative ints; entries: ()
+            sample:           typ.Any,
+            y:                typ.Any = None,
+            *,
+            block_weight:     typ.Optional[typ.Union[NDArray, float]] = None,
+            full_weight:      typ.Any = None,
+            minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None,
+            drawn_indices:    typ.Optional[NDArray] = None,
+    ) -> None:
+```
+
+The constructor's `TypeError` for a kind that is not a string names the call form: `'LeastSquaresBatch(kind, order,
+sample, y, *, block_weight=..., full_weight=..., minibatch_scale=..., drawn_indices=...)'` in place of `weight=...`
+(`:135`; the message's lines re-split so that each stays within 120 columns). The loop that sets the fields (`:143-145`)
+names the two weights in `weight`'s place. `_BATCH_LEAVES` (`:280`) becomes `('sample', 'y', 'block_weight',
+'full_weight', 'minibatch_scale', 'drawn_indices')`; the registration (`:282-286`) is unchanged in text.
+
+`typ.Any` in these headers, each with its reason: `sample` (input jets in two forms, or the entries index), `y` and
+`full_weight` (a per-mode object in two forms, or one array for apply and entries: K2's `PerSite`); `block_weight` is
+precise (an array, or a number for entries, as the engine's annotation since part 3).
+
+#### 8.1.4 `LeastSquaresBatch.data_metric`
+
+Before (`t3toolbox/backend/fitting.py:152-174`):
+
+```text
+    def data_metric(
+            self,
+            r:  typ.Any,        # Y*, of the type of z (no K), on this batch's samples
+    ) -> typ.Any:               # M r: Y, minibatch_scale * weight**2 * r elementwise, r's structure
+        """The data metric of this batch: :py:func:`~t3toolbox.backend.jets.data_metric` with the batch's own weight
+        and minibatch scale, ``data_metric(r, self.weight, self.minibatch_scale)``. The call that cannot forget the
+        scale of a drawn batch.
+
+        The weight must be of the type of ``z`` (each axis 1 or ``z``'s size), the form
+        :py:func:`~t3toolbox.backend.jets.blocks_to_weight` makes. A batch whose weight is one value per block,
+        ``(d,) + F``, ``F`` or ``()``, is not of that type, and raises here by rank, except where the two forms
+        coincide (an apply or entries batch with no sample or stack axes).
+
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> from t3toolbox.backend.jets import blocks_to_weight
+        >>> y = np.ones((3, 4))                                             # apply: F + W, F = (3,), W = (4,)
+        >>> batch = LeastSquaresBatch('apply', (2,), None, y, minibatch_scale=0.5,
+        ...                           weight=blocks_to_weight('apply', (2,), np.array([1.0, 2.0, 3.0]), y))
+        >>> print(batch.data_metric(y)[:, 0].tolist())                     # 0.5 * weight**2 * r
+        [0.5, 2.0, 4.5]
+        """
+        return jets.data_metric(r, self.weight, self.minibatch_scale)
+```
+
+After (the header's return comment; the docstring whole; the body):
+
+```text
+    def data_metric(
+            self,
+            r:  typ.Any,        # Y*, of the type of z (no K), on this batch's samples
+    ) -> typ.Any:               # M r: Y, gamma * block_weight**2 * full_weight**2 * r, in r's form
+        """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``: the metric of its kind
+        (:py:func:`~t3toolbox.backend.jets.probe_data_metric`, ``apply_data_metric`` or ``entries_data_metric``) with
+        the batch's order, its two weights and its minibatch scale. The call that cannot forget the scale of a drawn
+        batch. ``r`` is checked as the metric checks it (the batch's full weight has no ``K`` axis, so an ``r`` with a
+        stack of directions raises when the batch has a full weight; the block weight needs none).
+
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> y = np.ones((3, 4))                                             # apply: F + W, F = (3,), W = (4,)
+        >>> batch = LeastSquaresBatch('apply', (2,), None, y, block_weight=np.array([1.0, 2.0, 3.0]),
+        ...                           minibatch_scale=0.5)
+        >>> print(batch.data_metric(y)[:, 0].tolist())                     # 0.5 * block_weight**2 * r, slot by slot
+        <to be pasted: [0.5, 2.0, 4.5]>
+
+        The two weights multiply. A full weight of one value per sample has the apply kind's jet axis exact:
+
+        >>> per_sample = np.broadcast_to(np.array([2.0, 1.0, 1.0, 1.0]), (3, 4))   # F + W: sample 0 weighs 2
+        >>> both = LeastSquaresBatch('apply', (2,), None, y, block_weight=np.array([1.0, 2.0, 3.0]),
+        ...                          full_weight=per_sample)
+        >>> print(both.data_metric(y)[:, 0].tolist(), both.data_metric(y)[:, 1].tolist())
+        <to be pasted: [4.0, 16.0, 36.0] [1.0, 4.0, 9.0]>
+        """
+        if self.kind == 'entries':
+            return jets.entries_data_metric(r, self.block_weight, self.full_weight, self.minibatch_scale)
+        metric = jets.probe_data_metric if self.kind == 'probe' else jets.apply_data_metric
+        return metric(self.order, r, self.block_weight, self.full_weight, self.minibatch_scale)
+```
+
+(The body is shown because the docstring describes it; its form is the build's.)
+
+#### 8.1.5 `LeastSquaresBatch.check`
+
+Before (`t3toolbox/backend/fitting.py:182-203`):
+
+```text
+        '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
+        ragged form (check before packing): the sample against the jet shape and ``shape``
+        (:py:func:`~t3toolbox.backend.jets.check_sample`), ``y`` against the sample and the model's stack, ``z``'s
+        shape exactly but that each ``C`` axis may be 1 (``check_data``), and the weight, each axis 1 or ``z``'s size
+        (``check_weight``); raise a ``ValueError`` naming what is wrong. Data of a stacked model checked without its
+        ``stack_shape`` fail by rank. A checker: the oracle's ``query`` does not call it; the frontend does, where a
+        batch enters.
+
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> ww = [np.ones((10, N)) for N in (4, 5, 6)]                            # W = (10,)
+        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 1))).check((4, 5, 6), stack_shape=(2,))   # y for C = (2,)
+        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 3))).check((4, 5, 6), stack_shape=(2,))
+        ... # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        ValueError: the data y of the apply kind has shape (10, 3); it is of the type of z, ...
+        '''
+        jets.check_sample(self.kind, self.order, self.sample, shape)
+        if self.y is not None:
+            jets.check_data(self.kind, self.order, self.sample, self.y, stack_shape)
+        jets.check_weight(self.kind, self.order, self.sample, self.weight, stack_shape)
+```
+
+After (the first three lines unchanged; the rest of the first paragraph re-filled from `:185`; the first two
+examples unchanged; two examples added):
+
+```text
+        '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
+        ragged form (check before packing): the sample against the jet shape and ``shape``
+        (:py:func:`~t3toolbox.backend.jets.check_sample`), ``y`` against the sample and the model's stack, ``z``'s
+        shape exactly but that each ``C`` axis may be 1 (``check_data``); the full weight ``z``'s shape but that each
+        ``W`` and each ``C`` axis may be 1, the ``d`` arrays of a probe full weight with one pattern of them; the block
+        weight exactly the block shape, ``(d,) + F``, ``F`` or ``()`` (a tuple or a list is a ``TypeError``). Raise a
+        ``ValueError`` naming what is wrong. The ranks are exact, so neither ``y`` nor a weight carries the stack of
+        directions ``K``, and data of a stacked model checked without its ``stack_shape`` fail by rank. A checker: the
+        oracle's ``query`` does not call it; the frontend does, where a batch enters.
+
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> ww = [np.ones((10, N)) for N in (4, 5, 6)]                            # W = (10,)
+        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 1))).check((4, 5, 6), stack_shape=(2,))   # y for C = (2,)
+        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 3))).check((4, 5, 6), stack_shape=(2,))
+        ... # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        ValueError: the data y of the apply kind has shape (10, 3); it is of the type of z, ...
+
+        A full weight the same for every sample, one per base point; and a block weight of another shape:
+
+        >>> batch = LeastSquaresBatch('apply', (), ww, np.zeros((10, 1)), block_weight=2.0, full_weight=np.ones((1, 2)))
+        >>> batch.check((4, 5, 6), stack_shape=(2,))
+        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 1)), block_weight=np.ones(10)).check((4, 5, 6), (2,))
+        ... # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        ValueError: <to be pasted: LeastSquaresBatch.check: the block weight has shape (10,); ...>
+        '''
+```
+
+What it calls (for the build): `jets.check_sample`; `jets.check_data` for `y`; for the full weight the private
+`jets._check_of_type_of_z(kind, order, sample, full_weight, stack_shape, 'the full weight', size_one=('W', 'C'))` (§8.4.5);
+for the block weight the private `jets._read_block_weight(block_weight, (len(shape),) + F (probe) | F | (), kind, order,
+'LeastSquaresBatch.check')`, which already gives the `TypeError` and the `ValueError` above. No function named
+`check_*` of `jets` is called besides the two public checkers (`tests/test_jets.py`'s structural pin names them).
+
+#### 8.1.6 `LeastSquaresBatch.take`
+
+Before (`t3toolbox/backend/fitting.py:238-259`, the second paragraph and the second group of examples):
+
+```text
+        The data ``y`` and the weight are of the type of ``z``, each axis 1 or ``z``'s size, and are drawn alike: an
+        object whose every ``W`` axis is 1 (the same for every sample) keeps one axis of 1 in their place, with no
+        gather; any other is broadcast to the batch's ``W``, flattened and gathered at ``indices``. So a weight per
+        sample is drawn with its samples, and a weight per slot stays one per slot.
+
+        >>> import dataclasses as dc
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> batch = LeastSquaresBatch('apply', (), [np.ones((10, N)) for N in (4, 5, 6)], np.zeros(10))
+        >>> sub = batch.take(np.array([0, 3]))
+        >>> print(sub.y.shape, sub.minibatch_scale, sub.drawn_indices)
+        (2,) 5.0 [0 3]
+        >>> print(dc.replace(sub, minibatch_scale=None).minibatch_scale)          # a plain subset
+        None
+
+        A weight per sample is drawn with the samples; one constant over the samples keeps its axis of 1:
+
+        >>> per_sample = dc.replace(batch, weight=np.arange(10.0))
+        >>> print(per_sample.take(np.array([0, 3])).weight)
+        [0. 3.]
+        >>> print(dc.replace(batch, weight=np.full((1,), 2.0)).take(np.array([0, 3])).weight)
+        [2.]
+```
+
+After (the first paragraph, `:232-236`, unchanged; the second paragraph rewritten; the first group of examples
+unchanged; the second group on the full weight, with the block weight added):
+
+```text
+        ``y`` is exactly ``z``'s shape on ``W``, and is gathered at ``indices``. The full weight is drawn like ``y``, or
+        kept as it is when every one of its ``W`` axes is 1 (the same for every sample: one axis of 1 in their place,
+        no gather); a full weight with some ``W`` axes of 1 is broadcast to the batch's ``W`` first. The block weight
+        is constant over the samples and passes through unchanged. So a weight per sample is drawn with its samples,
+        and a weight per slot stays one per slot. An object with fewer axes than the sample stack needs raises.
+
+        >>> import dataclasses as dc
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> batch = LeastSquaresBatch('apply', (), [np.ones((10, N)) for N in (4, 5, 6)], np.zeros(10))
+        >>> sub = batch.take(np.array([0, 3]))
+        >>> print(sub.y.shape, sub.minibatch_scale, sub.drawn_indices)
+        (2,) 5.0 [0 3]
+        >>> print(dc.replace(sub, minibatch_scale=None).minibatch_scale)          # a plain subset
+        None
+
+        A full weight per sample is drawn with the samples; one constant over the samples keeps its axis of 1; the
+        block weight passes through:
+
+        >>> per_sample = dc.replace(batch, full_weight=np.arange(10.0))
+        >>> print(per_sample.take(np.array([0, 3])).full_weight)
+        <to be pasted: [0. 3.]>
+        >>> print(dc.replace(batch, full_weight=np.full((1,), 2.0)).take(np.array([0, 3])).full_weight)
+        <to be pasted: [2.]>
+        >>> print(dc.replace(batch, block_weight=0.5).take(np.array([0, 3])).block_weight)
+        <to be pasted: 0.5>
+```
+
+The body: `y = _take_data_space(..., self.y, indices, 'the data y')`, `full = _take_data_space(..., self.full_weight,
+indices, 'the full weight')`, and `LeastSquaresBatch(self.kind, self.order, sample, y, block_weight=self.block_weight,
+full_weight=full, minibatch_scale=scale, drawn_indices=indices)`. `_take_W` and `_take_data_space` are unchanged in
+code; in their texts "the weight" becomes "the full weight" (`:415` the comment of `what`, `:417` the docstring's first
+words "One array of ``y`` or the full weight, drawn", `:436` and `:439` the comments, `:441` "``y`` or the full weight
+of a drawn batch"), each on its own line, no re-fill.
+
+#### 8.1.7 `_stack_of_frame`'s last sentence (`:334`)
+
+Before (`t3toolbox/backend/fitting.py:334`):
+
+```text
+    The data and the weight cannot give it: shared by the stack, they have size-1 ``C`` axes.'''
+```
+
+After:
+
+```text
+    The data and the full weight cannot give it: shared by the stack, they have size-1 ``C`` axes.'''
+```
+
+#### 8.1.8 The oracle's two data sums: one private helper in place of four
+
+`_arrays_of`, `_y_times_metric_y`, `_y_metric_y` and `_y_block_metric_y` (`:311-327`, `:341-407`) are deleted. In
+their place, after `_stack_of_frame`, one private helper whose docstring is its definition (note §4.8, with the two
+precisions of decision P4-3, ruled accepted and not optional: its own check of the shapes, one rule enforced where the
+object is read, since a query that wants only `y_block_sumsq` never reaches the engine; and the packing of a ragged
+object on a uniform frame, as the engine does until K5; and the builder's two, ruled accepted and not optional: the
+block weight is checked too, by the engine's reader `jets._read_block_weight`, and `y` and the full weight by the rule
+core `jets._check_against_z` (§8.4.5) against shapes read off the frame, before anything is packed):
+
+```text
+def _y_metric_y_terms(
+        batch:  LeastSquaresBatch,          # its kind, order, y (not None), block_weight and full_weight
+        frame:  typ.Tuple,                  # a manifold frame or a corewise point: its layout, its N_i and its N
+        W:      typ.Tuple[int, ...],        # the sample stack, read off the sample
+        C:      typ.Tuple[int, ...],        # the stack of base points (_stack_of_frame)
+) -> typ.List[NDArray]:                     # y * M y at gamma = 1, at z's shape: one array per mode for a probe y on a
+                                            #   ragged frame; else one: packed (d,)+F+W+C+(N,) with zero padding, apply
+                                            #   F+W+C, entries W+C
+    '''``y * M y`` at ``gamma = 1``, entry by entry at ``z``'s shape: the terms of the oracle's two sums of the data,
+    ``<y, M y>`` per element of ``C`` and ``y_block_sumsq`` per block. ``M`` is the batch's data metric with its two
+    weights, by :py:func:`~t3toolbox.backend.jets._metric` (the scale is ``query``'s, applied once to the sums).
+
+    ``y``, the full weight and the block weight are first checked by the engine's rule, before anything is packed:
+    ``y`` of ``z``'s shape but that each ``C`` axis may be 1, the full weight of ``z``'s shape but that each ``W`` and
+    each ``C`` axis may be 1 (:py:func:`~t3toolbox.backend.jets._check_against_z`, against shapes read off the frame:
+    a ragged object against ``N_i``, a packed one against ``N``); the block weight of exactly the block shape,
+    ``(d,) + F``, ``F`` or ``()`` (:py:func:`~t3toolbox.backend.jets._read_block_weight`, ``d`` the frame's). A
+    ``ValueError`` (a ``TypeError`` for a block weight given as a tuple or a list), so that a sum the engine is not
+    asked for (``y_block_sumsq`` alone) neither broadcasts a size-1 sample or structural axis nor places a block
+    weight of another shape. Then ``y`` and the full weight are broadcast to ``z``'s shape, so a ``y`` shared by the
+    stack counts in every element's sum, as in ``f``.
+
+    On a ragged frame, mode by mode (a tuple, a list, or one array read along its first axis): one product per mode,
+    ``F + W + C + (N_i,)``. On a uniform frame, one array: a ragged ``y`` or full weight, once checked, is packed
+    (``pack_if_ragged``, as the engine does; a later slice ends it), then both are masked by selection on the last
+    axis with the frame's mode sizes, ``where(mask, x, 0)`` with the zero of ``x``'s dtype, so nothing of their
+    padding is read, then one product, ``(d,) + F + W + C + (N,)``, its padding zero. Apply and entries: one array,
+    as on both layouts. The block weight sits on the leading axes, never masked. The dtype is ``y``'s times the
+    metric's (as before part 4).'''
+```
+
+The two reductions are in `query` (§8.1.9): `<y, M y>` is the sum of each term over every axis but the `C` group,
+added over the list; `y_block_sumsq` is each term summed over its `W`, `C` and edge axes, the `d` per-mode results
+stacked for a probe `y` on a ragged frame (`(d,) + F`), the one result otherwise (`(d,) + F` packed, `F`, `()`). One
+product and one reduction on a packed `y`; no loop over the modes on the uniform layer (plan §1.6). The `C` group is
+found from the end of each term (the axes before the edge for probe, the last for apply and entries), whatever its
+form: on the ragged layer these are the axes today's code sums, so the sums stay bitwise. The terms are computed once
+when both sums are wanted.
+
+#### 8.1.9 `LeastSquaresOracle`: the class docstring and `query`
+
+The first paragraph, before (`t3toolbox/backend/fitting.py:452-454`):
+
+```text
+    """The least-squares oracle: ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` and ``M`` the batch's data metric
+    (:py:meth:`LeastSquaresBatch.data_metric`, ``minibatch_scale * weight**2`` elementwise), and what an optimizer asks
+    of it at a frame, through one call of the engine.
+```
+
+After (`:453-454` re-filled):
+
+```text
+    """The least-squares oracle: ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` and ``M`` the batch's data metric
+    (:py:meth:`LeastSquaresBatch.data_metric`, ``gamma * block_weight**2 * full_weight**2``), and what an optimizer
+    asks of it at a frame, through one call of the engine.
+```
+
+The `f_resolution` sentence, before (`t3toolbox/backend/fitting.py:466-469`):
+
+```text
+    the plain vectors at the drawn samples. ``f_resolution`` is ``eps * (sqrt(<y, M y>) * sqrt(2 f) + |f|)``, ``eps``
+    of ``f``'s dtype: a bound on the rounding of ``f``, per element of ``C`` like ``f``, with ``<y, M y>`` summed over
+    every entry of ``z`` (``y`` broadcast to ``z``'s shape, so a ``y`` shared by the samples counts once per sample, as
+    ``f`` does). It needs the batch's ``y`` even when ``f`` comes from a held ``r`` (a ``ValueError`` otherwise).
+```
+
+After (`:468-469` changed: a `y` shared by the samples is refused from part 2 on; the one size-1 axis left is `C`):
+
+```text
+    the plain vectors at the drawn samples. ``f_resolution`` is ``eps * (sqrt(<y, M y>) * sqrt(2 f) + |f|)``, ``eps``
+    of ``f``'s dtype: a bound on the rounding of ``f``, per element of ``C`` like ``f``, with ``<y, M y>`` summed over
+    every entry of ``z`` (``y`` broadcast to ``z``'s shape, so a ``y`` shared by the stack counts in every element's
+    sum, as in ``f``). It needs the batch's ``y`` even when ``f`` comes from a held ``r`` (a ``ValueError`` otherwise).
+```
+
+The block sums, before (`t3toolbox/backend/fitting.py:474-478`):
+
+```text
+    Both carry the scale, so their ratio, ``‖omega⊙r_b‖² / ‖omega⊙y_b‖²``, does not depend on it; with no weight they
+    are sums of squares. On a drawn batch they estimate the full batch's without bias, as ``f`` does; a ``y`` and a
+    weight that are the same for every sample (``W`` axes of 1, kept as one axis of 1 by
+    :py:meth:`LeastSquaresBatch.take`) give the full batch's ``y_block_sumsq`` exactly. Each batch's sums use that
+    batch's own weight: a validation batch with another weight (or none) gives the ratio under that weight.
+```
+
+After (`:474-478` rewritten; the clause on a `y` the same for every sample goes with that `y`; the last three lines
+are new):
+
+```text
+    Both carry the scale and the block weight, one number per block, so their ratio per block depends on neither (a
+    block weighted zero gives ``0 / 0``); with no weight they are sums of squares. On a drawn batch they estimate the
+    full batch's without bias, as ``f`` does. Each batch's sums use that batch's own weights: a validation batch with
+    another full weight (or none) gives the ratio under that full weight. On a uniform frame the oracle's own sums of
+    the data (``y_block_sumsq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight by
+    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product.
+```
+
+The examples (`:491-521`) construct no weight: unchanged, outputs re-pasted.
+
+`query`: its signature and its one-line docstring are unchanged. The two comment lines of part 2's bridge (`:562-563`)
+go, and the arguments read the batch's two fields:
+
+Before (`t3toolbox/backend/fitting.py:562-565`):
+
+```text
+            # K1's bridge between part 2 and part 4: the batch still has one weight, of the full form, and the engine
+            # takes two; it goes to the engine as the full weight (part 4 gives the batch both fields and replaces it)
+            args = dict(order=batch.order, y=batch.y, block_weight=None, full_weight=batch.weight,
+                        variations=variations, core_directions=core_directions, Vc=Vc, held=held)
+```
+
+After:
+
+```text
+            args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
+                        variations=variations, core_directions=core_directions, Vc=Vc, held=held)
+```
+
+The two sums (`:572-588`) call `_y_metric_y_terms(batch, frame, batch._W(), _stack_of_frame(frame))` once, when either
+is wanted, and reduce its terms as §8.1.8 says; `f_resolution`'s dispatch reads `(f, batch.y, batch.block_weight,
+batch.full_weight)`; the messages of the two `ValueError`s for a `y` of `None` are unchanged.
+
+**What I changed in the drafts of §1.2 to §1.7, and why:**
+- §1.2 (the class docstring): the draft dropped the probe forms of `y` (a tuple, a list, a mode-leading array, packed
+  on the uniform layout), which are still true (D1), and its last paragraph dropped "never by the oracle's ``query``";
+  both kept. "the same array on both layers" is "layouts" (the library's word for ragged and uniform). The full
+  weight's bullet says "in ``y``'s form" and that the mode, jet and edge axes are exact (the draft said only "each `W`
+  and `C` axis 1 or full"). The fields' layout and the constructor were not drafted.
+- §1.3 (`data_metric`): the draft is kept; an example of the two weights multiplying is added, and the method's
+  return comment and the `K` caveat (a batch's full weight has no `K` axis).
+- §1.4 (`check`): the draft did not have the modes' one pattern for a full weight, the `TypeError` of a block weight in
+  a container, or "no `K`" (note §4.7); added, with two examples of the weights.
+- §1.5 (`take`): the draft said "``y`` (exact on ``W``) and a full weight with a full ``W`` axis are broadcast": `y` is
+  gathered, not broadcast; and M-arc decision 18's raise is stated (note §4.9).
+- §1.7 (the oracle's class docstring) and §7's last item: "its sentence on `f_resolution` stays as is" is wrong: that
+  sentence says a `y` shared by the samples counts once per sample, false since part 2 (refused); and the block sums'
+  paragraph says a `y` the same for every sample gives `y_block_sumsq` exactly, false since then too. Both rewritten.
+  The ratio's independence of the block weight is new (it is constant on its block: `k1/part4_check_math.py` 1).
+
+### 8.2 `t3toolbox/backend/uniform_fitting.py` (supersedes §4)
+
+#### 8.2.1 The module docstring, line 7 (one name)
+
+Before (`t3toolbox/backend/uniform_fitting.py:7`):
+
+```text
+:py:func:`pack_batch` (with :py:func:`pack_sample` and :py:func:`pack_data`) packs the loop-invariant sample and data
+```
+
+After:
+
+```text
+:py:func:`pack_batch` (with :py:func:`pack_sample` and ``pack_vectors``) packs the loop-invariant sample and data
+```
+
+#### 8.2.2 The comment over the packers (`:32-34`, re-filled; `:31` and `:35-37` unchanged)
+
+Before (`t3toolbox/backend/uniform_fitting.py:32-34`):
+
+```text
+# Packing a batch. Packs the LOOP-INVARIANT sample + data ONCE (the input jets to the supercore mode width N; the
+# probe observed data d-list -> a packed (d,)+F+W+(N,) array), so the backend LocalModel/optimizers run FULLY PACKED
+# -- no per-matvec pack/unpack (the whole point of the uniform layer). apply/entries scalar data + the entries
+```
+
+After:
+
+```text
+# Packing a batch. Packs the LOOP-INVARIANT sample + data ONCE (the input jets to the supercore mode width N; the
+# probe y and full weight, d-lists -> packed (d,)+F+W+C+(N,) arrays), so the backend LocalModel/optimizers run FULLY
+# PACKED -- no per-matvec pack/unpack (the whole point of the uniform layer). apply/entries data, the block weight +
+# the entries
+```
+
+(The fourth line is short so that `:35`, "integer index need no packing. The optimizer's state is ...", stays byte for
+byte.)
+
+#### 8.2.3 `pack_data` is deleted, with `'pack_data'` in `__all__` (`:26`)
+
+Its one library caller was `pack_batch`; its doctest goes with it. `ut3_operations._pack_data_space` (`:211-240`) is
+deleted with it (its callers were `pack_data` and, until part 2, the engine; a grep of `t3toolbox/` finds no other).
+
+#### 8.2.4 `pack_batch`
+
+Before (`t3toolbox/backend/uniform_fitting.py:94-115`):
+
+```text
+def pack_batch(
+        batch:  'bfit.LeastSquaresBatch',           # ragged (or already packed: kept)
+        N:      typ.Optional[int] = None,           # the packed mode width; None = the largest mode size of the sample
+) -> 'bfit.LeastSquaresBatch':                      # the sample's vectors and the probe data packed to N
+    """Pack a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` once for the uniform layout, by its kind and
+    jet shape: the input jets with ``pack_if_ragged(sample, N, len_P=len(order))``, which brings each jet axis to its
+    largest size across the modes by writing zero coefficients (data, not padding: an input jet is zero beyond its
+    slots, O-45), and the probe data ``y`` and weight with :py:func:`pack_data`, the one rule for a data-space object
+    (each to ``(d,)+F+W+C+(e,)``, an edge of 1 kept). The entries ``index`` and the data and weight of apply and entries
+    are not packed; the scale and the drawn indices pass through. A packed sample, ``y`` or weight is kept as it is.
+    ``N=None`` is the largest mode size of a ragged sample (an entries batch is not padded, and a packed sample keeps
+    its own width).
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+    >>> from t3toolbox.backend.uniform_fitting import pack_batch
+    >>> ww = [np.ones((2, 3, 4)), np.ones((1, 3, 5))]                 # jet sizes 2 and 1, W = (3,)
+    >>> y = [np.zeros((3, 3, 4)), np.zeros((3, 3, 5))]                # F = (3,): order (2,)
+    >>> packed = pack_batch(LeastSquaresBatch('probe', (2,), ww, y), 6)
+    >>> print(packed.sample.shape, packed.y.shape)
+    (2, 2, 3, 6) (2, 3, 3, 6)
+    """
+```
+
+After (the header's return comment; the docstring's first three lines unchanged, the rest of its first paragraph
+re-filled from `:101`; a paragraph of refusals; the example with a full weight and a refusal):
+
+```text
+def pack_batch(
+        batch:  'bfit.LeastSquaresBatch',           # ragged (or already packed: kept)
+        N:      typ.Optional[int] = None,           # the packed mode width; None = the largest mode size of the sample
+) -> 'bfit.LeastSquaresBatch':                      # the sample of probe and apply, a probe y and full weight packed
+    """Pack a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` once for the uniform layout, by its kind and
+    jet shape: the input jets with ``pack_if_ragged(sample, N, len_P=len(order))``, which brings each jet axis to its
+    largest size across the modes by writing zero coefficients (data, not padding: an input jet is zero beyond its
+    slots, O-45), and a probe ``y`` and full weight with :py:func:`~t3toolbox.backend.ut3_operations.pack_vectors`,
+    the one packer (the ``d`` arrays of a probe object agree in everything but the edge), each to
+    ``(d,)+F+W+C+(N,)`` with zero padding. The entries ``index``, the data and the full weight of apply and entries
+    (one array, no edge), the block weight (the same array on both layouts), the scale and the drawn indices are not
+    packed. A packed sample, ``y`` or full weight is kept as it is. ``N=None`` is the largest mode size of a ragged
+    sample (an entries batch is not padded, and a packed sample keeps its own width).
+
+    **What raises**, a ``ValueError`` before anything is packed, naming the object and the mode: a probe batch whose
+    ragged members disagree in their mode sizes (the last axis of the sample's, ``y``'s and the full weight's arrays,
+    mode by mode, and their number), whose widths the padding would lose; the ``d`` arrays of a probe ``y`` or full
+    weight that differ in anything but the edge (write the shared axes out with ``np.broadcast_to``); an ``N`` below
+    the largest mode size of a ragged member.
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+    >>> from t3toolbox.backend.uniform_fitting import pack_batch
+    >>> ww = [np.ones((2, 3, 4)), np.ones((1, 3, 5))]                 # jet sizes 2 and 1, W = (3,)
+    >>> y = [np.zeros((3, 3, 4)), np.zeros((3, 3, 5))]                # F = (3,): order (2,)
+    >>> full = [np.ones((3, 1, 4)), np.ones((3, 1, 5))]               # one per coordinate, the same for every sample
+    >>> packed = pack_batch(LeastSquaresBatch('probe', (2,), ww, y, full_weight=full), 6)
+    >>> print(packed.sample.shape, packed.y.shape, packed.full_weight.shape)
+    <to be pasted: (2, 2, 3, 6) (2, 3, 3, 6) (2, 3, 1, 6)>
+
+    Data whose mode sizes are not the sample's are refused (packed, they could not be told apart from valid data):
+
+    >>> pack_batch(LeastSquaresBatch('probe', (2,), ww, [np.zeros((3, 3, 4)), np.zeros((3, 3, 6))]))
+    ... # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: <to be pasted: pack_batch: y (mode 1) has the mode size 6, where the sample has 5 ...>
+    """
+```
+
+The body (for the build): `N=None` reads the largest last axis of a ragged sample (a packed sample's own `N`); the
+three refusals for the probe kind, in that order, before any packing (the mode sizes compared as the tuples
+`tuple(int(np.shape(a)[-1]) for a in member)` of each ragged member; the modes' agreement by the shapes but the last
+axis, with the message naming `np.broadcast_to` and saying which object, `y` or `the full weight`); for probe and
+apply, `N` against the largest mode size of each ragged member; then `pack_sample(kind, order, sample, N)` (until K5),
+`ut3_operations.pack_if_ragged(y, N)` and `ut3_operations.pack_if_ragged(full_weight, N)` for the probe kind (a packed
+member kept), `dc.replace(batch, sample=..., y=..., full_weight=...)`. `pack_vectors`' own error
+(`ut3_operations.py:165-167`) is then never reached from `pack_batch` for `y` and the full weight.
+
+`typ.Any`: none in the header (the batch is the backend class).
+
+**What I changed in §4's draft, and why:** the draft quoted the module docstring at `:4-11` in a wrapping that is not
+today's (today's `:7-11` names `pack_data` and wraps differently), and re-wrote lines that need not change: one name
+changes now. Its `pack_batch` had neither the full weight in the example nor the modes' agreement among the refusals
+(note §4.10, the second bullet), and its first lines were not today's.
+
+### 8.3 `t3toolbox/backend/ut3_operations.py`
+
+`_pack_data_space` (`:211-240`) is deleted, with its docstring. No other text of the module names it (`pack_vectors`'
+docstring and `pack_if_ragged`'s do not). `pack_vectors`' "The pad fill is zeros, and must stay FINITE: masking works
+by multiplication" stays: it is still true of the library's uniform layer outside the oracle's two sums.
+
+### 8.4 `t3toolbox/backend/jets.py`: what part 4 makes false
+
+#### 8.4.1 The module docstring's first line and its "five groups"
+
+Before (`t3toolbox/backend/jets.py:5-6`):
+
+```text
+"""Jets of the sampling outputs: the dual jet, derivative data, the input jets, and the checkers of a sample, its data
+and its weight.
+```
+
+After:
+
+```text
+"""Jets of the sampling outputs: the dual jet, derivative data, the input jets, and the checkers of a sample and its
+data.
+```
+
+Before (`t3toolbox/backend/jets.py:42`):
+
+```text
+  :py:func:`entries_data_metric`; :py:func:`data_metric` is the metric of the batch's one weight (below).
+```
+
+After:
+
+```text
+  :py:func:`entries_data_metric`; :py:func:`data_metric` is the metric of one weight of the type of ``z`` (below).
+```
+
+Before (`t3toolbox/backend/jets.py:58-59`):
+
+```text
+- **Checkers.** :py:func:`check_sample`, :py:func:`check_data` and :py:func:`check_weight` raise a ``ValueError``
+  that names what is wrong with the form or the shape of a sample, its data or its weight. They are checkers, not
+```
+
+After (`:60-62` unchanged):
+
+```text
+- **Checkers.** :py:func:`check_sample` and :py:func:`check_data` raise a ``ValueError`` that names what is wrong
+  with the form or the shape of a sample or its data (the batch's weights: its ``check``). They are checkers, not
+```
+
+#### 8.4.2 The paragraph "**The batch's one weight**" (`:85-92`), reduced
+
+Before (`t3toolbox/backend/jets.py:85-92`):
+
+```text
+**The batch's one weight.** A :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` carries one weight, of the type
+of ``z`` with each axis 1 or ``z``'s size, which the oracle passes to the engine as the full weight (so a size-1 mode,
+jet or edge axis is refused there). The functions of that weight are :py:func:`data_metric` (its metric,
+``gamma * weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py:func:`blocks_to_weight` (a weight
+from one value per block), :py:func:`derivative_weight_to_taylor_weight`, :py:func:`prepare_derivative_data` and
+:py:func:`check_weight`. **Until the batch takes the two weights, a block weight reaches a fit only as that one
+weight**: placed by :py:func:`blocks_to_weight` for the apply and entries kinds, and written out to ``z``'s shape for
+probe (``blocks_to_weight``'s probe weight has an edge of 1, which the engine refuses).
+```
+
+After (rewritten whole: its first sentence and its transitional sentence are false once the batch has two fields):
+
+```text
+**The functions of one weight of the type of** ``z`` (each axis 1 or ``z``'s size): :py:func:`data_metric` (its
+metric, ``gamma * weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py:func:`blocks_to_weight`
+(such a weight from one value per block), :py:func:`derivative_weight_to_taylor_weight` and
+:py:func:`prepare_derivative_data`. A :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` takes the two weights
+above, a block weight as it is; a weight of this one form is a full weight only where its mode, jet and edge axes are
+full (the probe weight of :py:func:`blocks_to_weight`, with an edge of 1, is not).
+```
+
+(Part 5 deletes this paragraph with the four functions, §5.)
+
+#### 8.4.3 `__all__`'s comment and entry
+
+`'check_weight'` goes from `__all__` (`:223`); the comment `# The checkers of a sample, its data and its weight`
+(`:220`) becomes `# The checkers of a sample and its data` (§2.6 kept it for part 3; part 4 makes it false).
+
+#### 8.4.4 `data_metric`'s two sentences that part 4 makes false
+
+Before (`t3toolbox/backend/jets.py:1150-1151`):
+
+```text
+    for instance; a transpose applies no weight of its own. On a batch the method
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` passes the batch's own weight and scale.
+```
+
+After (`:1150` unchanged; `:1151` re-split, one line added at the paragraph's end):
+
+```text
+    for instance; a transpose applies no weight of its own. On a batch the method
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` applies the metric of the batch's kind with its
+    two weights and its scale (:py:func:`probe_data_metric` and its siblings), not this function.
+```
+
+Before (`t3toolbox/backend/jets.py:1252-1257`, an example whose checker part 4 deletes):
+
+```text
+    The checker catches it on the ragged form, before packing (:py:func:`check_weight`):
+
+    >>> jets.check_weight('probe', (), ragged, wrong)                    # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: the weight of the probe kind has exactly d = 2 arrays, one per mode: ...
+```
+
+After:
+
+```text
+    The metric of the probe kind, which knows the mode axis, refuses it (:py:func:`probe_data_metric`):
+
+    >>> jets.probe_data_metric((), r, None, wrong, None)                 # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: <to be pasted: probe_data_metric: the full weight has shape (1, 1, 4), against (2, 1, 4): ...>
+```
+
+(The refusal was run on the working tree: `probe_data_metric: the full weight has shape (1, 1, 4), against (2, 1, 4):
+it has their rank, the mode axis, the jet axes and the edge exact, ...`.)
+
+#### 8.4.5 The checkers: `check_weight` deleted, `_check_of_type_of_z` on the full weight
+
+`check_weight` (`:2455-2535`) is deleted with its docstring and examples. `check_sample`'s See Also (`:2246-2250`)
+and `check_data`'s (`:2407-2410`) lose the line `    check_weight`.
+
+`check_data`'s last sentence, before (`t3toolbox/backend/jets.py:2384-2385`):
+
+```text
+    on entry). It is the checker of ``y`` and of a residual, not of a weight, whose ``W`` axes may be 1: the batch's
+    weight is checked by :py:func:`check_weight`.
+```
+
+After (`:2384` unchanged; O3's own wording, §7):
+
+```text
+    on entry). It is the checker of ``y`` and of a residual, not of a weight, whose ``W`` axes may be 1: the batch's
+    full weight is checked by the batch's :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`.
+```
+
+`_check_of_type_of_z` loses its `exact` switch: its other value (each axis 1 or `z`'s size) was `check_weight`'s rule,
+and an index (which stacks may be 1) replaces it. Before (`t3toolbox/backend/jets.py:2297-2311`):
+
+```text
+def _check_of_type_of_z(
+        kind:         str,
+        order:        typ.Tuple[int, ...],  # read
+        sample:       typ.Any,              # a good sample
+        value:        typ.Any,              # y or a weight: probe len=d or a mode-leading array; else one array
+        stack_shape:  typ.Tuple[int, ...],  # C
+        what:         str,                  # 'the data y' or 'the weight', for the messages
+        exact:        bool = False,         # True (y): z's shape but for C axes of 1, one C pattern; False (the
+                                            #   weight): each axis 1 or z's size
+) -> None:
+    '''The rule of a data-space object, against ``z``'s shape read from the sample and the stack: for ``'probe'`` exactly
+    ``d`` arrays (a tuple, a list, or one array whose first axis is the mode, of length exactly ``d``), each of shape
+    ``F + W + C + (N_i,)``; for ``'apply'`` one array ``F + W + C``, for ``'entries'`` ``W + C``. ``exact`` (``y``):
+    that shape exactly but that each ``C`` axis may be 1, the ``d`` arrays of probe data with one pattern of size-1
+    ``C`` axes; not ``exact`` (the weight): each axis 1 or that size.'''
+```
+
+After (the first two docstring lines unchanged):
+
+```text
+def _check_of_type_of_z(
+        kind:         str,
+        order:        typ.Tuple[int, ...],  # read
+        sample:       typ.Any,              # a good sample
+        value:        typ.Any,              # y or the full weight: probe len=d or a mode-leading array; else one array
+        stack_shape:  typ.Tuple[int, ...],  # C
+        what:         str,                  # 'the data y' or 'the full weight', for the messages
+        size_one:     typ.Tuple[str, ...],  # the stacks whose axes may be 1: ('C',) for y, ('W', 'C') the full weight
+) -> None:
+    '''The rule of a data-space object, against ``z``'s shape read from the sample and the stack: for ``'probe'`` exactly
+    ``d`` arrays (a tuple, a list, or one array whose first axis is the mode, of length exactly ``d``), each of shape
+    ``F + W + C + (N_i,)``; for ``'apply'`` one array ``F + W + C``, for ``'entries'`` ``W + C``. That shape exactly,
+    but that each axis of the stacks named in ``size_one`` may be 1 (``y``: ``C``; the full weight: ``W`` and ``C``);
+    the ``d`` arrays of a probe object with one pattern of those size-1 axes, the refusal naming ``np.broadcast_to``.'''
+```
+
+`check_data` calls it with `size_one=('C',)`; the batch's `check` with `('W', 'C')`. **Messages the tests match on,
+kept** (ruling 4 of part 3): `y`'s "the data y", "(mode %d) has shape", "of the type of z", and the rule's words for
+`y`. The full weight's messages say "the full weight" and its rule, "exactly that shape, but that each W and each C
+axis may be 1 (the same for every sample, or for every model of a stack); never the stack of directions K", and its
+pattern refusal names `W` and `C` and `np.broadcast_to`.
+
+`typ.Any`: `sample` and `value` stay (a sample in two forms, or the index; a per-mode object in two forms).
+
+**The rule core (new, private; the builder's reading, ruled accepted).** `_check_of_type_of_z` keeps the signature and
+the docstring above and becomes the reader of `z`'s shapes off the sample: it reads `F`, `W`, `C` and each `N_i`, and
+calls the core below with `d` shapes (probe) or one (apply, entries), the axes of the named stacks, and its messages'
+`describe`. The oracle's helper (§8.1.8) calls the same core with shapes read off the frame. The count of a probe
+object's arrays, the rule and the modes' one pattern move into the core with their messages (the words above kept).
+After `_check_of_type_of_z`:
+
+```text
+def _check_against_z(
+        kind:      str,                     # 'probe' | 'apply' | 'entries', for the messages
+        value:     typ.Any,                 # y or the full weight: probe len=d, or one array; else one array
+
+        expected:  typ.Union[typ.Tuple[int, ...], typ.Sequence[typ.Tuple[int, ...]]],   # z's shape: one (read whole),
+                                                                                         #   or d, one per probe mode
+
+        loose:     typ.Tuple[int, ...],     # the axes of each shape that may be 1: those of the stacks in size_one
+        size_one:  typ.Tuple[str, ...],     # those stacks: ('C',) for y, ('W', 'C') for the full weight
+        what:      str,                     # 'the data y' or 'the full weight', for the messages
+        describe:  str,                     # what z's shape is made of, '(F = ..., W = ..., C = ...)'
+) -> None:
+    '''The rule of a data-space object, ``y`` or the full weight, against ``z``'s shape: its one statement for the
+    checkers (:py:func:`check_data`, through :py:func:`_check_of_type_of_z`, and the batch's ``check``) and for the
+    oracle's own sums of the data, which read ``y`` and the full weight without the engine.
+
+    **Each array has exactly the shape of** ``z`` **there, its rank included, but that an axis of a stack named in**
+    ``size_one`` **may be 1.** The stacks, ``W`` (the samples) and ``C`` (the base points), are collections of
+    independent instances, and a size of 1 there means the same for every instance; the structural axes (the mode,
+    the jet slots, the edge) are the parts of one measurement and are never broadcast. ``y`` names ``C`` only (data
+    the same for every sample are not a dataset); the full weight names ``W`` and ``C``. The rank is exact, so neither
+    carries the stack of directions ``K``. The ``d`` arrays of a probe object read mode by mode have one pattern of
+    size-1 axes, so that they pack into one array (the refusal names ``np.broadcast_to``).
+
+    ``expected`` says how ``value`` is read: one shape, ``value`` one array read whole (apply; entries; a probe object
+    packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode (a
+    tuple or a list of exactly ``d`` arrays, or one array along its first axis, of length exactly ``d``), each mode
+    against its own edge. The caller reads the shapes, off the sample (:py:func:`_check_of_type_of_z`) or off the
+    frame (the oracle). A ``ValueError`` naming the mode and the shapes. The engine states the same rule for itself,
+    in its own words, in ``sampling_variables._check_y`` and ``_check_full_weight``.'''
+```
+
+(The middle group of the signature is `expected` alone, by the signature style's rule for a type of another length.)
+`typ.Any`: `value` (a per-mode object in two forms, or one array); `expected` is precise. No public name: the
+`check_*` pin of `tests/test_jets.py` reads public names only, and no backend module calls a function named `check`.
+
+#### 8.4.6 `_metric`'s callers
+
+Before (`t3toolbox/backend/jets.py:942-945`):
+
+```text
+    for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics,
+    the dual-jet converters, whose divisor is ``_metric`` of ones, the diagonal of ``M``, and :py:func:`data_metric`
+    of this module). Values in a packed ``r_X``'s padding come back multiplied by the weights; masking them is the
+    engine's.'''
+```
+
+After (`:942-943` unchanged; `:944-945` re-filled):
+
+```text
+    for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics,
+    the dual-jet converters, whose divisor is ``_metric`` of ones, the diagonal of ``M``, and :py:func:`data_metric`
+    of this module; the oracle's two sums of the data). Values in a packed ``r_X``'s padding come back multiplied by
+    the weights; masking them is the caller's (the engine's, by a product; the oracle's, by selection).'''
+```
+
+**What I changed in §7's part-4 item:** it said the paragraph's reduced text names the four functions "as the
+functions of a weight of the type of ``z``" and that `check_data`'s last sentence takes O3's wording; both done. It did
+not list `data_metric`'s two sentences (8.4.4: one names `check_weight` in a doctest, which would fail), the module's
+first line, the data-metric bullet, `__all__`'s comment, `_metric`'s callers, or `_check_of_type_of_z`; added.
+
+### 8.5 `t3toolbox/backend/optimizers.py`
+
+#### 8.5.1 The `Oracle` protocol: no change
+
+Its text (`:181-210`) names the batch's optional members and the default draw's exception (part 0), and says the block
+sums are `<r, M r>` and `<y, M y>`, "weighted and scaled like ``f``": all true after part 4. No sentence names the
+weight. `flat_draw` and `_require_draw` (`:628-656`): no change.
+
+#### 8.5.2 `ω` said once, and the objective's resolution in the metric's norm (finding r1-8, §7)
+
+`ω` elsewhere in the module (`Pi J^T omega^2 r`, `M = gamma * omega**2`, `Π 𝒥ᵀ ω² r`, `½‖ω⊙r‖²`) reads with
+`ω = block_weight * full_weight` (the glossary's `M = γ diag(ω²)`), true after part 4, and stays (decision P4-6,
+ruled accepted; the glossary's notation is P19's). It is said once, where the module states `M` in `omega` (the
+backend `LocalModel`'s docstring):
+
+Before (`t3toolbox/backend/optimizers.py:306-307`):
+
+```text
+    * **Gauss-Newton** (``hessian='gauss_newton'``, the default): ``hvp(p) = Pi J^T M J Pi p (+ H_R p)``, the
+      oracle's ``JtJp`` at ``Pi p``, projected (``M`` the batch's data metric, ``gamma * omega**2``).
+```
+
+After (`:306` unchanged; `:307` split):
+
+```text
+    * **Gauss-Newton** (``hessian='gauss_newton'``, the default): ``hvp(p) = Pi J^T M J Pi p (+ H_R p)``, the
+      oracle's ``JtJp`` at ``Pi p``, projected (``M`` the batch's data metric, ``gamma * omega**2``; in this module
+      ``omega`` is the product of the batch's two weights, ``block_weight * full_weight``).
+```
+
+The resolution is different: it is `eps (|y|_M |r|_M + |f|)` with `M` carrying the
+scale, which the `ω` form does not say; finding r1-8 asked for the metric's norm, at its places.
+
+Before (`t3toolbox/backend/optimizers.py:1811`):
+
+```text
+_TR_RESOLUTION_FACTOR = 10     # objective_floor iff |pred| ≤ this·ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|)  (rejection only)
+```
+
+After (the same width: `(rejection only)` keeps the column of the line below):
+
+```text
+_TR_RESOLUTION_FACTOR = 10     # objective_floor iff |pred| ≤ this·ε·(‖y‖_M·‖r‖_M + |f|)  (rejection only)
+```
+
+Before (`t3toolbox/backend/optimizers.py:1862-1868`):
+
+```text
+    The misfit's part is the oracle's optional ``f_resolution`` (for least squares the cancellation error of
+    ``1/2 |S(x) - y|^2``, ``eps (|omega y| |omega r| + |f|)``, scaled on a drawn batch), queried here at the model's
+    frame with its ``held``; the regularizer adds ``eps |rho|`` (the oracle's covers the misfit only; together they are
+    the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). An oracle without ``f_resolution``: ``eps |f|`` and
+    ``eps |rho|``. ``eps`` is read off the dtype of the model's ``f`` (TARGET_DECISIONS 8.4). The resolution is a scale
+    estimate, so either route's ``|r|`` serves: the frame route's here sizes the point-route values the acceptance
+    compares (D9) as well."""
+```
+
+After (`:1862` unchanged; `:1863` rewritten and the paragraph re-filled from it to its end, `:1868`, the end of the
+docstring, so that no short line is left mid-paragraph (review r1, finding 5); the 2026.5.0 floor's quotation keeps
+its old letters):
+
+```text
+    The misfit's part is the oracle's optional ``f_resolution`` (for least squares the cancellation error of
+    ``1/2 <r, M r>``, ``eps (|y|_M |r|_M + |f|)`` with ``|v|_M = <v, M v>^(1/2)``, ``M`` with a draw's scale), queried
+    here at the model's frame with its ``held``; the regularizer adds ``eps |rho|`` (the oracle's covers the misfit
+    only; together they are the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). An oracle without
+    ``f_resolution``: ``eps |f|`` and ``eps |rho|``. ``eps`` is read off the dtype of the model's ``f``
+    (TARGET_DECISIONS 8.4). The resolution is a scale estimate, so either route's ``|r|`` serves: the frame route's here
+    sizes the point-route values the acceptance compares (D9) as well."""
+```
+
+Before (`t3toolbox/backend/optimizers.py:2082`):
+
+```text
+    two errors are both at the objective's rounding level, ``1000·ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|)`` (the trust region's floor
+```
+
+After (the same width):
+
+```text
+    two errors are both at the objective's rounding level, ``1000·ε·(‖y‖_M·‖r‖_M + |f|)`` (the trust region's floor
+```
+
+Before (`t3toolbox/backend/optimizers.py:2111-2112`):
+
+```text
+      objective's floating-point resolution, ``|pred| ≤ 10·(f_resolution + ε|ρ|)`` with ``f_resolution`` the oracle's
+      (for least squares ``ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|)``; ``ε|f|`` for an oracle without it) and ``ε`` the machine epsilon
+```
+
+After (`:2111` unchanged; `:2112` split, the second line short so that `:2113` stays):
+
+```text
+      objective's floating-point resolution, ``|pred| ≤ 10·(f_resolution + ε|ρ|)`` with ``f_resolution`` the oracle's
+      (for least squares ``ε·(‖y‖_M·‖r‖_M + |f|)``, ``‖v‖_M = ⟨v, M v⟩^½`` the norm of the data metric, scale
+      included; ``ε|f|`` for an oracle without it) and ``ε`` the machine epsilon
+```
+
+#### 8.5.3 `_prepare_jit_inputs` (`:726`, one word)
+
+Before (`t3toolbox/backend/optimizers.py:726`):
+
+```text
+    float32), so we ``jnp.asarray`` ``x0`` and every array of the ``batch`` (any pytree: its sample, data and weight)
+```
+
+After:
+
+```text
+    float32), so we ``jnp.asarray`` ``x0`` and every array of the ``batch`` (any pytree: its sample, data and weights)
+```
+
+### 8.6 `t3toolbox/backend/optimizer_display.py`
+
+The module docstring, before (`t3toolbox/backend/optimizer_display.py:29-30`):
+
+```text
+per-block recovery error under the fit's own weight. A draw's scale is in both sums and cancels; a weight constant
+within each block cancels too (the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
+```
+
+After (`:29-30` re-filled into three lines ending where `:30` ends, so that `:31` stays):
+
+```text
+per-block recovery error under the fit's own weights. A draw's scale is in both sums and cancels, and so does the block
+weight, one number per block (a block weighted zero shows ``—``); a full weight constant within each block cancels too
+(the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
+```
+
+`make_newton_display`, before (`t3toolbox/backend/optimizer_display.py:573-576`):
+
+```text
+    recovery error under the weight, a draw's scale cancelling (a weight constant within each block cancels too: the
+    plain ``‖r_b‖ / ‖y_b‖``). **Each table is under its own batch's weight**: the validation cells use ``val_batch``'s
+    weight, so give ``val_batch`` a weight of the same form as ``batch``'s, or the two halves of a ``train|val`` cell
+    are different quantities (a weighted ratio beside an unweighted one, say). A ``val_batch`` of another kind or jet
+```
+
+After (`:572` and `:577` unchanged; `:573-576` re-filled, ending where `:576` ends):
+
+```text
+    recovery error under the weights, a draw's scale and the block weight cancelling (a full weight constant within
+    each block cancels too: the plain ``‖r_b‖ / ‖y_b‖``). **Each table is under its own batch's weights**: the
+    validation cells use ``val_batch``'s full weight, so give ``val_batch`` a full weight of the same form as
+    ``batch``'s, or the two halves of a ``train|val`` cell are different quantities (a weighted ratio beside an
+    unweighted one, say). A ``val_batch`` of another kind or jet
+```
+
+(The display's code does not change: it reads `order` off the batch and the block sums off the oracle.)
+
+### 8.7 `t3toolbox/optimizers.py`: the translation of the 2026.5.0 call form
+
+`_old_fit`'s docstring, before (`t3toolbox/optimizers.py:202-208`):
+
+```text
+    """The oracle and the batch of an old-form fit. Plain kinds: jet shape ``()``; the derivative kinds at order
+    ``n``: ``(n,)`` (``(0,)`` at order 0: the old data carry an order axis of length 1), the sample ``(ww, pp)`` the
+    lines ``affine_jet(ww, pp)`` (``entries_derivatives``: the apply kind at ``affine_jet(index_to_one_hot(index,
+    shape), pp)``), the derivative data and weight through ``prepare_derivative_data`` (the old objective exactly).
+    The old weight goes through the old canonicalization (``_canonical_weight``), is broadcast to one value per block
+    (probe ``(d,)`` or ``(d, n+1)``, else ``(n+1,)``), and is placed on the data by ``blocks_to_weight``, a weight of
+    the type of ``z``. The old data, one dataset for a stacked point, gain size-1 ``C`` axes (shared by the stack)."""
+```
+
+After (`:202-204` unchanged; the rest re-filled):
+
+```text
+    """The oracle and the batch of an old-form fit. Plain kinds: jet shape ``()``; the derivative kinds at order
+    ``n``: ``(n,)`` (``(0,)`` at order 0: the old data carry an order axis of length 1), the sample ``(ww, pp)`` the
+    lines ``affine_jet(ww, pp)`` (``entries_derivatives``: the apply kind at ``affine_jet(index_to_one_hot(index,
+    shape), pp)``), the derivative data and block weight through ``prepare_probe_derivative_data`` or
+    ``prepare_apply_derivative_data`` (the old objective exactly). The old weight goes through the old
+    canonicalization (``_canonical_weight``) and is broadcast to one value per block (probe ``(d,)`` or ``(d, n+1)``,
+    else ``(n+1,)``): the batch's block weight, chosen for the derivatives of a derivative kind, which the conversion
+    multiplies by ``k!``; with no weight a derivative kind's block weight is the ``k!`` table itself (ones in the
+    derivatives' coordinates), and a plain kind's is ``None``. An old probe dataset given as one array (the uniform
+    layer took one) is first unpacked to its modes. The old data, one dataset for a stacked point, gain size-1 ``C``
+    axes (shared by the stack)."""
+```
+
+The code (for the build; the note's §2.2 part 4 and plan §4.4's K1 rows):
+- a plain kind: `block = None if wm is None else np.ascontiguousarray(np.broadcast_to(wm[:d, 0], (d,)))` and
+  `LeastSquaresBatch(kind, (), sample, data, block_weight=block)` (the refusal of a weight for plain apply and
+  entries unchanged);
+- a derivative kind: `w` as today (`(d, n+1)` or `(n+1,)`, contiguous), then `y, block, _ =
+  jets.prepare_probe_derivative_data((n,), data, w)` (probe) or `jets.prepare_apply_derivative_data((n,), data, w)`
+  (apply, and entries at the one-hot jet), and `LeastSquaresBatch(base, (n,), jets.affine_jet(main, pp), y,
+  block_weight=block)`; with no weight `block` is the `k!` table (D12), so every derivative batch has a block weight;
+- for the probe kinds, a `data` that is not a tuple or a list is `ut3_operations.unpack_vectors(data, shape)` first
+  (before `_shared_by_the_stack`), since `prepare_probe_derivative_data` takes the ragged form only (decision P4-5);
+- no call of `blocks_to_weight` or `prepare_derivative_data` is left in the module (`k1_sites.py`).
+Bitwise to today's metric, data and block sums (`k1/part4_check_math.py` 3a to 3f: the translation's own batch today
+carries `blocks_to_weight` of exactly this block weight).
+
+`_old_draw`'s docstring, before (`t3toolbox/optimizers.py:243-245`):
+
+```text
+    """An old custom draw ``draw(rng) -> (sample_B, data_B)`` as a new one returning a batch: the full per-draw
+    conversion (the jets, the data and the weight), with ``minibatch_scale = n / min(batch, n)``, the 2026.5.0
+    nominal factor."""
+```
+
+After (`:244-245` re-filled):
+
+```text
+    """An old custom draw ``draw(rng) -> (sample_B, data_B)`` as a new one returning a batch: the full per-draw
+    conversion (the jets, the data and the block weight), with ``minibatch_scale = n / min(batch, n)``, the
+    2026.5.0 nominal factor."""
+```
+
+The frontend `newton_cg`'s docstring, before (`t3toolbox/optimizers.py:553-555`):
+
+```text
+    ``error_table=False`` to print the header lines only (the records are unchanged). Each table is under its own
+    batch's weight: give ``val_batch`` a weight of the same form as ``batch``'s, or the training and validation cells
+    are different quantities. With a ``regularizer`` attached the objective is shown split as ``obj = misfit + reg``
+```
+
+After (`:553` and `:555` unchanged; `:554` rewritten as two full lines, so that `:555` stays and no short line is left
+(review r1, finding 5)):
+
+```text
+    ``error_table=False`` to print the header lines only (the records are unchanged). Each table is under its own
+    batch's weights; the block weight, one number per block, cancels in each ratio, as does a full weight constant
+    within a block: give ``val_batch`` a full weight of the form of ``batch``'s, or the training and validation cells
+    are different quantities. With a ``regularizer`` attached the objective is shown split as ``obj = misfit + reg``
+```
+
+The module docstring's "**The old call form** ``(geometry, kind, sample, data, x0, order=, weight=, ...)``" (`:37`)
+and the frontend's `ω` lines (`:551`, `:556`, `:626`) stay (decision P4-6).
+
+### 8.8 `t3toolbox/fitting.py`
+
+#### 8.8.1 The re-exports of the two-weight functions arrive in part 4 (decision P4-1, ruled: accepted)
+
+Part 4 must rewrite the two page doctests that build a weighted batch (§8.9): the batch's field `weight` is gone, and
+a page reaches the library through `t3toolbox.fitting` ("a fit needs no import from ``t3toolbox.backend``"). Their new
+text needs `prepare_probe_derivative_data`, which the note re-exported in part 5 (D4). **Ruled (the orchestrator):
+part 4 adds the six re-exports of D4** (`probe_data_metric`, `apply_data_metric`, `entries_data_metric`,
+`derivative_block_weight_to_taylor`, `prepare_probe_derivative_data`, `prepare_apply_derivative_data`: additive, the
+names approved, ruling 25) and part 5 only removes the four old ones; the two pages' doctests move from part 5 to part
+4 and are written once, in their final form.
+
+#### 8.8.2 The module docstring's list (`:36-39`, `:45-47`) and `__all__`
+
+Before (`t3toolbox/fitting.py:36-39`):
+
+```text
+  * derivative data to the library's Taylor coefficients: :py:func:`derivatives_to_taylor`,
+    :py:func:`taylor_to_derivatives`, :py:func:`derivative_weight_to_taylor_weight`, and
+    :py:func:`prepare_derivative_data`, which does the data, the validation data and the weight in one call
+    (:py:mod:`t3toolbox.backend.jets`);
+```
+
+After (§5's final text, with the two one-weight functions kept until part 5):
+
+```text
+  * derivative data to the library's Taylor coefficients: :py:func:`derivatives_to_taylor`,
+    :py:func:`taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
+    :py:func:`prepare_probe_derivative_data` / :py:func:`prepare_apply_derivative_data`, which do the data, the
+    validation data and the block weight in one call (:py:mod:`t3toolbox.backend.jets`); and, for one weight of the
+    type of ``z``, :py:func:`derivative_weight_to_taylor_weight` and :py:func:`prepare_derivative_data`;
+```
+
+Before (`t3toolbox/fitting.py:45-47`):
+
+```text
+  * the data metric: :py:func:`data_metric`, ``gamma * omega**2 * r`` elementwise, what a transpose is applied to for
+    the gradient of a weighted fit (a batch has it as the method ``batch.data_metric(r)``), and
+    :py:func:`blocks_to_weight`, which makes its weight (of the type of ``z``) from one value per block;
+```
+
+After:
+
+```text
+  * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
+    ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
+    fit (a batch has the metric of its kind as the method ``batch.data_metric(r)``); and the metric of one weight of
+    the type of ``z``, :py:func:`data_metric`, with :py:func:`blocks_to_weight`, which makes that weight from one value
+    per block;
+```
+
+The import from `jets` (`:79-88`) and `__all__` (`:98-107`) gain the six names in the order of §5's list (each import
+line one name, as today; `__all__`'s comment `# derivative data, the data metric and its weight (the backend
+functions)` becomes `# derivative data and the data metric (the backend functions)`), the four old names kept.
+
+#### 8.8.3 `prepare_batch`'s O-18 sentence (`:596`, one word)
+
+Before (`t3toolbox/fitting.py:596`):
+
+```text
+    (structural, before any work; O-18: the data and the weight of a stacked ``x`` carry its stack ``C``, of size 1
+```
+
+After:
+
+```text
+    (structural, before any work; O-18: the data and the full weight of a stacked ``x`` carry its stack ``C``, of size 1
+```
+
+### 8.9 The pages whose doctests build a weighted batch (moved from part 5: the field `weight` goes in part 4)
+
+`docs/fitting_and_optimization.md`, before (`docs/fitting_and_optimization.md:427-438`):
+
+```text
+>>> omega = fitting.blocks_to_weight('probe', (3,), blocks, y3)                 # a weight of the type of z
+>>> y, w, _ = fitting.prepare_derivative_data('probe', (3,), y3, omega)
+>>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(),
+...                             fitting.LeastSquaresBatch('probe', (3,), affine_jet(ww3, pp3), y, weight=w), x)
+>>> np.shape(w)                                                                 # (d,) + F + W + (edge,), W and edge 1
+(3, 4, 1, 1)
+>>> # plain probe: one value per mode, placed the same way:
+>>> per_mode = fitting.blocks_to_weight('probe', (), np.array([0.5, 1.0, 2.0]), pdata)
+>>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(),
+...                             fitting.LeastSquaresBatch('probe', (), ww, pdata, weight=per_mode), x)
+>>> print(model.gradient.is_gauged())
+True
+```
+
+After (`:422-426` above it unchanged):
+
+```text
+>>> y, block, _ = fitting.prepare_probe_derivative_data((3,), y3, blocks)      # the Taylor block weight, k! blocks
+>>> batch = fitting.LeastSquaresBatch('probe', (3,), affine_jet(ww3, pp3), y, block_weight=block)
+>>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
+>>> np.shape(block)                                                             # the block shape (d,) + F
+<to be pasted: (3, 4)>
+>>> # plain probe: one value per mode, the block weight as it is:
+>>> batch = fitting.LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array([0.5, 1.0, 2.0]))
+>>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
+>>> print(model.gradient.is_gauged())
+<to be pasted: True>
+```
+
+(`y3` is a list of `d` arrays, `derivative_data`'s output: the ragged form `prepare_probe_derivative_data` takes. The
+page's narrative around it, `:405-420`, is P19's.)
+
+`docs/numerical_contracts.md`, before (`docs/numerical_contracts.md:93-95`):
+
+```text
+>>> taylor_y, taylor_w, _ = fitting.prepare_derivative_data('probe', (1,), y, None)   # Taylor coefficients
+>>> oracle = fitting.LeastSquaresOracle()
+>>> batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(ww, pp), taylor_y, weight=taylor_w)
+```
+
+After (the outputs below it, `:103-110`, re-pasted from the run: the numbers are the same, `k1/part4_check_math.py` 3b):
+
+```text
+>>> taylor_y, taylor_block, _ = fitting.prepare_probe_derivative_data((1,), y)       # Taylor coefficients
+>>> oracle = fitting.LeastSquaresOracle()
+>>> batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(ww, pp), taylor_y, block_weight=taylor_block)
+```
+
+**This page is red on the working tree and was not recorded at part 2** (§8.11 (a), item 6).
+
+### 8.10 The deletions, and every text that names them
+
+A grep of `t3toolbox/`, `tests/`, `docs/` and `examples/` (`.py`, `.md`, `.rst`) for each deleted name, with what
+happens to each hit:
+
+| name | library | tests | pages |
+|---|---|---|---|
+| `pack_data` | `uniform_fitting.py:7`, `:26`, `:61-91`, `:101`, `:120-121` (§8.2) | `test_oracle_data_space.py:37`, `:197`; `backend/test_uniform_fitting.py:339`, `:356`, `:362` (§8.11 (b)) | `docs/naming_conventions.md:220` (prose, P19's: a backticked name, no cross-reference, so Sphinx does not see it) |
+| `_pack_data_space` | `ut3_operations.py:211-240`; `uniform_fitting.py:90` | none | none |
+| `check_weight` | `jets.py:58`, `:90`, `:223`, `:1252-1257`, `:2249`, `:2385`, `:2410`, `:2455-2535`; `backend/fitting.py:186`, `:203` (§8.1.5, §8.4) | `test_jets.py` (21 lines), `test_dispatch.py:825`, `test_jax_absent.py:182`, `test_data_preparation.py:11`, `:94`, `:106` (§8.11 (b)) | none |
+| `_arrays_of`, `_y_times_metric_y`, `_y_metric_y`, `_y_block_metric_y` | `backend/fitting.py:311-407`, `:576`, `:585` | none | none |
+
+### 8.11 What part 4 turns green, the test files it touches, and what the texts commit the build to
+
+#### (a) How each recorded cause of the red turns green
+
+The record: `k1/part2_EXPECTED_RED.txt` (172 nodes: 461 subtests or nodes `[1/2]`, 173 `[3]`, 6 `[4]`, 5 `[C]`) and
+`k1/part2_outside_suite.txt`. Part 3 adds none (its targeted run, `k1/part3_targeted_v.log.gz`; its full record is the
+reviewer's, being made). Part 4 removes every cause, by the changes below, and **nothing is expected to stay red**.
+
+1. **`[1/2]`, a probe weight of the old placed form (an edge of 1) reaching the engine through the bridge.** The cause
+   is the batch's one field and the bridge line `full_weight=batch.weight`. Part 4 gives the batch its two fields and
+   the oracle passes `block_weight=batch.block_weight, full_weight=batch.full_weight` (§8.1.9); what each route built
+   with `blocks_to_weight` or `prepare_derivative_data` now builds a block weight:
+   - **through the harness** (`tests/_fits.py`; the record's route of 100 of the 172 nodes, counted by the route of
+     each node's first red subtest: `backend/test_curvature`, `test_optimizers`, `test_uniform_curvature`,
+     `test_padded_start`, `test_optimizer_display`, `test_dispatch`): `fit(...,
+     block_weight=, full_weight=)` passes the blocks straight in, `derivative_fit(..., block_weight=)` goes through
+     `prepare_{probe,apply}_derivative_data`, whose `k!` table (with no weight) or `k! b` is the block weight. The
+     calling tests change by the keyword only (`weight=` to `block_weight=`, D5), and their numbers are bitwise
+     today's (`k1/part4_check_math.py` 3b, 3c);
+   - **through a backend optimizer or local model** (19 nodes: `test_uniform_curvature`, `test_optimizers_frontend`'s
+     `TestFrontendExactNewton`): their problems come from the harness (`old_vocabulary`, `derivative_fit`): as above;
+   - **through the frontend** (37 nodes): the old call form through the translation (§8.7: `TestTheTranslation`'s
+     probe rows, `test_per_mode_weight_recovers`, `test_the_old_plain_probe_weight_of_length_one_broadcasts`,
+     `test_jax_absent`'s subprocess, `test_dispatch`'s `use_jit` runs); `_fmodel` and `old_model` through
+     `F.old_vocabulary` (the harness); batches built by hand with `blocks_to_weight` or `prepare_derivative_data`
+     (`test_fitting.TestResidualWeighting`, `TestPerModeWeightRowCount`, `test_dispatch.test_jit_fitting`,
+     `test_jit_uniform_weighted_gn_model`) rewritten with `block_weight=` (audit (c) pairs each);
+   - **through the oracle** (12 nodes, among them the `[3]` and `[4]` nodes of items 2 and 3, and
+     `test_least_squares_oracle.TestTheMinibatchScale`, `test_oracle_data_space.TestAZeroWeightDeletesASample`): batches
+     built by hand, rewritten as above;
+   - **at the engine directly** (4 nodes): `test_least_squares_oracle...test_computed_names_is_what_the_engine_runs` mirrors
+     the oracle's call (`full_weight=b.weight` today): it passes the batch's two fields as the oracle will; and
+     `test_oracle_sweep`'s three nodes, whose sweeps build their fits with `F.old_vocabulary` (the harness) and the old
+     call form (the translation): no change in `tests/oracle_sweeps/` (no batch there names a weight, by `ast`).
+2. **`[3]`, a `y` with a size-1 `W`, jet or edge axis reaching the engine through the oracle**
+   (`test_block_sums.TestAgainstDenseSums::test_engine_and_oracle`'s oracle half, 80 subtests;
+   `test_oracle_data_space.TestFResolution`, 88; `TestUnbiasedOverEverySubset`, 5: the 173 of the record). These tests passed a form that is
+   refused for good (plan §2.2): their `y` is written out to `z`'s shape but on the stack axes (the engine half of
+   `test_engine_and_oracle` does it since part 2, `written_out`), with the same values, so each assertion is kept and
+   compared with the same dense sums; and the old size-1 forms are asserted refused once each (a `y` with a `W` of 1,
+   with an edge of 1, with a jet axis of 1), at the oracle (by the engine, and by the oracle's own sums for
+   `y_block_sumsq` alone, decision P4-3). `test_block_sums.TestSharedData`'s "shared by the samples" case (green so far,
+   since `y_block_sumsq` alone never met the engine) becomes the refusal of that `y`, its count kept for a full weight
+   with a `W` of 1 (note §6.2).
+3. **`[4]`, a full-form weight with a jet axis of 1, built by hand** (`test_engine_and_oracle` 2, `TestFResolution`
+   3, `test_block_sums.TestTheScale` 1: the record's 6): a weight per sample constant over the slots: written out on the jet axes as a full weight
+   (`np.broadcast_to`, the same values; a reason line each in the weights audit), or, where it is constant off the
+   blocks, a block weight.
+4. **`[C]`, the consequences** (5): each final assertion reads what its red subtests fill; green with them.
+5. **Outside the suite** (`k1/part2_outside_suite.txt`): the four examples are old-form calls, translated (§8.7); the
+   page `docs/fitting_and_optimization.md`: `:87`, `:569`, `:672` (and the 30 `NameError`s downstream) are old-form
+   calls, translated; `:429` and `:435` are the batches built by hand, rewritten in part 4 (§8.9).
+6. **Not in the record, found now: `docs/numerical_contracts.md:98`**, red since part 2 and missed by the record,
+   turned green by part 4's rewrite of `:93-95` (§8.9). It is red by cause 1 (the
+   `k!` table placed by `prepare_derivative_data`, an edge of 1; checked: `python -m doctest docs/numerical_contracts.md`
+   fails at `:98` with the engine's refusal of the full weight `(2, 1, 1)`). Part 2's record missed it because
+   **`python -m doctest` stops at the first file that fails** (CPython's `doctest._test`: `if failures: return 1`
+   inside the loop over the files): the pages step of `run_gate.sh`, which is CI's command, ran only the pages up to
+   `docs/fitting_and_optimization.md` in alphabetical order. Rewritten in part 4 (§8.9). Every page after it in that
+   order is unverified since part 2: the build must run each page on its own (a static grep finds no other page
+   with a weighted batch or a derivative kind: `glossary.md`, `naming_conventions.md`, `numerical_contracts.md`,
+   `release_notes.md`, `sharing.md`, `uniform_*.md`, `weighting.md` and `contributor/*.md` name none in a doctest).
+   **Ruled (the orchestrator):** `run_gate.sh` runs each page on its own from now on (on a green tree the old step was
+   sound: it passes only if every page ran), and the pages' red record is retaken page by page.
+7. **Newly touched by part 4, not red today:** every test that builds a batch with `weight=`, replaces it with
+   `dc.replace(batch, weight=...)`, reads `batch.weight`, or calls `check_weight` or `pack_data` (§8.10, (b)). These
+   would raise `TypeError` or `AttributeError` with the field gone; part 4 rewrites each, with a reason line where a
+   weight becomes `full_weight=`.
+
+Part 4's green run is the first check of part 2's engine on the cases hidden behind a red node (note §2.2): the
+harness's and the translation's probe fits, weighted and derivative, run the engine with a block weight for the first
+time through a fit.
+
+Risks I see, for the build's run to settle: an old-form or harness call that passes probe derivative data as one
+array (the translation unpacks it, P4-5; `tests/_fits.derivative_fit` does not, and would raise naming
+`unpack_vectors`); a test that hands the oracle a `y` with a size-1 axis for `y_block_sumsq` alone (refused from part
+4 by P4-3; `TestSharedData` is the one I know of).
+
+#### (b) The test files part 4 touches
+
+**The list is a scan's output, not a hand count** (the hand-made lists were found incomplete three times; the
+orchestrator's ruling on review r1, finding 3): `k1/part4_sites.py` (standard library, `ast`; the library's code and
+its doctests, the tests, the examples, the pages' doctests) finds every `weight=` keyword (a batch constructor,
+`replace`, the harness, a test-local helper, any callee), every function or lambda with a parameter `weight`, every
+read of `.weight`, every string literal `'weight'` (a field named by a string: `getattr`, a tuple of field names, a
+dict key) and every call or definition of `check_weight`, `pack_data`, `_pack_data_space`. Each site is CHANGE, or
+KEEP by an explicit table in the script with its reason (the 2026.5.0 vocabulary and old-form optimizer calls, which
+keep `weight`; subTest labels; the one-weight functions of `jets` and lambdas over them, deleted in part 5; engine-level
+helpers and the dense oracles of one full-form weight; the engine tests' own `Case` fields). On part 3's tree (with
+part 4 not built), one line per file holding a site to change (the counts by kind of site; the last column the kept
+sites):
+
+| file | to change: `weight=`, `def`, `.weight`, `'weight'`, deleted calls | kept |
+|---|---|---|
+| `t3toolbox/backend/fitting.py` | W= 4 DEF 4 .w 9 'w' 2 CALL 1 | 0 |
+| `t3toolbox/backend/jets.py` | W= 0 DEF 1 .w 0 'w' 0 CALL 7 | 6 |
+| `t3toolbox/backend/uniform_fitting.py` | W= 1 DEF 0 .w 3 'w' 0 CALL 7 | 0 |
+| `t3toolbox/backend/ut3_operations.py` | W= 0 DEF 0 .w 0 'w' 0 CALL 1 | 0 |
+| `t3toolbox/optimizers.py` | W= 2 DEF 0 .w 0 'w' 0 CALL 0 | 7 |
+| `tests/_fits.py` | W= 6 DEF 2 .w 2 'w' 0 CALL 0 | 4 |
+| `tests/backend/test_curvature.py` | W= 30 DEF 6 .w 4 'w' 0 CALL 0 | 2 |
+| `tests/backend/test_optimizer_display.py` | W= 5 DEF 1 .w 0 'w' 0 CALL 0 | 0 |
+| `tests/backend/test_optimizers.py` | W= 8 DEF 0 .w 4 'w' 0 CALL 0 | 0 |
+| `tests/backend/test_uniform_curvature.py` | W= 4 DEF 5 .w 1 'w' 0 CALL 0 | 0 |
+| `tests/backend/test_uniform_fitting.py` | W= 2 DEF 0 .w 0 'w' 0 CALL 2 | 0 |
+| `tests/backend/test_zero_reference.py` | W= 1 DEF 0 .w 0 'w' 0 CALL 0 | 0 |
+| `tests/test_block_sums.py` | W= 4 DEF 0 .w 0 'w' 1 CALL 0 | 4 |
+| `tests/test_data_metric.py` | W= 4 DEF 0 .w 0 'w' 0 CALL 0 | 9 |
+| `tests/test_data_preparation.py` | W= 0 DEF 0 .w 0 'w' 0 CALL 1 | 0 |
+| `tests/test_dispatch.py` | W= 6 DEF 5 .w 3 'w' 0 CALL 1 | 11 |
+| `tests/test_fitting.py` | W= 4 DEF 0 .w 0 'w' 0 CALL 0 | 4 |
+| `tests/test_jets.py` | W= 0 DEF 0 .w 0 'w' 0 CALL 7 | 4 |
+| `tests/test_least_squares_oracle.py` | W= 4 DEF 2 .w 11 'w' 2 CALL 0 | 0 |
+| `tests/test_optimizers_frontend.py` | W= 1 DEF 0 .w 4 'w' 0 CALL 0 | 17 |
+| `tests/test_oracle_data_space.py` | W= 24 DEF 0 .w 7 'w' 1 CALL 2 | 1 |
+| `tests/test_sampling_typed.py` | W= 1 DEF 0 .w 0 'w' 0 CALL 0 | 2 |
+| `tests/test_transposes_typed.py` | W= 1 DEF 0 .w 1 'w' 0 CALL 0 | 0 |
+| `tests/test_type_laws.py` | W= 1 DEF 0 .w 0 'w' 0 CALL 0 | 0 |
+| `docs/fitting_and_optimization.md` | W= 2 DEF 0 .w 0 'w' 0 CALL 0 | 2 |
+| `docs/numerical_contracts.md` | W= 1 DEF 0 .w 0 'w' 0 CALL 0 | 0 |
+
+226 sites to change in 26 files (the library's 5 among them, its doctests included); `docs/contributor/doctest_style.md`
+is not scanned (doctest cannot parse it; CI skips it too). **The build's last check: `python3 k1/part4_sites.py`
+exits 0 (no site left to change).** Notes on what changes, file by file, where it is more than a keyword (the line
+numbers are part 3's tree's):
+
+- `tests/_fits.py`: `fit(geom, kind, sample, y, regularizer=None, block_weight=None, full_weight=None, order=())`
+  passes both straight in; `derivative_fit(..., regularizer=None, block_weight=None, shape=None)` through
+  `prepare_{probe,apply}_derivative_data`; `shared_over` and `at_element` place and pick `C` on `y` and the full
+  weight only (a block weight has no `C`); `uniform` unchanged (`pack_batch(batch, ux.N)`); `old_vocabulary` keeps its
+  2026.5.0 `weight` and maps it to the block weight (plain probe `(d,)`, a derivative kind `(n+1,)` broadcast to
+  `(d, n+1)` for probe), written apart from the translation. Its module docstring's builders paragraph is rewritten to
+  say the harness takes the two weights by name.
+- `tests/test_least_squares_oracle.py`: batch constructions (3) and `dc.replace` (1) with the two fields; the engine
+  rows' `full_weight=b.weight` (11 reads) become the two fields; `TestTheBatch.test_take` and `test_check` gain the
+  two weights (the block weight untouched by `take`; `check`'s refusals of each weight); `TestTheBatchConstructor`'s
+  keyword-only test names `block_weight` and `full_weight`; the pytree round trip with both leaves; its own
+  one-weight oracles `y_metric_y` and `y_block_metric_y` (`:96-113`) take the two weights (written out by
+  `tests/oracle_sweeps/oracle.py`'s two-weight functions, no library code).
+- `tests/test_oracle_data_space.py` (rewritten, note §6.2): `TestCheckBatch` (both weights, each refusal);
+  `TestTake.test_y_and_the_weight_against_index_loops` (index loops for `y` and the full weight, the block weight passed
+  through), `test_a_mode_leading_weight_is_drawn_after_its_mode_axis` (a packed full weight drawn after its mode axis);
+  `TestPacking` (`pack_data` goes: `pack_batch` with `pack_vectors` against loops, finite junk in the padding, the three
+  refusals; its loop over the fields by name, `:305`, as `test_block_sums`' `with_garbage`); `TestFResolution`,
+  `TestUnbiasedOverEverySubset` (cause 2); `TestAZeroWeightDeletesASample`, `TestStackedDataAreSeparateFits` (the two
+  fields); new: `y_block_sumsq` and `f_resolution`'s `<y, M y>` with `inf` and `nan` in the padding of a packed `y` and
+  full weight, finite and the ragged's (note §6.3); the oracle's own refusal of a `y` with a `W` of 1 for
+  `y_block_sumsq` alone (P4-3); and, from the builder's reading: the oracle's refusal of a block weight of another shape
+  for `y_block_sumsq` alone (a `(d,)` table at `order = (2,)`, ragged and packed), and of a ragged `y` beside a packed
+  sample on a uniform frame whose mode is wider than its `N_i` but within `N` (checked before it is packed).
+- `tests/test_block_sums.py`: the oracle half of `test_engine_and_oracle` (cause 2, 3), `TestSharedData`,
+  `TestNoWeight` (blocks of ones as `block_weight=`), `TestTheScale` (cause 3); `with_garbage` (`:185`, a field named
+  by a string in green nodes) puts its junk in `('sample', 'y', 'full_weight')`, never in the block weight, which has
+  no edge (and whose last axis may have the size `N`, so the test of the edge it makes would write junk into a block
+  table).
+- `tests/test_data_metric.py`: the module docstring's item 5 (`:24`, "``data_metric(r, batch.weight,
+  batch.minibatch_scale)``") follows `TestBatchMethod`, which is rewritten: the batch's method is the metric of its kind
+  with its two weights and scale (against `two_weight_loop`, for the three kinds); its
+  `test_a_batch_with_a_weight_per_block_raises_by_rank` loses its subject (a weight per block is the block weight now)
+  and becomes the refusal of a block weight of another shape through the method.
+- `tests/test_jets.py`: `check_weight`'s rows (`:517-532`, `:649-666`, `:737-739`, `:769-839`) move to the batch's
+  `check` (in `test_oracle_data_space.TestCheckBatch`), re-ruled to the full weight's rule (`W` and `C` of 1 pass; a
+  jet, edge or mode axis of 1 refused; modes that disagree refused naming `np.broadcast_to`), and
+  `test_check_weight_cannot_see_a_transposed_square_weight` keeps its subject on the batch's `check`;
+  `TestCheckers.test_no_backend_module_calls_a_checker`'s expected set (`:870`) becomes `{'check_sample',
+  'check_data'}`; `TestFrontendReach` (`:918`) loses `check_weight` from its list and gains the six re-exports of
+  §8.8.1 in `from_jets` (its docstring's count, twelve, becomes eighteen).
+- `tests/test_data_preparation.py:94-106`: its check that a placed equalizing weight is accepted (`check_weight` of
+  `blocks_to_weight`) becomes the batch's `check` with the equalizing weight as the block weight.
+- `tests/test_dispatch.py`: the batch construction (1), `dc.replace` (1), `batch.weight` (3, `:2297` among them) with
+  the two fields; the jitted checkers' row of `check_weight` (`:825`) becomes the batch's `check` with both weights;
+  the hand-built weighted batches (of its 10 lines naming `blocks_to_weight` and 9 naming `prepare_derivative_data`,
+  those that build a batch) with `block_weight=`; the harness calls `:1472`, `:1510`, `:1708`, `:1899`
+  (`block_weight=`); the jitted checker `check` (`:844`) and its four lambdas become the batch's `check`.
+- `tests/test_jax_absent.py:182`: `check_weight` in the subprocess becomes the batch's `check` with both weights.
+- `tests/test_fitting.py`: batch constructions (4) and `blocks_to_weight` / `prepare_derivative_data` (5) with
+  `block_weight=`.
+- `tests/test_optimizers_frontend.py`: `TestTheTranslation.test_each_old_form_is_the_new_form` (`:1508-1545`) and
+  `TestReview4aChecks.test_the_old_plain_probe_weight_of_length_one_broadcasts` (`:1258`): `batch.weight ==
+  blocks_to_weight(...)` becomes `batch.block_weight == ...` (the old `omega` broadcast, times `k!` for a derivative
+  kind) and `batch.full_weight is None`; the hand-built weighted batch (1); `TestTheTranslation`'s 19 pins unchanged.
+- `tests/backend/test_optimizers.py`: the three test batch subclasses built with `weight=b.weight` (`:1596-1598`) and
+  `problem.batch.weight` (`:876`): the two fields; the harness calls with `weight=` (`:330`, `:356`, `:802`, `:1753`,
+  `:1777`) become `block_weight=`.
+- `tests/backend/test_curvature.py`, `tests/backend/test_uniform_curvature.py`: `batch.weight` read as "the Taylor
+  weight, (d, order+1)" (`test_curvature.py:980`, `:1161`, `:1922`, `:2358`; `test_uniform_curvature.py:1731`) becomes
+  `batch.block_weight` (it is the block table now, not its placed form: the expressions that read it lose their
+  reshapes); harness keywords.
+- `tests/backend/test_optimizer_display.py`: batch constructions (3), `dc.replace` (2), `blocks_to_weight` (5), the
+  hand-built probe weight with a jet axis and an edge of 1 (`:439`) as a block or written-out full weight; new: the
+  display's own query of `('y_block_sumsq',)` alone (`optimizer_display.py:640`, `:643`, on the batch and on the
+  validation batch) refuses a validation batch whose block weight is a per-slot table `(n+1,)` on a probe batch with
+  `d = n + 1` (review r1, finding 1: without the oracle's check it is read per mode, silently).
+- `tests/backend/test_uniform_fitting.py`: the batch construction (1); the harness call `:209` (`block_weight=`);
+  `TestPackSampleAndData` (`:338-365`): `pack_data`'s rows become `pack_batch`'s (the probe `y` and full weight by
+  `pack_vectors`; apply's data kept as they are).
+- `tests/test_transposes_typed.py:249`, `:262`: the per-entry weight as `full_weight=`; `drawn.weight` becomes
+  `drawn.full_weight`.
+- `tests/test_type_laws.py:86`: the batch method's law with `block_weight=` the blocks (the law holds for the block
+  weight directly: `P*` blocks to `Y`).
+- `tests/test_sampling_typed.py:294`: the drawn batch with `full_weight=` (its weight is per entry) or `block_weight=`
+  where it is the recipe's equalizing blocks (`:264`), as the test reads.
+- `tests/backend/test_zero_reference.py`: its one `derivative_fit(..., weight=)` becomes `block_weight=` (the
+  harness's keyword).
+- `tests/backend/test_padded_start.py`, `tests/test_sharing.py`, `tests/oracle_sweeps/*`: no construction with a weight
+  (by `ast`); they turn green through the harness and the translation, and change only if the run says so.
+- **The test-local helpers that take a block table as `weight=`** are renamed `block_weight=` with their call sites
+  (D5's reason, ruled): `test_curvature.py`'s `_deriv_fit`, `_deriv_fit_away_from_singular`, `_pd_fit`, `_plain_fit`,
+  `_plain_fit_away_from_singular`, `_shared_fit`; `test_uniform_curvature.py`'s `_kind_setup`, `_pd`, `_exact_models`,
+  `_shared_exact_models`, `_uniform_shared_problem`; `test_optimizer_display.py`'s `_batch`. The 2026.5.0 helpers
+  (`old_vocabulary`, `old_model`, `old_factory`, `test_fitting`'s `_model` and `_pair`, `test_dispatch`'s `_fmodel`)
+  and the old-form optimizer calls keep `weight`.
+
+#### (c) What the texts commit the build to (not prose; for the implementer and the reviewer)
+
+- The batch: the fields, their order and the two groups of §8.1.3; `_BATCH_LEAVES` with both weights; the
+  constructor's `TypeError` names both; nothing about arrays checked at construction (the static fields only).
+- `data_metric` calls the metric of the batch's kind (§8.1.4); `check` calls `check_sample`, `check_data`,
+  `_check_of_type_of_z(..., size_one=('W', 'C'))` for a full weight that is not `None`, `_read_block_weight` for a
+  block weight that is not `None` with the block shape `(len(shape),) + F` / `F` / `()`; `take` gathers `y` and the full
+  weight by `_take_data_space` and passes the block weight through.
+- The oracle: the bridge's two comment lines go; the engine gets both fields; the four helpers are deleted and
+  `_y_metric_y_terms` is the one helper (§8.1.8), with its check of `y` and the full weight by `jets._check_against_z`
+  against shapes read off the frame (a ragged object against `N_i`, a packed one whole against `(d,)+F+W+C+(N,)`) and
+  of the block weight by `jets._read_block_weight` (`d` the frame's), before any packing or broadcast, the packing of
+  a ragged object on a uniform frame, the mask by selection with the zero of the array's dtype on both `y` and the
+  full weight, one product and one reduction on the packed array, no loop over the modes on the uniform layer, and
+  the reductions in `query` (the `C` group found from the end of each term; the terms computed once when both sums
+  are wanted); the dispatch reads both weights. **The order: check, pack, mask, multiply.**
+- `uniform_fitting`: `pack_data` and `__all__`'s entry deleted; `pack_batch`'s three refusals before any packing, in
+  §8.2.4's order, each a `ValueError` naming the object and the mode, the modes' one naming `np.broadcast_to`;
+  `ut3_operations._pack_data_space` deleted.
+- `jets`: `check_weight` deleted with `__all__`'s entry and every text of §8.4; `_check_of_type_of_z` with `size_one`,
+  the reader of `z`'s shapes off the sample, over the new private rule core `_check_against_z` (§8.4.5), which holds
+  the count of a probe object's arrays, the rule and the modes' one pattern; `y`'s messages kept word for word where
+  the tests match them.
+- The translation: §8.7's three bullets; no `blocks_to_weight` or `prepare_derivative_data` left in
+  `t3toolbox/optimizers.py`; `ut3_operations` imported for the unpacking.
+- The frontend re-exports of §8.8.1 if ruled so (P4-1); the pages of §8.9 with their outputs pasted; each page run on
+  its own in the gate (§8.11 (a) 6).
+- The mutations of the note's §6.4 part-4 rows, plus: the oracle's sums without their check of `y` (a `y` with a `W`
+  of 1 for `y_block_sumsq` alone then counts once per sample: caught by the refusal test); the full weight not masked
+  in the oracle's sums (`inf` in its padding: caught); the block weight dropped from the oracle's call of the engine
+  (caught by every weighted fit and by `test_computed_names_is_what_the_engine_runs`); `take` gathering the block
+  weight (a `ValueError` or a wrong shape: caught by `take`'s test); the oracle's sums without their check of the
+  block weight (a `(d,)` table at `order = (2,)` then applied per mode: caught by its refusal test); the oracle's
+  sums packing a ragged `y` before checking it (a mode wider than its `N_i` within `N` then passes: caught).
+- The battery's oracle rows and the translated runs in the `new` form, bitwise on the ragged layer; on the uniform
+  layer `y_block_sumsq` and `f_resolution` to rounding (one reduction over the padded array, note §3). Its rounding
+  tags are fixed first (they never matched its keys), and the handover lists the keys compared bitwise and to
+  rounding, by class and count.
+- The scan of (b), `k1/part4_sites.py`, exits 0 on the built tree: no site left to change.
+- The weights audit (`k1/diff_audit.py --part 4`, audit (c)): every `blocks_to_weight` removed paired with a
+  `block_weight=`; every new `full_weight=` with a reason line (apply and entries marked).
+- `typ.Any` left in the signatures part 4 touches, each with its reason: the batch's `sample`, `y`, `full_weight`
+  (§8.1.3); `data_metric`'s `r` and return (a per-mode object in two forms); `_check_of_type_of_z`'s `sample`, `value`;
+  `_check_against_z`'s `value` (a per-mode object in two forms, or one array); `_take_data_space`'s `value`
+  (unchanged); `_y_metric_y_terms` has none.
