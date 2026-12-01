@@ -4,10 +4,10 @@
 """Uniform-layer fitting: packing a least-squares batch for the uniform layout, and the minimal-rank reduction of
 a uniform start.
 
-:py:func:`pack_batch` (with :py:func:`pack_sample` and :py:func:`pack_data`) packs the loop-invariant sample and data
+:py:func:`pack_batch` (with :py:func:`pack_sample` and ``pack_vectors``) packs the loop-invariant sample and data
 of a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` ONCE, so the optimizers run fully packed -- no
-per-matvec pack/unpack: ``newton_cg(geom, oracle, pack_batch(kind, order, batch, N), (x_sc[0], x_sc[1]))`` with a
-uniform geometry (:py:mod:`t3toolbox.backend.geometry`, ``from_point``). :py:func:`uniform_minimal` reduces a
+per-matvec pack/unpack: ``newton_cg(geom, oracle, pack_batch(batch, N), (x_sc[0], x_sc[1]))`` with a uniform
+geometry (:py:mod:`t3toolbox.backend.geometry`, ``from_point``). :py:func:`uniform_minimal` reduces a
 uniform start to minimal ranks, which the uniform manifold geometry requires.
 """
 import dataclasses as dc
@@ -23,15 +23,15 @@ from t3toolbox.backend.common import *
 __all__ = [
     'uniform_minimal',
     'pack_sample',
-    'pack_data',
     'pack_batch',
 ]
 
 
 # --------------------------------------------------------------------------------------------------
 # Packing a batch. Packs the LOOP-INVARIANT sample + data ONCE (the input jets to the supercore mode width N; the
-# probe observed data d-list -> a packed (d,)+F+W+(N,) array), so the backend LocalModel/optimizers run FULLY PACKED
-# -- no per-matvec pack/unpack (the whole point of the uniform layer). apply/entries scalar data + the entries
+# probe y and full weight, d-lists -> packed (d,)+F+W+C+(N,) arrays), so the backend LocalModel/optimizers run FULLY
+# PACKED -- no per-matvec pack/unpack (the whole point of the uniform layer). apply/entries data, the block weight +
+# the entries
 # integer index need no packing. The optimizer's state is the bare supercore pair (x0.data[0], x0.data[1]); the masks
 # of x0's fixed rank are held by the geometry (docs/uniform_backend_jit_recipe.md).
 # --------------------------------------------------------------------------------------------------
@@ -58,64 +58,83 @@ def pack_sample(
     return ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
 
 
-def pack_data(
-        kind:   str,                        # 'probe' | 'apply' | 'entries'
-        order:  typ.Tuple[int, ...],        # the jet shape (the probe data's leading F axes ride along)
-        y:      typ.Any,                    # Y* or omega, of the type of z (the data, a weight, a residual):
-                                            #   probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C; entries W+C; each axis
-                                            #   1 or z's size
-        N:      int,                        # the packed mode width
-) -> typ.Any:                               # probe: (d,)+F+W+C+(e,), e = 1 or N; apply, entries: y unchanged
-    """Pack a data-space object once for the uniform layout: the data ``y``, a weight or a residual, each of the type
-    of ``z`` (every axis 1 or ``z``'s size). The probe kind's ``d`` arrays become one ``(d,) + F + W + C + (e,)``
-    array: each axis of ``F + W + C`` is the join across the modes (full if any mode has it full; the others are
-    broadcast); the edge ``e`` stays 1 if every mode's is 1, else it is ``N``, a full edge padded with zeros and an
-    edge of 1 broadcast to ``N`` (never padded, which would put its value on entry 0 only). The engine masks the
-    packed object on entry, so its padding is never data. The arrays of apply and entries have no mode edge and are
-    returned unchanged, and a packed object is kept as it is.
-
-    >>> import numpy as np
-    >>> from t3toolbox.backend.uniform_fitting import pack_data
-    >>> y = [np.ones((3, 2, 4)), np.ones((3, 2, 5))]                  # F + W + (Ni,), F = (3,), W = (2,)
-    >>> print(pack_data('probe', (2,), y, 6).shape)
-    (2, 3, 2, 6)
-    >>> per_slot = [np.ones((3, 1, 1)), np.ones((3, 1, 1))]           # a weight per slot: W and the edge of 1
-    >>> print(pack_data('probe', (2,), per_slot, 6).shape)            # the edge stays 1
-    (2, 3, 1, 1)
-    >>> mixed = [np.ones((3, 1, 4)), 2.0 * np.ones((1, 2, 1))]        # an edge of 1 is broadcast, never padded
-    >>> print(pack_data('probe', (2,), mixed, 6)[1, 0, 0].tolist())
-    [2.0, 2.0, 2.0, 2.0, 2.0, 2.0]
-    """
-    if kind == 'probe':
-        return ut3_operations._pack_data_space(y, N)
-    return y
-
-
 def pack_batch(
-        kind:   str,                                # 'probe' | 'apply' | 'entries'
-        order:  typ.Tuple[int, ...],                # the jet shape
         batch:  'bfit.LeastSquaresBatch',           # ragged (or already packed: kept)
-        N:      int,                                # the packed mode width
-) -> 'bfit.LeastSquaresBatch':                      # the sample's vectors and the probe data packed to N
-    """Pack a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` once for the uniform layout: the input jets
-    with ``pack_if_ragged(sample, N, len_P=len(order))``, which brings each jet axis to its largest size across the
-    modes by writing zero coefficients (data, not padding: an input jet is zero beyond its slots, O-45), and the
-    probe data ``y`` and weight with :py:func:`pack_data`, the one rule for a data-space object (each to
-    ``(d,)+F+W+C+(e,)``, an edge of 1 kept). The entries ``index`` and the data and weight of apply and entries are
-    not packed; the scale and the drawn indices pass through. A packed sample, ``y`` or weight is kept as it is.
+        N:      typ.Optional[int] = None,           # the packed mode width; None = the largest mode size of the sample
+) -> 'bfit.LeastSquaresBatch':                      # the sample of probe and apply, a probe y and full weight packed
+    """Pack a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` once for the uniform layout, by its kind and
+    jet shape: the input jets with ``pack_if_ragged(sample, N, len_P=len(order))``, which brings each jet axis to its
+    largest size across the modes by writing zero coefficients (data, not padding: an input jet is zero beyond its
+    slots, O-45), and a probe ``y`` and full weight with :py:func:`~t3toolbox.backend.ut3_operations.pack_vectors`,
+    the one packer (the ``d`` arrays of a probe object agree in everything but the edge), each to
+    ``(d,)+F+W+C+(N,)`` with zero padding. The entries ``index``, the data and the full weight of apply and entries
+    (one array, no edge), the block weight (the same array on both layouts), the scale and the drawn indices are not
+    packed. A packed sample, ``y`` or full weight is kept as it is. ``N=None`` is the largest mode size of a ragged
+    sample (an entries batch is not padded, and a packed sample keeps its own width).
+
+    **What raises**, a ``ValueError`` before anything is packed, naming the object and the mode: a probe batch whose
+    ragged members disagree in their mode sizes (the last axis of the sample's, ``y``'s and the full weight's arrays,
+    mode by mode, and their number), whose widths the padding would lose; the ``d`` arrays of a probe ``y`` or full
+    weight that differ in anything but the edge (write the shared axes out with ``np.broadcast_to``); an ``N`` below
+    the largest mode size of a ragged member.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.fitting import LeastSquaresBatch
     >>> from t3toolbox.backend.uniform_fitting import pack_batch
     >>> ww = [np.ones((2, 3, 4)), np.ones((1, 3, 5))]                 # jet sizes 2 and 1, W = (3,)
     >>> y = [np.zeros((3, 3, 4)), np.zeros((3, 3, 5))]                # F = (3,): order (2,)
-    >>> packed = pack_batch('probe', (2,), LeastSquaresBatch(ww, y), 6)
-    >>> print(packed.sample.shape, packed.y.shape)
-    (2, 2, 3, 6) (2, 3, 3, 6)
+    >>> full = [np.ones((3, 1, 4)), np.ones((3, 1, 5))]               # one per coordinate, the same for every sample
+    >>> packed = pack_batch(LeastSquaresBatch('probe', (2,), ww, y, full_weight=full), 6)
+    >>> print(packed.sample.shape, packed.y.shape, packed.full_weight.shape)
+    (2, 2, 3, 6) (2, 3, 3, 6) (2, 3, 1, 6)
+
+    Data whose mode sizes are not the sample's are refused (packed, they could not be told apart from valid data):
+
+    >>> pack_batch(LeastSquaresBatch('probe', (2,), ww, [np.zeros((3, 3, 4)), np.zeros((3, 3, 6))]))
+    ... # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: pack_batch: y (mode 1) has the mode size 6, where the sample has 5; packed, the widths ...
     """
-    y = batch.y if batch.y is None else pack_data(kind, order, batch.y, N)
-    weight = batch.weight if batch.weight is None else pack_data(kind, order, batch.weight, N)
-    return dc.replace(batch, sample=pack_sample(kind, order, batch.sample, N), y=y, weight=weight)
+    kind, order = batch.kind, batch.order
+    if kind == 'entries':                                   # nothing to pad
+        return dc.replace(batch, sample=pack_sample(kind, order, batch.sample, N))
+    members = [('the sample', batch.sample)]
+    if kind == 'probe':
+        members += [('y', batch.y), ('the full weight', batch.full_weight)]
+    ragged = [(name, value) for name, value in members if isinstance(value, (tuple, list))]
+    sizes = {name: tuple(int(np.shape(a)[-1]) for a in value) for name, value in ragged}
+    if kind == 'probe' and ragged:                          # 1. the members' mode sizes agree, mode by mode
+        first, reference = ragged[0][0], sizes[ragged[0][0]]
+        for name, value in ragged[1:]:
+            if len(sizes[name]) != len(reference):
+                raise ValueError('pack_batch: %s has %d modes, where %s has %d; packed, the mode sizes could not be '
+                                 'told apart from valid data' % (name, len(sizes[name]), first, len(reference)))
+            for i, (a, b) in enumerate(zip(sizes[name], reference)):
+                if a != b:
+                    raise ValueError('pack_batch: %s (mode %d) has the mode size %d, where %s has %d; packed, the '
+                                     'widths could not be told apart from valid data' % (name, i, a, first, b))
+        for name, value in ragged:                          # 2. a probe y or full weight: its modes agree but the edge
+            if name == 'the sample':
+                continue
+            heads = [tuple(np.shape(a)[:-1]) for a in value]
+            for i, head in enumerate(heads):
+                if head != heads[0]:
+                    raise ValueError('pack_batch: the d arrays of %s agree in everything but the edge: mode 0 has the '
+                                     'shape %s before its edge, mode %d %s; write the shared axes out with '
+                                     'np.broadcast_to' % (name, heads[0], i, head))
+    if N is None:
+        N = (max(sizes['the sample']) if 'the sample' in sizes else int(np.shape(batch.sample)[-1]))
+    for name in sizes:                                      # 3. N is no smaller than any ragged member's mode size
+        if max(sizes[name]) > N:
+            raise ValueError('pack_batch: N = %d is below the largest mode size of %s, %d'
+                             % (N, name, max(sizes[name])))
+    sample = pack_sample(kind, order, batch.sample, N)
+    if kind != 'probe':
+        return dc.replace(batch, sample=sample)
+    y = None if batch.y is None else ut3_operations.pack_if_ragged(batch.y, N)
+    full = None if batch.full_weight is None else ut3_operations.pack_if_ragged(batch.full_weight, N)
+    return dc.replace(batch, sample=sample, y=y, full_weight=full)
 
 
 def uniform_minimal(

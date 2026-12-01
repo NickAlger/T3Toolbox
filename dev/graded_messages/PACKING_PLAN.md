@@ -424,7 +424,11 @@ def check_entries_data(value, index, stack_shape=()) -> None
 - **`ut3_unscale_coordinates`** (`data_preparation.py:566`) takes packed scales only, masked by selection with the
   shape it holds.
 - **One `TypeVar` in `common.py`, `PerSite`** (a tuple of per-site or per-mode arrays, or one array with that axis
-  leading). Annotated with it in this sub-arc: `xcat`, `xappend`, `xprepend` (whose empty-sequence branches return
+  leading). **Renamed `RaggedOrPacked` by the maintainer (2026-12-01):** "the user of the function needs to be able to
+  look at the type and understand immediately that it is a sequential collection of arrays per site, which can be
+  either a sequence of individual arrays, or one stacked supercore." Wherever this plan writes `PerSite`, read
+  `RaggedOrPacked`: `RaggedOrPacked = typ.TypeVar('RaggedOrPacked', typ.Tuple[NDArray, ...], NDArray)`. The two
+  words are the ones `form_of` returns. Annotated with it in this sub-arc: `xcat`, `xappend`, `xprepend` (whose empty-sequence branches return
   tuples), `affine_jet`, `probe_data_metric`. The `DataSpace` of the notes is not needed once the metric is split.
 
 ---

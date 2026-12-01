@@ -146,3 +146,400 @@ where it is recorded. Larger rulings are also in `LOG.md`. The design's decision
 31. **K1 is built on the local side branch `k1-wip`**, one commit per reviewed part, squashed onto `graded-messages`
     when part 5's gate passes (as M2 and P16 were). The branch is pushed to the remote as a backup (the maintainer:
     the session ends at 03:00 CT and nothing should live only on the laptop); CI does not run on it.
+
+## The maintainer's instructions during the arc
+
+- **2026-11-25, on `typ.Any`:** "I have been skimming the code and see a lot of typ.Any's. Many of these are going
+  to change to have clear types by the time this K slice arc is over. However, at the end of the arc (once all
+  planned K slices are done) I would like to do an audit of typ.Any's in the sampling layer and downstream
+  operations, and assess why they are there and see if we can make them strict on a case-by-case basis. Sometimes
+  typ.Any may be unavoidable, but often it signals a sub-optimal design." **Done about it now** (Claude): the audit
+  is on the list after K7 (`K_ORCHESTRATOR_HANDOFF.md` §1); from K1's part 0 on, each handover lists the `typ.Any`s
+  left in the signatures its slice touched, with the reason for each (`K_BRIEF.md` §5), so the audit starts from a
+  reasoned list and not from a grep. **The count at K0's tree** (`grep -c 'typ\.Any'`, annotations and the few
+  mentions in prose alike): `sampling_definitions` 185, `backend/optimizers` 108, `jets` 47, `sampling_variables` 28,
+  `backend/fitting` 28, `sampling_steps` 23, `t3toolbox/optimizers` 19, `data_preparation` 17, `t3toolbox/fitting` 10,
+  `uniform_fitting` 6, `geometry` 5, `optimizer_display` 1; none in `probing`, `apply`, `entries`, `ut3_sampling`,
+  `utv_sampling`; 492 in the library as a whole.
+- **2026-11-25, the same day:** "sampling_definitions is exempt from the typ.Any audit" (the dense reference
+  `backend/sampling_definitions.py`, 185 of the 492). The handovers' lists leave it out too.
+- **2026-11-25:** "Don't worry about the token cost." The session ends at 03:00 CT on 2026-11-26 and is resumed later
+  that day; everything is committed and pushed before it ends.
+
+## K1, the build (2026-11-25 and 26)
+
+32. **Part 0 approved and committed to `k1-wip`** (`K1_part0_HANDOVER.md`; `K1_part0_REVIEW_r1.md` SIGN OFF with five
+    minor findings; `K1_part0_RESPONSE_r1.md`). The four fixes made after the sign-off (an aligned comment pair in a
+    page, a blank line before a doctest, a test for an untested branch of `_require_draw`, the layout of one module
+    docstring) were checked by Claude by a diff of the two diffs and by running what they touch, not by a second
+    review round: the reviewer's context was three quarters used, and the changes are four small hunks.
+33. **Prose is not re-flowed incidentally** (told to the implementer, written into its carry-over): where a part
+    rewrites a sentence of a docstring, the lines that do not change stay byte for byte, so that the diff shows the
+    change; a paragraph is re-wrapped only where an inserted sentence forces it. Cause: a wrapping script of the
+    implementer's re-filled the `backend/fitting.py` module docstring (and, earlier, long lines already in the test
+    files, which it reverted before the handover). The reviewer confirmed by text and token comparison that no other
+    line moved. Found by Claude reading the library diff.
+34. **Towards precise types, small departures from the approved signatures are the implementer's** (the maintainer's
+    `typ.Any` rule): in part 0, `minibatch_scale: typ.Optional[typ.Union[float, NDArray]]` and two typed frontend
+    helpers. The reviewer checked each is true under jit. For the audit after K7, noted by the reviewer: the batch's
+    `sample`, `y` and weights could be `Union[Sequence[NDArray], NDArray, None]` today; left to K2's `PerSite`.
+35. **A third implementer takes part 1** (the second one's context: the design, its two rounds, part 0 and its
+    fixes), started on `K_IMPLEMENTER_CARRYOVER.md`; a fourth reviewer will take part 1's review from
+    `K_REVIEWER_CARRYOVER.md`.
+36. **Four points for part 1 passed to the implementer during its build**, from the fourth reviewer's own first look
+    (made before any handover, with its own dense pins of the reference: 1,473 checks pass on the committed tree):
+    the pin of `g` must not be a difference quotient of the reference's own `f` (the two share the weight's reading,
+    so a misplaced block row would pass on both sides: the right-hand side is a loop over the dense arrays); the 15
+    functions that read the weights through the seed need a law test each or named coverage; one engine-against-
+    reference case with both weights (the one-weight engine takes `blocks_to_weight(b) * f`); the `block_weight`
+    signature comment kept within 120 columns in the house form. None changes the design.
+37. **Part 1 approved and committed to `k1-wip`** (`K1_part1_HANDOVER.md`; `K1_part1_REVIEW_r1.md` SIGN OFF, no blocking
+    or should-fix finding). The suite's `-v` run was not repeated by the reviewer: it checked that the last library
+    or test file was written before the run started (the check the two earlier slices each failed), ran the eight
+    changed test files itself, and its own tally agrees.
+38. **The reference's own tests stop using `jets.blocks_to_weight` to place a block table in part 2**, not in part 5
+    (three expectations of `tests/test_sampling_definitions.py` and `Problem.data`). The reviewer found no
+    correlation risk (the reference never calls it, and its reading is pinned without it), but a test of the
+    independent reference should not lean on `jets`, and part 2 is where `Problem.data` stops feeding the engine.
+39. **For part 2, from the reviewer:** the reference accepts a probe full weight whose modes disagree in their
+    pattern of size-1 `W` axes (the plan puts that rule on the engine, the checkers and the batch), so the engine's
+    refusal of such a weight cannot be checked against the reference: it is tested as a refusal on its own.
+40. **Part 2's prose signed off after two rounds, before its build** (`K1_part2_PROSE_REVIEW_r1.md` NOT YET,
+    `_r2.md` SIGN OFF). Two things the round settled that would otherwise have been found in the build: the dtype
+    rule of the private metric core, stated as the definition (the result's dtype is the lowest floating precision of
+    the data and every weight given, each cast to it; the draft left the data uncast, so a float32 weight against
+    float64 data would have given float64 where today's metric gives float32, and the battery compares dtypes); and
+    the layout of four rows of the engine's rule table whose new entry is wider than the shared column (the table's
+    own overflow form, a continuation line; no other row moves, so the table keeps one layout).
+41. **The session stops here (2026-11-26, 01:36 CT; the maintainer's limit is 03:00), at a part boundary**, not later: part 2 (the engine) with a fresh implementer could not reach a reviewed state in the time left, and a half-built engine is the worst thing to leave for a restart. Parts 0 and 1
+    of K1 are on `k1-wip`, pushed; part 2 is not started. A resume pointer is on `graded-messages`
+    (`K_ORCHESTRATOR_HANDOFF.md` §0), since a new session starts from that branch's `CLAUDE.md`. Tokens so far (Opus,
+    from the agents' own counts): K0 about 2.0M; K1 so far about 3.6M (the design 1.0M, part 0 about 1.5M, part 1 and
+    part 2's prose about 0.9M, the reviewers' orientations within those figures).
+
+## The session resumed (2026-11-30, 23:48 CT)
+
+The maintainer, on resuming: "We can continue the K slice arc now. I'm ambivalent about whether the full weight gets
+public checkers. Probably good for completeness, but also it is small. You can use your judgement. The decisions are
+fine." So entry 29 is Claude's to decide, in K2's design. He asked how many of the `typ.Any`s are new to the refactor
+and how many were there before it; the answer, for the audit after K7:
+
+- **Measured on `k1-wip` at `c0172056` against the branch's base `c96b19db`** (`main`, three `dev/` commits after
+  `v2026.5.0`), counting lines that contain `typ.Any` (annotations, with a few mentions in prose), and reading
+  `git blame -w c96b19db..HEAD` for which of today's lines are unchanged since the base.
+- **The library: 153 lines at the base, 532 now.** Without the exempt dense reference (`sampling_definitions`, 227, a
+  new file): **305 now, of which 63 are lines unchanged since the base and 242 are new or rewritten in the refactor.**
+- By module (base, now, unchanged, new): `backend/optimizers` 63, 108, 35, 73; `backend/jets` (new file) 0, 47, 0,
+  47; `backend/sampling_variables` (new) 0, 28, 0, 28; `backend/fitting` 3, 26, 0, 26; `backend/sampling_steps` (new)
+  0, 23, 0, 23; `t3toolbox/optimizers` 34, 19, 6, 13; `backend/data_preparation` (new) 0, 17, 0, 17;
+  `t3toolbox/fitting` 22, 10, 1, 9; `backend/uniform_fitting` 8, 6, 2, 4; `backend/contractions` 0, 1, 0, 1;
+  `backend/optimizer_display` 2, 1, 0, 1. Untouched by the refactor: `uniform_padded_frames` 6, `geometry` 5,
+  `padded_frames` 3, `common` 2, `fv_operations` 1, the two frame-variations frontends 1 each. The deleted
+  `sampling_derivatives` had 2.
+- Reading it: the refactor did not inherit this debt, it made most of it. Four of the five new sampling modules and
+  the rewritten fitting layer carry 150 of the 242; the two optimizer modules 86, where the frontend's count fell
+  (34 to 19) and the backend's rose (63 to 108) as the oracle's and the batch's duck typing arrived. A line counted
+  as "new" may be an old annotation moved or re-wrapped; blame cannot tell.
+
+Disk: 19 GB free now (8 GB when the session stopped).
+42. **A fourth implementer builds part 2 and a fifth reviewer prepares for it** (the session's restart ended the
+    earlier agents; both of the last pair were at three quarters of their context anyway). As before, the reviewer
+    orients while the implementer builds and writes its own checks first.
+43. **Three points for part 2 passed to the implementer during its build**, from the fifth reviewer's preparation: the
+    structural checks come before the packing (today a ragged probe object on a uniform frame is packed first, so
+    modes that disagree would be refused by the packer's message, not the engine's); the block weight is annotated
+    `typ.Optional[typ.Union[NDArray, float]]`, not `typ.Any`; and what is red between parts 2 and 4 outside the suite
+    (the probe derivative fits of one page's doctests and of three examples) is recorded by a run with its cause.
+    **For K5** (the reviewer's measurement): the engine casts before it masks, so a full weight whose padding holds a
+    value finite in float64 and infinite in float32 (`1e200`) gives `nan` on a float32 frame today; "the padding of
+    data may hold anything" needs the selection to come before the cast, or to be done on the uncast array.
+44. **Part 2's review is finished by a sixth reviewer** (the fifth ran out of context after its dense pins, refusal
+    table, dtype matrix, text check and the red's prediction and repair run, all passing, and before its battery
+    rerun, its check of the bridge through the oracle and its mutations: `K1_part2_REVIEW_r1.md`, verdict NOT YET,
+    review incomplete, one minor finding). The successor orients, reruns the pins itself, does the three checks and
+    reads the diff fresh. Nothing is signed off on the strength of an unfinished review.
+45. **`data_metric` is not routed through the new private core `_metric` in part 2** (the implementer's choice,
+    confirmed): it is the old metric the battery compares with, and it is deleted in part 5. So `_metric`'s texts
+    must not claim to be "the only place" where the weights are squared until that is true: they say what holds
+    after part 2, and the sentence returns in the part that makes it true. The general rule, applied since K0: a
+    docstring describes the tree of its own part.
+46. **While its review is being finished, part 2's working tree is backed up on the remote without a commit on the
+    branch** (a `git stash create` object pushed to `k1-part2-unreviewed`), so that the reviewer's `git diff HEAD`
+    stays the part's diff.
+47. **In part 3 the old `data_metric` is routed through `_metric` and `_omega_squared` goes** (the fifth implementer's
+    proposal; it refines entry 45, which held for part 2 only). Then "the one place where the weights are squared and
+    multiplied" is true from part 3, with the dense reference named as the deliberate exception. Condition:
+    `data_metric` stays bitwise equal, dtype included, to the old tree's on the battery's rows and the dtype matrix.
+48. **Two small changes of behaviour in `prepare_*_derivative_data`, accepted and to be recorded as departures:** the
+    `k!` table returned when no block weight is given is a fresh, writable array (today a read-only `broadcast_to`
+    view); its precision is the lowest among `y`'s arrays (today's code reads mode 0 only: a ragged `y` whose modes
+    differ in precision gets another dtype).
+49. **Docstrings found false while part 3's prose was written, and where each is fixed:** the batch's class docstring
+    on `y`'s size-1 `W` axes (false since part 2) and `check`'s: in part 3, not by reopening part 2 (the branch is
+    squashed; the sentence is stale between the two parts); `check_sample`'s, `check_data`'s and `check_weight`'s "no
+    backend function calls it" (false since part 0, when the batch's `check` began to call them): in part 3.
+    `docs/contributor/signature_style.md` shows `data_metric`'s signature as an example: for part 5's prose round.
+    Each was found by a fresh agent reading its predecessor's work as a first reviewer, which is now part of every
+    hand-over between implementers.
+50. **Part 2 approved and committed to `k1-wip`** (`K1_part2_HANDOVER.md`; `K1_part2_REVIEW_r1.md`, incomplete, by the
+    fifth reviewer; `K1_part2_RESPONSE_r1.md`; `K1_part2_REVIEW_r2.md` SIGN OFF by the sixth, who reran the fifth's
+    tools itself, did the three checks left, and read the diff fresh). Its three minor findings are **carried into
+    part 3's build as its first step, reviewed with it**, not fixed in a third round of part 2: `_weighted_sum`'s
+    "the library's one place" (to point at `_metric`, whose text part 3 makes true); the engine's and
+    `computed_names`' `block_weight` annotated `Optional[Union[NDArray, float]]` (the engine takes a number for
+    entries); two gaps in the anchor test file (`r_block_sumsq` not compared in `TestAgainstTheReference`; `y`'s
+    uniform mask never tested without a masked full weight beside it), each caught elsewhere in the suite today.
+    **For part 3's tests:** a mutant that takes `_metric`'s dtype from the data alone cannot show through the engine
+    (which casts every input first); the public metrics' tests must catch it.
+51. **Part 3's prose, round 1: NOT YET on two text findings** (`K1_part3_PROSE_REVIEW_r1.md`); ruled: (a) the caution
+    on a relative full weight gets back the condition the plan's §2.2 has and the draft lost (computed on the Taylor
+    data and passed beside the `k!` table it weighs slot `k` by `k!` more; computed on the derivative data it gives
+    the derivatives' relative misfit), and "a full weight is the same in both coordinates" becomes "a full weight
+    chosen for the derivative residuals is passed as it is"; (b) sentences that tell the reader to pass a block weight
+    "to the fit" stay as the final text, with one marked transitional sentence saying that on part 3's tree a block
+    weight reaches a fit only through the old `blocks_to_weight`, which part 4 deletes: the tree is honest at each
+    part at the cost of one sentence, and nothing is written twice; (c) `derivative_block_weight_to_taylor` does not
+    promise to refuse a weight of the type of `z`: it checks shapes only (the price of the one kind-free function the
+    plan's §12.2 chose); (d) entry 50's edit of `_weighted_sum`'s sentence is dropped: the sentence is true once
+    `_metric`'s text names the dense reference as the exception.
+52. **Part 3's prose signed off after two rounds** (`K1_part3_PROSE_REVIEW_r2.md`); the build starts from
+    `k1/prose_edits.md` §2. The fifth implementer builds the library code and the tests (it holds a working prototype
+    of part 3's functions from the prose round); if its context does not carry the evidence (the suite, the red
+    record, the battery, the mutations), a successor produces it from the carry-over. A seventh reviewer orients
+    during the build for its review.
+53. **Two rulings on what part 3's texts left open** (found by the seventh reviewer's preparation): the inverse
+    dual-jet converters follow the metric's dtype rule (an integer dual jet with no weight gives the default float,
+    where the old pair kept an integer: one rule for everything that applies or undoes `M`; a recorded departure);
+    `derivative_block_weight_to_taylor(order, None)` raises a `TypeError` (at `order = ()` a `None` would pass the
+    rank check). And two for the evidence: P3-1's bitwise condition is shown by the dtype matrix and a direct
+    old-module-against-new comparison, since the battery has no direct `data_metric` or `prepare_*` row; Sphinx with
+    `-W` is run in part 3's evidence, not left to part 5's gate. **For K3 or K7** (the reviewer's observation): a
+    tuple given as apply data raises a `TypeError` in the new metrics and a `ValueError` in `check_data` and the
+    engine; one rule for the exception type of a wrong container is wanted across the layer.
+54. **Part 3's last evidence runs are made by its reviewer, not by a new implementer.** The fifth implementer built
+    the library and the tests, ran the targeted tests, the dtype matrix, the old-against-new comparison of
+    `data_metric` and nine mutations, and stopped before the suite run because its context could not have examined
+    the result. The runs that are left (the `-v` suite and its red against part 2's, the doctests, the pages, the
+    examples, Sphinx, the two audits) are ones the reviewer would check anyway and has tools prepared for, so it
+    makes them and keeps the logs. A run is evidence whoever starts it; what is not delegated is the judgement, and
+    the reviewer's judgement of the code does not rest on the implementer's account.
+55. **A sixth implementer writes part 4's prose while part 3 is reviewed** (no test runs, no library change), and
+    fixes part 3's findings if the review has any, since part 3's implementer is gone. Part 4's prose must hold the
+    account of how each recorded cause of the red since part 2 turns green.
+56. **Part 3's review, round 1, is incomplete (the seventh reviewer's context ran out during the suite run), and an
+    eighth reviewer finishes it** (`K1_part3_REVIEW_r1.md`: NOT YET, incomplete; one should-fix finding, five minor;
+    its dense model, 3,337 checks, its 1,385 refusal and dtype checks and the battery all pass on the built tree).
+    The detached suite and gate runs it started are **left running** rather than killed: they are the only suite run
+    of this tree, the tree is not edited until they end, and the successor reads their logs. The fixes of the
+    findings go in after the runs end, by the sixth implementer; the suite log is then of the tree before the fixes,
+    and the fixes are checked by the files they touch.
+    **What the rotations have taught, applied from here:** an agent that orients, prepares its own tools and then
+    reviews a large part runs out near the end of the review, and the end is where the long runs are. So a reviewer
+    starts its long runs first, detached, and does its static checks while they run; and whoever cannot finish says
+    so before starting something it cannot examine (both of the last two did, which is why nothing was signed off on
+    an unfinished check).
+57. **The gate's pages step hides failures on a red tree, and is changed** (found by the sixth implementer):
+    `python -m doctest a b c` returns at the first file with a failure, so the pages after it are never run. On a
+    green tree the step is sound (it passes only if every page ran), and CI's identical step is too; but the red
+    record of part 2 outside the suite is incomplete (`docs/numerical_contracts.md` has been red since part 2,
+    unrecorded). `run_gate.sh` runs each page on its own from now on, and the pages' red is retaken page by page.
+    CI's workflow is left as it is (red is red there); **for the maintainer's attention after the arc:** a failing
+    page in CI hides later failing pages in the same run.
+58. **Part 4's prose, the implementer's decisions accepted:** the six two-weight names are re-exported from
+    `t3toolbox.fitting` in part 4, not part 5 (the two page doctests that build a weighted batch are then written
+    once in their final form; part 5 only removes the four old names); the oracle's helper for `<y, M y>` and
+    `y_block_sumsq` checks `y` and the full weight by the engine's rule before it broadcasts (a query for
+    `y_block_sumsq` alone never reaches the engine, and without the check a `y` with a sample axis of 1 would be
+    counted once per sample, silently: the case a test relies on today); `ω` stays in the texts as the product of the
+    two weights.
+59. **Part 3's findings are fixed by the sixth implementer** (part 3's own is gone), with the should-fix one treated
+    as a class: every public function of part 3 is checked for returning its input or a view of it where the
+    docstring promises a new array. Part 4's build then goes to a seventh implementer.
+60. **Aliasing in part 3's functions: fixed where a text promises a new array, stated where it does not.** The
+    should-fix finding (with no jets the block weight returned by `derivative_block_weight_to_taylor` and the two
+    `prepare_*` is the caller's own array, integer dtype kept) is fixed for the block weight only. Two inherited
+    aliases that no text promises against stay as behaviour (with nothing to apply, the metrics return `r` itself and
+    the converters a view; at `order = ()` the `prepare_*` give back the caller's `y`), since copying unchanged data
+    costs memory for nothing; each docstring gains one sentence saying so ("copy before writing into it"), and tests
+    pin both. The eighth reviewer measured the class on numpy and jax across the edge cases before the ruling.
+61. **The pages' red, retaken page by page on part 3's tree** (`k1/part3_pages_by_page.txt`, by the changed
+    `run_gate.sh`): two pages, `fitting_and_optimization.md` (35 examples) and `numerical_contracts.md` (9), both
+    since part 2. Part 4 turns both green.
+62. **The builder of part 4 reads the prose before building it** (a seventh implementer, with a build plan,
+    `K1_part4_BUILD_PLAN.md`), and its reading changed the design of the oracle's helper in two places, both
+    accepted: (a) the helper checks the block weight too, by the engine's reader (a query for `y_block_sumsq` alone
+    never reaches the engine, and `_metric` left-aligns whatever table it is given: a `(d,)` table at `order = (2,)`
+    was accepted silently on the prototype); (b) `jets._check_of_type_of_z` is split into a shape reader and one
+    private rule core that takes the expected shapes, so that the helper can check against shapes read off the frame
+    and check before it packs (the old function reads its widths off the sample, which on a uniform frame may be
+    packed while `y` is ragged: a mode wider than its `N_i` and within `N` would have passed). The general rule now
+    stated in the texts: **the rule of `y` and the weights is enforced wherever the object is read without the
+    engine**, by the same reader.
+63. **The battery's rounding rule never matched its keys** (found by the same reading: the tags are not substrings
+    of the keys, so rows meant to be compared to rounding were compared bitwise; the error was on the strict side, so
+    nothing passed that should not have). The matcher is fixed in part 4 and the handover lists the keys per class.
+    The slow tier is run in part 4, the first tree since part 1 where the weighted and derivative fits run.
+64. **The engine's own checkers of `y` and the full weight are left as a second statement of the rule in K1.** Part
+    4's private rule core in `jets` (`_check_against_z`) could serve them without a new import, but it would change
+    the engine's messages, which tests match, in a part that does not touch the engine. **For K2, K3 and K5:** the
+    rule "a size of 1 only on a stack axis" should end in one place (K2 adds the public checkers on plain arguments,
+    K3 replaces the old ones, K5 rewrites the engine's reading of the forms); the design note of the slice that
+    removes the duplicate says so.
+65. **Part 3's review, round 2 (the eighth reviewer): the fixes are right, NOT YET on tests only**
+    (`K1_part3_REVIEW_r2.md`): three of its 35 mutants survive the part's own tests, though the code is right in all
+    three (the full weight's rank check; the minibatch scale's refusal; the inverse converters' division when only a
+    full weight is given). The first would let a full weight of the jets' shape be read along the edge where sizes
+    coincide if the check were ever lost. Three test cells are added by the seventh implementer before part 3 is
+    committed. The reviewer chose to run the whole suite again on the fixed tree: the same 172 red nodes, five new
+    green tests.
+66. **Accepted by name: the weights audit's remaining FAIL on part 3 (four entries).** All four sites pass the block
+    table as the new functions' required third positional argument; the audit pairs only `block_weight=` keywords.
+    It is the audit's limit, read by two reviewers; no site changes.
+67. **"The result may be the input itself or a view of it"**, not "is" (the nine alias sentences of entry 60): on
+    jax the converters return new arrays, so "is" over-claims.
+68. **Part 4's list of sites is produced by a scan, not written by hand** (`k1/part4_sites.py`): the hand-written
+    list of test files was found incomplete three times (by the prose's author, by the builder, by the reviewer:
+    last, 22 harness calls with `weight=` in seven files and a `getattr(pb, 'weight')` in a green test, which a
+    rename would have turned into a silent default). The build's last check is that the scan finds nothing left.
+69. **Part 3 approved and committed to `k1-wip`** (`K1_part3_HANDOVER.md`; reviews `K1_part3_REVIEW_r1.md` (the
+    seventh reviewer, incomplete), `_r2.md` (the eighth: the fixes right, NOT YET on three missing test cells),
+    `_r3.md` SIGN OFF; responses `_r1.md`, `_r2.md`). Built by the fifth implementer, fixed by the sixth and the
+    seventh.
+70. **Part 4's prose is approved for the build on the eighth reviewer's round 2** (`K1_part4_PROSE_REVIEW_r2.md`: all
+    six findings of round 1 resolved, ruling 62 checked and found sound; NOT YET on one sentence, with its
+    replacement written out), **with that sentence replaced as the review gives it**: the helper chooses the shapes
+    it checks against by the frame's layout, not by the object's form (on a ragged frame the engine reads even a
+    single mode-leading `y` mode by mode against `N_i`, and a ragged frame has no `N`; as drafted a padded `y` on a
+    ragged frame would have passed a query for `y_block_sumsq` alone). No third round by a reviewer out of context:
+    the ninth reviewer, who is reading the prose to prepare for the build review, confirms the sentence, and the
+    scan's keep-table keyed by (file, name) instead of by name alone.
+71. **Part 4's build is handed from the seventh implementer to an eighth at the end of its step 4** (the library, the
+    translation, the two pages and the harness built, the module doctests passing with outputs from real runs, the
+    helper's sums checked against loops and its refusals by hand; the tests that use the batch still red by design;
+    no suite run on this tree). The eighth converts the tests and produces the evidence. The working tree is backed
+    up on the remote as `k1-part4-wip` (not a commit on `k1-wip`), so that `git diff HEAD` stays part 4's diff.
+72. **Three points for part 4 passed to the builder from the ninth reviewer's preparation** (its own record of what
+    every fit computed before K1: 13,246 arrays; its own loops for the oracle's sums and the batch's methods): (a)
+    the old call form now runs a packed probe dataset on a uniform `x0` that the branch refused before part 4 (the
+    build unpacks it first; bitwise the ragged run): pinned by a test and listed as a change of behaviour; (b) a test
+    the prose listed, a finite `f_resolution` with `inf` in a packed full weight's padding, cannot hold in part 4
+    (the engine masks the full weight by a product until K5): what part 4 delivers and tests is that the oracle's own
+    two sums are finite with junk in either padding; (c) a weight written out to `z`'s shape is not always bitwise
+    the broadcast one (an apply `Jp_norm_sq` moves by 1e-16 in the engine's reduction): such rows are in the
+    battery's rounding class, by name and count.
+
+## The maintainer's instructions during the arc (continued)
+
+- **2026-12-01, the name of the form-preserving type: `RaggedOrPackedArrays`** (the plan's `PerSite`, to be added in
+  K2). He asked to see the proposed definition (`PerSite = typ.TypeVar('PerSite', typ.Tuple[NDArray, ...],
+  NDArray)`), and then: "The concept is good but the name is opaque (to me, at least). It will be used in many places
+  so we need to think through the name more; the user of the function needs to be able to look at the type and
+  understand immediately that it is a sequential collection of arrays per site, which can be either a sequence of
+  individual arrays, or one stacked supercore." His own candidates: `ArrayStack`, `PerSiteCores`, `StackedCores`,
+  `PerSiteArrays`, `SiteArrays`, `ArraysOrSupercore` (his lean, "though it is very long and inelegant"). Claude's
+  reasoning: the type is used for sample vectors and data of the type of `z` as well as for cores, so a name with
+  "cores" or "supercore" is wrong on the two user-facing functions (`affine_jet`, `probe_data_metric`); "stack"
+  already has three meanings in the library; the two forms have names, "ragged" and "packed", which K2's `form_of`
+  returns; recommended `RaggedOrPacked`, with `SiteArrays` second. **His ruling: `RaggedOrPackedArrays`** (the forms
+  and the content both). Recorded in `PACKING_PLAN.md` §3.3 and `K_BRIEF.md` §5. Nothing built uses the old name
+  (none in `t3toolbox/`, `tests/`, `docs/`, `examples/`); the records of K1 that say "until K2's `PerSite`" are left
+  as written.
+- **2026-12-01, later the same day: "Changed my mind. Go with RaggedOrPacked."** The name is **`RaggedOrPacked`**
+  (`RaggedOrPacked = typ.TypeVar('RaggedOrPacked', typ.Tuple[NDArray, ...], NDArray)`); the entry above records
+  how it was arrived at and the name he held for an hour. `PACKING_PLAN.md` §3.3 and `K_BRIEF.md` §5 say
+  `RaggedOrPacked`.
+- **Open with the maintainer, raised 2026-12-01, not yet answered:** a second, plain alias for objects that hold
+  either form without returning it (the batch's `sample`, `y`, `full_weight`; the engine's arguments), for instance
+  `typ.Union[typ.Sequence[NDArray], NDArray]` under a name of its own. Without it most of the `typ.Any`s that K1
+  defers "to K2" have no type to become. To be put in K2's design with the name as an open point, unless he prefers
+  to settle it in the `typ.Any` audit after K7.
+73. **Correction to entry 72 (a): the packed old-form probe dataset on a uniform `x0` is restored behaviour, not new
+    behaviour.** The ninth reviewer ran the release itself (`git archive v2026.5.0`): 2026.5.0 accepts it and gives the
+    ragged dataset's numbers bitwise. Only this branch refused it, from the refactor's P16 to K1's part 3. Part 4's
+    handover and one test docstring said "refused by 2026.5.0" and proposed a release-notes line; both are corrected
+    and no line is due. (To the maintainer the claim had been reported as unchecked.) **Noted for P17**, which
+    removes the translation: a regression of the old call form introduced inside this refactor went unseen by the 19
+    pins taken before P16, because none of them uses packed data.
+74. **Part 4's review, round 1 (the ninth reviewer): the code is right; NOT YET on the false account above and on a
+    case nothing tests** (`K1_part4_REVIEW_r1.md`): with no weight the translation gives a derivative kind the `k!`
+    table as its block weight, and a mutant passing `None` survives every test, since every no-weight derivative case
+    is at order 0 or 1, where `k! = 1`; at order 2 it changes the losses by 60%. An order-2 case is added, its number
+    taken from the tree before K1. Also added: a stacked harness fit with a full weight (the one property tested
+    before K1 that part 4's conversion left untested).
+75. **Part 4 approved and committed to `k1-wip`** (`K1_part4_HANDOVER.md`; `K1_part4_REVIEW_r1.md` NOT YET on a false
+    account and a missing test, `K1_part4_RESPONSE_r1.md`, `K1_part4_REVIEW_r2.md` SIGN OFF). Built by the seventh
+    and the eighth implementer, reviewed by the ninth reviewer against its own record of the tree before K1. The
+    branch is green again for the first time since part 1.
+76. **Part 5's prose and plan are written by a ninth implementer and built by a tenth** (`k1/prose_edits.md` §9,
+    `K1_part5_PLAN.md`; the scan `k1/part5_sites.py`: 233 sites; a table of the `typ.Any`s on the headers K1
+    touched, `k1/any_table.py`: 83). Its decisions, accepted subject to the prose review: the transposes' docstrings
+    name `batch.data_metric(r)` and the kind's metric by name (the full five-argument call would have pushed 22 lines
+    past 120 columns); `_taylor_weight` folds into `_taylor_block_weight`, its one caller left; the tests are
+    re-based while the old functions still exist, then the functions go; tests whose property still holds are
+    re-based, not deleted (11 test functions go with their subject); `docs/contributor/signature_style.md`'s example
+    signature becomes `probing.t3_probe_corewise_transpose` (the page showed `data_metric`'s). `ω` in two lines of
+    `t3toolbox/fitting.py` is left to P19 (correct if read as the product of the two weights, which the backend
+    defines).
+77. **Part 5 tightens the `typ.Any`s that K1 itself wrote where a precise type exists today** (Claude, reading the
+    table of 83). Several signatures new in K1 took `order: typ.Any` (it is `typ.Tuple[int, ...]`) or annotated a
+    single array or a number as `typ.Any`, mostly private helpers of `backend/jets.py` generated in part 3. The
+    maintainer's rule was applied to the public signatures part by part and missed on the private ones. Annotations
+    only. After part 5 a `typ.Any` on a signature K1 touched has one of three reasons, stated in the handover's
+    table: an object in two forms (waiting for `RaggedOrPacked` or the union alias); duck-typed by design; a
+    pytree of the caller's; or it predates K1.
+78. **K1 read as one change, by the tenth reviewer, before part 5 is built** (nine reviewers had each seen a part).
+    What it established on `ff31188e`: the public surface is the plan's (the ten new functions of `jets` with the
+    plan's argument order; the batch and the fieldless oracle; `pack_batch(batch, N=None)`; the only public change
+    the plan does not have is `flat_draw(batch, batch_size)`, entry 22); the rule "a size of 1 only on a stack axis"
+    gives the same verdict, exception type included, in the five places that enforce it (1,308 cases: the engine on
+    both layouts, `check_data`, the batch's `check`, the oracle's sums-only path, the dense reference); K1 added no
+    slice or part name to `t3toolbox/` or `docs/` and left no unused import; K1's test files pass on the Python 3.9
+    floor environment (207 tests in nine files; all 58 modules import). Findings for part 5 are with its prose
+    review. **Added to entry 64 (for the slice that removes the duplicate):** the block weight's rule is also stated
+    twice, in `sampling_variables._check_block_weight` and `jets._read_block_weight`, both new in K1. **For K2:**
+    eight texts name `unpack_vectors(packed, mode_sizes)` while the function's parameter is `unpacking_shape` until
+    K2 moves and renames it. **Recorded, not changed:** the batch's `take` does not itself refuse a `y` with a sample
+    axis of 1 (the engine, the oracle's sums and `check` do). **Ruled:** the phrase "a later slice ends it" in
+    `backend/fitting.py` goes in part 5 (no reference to the build in a library text).
+79. **Part 5's builder read the plan before building and its points are accepted** (`K1_part5_BUILD_NOTES.md`): two
+    re-based assertions were not independent of the function under test (the prepared derivative data checked
+    against `derivatives_to_taylor`, which shares its scaling helper; a misfit with the library's metric on both
+    sides): both get an index loop on one side, since a re-base is the moment to remove a circular oracle; a
+    property that would have been lost with a deleted test class ("a weight never grows `r`") gets two refusal rows;
+    each re-based test is witnessed once against the old function while it still exists (a plugin that recomputes
+    every call of a new function with the old one and classes it bitwise, rounding or old-refused). **`typ.Any`:** 16
+    of the 83 on K1's signatures become precise (83 to 67), the three of `_prepare_derivative_data` included (a
+    `Union` of the two kinds' types: a sequence for probe, one array for apply; it does not wait for
+    `RaggedOrPacked`). `docs/contributor/signature_style.md`'s sentences follow its new example; the library's
+    signature is not changed to fit the page.
+80. **Part 5's prose and plan approved for the build on one review round** (`K1_part5_PROSE_REVIEW_r1.md`: NOT YET on
+    four should-fix findings; the texts themselves verbatim and accurate). Three of the four were already settled
+    with the builder (the phrase "a later slice ends it"; the refusal rows for "a weight never grows `r`"; the
+    `typ.Any` table); the fourth is seven items missing from the final list of what K1 leaves to later slices, which
+    the builder adds. No second prose round: the build review checks them. **For P19, from the review:** of what K1
+    changed, nothing was in a release except `flat_draw` (2026.5.0 has no `jets` module, no batch, no oracle), so the
+    upgrade note is about the old call form and `flat_draw`, not about the names K1 added and removed; and the `ω`
+    sites to reword are also in `backend/geometry.py` and `t3toolbox/optimizers.py`.
+81. **Part 5's review left one run undone (the floor environment), and the orchestrator made it** with the reviewer's
+    own script, on the reviewer's snapshot of the built tree (checked identical to the working tree), the heavy
+    files last and with a longer time limit: all 34 test files K1 changed pass on `tttt` (Python 3.9, numpy 1.22,
+    jax 0.4.30), serially (`k1/part5_floor_tttt.txt`). A mechanical run with a pass or fail result, and the only thing
+    between the review and its verdict ("If the floor runs pass, the verdict becomes SIGN OFF",
+    `K1_part5_REVIEW_r1.md`); an eleventh reviewer would have needed an orientation to press the same button. CI's
+    floor leg (numpy 1.26) is read after the push as always.
+82. **Part 5 approved and committed; K1 approved as a whole and squashed onto `graded-messages`.** The reviewer's
+    two minor findings were about the handover's wording (the display refuses another kind or jet shape, not "block
+    shape"; the eight entries of the whole-K1 audit of the kind and the order are not part 0's but later parts'
+    rewrites, each read): corrected in the handover by the orchestrator, marked as corrections, since the builder's
+    context was spent. The squash's message is drawn from the handover's "K1 as a whole", with those corrections.
+83. **K1 in numbers, for the discussion after the arc.** Six parts on a side branch; ten implementers and ten
+    reviewers (an agent lasted about one part after its orientation); every part with its public texts written and
+    reviewed before it was built, from part 2 on. What the reviews found that the tests of the day did not: a dtype
+    rule that would have changed float64 data to float32 under a float32 block weight; an oracle path that never
+    reaches the engine and would have applied a block table of the wrong shape, or counted a shared `y` once per
+    sample, silently (found in the design of part 4 by its builder and its reviewer independently); a returned
+    block weight that aliased the caller's array; a regression of the released old call form that the branch had
+    carried since P16 (packed probe data on a uniform start), unseen by the 19 pins taken before P16; a translation
+    case (no weight at order 2) that no test covered and a mutant survived; the gate's pages step stopping at the
+    first failing page. What kept holding: the reviewers' own dense models written before they saw a build, and
+    three independent records of the numbers before K1.

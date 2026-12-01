@@ -140,6 +140,9 @@ class UniformCase:
                 self.ragged_weight = self.weight = 0.5 + rng.random(self.box + W + C)
         if kind == 'entries':
             self.ragged_y = self.y
+        # the block weight (K1): one number per block, the same object on both layouts (it has no edge, no padding);
+        # drawn last, so that the draws before it are those of M2's cases
+        self.block_weight = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + self.box)
 
     def garbage_padded(self, ragged, rng):
         """A probe data-space object packed to ``Np``, finite garbage in the mode padding (masked by the engine)."""
@@ -177,15 +180,16 @@ class UniformCase:
 
     def arguments(self):
         s = self.supercores
-        arguments = dict(order=self.order, y=self.y, weight=self.weight, core_directions=(s['D_dot'], s['L_dot']))
+        arguments = dict(order=self.order, y=self.y, block_weight=self.block_weight, full_weight=self.weight,
+                         core_directions=(s['D_dot'], s['L_dot']))
         if self.call == '_manifold':
             arguments.update(variations=(s['V'], s['H']), Vc=s['Vc'])
         return arguments
 
     def ragged_arguments(self, k, c):
         r = self.ragged[k, c]
-        arguments = dict(order=self.order, y=self.at_element(self.ragged_y, c),
-                         weight=self.at_element(self.ragged_weight, c), core_directions=(r['D_dot'], r['L_dot']))
+        arguments = dict(order=self.order, y=self.at_element(self.ragged_y, c), block_weight=self.block_weight,
+                         full_weight=self.at_element(self.ragged_weight, c), core_directions=(r['D_dot'], r['L_dot']))
         if self.call == '_manifold':
             arguments.update(variations=(r['V'], r['H']), Vc=self.ragged[c]['Vc'])
         return arguments

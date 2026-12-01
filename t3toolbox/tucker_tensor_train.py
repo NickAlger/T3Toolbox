@@ -3834,9 +3834,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         the ambient and Riemannian probe transposes are :py:meth:`probe_ambient_transpose` and
         ``T3Tangent.probe_transpose``. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s
         output slot by slot. It carries no metric, and none is applied here: for the gradient of a weighted
-        least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``
+        least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
         itself with no weight and no scale. ``sum_over_samples=True`` (the default) is the summed ``J^T c`` (the
-        Gauss-Newton gradient ``J^T(M r)`` when ``c = data_metric(r, weight, minibatch_scale)``); ``False`` keeps the
+        Gauss-Newton gradient ``J^T(M r)`` when ``c = batch.data_metric(r)``); ``False`` keeps the
         probe stack ``W``.
 
         See Also
@@ -3901,7 +3901,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Returns the CP ``factors`` (``c`` folded into the first), in the layout :py:meth:`from_canonical` consumes.
         ``c`` is an element of ``Y`` (``ℝ`` per sample), paired with ``apply``'s output, with no metric (for a weighted
-        fit's, pass ``data_metric(r, weight, minibatch_scale)``). See *Batching & stacking* §11
+        fit's, pass ``batch.data_metric(r)`` or ``apply_data_metric``). See *Batching & stacking* §11
         (``docs/batching_and_stacking.md``) for the stacking conventions.
 
         See Also
@@ -4004,10 +4004,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Computed by the Section 6.3 corewise simplification -- the tangent transpose with this tensor's own cores
         substituted for the orthogonal frames (orthogonality is not required). ``c`` is an element of ``Y`` (``P*`` per
         sample), paired with ``apply``'s output slot by slot. It carries no metric, and none is applied here: for the
-        gradient of a weighted least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or
-        ``batch.data_metric(r)``), which is ``r`` itself with no weight and no scale. ``sum_over_samples=True`` (the
+        gradient of a weighted least-squares fit pass ``batch.data_metric(r)`` (or
+        ``apply_data_metric``), which is ``r`` itself with no weight and no scale. ``sum_over_samples=True`` (the
         default) is the summed ``J^T c`` (the Gauss-Newton gradient ``J^T(M r)`` when
-        ``c = data_metric(r, weight, minibatch_scale)``); ``False`` keeps the probe stack ``W`` (one gradient set per
+        ``c = batch.data_metric(r)``); ``False`` keeps the probe stack ``W`` (one gradient set per
         probe, e.g. to assemble ``J^T J``).
 
         Note: a corewise gradient is meaningful only at the base point where it is taken (the cores are
@@ -4145,7 +4145,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``self``, applied to ``core_directions`` (the derivative of :py:meth:`probe_corewise_transpose` along them).
         ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s output slot by slot, with no metric
         (for the curvature term of a weighted fit, ``Kp`` at ``c = M r``, pass
-        ``data_metric(r, weight, minibatch_scale)``). ``core_directions`` as in :py:meth:`probe_corewise_tangent`.
+        ``batch.data_metric(r)`` or ``probe_data_metric``). ``core_directions`` as in :py:meth:`probe_corewise_tangent`.
         Summed over the samples unless ``sum_over_samples=False``.
 
         See Also

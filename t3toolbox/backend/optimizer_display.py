@@ -26,8 +26,9 @@ converged line and every row of the other modes print as before.
 
 The relative-error table is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖`` per block ``b``, from the oracle's block sums ``<r, M r>`` and
 ``<y, M y>`` (``r_block_sumsq`` at the model's frame with its ``held``, ``y_block_sumsq``), ``M`` the data metric: the
-per-block recovery error under the fit's own weight. A draw's scale is in both sums and cancels; a weight constant
-within each block cancels too (the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
+per-block recovery error under the fit's own weights. A draw's scale is in both sums and cancels, and so does the block
+weight, one number per block (a block weighted zero shows ``—``); a full weight constant within each block cancels too
+(the plain ``‖r_b‖ / ‖y_b‖``); a sample weighted zero counts in neither. The errors have
 the block shape: ``(d,) + F`` for probe (modes, then the jet axes ``F``), ``F`` for apply, ``()`` for entries; the
 records keep them in that shape. The printed layout follows the jet shape ``order`` (D4: given, never read off the
 model): with at most one jet variable it is the 2026.5.0 table -- modes in rows and the orders in columns
@@ -168,7 +169,7 @@ def _format_table(
     entries). With the jet shape ``order`` (``m = len(order)``), the leading ``ndim - m`` axes (none or one) are the
     modes: at ``m <= 1`` the 2026.5.0 table (:py:func:`_format_matrix` of the ``(n_mode, n_order)`` matrix); at
     ``m >= 2`` one column per multi-index of the jet axes, row-major (O-42), mode rows with ``train|val`` cells for
-    probe, ``train`` / ``val`` rows for apply. Without ``order`` (an oracle that names none), the axes are labelled by
+    probe, ``train`` / ``val`` rows for apply. Without ``order`` (a batch that names none), the axes are labelled by
     position: a scalar on one line, one axis in columns, else the first axis in rows and the others unfolded row-major
     in columns. A malformed shape raises a ``ValueError`` (structural)."""
     train_err = np.asarray(train_err, dtype=float)
@@ -570,16 +571,19 @@ def make_newton_display(
 
     The validation numerator is likewise a forward at the same frame on ``val_batch``, never with the model's ``held``.
     The block sums are ``<r, M r>`` and ``<y, M y>`` per block, so each error is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖``: the per-block
-    recovery error under the weight, a draw's scale cancelling (a weight constant within each block cancels too: the
-    plain ``‖r_b‖ / ‖y_b‖``). **Each table is under its own batch's weight**: the validation cells use ``val_batch``'s
-    weight, so give ``val_batch`` a weight of the same form as ``batch``'s, or the two halves of a ``train|val`` cell
-    are different quantities (a weighted ratio beside an unweighted one, say). An oracle that lacks either block sum
-    (not in its ``optional_outputs``) gets the header lines and no table, and its records no error arrays.
+    recovery error under the weights, a draw's scale and the block weight cancelling (a full weight constant within
+    each block cancels too: the plain ``‖r_b‖ / ‖y_b‖``). **Each table is under its own batch's weights**: the
+    validation cells use ``val_batch``'s full weight, so give ``val_batch`` a full weight of the same form as
+    ``batch``'s, or the two halves of a ``train|val`` cell are different quantities (a weighted ratio beside an
+    unweighted one, say). A ``val_batch`` of another kind or jet
+    shape than ``batch`` raises a ``ValueError`` at once: its table would set two different quantities side by side.
+    An oracle that lacks either block sum (not in its ``optional_outputs``) gets the header lines and no table, and its
+    records no error arrays.
 
     **The records.** Each row appends a self-contained record: the history's scalar fields, ``train_err`` and (with a
     ``val_batch``) ``val_err`` in the block shape (``(d,) + F`` probe, ``F`` apply, ``()`` entries), nothing
-    reduced. ``error_table=False`` changes the printed text only. The layout of the printed table follows the oracle's
-    ``order`` (:py:func:`format_newton_iter`; an oracle without one: axes labelled by position).
+    reduced. ``error_table=False`` changes the printed text only. The layout of the printed table follows the batch's
+    ``order`` (:py:func:`format_newton_iter`; a batch without one: axes labelled by position).
 
     After a **rejected** trust-region trial (``tr_accepted is False``) the next row starts from the same point with
     the same local model, so it reuses that row's errors -- no queries for an unchanged ``x``. (Reuse is keyed on that
@@ -607,8 +611,9 @@ def make_newton_display(
     >>> np.random.seed(0)
     >>> target = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
     >>> ww, wv = ([np.random.randn(W, N) for N in target.shape] for W in (60, 20))
-    >>> oracle = LeastSquaresOracle('probe', order=())
-    >>> batch, val_batch = LeastSquaresBatch(ww, target.probe(ww)), LeastSquaresBatch(wv, target.probe(wv))
+    >>> oracle = LeastSquaresOracle()
+    >>> batch = LeastSquaresBatch('probe', (), ww, target.probe(ww))
+    >>> val_batch = LeastSquaresBatch('probe', (), wv, target.probe(wv))
     >>> cb, records = bdisp.make_newton_display(oracle, batch, val_batch, print_fn=None)
     >>> x0 = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)).data
     >>> x, stats = bopt.newton_cg(ManifoldGeometryOps(), oracle, batch, x0, max_newton=4, callback=cb)
@@ -619,8 +624,14 @@ def make_newton_display(
     """
     outputs = tuple(getattr(oracle, 'optional_outputs', ()))
     tables = 'r_block_sumsq' in outputs and 'y_block_sumsq' in outputs
-    order = getattr(oracle, 'order', None)
+    order = getattr(batch, 'order', None)
     order = None if order is None else tuple(order)
+    if val_batch is not None:                    # one kind and one order per fit: each batch is read under its own
+        given = (getattr(val_batch, 'kind', None), getattr(val_batch, 'order', None))
+        if given != (getattr(batch, 'kind', None), getattr(batch, 'order', None)):
+            raise ValueError('make_newton_display: the validation batch is of kind %r and order %r, the batch of kind '
+                             '%r and order %r; their tables would set two different quantities side by side'
+                             % (given + (getattr(batch, 'kind', None), getattr(batch, 'order', None))))
     denominators: dict = {}              # 'train' (and 'val'): y_block_sumsq, queried once at the first row's frame
     records: list = []
     previous = {'lm': None}              # the last row's model if it was a rejected TR trial, and its errors

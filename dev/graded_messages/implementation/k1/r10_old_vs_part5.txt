@@ -1,0 +1,2 @@
+compared 4320 keys: {'bitwise': 3695, 'tolerance': 625}; worst 8.60e-16; notes 1320 vs 1320
+RESULT: PASS

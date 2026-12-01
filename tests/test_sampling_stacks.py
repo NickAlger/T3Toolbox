@@ -62,7 +62,7 @@ PAIRS = {'g': ('V_tilde', 'H_tilde'), 'JtJp': ('V_tilde', 'H_tilde'), 'Kp': ('V_
 
 
 class Case:
-    """A stacked call: a frame with ``C``, directions with ``K + C``, a sample with ``W``, data and a weight."""
+    """A stacked call: a frame with ``C``, directions with ``K + C``, a sample with ``W``, data and the two weights."""
 
     def __init__(self, kind, C, K, W, order, call, seed):
         rng = np.random.default_rng(seed)
@@ -90,6 +90,8 @@ class Case:
             else:
                 self.y = rng.standard_normal(self.box + W + C)
                 self.weight = 0.5 + rng.random(self.box + W + C)
+        # the block weight (K1): one number per block, drawn last so that the draws before it are those of M2's cases
+        self.block_weight = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + self.box)
 
     @property
     def at(self):
@@ -99,8 +101,9 @@ class Case:
         """The call's keyword arguments, at direction ``k`` and frame element ``c`` when given, ``W`` flattened."""
         pick = lambda pair: tuple(tuple(core[k + c] for core in cores) for cores in pair) if k is not None else pair
         y, weight = (self.y, self.weight) if c is None else (self.at_element(self.y, c), self.at_element(self.weight, c))
-        arguments = dict(order=self.order, y=self.flat(y, 'y') if flat else y,
-                         weight=self.flat(weight, 'y') if flat else weight, core_directions=pick(self.core_directions))
+        arguments = dict(order=self.order, y=self.flat(y, 'y') if flat else y, block_weight=self.block_weight,
+                         full_weight=self.flat(weight, 'y') if flat else weight,
+                         core_directions=pick(self.core_directions))
         if self.call == '_manifold':
             arguments['variations'] = pick(self.variations)
         return arguments
@@ -309,7 +312,7 @@ class TestTheReferenceAnchor(unittest.TestCase):
                         if name == 'r_block_sumsq':
                             continue                    # a sum over C: the matrix checks it against the engine
                         expected = getattr(sdef, name)('probe', frame, case.sample, None, case.order,
-                                                       y=y_c, weight=weight_c,
+                                                       y=y_c, block_weight=case.block_weight, full_weight=weight_c,
                                                        variations=arguments['variations'],
                                                        core_directions=arguments['core_directions'])
                         k_ = k if name in case.with_K() else ()
@@ -376,10 +379,11 @@ class TestTheDtypeMatrix(unittest.TestCase):
         """Every output of a call wanting ``names`` (all of ``NAMES``); under ``jax.jit`` when ``jit`` (eager jax
         dispatches every contraction on its own, ten times slower here, and the dtype rule is the same)."""
         names = self.NAMES if names is None else names
-        arrays = (tree(case.y), tree(case.weight), tree(case.variations), tree(case.core_directions))
-        call = lambda frame, sample, y, weight, variations, core_directions: sv.sampling_variables(
-            'probe', frame, sample, names, order=case.order, y=y, weight=weight, variations=variations,
-            core_directions=core_directions)
+        arrays = (tree(case.y), tree(case.block_weight), tree(case.weight), tree(case.variations),
+                  tree(case.core_directions))
+        call = lambda frame, sample, y, block, weight, variations, core_directions: sv.sampling_variables(
+            'probe', frame, sample, names, order=case.order, y=y, block_weight=block, full_weight=weight,
+            variations=variations, core_directions=core_directions)
         return leaves((jax.jit(call) if jit else call)(frame, sample, *arrays))
 
     def backends(self):

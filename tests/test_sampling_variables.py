@@ -76,9 +76,9 @@ PROBLEMS = (('small', defs.small), ('tails, L and R ends differ', tails_one_axis
 
 
 def engine(problem, case, names, **extra):
-    """The engine on the problem's frame and the case's input jets, with data, a weight and both directions."""
-    y, weight = problem.data('probe', case)
-    arguments = dict(order=case.order, y=y, weight=weight, variations=(problem.V, problem.H),
+    """The engine on the problem's frame and the case's input jets, with data, a block weight and both directions."""
+    y, block = problem.blocks('probe', case)
+    arguments = dict(order=case.order, y=y, block_weight=block, variations=(problem.V, problem.H),
                      core_directions=(problem.D_dot, problem.L_dot))
     arguments.update(extra)
     return sv.sampling_variables('probe', problem.frame, problem.input_jets(case), names, **arguments)
@@ -86,11 +86,11 @@ def engine(problem, case, names, **extra):
 
 def reference(problem, case, name, variations=None, core_directions=None):
     y, _ = problem.data('probe', case)
-    weight = problem.full_weight('probe', case)             # the reference's weight is of the type of z
+    block = problem.block_weight('probe', case)             # the reference takes the blocks themselves
     variations = (problem.V, problem.H) if variations is None else variations
     core_directions = (problem.D_dot, problem.L_dot) if core_directions is None else core_directions
-    return getattr(sdef, name)('probe', problem.frame, problem.input_jets(case), None, case.order, y=y, weight=weight,
-                               variations=variations, core_directions=core_directions)
+    return getattr(sdef, name)('probe', problem.frame, problem.input_jets(case), None, case.order, y=y,
+                               block_weight=block, variations=variations, core_directions=core_directions)
 
 
 def stacked_directions(problem, seed=0):
@@ -401,17 +401,22 @@ class TestResultDtype(unittest.TestCase):
     def test_float32_anywhere_read_gives_float32(self):
         problem = defs.small()
         case = defs.LINE_1
-        y, weight = problem.data('probe', case)
+        y, block = problem.blocks('probe', case)
+        full = [0.5 + np.random.default_rng(0).random(np.shape(y_i)) for y_i in y]
         sample = problem.input_jets(case)
         frame32 = tuple(tuple(G.astype(np.float32) for G in store) for store in problem.frame)
         sample32 = [w.astype(np.float32) for w in sample]
         y32 = [y_i.astype(np.float32) for y_i in y]
-        for label, frame, sample_, y_, expected in (('all float64', problem.frame, sample, y, np.float64),
-                                                    ('float32 frame', frame32, sample, y, np.float32),
-                                                    ('float32 sample', problem.frame, sample32, y, np.float32),
-                                                    ('float32 data', problem.frame, sample, y32, np.float32)):
+        block32, full32 = block.astype(np.float32), [f_i.astype(np.float32) for f_i in full]
+        for label, frame, sample_, y_, b, w, expected in (
+                ('all float64', problem.frame, sample, y, block, full, np.float64),
+                ('float32 frame', frame32, sample, y, block, full, np.float32),
+                ('float32 sample', problem.frame, sample32, y, block, full, np.float32),
+                ('float32 data', problem.frame, sample, y32, block, full, np.float32),
+                ('float32 block weight', problem.frame, sample, y, block32, full, np.float32),
+                ('float32 full weight', problem.frame, sample, y, block, full32, np.float32)):
             z, f = sv.sampling_variables('probe', frame, sample_, ('z', 'f'), order=case.order, y=y_,
-                                         weight=weight)
+                                         block_weight=b, full_weight=w)
             with self.subTest(case=label):
                 self.assertEqual({z_i.dtype for z_i in z}, {np.dtype(expected)})   # one dtype for the call
                 self.assertEqual(f.dtype, np.dtype(expected))
@@ -472,15 +477,15 @@ class TestNoSafetyMode(unittest.TestCase):
         x64 is on), and no check is skipped or added: a missing argument raises while the function is traced."""
         problem = defs.small()
         case = defs.LINE_3
-        y, weight = problem.data('probe', case)
+        y, block = problem.blocks('probe', case)
         sample = problem.input_jets(case)
         names = NAMES[1:]
         variations, core_directions = stacked_directions(problem), stacked_core_directions(problem)
-        eager = sv.sampling_variables('probe', problem.frame, sample, names, order=case.order, y=y, weight=weight,
+        eager = sv.sampling_variables('probe', problem.frame, sample, names, order=case.order, y=y, block_weight=block,
                                       variations=variations, core_directions=core_directions)
-        jitted = jax.jit(lambda frame, sample, y, weight, variations, core_directions: sv.sampling_variables(
-            'probe', frame, sample, names, order=case.order, y=y, weight=weight, variations=variations,
-            core_directions=core_directions))(problem.frame, sample, y, weight, variations, core_directions)
+        jitted = jax.jit(lambda frame, sample, y, block, variations, core_directions: sv.sampling_variables(
+            'probe', frame, sample, names, order=case.order, y=y, block_weight=block, variations=variations,
+            core_directions=core_directions))(problem.frame, sample, y, block, variations, core_directions)
         tol = 1e-12 if jnp.zeros(()).dtype == jnp.float64 else 1e-5
         for name, a, b in zip(names, eager, jitted):
             with self.subTest(name=name):

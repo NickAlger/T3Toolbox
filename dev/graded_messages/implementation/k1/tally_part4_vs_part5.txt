@@ -1,0 +1,78 @@
+baseline: 1914 nodes {'PASSED': 1908, 'SKIPPED': 5, 'SUBPASSED': 90809, 'XFAIL': 1}
+new:      1904 nodes {'PASSED': 1898, 'SKIPPED': 5, 'SUBPASSED': 90624, 'XFAIL': 1}
+  tests/backend/test_curvature.py::TestExactLocalModel::test_stacked_with_a_full_weight_equals_per_element
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_data_metric.py::TestBlocksToWeight::test_the_placement_against_a_loop
+      baseline {'SUBPASSED': 10, 'PASSED': 1}
+      new      {}
+  tests/test_data_metric.py::TestBlocksToWeight::test_wrong_blocks_raise
+      baseline {'SUBPASSED': 7, 'PASSED': 1}
+      new      {}
+  tests/test_data_metric.py::TestStructure::test_a_packed_r_with_a_ragged_weight_raises
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_data_metric.py::TestStructure::test_a_weight_never_grows_r
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_data_metric.py::TestStructure::test_a_weight_of_another_rank_raises_and_no_weight_takes_any_r
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_data_metric.py::TestStructure::test_the_mode_count_of_a_ragged_r_is_exact
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {}
+  tests/test_data_metric.py::TestStructure::test_the_result_has_r_s_shapes_and_structure
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_data_metric.py::TestStructure::test_the_scale_is_a_scalar
+      baseline {'SUBPASSED': 3, 'PASSED': 1}
+      new      {}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_every_argument_is_required
+      baseline {'PASSED': 1}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_the_refusals
+      baseline {'SUBPASSED': 31, 'PASSED': 1}
+      new      {'SUBPASSED': 38, 'PASSED': 1}
+  tests/test_data_metric.py::TestValues::test_apply_and_entries
+      baseline {'SUBPASSED': 90, 'PASSED': 1}
+      new      {'SUBPASSED': 72, 'PASSED': 1}
+  tests/test_data_metric.py::TestValues::test_probe_ragged_with_a_tuple_and_with_an_array_weight
+      baseline {'SUBPASSED': 36, 'PASSED': 1}
+      new      {'SUBPASSED': 30, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation
+      baseline {'SUBPASSED': 326, 'PASSED': 1}
+      new      {'SUBPASSED': 284, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_jit_the_three_data_metrics
+      baseline {'SUBPASSED': 98, 'PASSED': 1}
+      new      {'SUBPASSED': 70, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_one_dispatch_over_all_the_inputs_of_a_call
+      baseline {'SUBPASSED': 22, 'PASSED': 1}
+      new      {'SUBPASSED': 20, 'PASSED': 1}
+  tests/test_jets.py::TestCheckers::test_every_public_function_has_a_doctest
+      baseline {'SUBPASSED': 20, 'PASSED': 1}
+      new      {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_jets.py::TestDerivativeData::test_a_given_weight_and_validation_data_are_converted
+      baseline {'SUBPASSED': 5, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDerivativeData::test_the_objective_written_on_derivatives_is_reproduced
+      baseline {'SUBPASSED': 6, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDerivativeData::test_the_weight_goes_the_opposite_way_on_its_jet_axes
+      baseline {'SUBPASSED': 58, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting
+      baseline {'SUBPASSED': 19, 'PASSED': 1}
+      new      {'SUBPASSED': 15, 'PASSED': 1}
+  tests/test_optimizers_frontend.py::TestTheTranslation::test_each_old_form_is_the_new_form
+      baseline {'SUBPASSED': 7, 'PASSED': 1}
+      new      {'SUBPASSED': 9, 'PASSED': 1}
+  tests/test_optimizers_frontend.py::TestTheTranslation::test_newton_cg_weight_forms_and_kinds
+      baseline {'SUBPASSED': 11, 'PASSED': 1}
+      new      {'SUBPASSED': 13, 'PASSED': 1}
+  tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked
+      baseline {'SUBPASSED': 16, 'PASSED': 1}
+      new      {'SUBPASSED': 18, 'PASSED': 1}
+  tests/test_type_laws.py::TestDataMetric::test_the_batch_method
+      baseline {'SUBPASSED': 12, 'PASSED': 1}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+25 nodes differ

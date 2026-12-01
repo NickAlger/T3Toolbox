@@ -1,0 +1,17 @@
+Fit a Tucker tensor train to APPLY-DERIVATIVE data of a Hilbert tensor -- via the LIBRARY optimizers.
+
+Hilbert tensor: shape (12, 12, 12, 12)  (20,736 entries),  order d=4
+Measurements: apply-derivatives orders 0..4  (10 train + 5 val base pts, 30 directions each, 1% noise).
+Fit by library topt.mc_sgd over the 'apply_derivatives' kind (ω = 1/s_vec; X-slice draw of 2 frame pt(s)/step).
+
+level        tucker / tt ranks   DOF iters     train       val      true    oracle
+----------------------------------------------------------------------------------
+    1 (1, 1, 1, 1) (1, 1, 1, 1, 1)    45   185 2.199e-01 2.559e-01 2.096e-01 1.815e-01
+    2 (2, 2, 2, 2) (1, 2, 2, 2, 1)    92   145 5.813e-02 8.784e-02 6.580e-02 4.506e-02
+    3 (3, 3, 3, 3) (1, 3, 3, 3, 1)   153   150 1.436e-02 3.001e-02 1.627e-02 6.766e-03
+    4 (4, 4, 4, 4) (1, 4, 4, 4, 1)   240    20 1.407e-02 2.980e-02 1.532e-02 7.564e-04
+    5 (5, 5, 5, 5) (1, 5, 5, 5, 1)   365    85 1.171e-02 2.869e-02 1.379e-02 6.834e-05
+----------------------------------------------------------------------------------
+
+Noise floor (relative): 1.0e-02    (total fit time 8.5s)
+Best ranks by validation error: level 5  (val 2.869e-02, true error 1.379e-02, DOF 365).

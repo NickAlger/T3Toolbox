@@ -1580,3 +1580,123 @@ ones), since neither conversion can be caught by a number. Part 0 also brings th
 or drawn batch of another kind or order. The public docstrings of a part are written in full and reviewed before it
 is built (`k1/prose_edits.md`: parts 0 and 1 done). For the maintainer at K2: a public full-weight checker
 (`K_ARC_DECISIONS.md` 29).
+K1 part 0 (the kind and the order into the batch), 2026-11-26 00:10: `K1_part0_HANDOVER.md`, `K1_part0_REVIEW_r1.md`
+SIGN OFF (the reviewer's own record of the old tree: 9,156 battery arrays and 3,017 notes bitwise equal, optimizer
+paths and the jitted query included; 31 attacks on the built batch class pass on Python 3.11 and the 3.9 floor; the
+71 constructions the audit could not pair read by hand, each with its old oracle's kind and order; its own full
+suite run on the final tree: 1,887 passed, 5 skipped, 1 xfailed, 90,148 subtests; six mutations, five caught, the
+sixth an untested branch, since tested). Module doctests 321, 47 pages, 14 examples, Sphinx 0 warnings, slow tier 52
+passed (the implementer's runs). `LeastSquaresBatch(kind, order, sample, y, *, weight=, minibatch_scale=,
+drawn_indices=)` with `check`, `take`, `n_measurements` (a property), `data_metric`; `LeastSquaresOracle()` with no
+fields; `pack_batch(batch, N=None)`; `flat_draw(batch, batch_size)`; the frontend refuses a validation or drawn
+batch of another kind or order, the display likewise. **Committed to `k1-wip`** and pushed there as a backup.
+`K_ARC_DECISIONS.md` 32 to 35. Next: part 1 (the dense reference and the test oracles), with a third implementer.
+K1 part 1 (the independent references), 2026-11-26 01:20, built by a third implementer and reviewed by a fourth
+reviewer: `K1_part1_HANDOVER.md`, `K1_part1_REVIEW_r1.md` SIGN OFF. The dense reference `sampling_definitions` reads
+`block_weight` and `full_weight` in its own code (no import of `jets` or the engine, checked by a profile hook over
+its 37 functions); the reviewer's own dense pins, written before it saw the build: 1,968 checks pass (`w_tilde`, `f`,
+`r_block_sumsq`, `Jp_norm_sq`, and `g` and `JtJp` entry by entry; three kinds; jets in one and two variables; sizes
+that coincide), eleven mutations of its own all caught. `g` and `JtJp` pinned by pairings computed in loops (the
+design's "through d/dt f" would have been circular); a law test over the 17 functions that build the seed; one
+engine-against-reference case with both weights. The weights audit: 40 reason lines for full weights, none a block
+weight in disguise. Suite 1,890 passed, 5 skipped, 1 xfailed, 90,398 subtests. **Committed to `k1-wip`.**
+`K_ARC_DECISIONS.md` 36 to 39. Next: part 2 (the engine and its steps), after its public docstrings are written in
+full and reviewed.
+K1 part 2's prose round (2026-11-26, 01:36): the engine's and the steps' public texts written in full
+(`k1/prose_edits.md` §3) and signed off after two rounds (`K1_part2_PROSE_REVIEW_r1.md`, `_r2.md`), with the dtype
+rule of `jets._metric` made exact and the rule table's four wide rows laid out. **The session stops here** (the
+maintainer's limit, 03:00 CT), at a part boundary: K1's parts 0 and 1 are on `k1-wip` (pushed), part 2's build is
+next. Resume from `K_ORCHESTRATOR_HANDOFF.md` §0, `K_IMPLEMENTER_CARRYOVER.md`, `K_REVIEWER_CARRYOVER.md`.
+
+### The session resumed (2026-11-30, 23:48 CT); K1 part 2 committed (2026-12-01, 02:59)
+
+The maintainer: the decisions so far are fine; the full weight's public checkers are Claude's to decide at K2; the
+count of `typ.Any` new to the refactor against pre-existing (`K_ARC_DECISIONS.md`, "The session resumed": 305 lines
+outside the exempt dense reference, 63 unchanged since the base, 242 new or rewritten).
+**K1 part 2 (the engine and its steps on two weights)**, built by a fourth implementer, reviewed by a fifth and a
+sixth reviewer (the fifth's context ran out before three checks): `K1_part2_HANDOVER.md`, `K1_part2_REVIEW_r1.md`,
+`K1_part2_RESPONSE_r1.md`, `K1_part2_REVIEW_r2.md` SIGN OFF. `jets._metric`, the private core of
+`gamma * block**2 * full**2`; the engine's arguments `block_weight`, `full_weight`, its structural checks (run before
+the packing), its masking of `y` and the full weight; the four rule rows in the table's overflow form; one bridging
+line in the oracle until part 4. Evidence, by the reviewers' own tools, written before they saw the build: 1,210
+dense pins of the engine (three kinds, both frame types, jets in one and two variables, `K`, `C`, ragged and
+uniform with junk in every padding), a 160-row table of the rule's refusals and acceptances, a dtype matrix of 408
+checks, all passing; the battery's 2,312 single-weight engine rows bitwise against the tree before K1 and 548
+both-weights rows to rounding; no batch runs with other numbers through the bridge (91 cases bitwise, 25 refused);
+22 reviewer mutants, each caught by the pins or the refusal table. **Red by design:** 172 nodes (recorded per subtest
+in `k1/part2_EXPECTED_RED.txt`, each with its cause; 170 predicted independently from the base tree, and 170 turn
+green when the refused objects are written out to their legal shapes, so nothing is hidden behind the red), one page's
+doctests and 4 of 14 examples, until part 4. **Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 42 to 50. Part 3's
+prose is written in full (`k1/prose_edits.md` §2) and goes to review; a fifth implementer builds part 3.
+K1 part 3 (the public surface of `jets`), 2026-12-01 05:57: `probe_data_metric`, `apply_data_metric`,
+`entries_data_metric`; `probe_jet_to_dual_jet`, `apply_jet_to_dual_jet`, `probe_dual_jet_to_jet`,
+`apply_dual_jet_to_jet` (the old pair removed); `derivative_block_weight_to_taylor`;
+`prepare_probe_derivative_data`, `prepare_apply_derivative_data`; `check_data` exact on `y`; the old
+`data_metric` routed through `_metric`, bitwise the same. Its prose was written in full and signed off in two
+rounds before the build (among the findings: the caution on a relative full weight had lost the condition "computed
+on the Taylor data"). Built by a fifth implementer from the signed-off texts; reviewed in three rounds by a seventh
+and an eighth reviewer, each with its own dense model written before it saw the build (3,337 checks of the ten
+functions against index loops; 1,385 refusal and dtype checks; 35 mutants, all caught by the part's own tests at
+the end). Found and fixed in review: with no jets the returned block weight was the caller's own array with an
+integer dtype kept, where the texts promise a new array (fixed; the aliases that no text promised against are now
+stated in each docstring); three behaviours covered by no test (three cells added). The suite on the fixed tree:
+the same 172 red nodes as part 2 (red by design until part 4), no new red, no cause moved; module doctests 329;
+Sphinx 0 warnings. Found on the way: the gate's pages step stopped at the first failing page, so
+`docs/numerical_contracts.md` had been red since part 2 unrecorded; `run_gate.sh` now runs each page on its own.
+**Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 47 to 70. Part 4's prose is written and approved for the build
+(`k1/prose_edits.md` §8; the builder's own reading found two silent wrong answers in the oracle's helper before any
+code was written); a seventh implementer builds part 4, a ninth reviewer prepares for it.
+K1 part 4 (the fitting layer and the translation), 2026-12-01 09:25: `LeastSquaresBatch(kind, order, sample, y, *,
+block_weight=, full_weight=, minibatch_scale=, drawn_indices=)`; its `data_metric`, `check`, `take` on the two
+weights; the oracle's bridging line gone; its two data sums through one helper that checks `y`, the full weight and
+the block weight by the engine's rule against shapes read off the frame, then packs, then masks by selection (the
+checks were added to the design by the builder's and the reviewer's readings: a query for `y_block_sumsq` alone
+never reaches the engine, and would have broadcast a size-1 axis or placed a wrong block table silently);
+`pack_batch` with one packer; `pack_data`, `_pack_data_space`, `check_weight` deleted; six two-weight names
+re-exported from `t3toolbox.fitting`; the translation of the 2026.5.0 call form passes the old weight matrix as the
+block weight (and again accepts packed probe data on a uniform start, which 2026.5.0 ran and the branch had refused
+since P16); 226 sites in 26 test files converted, by a scan that now finds none. **The branch is green again:**
+suite 1,908 passed, 5 skipped, 1 xfailed (the reviewer's own run); all 172 nodes red since part 2 green; module
+doctests 327; 47 pages, each run on its own; 14 examples, every printed number as before K1; Sphinx 0 warnings; slow
+tier 52 passed. **Every fit gives the numbers it gave before K1,** by the reviewer's own record of `282b46a9`
+(13,246 arrays: bitwise with one weight or none, optimizer paths included; to rounding, worst 1.9e-14, with both
+weights or on the uniform layer's own sums) and by the battery (its rounding matcher fixed). No test turned green by
+being made easier: of the 172 tests, 151 unchanged against the tree before K1 after the intended renames, 6 changed
+on purpose (size-1 structural axes are now refusals), 15 read one by one. Found in review and fixed: a translation
+case no test covered (no weight at order 2: a mutant changed the losses by 60% and survived; two pins added from the
+tree before K1); a harness branch no test ran. **Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 57 to 75. Next:
+part 5 (the four old names deleted with their last callers, the transitional texts, K1's full gate), then the squash.
+
+### K1 complete and squashed onto `graded-messages` (2026-12-01, 13:04): the two weights
+
+**Part 5** (the four old one-weight functions of `jets` deleted with their last callers, their tests re-based or
+deleted with their subject, the transitional texts removed, 16 `typ.Any`s tightened,
+`docs/contributor/signature_style.md`'s example replaced): `K1_part5_PLAN.md`, `K1_part5_BUILD_NOTES.md`,
+`K1_part5_PROSE_REVIEW_r1.md`, `K1_part5_HANDOVER.md`, `K1_part5_REVIEW_r1.md` (no finding in the library or the
+tests; the floor runs left undone and made by the orchestrator: `K_ARC_DECISIONS.md` 81).
+**K1 as a whole** (`K1_part5_HANDOVER.md` §7; the tenth reviewer read it as one change): the fit's weight is two
+named weights that multiply, `M = gamma * block_weight**2 * full_weight**2` (`block_weight` exactly the block
+shape, `(d,)+F`, `F` or `()`; `full_weight` of `z`'s shape, a size of 1 only on the stack axes `W` and `C`);
+`y` exactly `z`'s shape (only `C` may be 1); the public metric split by kind; the kind and the order in the batch,
+with `check`, `take`, `n_measurements`, `data_metric`; `LeastSquaresOracle()` without fields;
+`flat_draw(batch, batch_size)`. Removed: `data_metric`, `blocks_to_weight`, `derivative_weight_to_taylor_weight`,
+`prepare_derivative_data`, `jet_to_dual_jet`, `dual_jet_to_jet`, `check_weight`, `pack_data`,
+`_pack_data_space`. The public surface is the plan's (checked name by name with signatures against `282b46a9`).
+**Evidence at the end:** suite 1,898 passed, 5 skipped, 1 xfailed, 90,624 subtests (the builder's run and the
+reviewer's own); module doctests 323; quickstart; 47 pages, each on its own; 14 examples printing the numbers of the
+tree before K1; Sphinx 0 warnings; slow tier 52 passed; all 34 changed test files green on the Python 3.9 floor
+environment. Every single-weight result is bitwise what `282b46a9` computed, optimizer paths included, by three
+independent records (the battery; the ninth reviewer's 13,246 arrays; the tenth's extension to a stack of
+directions, a uniform corewise point, `d` of 2 and 4, and jax); with both weights the product is regrouped
+(`b² f²` against `(b f)²`): at most 8.8e-16 on the outputs and 1.9e-14 on optimizer losses. Of K0's 1,888 test
+nodes: 1,845 kept, 18 renamed, 25 deleted with their subject; 42 added. The rule "a size of 1 only on a stack axis"
+gives the same verdict in the five places that enforce it (1,308 cases). `typ.Any` on the signatures K1 touched: 67,
+each classed (an object in two forms; duck-typed by design; older than K1).
+**Left to later slices** (`K1_part5_PLAN.md` §4, final; `K_ARC_DECISIONS.md`): K2, the public full-weight checker
+(on `jets._check_against_z`), `RaggedOrPacked`, the union alias for objects held in either form (open with the
+maintainer), the eight texts naming `unpack_vectors(packed, mode_sizes)`; K3, one exception type for a wrong
+container, the checkers reading `value[i]` for a shape; K4, `pack_batch`'s width check of a packed member; K5,
+selection in the engine (and before the cast), the shape rules stated twice (three pairs), the apply and entries
+cases of `TestKpAtTTSlack`; P17, the translation's pins (none covers packed data); P19, the narrative pages on the
+weight, the `ω` sites, the upgrade note (`flat_draw` and the old call form are all that was released).
+Decisions: `K_ARC_DECISIONS.md` 21 to 83. Tokens, K1: about 12M (Opus), by the agents' own counts.

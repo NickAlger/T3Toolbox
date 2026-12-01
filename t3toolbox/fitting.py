@@ -34,17 +34,17 @@ The functions a user calls before fitting are reachable here under their backend
 import from ``t3toolbox.backend``:
 
   * derivative data to the library's Taylor coefficients: :py:func:`derivatives_to_taylor`,
-    :py:func:`taylor_to_derivatives`, :py:func:`derivative_weight_to_taylor_weight`, and
-    :py:func:`prepare_derivative_data`, which does the data, the validation data and the weight in one call
-    (:py:mod:`t3toolbox.backend.jets`);
+    :py:func:`taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
+    :py:func:`prepare_probe_derivative_data` / :py:func:`prepare_apply_derivative_data`, which do the data, the
+    validation data and the block weight in one call (:py:mod:`t3toolbox.backend.jets`);
   * badly scaled data: :py:func:`data_block_norms`, :py:func:`equalizing_weight`, :py:func:`rescale_direction`
     and :py:func:`t3_unscale_coordinates` (:py:mod:`t3toolbox.backend.data_preparation`), and this module's own
     :py:func:`rescale_coordinates`, which checks the form of the scales (one per coordinate) and then calls the
     backend function of the same name, which does not; a tensor fitted in rescaled coordinates also has the
     method ``x.unscale_coordinates(scales)``, which makes the same check;
-  * the data metric: :py:func:`data_metric`, ``gamma * omega**2 * r`` elementwise, what a transpose is applied to for
-    the gradient of a weighted fit (a batch has it as the method ``batch.data_metric(r)``), and
-    :py:func:`blocks_to_weight`, which makes its weight (of the type of ``z``) from one value per block;
+  * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
+    ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
+    fit (a batch has the metric of its kind as the method ``batch.data_metric(r)``);
   * the input jets a sampling function with a jet shape takes: :py:func:`affine_jet` (the line ``w + s p``, or a
     point moved along several directions) and :py:func:`index_to_one_hot` (the one-hot vectors of a grid point),
     also reachable from ``t3toolbox`` itself.
@@ -79,10 +79,12 @@ from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch   # 
 from t3toolbox.backend.jets import (                # reachable here under their backend names
     derivatives_to_taylor,
     taylor_to_derivatives,
-    derivative_weight_to_taylor_weight,
-    prepare_derivative_data,
-    data_metric,
-    blocks_to_weight,
+    derivative_block_weight_to_taylor,
+    prepare_probe_derivative_data,
+    prepare_apply_derivative_data,
+    probe_data_metric,
+    apply_data_metric,
+    entries_data_metric,
     affine_jet,
     index_to_one_hot,
 )
@@ -97,9 +99,10 @@ from t3toolbox.backend.common import *
 
 __all__ = ['LocalModel', 'local_model',
            'LeastSquaresOracle', 'LeastSquaresBatch',
-           # derivative data, the data metric and its weight (the backend functions)
-           'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_weight_to_taylor_weight',
-           'prepare_derivative_data', 'data_metric', 'blocks_to_weight',
+           # derivative data and the data metric (the backend functions)
+           'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_block_weight_to_taylor',
+           'prepare_probe_derivative_data', 'prepare_apply_derivative_data',
+           'probe_data_metric', 'apply_data_metric', 'entries_data_metric',
            # the input jets (the backend functions)
            'affine_jet', 'index_to_one_hot',
            # preparing the data of a fit (the backend functions, and this module's own rescale_coordinates)
@@ -340,8 +343,8 @@ class LocalModel:
     >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(15, N) for N in (6, 7, 8)]    # 15 samples, each a (w_1, w_2, w_3)
     >>> y = x.apply(ww) - np.random.randn(15)                # data whose residual at x is known
-    >>> oracle = fitting.LeastSquaresOracle('apply', order=())
-    >>> batch = fitting.LeastSquaresBatch(ww, y)
+    >>> oracle = fitting.LeastSquaresOracle()
+    >>> batch = fitting.LeastSquaresBatch('apply', (), ww, y)
 
     On the **manifold** geometry the gradient ``g = Π Jᵀ(M r)`` is a gauged tangent and ``H p`` stays on the
     gauged tangent space:
@@ -579,33 +582,32 @@ def _tied(geometry, x):
     return t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, sharing))
 
 
-def _is_packed(oracle, batch) -> bool:
+def _is_packed(batch) -> bool:
     '''Whether a least-squares batch is already packed for the uniform layer (its sample a supercore, not a list).
     Asked only for a uniform point: a ragged point's batch is always checked.'''
-    return (getattr(oracle, 'kind', None) in ('probe', 'apply') and isinstance(batch, LeastSquaresBatch)
+    return (isinstance(batch, LeastSquaresBatch) and batch.kind in ('probe', 'apply')
             and not isinstance(batch.sample, (tuple, list)))
 
 
 def prepare_batch(
-        oracle,
         batch,
         x,                           # the point: its shape, and on the uniform layer its width N
         check:  bool = True,         # False: pack only (a draw's batch, made by the caller's draw every step)
 ):                                   # the batch the backend takes (packed on the uniform layer)
     '''The frontend's batch handling, the one place for it (private to the frontend; the optimizers and
-    :py:func:`local_model` share it): ``oracle.check_batch(batch, x.shape, stack_shape=x.stack_shape)`` when the oracle
-    has it (structural, before any work; O-18: the data and the weight of a stacked ``x`` carry its stack ``C``, of size 1
+    :py:func:`local_model` share it): ``batch.check(x.shape, stack_shape=x.stack_shape)`` when the batch has it
+    (structural, before any work; O-18: the data and the full weight of a stacked ``x`` carry its stack ``C``, of size 1
     where they are shared), then, for a uniform ``x``, a ``LeastSquaresBatch`` packed with
     :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`. A batch already packed for a uniform ``x`` is neither
-    checked (the checker reads the ragged form) nor packed again; another oracle's batch passes unchanged.'''
+    checked (the checker reads the ragged form) nor packed again; a batch of another type passes unchanged.'''
     if batch is None:
         return None
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
-    packed = uniform and _is_packed(oracle, batch)
-    if check and hasattr(oracle, 'check_batch') and not packed:
-        oracle.check_batch(batch, tuple(x.shape), stack_shape=tuple(x.stack_shape))
+    packed = uniform and _is_packed(batch)
+    if check and callable(getattr(batch, 'check', None)) and not packed:
+        batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))
     if uniform and isinstance(batch, LeastSquaresBatch) and not packed:
-        return ufit.pack_batch(oracle.kind, oracle.order, batch, x.N)
+        return ufit.pack_batch(batch, x.N)
     return batch
 
 
@@ -647,8 +649,8 @@ def check_given_frame(
 
 def local_model(
         geometry,                                  # MANIFOLD / COREWISE / UNIFORM_* / a SharedGeometry over one
-        oracle,                                    # e.g. LeastSquaresOracle('probe', order=(3,))
-        batch,                                     # e.g. LeastSquaresBatch(affine_jet(ww, pp), y, weight)
+        oracle,                                    # e.g. LeastSquaresOracle()
+        batch,                                     # e.g. LeastSquaresBatch('probe', (3,), affine_jet(ww, pp), y)
         x,                                         # the point: a TuckerTensorTrain or a UniformTuckerTensorTrain
         regularizer:        typ.Any = None,        # e.g. IdentityRegularizer(lam)
         hessian:            str = 'gauss_newton',  # or 'exact'
@@ -657,7 +659,7 @@ def local_model(
 ) -> LocalModel:                                   # tangents in and out, the same-frame guard
     '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
-    It checks the batch (``oracle.check_batch``, when the oracle has it), packs it for a uniform ``x``, and in safe
+    It checks the batch (``batch.check``, when the batch has it), packs it for a uniform ``x``, and in safe
     mode checks a ``frame`` the caller gives (:py:func:`check_given_frame`: orthonormal, consistent, tied on a shared
     geometry, representing ``x``), then calls the
     backend :py:func:`~t3toolbox.backend.optimizers.local_model`. The model keeps the user's point: no reduction to
@@ -674,8 +676,8 @@ def local_model(
     >>> target, x = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> ww, pp = ([np.random.randn(30, N) for N in (4, 5, 6)] for _ in range(2))
     >>> jet = fitting.affine_jet(ww, pp)                       # the lines ww + s pp
-    >>> oracle = fitting.LeastSquaresOracle('probe', order=(1,))
-    >>> batch = fitting.LeastSquaresBatch(jet, target.probe(jet, (1,)))
+    >>> oracle = fitting.LeastSquaresOracle()
+    >>> batch = fitting.LeastSquaresBatch('probe', (1,), jet, target.probe(jet, (1,)))
     >>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x, hessian='exact')
     >>> p = t3m.MANIFOLD.randn(model.frame)
     >>> bool(np.isclose(float(model.quadratic(p)), float(model.gn_quadratic(p) + model.curvature_quadratic(p))))
@@ -683,7 +685,8 @@ def local_model(
 
     A bad batch raises before any work:
 
-    >>> fitting.local_model(t3m.MANIFOLD, oracle, fitting.LeastSquaresBatch(ww, batch.y), x)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> bad = fitting.LeastSquaresBatch('probe', (1,), ww, batch.y)       # the points, not their lines
+    >>> fitting.local_model(t3m.MANIFOLD, oracle, bad, x)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
     ValueError: ...
     '''
@@ -696,7 +699,7 @@ def local_model(
         check_given_frame(geometry, frame, x, 'local_model')
     else:
         x = _tied(geometry, x)
-    bbatch = prepare_batch(oracle, batch, x)
+    bbatch = prepare_batch(batch, x)
     frame_data = centers = None
     if frame is not None:                                                # the caller's frame, without centers
         frame_data = frame.data

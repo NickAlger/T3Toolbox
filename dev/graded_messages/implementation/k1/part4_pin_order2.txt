@@ -1,0 +1,4 @@
+# k1/part4_pin_order2.py on git archives (2026-12-01): 282b46a9, then part 4's tree (identical); v2026.5.0's tests lack the helpers
+== 282b46a9
+'Q_applyd2_noweight': (23.557029760782687, 24.51594928189586),
+'R_probed2_noweight': (453.9038406334754, 25.28044125905997),

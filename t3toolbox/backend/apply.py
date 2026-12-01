@@ -73,7 +73,7 @@ def t3_apply_ambient_transpose(
     a base point's cores) and the *tangent* transpose (Riemannian gradient) -- see ``docs/transposes.md`` for the full
     taxonomy. ``c`` is an element of ``Y`` (``ℝ`` per sample), paired with ``apply``'s output:
     ``<J^T c, T> = <c, apply(T, ww)>``, with no metric (for a weighted fit's, pass
-    ``data_metric(r, weight, minibatch_scale)``).
+    ``batch.data_metric(r)`` or ``apply_data_metric``).
 
     - ``sum_over_samples=False`` (primary): ``W`` is a passthrough stacking axis -- a ``W (+ C)`` stack
       of rank-1 CP tensors (CP rank ``R=1``).
@@ -162,7 +162,7 @@ def tv_apply_transpose(
 
     ``c`` is an element of ``Y`` (``P*`` per sample; a stack ``K`` of them allowed), paired with ``z`` slot by slot. It
     carries no metric, and none is applied here: for the gradient of a weighted least-squares fit pass
-    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` wanting ``JtJp`` with
     ``c`` held as ``Jp`` (the route of a held ``Jp``: ``J^T`` of the vector held; the engine turns ``c`` into its
     dual-jet form inside). The blocks are summed over the samples by default. For repeated calls at one frame (inside an
@@ -247,7 +247,7 @@ def t3_apply_corewise_transpose(
 
     ``c`` is an element of ``Y`` (``P*`` per sample; a stack ``K`` of them allowed), paired with ``z`` slot by slot. It
     carries no metric, and none is applied here: for the gradient of a weighted least-squares fit pass
-    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` on the corewise point
     ``x`` wanting ``JtJp`` with ``c`` held as ``Jp``. Summed over the samples by default. For repeated calls at one
     frame (inside an iterative solver), call :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with
@@ -290,7 +290,7 @@ def t3_apply_corewise_hessian(
 
     ``c`` is an element of ``Y`` (``P*`` per sample), paired with ``z`` slot by slot. It carries no metric, and none is
     applied here: for the curvature term of a weighted least-squares fit (``Kp`` at ``c = M r``), pass
-    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of
     :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` on the corewise point ``x`` wanting ``Kp`` with
     ``c`` held as ``r``. Summed over the samples (``sum_over_samples=False``: per sample, ``W`` leading the blocks'

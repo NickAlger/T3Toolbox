@@ -4,15 +4,37 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (2026-11-26, 01:36 CT): K1 is in progress on the branch `k1-wip`
+## 0. RESUME HERE (written 2026-12-01, 13:10 CT, when K1 was squashed)
 
-**Switch to the branch `k1-wip` (pushed to the remote) and read this file there**: its section 0 says where things
-stand. In short: K0 is done (`282b46a9` here, CI green). K1 is designed and approved (`K1_DESIGN_NOTE.md` here), and
-its parts 0 and 1 of six are built, reviewed and committed on `k1-wip`; part 2 (the engine) is next. The branch is
-squashed into one commit here when its last part's gate passes. This branch's copy of the log and of the decision
-record stops at K1's approval; the current ones are on `k1-wip`.
+The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
+happened since, and where to pick up:**
 
-## 1. Where things stand
+- **K0 is done** (`282b46a9`) **and K1 is done**: one squashed commit on `graded-messages` ("K1: the two weights").
+  K1 was built in six reviewed parts on the side branch `k1-wip`, which is kept (local and on the remote) as the
+  record of the parts; nothing is built on it any more.
+- **The next slice is K2**: `backend/packing.py` (additive), `frame_stack_shape` public, the form-preserving type
+  **`RaggedOrPacked`** (the plan's `PerSite`; the maintainer's name), and what K1 left for it (`LOG.md`, the entry
+  "K1 complete"; `K1_part5_PLAN.md` §4): the public full-weight checkers (Claude's to decide, the maintainer has
+  said; build them on `jets._check_against_z`); the union alias for objects held in either form (**open with the
+  maintainer**: raise it in K2's design); the eight texts that name `unpack_vectors(packed, mode_sizes)`.
+- **How a slice is run** (what K0 and K1 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. An agent
+  lasts about one phase after its orientation, so each hands over in `K_IMPLEMENTER_CARRYOVER.md` or
+  `K_REVIEWER_CARRYOVER.md` and a fresh one starts from it; ask each for its remaining context after every turn.
+  The reviewer orients while the implementer works and writes its own checks before it sees the work; a new
+  implementer reads its predecessor's texts as their first reader before it builds. Public docstrings are written in
+  full and reviewed before the code (a `prose_edits.md` per slice). Lists of sites are scans, not hand-written.
+  Reviewers start their long runs first, detached. A large slice is built in parts on a side branch, each part
+  committed there when signed off, the unreviewed tree backed up on the remote by `git stash create` and a push to a
+  temporary branch; the squash goes through `git merge --squash`.
+- **Read first:** `LOG.md` from "The packing sub-arc (K0 to K7) starts" to the end; `K_ARC_DECISIONS.md` whole (83
+  entries and the maintainer's instructions during the arc); then this page's sections 3 to 6.
+- **Waiting for the maintainer:** the union alias (above). After the arc: the discussion of the decision log, and
+  the audit of `typ.Any` in the sampling layer and downstream (`backend/sampling_definitions.py` exempt; K1's
+  handover has the table of the 67 on the signatures it touched, each classed).
+- **The working tree** is on `graded-messages`; the untracked files at the repository root
+  (`release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`) are the maintainer's and are left alone.
+
+## 1. Where things stand (at the arc's start, 2026-11-25)
 
 - Branch `graded-messages`; the plan and its records were committed on 2026-11-25 (`git log -1` shows the commit, "dev:
   the packing sub-arc planned"). Not pushed at the time of writing: ask the maintainer before the first push, or push
@@ -22,6 +44,10 @@ record stops at K1's approval; the current ones are on `k1-wip`.
 - The M arc's logged decisions were ruled in the same session (`M_ARC_DECISIONS.md`, last section). Still pending with
   the maintainer, and not this arc's: the sampling audit's decisions 3 (corewise placement) and 4 (the name
   "Hessian"). After K7: the small `from_t3` slice, then P17, P18, P19 (P20 is K0 now).
+- **After K7, with the maintainer (his request, 2026-11-25): an audit of every `typ.Any` in the sampling layer and
+  what is downstream**, case by case: why it is there, and whether it can be made strict (`sampling_definitions` is
+  exempt, his ruling). The handovers of K1 to K7
+  list the ones each slice leaves (`K_BRIEF.md` §5); the count before K1 is in `K_ARC_DECISIONS.md`.
 - Untracked files to leave alone: `release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`.
 
 ## 2. Read these on resuming, in this order

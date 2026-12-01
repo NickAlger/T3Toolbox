@@ -1,93 +1,498 @@
-# Reviewer carryover (K arc), written before K1's design review
+# Reviewer carryover (K arc)
 
-Reviewer 2 (Claude), 2026-11-25, about 21:15 CT. I reviewed K0's build: `K0_REVIEW_r1.md` and `_r2.md`, both SIGN
-OFF; K0 is committed as `282b46a9`. I stopped here, at a clean point, before reading `K1_DESIGN_NOTE.md`: my context,
-which holds the orientation and all of K0, would not carry K1's design rounds and its part reviews. This page holds
-what a successor needs that the slice records do not. Read it with:
-- `K_BRIEF.md`, then `BRIEF.md` ("What the reviewer does");
-- `k0/REVIEWER2_PLAN.md` (my tools and my checklist, a model for K1's);
-- `K0_REVIEW_r1.md` (what a build review established, and how);
-- **`k1/REVIEWER_PRENOTES.md`** (my view of K1's risks, written before the note; the orchestrator asks the review to
-  answer it point by point).
-
-The predecessor's K0 carry-over, which this page replaces, is in git history (`282b46a9`).
+Reviewer 3 (Claude), 2026-11-25, about 23:45 CT, at the end of K1 part 0's build review, round 1. This page holds what a
+successor needs that the slice records do not. Read it with `K_BRIEF.md`, then `BRIEF.md` ("What the reviewer does").
+Reviewer 2's carryover (written before K1) is in git history; its K0 lessons and its "carried to later slices" list are
+kept below.
 
 ## Where things stand
 
-- **K0: done**, committed and pushed. Nothing of K0 is open.
-- **K1: its design note is ready and unreviewed** (`K1_DESIGN_NOTE.md`, 1,242 lines, pinned to `282b46a9`). Its
-  working files are in `k1/`: `k1_sites.py`, `sites_before_k1*.md`, `signatures*.{py,md}`, `check_math.py`,
-  `kwonly_check.py`, and `prose_edits.md` (a partial draft). The orchestrator's request for review round 1 lists what
-  it wants. In short:
-  - the pre-notes answered point by point;
-  - the design against `PACKING_PLAN.md` §2, §4.3, §4.4, §5, §7, §12-14 and `PACKING_PLAN_NOTES.md` §3d, §7;
-  - the note's three amendments of the parts, checked by experiment: an old name deleted with its last library
-    caller; a temporary `full_weight=batch.weight` in the oracle between parts 2 and 4; the translation moved to
-    part 4. In particular, **is there a part boundary at which the tree runs and is silently wrong?**
-  - independent dense checks of `M = γ b² f²`, the left alignment, `k!` at one and two jet variables, and `<y, M y>`
-    with `y`'s `C` axes of 1;
-  - the structural rule as stated at each enforcing place;
-  - the batch's hand-written keyword-only `__init__` (Python 3.9), its static aux, `dataclasses.replace`, old
-    positional calls;
-  - Part 0 as a pure refactor;
-  - an own scan of the site lists, including `getattr` and duck-typed readers;
-  - the prose split;
-  - the open points O1 to O4 and the decisions D1 to D15.
-- Do not run `check_math.py` as evidence: write your own checks (the orchestrator's instruction).
+- **K0:** done, committed (`282b46a9`).
+- **K1's design:** signed off by me in two rounds (`K1_DESIGN_REVIEW_r1.md`: NOT YET; `_r2.md`: SIGN OFF), approved by
+  the orchestrator, with rulings 22 to 29 in `K_ARC_DECISIONS.md`. The note (`K1_DESIGN_NOTE.md`, revised after round 2's
+  minor findings, `K1_DESIGN_RESPONSE_r2.md`) is the specification of the build; `k1/prose_edits.md` holds the texts (parts 0 and 1 in full;
+  parts 2 to 5 get a prose round before each is built: the orchestrator's rule).
+- **K1 part 0** (the kind and the order move into the batch): built on the local branch `k1-wip`, uncommitted. My
+  review: `K1_part0_REVIEW_r1.md`, SIGN OFF with five minor findings; my full `-v` rerun of the suite on the final
+  tree (1,887 passed, the same nodes as the implementer's log) is in `scratchpad/reviewer3/suite_v.log.gz`.
+- **Next:** part 0's round 2 if needed, then part 1 (the dense reference with two weights). Part 1's prose is already
+  in full (`prose_edits.md` §6); my round-2 finding 12 (part 1 must rewrite the tests that hand the reference a now-refused
+  form, e.g. `tests/test_engine_data_space.py:139-158`) is the thing to check first in part 1.
 
-## My tools (scratch: `/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/reviewer2/`)
+## My tools (`implementation/k1/reviewer_tools/`, kept; scratch `scratchpad/reviewer3/` may be cleared)
 
-The scratch folder may be cleared. Each tool is short; rewrite it from this description if it is gone.
+| Tool | What it does |
+|---|---|
+| `dense_checks.py` | 41 dense loop checks of K1's mathematics (left alignment with coinciding sizes, bitwise single-weight against today's `jets.data_metric`, the bridge, `k!` at `(3,)` and `(2, 1)`, `<y, M y>` with `C` of 1). Imports the OLD `jets` functions: run it on a tree before part 5 |
+| `batch_model.py` | a model of the batch class (design phase) |
+| `real_batch_attack.py` | 31 attacks on the BUILT `LeastSquaresBatch` and the fieldless oracle (old positional forms, order normalization and treedef, `replace`, copies, placeholder leaves, one trace per kind/order, drawn batches, the subclass hash). Runs on both environments; adapt it in part 4 (`weight=` becomes `block_weight=`/`full_weight=`) |
 
-| Tool | What it does | Reuse for K1 |
-|---|---|---|
-| `unitdiff.py OLD NEW [--diff] [--comments] [files]` | every unit (module docstring, top-level or class-level statement, method; decorators, comments, blank lines inside) identical / changed / deleted / added, by exact text; comment blocks between units kept / gone / new | yes: every kept function's text, signature columns included |
-| `refs.py ROOT [NAMES_JSON] [--docs]` | every occurrence of a set of names, tokens classified (code / doctest / string / docstring / comment / page), code hits resolved by `ast` to the owning module; run-time names (`getattr`/`hasattr` with a computed name, `%`/format/f-string templates) | adapt: K1's removed names (`blocks_to_weight`, `check_weight`, `pack_data`, `_pack_data_space`, `data_metric`, the old helper names) as a names file `{'deleted': {module: [names]}}` |
-| `sim.py SRC OUT` | the mechanical cut of a frozen name list | K0 only |
-| `prose_check.py ROOT [PROSE_MD]` | each indented "After" block of a `prose_edits.md` present EXACT (relative indentation kept) in its file; each "Before" absent | yes, on `k1/prose_edits.md` (the file path comes from the last `path:lines` in a heading or bullet) |
-| `imports.py ROOT [nojax]` | imports every module, jax present or hidden; asserts the tree imported is ROOT's | yes |
-| `roles.py PAGE...` | every `:py:` role resolved by import plus `getattr` (Sphinx `-W` is blind: `nitpicky` is off) | yes |
-| `tally2.py OLDLOG NEWLOG OLDROOT NEWROOT` | per-node outcomes and subtest counts of two `-v` logs, each difference labelled by the static status of the test's text; an unchanged test whose record moved is flagged. It stops at the report sections (the FAILURES section echoes captured subtest lines). Its totals equalled pytest's on K0's logs | yes |
-| `helper_users.py OLD NEW` | unchanged tests reached through a changed or deleted helper (same file; class-scoped; imported helper modules; transitive) | yes |
-| `doctest_count.py ROOT` | docstrings with examples by `DocTestFinder` (pytest's count differs: 325 → 320 at K0, which is the one to state) | optional |
-| `mut.py copy/step/patch/same` and `run_mut.sh NAME "MUTATION" TESTS...` | scratch copies; a step scaled by `1 + eps` (rebinding the module attribute: the engine looks steps up by name); exact single-occurrence patches from a JSON spec; a check that the copy differs from its source only by the mutation; the runner prints the failed subtests | yes |
+Reviewer 2's tools in `k0/reviewer2_tools/` that I used and that work on K1: `tally2.py OLDLOG NEWLOG OLDROOT NEWROOT`
+(per-test tally against the static status of each test), `unitdiff.py OLDROOT NEWROOT [--comments] files` (unit by
+unit, exact text, comment blocks). `prose_check.py` does NOT parse K1's `prose_edits.md` (its headings carry no full
+paths): I used a whitespace-normalized paragraph search instead (the review's §7 says how).
 
-Snapshots there: `head/` (the tree at `3a480e7c`, library as at `3375d213`) and `built/` (K0 as reviewed). Both can go
-once K1 starts; take a fresh `git archive` of `282b46a9` as K1's "before".
+How I checked part 0, step by step (a model for the parts to come):
+1. Rerun `k1/diff_audit.py BASE --part N --out ...` and diff against the implementer's `part<N>_audit.txt`; read every
+   non-PAIRED entry against `git show HEAD:file`. A scope-by-scope `ast` scan (old oracle pairs against new batch
+   pairs in the same function) is a second, independent check; a per-test-function scan of the helper calls likewise.
+2. The battery: `git archive 282b46a9 t3toolbox tests | tar -x -C scratch/old`; `cd scratch/old && PYTHONPATH=$PWD
+   python -B .../k1/battery.py ../bat/old old`; the tree's record with the form of the part; `battery.py --compare
+   bat/old bat/<part> --expect part0|new`.
+3. Mutations of each new guard or check in a scratch copy of `t3toolbox/` and `tests/` (a small script replacing one
+   exact text, running the part's tests with `-x -n 2`, restoring).
+4. Readers: grep for `getattr`/`hasattr` with the names, attribute reads, the protocol's text.
+5. The tally with `tally2.py`; an `ast` check that no test changed class.
+6. Texts: `unitdiff.py` of the library modules; the test diff filtered for lines that are not constructions or moved
+   calls; trailing-comment columns of every changed line against its old counterpart and its neighbours (found a
+   broken pair in a page doctest); the blank line before every doctest (found one lost).
+7. **The suite log's validity:** compare the mtimes of the changed files with the `-v` log's start (its end less its
+   duration). In part 0 two library files were edited during the run; I reran the whole suite.
 
-## Lessons from K0 worth keeping
+## Lessons from K1 so far
 
-- **Compare code tokens, not diffs, when only prose should change.** An `ast` with docstrings blanked, plus tokens
-  without comments and strings, settled K0's round 2 without a test run.
-- **A `-v` log's validity for the final tree:** compare the files' mtimes (with seconds) against the run's start
-  (its end less its duration). Then run only what changed after it.
-- **Negative controls with several patches:** remove each patch in turn and see which rows go red. At K0 each
-  masking layer alone zeroes the padding, so all three patches are needed, and the re-mask patch only on the tangent
-  rows.
-- **Floors that scan the library**, measured at K0 with the test modules' own functions:
+- The implementer's audits are good and its tools reproduce exactly; the value of the review is in reading what they
+  list, and in the independent scans (scope-by-scope, per test function), not in rerunning them.
+- An audit that keys on class names misses a construction through a variable (`for cls in (...): cls(...)`).
+- A docstring paragraph edited in a part can swallow the blank line before a doctest; doctest still passes, Sphinx
+  `-W` is silent, the rendering is wrong. Check the line before every `>>>` block that follows an edited paragraph.
+- Untested branches of a structural check show up only by mutation (`_require_draw`'s non-integer branch).
 
-  | Floor | At K0 |
-  |---|---|
-  | vocabulary `> 60` | 84 |
-  | call sites `> 90` | 113 |
-  | subscript literals `> 100` | 208 |
-  | jet literals `>= 29` | 38 |
-  | sharding cases `> 150` | 228 |
-  | backend modules `> 30` | 47 |
+## Carried from reviewer 2 (still open)
 
-  Re-measure in any slice that removes contractions (K5 above all: the call-site floor is the nearest).
-- The dense reference (`sampling_definitions._weight_squared`) forms `ω²` itself and imports no `jets`. Keep it that
-  way through K1 (pre-notes §1c).
+- **K5:** the hygiene negative control's three patches (`_UNIFORM_MASKS`, `_mask_variable`,
+  `ufv_masking.ufv_apply_variations_masks`) pointed at K5's masking points; the apply and entries cases of
+  `TestKpAtTTSlack` added before the masking changes (`K_ARC_DECISIONS.md` 11); the scan floors re-measured (vocabulary
+  `> 60`: 84 at K0; call sites `> 90`: 113; subscript literals `> 100`: 208; jet literals `>= 29`: 38; sharding cases
+  `> 150`: 228; backend modules `> 30`: 47).
+- **P17:** `sum_over_probes` in `tests/_derivative_data.py`; `chunk_size` in the translation;
+  `tests/oracle_sweeps/oracle.py:146`'s "until the old kinds go".
+- **P19:** the pages' prose naming deleted code; `test_uniform_curvature.py`'s docstring naming
+  `uniform_least_squares_problem`.
+- The dense reference forms `ω²` itself and imports no `jets`: keep it so through K1 (part 1).
 
-## Carried to later slices
+## Fourth reviewer: prepared for part 1 (2026-11-26, about 01:30 CT)
 
-- **K5:**
-  - point the hygiene negative control's three patches (`_UNIFORM_MASKS`, `_mask_variable`,
-    `ufv_masking.ufv_apply_variations_masks`) at K5's masking points;
-  - add the apply and entries cases of `TestKpAtTTSlack` before changing the masking (`K_ARC_DECISIONS.md` 11);
-  - re-measure the floors above.
-- **P17:** `sum_over_probes` in `tests/_derivative_data.py` and its callers (ruling 10); `chunk_size` in the
-  translation; `tests/oracle_sweeps/oracle.py:146`'s "until the old kinds go".
-- **P19:** the pages' prose naming deleted code (`K0_HANDOVER.md` §5 lists them; `signature_style.md` and
-  `reading_signatures.md` quote `compute_mu`); `test_uniform_curvature.py`'s docstring naming
-  `uniform_least_squares_problem` (a P16 leftover).
+Reviewer 4 (Claude) takes K1 from part 1 on. Oriented on the briefs, the plan (§1, §2, §4.3, §5, §7 K1, §8), the note,
+both design reviews, the prose of part 1 (`prose_edits.md` §6), the prenotes, rulings 22 to 35, part 0's review; traced
+`TuckerTensorTrain.probe` -> `probing.t3_probe` -> `sampling_variables` (and the data-space steps of `sampling_steps`
+with `jets.data_metric`, `_omega_squared`, `blocks_to_weight`), `probe_corewise_transpose` ->
+`t3_probe_corewise_transpose` (the held `Jp` route), `__add__` -> `t3_linalg`; then the reference whole in its
+weighted parts and the tests that compare the engine with it. Nothing of the working tree was reviewed.
+
+- **The plan of my review: `k1/REVIEWER4_PLAN.md`** (what part 1's review must establish, five questions on the
+  design, the order of the review). Read it first.
+- **My tools, in `k1/reviewer_tools/`:** `ref_dense_pins.py` (my independent dense model of the reference's weighted
+  variables; `--api old` validates it on any tree before part 1: 1,473 checks pass on `78a34d77`; `--api new` is the
+  check of part 1, with the refusals; `--jax`), `ref_independence.py` (static imports, a profile hook over the 37
+  functions, the tests' call graph to the reference), `part1_textcheck.py` (the scripted rewrite against the base
+  after the intended substitutions; re-flowed prose; the prose of §6 found in the code), `audit_c_attack.py` (14
+  planted conversions against the implementer's weights audit), `ref_mutations.py` (a driver; the patches are
+  written from the built text). What each showed is in the plan's §1. Reviewer 3's tools above still hold
+  (`dense_checks.py` imports the old `jets`: run it before part 5).
+- **Things to know:** the reference imports `probing`, `apply`, `entries` for their dense functions only (which import
+  the engine module but never call it: the profile hook shows it); the audit's callee key is the bare attribute name
+  (`f`, a reason line must say `f`, not `sdef.f`); the audit passes a dropped weight (`W-GONE`): read each; note
+  §4.1's signature line is 124 characters.
+
+### Part 1 reviewed (2026-11-26, 01:05 to 01:20 CT)
+
+`K1_part1_REVIEW_r1.md`: SIGN OFF, no blocking or should-fix finding, notes for parts 2 and 5 in its §9. How to rerun
+what I ran:
+- `PYTHONPATH=<repo> python -B k1/reviewer_tools/ref_dense_pins.py --api new` gives 1,968 checks; `--jax` gives 25.
+  `--api old` works on trees before part 1 only.
+- `ref_independence.py --api new --tests <files>`.
+- `part1_textcheck.py --base 78a34d77 reference|prose|files ...`. Its `NEW_W` is now the built two-line comment.
+- `audit_c_attack.py k1/diff_audit.py` gives 14 of 14.
+- The audit rerun needs `--scope-map TestTheWeightIsOfTheTypeOfZ=TestTheTwoWeights`.
+- `ref_mutations.py <repo> SCRATCH [--tests ...]`. The patches M1 to M11 match the text at part 1; refit them if
+  part 2 touches the reference.
+
+For part 2, the reference is the anchor. The engine's refusal of probe modes whose size-1 `W` patterns disagree has
+no counterpart in the reference, which accepts them, so test it as a refusal on its own.
+
+### Where things stand (2026-11-26, 01:30 CT, reviewer 4)
+
+- **Part 1:** signed off (`K1_part1_REVIEW_r1.md`) and committed on `k1-wip` as `31e3d100`. Rulings: the reference's
+  own tests get a loop placement of their own in part 2, not part 5; the modes' `W` pattern is tested at the engine as
+  a refusal on its own.
+- **Part 2's prose** (`k1/prose_edits.md` §3) is reviewed in `K1_part2_PROSE_REVIEW_r1.md`: **NOT YET**. Two
+  should-fix findings:
+  - `jets._metric`'s dtype rule: today `r` is cast to the lowest precision of `r` and the weight; the draft would give
+    float64 where today gives float32;
+  - the `Rule` rows: use the table's existing continuation form, decided now.
+
+  Four minor findings besides. **Round 2 (`K1_part2_PROSE_REVIEW_r2.md`): SIGN OFF** (01:36 CT). The dtype rule
+  was checked against my own model and today's `data_metric` (12 pairings, integers included). The `Rule` rows were
+  checked against the real columns (60, 91, 110). Two line re-fills (A, B) are given there for the build to write.
+  **Part 2's build starts from this prose when the session resumes.**
+- **What part 2's build review must check first:** the list at the end of that review: the dtype; the engine against
+  the reference with `K` and coinciding sizes; the refusals cell by cell; junk in the padding (finite); the mixed node
+  `test_block_sums::test_engine_and_oracle`; the `Rule` rows.
+- **My tools:** `k1/reviewer_tools/` (see "Fourth reviewer" above). `ref_dense_pins.py --api new` is the anchor on the
+  reference; the engine side is for part 2's tests. `ref_mutations.py`'s patches are for the reference at `31e3d100`.
+- **My context** at this point: about three quarters used. A fresh reviewer may be needed for part 2's build review.
+
+## Fifth reviewer: prepared for part 2 (2026-12-01)
+
+Reviewer 5 (Claude) takes K1 from part 2's build review. Oriented on the briefs, the plan, the note, `prose_edits.md`
+§3, the prose reviews, the prenotes, rulings 22 to 41 and part 1's review; traced `probe` -> `t3_probe` -> the engine
+(entry, checks, dtype, uniform packing and masking, the whole steps) -> `jets.data_metric`, and the oracle's `query`.
+Only `a68a8989` was read (a `git archive`); the working tree was not reviewed. No test was run.
+
+- **The plan of my review: `k1/REVIEWER5_PLAN.md`** (my tools and what each showed; 14 points part 2's review must
+  establish; four questions on the design, none blocking).
+- **My tools, in `k1/reviewer_tools/`:** `engine_dense_pins.py` (the engine against my own dense model, ragged and
+  uniform with junk, `C`, `K`, corewise, `Kp`, `sum_over_samples` both: 1,210 checks pass with `--api old` on
+  `a68a8989`; `--api new` is the check of part 2; `engine_dense_pins_mutants.sh` shows it fails on six mutants of
+  today's engine), `engine_refusals.py` (160 rows of note §4.2's rule), `metric_dtype_matrix.py` (the signed-off dtype
+  rule, bitwise against today's `data_metric`; `jets._metric` and the engine with `--api new`), `part2_textcheck.py`
+  (units, `Rule` rows, the 41 prose blocks of §3, test files), `red_scan.py` + `red_compare.py` (a pytest plugin that
+  predicts part 2's red on the base and later repairs the red nodes to show what they hide; not yet run: a suite run).
+- **Things to know:** today's engine checks `y` and the weight whatever is wanted; it packs a ragged probe `y` and
+  weight on a uniform frame *before* checking them (Q1 of my plan); it casts before masking, so finite float64 junk
+  can become `inf` on a float32 frame (Q3, K5's).
+
+### Part 2's build review, round 1: stopped incomplete (2026-12-01, about 02:35 CT)
+
+`K1_part2_REVIEW_r1.md`, verdict `NOT YET: review incomplete`. Established:
+- my pins: 1,210 checks pass, plus the held-`Jp` route with both weights;
+- the refusal table, 160 rows; the dtype matrix, 408 checks;
+- the text, the `Rule` rows, the prose of §3, the re-fills;
+- the tally and the run's validity; Python 3.9 syntax;
+- the red: prediction on the base, 170 explained + the 2 named; repair run, 170 of 172 green;
+- the implementer's decisions; `typ.Any`.
+
+Left:
+- the battery rerun (§6);
+- the bridge through the oracle (§7, via the battery);
+- the mutations (§8; `reviewer_tools/part2_review_mutants.py`, 12 patterns, ready).
+
+Scratch: `scratchpad/reviewer5/` (`old282/` holds the `282b46a9` archive for the battery; `tree/` is `a68a8989`). Tools
+fixed in this round: `red_scan.py`'s repair mode (a dict comparison with arrays; every axis written out; jax-aware).
+
+## Sixth reviewer: part 2's review finished (2026-12-01, about 03:00 CT)
+
+`K1_part2_REVIEW_r2.md`: **SIGN OFF**, findings 2 to 4 minor (finding 1 resolved):
+- 2: `_weighted_sum`'s "the library's one place for it": the reference forms `b**2 f**2` too;
+- 3: the engine's `block_weight` annotated `Optional[NDArray]`, though it accepts a number for entries (ruling 43);
+- 4: the anchor file misses `r_block_sumsq` against the reference, and `y`'s uniform mask tested alone.
+
+New tools: `reviewer_tools/bridge_by_hand.py` (oracle queries on two trees, the one-weight batch form: `HEAD` before
+part 2 against part 2); `part2_review_mutants.py` now has 22 mutants (M13 to M22 mine; the driver prints, it does not
+judge: read every column).
+
+For part 3: `_metric`'s own dtype rule (mutant M8) is invisible through the engine (it casts first), so part 3's tests
+of the public metrics must catch it. Run `part2_review_mutants.py --only M8,M1,M12` against part 3's metric tests.
+`battery.py --expect part2` still applies to part 3's tree (the batch is one-weight until part 4). Scratch copies
+deleted; `scratchpad/reviewer6/bat/` keeps the battery records (`old`, `part2`) and the bridge records.
+
+### Part 3's prose: signed off (2026-12-01, about 03:40 CT); for the successor who reviews part 3's build
+
+Prose: `K1_part3_PROSE_REVIEW_r1.md` (NOT YET: 2 should fix, 5 minor) → `K1_part3_PROSE_RESPONSE_r1.md` (all accepted,
+ruling 51) → `K1_part3_PROSE_REVIEW_r2.md` **SIGN OFF** (one nit: the literal ``F + W + C`` split across two lines in
+`prepare_apply_derivative_data`'s first paragraph). The texts are `k1/prose_edits.md` §2, and its §2.9 is the list of
+what the code must do. Read §2.0, §2.9 and the note `K1_part3_PROSE_NOTE.md` (P3-1 to P3-7) first.
+
+**What I prepared for part 3** (`k1/reviewer_tools/`):
+- `part3_math.py`: 35 dense checks of the mathematics the texts state. It covers the dual jet as metric-then-flip,
+  the pairing law keeping `K + C`, and the inverse. It checks P3-1's divisor `_metric(ones)`: bitwise `b*b * f*f` in
+  48 dtype pairings, in the forward metric's dtype. It covers the zero and underflowing weights, the `k!` in the block
+  weight only (at `(3,)`, `(1, 2)`, `(2, 1)`), the default table, and the relative-weight caution both ways. It uses
+  the library only for `_metric` and `derivatives_to_taylor`. On the built tree, extend it to call the new public
+  functions against its loops: that is the check of the build, and today it checks the prototype's mathematics only.
+- `part3_check_data_scan.py`: a pytest plugin recording where part 3's `y` rule would newly refuse at `check_data`.
+  On `a6167bdb` over 21 files (19.6 min, `-n 2`) it found one node, `test_jets.py:773`, which part 3 rewrites. On the
+  built tree the same nodes should simply pass or be the rewritten ones; the expected red is still part 2's list.
+- `part2_review_mutants.py` (22 mutants). **M8 takes `_metric`'s dtype from `r_X` alone.** It cannot show through the
+  engine (which casts first); part 3's public-metric dtype tests must catch it. Run
+  `--only M8,M1,M12 --tests tests/test_data_metric.py tests/test_jets.py`, after checking that the target texts still
+  occur once in the built `jets._metric`. Add mutants for the new code:
+  - the inverse dividing at the flipped slot;
+  - the converters flipping before weighing;
+  - the probe converters accepting a packed array;
+  - `probe_data_metric` accepting a mode axis of 1 in a packed full weight;
+  - `prepare_*` returning a read-only `broadcast_to` table (P3-4);
+  - `prepare_*` reading mode 0's dtype only (P3-5);
+  - the dispatch reading only `r` (a jax block weight beside numpy data).
+- Earlier tools that still apply on part 3's tree:
+  - `engine_dense_pins.py`, `engine_refusals.py`, `metric_dtype_matrix.py` (`--api new`; its `data_metric` rows are
+    P3-1's bitwise condition);
+  - `battery.py --expect part2` (the batch is one-weight until part 4);
+  - `bridge_by_hand.py`.
+
+  `dense_checks.py` (reviewer 3's) imports the removed `jet_to_dual_jet`: it no longer runs from part 3 on.
+
+**Part 2's three carried items (ruling 50; §2.9 makes them the build's first step):**
+1. `_weighted_sum`'s "the library's one place for it": **settled, no edit** (part 3's `_metric` sentence names the
+   dense reference as the exception).
+2. The engine's and `computed_names`' `block_weight` annotated `typ.Optional[typ.Union[NDArray, float]]`: to check.
+3. `test_engine_data_space.py`: `r_block_sumsq` compared in `TestAgainstTheReference` (mutant M18 must then fail
+   there), and `y`'s uniform mask tested without a masked full weight beside it (M20 must fail there): to check, with
+   `part2_review_mutants.py --only M18,M20 --tests tests/test_engine_data_space.py`.
+
+**What part 3's build review must establish:**
+- **P3-1's condition:** `data_metric` through `_metric` is bitwise the old one, dtype included. Use the battery's
+  rows (`old` vs the built tree, `--expect part2`) and `metric_dtype_matrix.py`. `_omega_squared` and the pair are
+  gone, with no caller left (grep `t3toolbox tests docs examples`).
+- **Each new function against §2.2 to §2.5 and §2.9:** the signatures as written; every check and its exception type
+  (P3-3: a container is a `TypeError`); the forms (the probe converters and `prepare_probe_derivative_data` ragged
+  only, naming `unpack_vectors`; `probe_data_metric` both forms, a mix refused); the dtype rule; the inverse casting
+  the dual jet first; the numpy-or-jax rule over every array input; `np.errstate` in the inverse.
+- **The mathematics** of the built functions against dense loops (extend `part3_math.py`). Use coinciding sizes and
+  asymmetric tables.
+- **The departures P3-4 and P3-5,** shown by a test or the battery and listed in the handover.
+- **The texts as signed off:** the module docstring's 92 unchanged lines; the doctest outputs pasted from the build's
+  run; the blank line before each doctest.
+- **The tests:** the rewrites §2.8 lists, including `:936` with the four converters; the new metric tests catch M8;
+  `test_dispatch` rows with a jax block weight beside numpy data; `check_data`'s messages kept ("the data y", "(mode
+  %d) has shape", "of the type of z").
+- **The red:** no new red node against `k1/part2_EXPECTED_RED.txt`, by a recorded run, and the tally.
+- **`typ.Any`:** only the probe metric's `r`, full weight and return, plus `check_data`'s `y`.
+
+## Seventh reviewer: prepared for part 3 (2026-12-01)
+
+Reviewer 7 (Claude) takes part 3's build review. Oriented on the briefs, the plan, the note, `prose_edits.md` §2, the
+prose note and reviews, and rulings 22 to 52. Traced `probe` -> `t3_probe` -> the engine's data-space checks, and
+`probe_corewise_transpose` -> the held `Jp`. Traced the steps through `jets._metric`, then `jets.py` whole, and
+`backend/fitting.py:174`, `:362`. Only `367f3e3e` was read (`scratchpad/reviewer7/tree/`); no test was run.
+
+- **The plan of my review: `k1/REVIEWER7_PLAN.md`.** It holds my tools and what each showed, 14 points the review must
+  establish (8 from the list above, 6 of mine), three minor questions, and the order of the review.
+- **New tools in `k1/reviewer_tools/`:**
+  - `part3_pins.py`: the dense model. `--api old` gives 1,613 / 0 on `367f3e3e`, and fails on three mutants of
+    today's functions. `--api new --old-jets <old jets.py>` is the check of the build, with P3-1 in-process.
+  - `part3_refusals.py`: the refusal table (exception types), `check_data`'s rows, the dtype matrix with M8's trap,
+    and the jax rows.
+  - `part3_textcheck.py`: units, prose blocks, the signatures exact, the 92 kept lines.
+  - `part3_red.py`: part 2's log against part 3's.
+  - `part3_review_mutants.py`: P1 to P18, their texts to be filled from the build.
+- **Things to know:**
+  - The battery is bitwise deterministic. My record of `367f3e3e` (`scratchpad/reviewer7/bat/start367`) equals
+    reviewer 6's part-2 record in every key. Part 3's tree must equal it bitwise too.
+  - The battery reaches `data_metric` only through the oracle's `<y, M y>` sums (`fitting.py:362`). It has no
+    `prepare_*` row.
+  - 20 of part 2's red nodes are in test files part 3 edits (`test_dispatch`, `test_jax_absent`). Today's rows of
+    the dual-jet pair are all in green nodes.
+
+## Context
+
+Reviewer 6, at the sign-off of part 3's prose: about three quarters used. A fresh reviewer takes part 3's build review
+from the section above.
+
+Reviewer 3, at the end of part 0's round 1 I have used most of my context (roughly three quarters). I can take part 0's round 2
+if it is small; a fresh reviewer should take part 1 onwards, starting from this page.
+
+## Eighth reviewer: part 3's review, round 2 (2026-12-01, from 04:15 CT)
+
+Reviewer 8 (Claude) finishes part 3's build review (`K1_part3_REVIEW_r2.md`) and stays for part 4. Done before the
+fixes of round 1's findings: the pins (3,337 / 0) and refusals (1,385 / 0) rerun; the detached suite and gate read
+(the same 172 red nodes, subtests and causes; `k1/part3_EXPECTED_RED.txt`, `k1/tally_part2_vs_part3.txt`,
+`k1/part3_suite_v.log.gz`; module doctests 329 pass; pages and examples the same red as part 2's; Sphinx `-W` clean);
+my fresh look (`scratchpad/reviewer8/alias_scan.py`, `old_alias.py`, `gaps.py`): finding 1 confirmed on jax too, no
+new finding. `part3_review_mutants.py` now has P27 to P31 (mine). Left: the mutations (after the fixes), the check of
+the fixes.
+
+### Reviewer 8, after the fixes (2026-12-01, about 05:45 CT)
+
+- Part 3: `K1_part3_REVIEW_r2.md` **NOT YET** on R2-1 (three test cells: the full weight's rank, the scale's refusal,
+  the inverse with a full weight alone; mutants P21, P25, P31 survive the part's tests). Fixed tree: the suite rerun
+  whole (`k1/part3_fixed_suite_v.log.gz`, the same 172 red), the battery bitwise, my tools 0 failed, 31 of 35 P mutants
+  and M8/M18/M20 caught. To check R2-1: rerun `part3_review_mutants.py --only P21,P25,P31 --tests tests/test_jets.py
+  tests/test_data_metric.py tests/test_type_laws.py` (fast: about 1 minute each). `scratchpad/reviewer8/surv.py` runs
+  mutants against files holding red nodes (no `-x`; compare the failure COUNT with the suite log's, its node regex
+  misses SUBFAILED lines).
+- Part 4's prose: `K1_part4_PROSE_REVIEW_r1.md` **NOT YET**, one should-fix (the block weight unchecked on the
+  oracle's sums-only path), five minor; my mathematics `scratchpad/reviewer8/part4_math.py` (53 / 0, on
+  `scratchpad/reviewer8/tree3`, part 3's tree before its fixes over `HEAD`).
+- Never `pkill -f` a pattern your own command contains (it killed my shell once here); kill a process group by PID.
+
+### Reviewer 8, final state (2026-12-01, about 06:15 CT): for the successor who reviews part 4's build
+
+- **Part 3:** SIGN OFF in `K1_part3_REVIEW_r3.md`. R2-1's three cells: P21, P25 and P31 now die on the part's tests;
+  `jets.py` differs only in the "may be" words.
+- **Part 4's prose:** `K1_part4_PROSE_REVIEW_r2.md` is NOT YET on one sentence. The helper's expected shapes must
+  follow the frame's layout: on a ragged frame, every probe object mode by mode against `N_i`. One minor finding: the
+  scan's KEEP table should be keyed by (file, name). A round 3 is a quick read.
+- **My tools:**
+  - `scratchpad/reviewer8/part4_math.py` (53 checks; it runs on part 3's tree, `PYTHONPATH=scratchpad/reviewer8/tree3`
+    or the repository). It covers:
+    - the two data sums over `z`'s shape (`y`'s `C` of 1, the full weight's `W` and `C` of 1), ragged and packed with
+      `inf`, `nan` and `1e300` in the padding, masked by selection, against loops;
+    - `take` with a multi-axis `W` and size-1 axes (today's `_take_W`, kept);
+    - the old `omega` as a block weight, bitwise against the one-weight path;
+    - the `k!` through `prepare_*`.
+
+    On part 4's tree, rewrite its checks 1 and 3 to call the built oracle (`query` for `y_block_sumsq` and
+    `f_resolution`) and the batch's `data_metric`.
+  - `scratchpad/reviewer8/block_gap.py`: the unchecked block weight on the sums-only path. After the build, a
+    `(n+1,)` table at `d = n + 1` through `query(..., ('y_block_sumsq',))` must raise.
+  - `scratchpad/reviewer8/surv.py`: mutants against files holding red nodes. It uses no `-x`; compare the failure
+    COUNT with the suite log's (its node regex misses SUBFAILED).
+- **What part 4's build review must establish:**
+  - **The red goes to zero:** a `-v` suite run with no failed node; the pages page by page and the examples green;
+    the slow tier serially (plan §8: K1 touches the optimizers' path).
+  - `k1/part4_sites.py` exits 0.
+  - The battery in the `new` form: bitwise on the ragged layer, to rounding for the uniform sums.
+  - **The helper:**
+    - checks `y`, the full weight and the block weight before packing, against shapes from `frame_shape`,
+      `_stack_of_frame` and the frame's layout;
+    - a ragged frame reads a mode-leading `y` mode by mode;
+    - masks by selection with the zero of the dtype; one product and one reduction; no mode loop on uniform;
+    - `inf` and `nan` in a packed `y` and full weight's padding give finite sums.
+  - `_check_against_z`: one rule for `check_data`, the batch's `check` and the helper. Its messages are kept where the
+    tests match them.
+  - `pack_batch`: its three refusals, in order, before packing.
+  - The translation: P4-5's unpacking, and the old `omega` mapped to the block weight (the 19 `TestTheTranslation`
+    pins unchanged).
+  - Mutations of each new check, in the part's own test files.
+- **What the rounds taught:**
+  - Start the long runs first, detached, and do the static work while they run. A reviewer that runs out at the end
+    leaves the long runs unexamined.
+  - The audits have limits, read by hand: `diff_audit.py` pairs only keywords (a positional block table is "unpaired");
+    `part3_red.py` and `tally.py` read `-v` logs, and a `-x` run on a file holding red nodes proves nothing.
+  - Lists are scans: every hand-made list of sites missed some (harness keywords, `getattr` by string, `**kwargs`);
+    an `ast` scan with an explicit keep-table, run again at the end, does not.
+  - The gate's pages step must run each page on its own (ruling 57).
+  - Never `pkill -f` a pattern your own command contains.
+
+## Ninth reviewer: prepared for part 4 (2026-12-01, about 06:30 CT)
+
+Reviewer 9 (Claude) takes part 4's build review. Oriented on the briefs, the plan, the note, `prose_edits.md` §8, the
+prose note and review, the build plan and rulings 22 to 68; traced `probe` / `probe_corewise_transpose` to the engine
+and `jets._metric`, the oracle and its four sums, the translation, `tests/_fits.py`, the display's sums-only queries.
+No test suite was run.
+
+- **The plan of my review: `k1/REVIEWER9_PLAN.md`** (my tools and what each showed; what the review must establish, the
+  long runs first; the M arc's tests whose assertions part 4 changes on purpose; four questions on §8, none blocking).
+- **My tools, `k1/reviewer_tools/r9_*.py`:** `r9_record.py` (my record of 282b46a9: oracle, take, pack, backend and
+  frontend fits, old call form; `--compare`, `--pairs`, `--self-test`), `r9_data_sums.py` (the oracle's two sums by
+  loops, junk padding, the helper's refusals; `--api old` 1,680 / 0 on 282b46a9), `r9_batch_methods.py` (`take`,
+  `check`, `data_metric`, `pack_batch`, the pytree, one trace), `r9_red_textdiff.py` (the 172 red nodes: outcome and
+  what moved in each test's text vs 282b46a9 and part 3), `r9_sites_scan.py` and `r9_keep_check.py` (what
+  `part4_sites.py` can miss), `r9_examples_compare.py` (each example's output vs 282b46a9's, kept in
+  `k1/reviewer_tools/r9_examples_282b46a9/`).
+- **Things to know:** the tools were debugged on a snapshot of the in-progress build (a copy, not reviewed); every one
+  ran clean there, and `r9_data_sums.py` fails on three mutants of the helper. On 282b46a9 an old-form packed probe
+  dataset on a uniform `x0` raises (P4-5 turns it into a run). An old full weight with a size-1 jet axis, written out,
+  moves the engine's `Jp_norm_sq` by 1e-16 (rounding, not bitwise). Scratch: `scratchpad/reviewer9/` (`old282/`,
+  `part3tree/` = `914ee32d`, `rec/old.*` the record: regenerate with `r9_record.py rec/old old` on `old282/` in 20 s).
+
+### Reviewer 9: part 4's build review, round 1 (2026-12-01, about 10:40 CT)
+
+`K1_part4_REVIEW_r1.md`: **NOT YET**, two should-fix findings (the handover's and a test docstring's claim that
+2026.5.0 refused packed old-form probe data: it accepted it, bitwise the ragged run, checked on `git archive
+v2026.5.0`; mutant R10, the translation's `k!` table with no weight dropped, survives the part's tests because no
+no-weight derivative case is at order >= 2), two minor (the harness's `shared_over`/`at_element` full-weight branch
+never run, R11; a stale sentence in `tests/test_data_preparation.py:10-11`). Established and not to redo: my record
+against 282b46a9 PASS (every single-weight row bitwise, optimizer runs included); the red's text reading; the helper
+(3,266 checks), the batch (627); the scans; the weights audit read; my own `-v` suite (1,908 passed, 90,811
+subtests; `scratchpad/reviewer9/runs/suite_v.log.gz`), the 47 pages one by one, the 14 examples against 282b46a9's
+outputs; mutants R1 to R11. Sphinx and the slow tier were taken from the implementer's logs (after the tree's last
+write). For round 2: rerun `r9_mutants.py <tree> <scratch> --only R10,R11` (R10 must fail on the new test), check the
+two texts of finding 1 and finding 4; nothing else needs rerunning unless the library changes.
+
+### Reviewer 9: part 4 signed off (round 2, 2026-12-01); for the successor who takes part 5
+
+`K1_part4_REVIEW_r2.md`: **SIGN OFF** (round 1's four findings resolved; R10 and R11 now die).
+
+**My tools (`k1/reviewer_tools/r9_*.py`), what each covers, how to rerun:**
+- `r9_record.py`, **the reference for "the numbers before K1".** Its record of `282b46a9` covers:
+  - the oracle on every weight form, with `take`, `pack_batch` and the drawn metric;
+  - the backend optimizers on the harness's patterns, and the stacked local model;
+  - the 2026.5.0 call form with every old weight form, and the new form with a full weight.
+
+  To rerun: `git archive 282b46a9 t3toolbox tests examples | tar -x -C <s>/old282`. Then
+  `cd <s>/old282 && PYTHONPATH=$PWD python -B r9_record.py ../rec/old old` (20 s), and the same on the tree under
+  review with `new`. Compare with `--compare rec/old rec/new` and check the P4-5 pairs with `--pairs rec/new`.
+  - On part 4 it PASSES: every single-weight row bitwise, optimizer runs included.
+  - To rounding, only: both weights; the uniform layer's own sums; 7 `Jp_norm_sq` of a size-1 jet axis written out.
+  - **Part 5 deletes `blocks_to_weight` and the old one-weight functions, which the `old` adapter does not need**:
+    the `new` form calls only the two-weight API. So the record must still PASS bitwise on part 5's tree.
+- `r9_data_sums.py --api new`: the oracle's two sums by loops, junk in the padding, and the helper's refusals
+  (3,266 checks).
+- `r9_batch_methods.py`: `take`, `check`, `data_metric`, `pack_batch`, the pytree, and the six re-exports (627
+  checks). In part 5 the re-export check must still hold, with the four old names gone.
+- `r9_red_textdiff.py`: a red list's outcome in a `-v` log, and each test's text against `282b46a9` with K1's renames
+  normalized; `--files` covers every test of given files.
+- `r9_sites_scan.py`, `r9_keep_check.py`: what `part4_sites.py` can miss. The TEXT section lists every line naming a
+  deleted name, so it lists part 5's deletions once their names are added to its `DELETED` pattern.
+- `r9_mutants.py`: R1 to R11 on the helper, the batch, the translation and the harness. Each patch's text must occur
+  exactly once; refit any that part 5 moves.
+- `r9_examples_compare.py` with `r9_examples_282b46a9/`: the 14 examples' printed outputs before K1. Wall-time lines
+  are masked, but not the display's per-row seconds (`| 0.02s`); diff that one with the seconds masked.
+- Scratch, `scratchpad/reviewer9/`, which may be cleared:
+  - `old282/` and `v265/` (`v2026.5.0`), the archives;
+  - `built2/`, part 4 as signed off;
+  - `rec/`, the records; `ex_old/`, `ex_new/`, the examples' outputs;
+  - `runs/suite_v.log.gz`, my `-v` suite of part 4.
+
+**What part 5's review must establish:**
+- The four old names (`data_metric`, `blocks_to_weight`, `derivative_weight_to_taylor_weight`,
+  `prepare_derivative_data`) are deleted with their last callers:
+  - `t3toolbox.fitting`'s re-exports, its `__all__` and its module list;
+  - `jets`' "functions of one weight" paragraph;
+  - the tests' uses, re-based, with no test left comparing the library with itself;
+  - `tests/oracle_sweeps/oracle.py`'s one-weight helpers, if no caller is left;
+  - `k1_sites.py` finds none left.
+- `TestFrontendReach` updated to the new names.
+- The one-line references in the six docstring-only modules (note §5.3).
+- The pages' prose stays P19's; their doctests pass, each page run on its own.
+- K1's full gate before the squash: suite `-v`, module doctests, quickstart, pages one by one, examples (against
+  `282b46a9`'s outputs), Sphinx `-W`, the slow tier run serially, the battery `old` vs `new`, my record, the tally,
+  the diff audit.
+
+**Lessons:**
+- Check a historical claim at its source. 2026.5.0 ran packed old-form probe data; only the branch refused it.
+- A mutant that survives because every case sits where a factor is 1 (`k!` at order 0 or 1) is a gap in the tests,
+  not an equivalent mutant: run the case where it is not 1.
+- A rename that sends one kind of weight past a helper can leave that helper's branch for the other kind untested
+  (`shared_over`).
+- Start the long runs first, detached. A `-v` suite at `-n 2` takes 35 to 40 minutes here, and foreground waits are
+  moved to the background after 3 minutes.
+
+## Tenth reviewer: prepared for part 5 and for K1 whole (2026-12-01)
+
+Reviewer 10 (Claude) takes part 5's review and K1's review as one change, before the squash. Oriented on the briefs,
+`CLAUDE.md`, the plan whole, the notes §3d and §7 to §9, the design note whole, `prose_edits.md` §5 and §7, every part's
+handover and review, `K_ARC_DECISIONS.md` (to 75). Traced `probe` / `probe_corewise_transpose` to the engine and
+`_metric`; the batch, the oracle's helper, `pack_batch`, the frontend's batch handling and the translation; `jets`
+whole. No suite run on the project environment. Part 5's prose and plan (`00cb767e`, decisions 76, 77) appeared while
+I prepared; not yet read: the orchestrator sends them.
+
+- **The plan of my review: `k1/REVIEWER10_PLAN.md`** (tools and their results on `ff31188e`; the public surface against
+  the plan; findings F1 to F10 with `file:line`; my list of what K1 leaves to later slices; the gate, long runs first).
+- **My tools, `k1/reviewer_tools/r10_*.py`:**
+  - `r10_record_ext.py`: r9's gaps (`K = (2,)` at the oracle; a uniform corewise point; `d = 2`, `4`; jax x64 eager
+    and jitted). `PASS` on `ff31188e` against `282b46a9`: 4,320 keys numpy, 510 jax.
+  - `r10_surface.py`: the public surface per tree and its diff (records in `scratchpad/reviewer10/rec/`).
+  - `r10_rule_table.py`: the rule of `y` and the weights through the engine, `check_data`, the batch's `check`, the
+    oracle's sums-only path and the reference: 1,308 verdicts, all agree.
+  - `r10_old_name_users.py`: every test scope naming one of the four, with the new names it uses too.
+  - Also rerun: `r9_record.py` (PASS on `ff31188e`; its `new` adapter names none of the four).
+- **Floor trial** (`tttt`, serial): all 58 modules import; every K1-changed file compiles; nine changed test files
+  pass (207 tests: `test_jets`, `test_data_metric`, `test_least_squares_oracle`, `test_type_laws`,
+  `test_oracle_data_space`, `test_block_sums`, `test_engine_data_space`, `test_sampling_definitions`,
+  `test_dense_oracle`; about 5 min).
+- Scratch: `scratchpad/reviewer10/` (`old282/`, `k1head/` archives; `rec/` records). Regenerate with
+  `git archive <commit> t3toolbox tests examples | tar -x -C <dir>`.
+
+### Reviewer 10: part 5's build review stopped at a clean point (2026-12-01, about 12:20 CT)
+
+`K1_part5_REVIEW_r1.md`: **NOT YET, review incomplete. Only (c) is left: the floor runs of K1's 34 changed test files
+on `tttt`.**
+- **Established by my own runs, recorded in the review:**
+  - the surface (only the four names removed since `ff31188e`);
+  - the unit-by-unit comparison of the nine library modules;
+  - the fold, bitwise in 216 cases;
+  - `r9_record`, `r10_record_ext` and the rule table: PASS, and bitwise against `ff31188e`;
+  - my mutant of the growth check, now dead;
+  - audits (a) and (b), read;
+  - the tally and the witness, read;
+  - my `-v` suite: 1,898 passed, 90,624 subtests (log in `k1/reviewer_tools/r10_part5_suite_v.log.gz`);
+  - the other gate steps, taken from the builder's logs after checking their times;
+  - the `typ.Any` table, the page and the final list.
+- **To finish:** run `scratchpad/reviewer10/floor.sh` detached (it reads `floor_files.txt` and runs on the snapshot
+  `scratchpad/reviewer10/built/`, which is the built tree at 11:33; check that the working tree has not changed since
+  with `git diff HEAD --stat`). Then turn the verdict into SIGN OFF if nothing fails for K1's own reasons. Findings 2
+  and 3 are minor texts of the handover.

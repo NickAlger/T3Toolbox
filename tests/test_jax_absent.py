@@ -71,8 +71,8 @@ lift = fvo.fv_lift_factors(frame.data, 1e-6)
 assert type(lift) is fvo.LiftFactors
 geom = bgeo.ManifoldGeometryOps()
 line = jets_.affine_jet(wwe, ppe)
-oracle = bfit.LeastSquaresOracle('probe', (order,))
-batch = bfit.LeastSquaresBatch(line, target.probe(line, (order,)))     # the Taylor coefficients along the lines
+oracle = bfit.LeastSquaresOracle()
+batch = bfit.LeastSquaresBatch('probe', (order,), line, target.probe(line, (order,)))     # the Taylor coefficients
 lm = bopt.local_model(geom, oracle, batch, xe.data, hessian='exact')
 assert type(lm.curvature) is bopt.CurvatureState and lm.is_exact
 assert type(lm.curvature.geometry_data) is bgeo.ManifoldCurvatureData
@@ -176,16 +176,28 @@ with warnings.catch_warnings():
         sample = index if kind == 'entries' else (jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq))
         y = [rng.standard_normal(F + W + (n,)) for n in shape] if kind == 'probe' else rng.standard_normal(F + W)
         blocks = 0.5 + rng.random(((3,) if kind == 'probe' else ()) + F)
-        weight = on_numpy(fitting.blocks_to_weight(kind, order, blocks, y))     # of the type of z
         jets.check_sample(kind, order, sample, shape)
         jets.check_data(kind, order, sample, y)
-        jets.check_weight(kind, order, sample, weight)
-        dual = on_numpy(jets.jet_to_dual_jet(kind, order, y, weight))
-        on_numpy(jets.dual_jet_to_jet(kind, order, dual, weight))
-        on_numpy(fitting.data_metric(y, weight, 2.0))
+        full = [0.5 + np.abs(a) for a in y] if kind == 'probe' else 0.5 + np.abs(y)   # K1 part 4: the batch's check
+        fitting.LeastSquaresBatch(kind, order, sample, y, block_weight=blocks, full_weight=full).check(shape)
+        if kind == 'probe':                                                     # K1 part 3: the two weights
+            dual = on_numpy(jets.probe_jet_to_dual_jet(order, y, blocks, None))
+            on_numpy(jets.probe_dual_jet_to_jet(order, dual, blocks, None))
+            on_numpy(jets.probe_data_metric(order, y, blocks, None, 2.0))
+            on_numpy(jets.prepare_probe_derivative_data(order, y, blocks, validation=y))
+        elif kind == 'apply':
+            dual = on_numpy(jets.apply_jet_to_dual_jet(order, y, blocks, None))
+            on_numpy(jets.apply_dual_jet_to_jet(order, dual, blocks, None))
+            on_numpy(jets.apply_data_metric(order, y, blocks, None, 2.0))
+            on_numpy(jets.prepare_apply_derivative_data(order, y, blocks, validation=y))
+        else:
+            on_numpy(jets.entries_data_metric(y, blocks, None, 2.0))
+        on_numpy(jets.derivative_block_weight_to_taylor(order, blocks))
+        if kind == 'entries':                                                   # the metric of the kind, both weights
+            on_numpy(fitting.entries_data_metric(y, blocks, full, 2.0))
+        else:
+            on_numpy(getattr(fitting, kind + '_data_metric')(order, y, blocks, full, 2.0))
         on_numpy(jets.taylor_to_derivatives(kind, order, jets.derivatives_to_taylor(kind, order, y)))
-        on_numpy(jets.prepare_derivative_data(kind, order, y, validation=y))
-        on_numpy(fitting.prepare_derivative_data(kind, order, y, weight))
         on_numpy(prep.equalizing_weight(prep.data_block_norms(kind, order, y)))
         if kind != 'entries':
             on_numpy(prep.rescale_direction(kind, order, sample, y, 2.0))
@@ -194,7 +206,7 @@ with warnings.catch_warnings():
     zero = np.array([[1.0], [0.0], [1.0]])                  # per slot, of the type of z
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')  # the backend divides by zero silently by design
-        assert not np.isfinite(jets.dual_jet_to_jet('apply', (2,), np.ones((3, 7)), zero)[1]).any()
+        assert not np.isfinite(jets.apply_dual_jet_to_jet((2,), np.ones((3, 7)), zero[:, 0], None)[1]).any()
     x = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
     prep.check_coordinate_scales(scales, shape)
