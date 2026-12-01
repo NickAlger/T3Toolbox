@@ -745,3 +745,13 @@ Scratch: `scratchpad/implementer10/`. Notes: `K1_part5_BUILD_NOTES.md` (§5 the 
   Sphinx, slow tier green; battery, r9, r10 PASS; mutations 9/9; tally chain done. `K1_part5_HANDOVER.md` written; its
   §8 lists what is left (the audit extension and whole-K1 weights audit, audit (b) comparison, the `tttt` runs).
   Nothing running.
+
+## K2: the plan phase (the K2 implementer, 2026-12-01)
+
+Records: `K2_DESIGN_NOTE.md`, `k2/prose_edits.md`; the module itself, texts and code, is `k2/packing_draft.py` (paste it
+in the build; its doctests pass). Tools in `k2/`: `k2_sites.py [REPO] [--detail]` (the scan; record
+`sites_6229d101.md`), `rule_table_packing.py` (K1's rule table through packing and the engine; needs a tree with
+packing), `proto_edit.py TREE` (the prototype's edits of the five existing modules, on a scratch copy; not the build's
+texts), `proto_code_diff.txt`, `signatures_draft.txt`. Learned: napoleon reads a colon in the first line of an
+attribute's docstring as `Type : ...`; the Sphinx trial takes ~15 min; never run tests beside it (I stopped one).
+Scratch `scratchpad/k2_implementer/proto/` (a prototype tree) may be deleted.

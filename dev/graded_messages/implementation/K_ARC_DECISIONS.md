@@ -551,3 +551,27 @@ Disk: 19 GB free now (8 GB when the session stopped).
     whether Sphinx builds with the `RaggedOrPacked` `TypeVar` (by a trial build); and, for the maintainer, the union
     alias for objects held in either form. As in K1, the new module's public texts are written in full in the design
     phase, and site lists are scans.
+85. **K2's design, round 1 (NOT YET, no blocking finding), ruled:** (a) **three public full-weight checkers**,
+    `check_{probe,apply,entries}_full_weight`, beside the data checkers, which are `y`'s and say so (entry 29, left
+    to Claude by the maintainer); no public checker for a held `c`, `r` or `z`, nor for the block weight. (b) **The
+    rule core `jets._check_against_z` moves into `backend/packing.py` in K2, verbatim** (the implementer's proposal;
+    the reviewer came with the opposite view and withdrew it after checking the prototype: no message changes, one
+    pinned import changes, the engine untouched): the rule is then in two places, the core and the engine, and the
+    old and new checkers cannot drift apart; the engine's statement and the block weight's pair remain for K5; the
+    core's acceptance of a mode-leading array on the ragged side goes in K3. This settles entry 64 for K2. (c)
+    **One rule of exception types for the sampling layer** (it settles entries 53 and 78): a wrong container is a
+    `TypeError`; a wrong count, shape, size or dtype a `ValueError`. K2's module follows it, `affine_jet`'s
+    mixed-form refusal with it; K3 carries it to the old checkers' callers. (d) **Parameter names:** `y` and
+    `full_weight` for the checkers' first argument (named for what they check); `vectors` stays in `pack_vectors`
+    and `check_vectors` (the plan's), and `sample` is the data checkers' second argument: one object, one name in a
+    module (the implementer had proposed `ww`). (e) `ut3_operations` re-exports the two packers until K5; the
+    `TypeVar`'s constraint stays `Tuple` though a list is accepted at run time. (f) The checkers require arrays as
+    members (an object with a `.shape` attribute that is not its array's passed three of them: the plan's critic's
+    trap E5).
+86. **The union alias: the count is about 20, not 35** (the reviewer's correction: the 15 on the engine's steps take
+    `RaggedOrPacked`, since a step's per-mode arguments share one form and its result is in it). Put to the
+    maintainer with the first count and corrected. **Until he answers, K2 defines no alias** (annotation only;
+    adding it later costs nothing).
+87. **For P19's upgrade note:** `ut3_operations.pack_vectors` and `unpack_vectors` were public in 2026.5.0; their
+    renamed parameter (`mode_sizes`), their stricter refusals (too few widths, a width above `N`, a negative width,
+    `N` below the largest width) and their deletion in K5 are changes to released names.
