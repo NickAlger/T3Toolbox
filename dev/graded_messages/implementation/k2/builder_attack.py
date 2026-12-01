@@ -53,7 +53,9 @@ run('a generator', lambda: P.pack_vectors(w for w in ww), TypeError)
 run('None', lambda: P.pack_vectors(None), TypeError)
 run('a list member', lambda: P.pack_vectors([[1.0, 2.0], np.ones(2)]), TypeError)
 run('a 0-d member', lambda: P.pack_vectors([np.ones(()), np.ones(())]), ValueError)
-run('np scalar member', lambda: P.pack_vectors([np.float64(1.0)]), TypeError)
+run('np scalar member (a 0-d array: no edge)', lambda: P.pack_vectors([np.float64(1.0)]), ValueError)
+run('Python float member', lambda: P.pack_vectors([1.0, 2.0]), ValueError)
+run('a dict member', lambda: P.pack_vectors([{}, np.ones(2)]), TypeError)
 run('disagreeing lead', lambda: P.pack_vectors([np.ones((3, 4)), np.ones((2, 5))]), ValueError)
 run('lead 1 vs 3 (no broadcast)', lambda: P.pack_vectors([np.ones((3, 4)), np.ones((1, 5))]), ValueError)
 run('different rank', lambda: P.pack_vectors([np.ones((3, 4)), np.ones((5,))]), ValueError)
@@ -130,7 +132,6 @@ run('tracer', lambda: jax.jit(lambda a: (P.form_of(a) == 'packed') * a)(jnp.ones
 
 print('--- check_vectors / check_index')
 run('good', lambda: P.check_vectors(ww, (), shape))
-run('d = 0, empty sample', lambda: P.check_vectors([], (), ()), ValueError)
 run('generator', lambda: P.check_vectors((w for w in ww), (), shape), TypeError)
 run('None', lambda: P.check_vectors(None, (), shape), TypeError)
 run('packed', lambda: P.check_vectors(P.pack_vectors(ww), (), shape), TypeError)
@@ -139,7 +140,6 @@ run('order list', lambda: P.check_vectors(ww, [1], shape), TypeError)
 run('a jet axis of 0', lambda: P.check_vectors([np.ones((0, 7, N)) for N in shape], (1,), shape), ValueError)
 run('under jit, good', lambda: jax.jit(lambda *a: (P.check_vectors(list(a), (), shape), a[0])[1])(*ww).shape)
 run('check_index good', lambda: P.check_index(idx, (2, 3, 4)))
-run('check_index d = 0', lambda: P.check_index([], ()), ValueError)
 run('check_index None', lambda: P.check_index(None, (2, 3, 4)), TypeError)
 run('check_index list of lists', lambda: P.check_index([[1], [2], [3]], (2, 3, 4)))
 
@@ -174,5 +174,82 @@ run('affine_jet m=0 array', lambda: type(jets.affine_jet(np.ones((2, 3)))).__nam
 run('affine_jet array beside list', lambda: jets.affine_jet(ww, np.ones((3, 7, 6))), TypeError)
 run('affine_jet list beside array', lambda: jets.affine_jet(np.ones((3, 7, 6)), ww), TypeError)
 run('xcat array + tuple', lambda: common.xcat(np.ones(2), (1,)), TypeError)
+
+
+print('--- R2-1: numbers are 0-d arrays; objects with their own .shape are not')
+import t3toolbox as t3
+
+
+class Shaped:
+    def __init__(self, a, shape):
+        self.a, self.shape = a, shape
+
+
+x = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1))
+z_entries = x.entries(np.array([1, 2, 3]))
+z_apply = x.apply([np.ones(N) for N in shape])
+run('the library z of entries at W = () is a %s' % type(z_entries).__name__, lambda: None)
+run('check_entries_data(its own z)', lambda: P.check_entries_data(z_entries, (1, 2, 3)))
+run('check_apply_data(its own z)', lambda: P.check_apply_data(z_apply, [np.ones(N) for N in shape], ()))
+run('check_probe_data(its own z, W = ())', lambda: P.check_probe_data(list(x.probe([np.ones(N) for N in shape])),
+                                                                     [np.ones(N) for N in shape], ()))
+run('a Python float full weight, entries', lambda: P.check_entries_full_weight(2.0, (1, 2, 3)))
+run('a numpy float full weight, apply', lambda: P.check_apply_full_weight(np.float32(2.0), [np.ones(N) for N in shape], ()))
+run('a number apply y where W = (7,)', lambda: P.check_apply_data(1.0, ww, ()), ValueError)
+run('a number as a probe mode', lambda: P.check_probe_data([1.0, np.zeros((7, 5)), np.zeros((7, 6))], ww, ()), ValueError)
+run('a Python float input-jet member', lambda: P.check_vectors([1.0, ww[1], ww[2]], (), shape), ValueError)
+run('Shaped apply y', lambda: P.check_apply_data(Shaped(np.zeros(3), (7,)), ww, ()), TypeError)
+run('Shaped probe y', lambda: P.check_probe_data([Shaped(0, (7, N)) for N in shape], ww, ()), TypeError)
+run('Shaped vectors', lambda: P.check_vectors([Shaped(0, (7, N)) for N in shape], (), shape), TypeError)
+run('Shaped full weight entries', lambda: P.check_entries_full_weight(Shaped(0, ()), (1, 2, 3)), TypeError)
+run('Shaped pack_vectors', lambda: P.pack_vectors([Shaped(0, (7, N)) for N in shape]), TypeError)
+run('a string y (np.generic: a 0-d array, dtype not read)', lambda: P.check_entries_data(np.str_('a'), (1, 2, 3)))
+
+print('--- B1: neither form, to every public function that takes a per-mode object; no message names form_of')
+neither = [None, (w for w in ww), 3.0, {'a': 1}, range(3)]
+calls = {
+    'pack_vectors': lambda v: P.pack_vectors(v),
+    'unpack_vectors': lambda v: P.unpack_vectors(v, shape),
+    'pack_index': lambda v: P.pack_index(v),
+    'unpack_index': lambda v: P.unpack_index(v),
+    'check_vectors': lambda v: P.check_vectors(v, (), shape),
+    'check_index': lambda v: P.check_index(v, shape),
+    'check_probe_data y': lambda v: P.check_probe_data(v, ww, ()),
+    'check_probe_data sample': lambda v: P.check_probe_data([np.zeros((7, N)) for N in shape], v, ()),
+    'check_apply_data sample': lambda v: P.check_apply_data(np.zeros(7), v, ()),
+    'check_entries_data index': lambda v: P.check_entries_data(np.zeros(24), v),
+    'check_probe_full_weight': lambda v: P.check_probe_full_weight(v, ww, ()),
+    'check_apply_full_weight sample': lambda v: P.check_apply_full_weight(np.ones(1), v, ()),
+    'check_entries_full_weight index': lambda v: P.check_entries_full_weight(np.ones(1), v),
+}
+for name, call in calls.items():
+    for v in neither:
+        if name.startswith('unpack') and isinstance(v, float):
+            continue
+        try:
+            call(v)
+            got = None
+        except Exception as e:  # noqa
+            got = e
+        ok = isinstance(got, TypeError) and not str(got).startswith('form_of') and 'form_of' not in str(got)
+        results.append(ok)
+        if not ok:
+            print('BAD  %s(%s): %r' % (name, type(v).__name__, got))
+print('     (%d neither-form calls checked)' % (len(calls) * len(neither) - 2))
+run('message: pack_vectors(None)', lambda: P.pack_vectors(None), TypeError)
+run('message: check_entries_data packed index', lambda: P.check_entries_data(np.zeros(24), np.stack(idx)), TypeError)
+run('message: check_apply_data packed sample', lambda: P.check_apply_data(np.zeros(7), P.pack_vectors(ww), ()), TypeError)
+run('form_of itself keeps its TypeError', lambda: P.form_of(None), TypeError)
+
+print('--- B2, B3')
+run('check_vectors no mode', lambda: P.check_vectors([], (), ()), ValueError)
+run('check_index no mode', lambda: P.check_index([], ()), ValueError)
+run('mode_sizes entry message', lambda: P.unpack_vectors(packed, (4.0, 5, 6)), TypeError)
+
+print('--- R2-2: affine_jet members')
+run('a direction of lists', lambda: jets.affine_jet(ww, [w.tolist() for w in ww]), TypeError)
+run('ww of lists', lambda: jets.affine_jet([w.tolist() for w in ww], ww), TypeError)
+run('numbers as 0-d members', lambda: [a.shape for a in jets.affine_jet([1.0, np.float64(2.0)], [3.0, 4.0])])
+run('a number beside an array', lambda: jets.affine_jet([1.0, ww[1]], [ww[0], ww[1]]), ValueError)
 
 print('\n%d of %d as expected' % (sum(results), len(results)))

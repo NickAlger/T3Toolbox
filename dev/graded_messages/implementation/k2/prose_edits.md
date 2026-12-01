@@ -9,6 +9,12 @@ paragraph on `z`, `r`, `c`; the rule of errors stated for the layer; the apply a
 the ragged sample; `affine_jet`'s mixed-form refusal a `TypeError` (§2.2 (e)). The draft's doctests pass again on the
 rebuilt prototype.
 
+**Revision 2** (`K2_DESIGN_RESPONSE_r2.md`; written by the builder): a number is a 0-d array wherever the member
+test stands (R2-1); `affine_jet` refuses a mode that is neither an array nor a number with a `TypeError` (R2-2, §2.2
+(f)); the builder's points as ruled (`K2_BUILD_NOTES.md` §7): one private form reader, each caller's own message (B1);
+no mode a `ValueError` in the checkers (B2); the messages and `Raises` lists of B3 to B5; two private `typ.Any`s
+tightened (B7); `affine_jet`'s numpydoc type lines (B8, §2.2 (b)). The draft's doctests pass on the rebuilt prototype.
+
 **Status.** §1 in full (the new module: every docstring, every signature, the module docstring; the examples were run
 on a prototype and their outputs pasted from that run: `python -m doctest packing_draft.py` passes on the scratch
 prototype, which is `6229d101` plus `k2/proto_edit.py`). §2 in full (every existing text K2 edits, before and after).
@@ -16,7 +22,7 @@ prototype, which is `6229d101` plus `k2/proto_edit.py`). §2 in full (every exis
 
 ## 1. `t3toolbox/backend/packing.py` (new)
 
-The whole module, texts and code, is `k2/packing_draft.py` (756 lines; the private rule core `_check_against_z` at its
+The whole module, texts and code, is `k2/packing_draft.py` (838 lines; the private rule core `_check_against_z` at its
 end is jets' function moved verbatim, its docstring replaced by §2.4 below). It is the text the build pastes; the
 reviewer reads it there rather than here, so that there is one copy. Its signatures, verbatim
 (`k2/signatures_draft.txt`):
@@ -212,7 +218,20 @@ def affine_jet(
 and the sentence of its docstring, before: "With no direction it returns ``ww`` as it is (``m = 0``: no jets)." After:
 "With no direction it returns ``ww``'s arrays as they are (``m = 0``: no jets): a tuple of them, or the packed array
 itself." The code: `return ww` → `return ww if is_ndarray(ww) else tuple(ww)`. The numpydoc `Parameters` and
-`Returns` entries keep their wording (they describe the forms already).
+`Returns` entries keep their descriptions; their three type lines say what the header says (B8, ruled):
+
+```text
+    ww: RaggedOrPacked
+        The point. len=d, elm_shape=W+(Ni,); or packed, shape=(d,)+W+(N,)
+    *directions: RaggedOrPacked
+        The directions ``p_1 ... p_m``, each of the form and the shapes of ``ww``.
+    ...
+    RaggedOrPacked
+        The input jet. len=d, elm_shape=(2,)*m+W+(Ni,); or packed, shape=(d,)+(2,)*m+W+(N,)
+```
+
+(before: `typ.Union[typ.Sequence[NDArray], NDArray]` on the first two, `typ.Union[typ.Tuple[NDArray, ...], NDArray]` on
+the third).
 
 **(c) `probe_data_metric`** (`jets.py:920-929`), the header:
 
@@ -274,8 +293,38 @@ After:
 
 Its numpydoc `Raises`, before: "ValueError / If a direction does not have the form of ``ww`` (a sequence of as many
 arrays, or one array) or the shape of ``ww`` in some mode." After: "TypeError / If a direction is not in the form of
-``ww`` (a sequence where ``ww`` is one array, or the reverse). ValueError / If a direction has another number of
-arrays than ``ww``, or another shape in some mode."
+``ww`` (a sequence where ``ww`` is one array, or the reverse), or a mode of ``ww`` or of a direction is neither an
+array nor a number (a number is a 0-d array). ValueError / If a direction has another number of arrays than ``ww``,
+or another shape in some mode."
+
+**(f) `affine_jet`'s modes** (R2-2; `jets.py:1575-1579`): a mode that is neither an array nor a number was an
+`AttributeError` (`p_i.shape` of a list); it is a `TypeError` by the rule of the layer, and a number is read as a 0-d
+array, as everywhere the member test stands. Before:
+
+```python
+        for i, (w_i, p_i) in enumerate(zip(ww, p)):
+            if tuple(p_i.shape) != tuple(w_i.shape):
+                raise ValueError('affine_jet: direction %d has the shape %s in mode %d, where ww has %s'
+                                 % (j, tuple(p_i.shape), i, tuple(w_i.shape)))
+    return tuple(_affine_jet_of_one_array(ww[i], [p[i] for p in directions], 0, xnp) for i in range(d))
+```
+
+After:
+
+```python
+        for i, (w_i, p_i) in enumerate(zip(ww, p)):
+            for what, a in (('ww', w_i), ('direction %d' % j, p_i)):
+                if not packing._is_member(a):
+                    raise TypeError('affine_jet: mode %d of %s is one array (numpy or jax) or a number; got a %s'
+                                    % (i, what, type(a).__name__))
+            if tuple(np.shape(p_i)) != tuple(np.shape(w_i)):
+                raise ValueError('affine_jet: direction %d has the shape %s in mode %d, where ww has %s'
+                                 % (j, tuple(np.shape(p_i)), i, tuple(np.shape(w_i))))
+    array = lambda a: a if is_ndarray(a) else np.asarray(a)                 # a number: a 0-d array
+    return tuple(_affine_jet_of_one_array(array(ww[i]), [array(p[i]) for p in directions], 0, xnp) for i in range(d))
+```
+
+(The ragged modes are read only where a direction is given; with none, ``ww``'s arrays are returned as they are.)
 
 ### 2.3 `backend/fitting.py`
 

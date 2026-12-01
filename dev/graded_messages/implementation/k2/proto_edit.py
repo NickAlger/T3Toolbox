@@ -42,6 +42,24 @@ t = t.replace("""        if is_ndarray(p) or len(p) != d:
                             % (j, d))
         if len(p) != d:
             raise ValueError('affine_jet: direction %d must be a sequence of %d arrays, as ww is' % (j, d))""", 1)
+# R2-2: a mode that is neither an array nor a number is a TypeError (it was an AttributeError); a number is a 0-d array
+old = """        for i, (w_i, p_i) in enumerate(zip(ww, p)):
+            if tuple(p_i.shape) != tuple(w_i.shape):
+                raise ValueError('affine_jet: direction %d has the shape %s in mode %d, where ww has %s'
+                                 % (j, tuple(p_i.shape), i, tuple(w_i.shape)))
+    return tuple(_affine_jet_of_one_array(ww[i], [p[i] for p in directions], 0, xnp) for i in range(d))"""
+new = """        for i, (w_i, p_i) in enumerate(zip(ww, p)):
+            for what, a in (('ww', w_i), ('direction %d' % j, p_i)):
+                if not packing._is_member(a):
+                    raise TypeError('affine_jet: mode %d of %s is one array (numpy or jax) or a number; got a %s'
+                                    % (i, what, type(a).__name__))
+            if tuple(np.shape(p_i)) != tuple(np.shape(w_i)):
+                raise ValueError('affine_jet: direction %d has the shape %s in mode %d, where ww has %s'
+                                 % (j, tuple(np.shape(p_i)), i, tuple(np.shape(w_i))))
+    array = lambda a: a if is_ndarray(a) else np.asarray(a)                 # a number: a 0-d array
+    return tuple(_affine_jet_of_one_array(array(ww[i]), [array(p[i]) for p in directions], 0, xnp) for i in range(d))"""
+assert t.count(old) == 1
+t = t.replace(old, new)
 t = t.replace("""    m = len(directions)
     if m == 0:
         return ww

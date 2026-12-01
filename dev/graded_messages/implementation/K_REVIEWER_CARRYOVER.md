@@ -542,3 +542,18 @@ The prototype: `git archive 6229d101 t3toolbox tests | tar -x -C <dir>`, then
 
 **Context:** about three quarters used after round 2. A fresh reviewer should take K2's build review, from this
 section and the two design reviews.
+
+## K2, second reviewer: prepared for the build (2026-12-01)
+
+Reviewer 2 of K2 (Claude) takes K2's build review. Oriented on the briefs, `CLAUDE.md`, the plan, the note, the draft
+(revised by the builder at about 14:00: B1 to B9 and R2-1 folded in), both design reviews, the build notes, decisions 84
+to 90. **My plan: `k2/REVIEWER2_PLAN.md`** (tools and results, prepared findings F1 to F5, the order of the review).
+- **My tools, `k2/reviewer_tools/r2_*.py`:** `r2_edges.py` (loops, refusals with types and messages, non-forms to
+  every slot; 2,188 ok and 4 FAIL = F2 on the draft, current env and `tttt`), `r2_core_verbatim.py` (the move, byte
+  for byte), `r2_message_witness.py` (1,159 outcomes; base vs draft: 0 differ), `r2_usage.py` (K3/K4/backend-user
+  walks), `r2_raggedorpacked.py`, `r2_mutants.py` (15 mutants, texts checked against the draft).
+- **Scratch** `scratchpad/k2_reviewer2/`: `base/`, `proto/`, `surf_base.json`, `wit_base.json` (keep the two JSONs;
+  regenerate the trees with `git archive 6229d101 t3toolbox tests`).
+- **Check first at the build:** F1 (`ut3_operations.py:207`'s relative `:py:func:`pack_vectors`` role, which links
+  today and resolves to nothing after the move; the note's grep misses it), then the witness diff, then F2.
+- **Lesson:** a grep for an old path misses a relative role; read the built HTML for the link.

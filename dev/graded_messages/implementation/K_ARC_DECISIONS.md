@@ -599,3 +599,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
     three quarters of its context and takes only the short third design round). Besides the checks the design
     reviews left to the build, it tries the module as K3, K4 and a backend user will call it: a module whose only
     callers are its tests can pass them and still be awkward to use.
+91. **Five points from the second reviewer's preparation passed to the builder before the build** (its own 2,192 edge
+    checks on a prototype: 4 fail): a relative `:py:` role in `pack_if_ragged`'s docstring that will resolve to
+    nothing once the packers move (autoapi documents no re-export, and `-W` is silent about it: the evidence's grep
+    must find relative roles too); the data checkers leak an `IndexError` for a sample of numbers (they read the
+    sample through the sample checker's own member reader instead); `pack_index`'s own message for uneven nested
+    lists; exactly the numeric numpy scalars accepted as numbers; zero modes refused by the unpackers as by the
+    packers. **For K4 or K5, from its use of the module as the later slices will:** a backend user holding a uniform
+    frame has no function giving the frame's padded width `N` (it is `frame[0].shape[-1]`; the frontend has `ux.N`)
+    and needs it to pack for that frame; `PackedVectors.pack` reads the widths itself, after `pack_vectors` has
+    checked the members; the batch's `check` rebuilt from the new checkers needs a three-way branch on the kind (the
+    entries checkers take no `order`) and agrees with today's on 172 cases.
