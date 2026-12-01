@@ -326,3 +326,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
 55. **A sixth implementer writes part 4's prose while part 3 is reviewed** (no test runs, no library change), and
     fixes part 3's findings if the review has any, since part 3's implementer is gone. Part 4's prose must hold the
     account of how each recorded cause of the red since part 2 turns green.
+56. **Part 3's review, round 1, is incomplete (the seventh reviewer's context ran out during the suite run), and an
+    eighth reviewer finishes it** (`K1_part3_REVIEW_r1.md`: NOT YET, incomplete; one should-fix finding, five minor;
+    its dense model, 3,337 checks, its 1,385 refusal and dtype checks and the battery all pass on the built tree).
+    The detached suite and gate runs it started are **left running** rather than killed: they are the only suite run
+    of this tree, the tree is not edited until they end, and the successor reads their logs. The fixes of the
+    findings go in after the runs end, by the sixth implementer; the suite log is then of the tree before the fixes,
+    and the fixes are checked by the files they touch.
+    **What the rotations have taught, applied from here:** an agent that orients, prepares its own tools and then
+    reviews a large part runs out near the end of the review, and the end is where the long runs are. So a reviewer
+    starts its long runs first, detached, and does its static checks while they run; and whoever cannot finish says
+    so before starting something it cannot examine (both of the last two did, which is why nothing was signed off on
+    an unfinished check).
