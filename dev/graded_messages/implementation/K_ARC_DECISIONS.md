@@ -338,3 +338,20 @@ Disk: 19 GB free now (8 GB when the session stopped).
     starts its long runs first, detached, and does its static checks while they run; and whoever cannot finish says
     so before starting something it cannot examine (both of the last two did, which is why nothing was signed off on
     an unfinished check).
+57. **The gate's pages step hides failures on a red tree, and is changed** (found by the sixth implementer):
+    `python -m doctest a b c` returns at the first file with a failure, so the pages after it are never run. On a
+    green tree the step is sound (it passes only if every page ran), and CI's identical step is too; but the red
+    record of part 2 outside the suite is incomplete (`docs/numerical_contracts.md` has been red since part 2,
+    unrecorded). `run_gate.sh` runs each page on its own from now on, and the pages' red is retaken page by page.
+    CI's workflow is left as it is (red is red there); **for the maintainer's attention after the arc:** a failing
+    page in CI hides later failing pages in the same run.
+58. **Part 4's prose, the implementer's decisions accepted:** the six two-weight names are re-exported from
+    `t3toolbox.fitting` in part 4, not part 5 (the two page doctests that build a weighted batch are then written
+    once in their final form; part 5 only removes the four old names); the oracle's helper for `<y, M y>` and
+    `y_block_sumsq` checks `y` and the full weight by the engine's rule before it broadcasts (a query for
+    `y_block_sumsq` alone never reaches the engine, and without the check a `y` with a sample axis of 1 would be
+    counted once per sample, silently: the case a test relies on today); `ω` stays in the texts as the product of the
+    two weights.
+59. **Part 3's findings are fixed by the sixth implementer** (part 3's own is gone), with the should-fix one treated
+    as a class: every public function of part 3 is checked for returning its input or a view of it where the
+    docstring promises a new array. Part 4's build then goes to a seventh implementer.
