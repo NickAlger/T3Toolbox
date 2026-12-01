@@ -480,3 +480,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
     signature becomes `probing.t3_probe_corewise_transpose` (the page showed `data_metric`'s). `ω` in two lines of
     `t3toolbox/fitting.py` is left to P19 (correct if read as the product of the two weights, which the backend
     defines).
+77. **Part 5 tightens the `typ.Any`s that K1 itself wrote where a precise type exists today** (Claude, reading the
+    table of 83). Several signatures new in K1 took `order: typ.Any` (it is `typ.Tuple[int, ...]`) or annotated a
+    single array or a number as `typ.Any`, mostly private helpers of `backend/jets.py` generated in part 3. The
+    maintainer's rule was applied to the public signatures part by part and missed on the private ones. Annotations
+    only. After part 5 a `typ.Any` on a signature K1 touched has one of three reasons, stated in the handover's
+    table: an object in two forms (waiting for `RaggedOrPacked` or the union alias); duck-typed by design; a
+    pytree of the caller's; or it predates K1.
