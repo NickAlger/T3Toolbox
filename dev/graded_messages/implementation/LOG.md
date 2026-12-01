@@ -1704,7 +1704,7 @@ K1's CI (`6229d101`): green on both legs (py3.11 / numpy 2 / jax; py3.9 / numpy 
 docs. K2 started (2026-12-01, 13:10): a fresh implementer writes `K2_DESIGN_NOTE.md` with the new module's texts in
 full; a fresh reviewer has written its own first look (`k2/REVIEWER_PRENOTES.md`).
 
-### K2 complete (2026-12-01, 18:20 CT): `backend/packing.py`
+### K2 complete (2026-12-01, 17:15 CT): `backend/packing.py`
 
 Commit `8771fe33`. Design in three rounds (`K2_DESIGN_NOTE.md`, revision 2, with the whole module as a draft,
 `k2/packing_draft.py`, and the texts, `k2/prose_edits.md`), read by three agents before the build (the design's
