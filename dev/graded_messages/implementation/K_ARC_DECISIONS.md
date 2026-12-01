@@ -610,3 +610,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
     and needs it to pack for that frame; `PackedVectors.pack` reads the widths itself, after `pack_vectors` has
     checked the members; the batch's `check` rebuilt from the new checkers needs a three-way branch on the kind (the
     entries checkers take no `order`) and agrees with today's on 172 cases.
+92. **The union alias: ruled by the maintainer, no alias** (2026-12-01, in his words: "I lean towards option C. For
+    the union, we can spell out the exact type in the function signature. The reader will not need to go searching
+    for the definition."). So `RaggedOrPacked`, the `TypeVar`, is the one named type (it says something a written
+    type cannot: the form passed is the form returned); an object merely held in either form is annotated with the
+    union written out, `typ.Union[typ.Sequence[NDArray], NDArray]`. **Claude's reading of "exact":** each site
+    writes the type that is true of its object, so an object that is not exactly that union (the ragged entries
+    index, whose members may be ints or lists) gets its own true type and not a near one. **Scope, Claude's:** a
+    slice writes the union on the signatures it writes or changes (K2: `form_of`, the moved core, its private
+    readers); the 17 sites counted in entry 89 (the batch's 6, the engine's 9, 2 helpers) are taken by the slice
+    that next rewrites each signature (K3 and K4 the batch's, K5 the engine's), and what is left goes to the audit
+    after K7. No slice edits a signature only to change its annotation.
