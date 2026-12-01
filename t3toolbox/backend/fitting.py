@@ -381,7 +381,7 @@ def _y_metric_y_terms(
 
     On a ragged frame, mode by mode (a tuple, a list, or one array read along its first axis): one product per mode,
     ``F + W + C + (N_i,)``. On a uniform frame, one array: a ragged ``y`` or full weight, once checked, is packed
-    (``pack_if_ragged``, as the engine does; a later slice ends it), then both are masked by selection on the last
+    (``pack_if_ragged``, as the engine does), then both are masked by selection on the last
     axis with the frame's mode sizes, ``where(mask, x, 0)`` with the zero of ``x``'s dtype, so nothing of their
     padding is read, then one product, ``(d,) + F + W + C + (N,)``, its padding zero. Apply and entries: one array,
     as on both layouts. The block weight sits on the leading axes, never masked. The dtype is the promotion of

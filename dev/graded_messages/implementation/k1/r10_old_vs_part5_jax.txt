@@ -1,0 +1,2 @@
+compared 510 keys: {'bitwise': 452, 'tolerance': 58}; worst 3.41e-16; notes 180 vs 180
+RESULT: PASS

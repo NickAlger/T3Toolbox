@@ -921,8 +921,12 @@ def _modes(
         block_weight:  typ.Optional[NDArray],   # probe (d,)+F; apply F; entries (); None = ones
         full_weight:   typ.Any,                 # of the type of z with [K] placed (_with_K); None = ones
         xnp,
-) -> typ.List[typ.Tuple[NDArray, typ.Optional[NDArray], typ.Any, int]]:   # (array, its block row, its full weight's
-                                                                          #   array, edge axes)
+) -> typ.List[typ.Tuple[                         # one per array of the value:
+        NDArray,                                #   the array,
+        typ.Optional[NDArray],                  #   its block row,
+        typ.Optional[NDArray],                  #   its full weight's array,
+        int,                                    #   its edge axes
+]]:
     '''The arrays of a value of the type of ``z`` (one per mode for probe, packed or not), each with its row of the
     block weight (``block_weight[i]`` for probe, the table for apply, the number for entries; ``None`` for ones),
     its full weight's array (``None`` for ones) and the number of mode-edge axes after its stacks.'''

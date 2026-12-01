@@ -15,18 +15,17 @@ order 0).
    with the corner coefficient of the product taken here by explicit loops over multi-indices, a route the functions
    do not take; the inverse at a zero weight (it divides, and raises and warns nothing); the refusals; the dtype;
    with no weight, a view of the jet.
-2. **The frontend has no dual-jet converter** (M1, 9.2): the engine's turned form is the backend's. The data metric
-   and its weight are tested in ``test_data_metric.py``.
+2. **The frontend has no dual-jet converter** (M1, 9.2): the engine's turned form is the backend's. The data metrics
+   are tested in ``test_data_metric.py``.
 3. **The derivative block weight** (`TestTheDerivativeBlockWeight`): ``derivative_block_weight_to_taylor`` and
    ``prepare_{probe,apply}_derivative_data`` against the factorials written out; the objective on derivatives
    reproduced with a full weight passed as it is; the block weight returned a new floating array, with jets and
    without; with no jets the data come back as given; the forms and the validation data.
 4. **Derivative data** (`TestDerivativeData`): the conversions against mixed partial derivatives of a known
    polynomial in two variables (``numpy.polynomial.polyder`` along each axis), against an analytic function, and
-   against derivatives of the dense tensor's outputs; the weight conversion and ``prepare_derivative_data``
-   reproducing the objective written on derivatives; the weight ``k_1! ... k_m!`` when none is given, for apply and
-   for probe with its mode axis; the entries kind with ``()`` returns its data as they are, and with a jet shape
-   raises.
+   against derivatives of the dense tensor's outputs; the block weight ``k_1! ... k_m!`` when none is given, for
+   apply ``F`` and for probe ``(d,) + F``; the entries kind with ``()`` returns its data as they are, and with a jet
+   shape raises.
 5. **The checkers** (`TestCheckers`): each passes every good input and raises on each wrong form; the trap of a
    forgotten jet shape; no backend module calls one; the validators of ``pp`` are gone.
 6. **The reach from the frontend** (`TestFrontendReach`): the names of ``t3toolbox.fitting`` and of ``t3toolbox``.
@@ -75,14 +74,6 @@ def random_jet(rng, kind, order, W, extra=()):
     if kind == 'probe':
         return [rng.standard_normal(F_of(order) + W + extra + (N,)) for N in SHAPE]
     return rng.standard_normal(F_of(order) + W + extra)
-
-
-def random_weight(rng, kind, order, W=(), extra=()):
-    """A weight of the type of z, one per entry (data-metric arc): probe a list, one array F+W+extra+(Ni,) per mode;
-    apply F+W+extra; entries W+extra."""
-    if kind == 'probe':
-        return [0.5 + rng.random(F_of(order) + W + extra + (N,)) for N in SHAPE]
-    return 0.5 + rng.random(F_of(order) + W + extra)
 
 
 def per_mode(kind, value):
@@ -534,128 +525,45 @@ class TestDerivativeData(unittest.TestCase):
                         self.assertLessEqual(relerr(taylor_FX[k], x_FX[k] / factor), TOL)
                         self.assertLessEqual(relerr(derivatives_FX[k], x_FX[k] * factor), TOL)
 
-    def test_the_weight_goes_the_opposite_way_on_its_jet_axes(self):
-        """The factorials by hand, on the LEADING jet axes of a weight of the type of z (after the mode axis of a
-        mode-leading probe array), entry by entry: per entry, per sample (jet axes of 1, which come back full), and a
-        mode-leading probe array; the sizes of ``F``, ``W`` and the edge distinct, and equal (``F = W = (3,)`` against
-        an edge of 3), where a factor on the wrong axis cannot fail by shape. The form comes back as given."""
-        rng = np.random.default_rng(8)
-        for kind in ('probe', 'apply', 'entries'):
-            for order in (JET_SHAPES if kind != 'entries' else ((),)) + (((2,),) if kind != 'entries' else ()):
-                for W in ((5,), (3,)):
-                    F, m = F_of(order), len(order)
-                    edges = (3, 3, 3) if W == (3,) else SHAPE
-                    per_entry = ([0.5 + rng.random(F + W + (N,)) for N in edges] if kind == 'probe'
-                                 else 0.5 + rng.random(F + W))
-                    per_sample = mapped(kind, lambda w: w[(slice(0, 1),) * m], per_entry)
-                    forms = [('per entry', per_entry), ('per sample', per_sample)]
-                    if kind == 'probe' and W == (3,):
-                        forms.append(('mode-leading', np.stack(per_entry)))
-                    for label, weight in forms:
-                        converted = jets.derivative_weight_to_taylor_weight(kind, order, weight)
-                        with self.subTest(kind=kind, order=order, W=W, form=label):
-                            self.assertEqual(type(converted), tuple if isinstance(weight, list) else np.ndarray)
-                            for got, given in zip(mode_weights(kind, converted), mode_weights(kind, weight)):
-                                given = np.asarray(given)
-                                self.assertEqual(got.shape, F + given.shape[m:])        # a jet axis of 1 comes back full
-                                for index in np.ndindex(*got.shape):
-                                    k = index[:m]
-                                    factor = math.prod(math.factorial(k_j) for k_j in k)
-                                    source = tuple(0 if n == 1 else i for n, i in zip(given.shape, index))
-                                    self.assertEqual(got[index], given[source] * factor)
-
-    def test_the_objective_written_on_derivatives_is_reproduced(self):
-        """The draft's case 2, for apply and probe at ``(1,)``, ``(3,)`` and ``(1, 2)``: ``1/2 sum (weight *
-        (derivative residual))**2`` equals the fit's objective ``1/2 sum (Taylor weight * (Taylor residual))**2``
-        after ``prepare_derivative_data``. With no weight given: the plain sum of squares of the derivative
-        residuals."""
-        rng = np.random.default_rng(9)
-
-        def objective(kind, order, weight, z, y):   # the misfit of the library: 1/2 sum (weight * (z - y))**2
-            return 0.5 * sum(float(np.sum((np.asarray(omega_FX) * (z_FX - y_FX)) ** 2))     # positionally: z's type
-                             for omega_FX, z_FX, y_FX in zip(mode_weights(kind, weight), per_mode(kind, z),
-                                                            per_mode(kind, y)))
-
-        for kind in ('probe', 'apply'):
-            for order in ((1,), (3,), (1, 2)):
-                z_taylor = random_jet(rng, kind, order, (5,))               # the model's output, as the library gives it
-                z_derivatives = jets.taylor_to_derivatives(kind, order, z_taylor)
-                y_derivatives = random_jet(rng, kind, order, (5,))
-                weight_derivatives = random_weight(rng, kind, order, (5,))
-                ones = mapped(kind, np.ones_like, weight_derivatives)
-                with self.subTest(kind=kind, order=order):
-                    wanted = objective(kind, order, weight_derivatives, z_derivatives, y_derivatives)
-                    y, weight, validation = jets.prepare_derivative_data(kind, order, y_derivatives, weight_derivatives)
-                    self.assertIsNone(validation)
-                    self.assertLessEqual(abs(objective(kind, order, weight, z_taylor, y) - wanted), 1e-12 * wanted)
-                    # the trap: no weight means ones on the DERIVATIVES
-                    wanted = objective(kind, order, ones, z_derivatives, y_derivatives)
-                    y, weight, _ = jets.prepare_derivative_data(kind, order, y_derivatives)
-                    self.assertLessEqual(abs(objective(kind, order, weight, z_taylor, y) - wanted), 1e-12 * wanted)
-                    # and it is NOT the objective with ones on the Taylor coefficients (the test can tell them
-                    # apart where some factorial is not 1)
-                    if max(order) >= 2:
-                        self.assertGreater(abs(objective(kind, order, ones, z_taylor, y) - wanted), 1e-3 * wanted)
-
     def test_no_weight_returns_the_factorials(self):
-        """``k_1! ... k_m!`` per slot, in the form of ``blocks_to_weight`` (size 1 off the jet axes): for apply ``F +
-        (1,)``; for probe one mode-leading array ``(d,) + F + (1,) + (1,)``, every mode's factorials: the block weight
-        of the two-weight function (``prepare_probe_derivative_data``, ``prepare_apply_derivative_data``), placed,
-        which a batch's ``check`` accepts as its block weight (K1 part 4: ``check_weight`` is deleted)."""
+        """``k_1! ... k_m!`` per slot when no block weight is given: the table ``F`` for apply, ``(d,) + F`` for probe
+        (every mode's factorials), which a batch's ``check`` accepts as its block weight; the data divided by the
+        factorials slot by slot (written out here, not through the library's converter); with no jets the block
+        weight is ones, ``(d,)`` for probe and a 0-d ``1.0`` for apply."""
         rng = np.random.default_rng(10)
         for order in ((1,), (2,), (5,), (1, 2), (2, 0)):
+            fact = factorials(order)
             for kind in ('probe', 'apply'):
                 y = random_jet(rng, kind, order, (4,))
-                y_taylor, weight, validation = jets.prepare_derivative_data(kind, order, y)
+                prepare = jets.prepare_probe_derivative_data if kind == 'probe' else \
+                    jets.prepare_apply_derivative_data
+                y_taylor, block, validation = prepare(order, y)
                 with self.subTest(kind=kind, order=order):
-                    if kind == 'probe':
-                        expected = np.stack([factorials(order)] * D).reshape((D,) + F_of(order) + (1, 1))
-                    else:
-                        expected = factorials(order).reshape(F_of(order) + (1,))
-                    self.assertEqual(weight.shape, expected.shape)
-                    self.assertEqual(weight.tolist(), expected.tolist())
-                    self.assertEqual(weight.dtype, np.float64)
+                    expected = np.stack([fact] * D) if kind == 'probe' else fact
+                    self.assertEqual(block.shape, expected.shape)
+                    self.assertEqual(block.tolist(), expected.tolist())
+                    self.assertEqual(block.dtype, np.float64)
                     sample = [rng.standard_normal(F_of(order) + (4, N)) for N in SHAPE]
-                    prepare = jets.prepare_probe_derivative_data if kind == 'probe' else \
-                        jets.prepare_apply_derivative_data
-                    _, block, _ = prepare(order, y)
-                    self.assertTrue(np.array_equal(jets.blocks_to_weight(kind, order, block, y_taylor), weight))
                     LeastSquaresBatch(kind, order, sample, y_taylor, block_weight=block).check(SHAPE)
                     self.assertIsNone(validation)
-                    for a, b in zip(per_mode(kind, y_taylor), per_mode(kind, jets.derivatives_to_taylor(kind, order, y))):
-                        self.assertTrue(np.array_equal(a, b))
-        # no jets: nothing to convert, and the weight is ones, of the type of z
-        y, weight, _ = jets.prepare_derivative_data('probe', (), random_jet(rng, 'probe', (), (4,)))
-        self.assertEqual((weight.shape, weight.ravel().tolist()), ((D, 1, 1), [1.0] * D))
-        y, weight, _ = jets.prepare_derivative_data('apply', (), random_jet(rng, 'apply', (), (4,)))
-        self.assertEqual((weight.shape, float(weight[0])), ((1,), 1.0))
-
-    def test_a_given_weight_and_validation_data_are_converted(self):
-        rng = np.random.default_rng(11)
-        for kind, order in (('probe', (3,)), ('apply', (3,)), ('probe', (1, 2)), ('apply', (1, 2)), ('entries', ())):
-            y, validation = random_jet(rng, kind, order, (4,)), random_jet(rng, kind, order, (2,))
-            weight = random_weight(rng, kind, order, (4,))
-            y_taylor, weight_taylor, validation_taylor = jets.prepare_derivative_data(kind, order, y, weight, validation)
-            with self.subTest(kind=kind, order=order):
-                for a, b in zip(mode_weights(kind, weight_taylor),
-                                mode_weights(kind, jets.derivative_weight_to_taylor_weight(kind, order, weight))):
-                    self.assertTrue(np.array_equal(a, b))
-                for a, b in zip(per_mode(kind, validation_taylor),
-                                per_mode(kind, jets.derivatives_to_taylor(kind, order, validation))):
-                    self.assertTrue(np.array_equal(a, b))
-                for a, b in zip(per_mode(kind, y_taylor), per_mode(kind, jets.derivatives_to_taylor(kind, order, y))):
-                    self.assertTrue(np.array_equal(a, b))
+                    for a, b in zip(per_mode(kind, y_taylor), per_mode(kind, y)):
+                        for k in np.ndindex(*F_of(order)):
+                            self.assertTrue(np.array_equal(a[k], b[k] / fact[k]))
+        # no jets: nothing to convert, and the block weight is ones
+        _, block, _ = jets.prepare_probe_derivative_data((), random_jet(rng, 'probe', (), (4,)))
+        self.assertEqual((block.shape, block.tolist()), ((D,), [1.0] * D))
+        _, block, _ = jets.prepare_apply_derivative_data((), random_jet(rng, 'apply', (), (4,)))
+        self.assertEqual((block.shape, float(block)), ((), 1.0))
 
     def test_the_dtype_is_kept_and_an_unknown_kind_raises(self):
         y32 = np.ones((4, 3), dtype=np.float32)
-        y, weight, validation = jets.prepare_derivative_data('apply', (3,), y32, validation=y32)
-        self.assertEqual((y.dtype, weight.dtype, validation.dtype), (np.float32,) * 3)
+        y, block, validation = jets.prepare_apply_derivative_data((3,), y32, validation=y32)
+        self.assertEqual((y.dtype, block.dtype, validation.dtype), (np.float32,) * 3)
         self.assertEqual(jets.taylor_to_derivatives('apply', (3,), y32).dtype, np.float32)
-        self.assertEqual(jets.derivative_weight_to_taylor_weight('apply', (3,), np.ones((4, 1), dtype=np.float32)).dtype,
-                         np.float32)
+        self.assertEqual(jets.derivative_block_weight_to_taylor((3,), np.ones(4, dtype=np.float32)).dtype, np.float32)
         self.assertEqual(jets.taylor_to_derivatives('apply', (1, 2), np.ones((2, 3), dtype=np.float32)).dtype, np.float32)
         with self.assertRaisesRegex(ValueError, 'unknown sampling kind'):
-            jets.prepare_derivative_data('probe_derivatives', (3,), y32)
+            jets.derivatives_to_taylor('probe_derivatives', (3,), y32)
 
 
 class TestCheckers(unittest.TestCase):
@@ -866,7 +774,7 @@ class TestCheckers(unittest.TestCase):
     def test_the_batch_check_passes_each_good_weight_and_none(self):
         """K1 part 4: what ``check_weight`` passed, re-ruled. The full weight passes at ``z``'s shape and with every
         ``W`` and ``C`` axis 1, with a stack ``C`` and without; the block weight at the block shape; ``None`` for both.
-        The old forms of every axis 1 and of the blocks placed by ``blocks_to_weight`` (size 1 off ``F``) pass as a full
+        The old forms of every axis 1 and of the blocks placed with size 1 off ``F`` (by the test) pass as a full
         weight exactly when each axis outside ``W`` and ``C`` has ``z``'s size (apply's and entries' placed blocks,
         never probe's, whose edge is 1), and raise otherwise."""
         rng = self.rng
@@ -889,7 +797,8 @@ class TestCheckers(unittest.TestCase):
                         self.assertIsNone(LeastSquaresBatch(kind, order, sample, block_weight=blocks).check(SHAPE, C))
                         self.assertIsNone(LeastSquaresBatch(kind, order, sample).check(SHAPE, C))
                     for label, full in (('every axis 1', mapped(kind, lambda a: np.ones((1,) * a.ndim), z)),
-                                        ('from its blocks', jets.blocks_to_weight(kind, order, blocks, z))):
+                                        ('from its blocks', blocks.reshape(       # placed: size 1 off F
+                                            blocks.shape + (1,) * (len(self.W) + len(C) + (kind == 'probe'))))):
                         exact = all(np.shape(a)[k] == np.shape(b)[k]
                                     for a, b in zip(mode_weights(kind, full), mode_weights(kind, z))
                                     for k in range(np.ndim(b)) if k not in stacks)
@@ -1008,13 +917,12 @@ class TestFrontendReach(unittest.TestCase):
 
     def test_the_names_of_t3toolbox_fitting(self):
         """The preparation functions and the jet helpers are reachable from ``t3toolbox.fitting`` under their
-        backend names. Eighteen are the backend functions themselves. One is the frontend's own function, with the
+        backend names. Fourteen are the backend functions themselves. One is the frontend's own function, with the
         backend's name and parameters, which makes a check and calls the backend one: ``rescale_coordinates`` (the
         form of the scales, always). The checkers are not re-exported, and neither are the dual-jet converters: the
         engine's turned form is the backend's (M1, 9.2), so no frontend name takes or returns it."""
         import t3toolbox.backend.data_preparation as data_preparation
-        from_jets = ('derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_weight_to_taylor_weight',
-                     'prepare_derivative_data', 'data_metric', 'blocks_to_weight', 'affine_jet', 'index_to_one_hot',
+        from_jets = ('derivatives_to_taylor', 'taylor_to_derivatives', 'affine_jet', 'index_to_one_hot',
                      'derivative_block_weight_to_taylor', 'prepare_probe_derivative_data',
                      'prepare_apply_derivative_data', 'probe_data_metric', 'apply_data_metric', 'entries_data_metric')
         from_preparation = ('data_block_norms', 'equalizing_weight', 'rescale_direction', 't3_unscale_coordinates')
@@ -1032,7 +940,9 @@ class TestFrontendReach(unittest.TestCase):
                 self.assertIn(name, fitting.__all__)
         for name in ('probe_jet_to_dual_jet', 'apply_jet_to_dual_jet', 'probe_dual_jet_to_jet', 'apply_dual_jet_to_jet',
                      'check_sample', 'check_data', 'check_weight', 'check_coordinate_scales',
-                     'check_perturbation_vectors', 'check_perturbation_index', 'ut3_unscale_coordinates'):
+                     'check_perturbation_vectors', 'check_perturbation_index', 'ut3_unscale_coordinates',
+                     'data_metric', 'blocks_to_weight', 'derivative_weight_to_taylor_weight',    # the one-weight functions, gone
+                     'prepare_derivative_data'):
             self.assertNotIn(name, fitting.__all__)
             self.assertFalse(hasattr(fitting, name), name)
         self.assertEqual(len(fitting.__all__), len(set(fitting.__all__)))

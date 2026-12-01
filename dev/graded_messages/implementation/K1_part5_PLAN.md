@@ -13,13 +13,16 @@ batch's `data_metric` and `take`, `tests/oracle_sweeps/oracle.py`.
 
 1. **The tests first, while the old functions still exist** (§2): each re-based test then runs against the library
    before anything is deleted, so a re-base that is wrong fails here and not mixed with a deletion; the deleted tests
-   go. Targeted run of the touched files (`-n 2`).
-2. **`t3toolbox/fitting.py`** (§9.2): the four names out of the import, `__all__` and the module docstring. Then
+   go. Targeted run of the touched files (`-n 2`), with the witness plugin `k1/part5_witness.py` (record
+   `k1/part5_rebase_witness.txt`: each re-based test's calls against the old functions). `TestFrontendReach`'s
+   change is not here: it is step 2's (the review's finding 7).
+2. **`t3toolbox/fitting.py`** (§9.2), with `TestFrontendReach`'s change: the four names out of the import, `__all__`
+   and the module docstring. Then
    nothing outside `jets.py` reaches the four (the scan: only DELETE sites in `jets.py`, and KEEPs, are left).
 3. **`backend/jets.py`** (§9.1): the module docstring's three edits, `__all__`, the seven spans cut, `_taylor_weight`
-   folded into `_taylor_block_weight` (P5-2), `_metric`'s sentence. Module doctests of `jets`; `import t3toolbox`,
+   folded into `_taylor_block_weight` (P5-2), `_metric`'s sentence (§9.11), `:19`'s "still" (§9.11). Module doctests of `jets`; `import t3toolbox`,
    with and without jax (`tests/test_jax_absent.py`).
-4. **The six docstring-only modules** (§9.3) by `scratchpad/implementer9/subs.py --apply` (22 lines; it asserts each
+4. **`backend/fitting.py:384`** (§9.11), **the `typ.Any`s of §5**, **the six docstring-only modules** (§9.3) by `scratchpad/implementer9/subs.py --apply` (22 lines; it asserts each
    line's form and width), and **`docs/contributor/signature_style.md`** (§9.5). Their module doctests; the page.
 5. **The scans:** `k1/part5_sites.py` exits 0 (only the three KEEPs of §9.6 left); `k1/part4_sites.py` and
    `k0/k0_inventory.py --check` still exit 0; `k1/k1_sites.py --sites` shows no call of a removed name in `t3toolbox/`,
@@ -104,21 +107,32 @@ subtest counts where a row or a form goes; `k1/tally.py` gets a `--part=5` renam
 | K5 | the forms (the engine packs a ragged `y` / full weight on a uniform frame; `pack_batch` keeps a packed member; `pack_sample`, `pack_if_ragged`, `is_packed`); the engine's masking by selection (today a product: `inf`/`nan` in a packed `y` or full weight's padding reach `f` and `f_resolution`; a float64 `1e200` padding on a float32 frame casts to `inf` before the mask); the per-mode loops and the program-size gate | note §9; part 2 handover 4; part 4 handover (b) |
 | K6 | `derivatives_to_taylor`, `taylor_to_derivatives`, `data_block_norms`, `rescale_direction`, `rescale_coordinates` keep `kind`; `jets.py`'s "**``kind`` says**" paragraph and module doctest, `test_jets.TestDerivativeData` touched again | note §9; plan §5 |
 | P17 | the translation of the 2026.5.0 form (its `weight=`, `_old_*`); the old-form weighted calls of 5 examples and of `fitting_and_optimization.md:78-87`; the packed old-form probe dataset restored by part 4 (decision 73: no pin before P16 used packed data) | plan §4.4; decision 73 |
-| P19 | the narrative pages of §9.8 (the two weights in `fitting_and_optimization.md` §4.6, the glossary, `weighting.md`, `naming_conventions.md`); the frontend's undefined `ω` (P5-6); the upgrade note: the four deleted names, the batch's fields and constructor, `LeastSquaresOracle()` with no fields, `flat_draw(batch, batch_size)` | note §9; §9.4 |
+| P19 | the narrative pages of §9.8 (the two weights in `fitting_and_optimization.md` §4.6, the glossary, `weighting.md`, `naming_conventions.md`); `ω` undefined in `t3toolbox/fitting.py:7`, `:466`, `backend/geometry.py:492`, `:497`, `:641`, `:1058` and `t3toolbox/optimizers.py:626` (P5-6, P4-6); the upgrade note: of what K1 changed only `flat_draw` was released (2026.5.0: `flat_draw(problem, batch)`; now `flat_draw(batch, batch_size)`) and the old call form's translation; 2026.5.0 had no `jets`, no batch, no oracle, so the four names deleted here are not in it | note §9; §9.4; review r1 (f), (g) |
+| K2, K3, K5 | the block weight's rule also stated twice (`sampling_variables._check_block_weight`, `jets._read_block_weight`), beside `y`'s and the full weight's | review r1 (a) |
+| K3 or K7 | one exception type for a wrong container across the layer: a tuple given as apply or entries data is a `TypeError` in the metrics, a `ValueError` in `check_data`, `_check_against_z` and the engine | ruling 53; review r1 (b) |
+| K2 | the eight texts naming `ut3_operations.unpack_vectors(packed, mode_sizes)` (six in `jets.py`, two of them refusal messages; the translation's two calls, `t3toolbox/optimizers.py:222`, `:243`): the parameter is `unpacking_shape` until K2 moves and renames the function | review r1 (c) |
+| K4 | `pack_batch` does not refuse a packed member whose width differs from `N` (P4-8: K4's frontend compares `N`) | review r1 (d) |
+| K3 | the engine's checkers read each mode's array (`value[i]`) where its shape suffices | part 2 review r2; review r1 (e) |
+| K5 | K0's carry-forwards: the apply and entries cases of `TestKpAtTTSlack` first (ruling 11); the call-site floor (ruling 18): in K0's handover | review r1 (h) |
 
-## 5. The `typ.Any`s K1 leaves in the signatures it touched (for the maintainer's audit after K7)
+## 5. The `typ.Any`s K1 leaves in the signatures it touched (decision 77; for the maintainer's audit after K7)
 
-`k1/any_table_ff31188e.txt` (`k1/any_table.py`: every header that differs from `282b46a9`, comments included;
-`sampling_definitions.py` exempt): 83, which part 5 brings to 82 (`_taylor_block_weight`'s `block_weight` becomes
-`typ.Union[NDArray, float]`; no new one). By reason:
+`k1/any_table.py` (every header that differs from `282b46a9`, comments included; `sampling_definitions.py` exempt):
+83 on `ff31188e`. Part 5 tightens the 16 that K1 itself wrote where a precise type exists today (annotations only,
+`K1_part5_BUILD_NOTES.md` §2 and §5): `_taylor_block_weight` `block_weight` (`typ.Union[NDArray, float]`);
+`_read_jet_axes` `array`, `_read_full_weight` `r_X` and `full_X`, `_apply_pair` `r`, `_turned_back` `dual_X`
+(`NDArray`); `_turned_back` `block_X`, `full_X` (`typ.Optional[NDArray]`); the `order` of `_probe_pairs`,
+`_apply_pair`, `_prepare_derivative_data` (`typ.Tuple[int, ...]`); `_probe_pairs`' return (its triple
+`typ.Tuple[NDArray, typ.Optional[NDArray], typ.Optional[NDArray]]`); `sampling_steps._modes`' return (its third
+element `typ.Optional[NDArray]`); `_prepare_derivative_data` `y`, `validation` and its return (a `Union` of the two
+kinds' types, `typ.Union[typ.Sequence[NDArray], NDArray]`: probe a sequence, apply one array; two kinds, not two
+forms). 83 → 67, the count rerun on the built tree. What is left, by class:
 
-| reason | where (count) | removed by |
+| class | where | removed by |
 |---|---|---|
-| a per-mode object in two forms (a tuple or list of `d` arrays, or one packed array; one array for apply and entries) | `LeastSquaresBatch` fields and `__init__` `y`, `full_weight`; `data_metric` `r` and return; `probe_data_metric` `r`, `full_weight`, return; the engine and `computed_names` `y`, `full_weight`; the steps' `value`/`r`/`Jp`/`full_weight` and returns; `_modes`, `_with_K`, `_weighted_sum`; the private checkers' `value` (jets, engine, `fitting._check_data_space`, `_take_data_space`) and `_probe_pairs`, `_read_full_weight`, `_turned_back`, `_prepare_derivative_data` (55) | K2's `RaggedOrPacked` where the form is returned; the open plain alias elsewhere |
-| the sample: input jets in two forms, or the entries index | `LeastSquaresBatch` `sample`; the engine's and `computed_names`' `sample`; `_check_of_type_of_z` `sample` (5) | K2/K3 (the index a tuple from K3) |
-| the jet shape as given, before it is read | `_probe_pairs`, `_apply_pair`, `_prepare_derivative_data` `order` (3) | none needed (a reader's input; `typ.Tuple[int, ...]` would claim what it checks) |
-| variables of several types, aligned with `want` | `sampling_variables`' return (1) | the engine's exemption (plan §1.5) |
-| a protocol object or a duck-typed user batch | `flat_draw`, `_require_draw` `batch`; backend `mc_sgd`, `adam` `geom`, `oracle`, `batch`, `regularizer`; frontend `regularizer`, `val_batch`, `start_frame`, `local_model`'s `frame` (pre-K1; K1 changed their comments) (18) | none planned (a `typing.Protocol` could name them) |
+| two forms (a tuple of `d` arrays on the ragged layer, one array on the uniform one) | the batch's fields and `__init__` (`sample`, `y`, `full_weight`); `probe_data_metric` `r`, `full_weight`, return; `_probe_pairs` `r`, `full_weight`; the private checkers' `value`; the engine's and `computed_names`' `full_weight`; the steps' `full_weight` | K2's `RaggedOrPacked` where the form is returned; the union alias (open with the maintainer) where it is only held |
+| duck-typed by design | `_require_draw` `batch` | none planned |
+| predates K1 (its annotation; only the comment or a neighbour changed) | the batch's `data_metric`, `_take_data_space`, `check_data`, `_check_of_type_of_z`, the steps' `value`/`r`/`Jp`/`z`, the engine's `sample`, `y` and return, `flat_draw`, the backend `mc_sgd`/`adam` arguments, the frontend `regularizer`, `frame`, `val_batch`, `start_frame` | the audit after K7 |
 
 ## 6. Decisions, and points for the orchestrator
 

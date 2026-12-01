@@ -53,7 +53,8 @@ import _fits as F                   # a backend fit (geometry, oracle, batch, re
 
 def _fmodel(geometry, x, kind, sample, data, order=None, weight=None, **kw):
     '''The frontend local model of a fit stated in the 2026.5.0 vocabulary (``F.old_vocabulary``): plain kinds at the
-    jet shape (), derivative data along lines through ``prepare_derivative_data``.'''
+    jet shape (), derivative data along lines through ``prepare_probe_derivative_data`` /
+    ``prepare_apply_derivative_data``.'''
     oracle, batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
     return fitting.local_model(geometry, oracle, batch, x, **kw)
 
@@ -512,10 +513,8 @@ class TestDispatch(unittest.TestCase):
             y_probe = [f(rng.standard_normal(F + W + (n,))) for n in shape]
             y_apply = f(rng.standard_normal(F + W))
             b_probe, b_apply = f(0.5 + rng.random((3,) + F)), f(0.5 + rng.random(F))       # per block
-            w_probe = jets.blocks_to_weight('probe', order, b_probe, y_probe)               # of the type of z
-            w_apply = jets.blocks_to_weight('apply', order, b_apply, y_apply)
             lengths = f(3.0) if len(order) == 1 else f([3.0, 0.5])             # one length, and one per variable
-            for label, y, weight, blocks in (('probe', y_probe, w_probe, b_probe), ('apply', y_apply, w_apply, b_apply)):
+            for label, y, blocks in (('probe', y_probe, b_probe), ('apply', y_apply, b_apply)):
                 tag = '/%s %s' % (label, order)
                 cases += [
                     ('%s_jet_to_dual_jet' % label + tag,                 # K1 part 3: the converters, two weights
@@ -538,13 +537,6 @@ class TestDispatch(unittest.TestCase):
                      lambda y, fn=getattr(jets, 'prepare_%s_derivative_data' % label), order=order: fn(order, y)[:2], (y,)),
                     ('derivatives_to_taylor' + tag, lambda y, kind=label, order=order: jets.derivatives_to_taylor(kind, order, y), (y,)),
                     ('taylor_to_derivatives' + tag, lambda y, kind=label, order=order: jets.taylor_to_derivatives(kind, order, y), (y,)),
-                    ('derivative_weight_to_taylor_weight' + tag,
-                     lambda weight, kind=label, order=order: jets.derivative_weight_to_taylor_weight(kind, order, weight),
-                     (weight,)),
-                    ('prepare_derivative_data' + tag,
-                     lambda y, weight, kind=label, order=order: jets.prepare_derivative_data(kind, order, y, weight, y), (y, weight)),
-                    ('prepare_derivative_data, no weight' + tag,
-                     lambda y, kind=label, order=order: jets.prepare_derivative_data(kind, order, y)[:2], (y,)),
                     ('data_block_norms' + tag, lambda y, kind=label, order=order: prep.data_block_norms(kind, order, y), (y,)),
                     ('equalizing_weight' + tag, lambda blocks: prep.equalizing_weight(blocks), (blocks,)),
                     ('rescale_direction' + tag,
@@ -568,7 +560,6 @@ class TestDispatch(unittest.TestCase):
         cases += [
             ('entries_data_metric ()', lambda y, block: jets.entries_data_metric(y, block, None, 2.0),
              (y_entries, f(2.0))),
-            ('prepare_derivative_data/entries ()', lambda y: jets.prepare_derivative_data('entries', (), y, None, y), (y_entries,)),
             ('data_block_norms/entries ()', lambda y: prep.data_block_norms('entries', (), y), (y_entries,)),
             ('rescale_coordinates, no jets/probe',
              lambda ww, y, scales: prep.rescale_coordinates('probe', (), ww, y, scales),
@@ -579,9 +570,10 @@ class TestDispatch(unittest.TestCase):
         return cases
 
     def _data_metric_cases(self, dtype):
-        """(name, function of arrays only, numpy arguments) for ``data_metric`` and ``blocks_to_weight`` (the data-metric
-        sub-arc, M1): the probe type (a tuple, with a tuple weight and with a mode-leading array weight), a packed
-        probe, apply and entries, with a stack ``C``; the scale a number, a traced 0-d array and ``None``."""
+        """(name, function of arrays only, numpy arguments) for the three data metrics with both weights (K1): the
+        probe type (a tuple with a tuple full weight; packed with a packed one), apply and entries, with a stack
+        ``C``; each full weight in a form the rule allows (a ``W`` or a ``C`` of 1); the scale a traced 0-d array, a
+        number and ``None``."""
         import t3toolbox.backend.jets as jets
         rng = np.random.default_rng(1)
         shape, W, C = (4, 3, 5), (2,), (2,)
@@ -590,25 +582,29 @@ class TestDispatch(unittest.TestCase):
         for order in ((3,), (1, 2)):
             F = tuple(n + 1 for n in order)
             r_probe = [f(rng.standard_normal(F + W + C + (n,))) for n in shape]
-            w_probe = [f(0.5 + rng.random(F + W + (1,) + (n,))) for n in shape]
+            w_probe = [f(0.5 + rng.random(F + W + (1,) + (n,))) for n in shape]                # a C of 1
             blocks_probe = f(0.5 + rng.random((3,) + F))
-            r_apply, w_apply, blocks_apply = f(rng.standard_normal(F + W + C)), f(0.5 + rng.random(F + (1,) + C)), f(0.5 + rng.random(F))
+            r_apply, w_apply = f(rng.standard_normal(F + W + C)), f(0.5 + rng.random(F + (1,) + C))   # a W of 1
+            blocks_apply = f(0.5 + rng.random(F))
             packed, w_packed = f(rng.standard_normal((3,) + F + W + C + (5,))), f(0.5 + rng.random((3,) + F + (1, 1, 5)))
             tag = ' %s' % (order,)
             cases += [
-                ('data_metric/probe, a tuple weight' + tag, lambda r, w, g: jets.data_metric(r, w, g), (r_probe, w_probe, f(2.0))),
-                ('data_metric/probe, a mode-leading weight' + tag,
-                 lambda r, b, order=order: jets.data_metric(r, jets.blocks_to_weight('probe', order, b, r), 2.0), (r_probe, blocks_probe)),
-                ('data_metric/probe packed' + tag, lambda r, w: jets.data_metric(r, w, None), (packed, w_packed)),
-                ('data_metric/apply' + tag, lambda r, w, g: jets.data_metric(r, w, g), (r_apply, w_apply, f(0.5))),
-                ('data_metric/apply, no weight' + tag, lambda r: jets.data_metric(r, None, 3.0), (r_apply,)),
-                ('blocks_to_weight/probe' + tag, lambda b, y, order=order: jets.blocks_to_weight('probe', order, b, y), (blocks_probe, r_probe)),
-                ('blocks_to_weight/apply' + tag, lambda b, y, order=order: jets.blocks_to_weight('apply', order, b, y), (blocks_apply, r_apply)),
+                ('probe_data_metric, a tuple, both weights' + tag,
+                 lambda r, b, w, g, order=order: jets.probe_data_metric(order, r, b, w, g),
+                 (r_probe, blocks_probe, w_probe, f(2.0))),
+                ('probe_data_metric, packed, both weights' + tag,
+                 lambda r, b, w, order=order: jets.probe_data_metric(order, r, b, w, None),
+                 (packed, blocks_probe, w_packed)),
+                ('apply_data_metric, both weights' + tag,
+                 lambda r, b, w, g, order=order: jets.apply_data_metric(order, r, b, w, g),
+                 (r_apply, blocks_apply, w_apply, f(0.5))),
+                ('apply_data_metric, no weight' + tag,
+                 lambda r, order=order: jets.apply_data_metric(order, r, None, None, 3.0), (r_apply,)),
             ]
         r_entries = f(rng.standard_normal(W + C))
         cases += [
-            ('data_metric/entries ()', lambda r, w, g: jets.data_metric(r, w, g), (r_entries, f(0.5 + rng.random((1, 2))), f(4.0))),
-            ('blocks_to_weight/entries ()', lambda b, y: jets.blocks_to_weight('entries', (), b, y), (f(2.0), r_entries)),
+            ('entries_data_metric, both weights', lambda r, b, w, g: jets.entries_data_metric(r, b, w, g),
+             (r_entries, f(2.0), f(0.5 + rng.random((1, 2))), f(4.0))),
         ]
         return cases
 
@@ -618,8 +614,8 @@ class TestDispatch(unittest.TestCase):
         with x64 on (no array is made in a default dtype); the numbers are numpy's (a smoke test)."""
         self._check_jit_cases(self._jets_and_preparation_cases)
 
-    def test_jit_data_metric_and_blocks_to_weight(self):
-        """The same for ``data_metric`` and ``blocks_to_weight`` (M1), the scale traced where it is an argument."""
+    def test_jit_the_three_data_metrics(self):
+        """The same for the three data metrics, the scale traced where it is an argument."""
         self._check_jit_cases(self._data_metric_cases)
 
     def _check_jit_cases(self, cases_of):
@@ -691,8 +687,7 @@ class TestDispatch(unittest.TestCase):
         scales = [0.5 + rng.random(n) for n in shape]
         y = [rng.standard_normal((3,) + W + (n,)) for n in shape]
         y_plane = rng.standard_normal((2, 3) + W)                   # apply at (1, 2)
-        weight = (0.5 + rng.random((3, 3))).reshape(3, 3, 1, 1)      # per mode and slot, of the type of z
-        blocks = weight[:, :, 0, 0]                                  # the block weight, (d,) + F (K1 part 3)
+        blocks = 0.5 + rng.random((3, 3))                            # the block weight, (d,) + F
         mixed = [y[0], jnp.asarray(y[1]), y[2]]                     # one mode of the probe tuple on jax
         jscales = [scales[0], jnp.asarray(scales[1]), scales[2]]
         x = self.x_np.data
@@ -720,8 +715,6 @@ class TestDispatch(unittest.TestCase):
                 order, y[0][..., 0], jnp.asarray(blocks[0]))[:2],
             'derivatives_to_taylor': jets.derivatives_to_taylor('probe', order, mixed),
             'taylor_to_derivatives': jets.taylor_to_derivatives('probe', order, mixed),
-            'prepare_derivative_data, jax validation': jets.prepare_derivative_data('probe', order, y, weight, mixed),
-            'prepare_derivative_data, a jax weight': jets.prepare_derivative_data('probe', order, y, jnp.asarray(weight))[:2],
             'data_block_norms': prep.data_block_norms('probe', order, mixed),
             'rescale_direction, a jax length': (lambda out: (out[0][1], out[1]))(
                 prep.rescale_direction('probe', order, line, y, jnp.asarray(2.0))),

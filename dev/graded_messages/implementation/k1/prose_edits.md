@@ -4959,3 +4959,58 @@ batch). **Prose that K1 makes false, for P19** (narrative pages; none is changed
 - **§7's items** are all built (parts 3 and 4); none is left for part 5. The "**The batch's one weight**" paragraph it
   names was reduced by part 4 (§8.4.2) and goes here (§9.1.3).
 
+
+### 9.11 The prose review's findings, folded (round 1, `K1_part5_PROSE_REVIEW_r1.md`; the tenth implementer)
+
+These supersede the texts above where they differ.
+
+**Finding 1, and §9.4 corrected.** §9.4's "Part 5 changes nothing in these modules" is wrong for `backend/fitting.py`,
+which loses one clause. Before (`t3toolbox/backend/fitting.py:384`):
+
+```text
+    (``pack_if_ragged``, as the engine does; a later slice ends it), then both are masked by selection on the last
+```
+
+After (the line shortens; nothing re-filled):
+
+```text
+    (``pack_if_ragged``, as the engine does), then both are masked by selection on the last
+```
+
+**Finding 5.** Before (`t3toolbox/backend/jets.py:19`), the line's word "still" goes (the line shortens; nothing
+moves):
+
+```text
+``apply_*`` functions (and :py:func:`entries_data_metric`); the other functions that depend on it still take ``kind``
+```
+
+After:
+
+```text
+``apply_*`` functions (and :py:func:`entries_data_metric`); the other functions that depend on it take ``kind``
+```
+
+**Finding 6: §9.1.6's After replaced** (`:961` to the end of the docstring, re-filled; the divisor is the
+converters'):
+
+```text
+    for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics
+    and the dual-jet converters of this module, the converters' divisor being ``_metric`` of ones, the diagonal of
+    ``M``; the oracle's two sums of the data). Values in a packed ``r_X``'s padding come back multiplied by the
+    weights; masking them is the caller's (the engine's, by a product; the oracle's, by selection).'''
+```
+
+**Finding 9 (and the orchestrator's ruling): §9.5's After, lines `:102` to `:106` replaced** (the point's comment as
+the exemplar writes it; `gamma` is the scale, not a weight; `:99` to `:101` and the block as in §9.5):
+
+```text
+  not data- or parameter-space objects keeps `len` first, with no type. The point of a corewise call is
+  `X` (`# the point: X, (tucker_cores, tt_cores)`); a manifold frame and its centers `Vc` take a role and no type
+  (the frame is not in its own `X`), and the two weights take no type (a weight is not an element of `Y` or `Y*`:
+  the diagonal of `M` is `gamma * block_weight**2 * full_weight**2`). A transpose at a frame returns `X*` in a
+  tangent's container, before the projection. The exemplar is `backend/probing.py`'s `t3_probe_corewise_transpose`:
+```
+
+**The `typ.Any`s (decision 77, the orchestrator's ruling on the build notes):** annotations only, listed in
+`K1_part5_PLAN.md` §5; `_prepare_derivative_data`'s header in the grouped layout. **The tests' texts (§9.6)** gain the
+two re-bases made independent (rulings 2) and the new refusal rows (finding 2).

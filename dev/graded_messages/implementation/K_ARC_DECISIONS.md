@@ -520,3 +520,26 @@ Disk: 19 GB free now (8 GB when the session stopped).
     changed, nothing was in a release except `flat_draw` (2026.5.0 has no `jets` module, no batch, no oracle), so the
     upgrade note is about the old call form and `flat_draw`, not about the names K1 added and removed; and the `ω`
     sites to reword are also in `backend/geometry.py` and `t3toolbox/optimizers.py`.
+81. **Part 5's review left one run undone (the floor environment), and the orchestrator made it** with the reviewer's
+    own script, on the reviewer's snapshot of the built tree (checked identical to the working tree), the heavy
+    files last and with a longer time limit: all 34 test files K1 changed pass on `tttt` (Python 3.9, numpy 1.22,
+    jax 0.4.30), serially (`k1/part5_floor_tttt.txt`). A mechanical run with a pass or fail result, and the only thing
+    between the review and its verdict ("If the floor runs pass, the verdict becomes SIGN OFF",
+    `K1_part5_REVIEW_r1.md`); an eleventh reviewer would have needed an orientation to press the same button. CI's
+    floor leg (numpy 1.26) is read after the push as always.
+82. **Part 5 approved and committed; K1 approved as a whole and squashed onto `graded-messages`.** The reviewer's
+    two minor findings were about the handover's wording (the display refuses another kind or jet shape, not "block
+    shape"; the eight entries of the whole-K1 audit of the kind and the order are not part 0's but later parts'
+    rewrites, each read): corrected in the handover by the orchestrator, marked as corrections, since the builder's
+    context was spent. The squash's message is drawn from the handover's "K1 as a whole", with those corrections.
+83. **K1 in numbers, for the discussion after the arc.** Six parts on a side branch; ten implementers and ten
+    reviewers (an agent lasted about one part after its orientation); every part with its public texts written and
+    reviewed before it was built, from part 2 on. What the reviews found that the tests of the day did not: a dtype
+    rule that would have changed float64 data to float32 under a float32 block weight; an oracle path that never
+    reaches the engine and would have applied a block table of the wrong shape, or counted a shared `y` once per
+    sample, silently (found in the design of part 4 by its builder and its reviewer independently); a returned
+    block weight that aliased the caller's array; a regression of the released old call form that the branch had
+    carried since P16 (packed probe data on a uniform start), unseen by the 19 pins taken before P16; a translation
+    case (no weight at order 2) that no test covered and a mutant survived; the gate's pages step stopping at the
+    first failing page. What kept holding: the reviewers' own dense models written before they saw a build, and
+    three independent records of the numbers before K1.

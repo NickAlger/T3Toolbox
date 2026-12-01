@@ -176,7 +176,6 @@ with warnings.catch_warnings():
         sample = index if kind == 'entries' else (jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq))
         y = [rng.standard_normal(F + W + (n,)) for n in shape] if kind == 'probe' else rng.standard_normal(F + W)
         blocks = 0.5 + rng.random(((3,) if kind == 'probe' else ()) + F)
-        weight = on_numpy(fitting.blocks_to_weight(kind, order, blocks, y))     # of the type of z
         jets.check_sample(kind, order, sample, shape)
         jets.check_data(kind, order, sample, y)
         full = [0.5 + np.abs(a) for a in y] if kind == 'probe' else 0.5 + np.abs(y)   # K1 part 4: the batch's check
@@ -194,10 +193,11 @@ with warnings.catch_warnings():
         else:
             on_numpy(jets.entries_data_metric(y, blocks, None, 2.0))
         on_numpy(jets.derivative_block_weight_to_taylor(order, blocks))
-        on_numpy(fitting.data_metric(y, weight, 2.0))
+        if kind == 'entries':                                                   # the metric of the kind, both weights
+            on_numpy(fitting.entries_data_metric(y, blocks, full, 2.0))
+        else:
+            on_numpy(getattr(fitting, kind + '_data_metric')(order, y, blocks, full, 2.0))
         on_numpy(jets.taylor_to_derivatives(kind, order, jets.derivatives_to_taylor(kind, order, y)))
-        on_numpy(jets.prepare_derivative_data(kind, order, y, validation=y))
-        on_numpy(fitting.prepare_derivative_data(kind, order, y, weight))
         on_numpy(prep.equalizing_weight(prep.data_block_norms(kind, order, y)))
         if kind != 'entries':
             on_numpy(prep.rescale_direction(kind, order, sample, y, 2.0))

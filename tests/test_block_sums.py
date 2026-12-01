@@ -38,7 +38,6 @@ import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.backend.sampling_definitions as sdef
 import t3toolbox.backend.data_preparation as data_preparation
-from t3toolbox.backend.jets import blocks_to_weight
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
 from t3toolbox.backend.uniform_fitting import pack_batch
 
@@ -134,9 +133,8 @@ def weight_forms(rng, kind, order, C):
     for a in per_sample:
         a[(slice(None),) * m + (1,)] = 0.0
     blocks = 0.5 + rng.random(((len(SHAPE),) if kind == 'probe' else ()) + tuple(n + 1 for n in order))
-    y_like = of_type(kind, [np.zeros(s) for s in full])
     return {'none': None, 'per entry, zeros': of_type(kind, per_entry), 'per sample, a zero': of_type(kind, per_sample),
-            'per block': blocks_to_weight(kind, order, blocks, y_like)}
+            'per block': blocks.reshape(blocks.shape + (1,) * (len(W) + len(C) + (kind == 'probe')))}  # size 1 off F
 
 
 def written_out(kind, order, value, C, loose):

@@ -950,7 +950,8 @@ def _unit_point(struct, C=()):
 
 def _probe_weight(weight, d, order):
     """An old-form probe-derivative weight (per order ``(order+1,)``, per mode ``(d, 1)``, or the matrix ``(d, order+1)``)
-    as the exact ``(d, order+1)`` the oracle takes, on the derivatives (``prepare_derivative_data`` makes it Taylor's)."""
+    as the exact ``(d, order+1)`` the oracle takes, on the derivatives (``prepare_probe_derivative_data`` makes it
+    Taylor's)."""
     return None if weight is None else np.broadcast_to(np.asarray(weight, dtype=float), (d, order + 1)).copy()
 
 

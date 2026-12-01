@@ -312,7 +312,7 @@ class TestBackendOptimizers(unittest.TestCase):
         """Derivative data along lines (apply / entries / probe, a per-order weight ω) feed the SAME generic
         optimizers through the oracle: the apply or probe kind at the jet shape (n,) on affine_jet(ww, pp) (entries:
         apply at affine_jet(index_to_one_hot(index), pp)), the data in Taylor coefficients and the weight through
-        prepare_derivative_data. Check: (1) the objective is the old derivative kinds' 1/2 sum_t ω_t² |d_t(X) - y_t|²
+        prepare_*_derivative_data. Check: (1) the objective is the old derivative kinds' 1/2 sum_t ω_t² |d_t(X) - y_t|²
         on the derivatives themselves; (2) the corewise gradient matches a finite difference of it; (3) the default
         flat draw flattens a multi-axis W and builds a minibatch local model; (4) mc_sgd recovers from a zero start."""
         rng = np.random.default_rng(0)

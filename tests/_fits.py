@@ -186,8 +186,8 @@ def old_vocabulary(
 ):                                    # (oracle, batch)
     """(oracle, batch) of a fit stated in the 2026.5.0 vocabulary, built with the public helpers: a plain kind at the
     jet shape ``()``; a derivative kind along the lines ``affine_jet(ww, pp)`` (entries: the apply kind at the one-hot
-    jet) with ``prepare_derivative_data``; a 1-D per-order weight of a probe fit broadcast over the modes. (Test-only;
-    independent of ``optimizers``' translation of the old call form.)"""
+    jet) with ``prepare_probe_derivative_data`` / ``prepare_apply_derivative_data``; a 1-D per-order weight of a probe
+    fit broadcast over the modes. (Test-only; independent of ``optimizers``' translation of the old call form.)"""
     if kind.endswith('_derivatives'):
         base, (first, pp) = kind[:-len('_derivatives')], sample
         w = None if weight is None else np.asarray(weight, dtype=float)

@@ -86,6 +86,7 @@ def only_old_helpers(tree):
 
 
 JETS_TREE = ast.parse((REPO / JETS).read_text())
+BUILT = not any(isinstance(n, ast.FunctionDef) and n.name == 'data_metric' for n in JETS_TREE.body)   # part 5 built
 PRIVATE, GRAPH = only_old_helpers(JETS_TREE)
 NAMES = tuple(OLD) + tuple(PRIVATE)
 
@@ -105,6 +106,8 @@ RULES = [
     ('DEF', JETS, None, None, 'DELETE', 'the function, its docstring and doctests'),
     ('IN-DEF', JETS, None, None, 'DELETE', 'inside a deleted function'),
     ('STR', JETS, r'^<module>$', None, 'DELETE', "its entry in jets.__all__"),
+    (None, JETS, r'^<module>$', r"its method ``data_metric``", 'KEEP',
+     "the batch's method, which the bullet names in the deleted function's place (§9.1.2)"),
     (None, JETS, r'^<module>$', None, 'REWRITE', "jets' module docstring (prose_edits.md §9.1)"),
     (None, JETS, r'^_taylor_weight$', None, 'REWRITE',
      "_taylor_weight folds into _taylor_block_weight, its one caller left; its message goes (§9.1, P5-2)"),
@@ -128,7 +131,7 @@ RULES = [
     (None, 't3toolbox/uniform_tucker_tensor_train.py', None, None, 'REWRITE', S1),
     # ---- the contributor page whose exemplar is data_metric's signature
     (None, 'docs/contributor/signature_style.md', None, None, 'REWRITE',
-     "the exemplar of the sampling signatures becomes apply_data_metric's (§9.5)"),
+     "the exemplar of the sampling signatures becomes probing.t3_probe_corewise_transpose's (§9.5)"),
     # ---- tests/test_data_metric.py (§9.6, plan §2)
     (None, 'tests/test_data_metric.py', r'^TestValues\.', None, 'REBASE',
      'onto probe/apply/entries_data_metric with the full weights the rule allows, against metric_loop'),
@@ -149,6 +152,10 @@ RULES = [
      None, 'TESTDEL', "the one-weight function is its subject; TestTheDerivativeBlockWeight has the block weight's"),
     (None, 'tests/test_jets.py', r'^TestDerivativeData\.', None, 'REBASE',
      'onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)'),
+    # (on the built tree: what is left in TestFrontendReach is its list of the names t3toolbox.fitting lacks)
+    ('STR', 'tests/test_jets.py', r'^TestFrontendReach\.', None, 'KEEP' if BUILT else 'REWRITE',
+     'the absence of the four from t3toolbox.fitting, asserted (§9.6)' if BUILT else
+     'the re-exported names (D4); the four old names join the not-re-exported list'),
     (None, 'tests/test_jets.py', r'^TestFrontendReach\.', None, 'REWRITE',
      'the re-exported names (D4); the four old names join the not-re-exported list'),
     (None, 'tests/test_jets.py', r'^TestTheDerivativeBlockWeight\.', None, 'KEEP', HISTORY),

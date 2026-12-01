@@ -59,7 +59,15 @@ RENAMED_BY_PART = {'0': RENAMED, '1': {  # K1 part 1's rename of the reference's
     'TestBatchMethod::test_it_is_data_metric_with_the_batch_s_weight_and_scale':
         'TestBatchMethod::test_it_is_the_metric_of_its_kind_with_the_batch_s_two_weights_and_scale',
     'TestBatchMethod::test_a_batch_with_a_weight_per_block_raises_by_rank':
-        'TestBatchMethod::test_a_batch_with_a_block_weight_of_another_shape_raises'}}
+        'TestBatchMethod::test_a_batch_with_a_block_weight_of_another_shape_raises'},
+    '5': {  # K1 part 5's renames: the re-based tests whose subject was renamed with them
+    'TestStructure::test_both_factors_are_required': 'TestTheThreeMetrics::test_every_argument_is_required',
+    'TestBlocksToWeight::test_through_the_metric_it_is_the_old_block_weighting_bitwise':
+        'TestTheBlockWeighting::test_through_the_metric_it_is_the_old_block_weighting_bitwise',
+    'TestDispatch::test_jit_data_metric_and_blocks_to_weight': 'TestDispatch::test_jit_the_three_data_metrics',
+    'TestDataMetric::test_blocks_to_weight_and_the_batch_method': 'TestDataMetric::test_the_batch_method',
+    'TestTheHelpers::test_the_weight_converter_and_prepare_derivative_data':
+        'TestTheHelpers::test_the_block_weight_converter_and_the_prepare_functions'}}
 PART = next((arg.split('=')[1] for arg in sys.argv if arg.startswith('--part=')), '0')
 sys.argv = [arg for arg in sys.argv if not arg.startswith('--part=')]
 RENAMED = RENAMED_BY_PART[PART]

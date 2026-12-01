@@ -377,7 +377,7 @@ class TestLocalModel(unittest.TestCase):
 
     def test_derivative_models(self):
         '''Fits of derivative data along lines (apply / entries / probe at order 2, a per-order weight ω in the
-        derivatives' convention, through ``prepare_derivative_data``): the objective is the dense oracle's
+        derivatives' convention, through ``prepare_*_derivative_data``): the objective is the dense oracle's
         ``½ Σ_t ω_t² ‖D_t(x) - y_t‖²`` (no library jet code), and ``evaluate(t p)`` is the dense objective at
         ``x + t dense(Π p)`` for ``t = 1, 2`` (the gradient and the Gauss-Newton term against ground truth), both
         geometries; and the frontend model is its backend twin.'''
@@ -415,7 +415,7 @@ class TestLocalModel(unittest.TestCase):
 
 class TestResidualWeighting(unittest.TestCase):
     '''The residual weight (``½‖ω⊙r‖²``), in the new form: exactly the shape ``(d,)+F`` (probe), ``F`` (apply), ``()``
-    (entries); the derivatives' weight through ``prepare_derivative_data``. Oracles place ``ω[i, t]`` by **explicit
+    (entries); the derivatives' weight through ``prepare_*_derivative_data``. Oracles place ``ω[i, t]`` by **explicit
     numpy indexing**: the objective is the dense oracle's (``tests/oracle_sweeps/oracle.py``), and the weighted
     gradient ``𝒥ᵀ(ω²r)`` equals the *unweighted* gradient of data whose residual is the explicitly-scaled ``ω²⊙r``.
     (The 2026.5.0 broadcasting forms -- a bare row, a column, extra rows -- are the translation's, tested in

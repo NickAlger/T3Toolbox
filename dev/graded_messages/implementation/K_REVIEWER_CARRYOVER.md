@@ -476,3 +476,23 @@ I prepared; not yet read: the orchestrator sends them.
   `test_dense_oracle`; about 5 min).
 - Scratch: `scratchpad/reviewer10/` (`old282/`, `k1head/` archives; `rec/` records). Regenerate with
   `git archive <commit> t3toolbox tests examples | tar -x -C <dir>`.
+
+### Reviewer 10: part 5's build review stopped at a clean point (2026-12-01, about 12:20 CT)
+
+`K1_part5_REVIEW_r1.md`: **NOT YET, review incomplete. Only (c) is left: the floor runs of K1's 34 changed test files
+on `tttt`.**
+- **Established by my own runs, recorded in the review:**
+  - the surface (only the four names removed since `ff31188e`);
+  - the unit-by-unit comparison of the nine library modules;
+  - the fold, bitwise in 216 cases;
+  - `r9_record`, `r10_record_ext` and the rule table: PASS, and bitwise against `ff31188e`;
+  - my mutant of the growth check, now dead;
+  - audits (a) and (b), read;
+  - the tally and the witness, read;
+  - my `-v` suite: 1,898 passed, 90,624 subtests (log in `k1/reviewer_tools/r10_part5_suite_v.log.gz`);
+  - the other gate steps, taken from the builder's logs after checking their times;
+  - the `typ.Any` table, the page and the final list.
+- **To finish:** run `scratchpad/reviewer10/floor.sh` detached (it reads `floor_files.txt` and runs on the snapshot
+  `scratchpad/reviewer10/built/`, which is the built tree at 11:33; check that the working tree has not changed since
+  with `git diff HEAD --stat`). Then turn the verdict into SIGN OFF if nothing fails for K1's own reasons. Findings 2
+  and 3 are minor texts of the handover.

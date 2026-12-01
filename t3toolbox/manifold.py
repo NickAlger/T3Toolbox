@@ -763,13 +763,13 @@ class T3Tangent(common.ExplicitEquality):
         output slot by slot, and has its shape, ``elm_shape = W + K + C + (Ni,)`` (probe stack ``W`` outer, optional
         tangent batch ``K``, frame stack ``C`` inner -- the output space of a ``K``-stacked :py:meth:`probe`; ``K`` is
         empty in the common case). It carries no metric, and none is applied here: for the gradient of a weighted
-        least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``
+        least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
         itself with no weight and no scale. The tangent batch ``K`` is always carried to the result's tangent stack; the
         probe stack ``W`` is summed or kept per ``sum_over_samples``:
 
         - ``sum_over_samples=True`` (default): the probe stack is summed -- the result's tangent stack is
           ``K`` (frame stack ``C``) -- ``J^T c`` (a single tangent when ``K = ()``); the Gauss-Newton gradient
-          ``J^T(M r)`` when ``c = data_metric(r, weight, minibatch_scale)``.
+          ``J^T(M r)`` when ``c = batch.data_metric(r)``.
         - ``sum_over_samples=False``: each sample's ``c`` becomes one tangent -- the result's tangent stack
           is ``W + K`` (frame stack ``C``).
 
@@ -920,10 +920,10 @@ class T3Tangent(common.ExplicitEquality):
 
         The adjoint of the (linear-in-the-variation) all-modes :py:meth:`apply`. ``c`` is an element of ``Y`` (``P*``
         per sample), paired with ``apply``'s output slot by slot. It carries no metric, and none is applied here: for
-        the gradient of a weighted least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or
-        ``batch.data_metric(r)``), which is ``r`` itself with no weight and no scale. With ``sum_over_samples=True``
+        the gradient of a weighted least-squares fit pass ``batch.data_metric(r)`` (or
+        ``apply_data_metric``), which is ``r`` itself with no weight and no scale. With ``sum_over_samples=True``
         (default) the sample stack ``W`` is summed -- ``J^T c``, the Gauss-Newton gradient ``J^T(M r)`` when
-        ``c = data_metric(r, weight, minibatch_scale)``; with ``sum_over_samples=False`` it becomes the result's tangent
+        ``c = batch.data_metric(r)``; with ``sum_over_samples=False`` it becomes the result's tangent
         stack (one tangent per sample). Needs only the frame sweep + a single-term scatter assembly (cheaper than a
         general :py:meth:`probe_transpose`). The result is ``X*`` in a ``T3Tangent``, before the projection, as
         there.

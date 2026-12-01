@@ -1666,3 +1666,37 @@ on purpose (size-1 structural axes are now refusals), 15 read one by one. Found 
 case no test covered (no weight at order 2: a mutant changed the losses by 60% and survived; two pins added from the
 tree before K1); a harness branch no test ran. **Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 57 to 75. Next:
 part 5 (the four old names deleted with their last callers, the transitional texts, K1's full gate), then the squash.
+
+### K1 complete and squashed onto `graded-messages` (2026-12-01, 13:04): the two weights
+
+**Part 5** (the four old one-weight functions of `jets` deleted with their last callers, their tests re-based or
+deleted with their subject, the transitional texts removed, 16 `typ.Any`s tightened,
+`docs/contributor/signature_style.md`'s example replaced): `K1_part5_PLAN.md`, `K1_part5_BUILD_NOTES.md`,
+`K1_part5_PROSE_REVIEW_r1.md`, `K1_part5_HANDOVER.md`, `K1_part5_REVIEW_r1.md` (no finding in the library or the
+tests; the floor runs left undone and made by the orchestrator: `K_ARC_DECISIONS.md` 81).
+**K1 as a whole** (`K1_part5_HANDOVER.md` §7; the tenth reviewer read it as one change): the fit's weight is two
+named weights that multiply, `M = gamma * block_weight**2 * full_weight**2` (`block_weight` exactly the block
+shape, `(d,)+F`, `F` or `()`; `full_weight` of `z`'s shape, a size of 1 only on the stack axes `W` and `C`);
+`y` exactly `z`'s shape (only `C` may be 1); the public metric split by kind; the kind and the order in the batch,
+with `check`, `take`, `n_measurements`, `data_metric`; `LeastSquaresOracle()` without fields;
+`flat_draw(batch, batch_size)`. Removed: `data_metric`, `blocks_to_weight`, `derivative_weight_to_taylor_weight`,
+`prepare_derivative_data`, `jet_to_dual_jet`, `dual_jet_to_jet`, `check_weight`, `pack_data`,
+`_pack_data_space`. The public surface is the plan's (checked name by name with signatures against `282b46a9`).
+**Evidence at the end:** suite 1,898 passed, 5 skipped, 1 xfailed, 90,624 subtests (the builder's run and the
+reviewer's own); module doctests 323; quickstart; 47 pages, each on its own; 14 examples printing the numbers of the
+tree before K1; Sphinx 0 warnings; slow tier 52 passed; all 34 changed test files green on the Python 3.9 floor
+environment. Every single-weight result is bitwise what `282b46a9` computed, optimizer paths included, by three
+independent records (the battery; the ninth reviewer's 13,246 arrays; the tenth's extension to a stack of
+directions, a uniform corewise point, `d` of 2 and 4, and jax); with both weights the product is regrouped
+(`b² f²` against `(b f)²`): at most 8.8e-16 on the outputs and 1.9e-14 on optimizer losses. Of K0's 1,888 test
+nodes: 1,845 kept, 18 renamed, 25 deleted with their subject; 42 added. The rule "a size of 1 only on a stack axis"
+gives the same verdict in the five places that enforce it (1,308 cases). `typ.Any` on the signatures K1 touched: 67,
+each classed (an object in two forms; duck-typed by design; older than K1).
+**Left to later slices** (`K1_part5_PLAN.md` §4, final; `K_ARC_DECISIONS.md`): K2, the public full-weight checker
+(on `jets._check_against_z`), `RaggedOrPacked`, the union alias for objects held in either form (open with the
+maintainer), the eight texts naming `unpack_vectors(packed, mode_sizes)`; K3, one exception type for a wrong
+container, the checkers reading `value[i]` for a shape; K4, `pack_batch`'s width check of a packed member; K5,
+selection in the engine (and before the cast), the shape rules stated twice (three pairs), the apply and entries
+cases of `TestKpAtTTSlack`; P17, the translation's pins (none covers packed data); P19, the narrative pages on the
+weight, the `ω` sites, the upgrade note (`flat_draw` and the old call form are all that was released).
+Decisions: `K_ARC_DECISIONS.md` 21 to 83. Tokens, K1: about 12M (Opus), by the agents' own counts.

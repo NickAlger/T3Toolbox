@@ -710,3 +710,38 @@ Scratch: `scratchpad/implementer9/`. No library, test, page or example change; n
   `<x>.data_metric(` on a non-module receiver) or `tests/test_uniform_manifold.py`'s own method `_check_pair` as the old
   names; it reads top-level `def`s only. `_taylor_weight` is not an old-only helper (`_taylor_block_weight` calls it):
   P5-2 folds it. A fixed substitution that lengthens a 119/120-column docstring line forces a re-fill: §9.3 shortens.
+
+## Part 5: the build (the tenth implementer, from 2026-12-01, on `ff31188e`)
+
+Scratch: `scratchpad/implementer10/`. Notes: `K1_part5_BUILD_NOTES.md` (§5 the orchestrator's rulings).
+- **Step 0 done:** the prose review's findings folded (`k1/prose_edits.md` §9.11; plan §1, §4, §5;
+  `K1_part5_PROSE_RESPONSE_r1.md`); the scan's reason string fixed.
+- **Step 1 done (tests re-based, old functions present):** `test_data_metric` (TestStructure gone but
+  `test_every_argument_is_required`; TestBlocksToWeight → TestTheBlockWeighting; the "never grows r" rows),
+  `test_jets` (three TestDerivativeData tests and `random_weight` gone; two re-based; TestCheckers placement),
+  `test_type_laws`, `test_sampling_typed` (two re-based, `misfit_by_hand`), `test_block_sums`, `test_dispatch`,
+  `test_jax_absent`, the PREP texts. Witness: `k1/part5_rebase_witness.txt` (592 bitwise, 43 rounding, 5 dtype = part
+  3's documented float block weight; no differs, no old refused), run log `k1/part5_witness_run.log.gz`; planted
+  check in scratch (`planted/`), placements 28/28. Scripts: `scratchpad/implementer10/edit_*.py` (do not rerun).
+- **Step 2 done:** `t3toolbox/fitting.py` (§9.2) and `TestFrontendReach` ("Fourteen"; the four in the absent list).
+- **Step 3 done:** `jets.py`: the eight spans cut by `ast` (the seven of §9.1.7 and `_taylor_weight`), the fold, the
+  module docstring (§9.1.1-3, "still"), `__all__`, `_metric` (§9.11), the `typ.Any`s of `jets.py` (decision 77).
+  `jets` doctests 17 pass; the five jets test files pass. Script `scratchpad/implementer10/step3.py` (do not rerun).
+- **Step 4 done:** `subs.py --apply` (22 lines), `sampling_steps._modes`' return expanded, `backend/fitting.py:384`,
+  `signature_style.md` (the example verbatim from `probing.py`, checked by `diff`). Module doctests of the nine
+  touched modules 134 pass; the page passes. **Step 5:** scan exit 0 (8 KEEPs: the three of §9.6, the batch's method
+  named in `jets.py:41`, the four in `TestFrontendReach`'s absent list; two KEEP rules added, `BUILT` read off `jets.py`),
+  record `k1/part5_sites_built.txt`; `part4_sites` and `k0_inventory --check` exit 0; `any_table` 67.
+  `k1/part5_witness_run.log.gz` is ignored by git (add with -f).
+- **Evidence so far (10:40):** battery old→new PASS (7,968 bitwise, 1,620 rounding, the one expected change;
+  `k1/battery_old_vs_new.txt`), part 4→part 5 9,594 bitwise (`k1/battery_part4_vs_part5.txt`); r9 PASS
+  (`k1/r9_old_vs_part5.txt`, pairs bitwise), r10 PASS numpy and jax (`k1/r10_old_vs_part5*.txt`); surface
+  (`k1/surface_*.txt`); floor syntax 57 files (`k1/part5_floor_syntax.txt`). Records in `scratchpad/implementer10/`.
+  **Running (detached, 10:10):** `scratchpad/implementer10/chain.sh` = the `-v` suite, then the doc steps, examples,
+  Sphinx (`gate/`), then the slow tier (`gate_slow/`); status in `chain.status`, memory in `mem.log`. Written, not run:
+  `k1/part5_mutations.py` (after the chain), `k1/tally_chain.py` (planted check passes). Not written: the
+  positional-binding extension of `diff_audit.py`. Handover draft `K1_part5_HANDOVER.md` (§3, §7, §8 PENDING).
+- **Part 5 built and its evidence run (11:45):** suite green (1,898 passed, 90,624 subtests), doc steps, examples,
+  Sphinx, slow tier green; battery, r9, r10 PASS; mutations 9/9; tally chain done. `K1_part5_HANDOVER.md` written; its
+  §8 lists what is left (the audit extension and whole-K1 weights audit, audit (b) comparison, the `tttt` runs).
+  Nothing running.

@@ -125,7 +125,7 @@ def tv_entries_transpose(
 
     ``c`` is an element of ``Y`` (``ℝ`` per sample; a stack ``K`` of them allowed), paired with ``z`` slot by slot. It
     carries no metric, and none is applied here: for the gradient of a weighted least-squares fit pass
-    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``entries_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` wanting ``JtJp`` with
     ``c`` held as ``Jp`` (the route of a held ``Jp``: ``J^T`` of the vector held; the engine turns ``c`` into its
     dual-jet form inside). The blocks are summed over the samples by default. For repeated calls at one frame (inside an
@@ -208,7 +208,7 @@ def t3_entries_corewise_transpose(
 
     ``c`` is an element of ``Y`` (``ℝ`` per sample; a stack ``K`` of them allowed), paired with ``z`` slot by slot. It
     carries no metric, and none is applied here: for the gradient of a weighted least-squares fit pass
-    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``entries_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` on the corewise point
     ``x`` wanting ``JtJp`` with ``c`` held as ``Jp``. Summed over the samples by default. For repeated calls at one
     frame (inside an iterative solver), call :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with
@@ -250,7 +250,7 @@ def t3_entries_corewise_hessian(
 
     ``c`` is an element of ``Y`` (``ℝ`` per sample), paired with ``z`` slot by slot. It carries no metric, and none is
     applied here: for the curvature term of a weighted least-squares fit (``Kp`` at ``c = M r``), pass
-    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``entries_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of
     :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` on the corewise point ``x`` wanting ``Kp`` with
     ``c`` held as ``r``. Summed over the samples (``sum_over_samples=False``: per sample, ``W`` leading the blocks'

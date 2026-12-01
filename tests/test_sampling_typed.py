@@ -191,6 +191,24 @@ class TestTheDenseFunctions(Fixture):
                 assert_law(self, f, (s,), (law.inputs(s),), law.P, rtol=1e-12)
 
 
+def misfit_by_the_metric(kind, order, block, r):
+    """``<r, M r>`` with ``M`` the kind's metric of the block weight (no full weight, no scale)."""
+    metric = jets.probe_data_metric if kind == 'probe' else jets.apply_data_metric
+    c = metric(order, r, block, None, None)
+    return sum(float(np.sum(np.asarray(u) * np.asarray(v))) for u, v in (zip(r, c) if kind == 'probe' else [(r, c)]))
+
+
+def misfit_by_hand(kind, block, r):
+    """``sum_k block[k]**2 * sum(r[k]**2)`` by a loop over the blocks (probe: mode ``i``, slot ``k``; apply: slot
+    ``k``): no library code."""
+    total = 0.0
+    for i, r_i in enumerate(list(r) if kind == 'probe' else [r]):
+        b_i = np.asarray(block)[i] if kind == 'probe' else np.asarray(block)
+        for k in np.ndindex(*b_i.shape):
+            total += float(b_i[k]) ** 2 * float(np.sum(np.asarray(r_i)[k] ** 2))
+    return total
+
+
 class TestTheHelpers(Fixture):
 
     def test_affine_jet_is_the_jet_law(self):
@@ -228,31 +246,35 @@ class TestTheHelpers(Fixture):
                 self.assertAlmostEqual(pair(to_t(c), to_d(r)), pair(c, r), places=12)
                 self.assertGreater(abs(pair(to_t(c), r) - pair(c, r)), 1e-3)          # the wrong way is not
 
-    def test_the_weight_converter_and_prepare_derivative_data(self):
-        """The weight moves by ``P*``; the converted weight on Taylor residuals gives the derivative misfit; and
-        ``prepare_derivative_data`` moves ``y`` and the validation data by ``P``, the weight by ``P*``."""
+    def test_the_block_weight_converter_and_the_prepare_functions(self):
+        """The block weight chosen for derivatives moves by ``P*`` under ``derivative_block_weight_to_taylor`` (its jet
+        axes after the mode axis for probe); the misfit of the Taylor block weight on Taylor residuals, through the
+        kind's metric, is the derivative block weight's on derivative residuals, summed by hand; and
+        ``prepare_{probe,apply}_derivative_data`` moves ``y`` and the validation data by ``P``, the block weight by
+        ``P*``."""
         for kind, (order, ell) in itertools.product(('probe', 'apply'), FACTORIAL_ORDERS.items()):
             law, F = JetLaw(order, ell), box(order)
+            lead = 1 if kind == 'probe' else 0
             shapes = [F + W + (n,) for n in SHAPE] if kind == 'probe' else [F + W]
             pick = (lambda a: a) if kind == 'probe' else (lambda a: a[0])
             y, y_val, r = (pick([self.rng.standard_normal(s) for s in shapes]) for _ in range(3))
-            omega = pick([0.5 + self.rng.random(s) for s in shapes])
-            convert = lambda w: jets.derivative_weight_to_taylor_weight(kind, order, w)
+            block = 0.5 + self.rng.random(((len(SHAPE),) if kind == 'probe' else ()) + F)
+            convert = lambda b: jets.derivative_block_weight_to_taylor(order, b)
             with self.subTest(kind=kind, order=order):
-                assert_law(self, convert, (omega,), (law.P_star(omega),), law.P_star, rtol=1e-14)
+                assert_law(self, convert, (block,), (law.P_star(block, lead=lead),), lambda b: law.P_star(b, lead=lead),
+                           rtol=1e-14)
                 r_d = jets.taylor_to_derivatives(kind, order, r)
-                prod = lambda a, b: [np.asarray(u) * np.asarray(v) for u, v in
-                                     (zip(a, b) if kind == 'probe' else [(a, b)])]
-                self.assertAlmostEqual(sum(float(np.sum(q)) for q in prod(r, jets.data_metric(r, convert(omega), None))),
-                                       sum(float(np.sum(q)) for q in prod(r_d, jets.data_metric(r_d, omega, None))),
-                                       places=10)
-                f = lambda y, w, v: jets.prepare_derivative_data(kind, order, y, w, v)
-                assert_law(self, f, (y, omega, y_val), (law.P(y), law.P_star(omega), law.P(y_val)),
-                           lambda out: (law.P(out[0]), law.P_star(out[1]), law.P(out[2])), rtol=1e-14)
+                self.assertAlmostEqual(misfit_by_the_metric(kind, order, convert(block), r),
+                                       misfit_by_hand(kind, block, r_d), places=10)
+                prepare = jets.prepare_probe_derivative_data if kind == 'probe' else jets.prepare_apply_derivative_data
+                f = lambda y, b, v: prepare(order, y, b, v)
+                assert_law(self, f, (y, block, y_val), (law.P(y), law.P_star(block, lead=lead), law.P(y_val)),
+                           lambda out: (law.P(out[0]), law.P_star(out[1], lead=lead), law.P(out[2])), rtol=1e-14)
 
     def test_block_norms_equalizing_and_the_recipe(self):
         """``data_block_norms``: ``P`` per block; ``equalizing_weight``: ``P`` per block to ``P*`` per block (no block
-        at the floor); so the recipe's weight moves by ``P*`` and the misfit ``<r, M r>`` is invariant."""
+        at the floor); so the recipe's block weight moves by ``P*`` and the misfit ``<r, M r>`` (through the kind's
+        metric, and equal to its sum by hand) is invariant."""
         for kind, (order, ell) in itertools.product(('probe', 'apply'), JET_ORDERS.items()):
             law, F = JetLaw(order, ell), box(order)
             lead = 1 if kind == 'probe' else 0
@@ -261,16 +283,15 @@ class TestTheHelpers(Fixture):
             y, r = (pick([self.rng.standard_normal(s) for s in shapes]) for _ in range(2))
             norms = lambda y: prep.data_block_norms(kind, order, y)
             equalize = lambda b: prep.equalizing_weight(b, floor=1e-12)
-            recipe = lambda y: jets.blocks_to_weight(kind, order, equalize(norms(y)), y)
+            recipe = lambda y: equalize(norms(y))                       # a block weight, passed as it is
             with self.subTest(kind=kind, order=order):
                 assert_law(self, norms, (y,), (law.P(y),), lambda b: law.P(b, lead=lead), rtol=1e-14)
                 b = norms(y)
                 assert_law(self, equalize, (b,), (law.P(b, lead=lead),), lambda w: law.P_star(w, lead=lead),
                            rtol=1e-14)
                 assert_law(self, recipe, (y,), (law.P(y),), lambda w: law.P_star(w, lead=lead), rtol=1e-14)
-                misfit = lambda y, r: sum(float(np.sum(np.asarray(u) * np.asarray(v))) for u, v in
-                                          (zip(r, jets.data_metric(r, recipe(y), None)) if kind == 'probe'
-                                           else [(r, jets.data_metric(r, recipe(y), None))]))
+                misfit = lambda y, r: misfit_by_the_metric(kind, order, recipe(y), r)
+                self.assertAlmostEqual(misfit(y, r), misfit_by_hand(kind, recipe(y), r), places=10)
                 self.assertLessEqual(law_error(misfit, (y, r), (law.P(y), law.P(r)), lambda f: f), 1e-13)
 
 
