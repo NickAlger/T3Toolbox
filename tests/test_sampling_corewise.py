@@ -46,10 +46,10 @@ WITH_K = ('xi_dot', 'mu_dot', 'nu_dot', 'eta_dot', 'Jp', 'Jp_norm_sq', 'xi_tilde
 
 
 def corewise(problem, case, names, core_directions=None, **extra):
-    y, weight = problem.data('probe', case)
+    y, block = problem.blocks('probe', case)
     core_directions = (problem.D_dot, problem.L_dot) if core_directions is None else core_directions
     return sv.sampling_variables('probe', (problem.D, problem.L), problem.input_jets(case), names, order=case.order,
-                                 y=y, weight=weight, core_directions=core_directions, **extra)
+                                 y=y, block_weight=block, core_directions=core_directions, **extra)
 
 
 def reference(problem, case, name, core_directions):
@@ -99,9 +99,9 @@ class TestByDefinition(unittest.TestCase):
                 Jp, JtJp = corewise(problem, case, ('Jp', 'JtJp'), core_directions)
                 lead = case.m + len(problem.W)
                 for k in range(2):
-                    _, weight = problem.data('probe', case)
+                    _, block = problem.blocks('probe', case)
                     (g,) = sv.sampling_variables('probe', (problem.D, problem.L), problem.input_jets(case), ('g',),
-                                                 order=case.order, weight=weight,
+                                                 order=case.order, block_weight=block,
                                                  held=sv.HeldVariables(r=tsv.element('Jp', Jp, k, lead)))
                     with self.subTest(problem=problem_name, jets=case.label, k=k):
                         for a, b in zip(tsv.arrays_of(g), tsv.arrays_of(tsv.element('JtJp', JtJp, k, lead))):
@@ -119,9 +119,10 @@ class TestAgainstTheManifoldCall(unittest.TestCase):
         for problem_name, make in tsv.PROBLEMS:
             problem = make()
             for case in defs.JET_CASES:
-                y, weight = problem.data('probe', case)
+                y, block = problem.blocks('probe', case)
                 sample = problem.input_jets(case)
-                arguments = dict(order=case.order, y=y, weight=weight, core_directions=(problem.D_dot, problem.L_dot))
+                arguments = dict(order=case.order, y=y, block_weight=block, core_directions=(problem.D_dot,
+                                                                                            problem.L_dot))
                 got = sv.sampling_variables('probe', (problem.D, problem.L), sample, [a for a, _ in pairs], **arguments)
                 manifold = sv.sampling_variables('probe', problem.frame, sample, [b for _, b in pairs], **arguments)
                 for (name, _), a, b in zip(pairs, got, manifold):

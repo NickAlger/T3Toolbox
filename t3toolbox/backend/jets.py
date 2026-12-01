@@ -551,7 +551,7 @@ def _omega_squared(
         xnp,
 ) -> NDArray:                               # omega**2, in the lower floating precision of the pair
     '''``omega * omega``, formed in the lower floating precision of ``r`` and ``omega`` (the absorbing rule): the core
-    of :py:func:`data_metric`, the one place the squared weight of the full form is made.'''
+    of :py:func:`data_metric` and of the dual-jet pair, the square of the one weight of the full form.'''
     omega_X = xnp.asarray(omega_X, dtype=_lowest_precision_dtype(xnp, r_X, omega_X))
     return omega_X * omega_X
 
@@ -574,6 +574,43 @@ def _check_pair(
             raise ValueError('%s: axis %d of the weight%s has size %d, but the array it weighs has size %d '
                              'there (shapes %s and %s); each axis of a weight is 1 or the size of the array'
                              % (name, axis, where, a, b, omega_shape, r_shape))
+
+
+def _metric(                                                # the data metric of the two weights
+        r_X:      NDArray,                                  # one array of r: a mode F+W+[K]+C+(Ni,); packed
+                                                            #   (d,)+F+W+[K]+C+(N,); apply F+W+[K]+C; entries W+[K]+C
+        block_X:  typ.Optional[typ.Union[NDArray, float]],  # on r_X's leading axes: F | (d,)+F | (); None = ones
+        full_X:   typ.Optional[NDArray],                    # r_X's rank, each axis 1 or r_X's size; None = ones
+        gamma:    typ.Optional[typ.Union[float, NDArray]],  # a number or a 0-d array; None = 1
+        xnp,
+) -> NDArray:                                               # gamma * (block_X**2 * full_X**2) * r_X: r_X's shape
+    '''``gamma * (block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric of the two weights, as the
+    engine's steps apply it. ``block_X`` is the block weight's part for
+    ``r_X`` (a mode's row ``F``, the whole table ``(d,) + F`` against a packed ``r_X``, the table ``F`` for apply, the
+    number for entries), reshaped here onto ``r_X``'s leading axes (left-aligned: its axes are the first of
+    ``r_X``'s, every axis after them 1); ``full_X`` has ``r_X``'s rank, each axis 1 or ``r_X``'s size, and is read
+    by position. **The dtype:** the result's dtype is the lowest floating precision of ``r_X`` and every weight
+    given (the absorbing rule; the default float when none is floating; on jax, capped at jax's own float); ``r_X``
+    and each given weight are cast to it, and each square is formed in it; the product ``block**2 * full**2`` only
+    when both are given; then ``* r_X``; ``gamma`` last, cast to that dtype (it does not raise it). ``None`` is ones
+    for either weight and 1 for ``gamma``. It checks nothing: its caller checks (the engine, on entry). Values in a
+    packed ``r_X``'s padding come back multiplied by the weights; masking them is the engine's.'''
+    dtype = _lowest_precision_dtype(xnp, r_X, block_X, full_X)
+    if dtype is None:
+        dtype = np.dtype(xnp.result_type(float))
+    r_X = xnp.asarray(r_X, dtype=dtype)
+    squared = None
+    if block_X is not None:
+        block_X = xnp.asarray(block_X, dtype=dtype)
+        squared = xnp.reshape(block_X * block_X, block_X.shape + (1,) * (r_X.ndim - block_X.ndim))
+    if full_X is not None:
+        full_X = xnp.asarray(full_X, dtype=dtype)
+        squared = full_X * full_X if squared is None else squared * (full_X * full_X)
+    if squared is not None:
+        r_X = squared * r_X
+    if gamma is not None:
+        r_X = xnp.asarray(gamma, dtype=dtype) * r_X
+    return xnp.asarray(r_X)                         # a 0-d product is an array, not a numpy scalar
 
 
 def data_metric(

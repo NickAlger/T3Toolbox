@@ -558,8 +558,10 @@ class LeastSquaresOracle(ValueHashedFields):
         if engine_want:
             # one set of arguments for the query and the call: the hold-list names the call computes anyway are
             # added to want and split off (none is computed only to be held; TARGET_DECISIONS, the hold list)
-            args = dict(order=batch.order, y=batch.y, weight=batch.weight, variations=variations,
-                        core_directions=core_directions, Vc=Vc, held=held)
+            # K1's bridge between part 2 and part 4: the batch still has one weight, of the full form, and the engine
+            # takes two; it goes to the engine as the full weight (part 4 gives the batch both fields and replaces it)
+            args = dict(order=batch.order, y=batch.y, block_weight=None, full_weight=batch.weight,
+                        variations=variations, core_directions=core_directions, Vc=Vc, held=held)
             free = sampling_variables.computed_names(batch.kind, frame, batch.sample, engine_want, **args)
             extras = tuple(name for name in _HOLD_LIST if name in free and name not in engine_want)
             outs = sampling_variables.sampling_variables(batch.kind, frame, batch.sample, engine_want + extras, **args)

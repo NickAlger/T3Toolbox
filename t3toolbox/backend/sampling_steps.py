@@ -907,56 +907,69 @@ def _numpy_set(out, where, values):
 ###############################################
 
 # A whole step takes the kind as a static too, a string: the probe kind's type of z is one array per mode with a mode
-# edge, the apply kind's one array with neither. A data-space object (y, the weight, r, Jp) is of the type of z: each
-# array of z's rank, each axis 1 or z's size (the full form; the engine checks y and the weight on entry). _modes gives
-# the arrays of a value of the type of z, each with its weight's array and the number of mode-edge axes after its
-# stacks; _with_K places the stack of directions K in a weight, which never carries it.
+# edge, the apply kind's one array with neither. A data-space object (y, the full weight, r, Jp) is of the type of z:
+# each array of z's rank, each axis z's size or, on a stack axis, 1 (the engine checks y and the weights on entry);
+# the block weight is one number per block, on the leading axes (the mode and the jet axes). _modes gives the arrays
+# of a value of the type of z, each with its block row, its full weight's array and the number of mode-edge axes
+# after its stacks; _with_K places the stack of directions K in the full weight, which never carries it (the block
+# weight needs no placement: K comes after W, behind its axes). Every product of a weight is jets._metric's.
 
 def _modes(
-        kind:    str,                       # 'probe' | 'apply' | 'entries'
-        value:   typ.Any,                   # of the type of z: probe len=d (or packed (d,)+...), elm_shape=F+W+[K]+C+(Ni,); apply F+W+[K]+C; entries W+[K]+C
-        weight:  typ.Any,                   # omega, of the type of z with [K] placed (_with_K): probe len=d or (d,)+...; else one array; None = ones
+        kind:          str,                     # 'probe' | 'apply' | 'entries'
+        value:         typ.Any,                 # of the type of z: probe len=d (or packed (d,)+...),
+                                                #   elm_shape=F+W+[K]+C+(Ni,); apply F+W+[K]+C; entries W+[K]+C
+        block_weight:  typ.Optional[NDArray],   # probe (d,)+F; apply F; entries (); None = ones
+        full_weight:   typ.Any,                 # of the type of z with [K] placed (_with_K); None = ones
         xnp,
-) -> typ.List[typ.Tuple[NDArray, typ.Any, int]]:     # (array, its weight's array or None, mode-edge axes)
+) -> typ.List[typ.Tuple[NDArray, typ.Optional[NDArray], typ.Any, int]]:   # (array, its block row, its full weight's
+                                                                          #   array, edge axes)
+    '''The arrays of a value of the type of ``z`` (one per mode for probe, packed or not), each with its row of the
+    block weight (``block_weight[i]`` for probe, the table for apply, the number for entries; ``None`` for ones),
+    its full weight's array (``None`` for ones) and the number of mode-edge axes after its stacks.'''
     if kind == 'probe':
-        return [(xnp.asarray(value[i]), None if weight is None else weight[i], 1) for i in range(len(value))]
-    return [(xnp.asarray(value), weight, 0)]
+        return [(xnp.asarray(value[i]), None if block_weight is None else block_weight[i],
+                 None if full_weight is None else full_weight[i], 1) for i in range(len(value))]
+    return [(xnp.asarray(value), block_weight, full_weight, 0)]
 
 
 def _with_K(
-        weight:  typ.Any,                   # omega, of the type of z with no K: probe len=d or (d,)+F+W+C+(e,); else F+W+C or W+C
-        kind:    str,
-        lens:    contractions.GroupLengths,
-) -> typ.Any:                               # omega with lens.K size-1 axes after F + W: F+W+(1,)*K+C(+(e,))
-    '''The weight placed against a variable that carries the stack of directions ``K`` (``Jp`` and the adjoint it
+        full_weight:  typ.Any,              # of the type of z with no K: probe len=d or (d,)+F+W+C+(N,);
+                                            #   else F+W+C or W+C
+        kind:         str,
+        lens:         contractions.GroupLengths,
+) -> typ.Any:                               # the full weight with lens.K size-1 axes after F + W
+    '''The full weight placed against a variable that carries the stack of directions ``K`` (``Jp`` and the adjoint it
     seeds): ``lens.K`` axes of size 1 inserted at index ``lead + m + len(W)``, ``lead`` 1 for a mode-leading array
-    (a probe weight packed, or given as one array) and 0 for each array of a tuple or a list and for apply and
-    entries. A weight is constant over the directions; ``K`` is the engine's to place, never the caller's.'''
-    if weight is None or lens.K == 0:
-        return weight
+    (a probe full weight packed, or given as one array) and 0 for each array of a tuple or a list and for apply and
+    entries. A weight is constant over the directions; ``K`` is the engine's to place, never the caller's. The block
+    weight is not placed: it sits on the leading axes, before ``W`` and ``K``.'''
+    if full_weight is None or lens.K == 0:
+        return full_weight
 
     def placed(omega, lead):
         shape = tuple(np.shape(omega))
         at = lead + lens.P + lens.W
         xnp, _, _ = get_backend(False, tree_contains_jax(omega))
         return xnp.reshape(omega, shape[:at] + (1,) * lens.K + shape[at:])
-    if kind == 'probe' and isinstance(weight, (tuple, list)):
-        return tuple(placed(omega, 0) for omega in weight)
-    return placed(weight, 1 if kind == 'probe' else 0)
+    if kind == 'probe' and isinstance(full_weight, (tuple, list)):
+        return tuple(placed(omega, 0) for omega in full_weight)
+    return placed(full_weight, 1 if kind == 'probe' else 0)
 
 
 def _weighted_sum(
-        kind:    str,
-        value:   typ.Any,                   # of the type of z (r, or Jp with K)
-        weight:  typ.Any,                   # placed against value (with K where value has it); None = ones
-        n_sum:   int,                       # the leading axes summed: the jet axes and W
+        kind:          str,
+        value:         typ.Any,                 # of the type of z (r, or Jp with K)
+        block_weight:  typ.Optional[NDArray],   # (d,)+F | F | (): on the leading axes, no placement; None = ones
+        full_weight:   typ.Any,                 # placed against value (with K where value has it); None = ones
+        n_sum:         int,                     # the leading axes summed: the jet axes and W
         xnp,
-) -> NDArray:                               # sum of value * data_metric(value, weight, None) over F, W and the edge
+) -> NDArray:                                   # sum of value * M value at gamma = 1 over F, W and the edge
     '''``<value, M value>`` at ``gamma = 1``, summed over the modes, the slots, the samples and the mode edge, keeping
-    the stacks after ``W`` (``[K] + C``). The metric is ``data_metric``, the library's one ``omega**2``.'''
+    the stacks after ``W`` (``[K] + C``). ``M = block_weight**2 * full_weight**2``, formed by ``jets._metric``, the
+    library's one place for it.'''
     total = None
-    for array, omega, edge in _modes(kind, value, weight, xnp):
-        weighted = jets.data_metric(array, omega, None)
+    for array, block, full, edge in _modes(kind, value, block_weight, full_weight, xnp):
+        weighted = jets._metric(array, block, full, None, xnp)
         summed = xnp.sum(array * weighted, axis=tuple(range(n_sum)) + tuple(range(array.ndim - edge, array.ndim)))
         total = summed if total is None else total + summed
     return total
@@ -991,37 +1004,42 @@ def close_step(
 
 
 def Jp_norm_sq_step(
-        Jp:      typ.Any,                   # of the type of z: probe len=d, elm_shape=F+W+K+C+(Ni,); apply F+W+K+C
-        weight:  typ.Any,                   # omega, of the type of z (no K: placed here); None = ones
+        Jp:            typ.Any,                 # of the type of z: probe len=d, elm_shape=F+W+K+C+(Ni,); apply F+W+K+C
+        block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
+        full_weight:   typ.Any,                 # of the type of z, no K (placed here); None = ones
         *,
-        lens:    contractions.GroupLengths,
-        order:   typ.Tuple[int, ...],
-        form:    str,
-        kind:    str,
-) -> NDArray:                               # <Jp, M Jp> at gamma = 1, keeping K + C. shape=K+C
-    '''The weighted sum of squares of the direction's output, ``<Jp, M Jp>`` with ``M`` the data metric at
-    ``gamma = 1`` (``data_metric``), summed over the modes, the slots, the samples and the mode edge, keeping
-    ``K + C`` (no half).'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((Jp, weight)))
-    return xnp.asarray(_weighted_sum(kind, Jp, _with_K(weight, kind, lens), lens.P + lens.W, xnp))
+        lens:          contractions.GroupLengths,
+        order:         typ.Tuple[int, ...],
+        form:          str,
+        kind:          str,
+) -> NDArray:                                   # <Jp, M Jp> at gamma = 1, keeping K + C. shape=K+C
+    '''The weighted sum of squares of the direction's output, ``<Jp, M Jp>`` with ``M = block_weight**2 *
+    full_weight**2`` (the data metric at ``gamma = 1``), summed over the modes, the slots, the samples and the mode
+    edge, keeping ``K + C`` (no half). The full weight is placed against ``K`` (``_with_K``); the block weight is
+    not.'''
+    xnp, _, _ = get_backend(False, tree_contains_jax((Jp, block_weight, full_weight)))
+    return xnp.asarray(_weighted_sum(kind, Jp, block_weight, _with_K(full_weight, kind, lens), lens.P + lens.W, xnp))
 
 
 def w_tilde_step(
-        r:       typ.Any,                   # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,); apply F+W+[K]+C
-        weight:  typ.Any,                   # omega, of the type of z (no K: placed here); None = ones
+        r:             typ.Any,                 # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,);
+                                                #   apply F+W+[K]+C
+        block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
+        full_weight:   typ.Any,                 # of the type of z, no K (placed here); None = ones
         *,
-        lens:    contractions.GroupLengths,
-        order:   typ.Tuple[int, ...],
-        form:    str,
-        kind:    str,
-) -> typ.Any:                               # the seed: Y in the engine's turned coordinates, the type of z
-    '''The seed of the adjoint: the data metric at ``gamma = 1``, ``data_metric(r, weight, None)``, then the turn,
-    a flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform layout);
-    the apply kind's one number per sample and slot, which sits on the ones that close bond ``d``. Seeded by ``Jp``
-    (``_Jp.w_tilde``), ``r`` carries ``K`` and the weight is placed against it (``_with_K``).'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((r, weight)))
-    seed = [jets._flipped(jets.data_metric(array, omega, None), lens.P)
-            for array, omega, _ in _modes(kind, r, _with_K(weight, kind, lens), xnp)]
+        lens:          contractions.GroupLengths,
+        order:         typ.Tuple[int, ...],
+        form:          str,
+        kind:          str,
+) -> typ.Any:                                   # the seed: Y in the engine's turned coordinates, the type of z
+    '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
+    the turn, a flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
+    layout); the apply kind's one number per sample and slot, which sits on the ones that close bond ``d``. Seeded by
+    ``Jp`` (``_Jp.w_tilde``), ``r`` carries ``K`` and the full weight is placed against it (``_with_K``). The weights
+    are applied before the turn: slot ``k`` of the seed is ``M r`` at slot ``order - k``.'''
+    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
+    seed = [jets._flipped(jets._metric(array, block, full, None, xnp), lens.P)
+            for array, block, full, _ in _modes(kind, r, block_weight, _with_K(full_weight, kind, lens), xnp)]
     if kind != 'probe':
         return seed[0]
     if is_ndarray(r):                                   # the uniform layout: packed in, packed out
@@ -1047,7 +1065,7 @@ def g_step(
 
 def r_step(
         z:      typ.Any,                    # of the type of z: probe len=d (or packed), elm_shape=F+W+C+(Ni,); apply F+W+C
-        y:      typ.Any,                    # the data, of the type of z: each axis 1 or z's size (checked on entry)
+        y:      typ.Any,                    # the data, of the type of z: z's shape, C axes 1 or full (checked on entry)
         *,
         lens:   contractions.GroupLengths,
         order:  typ.Tuple[int, ...],
@@ -1055,8 +1073,8 @@ def r_step(
         kind:   str,
 ) -> typ.Any:                               # r = z - y, of the type of z
     '''The residual, the library's sign: ``r = z - y``, mode by mode for the probe kind (one array on the uniform
-    layout). ``y`` has ``z``'s rank, each axis 1 or ``z``'s size, so ``z - y`` places it by position: a size of 1 is
-    the same datum along that axis (shared data on a stack has size-1 ``C`` axes).'''
+    layout). ``y`` has ``z``'s shape but for ``C`` axes of 1, so ``z - y`` places it by position: data shared by a
+    stack has size-1 ``C`` axes.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((z, y)))
     if kind != 'probe' or is_ndarray(z):
         return xnp.asarray(z) - xnp.asarray(y)
@@ -1064,38 +1082,40 @@ def r_step(
 
 
 def f_step(
-        r:       typ.Any,                   # of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
-        weight:  typ.Any,                   # omega, of the type of z; None = ones
+        r:             typ.Any,                 # of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+        block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
+        full_weight:   typ.Any,                 # of the type of z; None = ones
         *,
-        lens:    contractions.GroupLengths,
-        order:   typ.Tuple[int, ...],
-        form:    str,
-        kind:    str,
-) -> NDArray:                               # f = 1/2 <r, M r> at gamma = 1, keeping C. shape=C
-    '''The misfit: ``1/2 <r, M r>`` with ``M`` the data metric at ``gamma = 1`` (``data_metric``), summed over the
+        lens:          contractions.GroupLengths,
+        order:         typ.Tuple[int, ...],
+        form:          str,
+        kind:          str,
+) -> NDArray:                                   # f = 1/2 <r, M r> at gamma = 1, keeping C. shape=C
+    '''The misfit: ``1/2 <r, M r>`` with ``M = block_weight**2 * full_weight**2`` (``gamma = 1``), summed over the
     modes, the slots, the samples and the mode edge. The stack ``C`` is kept.'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((r, weight)))
-    total = _weighted_sum(kind, r, weight, lens.P + lens.W, xnp)
+    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
+    total = _weighted_sum(kind, r, block_weight, full_weight, lens.P + lens.W, xnp)
     half = xnp.asarray(0.5, dtype=xnp.asarray(total).dtype)    # numpy 1.x: a Python float lifts a float32 sum
     return xnp.asarray(half * total)                            # an array, not a numpy scalar
 
 
 def r_block_sumsq_step(
-        r:       typ.Any,                   # Y*, of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
-        weight:  typ.Any,                   # omega, of the type of z; None = ones
+        r:             typ.Any,                 # Y*, of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+        block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
+        full_weight:   typ.Any,                 # of the type of z; None = ones
         *,
-        lens:    contractions.GroupLengths,
-        order:   typ.Tuple[int, ...],
-        form:    str,
-        kind:    str,
-) -> NDArray:                               # <r, M r> at gamma = 1 per block: the block shape (d,)+F | F | ()
-    '''``<r, M r>`` per block, with ``M`` the data metric at ``gamma = 1`` (``data_metric``): per mode and slot for
+        lens:          contractions.GroupLengths,
+        order:         typ.Tuple[int, ...],
+        form:          str,
+        kind:          str,
+) -> NDArray:                                   # <r, M r> at gamma = 1 per block: the block shape (d,)+F | F | ()
+    '''``<r, M r>`` per block, with ``M = block_weight**2 * full_weight**2`` (``gamma = 1``): per mode and slot for
     the probe kind (the block shape ``(d,) + F``), per slot for the apply kind (``F``), one number for entries.
     Summed over the samples, the stack ``C`` and the mode edge. With no weight it is the sum of squares of ``r``.'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((r, weight)))
+    xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
     m = lens.P
-    sums = [xnp.sum(r_FWCo * jets.data_metric(r_FWCo, omega, None), axis=tuple(range(m, r_FWCo.ndim)))
-            for r_FWCo, omega, _ in _modes(kind, r, weight, xnp)]
+    sums = [xnp.sum(r_FWCo * jets._metric(r_FWCo, block, full, None, xnp), axis=tuple(range(m, r_FWCo.ndim)))
+            for r_FWCo, block, full, _ in _modes(kind, r, block_weight, full_weight, xnp)]
     return xnp.stack(sums) if kind == 'probe' else sums[0]
 
 

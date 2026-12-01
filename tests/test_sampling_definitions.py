@@ -289,9 +289,13 @@ class Problem:
 
     def data(self, kind, case):
         """``(y, weight)``: the data and the weight, both of the type of ``z``; the weight is the blocks of `blocks`
-        placed on the jet axes, size 1 on the sample axes and the mode edge (``blocks_to_weight``)."""
+        placed on the jet axes, size 1 on the sample axes and the mode edge, by a loop over the blocks of this file's
+        own (no library code: since K1's part 2 only this file's expectations read it, the engine takes the blocks)."""
         y, blocks = self.blocks(kind, case)
-        return y, jets.blocks_to_weight(kind, case.order, blocks, y)
+        placed = np.ones(np.shape(blocks) + (1,) * len(self.W) + ((1,) if kind == 'probe' else ()))
+        for block in np.ndindex(*np.shape(blocks)):
+            placed[block] = blocks[block]
+        return y, placed
 
     def block_weight(self, kind, case):
         """The blocks of `blocks`: the reference's form of the weight of `data`, one number per block."""

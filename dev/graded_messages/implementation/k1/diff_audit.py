@@ -364,6 +364,10 @@ def audit_c(path, old, new, reasons, used, report):
             if b in n_block_vals or _resolve(o, b) in n_block_vals:
                 report.append('BTW-OK %s %s: blocks_to_weight(.., %s, ..) removed; block_weight=%s in the scope'
                               % (path, name, b, b))
+            elif (path, name, 'blocks_to_weight', 'removed', b) in reasons:     # part 2: a removal with its reason
+                used.add((path, name, 'blocks_to_weight', 'removed', b))
+                report.append('BTW-REASON %s %s: blocks_to_weight(.., %s, ..) removed, no block_weight= of it: %s'
+                              % (path, name, b, reasons[(path, name, 'blocks_to_weight', 'removed', b)][1]))
             else:
                 report.append('BTW-UNPAIRED %s %s: blocks_to_weight(.., %s, ..) removed, and no block_weight= of that '
                               'value in the scope' % (path, name, b))

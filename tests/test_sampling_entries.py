@@ -71,7 +71,7 @@ class TestByDefinition(unittest.TestCase):
                 for stacked in (False, True):
                     arguments = directions_of(problem, call, stacked)
                     got = sv.sampling_variables('entries', at_of(problem, call), problem.index, names(call), y=y,
-                                                weight=weight, **arguments)
+                                                block_weight=block, **arguments)
                     lead = len(problem.W)
                     for k in (range(2) if stacked else (None,)):
                         pick = (lambda pair: tsv.direction(pair, k)) if stacked else (lambda pair: pair)
@@ -99,12 +99,14 @@ class TestAgainstApply(unittest.TestCase):
         for call in ('_manifold', '_corewise'):
             for problem_name, make in tsv.PROBLEMS:
                 problem = make()
-                y, weight = problem.data('entries', CASE)
+                y, block = problem.blocks('entries', CASE)
                 arguments = directions_of(problem, call, True)
                 at = at_of(problem, call)
-                got = sv.sampling_variables('entries', at, problem.index, names(call), y=y, weight=weight, **arguments)
+                got = sv.sampling_variables('entries', at, problem.index, names(call), y=y, block_weight=block,
+                                            **arguments)
                 one_hot = jets.index_to_one_hot(problem.index, problem.shape)
-                expected = sv.sampling_variables('apply', at, one_hot, names(call), y=y, weight=weight, **arguments)
+                expected = sv.sampling_variables('apply', at, one_hot, names(call), y=y, block_weight=block,
+                                                 **arguments)
                 for name, a, b in zip(names(call), got, expected):
                     with self.subTest(call=call, problem=problem_name, name=name):
                         for x, z in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
@@ -212,12 +214,13 @@ class TestIdentities(unittest.TestCase):
         for call in ('_manifold', '_corewise'):
             for problem_name, make in tsv.PROBLEMS:
                 problem = make()
-                y, weight = problem.data('entries', CASE)
+                y, weight = problem.data('entries', CASE)              # weight: the block weight placed, z's rank
+                block = problem.block_weight('entries', CASE)
                 arguments = directions_of(problem, call, True)
                 p_stack = arguments['variations'] if call == '_manifold' else arguments['core_directions']
                 at = at_of(problem, call)
                 Jp, JtJp, norm_sq, r, g = sv.sampling_variables(
-                    'entries', at, problem.index, ('Jp', 'JtJp', 'Jp_norm_sq', 'r', 'g'), y=y, weight=weight,
+                    'entries', at, problem.index, ('Jp', 'JtJp', 'Jp_norm_sq', 'r', 'g'), y=y, block_weight=block,
                     **arguments)
                 lead = len(problem.W)
                 pair = lambda blocks, p: sum(float(np.sum(a * b)) for a, b in zip(blocks[0] + blocks[1],
@@ -230,7 +233,7 @@ class TestIdentities(unittest.TestCase):
                         self.assertLessEqual(abs(adjoint - pair(g, p)), 1e-12 * max(abs(adjoint), 1.0))
                         self.assertLessEqual(abs(pair(JtJp_k, p) - float(norm_sq[k])),
                                              1e-12 * max(abs(float(norm_sq[k])), 1.0))
-                        (g_of_Jp,) = sv.sampling_variables('entries', at, problem.index, ('g',), weight=weight,
+                        (g_of_Jp,) = sv.sampling_variables('entries', at, problem.index, ('g',), block_weight=block,
                                                            held=sv.HeldVariables(r=Jp_k))
                         for a, b in zip(tsv.arrays_of(g_of_Jp), tsv.arrays_of(JtJp_k)):
                             self.assertLessEqual(defs.relative_error(a, b), 1e-12)
@@ -250,11 +253,11 @@ class TestEachSweepOnce(unittest.TestCase):
             ('_manifold', ('Kp',)): dict(seed, xi_gather_step=2 * d, nu_step=d, mu_dot_step=d, nu_dot_step=d,
                                          eta_dot_step=d, V_scatter_step=d, H_tilde_step=d, g_step=1),
         }
-        y, weight = problem.data('entries', CASE)
+        y, block = problem.blocks('entries', CASE)
         for (call, want), counts in expected.items():
             with self.subTest(call=call, want=want):
                 with tsg.CountingSteps() as steps:
-                    sv.sampling_variables('entries', at_of(problem, call), problem.index, want, y=y, weight=weight,
+                    sv.sampling_variables('entries', at_of(problem, call), problem.index, want, y=y, block_weight=block,
                                           core_directions=(problem.D_dot, problem.L_dot))
                 self.assertEqual(steps.counts(), counts)
 

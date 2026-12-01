@@ -1607,3 +1607,24 @@ K1 part 2's prose round (2026-11-26, 01:36): the engine's and the steps' public 
 rule of `jets._metric` made exact and the rule table's four wide rows laid out. **The session stops here** (the
 maintainer's limit, 03:00 CT), at a part boundary: K1's parts 0 and 1 are on `k1-wip` (pushed), part 2's build is
 next. Resume from `K_ORCHESTRATOR_HANDOFF.md` §0, `K_IMPLEMENTER_CARRYOVER.md`, `K_REVIEWER_CARRYOVER.md`.
+
+### The session resumed (2026-11-30, 23:48 CT); K1 part 2 committed (2026-12-01, 02:59)
+
+The maintainer: the decisions so far are fine; the full weight's public checkers are Claude's to decide at K2; the
+count of `typ.Any` new to the refactor against pre-existing (`K_ARC_DECISIONS.md`, "The session resumed": 305 lines
+outside the exempt dense reference, 63 unchanged since the base, 242 new or rewritten).
+**K1 part 2 (the engine and its steps on two weights)**, built by a fourth implementer, reviewed by a fifth and a
+sixth reviewer (the fifth's context ran out before three checks): `K1_part2_HANDOVER.md`, `K1_part2_REVIEW_r1.md`,
+`K1_part2_RESPONSE_r1.md`, `K1_part2_REVIEW_r2.md` SIGN OFF. `jets._metric`, the private core of
+`gamma * block**2 * full**2`; the engine's arguments `block_weight`, `full_weight`, its structural checks (run before
+the packing), its masking of `y` and the full weight; the four rule rows in the table's overflow form; one bridging
+line in the oracle until part 4. Evidence, by the reviewers' own tools, written before they saw the build: 1,210
+dense pins of the engine (three kinds, both frame types, jets in one and two variables, `K`, `C`, ragged and
+uniform with junk in every padding), a 160-row table of the rule's refusals and acceptances, a dtype matrix of 408
+checks, all passing; the battery's 2,312 single-weight engine rows bitwise against the tree before K1 and 548
+both-weights rows to rounding; no batch runs with other numbers through the bridge (91 cases bitwise, 25 refused);
+22 reviewer mutants, each caught by the pins or the refusal table. **Red by design:** 172 nodes (recorded per subtest
+in `k1/part2_EXPECTED_RED.txt`, each with its cause; 170 predicted independently from the base tree, and 170 turn
+green when the refused objects are written out to their legal shapes, so nothing is hidden behind the red), one page's
+doctests and 4 of 14 examples, until part 4. **Committed to `k1-wip`.** `K_ARC_DECISIONS.md` 42 to 50. Part 3's
+prose is written in full (`k1/prose_edits.md` §2) and goes to review; a fifth implementer builds part 3.

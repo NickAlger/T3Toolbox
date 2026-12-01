@@ -253,3 +253,41 @@ Disk: 19 GB free now (8 GB when the session stopped).
     **For K5** (the reviewer's measurement): the engine casts before it masks, so a full weight whose padding holds a
     value finite in float64 and infinite in float32 (`1e200`) gives `nan` on a float32 frame today; "the padding of
     data may hold anything" needs the selection to come before the cast, or to be done on the uncast array.
+44. **Part 2's review is finished by a sixth reviewer** (the fifth ran out of context after its dense pins, refusal
+    table, dtype matrix, text check and the red's prediction and repair run, all passing, and before its battery
+    rerun, its check of the bridge through the oracle and its mutations: `K1_part2_REVIEW_r1.md`, verdict NOT YET,
+    review incomplete, one minor finding). The successor orients, reruns the pins itself, does the three checks and
+    reads the diff fresh. Nothing is signed off on the strength of an unfinished review.
+45. **`data_metric` is not routed through the new private core `_metric` in part 2** (the implementer's choice,
+    confirmed): it is the old metric the battery compares with, and it is deleted in part 5. So `_metric`'s texts
+    must not claim to be "the only place" where the weights are squared until that is true: they say what holds
+    after part 2, and the sentence returns in the part that makes it true. The general rule, applied since K0: a
+    docstring describes the tree of its own part.
+46. **While its review is being finished, part 2's working tree is backed up on the remote without a commit on the
+    branch** (a `git stash create` object pushed to `k1-part2-unreviewed`), so that the reviewer's `git diff HEAD`
+    stays the part's diff.
+47. **In part 3 the old `data_metric` is routed through `_metric` and `_omega_squared` goes** (the fifth implementer's
+    proposal; it refines entry 45, which held for part 2 only). Then "the one place where the weights are squared and
+    multiplied" is true from part 3, with the dense reference named as the deliberate exception. Condition:
+    `data_metric` stays bitwise equal, dtype included, to the old tree's on the battery's rows and the dtype matrix.
+48. **Two small changes of behaviour in `prepare_*_derivative_data`, accepted and to be recorded as departures:** the
+    `k!` table returned when no block weight is given is a fresh, writable array (today a read-only `broadcast_to`
+    view); its precision is the lowest among `y`'s arrays (today's code reads mode 0 only: a ragged `y` whose modes
+    differ in precision gets another dtype).
+49. **Docstrings found false while part 3's prose was written, and where each is fixed:** the batch's class docstring
+    on `y`'s size-1 `W` axes (false since part 2) and `check`'s: in part 3, not by reopening part 2 (the branch is
+    squashed; the sentence is stale between the two parts); `check_sample`'s, `check_data`'s and `check_weight`'s "no
+    backend function calls it" (false since part 0, when the batch's `check` began to call them): in part 3.
+    `docs/contributor/signature_style.md` shows `data_metric`'s signature as an example: for part 5's prose round.
+    Each was found by a fresh agent reading its predecessor's work as a first reviewer, which is now part of every
+    hand-over between implementers.
+50. **Part 2 approved and committed to `k1-wip`** (`K1_part2_HANDOVER.md`; `K1_part2_REVIEW_r1.md`, incomplete, by the
+    fifth reviewer; `K1_part2_RESPONSE_r1.md`; `K1_part2_REVIEW_r2.md` SIGN OFF by the sixth, who reran the fifth's
+    tools itself, did the three checks left, and read the diff fresh). Its three minor findings are **carried into
+    part 3's build as its first step, reviewed with it**, not fixed in a third round of part 2: `_weighted_sum`'s
+    "the library's one place" (to point at `_metric`, whose text part 3 makes true); the engine's and
+    `computed_names`' `block_weight` annotated `Optional[Union[NDArray, float]]` (the engine takes a number for
+    entries); two gaps in the anchor test file (`r_block_sumsq` not compared in `TestAgainstTheReference`; `y`'s
+    uniform mask never tested without a masked full weight beside it), each caught elsewhere in the suite today.
+    **For part 3's tests:** a mutant that takes `_metric`'s dtype from the data alone cannot show through the engine
+    (which casts every input first); the public metrics' tests must catch it.

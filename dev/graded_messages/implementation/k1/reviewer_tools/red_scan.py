@@ -128,14 +128,15 @@ def written_out(S, what, value):
     for a, e in zip(arrays, edges):
         shape = tuple(np.shape(a))
         want = lead + W + C + ((e,) if S['kind'] == 'probe' else ())
-        kinds = ['F'] * len(lead) + ['W'] * len(W) + ['C'] * len(C) + (['edge'] if S['kind'] == 'probe' else [])
-        target = tuple(g if (k == 'C' or (k == 'W' and what == 'full')) else x
-                       for g, x, k in zip(shape, want, kinds))
-        out.append(np.broadcast_to(np.asarray(a), target))
+        target = want                               # every axis written out: legal for y and the full weight alike
+        xb = np
+        if type(a).__module__.startswith('jax'):    # a jax array or a tracer: broadcast it in jax
+            import jax.numpy as xb
+        out.append(xb.broadcast_to(a if xb is not np else np.asarray(a), target))
     if S['kind'] != 'probe':
         return out[0]
     if S['uniform'] and not isinstance(value, (tuple, list)):
-        return np.stack(out)
+        return (xb if xb is not np else np).stack(out)
     return tuple(out)
 
 
@@ -175,11 +176,11 @@ def wrap(sv, mode):
         except ValueError as e:
             if mode != 'repair' or route != 'oracle' or S is None:
                 raise
-            fixed = dict(kw)
+            fixed, changed = dict(kw), False
             for key, what in (('y', 'y'), ('full_weight', 'full')):
                 if rule(S, what, kw.get(key)):
-                    fixed[key] = written_out(S, what, kw.get(key))
-            if fixed == kw:
+                    fixed[key], changed = written_out(S, what, kw.get(key)), True
+            if not changed:
                 raise
             STATE['repaired'].append(dict(node=STATE['node'], subtests=list(STATE['subtests']), error=str(e)[:200]))
             return original(kind, frame, sample, want, *args, **fixed)

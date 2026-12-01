@@ -46,7 +46,9 @@ RENAMED = {  # K1 part 0's renames: old node name -> new
 RENAMED_BY_PART = {'0': RENAMED, '1': {  # K1 part 1's rename of the reference's pin class
     'TestTheWeightIsOfTheTypeOfZ::' + t: 'TestTheTwoWeights::' + t
     for t in ('test_against_brute_force', 'test_a_weight_of_another_form_raises',
-              'test_an_object_larger_than_z_where_z_has_a_size_of_one_raises', 'test_data_of_another_form_raises')}}
+              'test_an_object_larger_than_z_where_z_has_a_size_of_one_raises', 'test_data_of_another_form_raises')},
+    '2': {  # K1 part 2's rename of the packed-edge test (an edge of 1 is refused now)
+    'TestTheCheck::test_a_packed_object_has_an_edge_of_1_or_N': 'TestTheCheck::test_a_packed_object_has_the_edge_N'}}
 PART = next((arg.split('=')[1] for arg in sys.argv if arg.startswith('--part=')), '0')
 sys.argv = [arg for arg in sys.argv if not arg.startswith('--part=')]
 RENAMED = RENAMED_BY_PART[PART]

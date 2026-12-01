@@ -153,6 +153,40 @@ Only `a68a8989` was read (a `git archive`); the working tree was not reviewed. N
   weight on a uniform frame *before* checking them (Q1 of my plan); it casts before masking, so finite float64 junk
   can become `inf` on a float32 frame (Q3, K5's).
 
+### Part 2's build review, round 1: stopped incomplete (2026-12-01, about 02:35 CT)
+
+`K1_part2_REVIEW_r1.md`, verdict `NOT YET: review incomplete`. Established:
+- my pins: 1,210 checks pass, plus the held-`Jp` route with both weights;
+- the refusal table, 160 rows; the dtype matrix, 408 checks;
+- the text, the `Rule` rows, the prose of §3, the re-fills;
+- the tally and the run's validity; Python 3.9 syntax;
+- the red: prediction on the base, 170 explained + the 2 named; repair run, 170 of 172 green;
+- the implementer's decisions; `typ.Any`.
+
+Left:
+- the battery rerun (§6);
+- the bridge through the oracle (§7, via the battery);
+- the mutations (§8; `reviewer_tools/part2_review_mutants.py`, 12 patterns, ready).
+
+Scratch: `scratchpad/reviewer5/` (`old282/` holds the `282b46a9` archive for the battery; `tree/` is `a68a8989`). Tools
+fixed in this round: `red_scan.py`'s repair mode (a dict comparison with arrays; every axis written out; jax-aware).
+
+## Sixth reviewer: part 2's review finished (2026-12-01, about 03:00 CT)
+
+`K1_part2_REVIEW_r2.md`: **SIGN OFF**, findings 2 to 4 minor (finding 1 resolved):
+- 2: `_weighted_sum`'s "the library's one place for it": the reference forms `b**2 f**2` too;
+- 3: the engine's `block_weight` annotated `Optional[NDArray]`, though it accepts a number for entries (ruling 43);
+- 4: the anchor file misses `r_block_sumsq` against the reference, and `y`'s uniform mask tested alone.
+
+New tools: `reviewer_tools/bridge_by_hand.py` (oracle queries on two trees, the one-weight batch form: `HEAD` before
+part 2 against part 2); `part2_review_mutants.py` now has 22 mutants (M13 to M22 mine; the driver prints, it does not
+judge: read every column).
+
+For part 3: `_metric`'s own dtype rule (mutant M8) is invisible through the engine (it casts first), so part 3's tests
+of the public metrics must catch it. Run `part2_review_mutants.py --only M8,M1,M12` against part 3's metric tests.
+`battery.py --expect part2` still applies to part 3's tree (the batch is one-weight until part 4). Scratch copies
+deleted; `scratchpad/reviewer6/bat/` keeps the battery records (`old`, `part2`) and the bridge records.
+
 ## Context
 
 At the end of part 0's round 1 I have used most of my context (roughly three quarters). I can take part 0's round 2

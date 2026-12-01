@@ -172,7 +172,8 @@ class TestGraph(unittest.TestCase):
         """P11's attach point: every core-shaped argument a row reads (the two forms of a direction and the Tucker
         centers) is in ``_DIRECTION_MASKS``, mapped to the frame's variation masks or to a store's own masks."""
         read = {name for graph in sv._GRAPHS.values() for rule in graph for name in sv._deps(rule)}
-        self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'weight'})
+        self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'block_weight',
+                                                                          'full_weight'})
         self.assertEqual(sv._DIRECTION_MASKS, {'V': 'variations', 'H': 'variations', 'Vc': 'variations',
                                                'D_dot': 'D', 'L_dot': 'L'})
 
@@ -356,7 +357,7 @@ class TestClosure(unittest.TestCase):
     def setUp(self):
         self.problem = defs.small()
         self.d = self.problem.d
-        self.y, self.weight = self.problem.data('probe', defs.LINE_1)
+        self.y, self.block = self.problem.blocks('probe', defs.LINE_1)
         self.sample = self.problem.input_jets(defs.LINE_1)
         self.frame, self.Vc = tsv.consistent_frame(seed=3)
         rng = np.random.default_rng(4)
@@ -459,13 +460,13 @@ class TestClosure(unittest.TestCase):
             with self.subTest(want=want, directions=True):
                 with CountingSteps() as steps:
                     sv.sampling_variables('probe', self.problem.frame, self.sample, want, order=(1,), y=self.y,
-                                          weight=self.weight, variations=variations)
+                                          block_weight=self.block, variations=variations)
                 self.assertEqual(steps.counts(), {k: v for k, v in counts.items() if v})
         for want, counts in expected.items():
             with self.subTest(want=want):
                 with CountingSteps() as steps:
                     sv.sampling_variables('probe', self.problem.frame, self.sample, want, order=(1,), y=self.y,
-                                          weight=self.weight)
+                                          block_weight=self.block)
                 self.assertEqual(steps.counts(), counts)
         d = len(self.frame[0])                          # with Vc: z through eta, no sweep of nu_L
         with CountingSteps() as steps:

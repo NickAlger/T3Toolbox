@@ -2,34 +2,41 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The engine on data-space objects of the type of ``z`` (the data-metric arc, M2 part 2).
+"""The engine on data-space objects of the type of ``z`` (the data-metric arc, M2 part 2; the two weights, K1 part 2).
 
-``y`` and the weight ``omega`` are of the type of ``z``: each array of ``z``'s rank, each axis 1 or ``z``'s size,
-never the stack of directions ``K``. The matrices of ``test_sampling_variables``, ``_stacks`` and ``_uniform`` check
-the values against the reference module (part 1, pinned against brute force) and the unstacked engine; here are the
-named oracles of the plan, each independent of the engine's weighting:
+``y`` has ``z``'s shape but that each ``C`` axis may be 1; the full weight ``z``'s shape but that each ``W`` and
+``C`` axis may be 1; neither carries the stack of directions ``K``; the block weight is one number per block,
+``(d,) + F``, ``F`` or ``()``. The matrices of ``test_sampling_variables``, ``_stacks`` and ``_uniform`` check the
+values against the reference module (part 1, pinned against brute force) and the unstacked engine; here are the named
+oracles of the plan, each independent of the engine's weighting:
 
 0. **Against the reference, over the weight patterns** (`TestAgainstTheReference`): on the reference's problems
-   (``small``, where at the curve ``F = W = N_1 = (3,)``; ``tails``, ``W = (2, 2)``; ``W = ()``), the three kinds and
+   (``small``, where at the curve ``F = W = N_1 = (3,)``; ``tails``, ``W = (2, 2)``; ``W = ()``; since K1's part 2
+   ``coinciding``, every size 3 at the curve, where a misplaced weight cannot fail by shape), the three kinds and
    four jet cases, the weight per entry, per sample, per slot, one per mode, and on the edge and the first jet axis
    (since K1's part 1 a block weight or a full weight, as the class says), and a block and a full weight together,
    ``y`` full or constant in ``W``, a stack of two directions ``K``: ``f``, ``r``, ``w_tilde``, ``g`` and, element by
-   element of ``K``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``.
+   element of ``K``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``. Since K1's part 2 the engine gets the same pair.
 
-1. **The structural check** (`TestTheCheck`): every other form raises a ``ValueError``; in particular a ``y`` without
-   ``C`` on a stacked model with ``W`` of the size of ``C``, which plain ``z - y`` would right-align along ``C`` with
-   no error. The accepted forms (size-1 axes, a mode-leading array) pass.
-2. **A sample with ``omega = 0`` is the batch without it** (`TestAZeroWeightDeletesASample`): ``f``, ``g``,
+1. **The structural check** (`TestTheCheck`): every other form raises (K1's table, cell by cell: a size-1 ``W`` in
+   ``y``; a size-1 jet axis, edge or mode count in ``y`` or the full weight; the stack ``K``; the modes of a probe
+   object disagreeing, naming ``np.broadcast_to``; a block weight of another shape, the plan's E3b coincidence
+   included, or a sequence, a ``TypeError``); in particular a ``y`` without ``C`` on a stacked model with ``W`` of the
+   size of ``C``, which plain ``z - y`` would right-align along ``C`` with no error. The legal forms pass.
+2. **A sample with a full weight of 0 is the batch without it** (`TestAZeroWeightDeletesASample`): ``f``, ``g``,
    ``Jp_norm_sq`` and ``JtJp`` equal those of the batch with that sample deleted, the sample's residual being nonzero
-   (its deletion is visible: with weight 1 it changes ``f``); three kinds, ragged and uniform.
+   (its deletion is visible: with weight 1 it changes ``f``); three kinds, ragged and uniform. **A block weight of 0
+   deletes the block** (`TestAZeroBlockDeletesTheBlock`): the reference with a full weight of 0 on that block's
+   entries, and the unweighted block sums of the others.
 3. **Per-element stacked data are separate fits** (`TestStackedDataAreSeparateFits`): on a stack ``C = (2,)``, ``y``
-   and ``omega`` different per element give, element by element, the unstacked call at that element's data.
-4. **The uniform layout with an edge of 1** (`TestTheUniformEdgeOfOne`): a probe ``y`` and ``omega`` constant over the
-   mode edge give the ragged values; the ``y`` mask is what keeps ``y`` off the padding of ``r`` (correction b). Edges
-   of 1 mixed with full ones are broadcast, not zero-padded; and a weight whose padding is too large to square is
-   masked before it is squared.
+   and the full weight different per element, and one block weight, give, element by element, the unstacked call at
+   that element's data.
+4. **The uniform layout** (`TestTheUniformEdgeOfOne`): an edge of 1 (every mode's, or mixed) and modes whose size-1
+   stack axes disagree are refused on both layouts; a packed ``y`` and full weight with finite junk in their padding
+   give the ragged values (both weights given); and a full weight whose padding is too large to square is masked
+   before it is squared.
 5. **The laws on the engine** (`TestTheLaws`): the jet law and the input law (``tests/_typing_laws.py``) on ``f``,
-   ``g``, ``r``, ``w_tilde``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``, with the weight moved by its own law.
+   ``g``, ``r``, ``w_tilde``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``, with the full weight moved by its own law.
 
 Garbage in the padding is finite garbage (the masks multiply; a NaN survives ``0 * NaN``, the house rule of
 ``docs/contributor/testing_strategy.md``). numpy only.
@@ -47,7 +54,7 @@ import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_frame_variations_format as ufv
 import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.backend.sampling_definitions as sdef
-from t3toolbox.backend.jets import affine_jet, blocks_to_weight
+from t3toolbox.backend.jets import affine_jet
 
 from _typing_laws import JetLaw, InputLaw, assert_law
 
@@ -95,12 +102,18 @@ def of_kind(kind, arrays):
     return list(arrays) if kind == 'probe' else arrays[0]
 
 
+def coinciding():
+    """Every size the same at the curve ``(2,)``: ``F = W = (3,)``, ``d = 3 = n + 1``, ``N = (3, 3, 3)``; a weight on
+    a wrong axis fails by value, not by shape."""
+    return defs.Problem(8, (3, 3, 3), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1), (3,))
+
+
 class TestAgainstTheReference(unittest.TestCase):
     """The weight patterns of M2, as the reference reads them since K1's part 1: a weight per mode and slot is a
     block weight; per entry, or with size-1 sample axes, a full weight; a full weight with a structural axis of 1 (the
-    slots, the edge) and a ``y`` constant in ``W`` are written out (``np.broadcast_to``: the same values). The engine,
-    on one weight until K1's part 2, gets the same written-out ``y`` and the old form of the same weight:
-    ``blocks_to_weight`` of the block weight, the full weight itself, or their product."""
+    slots, the edge) and a ``y`` constant in ``W`` are written out (``np.broadcast_to``: the same values). Since K1's
+    part 2 the engine gets the same pair as the reference: the block weight (drawn at random, so no two slots of a jet
+    axis are equal: a weight applied after the turn would show) and the full weight."""
 
     PATTERNS = ('per entry', 'per sample, written out', 'per slot: a block weight', 'one per mode: a block weight',
                 'edge and first jet axis, written out', 'with W of 1', 'a block and a full weight')
@@ -117,9 +130,9 @@ class TestAgainstTheReference(unittest.TestCase):
             return set(range(ndim)) - set(range(m, m + n_W))
         return ({ndim - 1} if kind == 'probe' else set()) | ({0} if m else set())
 
-    def weights(self, rng, pattern, kind, case, P, shapes, y):
-        """``(reference, engine)``: the reference's keywords ``block_weight``, ``full_weight`` and the engine's old
-        ``weight`` of the same metric."""
+    def weights(self, rng, pattern, kind, case, P, shapes):
+        """The keywords ``block_weight``, ``full_weight`` of the pattern, the same for the reference and the
+        engine."""
         m, n_W, lead = case.m, len(P.W), ((P.d,) if kind == 'probe' else ())
         block = full = None
         if pattern == 'one per mode: a block weight':
@@ -131,15 +144,7 @@ class TestAgainstTheReference(unittest.TestCase):
             drawn = [0.5 + rng.random(tuple(n if a in axes else 1 for a, n in enumerate(sh))) for sh in shapes]
             keep_W_of_1 = pattern in ('with W of 1', 'a block and a full weight')
             full = drawn if keep_W_of_1 else [np.broadcast_to(w, sh) for w, sh in zip(drawn, shapes)]
-        old_block = None if block is None else blocks_to_weight(kind, case.order, block, y)
-        if full is None:
-            engine = old_block
-        elif old_block is None:
-            engine = of_kind(kind, full)
-        else:                                   # the product, one array per mode
-            engine = of_kind(kind, [np.asarray(old_block[i] if kind == 'probe' else old_block) * f
-                                    for i, f in enumerate(full)])
-        return dict(block_weight=block, full_weight=None if full is None else of_kind(kind, full)), engine
+        return dict(block_weight=block, full_weight=None if full is None else of_kind(kind, full))
 
     @staticmethod
     def at_k(name, value, k, lead):
@@ -152,7 +157,8 @@ class TestAgainstTheReference(unittest.TestCase):
         return [np.take(array, k, axis=lead) for array in leaves(value)]
 
     def test_the_engine_is_the_reference(self):
-        problems = (defs.PROBLEMS[0], defs.PROBLEMS[1], defs.PROBLEMS[3])     # small, tails (W = (2, 2)), W = ()
+        problems = (defs.PROBLEMS[0], defs.PROBLEMS[1], defs.PROBLEMS[3],     # small, tails (W = (2, 2)), W = ()
+                    ('coinciding', coinciding))                                # every size 3 at the curve
         jet_cases = (defs.NO_JETS, defs.LINE_3, defs.PLANE, defs.CURVE)
         count = 0
         for labels, P, kind, case in defs.cases(problems=problems, jet_cases=jet_cases):
@@ -171,10 +177,10 @@ class TestAgainstTheReference(unittest.TestCase):
                 y = [np.broadcast_to(rng.standard_normal(tuple(n if a in y_axes else 1 for a, n in enumerate(sh))), sh)
                      for sh in shapes]
                 y_arg = of_kind(kind, y)
-                reference, w_arg = self.weights(rng, pattern, kind, case, P, shapes, y_arg)
+                reference = self.weights(rng, pattern, kind, case, P, shapes)
                 with self.subTest(pattern=pattern, y_constant_in_W=y_constant, **labels):
                     got = dict(zip(self.PLAIN + self.WITH_K, sv.sampling_variables(
-                        kind, P.frame, sample, self.PLAIN + self.WITH_K, order=case.order, y=y_arg, weight=w_arg,
+                        kind, P.frame, sample, self.PLAIN + self.WITH_K, order=case.order, y=y_arg, **reference,
                         variations=(V2, H2), core_directions=(D2, L2))))
                     arguments = dict(y=y_arg, **reference)
                     for name in self.PLAIN:
@@ -219,44 +225,146 @@ class TestTheCheck(unittest.TestCase):
                 self.call(kind, sample, y=shared)
 
     def test_other_forms_raise(self):
+        """The table of K1's part 2 (the note's section 4.2), cell by cell, on a stack ``C = (2,)``: ``y`` exact but
+        that each ``C`` axis may be 1; the full weight exact but that each ``W`` and ``C`` axis may be 1; a size-1
+        mode count, jet axis or edge is refused in both, and so is a stack of directions ``K``."""
         W, order = (3,), (2,)
-        F = (3,)
-        sample = sample_of(self.rng, 'probe', order, W)
-        y = [self.rng.standard_normal(F + W + (1,) + (n,)) for n in SHAPE]
-        good = blocks_to_weight('probe', order, 0.5 + self.rng.random((d,) + F), y)       # (d,)+F+(1,1)+(1,)
-        bad = {'one per block, (d,) + F': 0.5 + self.rng.random((d,) + F),
-               'with a stack of directions K': np.expand_dims(good, 3),
-               'an axis neither 1 nor its size': np.ones((d,) + F + (2, 1, 1)),
-               'a mode axis of 1': good[:1],
-               'd - 1 arrays': list(good[:d - 1])}
-        for label, weight in bad.items():
-            with self.subTest(weight=label):
-                with self.assertRaises(ValueError):
-                    self.call('probe', sample, order=order, y=y, weight=weight)
-        self.call('probe', sample, order=order, y=y, weight=good)
-        self.call('probe', sample, order=order, y=y, weight=list(good))
-        with self.subTest(y='a tuple for apply'):
-            with self.assertRaises(ValueError):
-                self.call('apply', sample, order=order, y=(self.rng.standard_normal(F + W + (2,)),))
+        F, C = (3,), (2,)
+        for kind in ('probe', 'apply', 'entries'):
+            o = () if kind == 'entries' else order
+            Fk = () if kind == 'entries' else F
+            sample = sample_of(self.rng, kind, o, W)
+            shapes = z_shapes(kind, o, W, C)
+            exact = lambda: of_kind(kind, [self.rng.standard_normal(s) for s in shapes])
+            m, n_W = len(Fk), len(W)
+            def with_ones(axes):                        # every array of z's shape, size 1 on the given axes
+                return of_kind(kind, [0.5 + self.rng.random(tuple(1 if a in axes else n for a, n in enumerate(s)))
+                                      for s in shapes])
+            W_axes, C_axes = set(range(m, m + n_W)), set(range(m + n_W, m + n_W + len(C)))
+            last = len(shapes[0]) - 1
+            good_y = {'exact': exact(), 'C of 1': with_ones(C_axes)}
+            bad_y = {'W of 1': with_ones(W_axes), 'W and C of 1': with_ones(W_axes | C_axes),
+                     'with a stack of directions K': of_kind(kind, [np.expand_dims(a, m + n_W) for a in
+                                                                    leaves(exact())])}
+            good_full = {'exact': exact(), 'W of 1': with_ones(W_axes), 'C of 1': with_ones(C_axes),
+                         'W and C of 1': with_ones(W_axes | C_axes)}
+            bad_full = {'with a stack of directions K': of_kind(kind, [np.expand_dims(a, m + n_W) for a in
+                                                                       leaves(exact())]),
+                        'an axis neither 1 nor its size': of_kind(kind, [np.ones(s[:-1] + (s[-1] + 1,))
+                                                                         for s in shapes])}
+            if kind != 'entries':
+                bad_y['a jet axis of 1'] = bad_full['a jet axis of 1'] = with_ones({0})
+            if kind == 'probe':
+                bad_y['an edge of 1'] = bad_full['an edge of 1'] = with_ones({last})
+                bad_y['d - 1 arrays'] = bad_full['d - 1 arrays'] = exact()[:d - 1]
+                bad_y['a packed mode axis of 1'] = bad_full['a packed mode axis of 1'] = np.ones((1,) + shapes[0])
+                good_y['a tuple'], good_full['a tuple'] = tuple(exact()), tuple(exact())
+            else:
+                bad_y['a tuple'] = bad_full['a tuple'] = (exact(),)
+            y = exact()
+            for label, value in good_y.items():
+                with self.subTest(kind=kind, y=label):
+                    self.call(kind, sample, order=o, y=value)
+            for label, value in bad_y.items():
+                with self.subTest(kind=kind, y=label):
+                    with self.assertRaises(ValueError):
+                        self.call(kind, sample, order=o, y=value)
+            for label, value in good_full.items():
+                with self.subTest(kind=kind, full_weight=label):
+                    self.call(kind, sample, order=o, y=y, full_weight=value)
+            for label, value in bad_full.items():
+                with self.subTest(kind=kind, full_weight=label):
+                    with self.assertRaises(ValueError):
+                        self.call(kind, sample, order=o, y=y, full_weight=value)
         with self.subTest(y='larger than z where z is 1'):           # a one-sample batch, a y of three samples
             one = sample_of(self.rng, 'apply', (), (1,))
             with self.assertRaises(ValueError):
                 self.call('apply', one, y=self.rng.standard_normal((3, 2)))
 
-    def test_a_packed_object_has_an_edge_of_1_or_N(self):
+    def test_the_modes_of_a_probe_object_agree_in_everything_but_the_edge(self):
+        """The ``d`` arrays of a probe ``y`` have one pattern of size-1 ``C`` axes, those of a full weight one pattern
+        of size-1 ``W`` and ``C`` axes; each mode alone is legal. Refused, naming ``np.broadcast_to``. The dense
+        reference has no such rule (it reads mode by mode), so this is tested as a refusal on its own (K1's ruling
+        39)."""
+        W, order, F, C = (3,), (2,), (3,), (2,)
+        sample = sample_of(self.rng, 'probe', order, W)
+        y = [self.rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+        mixed_y = [self.rng.standard_normal(F + W + ((1,) if i == 1 else C) + (n,)) for i, n in enumerate(SHAPE)]
+        mixed_W = [0.5 + self.rng.random(F + ((1,) if i == 2 else W) + C + (n,)) for i, n in enumerate(SHAPE)]
+        mixed_C = [0.5 + self.rng.random(F + W + ((1,) if i == 0 else C) + (n,)) for i, n in enumerate(SHAPE)]
+        for label, arguments in (('y, C of 1 in mode 1 only', dict(y=mixed_y)),
+                                 ('full weight, W of 1 in mode 2 only', dict(y=y, full_weight=mixed_W)),
+                                 ('full weight, C of 1 in mode 0 only', dict(y=y, full_weight=mixed_C))):
+            with self.subTest(case=label):
+                with self.assertRaisesRegex(ValueError, 'np.broadcast_to'):
+                    self.call('probe', sample, order=order, **arguments)
+        for i in range(d):                                          # each mode's pattern, in every mode, is legal
+            C_y, WC_W, WC_C = (np.shape(mixed_y[i])[len(F) + len(W):-1], np.shape(mixed_W[i])[len(F):-1],
+                               np.shape(mixed_C[i])[len(F):-1])
+            with self.subTest(case='the pattern of mode %d in every mode' % i):
+                self.call('probe', sample, order=order, y=[self.rng.standard_normal(F + W + C_y + (n,)) for n in SHAPE])
+                self.call('probe', sample, order=order, y=y,
+                          full_weight=[0.5 + self.rng.random(F + WC_W + (n,)) for n in SHAPE])
+                self.call('probe', sample, order=order, y=y,
+                          full_weight=[0.5 + self.rng.random(F + WC_C + (n,)) for n in SHAPE])
+
+    def test_the_block_weight_has_the_block_shape_exactly(self):
+        """``(d,) + F`` (probe), ``F`` (apply), ``()`` (entries; a Python number too), one array on both layouts; a
+        tuple or a list is a ``TypeError``. The plan's E3b coincidence: at ``order = (n,)`` with ``d = n + 1`` a
+        ``(d,)`` table is a legal apply block weight (one per slot) and is refused for probe."""
+        W, order, F = (3,), (2,), (3,)
+        self.assertEqual(F, (d,))                                   # the coincidence
+        rows = {'probe': (d,) + F, 'apply': F, 'entries': ()}
+        for kind in ('probe', 'apply', 'entries'):
+            o = () if kind == 'entries' else order
+            sample = sample_of(self.rng, kind, o, W)
+            y = of_kind(kind, [self.rng.standard_normal(s) for s in z_shapes(kind, o, W, (2,))])
+            block = 0.5 + self.rng.random(rows[kind])
+            with self.subTest(kind=kind, block_weight='exact'):
+                self.call(kind, sample, order=o, y=y, block_weight=block)
+            bad = {'the old placed form, (1,) on W, C and the edge': block.reshape(
+                       block.shape + (1,) * (len(W) + 1 + (kind == 'probe'))),
+                   'one axis more': np.expand_dims(block, -1)}
+            if kind != 'entries':
+                bad['one slot more'] = 0.5 + self.rng.random(rows[kind][:-1] + (rows[kind][-1] + 1,))
+            if kind == 'probe':
+                bad['the E3b coincidence: a (d,) table'] = 0.5 + self.rng.random((d,))
+                bad['a row F only'] = 0.5 + self.rng.random(F)
+            for label, value in bad.items():
+                with self.subTest(kind=kind, block_weight=label):
+                    with self.assertRaises(ValueError):
+                        self.call(kind, sample, order=o, y=y, block_weight=value)
+            for label, value in (('a tuple', tuple(np.atleast_1d(block))), ('a list', list(np.atleast_1d(block)))):
+                with self.subTest(kind=kind, block_weight=label):
+                    with self.assertRaises(TypeError):
+                        self.call(kind, sample, order=o, y=y, block_weight=value)
+        with self.subTest(kind='entries', block_weight='a Python number'):
+            sample = sample_of(self.rng, 'entries', (), W)
+            self.call('entries', sample, y=self.rng.standard_normal(W + (2,)), block_weight=0.5)
+        with self.subTest(kind='apply', block_weight='the E3b coincidence: a (d,) table is one per slot'):
+            sample = sample_of(self.rng, 'apply', order, W)
+            self.call('apply', sample, order=order, y=self.rng.standard_normal(F + W + (2,)),
+                      block_weight=0.5 + self.rng.random((d,)))
+
+    def test_a_packed_object_has_the_edge_N(self):
+        """On the uniform layout a packed probe ``y`` or full weight has the edge ``N`` (since K1's part 2: an edge of
+        1 is refused, as a size-1 structural axis)."""
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
         frame = ut3m.UNIFORM_MANIFOLD.frame(ux).data
         N = max(SHAPE)
         W = (3,)
         sample = sample_of(self.rng, 'probe', (), W)
-        for edge, raises in ((1, False), (N, False), (N - 1, True)):
-            with self.subTest(edge=edge):
-                y = self.rng.standard_normal((d,) + W + (2,) + (edge,))
-                if raises:
-                    with self.assertRaises(ValueError):
-                        sv.sampling_variables('probe', frame, sample, ('f',), y=y)
-                else:
-                    sv.sampling_variables('probe', frame, sample, ('f',), y=y)
+        y_N = self.rng.standard_normal((d,) + W + (2,) + (N,))
+        for edge, raises in ((1, True), (N, False), (N - 1, True)):
+            for name in ('y', 'full_weight'):
+                with self.subTest(edge=edge, object=name):
+                    value = self.rng.standard_normal((d,) + W + (2,) + (edge,))
+                    arguments = dict(y=value) if name == 'y' else dict(y=y_N, full_weight=value)
+                    if raises:
+                        with self.assertRaises(ValueError):
+                            sv.sampling_variables('probe', frame, sample, ('f',), **arguments)
+                    else:
+                        sv.sampling_variables('probe', frame, sample, ('f',), **arguments)
 
 
 class TestAZeroWeightDeletesASample(unittest.TestCase):
@@ -278,8 +386,8 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
                 m = len(order)
                 sample = sample_of(rng, kind, order, W)
                 y = of_kind(kind, [rng.standard_normal(s) for s in z_shapes(kind, order, W)])
-                per_sample = [0.5 + rng.random(tuple(n if a == m else 1 for a, n in enumerate(s)))
-                              for s in z_shapes(kind, order, W)]                     # a weight per sample
+                per_sample = [np.broadcast_to(0.5 + rng.random(tuple(n if a == m else 1 for a, n in enumerate(s))), s)
+                              for s in z_shapes(kind, order, W)]     # a full weight per sample, written out on F, edge
                 zeroed = [w.copy() for w in per_sample]
                 for w in zeroed:
                     w[(slice(None),) * m + (drop,)] = 0.0
@@ -296,13 +404,55 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
                 for layout, fr, direction in layouts:
                     with self.subTest(kind=kind, order=repr(order), layout=layout):
                         got = sv.sampling_variables(kind, fr, sample, names, order=order, y=y,
-                                                    weight=of_kind(kind, zeroed), variations=direction)
+                                                    full_weight=of_kind(kind, zeroed), variations=direction)
                         without = sv.sampling_variables(kind, fr, sample_without, names, order=order, y=y_without,
-                                                        weight=weight_without, variations=direction)
+                                                        full_weight=weight_without, variations=direction)
                         close(self, got, without)
                         (f_kept,) = sv.sampling_variables(kind, fr, sample, ('f',), order=order, y=y,
-                                                          weight=of_kind(kind, per_sample))
+                                                          full_weight=of_kind(kind, per_sample))
                         self.assertGreater(abs(float(f_kept) - float(got[0])), 1e-3 * abs(float(got[0])))
+
+
+class TestAZeroBlockDeletesTheBlock(unittest.TestCase):
+    """A block weight of zero at one block (probe: mode ``i`` at slot ``k``; apply: slot ``k``; entries: the one block)
+    deletes that block: ``f``, ``g``, ``Jp_norm_sq`` and ``JtJp`` equal the reference's with that block's entries
+    removed by a full weight that is zero on them (every other block keeping its block weight), and ``f`` equals half
+    the reference's unweighted block sums over the other blocks, each times its block weight squared. The block's
+    deletion is visible: with its block weight nonzero, ``f`` changes. The block tables are drawn at random and the
+    slot is not the middle one, so a block weight read on the wrong slot (or after the turn) would show."""
+
+    def test_f_g_and_the_gauss_newton_terms(self):
+        problems = (defs.PROBLEMS[0], defs.PROBLEMS[1])                     # small (sizes coincide), tails
+        for labels, P, kind, case in defs.cases(problems=problems, jet_cases=(defs.NO_JETS, defs.LINE_3, defs.PLANE)):
+            rng = np.random.default_rng(7)
+            sample = P.sample(kind, case)
+            shapes = [np.shape(a) for a in leaves(sdef.z(kind, P.frame, sample, None, case.order))]
+            y = of_kind(kind, [rng.standard_normal(sh) for sh in shapes])
+            lead = (P.d,) if kind == 'probe' else ()
+            block = np.asarray(0.5 + rng.random(lead + case.box))
+            at = (min(1, P.d - 1),) if kind == 'probe' else ()              # the block deleted: mode 1 (or 0) ...
+            at += tuple(n for n in case.order[:1]) + (0,) * max(case.m - 1, 0)   # ... at its last slot on axis 0
+            zero = block.copy()
+            zero[at] = 0.0
+            mask = [np.ones(sh) for sh in shapes]                           # zero on the deleted block's entries
+            i = at[0] if kind == 'probe' else 0
+            mask[i][at[1:] if kind == 'probe' else at] = 0.0
+            restored = block.copy()                                         # any value: the full weight deletes it
+            names = ('f', 'g', 'Jp_norm_sq', 'JtJp')
+            with self.subTest(**labels):
+                got = dict(zip(names, sv.sampling_variables(kind, P.frame, sample, names, order=case.order, y=y,
+                                                            block_weight=zero, variations=(P.V, P.H))))
+                reference = dict(y=y, block_weight=restored, full_weight=of_kind(kind, mask))
+                for name in names:
+                    extra = dict(variations=(P.V, P.H)) if name in ('Jp_norm_sq', 'JtJp') else {}
+                    expected = getattr(sdef, name)(kind, P.frame, sample, None, case.order, **reference, **extra)
+                    for a, b in zip(leaves(got[name]), leaves(expected)):
+                        self.assertLessEqual(defs.relative_error(a, b), defs.TOL, name)
+                sums = sdef.r_block_sumsq(kind, P.frame, sample, None, case.order, y=y)    # unweighted, per block
+                self.assertLessEqual(defs.relative_error(got['f'], 0.5 * np.sum(zero ** 2 * sums)), defs.TOL)
+                (f_kept,) = sv.sampling_variables(kind, P.frame, sample, ('f',), order=case.order, y=y,
+                                                  block_weight=block)
+                self.assertGreater(abs(float(f_kept) - float(got['f'])), 1e-6 * abs(float(f_kept)))
 
 
 class TestStackedDataAreSeparateFits(unittest.TestCase):
@@ -321,15 +471,17 @@ class TestStackedDataAreSeparateFits(unittest.TestCase):
                 shapes = z_shapes(kind, order, W, C)
                 y = of_kind(kind, [rng.standard_normal(s) for s in shapes])
                 weight = of_kind(kind, [0.5 + rng.random(s) for s in shapes])
+                block = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + tuple(n + 1 for n in order))
                 with self.subTest(kind=kind, order=repr(order)):
                     stacked = dict(zip(names, sv.sampling_variables(kind, frame, sample, names, order=order, y=y,
-                                                                    weight=weight)))
+                                                                    block_weight=block, full_weight=weight)))
                     lead = m + len(W)
                     for c in range(C[0]):
                         at = lambda v: of_kind(kind, [a[(slice(None),) * lead + (c,)] for a in leaves(v)])
                         frame_c = tuple(tuple(core[c] for core in store) for store in frame)
                         alone = dict(zip(names, sv.sampling_variables(kind, frame_c, sample, names, order=order,
-                                                                      y=at(y), weight=at(weight))))
+                                                                      y=at(y), block_weight=block,
+                                                                      full_weight=at(weight))))
                         close(self, np.asarray(stacked['f'])[c], alone['f'])
                         close(self, at(stacked['r']), alone['r'])
                         close(self, at(stacked['w_tilde']), alone['w_tilde'])
@@ -337,13 +489,17 @@ class TestStackedDataAreSeparateFits(unittest.TestCase):
                     other = dict(zip(names, sv.sampling_variables(kind, tuple(tuple(core[1] for core in store)
                                                                               for store in frame), sample, names,
                                                                   order=order, y=of_kind(kind, [a[(slice(None),) *
-                                                                  lead + (0,)] for a in leaves(y)]), weight=None)))
+                                                                  lead + (0,)] for a in leaves(y)]),
+                                                                  block_weight=block, full_weight=None)))
                     self.assertGreater(abs(float(other['f']) - float(np.asarray(stacked['f'])[1])), 1e-6)
 
 
 class TestTheUniformEdgeOfOne(unittest.TestCase):
-    """The probe ``y`` and weight on the uniform layout, against the ragged layout on the same frame (the uniform frame
-    packs the ragged one, so ``g`` is in the same gauge and compares block by block)."""
+    """The probe ``y`` and weights on the uniform layout, against the ragged layout on the same frame (the uniform frame
+    packs the ragged one, so ``g`` is in the same gauge and compares block by block). Since K1's part 2 an edge of 1 is
+    a size-1 structural axis, refused for ``y`` and the full weight on both layouts, and so are modes whose size-1
+    stack axes disagree (the refusal names ``np.broadcast_to``, and comes before any packing); what stays is the
+    masking of the padding of a packed ``y`` and full weight, the full weight always."""
 
     NAMES = ('f', 'g', 'r_block_sumsq')
 
@@ -364,62 +520,84 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             close(self, a[..., :b.shape[-3], :b.shape[-2], :b.shape[-1]], b)
 
     def test_y_and_the_weight_constant_over_the_edge(self):
-        """Every mode's edge 1, given ragged or packed: the packed object keeps the edge 1, and the ``y`` mask
-        broadcasts it to ``N`` with zero padding (without it ``-y`` would sit on the padding of ``r``)."""
+        """Every mode's edge 1, given ragged or packed, for ``y`` or the full weight: refused on both layouts (M2's
+        edge-of-1 form; since K1's part 2 written out on the edge, ``np.broadcast_to``)."""
         rng, C, W = self.rng, self.C, self.W
         for order in ((), (2,)):
             sample = sample_of(rng, 'probe', order, W)
             F = tuple(n + 1 for n in order)
-            y = [rng.standard_normal(F + W + C + (1,)) for _ in SHAPE]
-            for weight_label, weight in (('edge 1', [0.5 + rng.random(F + (1,) + C + (1,)) for _ in SHAPE]),
-                                         ('none', None)):
-                ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
-                                               weight=weight)
-                for form, (y_u, w_u) in (('ragged in', (y, weight)),
-                                         ('packed in', (np.stack(y), None if weight is None else np.stack(weight)))):
-                    with self.subTest(order=repr(order), weight=weight_label, form=form):
-                        self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order,
-                                                               y=y_u, weight=w_u), ragged)
+            y_1 = [rng.standard_normal(F + W + C + (1,)) for _ in SHAPE]
+            y = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+            w_1 = [0.5 + rng.random(F + (1,) + C + (1,)) for _ in SHAPE]
+            for key, value, other in (('y', y_1, {}), ('full_weight', w_1, dict(y=y))):
+                for layout, frame, form in (('ragged', self.frame, list), ('uniform', self.ufr, list),
+                                            ('uniform', self.ufr, np.stack)):
+                    with self.subTest(order=repr(order), object=key, layout=layout, form=form.__name__):
+                        with self.assertRaises(ValueError):
+                            sv.sampling_variables('probe', frame, sample, self.NAMES, order=order,
+                                                  **{key: form(value)}, **other)
 
     def test_mixed_edges(self):
-        """Given ragged, the edge 1 in some modes and ``N_i`` in others: the packed edge is ``N``, the arrays of edge
-        1 broadcast over it (never zero-padded, which would put their value on entry 0 only)."""
+        """Given ragged, the edge 1 in some modes and ``N_i`` in others: refused (M2 broadcast the edges of 1 over
+        ``N``; since K1's part 2 an edge of 1 is a size-1 structural axis)."""
         rng, C, W = self.rng, self.C, self.W
         for order in ((), (2,)):
             sample = sample_of(rng, 'probe', order, W)
             F = tuple(n + 1 for n in order)
             y = [rng.standard_normal(F + W + C + ((1,) if i == 0 else (n,))) for i, n in enumerate(SHAPE)]
             weight = [0.5 + rng.random(F + (1,) + C + ((1,) if i == 1 else (n,))) for i, n in enumerate(SHAPE)]
-            with self.subTest(order=repr(order)):
-                ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
-                                               weight=weight)
-                self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y,
-                                                       weight=weight), ragged)
+            y_full = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+            for label, arguments in (('y', dict(y=y)), ('the full weight', dict(y=y_full, full_weight=weight))):
+                for layout, frame in (('ragged', self.frame), ('uniform', self.ufr)):
+                    with self.subTest(order=repr(order), object=label, layout=layout):
+                        with self.assertRaises(ValueError):
+                            sv.sampling_variables('probe', frame, sample, self.NAMES, order=order, **arguments)
 
     def test_modes_with_different_size_1_axes(self):
-        """Given ragged, the modes differ in their size-1 axes of ``F + W + C`` as well as in their edges: per slot with
-        a full edge, per sample and element of ``C`` with an edge of 1, and per entry. The packed body is the join
-        across the modes (each axis full if any mode has it full), so every mode is broadcast to it."""
+        """Given ragged, each mode legal alone, the modes differing in their size-1 stack axes: ``y`` with ``C`` of 1
+        in one mode, a full weight with ``W`` of 1 in one mode and ``C`` of 1 in another. Refused on both layouts,
+        naming ``np.broadcast_to``; on the uniform layout before the packing, whose own error would not name it."""
         rng, C, W = self.rng, self.C, self.W
         order = (2,)
         sample = sample_of(rng, 'probe', order, W)
         F = (3,)
-        patterns = (lambda n: F + (1,) + (1,) + (n,),                  # per slot, a full edge
-                    lambda n: (1,) + W + C + (1,),                      # per sample and element, an edge of 1
-                    lambda n: F + W + C + (n,))                         # per entry
-        for label, rotate in (('slot, sample, entry', 0), ('sample, entry, slot', 1), ('entry, slot, sample', 2)):
-            y = [rng.standard_normal(patterns[(i + rotate) % d](n)) for i, n in enumerate(SHAPE)]
-            weight = [0.5 + rng.random(patterns[(i + rotate + 1) % d](n)) for i, n in enumerate(SHAPE)]   # not y's
-            with self.subTest(patterns=label):
-                ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
-                                               weight=weight)
-                self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y,
-                                                       weight=weight), ragged)
+        y = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+        mixed_y = [rng.standard_normal(F + W + ((1,) if i == 1 else C) + (n,)) for i, n in enumerate(SHAPE)]
+        mixed_weight = [0.5 + rng.random(F + ((1,) if i == 0 else W) + ((1,) if i == 2 else C) + (n,))
+                        for i, n in enumerate(SHAPE)]
+        for label, arguments in (('y', dict(y=mixed_y)), ('the full weight', dict(y=y, full_weight=mixed_weight))):
+            for layout, frame in (('ragged', self.frame), ('uniform', self.ufr)):
+                with self.subTest(object=label, layout=layout):
+                    with self.assertRaisesRegex(ValueError, 'np.broadcast_to'):
+                        sv.sampling_variables('probe', frame, sample, self.NAMES, order=order, **arguments)
+
+    def test_finite_junk_in_the_padding_of_y_and_the_full_weight(self):
+        """Packed ``y`` and full weight (``W`` of 1) with finite junk in their padding, and a block weight (drawn at
+        random, the whole table against the packed residual): the ragged layout's values, the full weight's junk
+        masked on entry as ``y``'s is. Given ragged (packed by the engine) the same."""
+        rng, C, W = self.rng, self.C, self.W
+        N = max(SHAPE)
+        for order in ((), (2,)):
+            sample = sample_of(rng, 'probe', order, W)
+            F = tuple(n + 1 for n in order)
+            y = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+            weight = [0.5 + rng.random(F + (1,) + C + (n,)) for n in SHAPE]
+            block = 0.5 + rng.random((d,) + F)
+            y_packed = 1e3 * rng.standard_normal((d,) + F + W + C + (N,))
+            w_packed = 1e3 * rng.standard_normal((d,) + F + (1,) + C + (N,))
+            for i, n in enumerate(SHAPE):
+                y_packed[i, ..., :n], w_packed[i, ..., :n] = y[i], weight[i]
+            ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
+                                           block_weight=block, full_weight=weight)
+            for form, (y_u, w_u) in (('packed, junk in the padding', (y_packed, w_packed)), ('ragged in', (y, weight))):
+                with self.subTest(order=repr(order), form=form):
+                    self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y_u,
+                                                           block_weight=block, full_weight=w_u), ragged)
 
     def test_a_weight_whose_padding_would_overflow_when_squared(self):
-        """A packed weight with an edge of ``N`` whose padding holds a finite number too large to square (``1e200``:
-        its square is ``inf``, and ``inf`` times the zero padding of ``r`` is NaN). The engine masks the weight on
-        entry, so the values are finite and the ragged layout's. (Finite garbage, the house rule: a NaN or an
+        """A packed full weight (its edge ``N``) whose padding holds a finite number too large to square (``1e200``:
+        its square is ``inf``, and ``inf`` times the zero padding of ``r`` is NaN). The engine masks the full weight
+        on entry, always, so the values are finite and the ragged layout's. (Finite garbage, the house rule: a NaN or an
         ``inf`` in the padding survives any mask, which multiplies.)"""
         rng, C, W = self.rng, self.C, self.W
         N = max(SHAPE)
@@ -433,9 +611,9 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                 packed[i, ..., :n] = weight[i]
             with self.subTest(order=repr(order)):
                 ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
-                                               weight=weight)
+                                               full_weight=weight)
                 uniform = sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y,
-                                                weight=packed)
+                                                full_weight=packed)
                 self.assertTrue(all(np.all(np.isfinite(leaf)) for leaf in leaves(uniform)))
                 self.assert_same(uniform, ragged)
 
@@ -455,7 +633,7 @@ class TestTheLaws(unittest.TestCase):
 
     def run_engine(self, kind, order):
         def function(x, sample, y, weight, cd):
-            return sv.sampling_variables(kind, x, sample, self.NAMES, order=order, y=y, weight=weight,
+            return sv.sampling_variables(kind, x, sample, self.NAMES, order=order, y=y, full_weight=weight,
                                          core_directions=cd)
         return function
 

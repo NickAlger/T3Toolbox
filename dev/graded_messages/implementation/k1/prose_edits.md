@@ -11,6 +11,17 @@ missing-`sample` example, `flat_draw`'s and `_require_draw`'s texts, the docstri
 guards, the engine's `full_weight` entry, `check_data`'s O3 sentence, the `ω` lines of `backend/optimizers.py`). Parts 2
 to 5 stay listed changes for the design sign-off; each is completed in full and reviewed before its part is built.
 
+**Status (2026-12-01, 02:57 CT), part 3's prose in full, for review** (the fifth implementer): §2 rewritten whole,
+before and after against the working tree (part 2 built), its examples run on a throwaway prototype, its mathematics
+checked by `k1/part3_check_math.py`; what changed in the fourth implementer's half is listed in each section and in
+`K1_part3_PROSE_NOTE.md`. §5 and §7 gain what parts 4 and 5 must change in part 3's texts. Not reviewed.
+
+**Status (2026-12-01, 02:35 CT), part 3's prose round started by the fourth implementer:** §2.0 (carried from part
+2's review), §2.2 (the three metrics), §2.5 (`check_data`), §2.6 (what part 3 turns red, the files it touches) and
+`derivative_block_weight_to_taylor` in full; NOT YET in full: §2.1's "Before" and the walk-through's two
+parenthesised pieces, §2.3 (the four converters), §2.4's two `prepare_*` (each section's status line says what
+remains). Not reviewed.
+
 **Status (2026-11-26, 01:25 CT):** part 2's texts (§3) in full, with the predicted red of part 2 (§3.11); not yet
 reviewed. Parts 3 to 5 are still listed changes.
 
@@ -286,86 +297,296 @@ position)". After "**Each table is under its own batch's weight**: ..." (part 4:
 
 ## 2. Part 3: `backend/jets.py`
 
+**Status (2026-12-01, the fifth implementer): in full, for review.** Every text of part 3, before and after, against
+the working tree (part 2 built, not committed; `jets.py` line numbers are that tree's). The function docstrings, the
+module docstring's examples and the signatures were run against a throwaway prototype of part 3's functions in scratch
+(`scratchpad/implementer5/proto_jets.py`, not the library) and every expected output below is that run's; each is still
+**to be pasted from the build's run**, which is the record. The mathematics each text states is checked by
+`k1/part3_check_math.py` (dense loops; its check 8 runs the prototype against them). What I changed in the fourth
+implementer's half, and why, is listed at the end of each section and in `K1_part3_PROSE_NOTE.md`.
+
+The general rules of this section: each "after" is true of the tree after part 3 and of nothing later (the forms are
+today's; the one-weight functions `data_metric`, `blocks_to_weight`, `derivative_weight_to_taylor_weight`,
+`prepare_derivative_data` and `check_weight` stay, with their texts, and are called neither removed nor deprecated).
+Lines not shown are unchanged byte for byte. A docstring of a new function has no "before": its source is named.
+
+### 2.0 Carried from part 2's review, decided: `_metric` becomes the one place in part 3
+
+`K1_part2_REVIEW_r1.md` finding 1 and the ruling left to this round whether part 3 writes `_metric`'s "one place"
+sentence (it may if part 3 removes the dual-jet pair and routes `data_metric` through `_metric`). **Decided: part 3
+does, and writes it** (decision P3-1 of the note):
+
+- `data_metric`'s loop calls `_metric(r_X, None, omega_X, minibatch_scale, xnp)` after its `_check_pair`, in place
+  of its own cast, `_omega_squared(...) * r_X` and scale. Bitwise the same, dtype included: both read the dtype from
+  `r_X` and the weight, cast `r_X` and the weight to it, form `w * w` in it, multiply, then cast the scale to it and
+  multiply last (the fifth reviewer's dtype matrix, `K1_part2_REVIEW_r1.md` §3 and §9, found the two bitwise equal on
+  every single-weight pairing). `data_metric`'s docstring does not change.
+- The dual-jet pair goes in part 3, so `_omega_squared` loses its last caller and is deleted with its docstring.
+- The new converters' divisor is `_metric` of ones, the diagonal of `M` (`_metric(xnp.ones((1,) * jet.ndim,
+  dtype=jet.dtype), block, full, None, xnp)`): bitwise `b*b * f*f` (a product with 1.0 is exact), in the dtype the
+  metric's rule gives, and no second place squares a weight.
+- Then the sentence is true but for the dense reference `sampling_definitions`, which squares the weights by its own
+  code on purpose (it must share no code with the engine it checks), so the sentence names it.
+
+`_metric`'s header comment and docstring after part 3 (the lines between those shown, from "``r_X`` (a mode's row
+``F``" to "when both are given; then ``* r_X``; ..." , unchanged). Before, as built in part 2:
+
+```python
+def _metric(                                                # the data metric of the two weights
+        r_X:      NDArray,                                  # one array of r: a mode F+W+[K]+C+(Ni,); packed
+                                                            #   (d,)+F+W+[K]+C+(N,); apply F+W+[K]+C; entries W+[K]+C
+        block_X:  typ.Optional[typ.Union[NDArray, float]],  # on r_X's leading axes: F | (d,)+F | (); None = ones
+        full_X:   typ.Optional[NDArray],                    # r_X's rank, each axis 1 or r_X's size; None = ones
+        gamma:    typ.Optional[typ.Union[float, NDArray]],  # a number or a 0-d array; None = 1
+        xnp,
+) -> NDArray:                                               # gamma * (block_X**2 * full_X**2) * r_X: r_X's shape
+    '''``gamma * (block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric of the two weights, as the
+    engine's steps apply it. ``block_X`` is the block weight's part for
+    ``r_X`` (a mode's row ``F``, the whole table ``(d,) + F`` against a packed ``r_X``, the table ``F`` for apply, the
+    number for entries), reshaped here onto ``r_X``'s leading axes (left-aligned: its axes are the first of
+    ``r_X``'s, every axis after them 1); ``full_X`` has ``r_X``'s rank, each axis 1 or ``r_X``'s size, and is read
+    by position. **The dtype:** the result's dtype is the lowest floating precision of ``r_X`` and every weight
+    given (the absorbing rule; the default float when none is floating; on jax, capped at jax's own float); ``r_X``
+    and each given weight are cast to it, and each square is formed in it; the product ``block**2 * full**2`` only
+    when both are given; then ``* r_X``; ``gamma`` last, cast to that dtype (it does not raise it). ``None`` is ones
+    for either weight and 1 for ``gamma``. It checks nothing: its caller checks (the engine, on entry). Values in a
+    packed ``r_X``'s padding come back multiplied by the weights; masking them is the engine's.'''
+```
+
+After, the header line and the changed lines (line 1 of the docstring keeps its first half; its second line and a
+third short one carry the new sentence, so that the old line 3 and those after it stay byte for byte; the last two
+lines are re-filled from the "callers" sentence on):
+
+```python
+def _metric(                                                # the data metric's one formula
+    '''``gamma * (block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric's one formula, the only
+    place in the library where the weights are squared and multiplied (the dense reference, which must share no
+    code with what it checks, reads them by its own). ``block_X`` is the block weight's part for
+    ...
+    for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics,
+    the dual-jet converters, whose divisor is ``_metric`` of ones, the diagonal of ``M``, and :py:func:`data_metric`
+    of this module). Values in a packed ``r_X``'s padding come back multiplied by the weights; masking them is the
+    engine's.'''
+```
+
+(`sampling_steps._weighted_sum`'s "formed by ``jets._metric``, the library's one place for it", written in part 2,
+was not true on part 2's tree, where `data_metric` and the pair still squared through `_omega_squared`; it becomes true
+with this, and needs no edit. §5's carried note, "unless part 3 wrote it already", is now settled: part 5 has nothing
+to add to `_metric`.)
+
 ### 2.1 The module docstring (`jets.py:5-153`)
 
-Before: quoted in the file. Its paragraphs "**``kind`` says which type an object is of**" (`:17-27`), "Five groups"
-(`:29-53`), "**The weight**" (`:55-61`) and the walk-through of derivative data (`:67-152`) change; the opening
-definition of a jet (`:8-15`) and "**The data coordinates are Taylor coefficients**" (`:63-65`) stay, with "the
-weight" read as "the weights".
+Before, the prose part (`jets.py:5-65`; quoted exactly, indented four spaces here):
 
-After, the changed paragraphs:
+    """Jets of the sampling outputs: the dual jet, derivative data, the input jets, and the checkers of a sample, its data
+    and its weight.
 
-    **The kind is in the name** of a function whose computation, or the check of its arguments, depends on it: the
-    metrics, the dual jet and the derivative data are ``probe_*``, ``apply_*`` (and ``entries_data_metric``). A
-    ``probe_*`` function takes one array per mode, a tuple or a list (the metric also takes one packed array,
-    ``(d,) + F + ... + (N,)``, and keeps its form); an ``apply_*`` function one array whose leading axes are the jet
-    axes. The entries kind has data and no jets: it has a metric and nothing else here. The functions that still take
-    ``kind`` (:py:func:`derivatives_to_taylor`, :py:func:`taylor_to_derivatives`, the checkers) read the object as
-    ``kind`` says, never by looking at it.
+    A **jet** here is what a sampling function returns with a jet shape ``order = (n_1, ..., n_m)``: the Taylor
+    coefficients of its output as a polynomial in the jet variables ``s_1 ... s_m``, on the box ``F = (n_1 + 1, ...,
+    n_m + 1)``, the coefficient of ``s_1^k_1 ... s_m^k_m`` at the multi-index ``k`` of ``m`` leading jet axes. With no
+    jets, ``order = ()``, there are no jet axes, ``F = ()``. The jet shape is a tuple, always: an integer is not one and
+    raises. An object "of the type of ``z``" is one output of a sampling kind: for ``'probe'`` a ``len=d`` tuple or list,
+    one array of shape ``F + W + C + (Ni,)`` per mode; for ``'apply'`` one array of shape ``F + W + C``; for
+    ``'entries'``, which has no jets, one array of shape ``W + C`` (``C`` the model's stack of base points, ``()`` for an
+    unstacked model). The data ``y`` of a fit, the residual ``r = z - y`` and the weight follow that type.
+
+    **``kind`` says which type an object is of**, in every function that works on one; the object itself is never
+    looked at to decide it. For ``'probe'`` the functions that compute (:py:func:`jet_to_dual_jet`,
+    :py:func:`dual_jet_to_jet`, :py:func:`derivatives_to_taylor`, :py:func:`taylor_to_derivatives`,
+    :py:func:`prepare_derivative_data`) go over the modes along the first axis of the object and return a tuple, one
+    array per mode. So a tuple, a list, and an array packed for the uniform layout, ``(d,) + F + W + ... + (N,)``,
+    are all taken mode by mode, and the packed array gives what ``tuple(packed)`` gives (``xnp.stack`` packs the
+    result again). For ``'apply'`` and ``'entries'`` the object is one array whose leading axes are the jet axes. An
+    object of the other type than ``kind`` says is not guarded against: a tuple given with ``kind='apply'`` is made
+    into one array, which fails where the modes differ in size and otherwise reads the mode axis as a jet axis. The
+    entries kind takes ``order = ()`` only (its sample, an integer index, cannot carry jets): any other jet shape
+    raises, and with ``()`` the functions of this module return its data as they are.
+
+    Five groups of functions:
+
+    - **The data metric.** :py:func:`data_metric` is ``M: Y* -> Y``, ``gamma * omega**2 * r`` elementwise: what a
+      transpose is applied to for the gradient of a weighted fit. Its weight is of the type of ``z`` (each axis 1 or
+      ``z``'s size); :py:func:`blocks_to_weight` makes one from a value per block.
+    - **The dual jet,** the engine's form of an element of ``Y``. :py:func:`jet_to_dual_jet` makes the engine's seed
+      from a residual: the data metric at ``gamma = 1`` (``weight**2``, entry by entry), then the turn, a flip of every
+      jet axis.
+      :py:func:`dual_jet_to_jet` is its inverse. They are for the engine's ``w_tilde`` and its held tilde variables,
+      never for a transpose.
+    - **Derivative data.** The library works in Taylor coefficients, everywhere. A user whose data are derivatives
+      converts them before fitting: :py:func:`derivatives_to_taylor`, :py:func:`taylor_to_derivatives`,
+      :py:func:`derivative_weight_to_taylor_weight`, and :py:func:`prepare_derivative_data`, which does the data, the
+      validation data and the weight in one call. The mixed derivative ``d^k / ds^k`` of ``s^k`` is
+      ``k_1! ... k_m!``, the factor of slot ``k``. No fitting function, oracle or sampling method has a keyword for
+      derivative data.
+    - **The input jets.** A sampling function with a jet shape takes input jets, the Taylor coefficients of its input
+      vectors as polynomials in the jet variables. :py:func:`affine_jet` makes the input jet of a point moved along
+      directions, ``w + s_1 p_1 + ... + s_m p_m`` (the line ``w + s p`` with one), and :py:func:`index_to_one_hot` the
+      one-hot vectors of a grid point, the apply kind's sample of an entry.
+    - **Checkers.** :py:func:`check_sample`, :py:func:`check_data` and :py:func:`check_weight` raise a ``ValueError``
+      that names what is wrong with the form or the shape of a sample, its data or its weight. They are checkers, not
+      guarantees: no backend function calls them. A backend function given a wrong shape computes a wrong answer or
+      fails deep inside; call the checker first if you want the error. Shapes are static, so every checker also runs
+      under ``jax.jit``.
+
+    **The weight** ``omega`` of a fit, like the data ``y``, is of the type of ``z``: each array of the rank of ``z``'s
+    array, each axis of size 1 or ``z``'s size (``F``, ``W``, the stack ``C``, the mode edge), never the stack of
+    directions ``K``. A size of 1 is the same value along that axis: a weight per slot has size 1 off the jet axes, a
+    weight per sample size 1 on them. :py:func:`blocks_to_weight` makes one from a value per block (per mode and slot,
+    per slot, or one number), the form older code used. The misfit is ``1/2 sum omega**2 r**2`` over every entry, on Taylor
+    coefficient residuals (:py:func:`data_metric`). **With no weight given (``None``) the weight is ones**: weights of 1.0
+    in the natural coordinates of the data, the plain sum of squares of the Taylor coefficient residuals.
+
+    **The data coordinates are Taylor coefficients, everywhere.** Data measured as derivatives are converted once, at the
+    boundary, data and weight together (:py:func:`prepare_derivative_data`); a weight computed from the data is computed
+    after the data are converted (the recipe is in :py:func:`prepare_derivative_data`).
+
+and the walk-through, `jets.py:67-152`, as it is in the file (not re-quoted).
+
+After, the whole docstring (indented four spaces here). **Unchanged byte for byte** (by `difflib` against the tree;
+the tree's line numbers): 5-14, 16, 20-26, 28-30, 39-40, 45-50, 54, 62-63, 66-83, 85, 88, 91-92, 94-95, 97-98, 100,
+104-106, 108-113, 118-126 (three new lines inserted after 118), 128-129, 131-132, 135-137, 142-145, 147-148, 152-153.
+**Changed, and why:** 15, the last sentence of the opening ("the full weight": the block weight is not of the type of
+`z`); 17-19, a new paragraph "**The kind is in the name**" before "**``kind`` says ...**", whose first lines lose the
+removed pair from the list of the functions that compute (line 19 is left short so that 20-26 stay); 27, "these
+functions" for "the functions of this module", which now holds functions that take no kind; 31-38 and 41-44, the
+first three of the five groups; 51-53, the checkers' bullet from "guarantees:" on (the batch's `check` calls them,
+since part 0; re-filled to its end); 55-61, "**The weight**" replaced by "**The two weights**" and a paragraph on the
+batch's one weight; 64-65, the new functions' names; 84-151, each line that called `prepare_derivative_data` or
+`blocks_to_weight` or printed its weight, on the new functions, with the words that frame them ("weight" to "block
+weight"; "``F + (1,)``, the same for every sample" to "``F``"; the probe paragraph's form of the weight).
+
+    """Jets of the sampling outputs: the dual jet, derivative data, the input jets, and the checkers of a sample, its data
+    and its weight.
+
+    A **jet** here is what a sampling function returns with a jet shape ``order = (n_1, ..., n_m)``: the Taylor
+    coefficients of its output as a polynomial in the jet variables ``s_1 ... s_m``, on the box ``F = (n_1 + 1, ...,
+    n_m + 1)``, the coefficient of ``s_1^k_1 ... s_m^k_m`` at the multi-index ``k`` of ``m`` leading jet axes. With no
+    jets, ``order = ()``, there are no jet axes, ``F = ()``. The jet shape is a tuple, always: an integer is not one and
+    raises. An object "of the type of ``z``" is one output of a sampling kind: for ``'probe'`` a ``len=d`` tuple or list,
+    one array of shape ``F + W + C + (Ni,)`` per mode; for ``'apply'`` one array of shape ``F + W + C``; for
+    ``'entries'``, which has no jets, one array of shape ``W + C`` (``C`` the model's stack of base points, ``()`` for an
+    unstacked model). The data ``y`` of a fit, the residual ``r = z - y`` and the full weight follow that type.
+
+    **The kind is in the name** of a function whose computation, or the check of its arguments, depends on it: the data
+    metrics, the dual-jet converters and the preparation of derivative data are ``probe_*`` and ``apply_*`` functions
+    (and :py:func:`entries_data_metric`). A ``probe_*`` function takes one array per mode, a tuple or a list, and returns
+    a tuple; a single array (probe values packed for the uniform layout) raises a ``TypeError`` naming
+    :py:func:`~t3toolbox.backend.ut3_operations.unpack_vectors`, except in :py:func:`probe_data_metric`, which also takes
+    one packed array, ``(d,) + F + ... + (N,)``, and returns that form. An ``apply_*`` function takes one array whose
+    leading axes are the jet axes. The entries kind has data and no jets: it has a metric and no converter.
+
+    **``kind`` says which type an object is of**, in every function that takes it; the object itself is never
+    looked at to decide it. For ``'probe'`` the functions that compute (:py:func:`derivatives_to_taylor`,
+    :py:func:`taylor_to_derivatives`,
+    :py:func:`prepare_derivative_data`) go over the modes along the first axis of the object and return a tuple, one
+    array per mode. So a tuple, a list, and an array packed for the uniform layout, ``(d,) + F + W + ... + (N,)``,
+    are all taken mode by mode, and the packed array gives what ``tuple(packed)`` gives (``xnp.stack`` packs the
+    result again). For ``'apply'`` and ``'entries'`` the object is one array whose leading axes are the jet axes. An
+    object of the other type than ``kind`` says is not guarded against: a tuple given with ``kind='apply'`` is made
+    into one array, which fails where the modes differ in size and otherwise reads the mode axis as a jet axis. The
+    entries kind takes ``order = ()`` only (its sample, an integer index, cannot carry jets): any other jet shape
+    raises, and with ``()`` these functions return its data as they are.
 
     Five groups of functions:
 
     - **The data metric** ``M: Y* -> Y``, ``gamma * block_weight**2 * full_weight**2 * r``: what a transpose is applied
       to for the gradient of a weighted fit. :py:func:`probe_data_metric`, :py:func:`apply_data_metric`,
-      :py:func:`entries_data_metric`.
+      :py:func:`entries_data_metric`; :py:func:`data_metric` is the metric of the batch's one weight (below).
     - **The dual jet,** the engine's form of an element of ``Y``: the data metric at ``gamma = 1``, then the turn, a
       flip of every jet axis (:py:func:`probe_jet_to_dual_jet`, :py:func:`apply_jet_to_dual_jet`), and its inverse
       (:py:func:`probe_dual_jet_to_jet`, :py:func:`apply_dual_jet_to_jet`). They are for the engine's ``w_tilde`` and
-      its held tilde variables, never for a transpose.
+      its held tilde variables, never for a transpose. The entries kind has nothing to turn: its dual jet is
+      :py:func:`entries_data_metric` with no scale.
     - **Derivative data.** The library works in Taylor coefficients, everywhere. A user whose data are derivatives
       converts them before fitting: :py:func:`derivatives_to_taylor`, :py:func:`taylor_to_derivatives`,
       :py:func:`derivative_block_weight_to_taylor`, and :py:func:`prepare_probe_derivative_data` /
       :py:func:`prepare_apply_derivative_data`, which do the data, the validation data and the block weight in one
       call. The mixed derivative ``d^k / ds^k`` of ``s^k`` is ``k_1! ... k_m!``, the factor of slot ``k``. No fitting
       function, oracle or sampling method has a keyword for derivative data.
-    - **The input jets:** :py:func:`affine_jet` and :py:func:`index_to_one_hot` (as today).
-    - **Checkers.** :py:func:`check_sample` and :py:func:`check_data` raise a ``ValueError`` that names what is wrong
-      with the form or the shape of a sample or its data. They are checkers, not guarantees: no backend function
-      calls them but the batch's :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`. Shapes are static,
-      so every checker also runs under ``jax.jit``.
+    - **The input jets.** A sampling function with a jet shape takes input jets, the Taylor coefficients of its input
+      vectors as polynomials in the jet variables. :py:func:`affine_jet` makes the input jet of a point moved along
+      directions, ``w + s_1 p_1 + ... + s_m p_m`` (the line ``w + s p`` with one), and :py:func:`index_to_one_hot` the
+      one-hot vectors of a grid point, the apply kind's sample of an entry.
+    - **Checkers.** :py:func:`check_sample`, :py:func:`check_data` and :py:func:`check_weight` raise a ``ValueError``
+      that names what is wrong with the form or the shape of a sample, its data or its weight. They are checkers, not
+      guarantees: no backend function calls them but :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`,
+      itself a checker. A backend function given a wrong shape computes a wrong answer or fails deep inside; call the
+      checker first if you want the error. Shapes are static, so every checker also runs under ``jax.jit``.
 
-    **The two weights.** The measurement space is a direct sum of **blocks**: one per mode and jet slot (probe), one
-    per slot (apply), one in all (entries). A fit weighs it with two weights, which multiply,
+    **The two weights.** The measurement space is a direct sum of **blocks**: one per mode and jet slot (probe), one per
+    slot (apply), one in all (entries). The data metric weighs it with two weights, which multiply,
     ``M = gamma * block_weight**2 * full_weight**2``:
 
     - the **block weight**, one number per block, of the block shape exactly: ``(d,) + F`` (probe), ``F`` (apply),
-      ``()`` (entries). It is the same array on both layers, and it sits on the leading axes of what it weighs (the
-      mode and the jet axes), whatever follows them. An equalizing weight, a noise level per mode, a weight per slot
-      and the ``k!`` of derivative data are block weights.
+      ``()`` (entries). It is the same array on both layouts, and it sits on the leading axes of what it weighs (the mode
+      and the jet axes), whatever follows them. An equalizing weight, a noise level per mode, a weight per slot and the
+      ``k!`` of derivative data are block weights.
     - the **full weight**, one number per measured number, of ``z``'s shape, where an axis of the stacks ``W`` (the
-      samples) or ``C`` (the base points) may be 1, meaning the same for every sample, or for every model of a stack.
-      A weight per coordinate of a mode, the same for every sample, is ``F + (1,)*len(W) + (1,)*len(C) + (N_i,)``.
+      samples) or ``C`` (the base points) may be 1, meaning the same for every sample, or for every model of a stack. A
+      weight per coordinate of a mode, the same for every sample, is ``F + (1,)*len(W) + (1,)*len(C) + (N_i,)``.
 
     A size of 1 is allowed on the stack axes only: the mode, the jet slots and the mode edge are the parts of one
     measurement, and a size of 1 there is refused. The data ``y`` are exactly ``z``'s shape, but for ``C`` axes of 1
     (data shared by a stack). **With no weight (``None``) every factor is one**: weights of 1.0 in the natural
-    coordinates of the data, the plain sum of squares of the Taylor coefficient residuals. The two multiply, so a
-    user who computes a relative full weight from Taylor data and also passes the ``k!`` table that
-    :py:func:`prepare_apply_derivative_data` returns has both.
+    coordinates of the data, the plain sum of squares of the Taylor coefficient residuals. The two multiply: a full
+    weight that is the same in both coordinates (a relative weight ``1 / abs(y)``, say), passed beside the ``k!`` table
+    that :py:func:`prepare_apply_derivative_data` returns for no weight, weighs slot ``k`` by ``k_1! ... k_m!`` more.
 
-The walk-through (`:67-152`), after (the first block, `derivatives_to_taylor('apply', ...)`, as today until K6):
+    **The batch's one weight.** A :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` carries one weight, of the
+    type of ``z`` with each axis 1 or ``z``'s size, which the oracle passes to the engine as the full weight (so a
+    size-1 mode, jet or edge axis is refused there). The functions of that weight are :py:func:`data_metric` (its
+    metric, ``gamma * weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py:func:`blocks_to_weight` (a
+    weight from one value per block), :py:func:`derivative_weight_to_taylor_weight`, :py:func:`prepare_derivative_data`
+    and :py:func:`check_weight`.
 
-    Case 1. Taylor data. Nothing to do: the fit uses the data as given, and no weight means ones.
+    **The data coordinates are Taylor coefficients, everywhere.** Data measured as derivatives are converted once, at the
+    boundary, data and block weight together (:py:func:`prepare_probe_derivative_data`,
+    :py:func:`prepare_apply_derivative_data`); a weight computed from the data is computed after the data are converted
+    (the recipe is in :py:func:`prepare_probe_derivative_data`).
 
-    Case 2. Derivative data and a block weight chosen for derivatives, here one per slot. One call prepares both:
+    Examples
+    --------
+    Derivative data. The example uses the apply kind with one jet variable, whose data have the shape ``F + W``.
 
-    >>> block_derivatives = np.array([1.0, 10.0, 10.0, 10.0])               # apply: F = (4,)
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> order = (3,)
+
+    The derivatives of ``1 / (1 - s)`` at ``s = 0`` are ``0!, 1!, 2!, 3!``. Its Taylor coefficients are all 1.
+
+    >>> y_derivatives = np.array([[1.0], [1.0], [2.0], [6.0]])              # shape F + W, with W = (1,)
+    >>> print(jets.derivatives_to_taylor('apply', order, y_derivatives)[:, 0].tolist())
+    [1.0, 1.0, 1.0, 1.0]
+    >>> y_back = jets.taylor_to_derivatives('apply', order, jets.derivatives_to_taylor('apply', order, y_derivatives))
+    >>> print(y_back[:, 0].tolist())
+    [1.0, 1.0, 2.0, 6.0]
+
+    Case 1. Taylor data. Nothing to do: the fit uses the data and the weights as given, and no weight means ones.
+
+    Case 2. Derivative data and a block weight chosen for derivatives, here one per slot (``F``). One call prepares
+    both:
+
+    >>> block_derivatives = np.array([1.0, 10.0, 10.0, 10.0])
     >>> y, block, _ = jets.prepare_apply_derivative_data(order, y_derivatives, block_derivatives)
     >>> print(y[:, 0].tolist())
-    <to be pasted: [1.0, 1.0, 1.0, 1.0]>
+    [1.0, 1.0, 1.0, 1.0]
     >>> print(block.tolist())
-    <to be pasted: [1.0, 10.0, 20.0, 60.0]>
+    [1.0, 10.0, 20.0, 60.0]
 
     The data are divided by ``t!`` and the block weight is multiplied by it: a weight goes the opposite way.
 
-    Case 3. Derivative data and NO weight. The trap: ones on the DERIVATIVES are not ones on the Taylor coefficients.
-    The same call returns the block weight ``t!``, which you then pass to the fit:
+    Case 3. Derivative data and NO weight. The trap: ones on the DERIVATIVES are not ones on the Taylor
+    coefficients. The same call returns the block weight ``t!``, which you then pass to the fit:
 
     >>> y, block, _ = jets.prepare_apply_derivative_data(order, y_derivatives)
-    >>> print(block.tolist())
-    <to be pasted: [1.0, 1.0, 2.0, 6.0]>
+    >>> print(block.shape, block.tolist())
+    (4,) [1.0, 1.0, 2.0, 6.0]
 
-    (validation data, as today, through `prepare_apply_derivative_data(order, y_derivatives, validation=...)`)
+    Validation data given to the same call are converted like the data:
+
+    >>> _, _, validation = jets.prepare_apply_derivative_data(order, y_derivatives, validation=2.0 * y_derivatives)
+    >>> print(validation[:, 0].tolist())
+    [2.0, 2.0, 2.0, 2.0]
 
     In every case the objective is the one you wrote down. For a model whose Taylor coefficients are ``z``:
 
@@ -376,23 +597,107 @@ The walk-through (`:67-152`), after (the first block, `derivatives_to_taylor('ap
     >>> print(bool(np.isclose(in_derivatives, objective(block, z, y))))
     True
 
-    A full weight is not converted: it multiplies the block weight, which carries the factorials. (two jet variables
-    as today, `prepare_apply_derivative_data((1, 2), ...)`, the block `[[1, 1, 2], [1, 1, 2]]`.)
+    A full weight is not converted: the factorials are constant on a block, so a full weight is the same in both
+    coordinates, and in the fit it multiplies the block weight returned, which carries them.
 
-    The probe kind has one array per mode, ``F + W + (Ni,)``, and a block weight ``(d,) + F``:
+    Derivative data passed to a fit unconverted are read as Taylor coefficients, which is a different problem: the
+    order-3 target would be 6 where it should be 1. The library cannot detect this.
+
+    In two jet variables, at the jet shape ``(1, 2)``, slot ``(k_1, k_2)`` is divided by ``k_1! k_2!``: the mixed
+    derivative of ``s_1^k_1 s_2^k_2``. With no weight, every slot gets that factor:
+
+    >>> y_derivatives = np.ones((2, 3, 5))                                  # apply: F + W = (2, 3) + (5,)
+    >>> y, block, _ = jets.prepare_apply_derivative_data((1, 2), y_derivatives)
+    >>> print(y[:, :, 0].tolist())
+    [[1.0, 1.0, 0.5], [1.0, 1.0, 0.5]]
+    >>> print(block.tolist())
+    [[1.0, 1.0, 2.0], [1.0, 1.0, 2.0]]
+
+    The probe kind has one array per mode, ``F + W + (Ni,)``, and a block weight ``(d,) + F``, one number per mode and
+    slot. With no weight the block weight returned is the factorials in every mode:
 
     >>> np.random.seed(0)
     >>> y_derivatives = [np.random.randn(4, 5, N) for N in (6, 7)]          # d = 2 modes, F = (4,), W = (5,)
     >>> y, block, _ = jets.prepare_probe_derivative_data((3,), y_derivatives)
     >>> print([y_i.shape for y_i in y], block.shape)
-    <to be pasted: [(4, 5, 6), (4, 5, 7)] (2, 4)>
+    [(4, 5, 6), (4, 5, 7)] (2, 4)
     >>> print(block.tolist())
-    <to be pasted: [[1.0, 1.0, 2.0, 6.0], [1.0, 1.0, 2.0, 6.0]]>
-    >>> _, block, _ = jets.prepare_probe_derivative_data((3,), y_derivatives, np.array([[1.0] * 4, [2.0] * 4]))
-    >>> print(block.tolist())                                                # per mode and slot, times t!
-    <to be pasted: [[1.0, 1.0, 2.0, 6.0], [2.0, 2.0, 4.0, 12.0]]>
+    [[1.0, 1.0, 2.0, 6.0], [1.0, 1.0, 2.0, 6.0]]
+    >>> print(bool(np.allclose(y[1][3], y_derivatives[1][3] / 6.0)))        # mode 1, slot 3: divided by 3!
+    True
 
-### 2.2 `probe_data_metric` (new; `apply_data_metric` and `entries_data_metric` point to it)
+    A block weight per mode and slot, chosen for derivatives, is converted slot by slot:
+
+    >>> blocks = np.array([[1.0, 1.0, 1.0, 1.0], [2.0, 2.0, 2.0, 2.0]])
+    >>> _, block, _ = jets.prepare_probe_derivative_data((3,), y_derivatives, blocks)
+    >>> print(block.tolist())
+    [[1.0, 1.0, 2.0, 6.0], [2.0, 2.0, 4.0, 12.0]]
+    """
+
+**What I changed in the fourth implementer's draft, and why:**
+- "The functions that still take ``kind`` (:py:func:`derivatives_to_taylor`, :py:func:`taylor_to_derivatives`, the
+  checkers) ..." listed as all of them a set that misses `blocks_to_weight`, `derivative_weight_to_taylor_weight` and
+  `prepare_derivative_data`, which take `kind` until part 5; and it dropped today's true and useful sentences on how
+  they read a probe object (along the first axis, a packed array as `tuple(packed)`; an object of the other type not
+  guarded against). I kept today's paragraph, minus the removed pair, and put the new rule in its own paragraph before
+  it.
+- "the metrics, the dual jet and the derivative data are ``probe_*``, ``apply_*``": `derivative_block_weight_to_taylor`
+  has no kind in its name, and `derivatives_to_taylor` / `taylor_to_derivatives` keep `kind` until K6; now "the
+  preparation of derivative data". The single-array refusal (a `TypeError` naming `unpack_vectors`) is said once here.
+- The checkers: the draft dropped `check_weight` (it stays until part 4) and "call the checker first if you want the
+  error"; both kept. "no backend function calls them" was untrue since part 0 (the batch's `check` calls them); fixed
+  ("but ... `LeastSquaresBatch.check`, itself a checker", as `tests/test_jets.py::TestCheckers::
+  test_no_backend_module_calls_a_checker` pins it).
+- "A fit weighs it with two weights": untrue on part 3's tree, where the batch still has one weight; now "The data
+  metric weighs it". The batch's one weight gets its own paragraph, true of parts 3 and 4's interval: it names the five
+  functions of that form without calling them removed (part 5 deletes the paragraph with them; added to §5 below).
+- The caution about the two weights multiplying was stated so that it could be read either way; now it says what
+  happens, checked (`part3_check_math.py` check 7): a relative weight ``1 / abs(y)`` is the same in both coordinates,
+  and passing the `k!` table beside it multiplies slot `k`'s weight by `k_1! ... k_m!` once more.
+- "**The data coordinates ...**" and the walk-through point to the new names; the draft's "(validation data, as
+  today, ...)" and "(two jet variables as today, ...)" are written out.
+- The probe example keeps today's check that slot 3 is divided by `3!` and its `blocks` variable (the draft dropped the
+  first and inlined the second).
+
+### 2.2 The three metrics (new; their source is `data_metric`, `jets.py:616-801`)
+
+The headers (note §4.4 with the `typ.Any` rule: `PerSite` is K2's, so the probe metric's `r`, full weight and return,
+each a per-mode object in two forms, a tuple or a list or one packed array, stay `typ.Any` until K2 adds the `TypeVar`;
+every other annotation is precise). Names and types aligned across each signature; the comment column per
+blank-delimited group (`docs/contributor/signature_style.md`): the scale, whose type is twice as long as the others, is
+its own group, and for entries the block weight joins it.
+
+```python
+def probe_data_metric(
+        order:            typ.Tuple[int, ...],      # the jet shape; F = tuple(n+1 for n in order)
+        r:                typ.Any,                  # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
+                                                    #   (d,)+F+W+[K]+C+(N,)
+        block_weight:     typ.Optional[NDArray],    # shape=(d,)+F exactly; None = ones
+        full_weight:      typ.Optional[typ.Any],    # in r's form and rank: the mode, F and the edge exact, each
+                                                    #   other axis 1 or r's size; None = ones
+
+        minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   # gamma: a number or a 0-d array; None = 1
+) -> typ.Any:                                       # M r: Y, in r's form
+
+def apply_data_metric(
+        order:            typ.Tuple[int, ...],      # the jet shape; F = tuple(n+1 for n in order)
+        r:                NDArray,                  # Y*: shape=F+W+[K]+C
+        block_weight:     typ.Optional[NDArray],    # shape=F exactly; None = ones
+        full_weight:      typ.Optional[NDArray],    # r's rank, F exact, each other axis 1 or r's size; None = ones
+
+        minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   # gamma: a number or a 0-d array; None = 1
+) -> NDArray:                                       # M r: Y, r's shape
+
+def entries_data_metric(
+        r:                NDArray,                  # Y*: shape=W+[K]+C
+
+        block_weight:     typ.Optional[typ.Union[NDArray, float]],   # shape=() exactly (a number); None = 1
+        full_weight:      typ.Optional[NDArray],                     # r's rank, each axis 1 or r's size; None = ones
+        minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   # gamma: a number or a 0-d array; None = 1
+) -> NDArray:                                       # M r: Y, r's shape
+```
+
+**`probe_data_metric`:**
 
     """The data metric ``M: Y* -> Y`` of the probe kind: ``gamma * block_weight**2 * full_weight**2 * r``.
 
@@ -400,39 +705,43 @@ The walk-through (`:67-152`), after (the first block, `derivatives_to_taylor('ap
     ``r`` is a measurement, of the type of ``z`` (an element of ``Y*``); ``M r`` is an element of ``Y``, the space the
     transposes take, paired with ``z`` slot by slot. So the gradient of a weighted fit is a transpose applied to this
     function's result, ``t3_probe_corewise_transpose(x, ww, probe_data_metric(order, r, b, f, gamma), order)``; a
-    transpose applies no weight of its own. On a batch the method
-    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` passes the batch's own weights and scale.
+    transpose applies no weight of its own.
 
     **The two weights** (the module docstring): ``block_weight``, one number per mode and slot, of shape ``(d,) + F``
     exactly, sits on the leading axes of ``r`` (row ``i`` on the jet axes of mode ``i``); ``full_weight``, in ``r``'s
-    form, of ``r``'s rank, with the mode, the jet axes and the edge exact and each axis between them 1 or ``r``'s size.
-    ``minibatch_scale`` is the scale ``gamma`` of a drawn batch, the number of samples of the full batch over the
-    number drawn. All three are required: ``None`` written out means ones, or a scale of 1.
+    form and of ``r``'s rank, has the mode, the jet axes and the edge exact (``d`` arrays, or a packed first axis of
+    ``d``; ``F``; the last axis) and each axis between them 1 or ``r``'s size. ``minibatch_scale`` is the scale
+    ``gamma`` of a drawn batch, the number of samples of the full batch over the number drawn. All three are
+    required: ``None`` written out means ones, or a scale of 1.
 
-    **Its forms.** ``r`` is a tuple or a list of ``d`` arrays (one per mode), or one array packed for the uniform
-    layout, ``(d,) + F + W + [K] + C + (N,)``; the full weight is in the same form, and the result too (a tuple for a
-    tuple or a list). A packed ``r`` with a ragged full weight raises. Values in a packed ``r``'s padding come back
-    multiplied by the weights: the function holds no masks, so it takes zero padding in (the engine and the oracle,
-    which hold them, mask). ``K``, a stack of directions after ``W``, needs nothing for the block weight; a full weight
-    has a size-1 axis for it.
+    **Its forms.** ``r`` is a tuple or a list of ``d`` arrays (one per mode), ``F + W + [K] + C + (N_i,)``, or one array
+    packed for the uniform layout, ``(d,) + F + W + [K] + C + (N,)``; the full weight is in the same form, and so is
+    the result (a tuple for a tuple or a list). The function is told nothing of the axes between ``F`` and the edge,
+    so a stack of directions ``K`` after ``W`` needs nothing for the block weight, and a full weight has an axis of 1
+    for it. It holds no masks: with zero padding in a packed ``r`` and finite padding in its full weight, the result's
+    padding is zero.
 
-    **What raises** (structural, so also under ``jax.jit``): a jet shape that is not a tuple of nonnegative integers;
-    an ``r`` whose leading axes are not ``F``; a block weight of another shape than ``(d,) + F``, or given as a tuple or
-    a list; a full weight of another form or rank than ``r``, or with an axis that is neither ``r``'s size nor, between
-    the jet axes and the edge, 1; a scale that is not a scalar.
+    **What raises** (structural, so also under ``jax.jit``): a jet shape that is not a tuple of nonnegative integers (a
+    ``TypeError``; a negative entry, a ``ValueError``); an ``r`` with no mode, or an array of ``r`` that does not lead
+    with ``F`` exactly and then have an edge (packed: the mode axis, ``F``, the edge), since the block weight would
+    broadcast a size-1 slot axis of ``r``; a block weight of another shape than ``(d,) + F``; a full weight of another
+    rank than ``r``'s, with the mode, a jet axis or the edge other than ``r``'s, or an axis between them neither 1 nor
+    ``r``'s size; a scale that is not one number. A ``TypeError`` for a container of the wrong kind: a block weight
+    given as a tuple or a list, or a full weight in the other form than ``r``'s.
 
     **Coordinates.** Data are Taylor coefficients, everywhere: data given as derivatives are converted once, with their
     block weight, by :py:func:`prepare_probe_derivative_data`. A weight computed from the data is computed after the
     conversion, on the Taylor data, for instance ``equalizing_weight(data_block_norms('probe', order, y))``, a block
-    weight, passed straight in. An element of ``Y`` held in derivative coordinates converts the other way than a
-    measurement (:py:func:`taylor_to_derivatives`; see :py:func:`derivatives_to_taylor`).
+    weight, passed as it is.
 
-    The result has the lowest floating precision of ``r`` and the weights (the scale is cast to it, and does not raise
-    it), and is on jax if any input is.
+    **The dtype**, of each array of the result, is the lowest floating precision of ``r``'s array and the weights
+    given (the default float when none is floating; on jax, no more than jax's own float); the scale is cast to it and
+    does not raise it. The result is on jax if any input is. The other metrics and the dual-jet converters of this
+    module follow the same rule.
 
     Examples
     --------
-    One value per mode and slot, and a weight per entry of mode 1:
+    One value per mode and slot; mode 1, slot 2 weighs 3, so its metric is 9 times ``r`` there:
 
     >>> import numpy as np
     >>> import t3toolbox.backend.jets as jets
@@ -441,41 +750,497 @@ The walk-through (`:67-152`), after (the first block, `derivatives_to_taylor('ap
     >>> block = np.array([[1.0, 1.0, 1.0], [1.0, 2.0, 3.0]])          # (d,) + F
     >>> c = jets.probe_data_metric((2,), r, block, None, None)
     >>> print(type(c).__name__, bool(np.allclose(c[1][2], 9.0 * r[1][2])))
-    <to be pasted: tuple True>
+    tuple True
 
-    The trap of a kind-free metric, refused: a weight per slot, ``(n+1,)``, against a probe ``r`` with ``d = n+1``
-    modes would be read per mode:
+    The trap of a metric that does not know the kind, refused: a weight per slot, ``(n+1,)``, against a probe ``r``
+    with ``d = n+1`` modes would be read per mode.
 
-    >>> jets.probe_data_metric((1,), r[:2], np.array([1.0, 2.0]), None, None)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> r1 = [rng.standard_normal((2, 4, N)) for N in (5, 6)]         # order (1,): F = (2,), and d = 2
+    >>> jets.probe_data_metric((1,), r1, np.array([1.0, 2.0]), None, None)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: probe_data_metric: the block weight has shape (2,); at order (1,) with d = 2 it is (d,) + F = (2, 2) ...
+    ValueError: probe_data_metric: the block weight has shape (2,) ...
 
-    The full weight on a packed ``r``: the mode axis is exact (a mode axis of 1 is refused, where the kind-free metric
-    of the M arc broadcast it over the modes):
+    The packed form, its full weight packed too. The mode axis is exact: a full weight with a mode axis of 1 would weigh
+    every mode with mode 0's numbers.
 
-    (an example with `ut3_operations.pack_vectors`, one right and one refused; outputs to be pasted)
+    >>> from t3toolbox.backend.ut3_operations import pack_vectors
+    >>> packed = pack_vectors(r)                                      # (d,) + F + W + (N,), N = 6, zero padding
+    >>> full = 0.5 + rng.random((2, 3, 1, 6))                         # the mode, F and the edge exact; W of 1
+    >>> print(jets.probe_data_metric((2,), packed, block, full, None).shape)
+    (2, 3, 4, 6)
+    >>> jets.probe_data_metric((2,), packed, block, full[:1], None)  # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: probe_data_metric: the full weight has shape (1, 3, 1, 6) ...
+    """
 
-`apply_data_metric`'s docstring: its first paragraph and "What raises" in the apply form (``r`` one array
-``F + W + [K] + C``, the block weight ``F``), the gradient example of today's `data_metric` (`jets.py:706-723`) with
-`apply_data_metric((), r, None, weight, None)` and a weight per sample as the full weight. `entries_data_metric`'s: one
-paragraph ("the metric of the entries kind, which has data and no jets: :py:func:`apply_data_metric` at
-``order=()``; the block weight is one number") and one example.
+**`apply_data_metric`:**
 
-### 2.3 The dual-jet pair
+    """The data metric ``M: Y* -> Y`` of the apply kind: ``gamma * block_weight**2 * full_weight**2 * r``.
 
-`probe_jet_to_dual_jet`'s docstring is today's `jet_to_dual_jet` (`jets.py:330-443`) with: the weight paragraph
-replaced by "**The weights** are the metric's (:py:func:`probe_data_metric`): the block weight ``(d,) + F``, the
-full weight in the jet's form"; the paragraph "**``kind`` says which type the jet is of**" replaced by "**The jet is
-one array per mode**, a tuple or a list of ``d``: a single array (a packed jet) raises, naming
-``unpack_vectors``; the result is a tuple"; the sentence "A jet with a stack of directions ``K`` has no weight of its
-rank, so it raises when a weight is given" replaced by "A jet with a stack of directions ``K`` takes the block weight
-as it is and a full weight with a size-1 axis for ``K``"; its examples on `probe_*` and `apply_*` with the block
-weight in place of `blocks_to_weight`, and the refusal of "a weight in the old block form" replaced by the refusal of a
-packed jet. `apply_jet_to_dual_jet`, `probe_dual_jet_to_jet`, `apply_dual_jet_to_jet` likewise from today's texts
-(`:330-443`, `:462-523`), the divisor stated as ``block_weight**2 * full_weight**2``.
+    As :py:func:`probe_data_metric`, for the apply kind's ``r``: one array ``F + W + [K] + C`` (one number per sample
+    and slot); the block weight one number per slot, of shape ``F`` exactly, on the leading axes; the full weight of
+    ``r``'s rank, ``F`` exact and each other axis 1 or ``r``'s size. The block weight, the full weight and
+    ``minibatch_scale`` are all required (``None`` written out). The gradient of a weighted fit is a transpose applied
+    to the result, ``t3_apply_corewise_transpose(x, ww, apply_data_metric(order, r, b, f, gamma), order)``.
 
-### 2.4 `derivative_block_weight_to_taylor` and `prepare_*_derivative_data`
+    **What raises** (structural, also under ``jax.jit``): a jet shape that is not a tuple of nonnegative integers; an
+    ``r`` whose leading axes are not ``F`` exactly; a block weight of another shape than ``F``; a full weight of
+    another rank than ``r``'s, with a jet axis other than ``r``'s, or another axis neither 1 nor ``r``'s size; a
+    scale that is not one number. A ``TypeError`` for an ``r``, a block weight or a full weight given as a tuple or a
+    list. The dtype is :py:func:`probe_data_metric`'s.
+
+    Examples
+    --------
+    The gradient of a weighted fit, a full weight per sample: a transpose applied to the result.
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> import t3toolbox.backend.apply as apply
+    >>> from t3toolbox.backend.t3_constructors import t3_corewise_randn
+    >>> np.random.seed(0)
+    >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(7, N) for N in (4, 5, 6)]                # W = (7,), no jets
+    >>> y = np.random.randn(7)
+    >>> weight = np.random.rand(7)                                      # one full weight per sample
+    >>> r = apply.t3_apply(x, ww) - y
+    >>> g = apply.t3_apply_corewise_transpose(x, ww, jets.apply_data_metric((), r, None, weight, None))
+    >>> dx = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> f = lambda t: 0.5 * float(np.sum(weight**2 * (apply.t3_apply((tuple(a + t * b for a, b in zip(x[0], dx[0])),
+    ...                                                                  tuple(a + t * b for a, b in zip(x[1], dx[1]))),
+    ...                                                                 ww) - y)**2))
+    >>> slope = sum(float(np.sum(gi * di)) for gs, ds in zip(g, dx) for gi, di in zip(gs, ds))
+    >>> print(bool(np.isclose(slope, (f(1e-6) - f(-1e-6)) / 2e-6, rtol=1e-6)))
+    True
+
+    A block weight per slot multiplies its slot's data by its square; a zero leaves the slot out of the fit:
+
+    >>> r3 = np.random.randn(3, 7)                                      # order (2,): F + W = (3,) + (7,)
+    >>> c = jets.apply_data_metric((2,), r3, np.array([1.0, 2.0, 0.0]), None, None)
+    >>> print(bool(np.allclose(c, [r3[0], 4.0 * r3[1], 0.0 * r3[2]])))
+    True
+    """
+
+**`entries_data_metric`:**
+
+    """The data metric ``M: Y* -> Y`` of the entries kind, which has data and no jets: :py:func:`apply_data_metric`
+    at ``order = ()``, with its own name in its messages. ``r`` is one number per grid point, ``W + [K] + C``; the
+    block weight one number (the entries kind has one block, all of its data), a scalar or a 0-d array; the full
+    weight of ``r``'s rank, each axis 1 or ``r``'s size; ``minibatch_scale`` the scale ``gamma``. All three are
+    required (``None`` written out). What raises and the dtype are :py:func:`apply_data_metric`'s.
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> r = np.array([1.0, 2.0, 0.5])                                   # W = (3,)
+    >>> print(jets.entries_data_metric(r, 2.0, np.array([1.0, 0.0, 1.0]), None).tolist())   # 4 * full**2 * r
+    [4.0, 0.0, 2.0]
+    """
+
+**What the metrics check** (structural, before `_metric`; note §4.4's table exactly): `order` by
+`contractions._read_order` (probe, apply); `r` (probe) a tuple or a list of `d >= 1` arrays, each of rank `>= m + 1`
+leading with `F` exactly, or one array of rank `>= m + 2` with `d = shape[0]` and then `F` exactly; `r` (apply) one
+array of rank `>= m` leading with `F`; (entries) one array; the block weight `np.shape == (d,) + F`, `F`, `()`, never a
+tuple or a list; the full weight in `r`'s form, per array `r`'s rank, the mode (packed: axis 0), `F` and (probe) the
+edge exact, each other axis 1 or `r`'s size; the scale 0-d. **A container of the wrong kind is a `TypeError`** (an `r`
+or a weight of apply or entries given as a tuple or a list; a probe full weight in the other form than `r`'s; a block
+weight as a tuple or a list), a shape a `ValueError` (decision P3-3 of the note: the note's §4 "`TypeError` for a wrong
+type", applied to every container; the engine's own `ValueError` for a tuple `y` of apply is part 2's and unchanged).
+
+**What I changed in the fourth implementer's draft, and why:**
+- The signatures are aligned in the house form (the draft left that to the build, which the slice's rule does not
+  allow), with the probe metric's full weight comment made exact ("in r's form and rank").
+- "What raises" made exact: the jet shape's `TypeError` and `ValueError`; an array of a ragged `r` too short for `F`
+  and the edge; the `TypeError`s of the wrong containers (the draft named one); the order of the clauses as the checks
+  run.
+- "it takes zero padding in" said what happens to the full weight's padding too: the result's padding is zero when
+  `r`'s padding is zero and the full weight's is finite (a full weight packed by `pack_vectors` has zero padding).
+- The dtype rule is stated once, in `probe_data_metric`, for each array of the result (the ragged metric forms each
+  mode's array alone, so mixed-precision modes keep their own), with the default float for integer data, which the
+  draft omitted; it names the other metrics and the converters as following it.
+- The packed example's comment "(the M arc's kind-free metric broadcast it over the modes)" is history in a public
+  docstring; now it says what a mode axis of 1 would do.
+- `entries_data_metric`'s example printed `-0.0` (a zero weight times a negative residual); `r` is now nonnegative,
+  so the output teaches "a zero deletes the sample" without a signed zero.
+- `apply_data_metric`'s block example says that a zero block leaves the slot out (its third slot is zero).
+
+### 2.3 The dual-jet converters (new; their source is `jet_to_dual_jet` and `dual_jet_to_jet`, `jets.py:324-541`)
+
+The pair `jet_to_dual_jet`, `dual_jet_to_jet` is removed in part 3 (no library caller: `k1_sites.py`; a grep of
+`t3toolbox/`, `docs/` and `examples/` finds the pair in `jets.py` only, 2.6), with its `__all__` entries; `_mode_weights` stays (`prepare_derivative_data` reads through it), `_omega_squared`
+goes (2.0). The headers (note §4.5; ragged only, so no `typ.Any`: the jet is `typ.Sequence[NDArray]`; the probe full
+weight, twice as long a type, is its own group):
+
+```python
+def probe_jet_to_dual_jet(
+        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
+        jet:           typ.Sequence[NDArray],   # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,)
+        block_weight:  typ.Optional[NDArray],   # shape=(d,)+F exactly; None = ones
+
+        full_weight:   typ.Optional[typ.Sequence[NDArray]],    # len=d, as probe_data_metric's; None = ones
+) -> typ.Tuple[NDArray, ...]:                   # Y, turned: the metric at gamma = 1, every jet axis flipped;
+                                                #   len=d, elm_shape=F+W+[K]+C+(Ni,)
+
+def apply_jet_to_dual_jet(
+        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
+        jet:           NDArray,                 # Y*: shape=F+W+[K]+C
+        block_weight:  typ.Optional[NDArray],   # shape=F exactly; None = ones
+        full_weight:   typ.Optional[NDArray],   # as apply_data_metric's; None = ones
+) -> NDArray:                                   # Y, turned: the metric at gamma = 1, every jet axis flipped;
+                                                #   the jet's shape
+
+def probe_dual_jet_to_jet(
+        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
+        dual_jet:      typ.Sequence[NDArray],   # Y, turned: len=d, elm_shape=F+W+[K]+C+(Ni,)
+        block_weight:  typ.Optional[NDArray],   # shape=(d,)+F exactly; None = ones
+
+        full_weight:   typ.Optional[typ.Sequence[NDArray]],    # len=d, as probe_data_metric's; None = ones
+) -> typ.Tuple[NDArray, ...]:                   # Y*: every jet axis flipped back, divided by
+                                                #   block_weight**2 * full_weight**2; len=d
+
+def apply_dual_jet_to_jet(
+        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
+        dual_jet:      NDArray,                 # Y, turned: shape=F+W+[K]+C
+        block_weight:  typ.Optional[NDArray],   # shape=F exactly; None = ones
+        full_weight:   typ.Optional[NDArray],   # as apply_data_metric's; None = ones
+) -> NDArray:                                   # Y*: every jet axis flipped back, divided by
+                                                #   block_weight**2 * full_weight**2; the dual jet's shape
+```
+
+**`probe_jet_to_dual_jet`:**
+
+    """Make a probe jet into a dual jet: the data metric at ``gamma = 1``, then the turn, a flip of every jet axis.
+
+    **Its type is** ``Y* -> Y`` **in the engine's turned coordinates**: ``flip(probe_data_metric(order, jet, b, f,
+    None))``, mode by mode. With no weights it reads as the turn alone, ``Y -> Y`` turned: an element of ``Y`` in slot
+    coordinates (what :py:func:`probe_data_metric` returns) into the engine's form. **It is for**
+    :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables`' ``w_tilde`` **and its held tilde variables,
+    never for a transpose**: a transpose takes an element of ``Y`` in slot coordinates, unturned, and turns it itself.
+
+    A residual ``r`` is a jet, in forward order. The engine's adjoint sweeps are seeded by a dual jet, the functional
+    ``a -> sum_k M[k] * r[k] * a[k]`` on jets, ``M = block_weight**2 * full_weight**2`` (``k`` a multi-index of the box
+    ``F``, the sum also over the samples and the mode edge). It is stored turned,
+
+        ``dual_jet[k] = M[order - k] * jet[order - k]``,
+
+    so that its pairing with a jet ``a`` is the coefficient of the corner ``s_1^n_1 ... s_m^n_m`` of the product of
+    the two as polynomials in ``s``: ``sum_k dual_jet[order - k] * a[k]``. The box keeps this property, which a
+    truncation by total degree would not. The weights are applied before the turn: slot ``k`` of the dual jet carries
+    the weights of slot ``order - k``.
+
+    **The jet is one array per mode**, a tuple or a list of ``d``, and the result is a tuple. A single array (a jet
+    packed for the uniform layout) raises a ``TypeError`` naming
+    :py:func:`~t3toolbox.backend.ut3_operations.unpack_vectors`: the converters work on the ragged form, and packing
+    comes last. **The weights** are :py:func:`probe_data_metric`'s and are checked as it checks them: the block
+    weight of shape ``(d,) + F`` exactly, row ``i`` on the jet axes of mode ``i``; the full weight a tuple or a list of
+    ``d`` arrays, each of its mode's rank, ``F`` and the edge exact and each axis between them 1 or the jet's size. So
+    a jet with a stack of directions ``K`` takes the block weight as it is and a full weight with an axis of 1 for
+    ``K``. The dtype is :py:func:`probe_data_metric`'s.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. ``()`` for no jets: nothing is turned, and the dual jet is the metric.
+    jet: tuple or list of NDArray
+        ``len=d``, ``elm_shape=F+W+[K]+C+(Ni,)``.
+    block_weight: NDArray or None
+        ``shape=(d,)+F``, one number per mode and slot. ``None`` is ones. Required: pass ``None`` for none.
+    full_weight: tuple or list of NDArray, or None
+        ``len=d``, each of its mode's rank, ``F`` and the edge exact, each other axis 1 or the jet's size. ``None`` is
+        ones. Required: pass ``None`` for none.
+
+    Returns
+    -------
+    tuple of NDArray
+        The dual jet, one array per mode, with the shapes of ``jet``.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, ``jet`` is a single array, the block weight is a tuple or a list, or
+        the full weight is a single array.
+    ValueError
+        If a jet shape entry is negative, ``jet`` has no mode or an array that does not lead with ``F``, the block
+        weight is not of shape ``(d,) + F``, or the full weight has another count of arrays or an array of another
+        rank, another jet axis or edge, or an axis neither 1 nor the jet's size.
+
+    See Also
+    --------
+    probe_dual_jet_to_jet
+    apply_jet_to_dual_jet
+    probe_data_metric
+
+    Examples
+    --------
+    One number per mode and slot; mode 1, slot 2 weighs 3, and the turn puts it at slot 0:
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> np.random.seed(0)
+    >>> r = [np.random.randn(3, 4, N) for N in (5, 6)]                  # d = 2, F = (3,), W = (4,)
+    >>> block = np.array([[1.0, 1.0, 1.0], [1.0, 2.0, 3.0]])            # (d,) + F
+    >>> dual = jets.probe_jet_to_dual_jet((2,), r, block, None)
+    >>> print(type(dual).__name__, [dual_i.shape for dual_i in dual])
+    tuple [(3, 4, 5), (3, 4, 6)]
+    >>> print(bool(np.allclose(dual[1][0], 9.0 * r[1][2])))            # mode 1: slot 0 holds slot 2, weight 3
+    True
+
+    The pairing with a jet ``a`` is the corner coefficient of the product, and equals the weighted inner product:
+
+    >>> a = [np.random.randn(3, 4, N) for N in (5, 6)]
+    >>> corner = sum(np.sum(dual[i][2 - t] * a[i][t]) for i in range(2) for t in range(3))
+    >>> weighted = sum(np.sum(block[i, t] ** 2 * r[i][t] * a[i][t]) for i in range(2) for t in range(3))
+    >>> print(bool(np.isclose(corner, weighted)))
+    True
+
+    A jet packed for the uniform layout is refused (unpack it first):
+
+    >>> from t3toolbox.backend.ut3_operations import pack_vectors
+    >>> jets.probe_jet_to_dual_jet((2,), pack_vectors(r), block, None)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    TypeError: probe_jet_to_dual_jet: ... unpack_vectors ...
+    """
+
+**`apply_jet_to_dual_jet`:**
+
+    """Make an apply jet into a dual jet: the data metric at ``gamma = 1``, then the turn, a flip of every jet axis.
+
+    As :py:func:`probe_jet_to_dual_jet`, for the apply kind's jet: one array ``F + W + [K] + C``, its leading axes the
+    jet axes, ``dual_jet[k] = block_weight[order - k]**2 * full_weight[order - k]**2 * jet[order - k]``. The weights
+    are :py:func:`apply_data_metric`'s, checked as it checks them: the block weight of shape ``F`` exactly; the full
+    weight of the jet's rank, ``F`` exact and each other axis 1 or the jet's size (an axis of 1 for a stack of
+    directions ``K``). A ``TypeError`` for a jet or a weight given as a tuple or a list. The entries kind has no jets,
+    so nothing to turn: its dual jet is :py:func:`entries_data_metric` with no scale.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. ``()`` for no jets: nothing is turned, and the dual jet is the metric.
+    jet: NDArray
+        ``shape=F+W+[K]+C``.
+    block_weight: NDArray or None
+        ``shape=F``, one number per slot. ``None`` is ones. Required: pass ``None`` for none.
+    full_weight: NDArray or None
+        The jet's rank, ``F`` exact, each other axis 1 or the jet's size. ``None`` is ones. Required: pass ``None``
+        for none.
+
+    Returns
+    -------
+    NDArray
+        The dual jet, with the shape of ``jet``.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or the jet or a weight is a tuple or a list.
+    ValueError
+        If a jet shape entry is negative, the jet does not lead with ``F``, the block weight is not of shape ``F``, or
+        the full weight has another rank or another jet axis, or an axis neither 1 nor the jet's size.
+
+    See Also
+    --------
+    apply_dual_jet_to_jet
+    probe_jet_to_dual_jet
+    apply_data_metric
+
+    Examples
+    --------
+    One sample at the jet shape ``(2,)``, so the jet has shape ``F + W = (3, 1)``, with one number per slot:
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> r = np.array([[1.0], [2.0], [3.0]])
+    >>> block = np.array([1.0, 2.0, 10.0])                                # F
+    >>> dual = jets.apply_jet_to_dual_jet((2,), r, block, None)
+    >>> print(dual[:, 0].tolist())                                      # block**2 * r is (1, 8, 300); then turned
+    [300.0, 8.0, 1.0]
+
+    The pairing with a jet ``a`` is the corner coefficient of the product, and equals the weighted inner product:
+
+    >>> a = np.array([[0.5], [-1.0], [2.0]])
+    >>> corner = sum(dual[2 - t] * a[t] for t in range(3))
+    >>> print(bool(np.allclose(corner, np.sum(block[:, None] ** 2 * r * a, axis=0))))
+    True
+
+    In two jet variables the turn flips both jet axes, and the pairing is the corner ``s_1^1 s_2^2`` of the product,
+    a sum over the slots ``k`` of the box; here a full weight, one number per entry:
+
+    >>> np.random.seed(0)
+    >>> r, a, full = np.random.randn(2, 3, 4), np.random.randn(2, 3, 4), 0.5 + np.random.rand(2, 3, 4)
+    >>> dual = jets.apply_jet_to_dual_jet((1, 2), r, None, full)            # F + W = (2, 3) + (4,)
+    >>> print(bool(np.allclose(dual[0, 0], full[1, 2] ** 2 * r[1, 2])))    # slot (0, 0) holds the corner
+    True
+    >>> corner = sum(dual[1 - k1, 2 - k2] * a[k1, k2] for k1 in range(2) for k2 in range(3))
+    >>> print(bool(np.allclose(corner, np.sum(full ** 2 * r * a, axis=(0, 1)))))
+    True
+    """
+
+**`probe_dual_jet_to_jet`:**
+
+    """Make a probe dual jet into a jet: the inverse of :py:func:`probe_jet_to_dual_jet`.
+
+    **Its type is** ``Y -> Y*`` **from the engine's turned coordinates**, the inverse of the data metric at
+    ``gamma = 1`` after the turn back; with no weights it is the turn back alone, the engine's form of an element of
+    ``Y`` into slot coordinates. Like :py:func:`probe_jet_to_dual_jet` it is for the engine's ``w_tilde`` and its held
+    tilde variables, never for a transpose.
+
+    Every jet axis is flipped back and each entry is divided by the metric's diagonal at its slot:
+
+        ``jet[k] = dual_jet[order - k] / (block_weight[k]**2 * full_weight[k]**2)``.
+
+    The dual jet and the weights are taken and checked as :py:func:`probe_jet_to_dual_jet` takes them: one array per
+    mode, and a single array raises a ``TypeError`` naming :py:func:`~t3toolbox.backend.ut3_operations.unpack_vectors`
+    (on a packed array the padding of a full weight would divide by zero). **Where a weight is zero this divides by
+    zero**: the result is ``inf`` or ``nan`` there, and nothing is raised or warned, on numpy and on jax alike. The
+    dual jet of a zero weight keeps nothing of the jet, so there is nothing to give back. The divisor is formed as the
+    metric forms it, in the lowest floating precision of the dual jet's array and the weights given, so a weight whose
+    square underflows there divides by zero too.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. ``()`` for no jets.
+    dual_jet: tuple or list of NDArray
+        ``len=d``, ``elm_shape=F+W+[K]+C+(Ni,)``, turned.
+    block_weight: NDArray or None
+        As :py:func:`probe_jet_to_dual_jet`'s. Required: pass ``None`` for none.
+    full_weight: tuple or list of NDArray, or None
+        As :py:func:`probe_jet_to_dual_jet`'s. Required: pass ``None`` for none.
+
+    Returns
+    -------
+    tuple of NDArray
+        The jet, one array per mode, with the shapes of ``dual_jet``.
+
+    Raises
+    ------
+    TypeError, ValueError
+        As :py:func:`probe_jet_to_dual_jet`.
+
+    See Also
+    --------
+    probe_jet_to_dual_jet
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> np.random.seed(0)
+    >>> r = [np.random.randn(3, 4, N) for N in (5, 6)]                  # d = 2, F = (3,), W = (4,)
+    >>> block = 0.5 + np.random.rand(2, 3)                              # (d,) + F
+    >>> full = [0.5 + np.random.rand(3, 1, N) for N in (5, 6)]          # per slot and coordinate, W of 1
+    >>> dual = jets.probe_jet_to_dual_jet((2,), r, block, full)
+    >>> back = jets.probe_dual_jet_to_jet((2,), dual, block, full)
+    >>> print(all(np.allclose(b, r_i) for b, r_i in zip(back, r)))
+    True
+    """
+
+**`apply_dual_jet_to_jet`:**
+
+    """Make an apply dual jet into a jet: the inverse of :py:func:`apply_jet_to_dual_jet`.
+
+    As :py:func:`probe_dual_jet_to_jet`, for the apply kind's dual jet, one array ``F + W + [K] + C``, and the
+    weights of :py:func:`apply_jet_to_dual_jet`: ``jet[k] = dual_jet[order - k] / (block_weight[k]**2 *
+    full_weight[k]**2)``. **Where a weight is zero this divides by zero**, silently, as there.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. ``()`` for no jets.
+    dual_jet: NDArray
+        ``shape=F+W+[K]+C``, turned.
+    block_weight: NDArray or None
+        As :py:func:`apply_jet_to_dual_jet`'s. Required: pass ``None`` for none.
+    full_weight: NDArray or None
+        As :py:func:`apply_jet_to_dual_jet`'s. Required: pass ``None`` for none.
+
+    Returns
+    -------
+    NDArray
+        The jet, with the shape of ``dual_jet``.
+
+    Raises
+    ------
+    TypeError, ValueError
+        As :py:func:`apply_jet_to_dual_jet`.
+
+    See Also
+    --------
+    apply_jet_to_dual_jet
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> np.random.seed(0)
+    >>> r = np.random.randn(3, 4)                                       # F + W = (3,) + (4,)
+    >>> block = np.array([1.0, 2.0, 10.0])                              # one number per slot
+    >>> dual = jets.apply_jet_to_dual_jet((2,), r, block, None)
+    >>> print(bool(np.allclose(jets.apply_dual_jet_to_jet((2,), dual, block, None), r)))
+    True
+
+    A zero weight divides by zero, without an error:
+
+    >>> back = jets.apply_dual_jet_to_jet((2,), dual, np.array([1.0, 0.0, 10.0]), None)
+    >>> print(np.isfinite(back).all(axis=1).tolist())                   # slot 1 is lost
+    [True, False, True]
+    """
+
+**What the converters check** (note §4.5): exactly the metric's checks of the same kind, with `jet` (or `dual_jet`) in
+`r`'s place, but that the probe pair refuses a single array, for the jet and for the full weight, with a `TypeError`
+naming `ut3_operations.unpack_vectors` (the plan's §3.3: a packed array's padding would divide by zero in the inverse),
+and that there is no scale. The divisor of the inverse is `_metric` of ones (2.0); a zero weight divides by zero
+silently, under `np.errstate(divide='ignore', invalid='ignore')` on numpy, as today. A jet with `K` takes the block
+weight as it is and a full weight with a size-1 axis there (D11): the metric's rule, which admits any axis between `F`
+and the edge as 1 or full.
+
+**From today's texts, kept:** the type paragraph, the definition of the turned storage and its pairing, "for the
+engine's `w_tilde` and its held tilde variables, never for a transpose", the zero-weight paragraph of the inverse,
+every example in substance (the apply example per slot, the two-variable one per entry, the probe one per mode and slot,
+the round trip, the zero weight). **Changed:** the weight paragraphs (the two weights, checked as the metric checks
+them; the `kind` paragraph gone with `kind`); "the weights are applied before the turn" said in words (mutation 3 of
+note §6.4 is that line); the refusal example is a packed jet, not "a weight in the old block form"; the entries kind's
+dual jet is `entries_data_metric` with no scale, said in `apply_jet_to_dual_jet`; full Parameters, Returns and Raises
+sections for the two forward converters, and short ones that point to them for the inverses.
+
+### 2.4 The derivative data (new; their source is `derivative_weight_to_taylor_weight` and `prepare_derivative_data`, `jets.py:1034-1222`)
+
+The headers (note §4.5; precise types throughout, the probe pair ragged only; `validation` of the probe function, a
+longer type, is its own group):
+
+```python
+def derivative_block_weight_to_taylor(
+        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
+        block_weight:  NDArray,                 # chosen for derivative residuals: probe (d,)+F; apply F
+) -> NDArray:                                   # the Taylor block weight, its shape: slot k times k_1! ... k_m!
+
+def prepare_probe_derivative_data(
+        order:         typ.Tuple[int, ...],            # the jet shape; F = tuple(n+1 for n in order)
+        y:             typ.Sequence[NDArray],          # Y* as derivatives: len=d, elm_shape=F+W+C+(Ni,)
+        block_weight:  typ.Optional[NDArray] = None,   # chosen for derivatives: (d,)+F; None = ones on them
+
+        validation:    typ.Optional[typ.Sequence[NDArray]] = None,    # as derivatives, y's form (len=d); or None
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],                       # y: Y* in Taylor coordinates, len=d, the shapes of y
+        NDArray,                                       # the Taylor block weight, shape=(d,)+F: k! b, or the k! table
+        typ.Optional[typ.Tuple[NDArray, ...]],         # validation in Taylor coordinates, or None
+]:
+
+def prepare_apply_derivative_data(
+        order:         typ.Tuple[int, ...],            # the jet shape; F = tuple(n+1 for n in order)
+        y:             NDArray,                        # Y* as derivatives: shape=F+W+C
+        block_weight:  typ.Optional[NDArray] = None,   # chosen for derivatives: F; None = ones on them
+        validation:    typ.Optional[NDArray] = None,   # as derivatives, y's shape; or None
+) -> typ.Tuple[
+        NDArray,                                       # y: Y* in Taylor coordinates, the shape of y
+        NDArray,                                       # the Taylor block weight, shape=F: k! b, or the k! table
+        typ.Optional[NDArray],                         # validation in Taylor coordinates, or None
+]:
+
+```
+
+**`derivative_block_weight_to_taylor`:**
 
     """The Taylor block weight that gives the misfit of a block weight chosen for derivative residuals: slot ``k``
     times ``k_1! ... k_m!``.
@@ -483,29 +1248,546 @@ packed jet. `apply_jet_to_dual_jet`, `probe_dual_jet_to_jet`, `apply_dual_jet_to
     A derivative residual is ``k_1! ... k_m!`` times the Taylor residual, so ``b[k] * (derivative residual)`` equals
     ``(b[k] * k_1! ... k_m!) * (Taylor residual)``. The weight goes the opposite way to the data, which are divided by
     the factorials, and it is the weight itself that is multiplied, not its square. Only the block weight carries the
-    factorials: a full weight is the same in both coordinates. The block weight is a table whose trailing axes are the
-    jet axes: ``(d,) + F`` (probe) or ``F`` (apply), both taken here. With no jets nothing changes.
+    factorials: they are constant on a block, so a full weight is the same in both coordinates.
+
+    One function for both kinds: the table's trailing axes are the jet axes, ``(d,) + F`` (probe) or ``F`` (apply),
+    and the factorials multiply them alike. Its rank is ``m`` or ``m + 1`` and its trailing ``m`` axes are ``F``
+    exactly, else a ``ValueError`` (a tuple or a list is a ``TypeError``); a weight of the type of ``z``, with sample
+    or edge axes, is not a block weight. With no jets nothing changes. The result is in the table's floating
+    precision (the default float for an integer table), and on jax if the table is.
 
     >>> import numpy as np
     >>> import t3toolbox.backend.jets as jets
-    >>> print(jets.derivative_block_weight_to_taylor((3,), np.array([1.0, 10.0, 10.0, 10.0])).tolist())
-    <to be pasted: [1.0, 10.0, 20.0, 60.0]>
-    >>> print(jets.derivative_block_weight_to_taylor((3,), np.ones((2, 4))).tolist())        # probe, (d,) + F
-    <to be pasted: [[1.0, 1.0, 2.0, 6.0], [1.0, 1.0, 2.0, 6.0]]>
+    >>> print(jets.derivative_block_weight_to_taylor((3,), np.array([1.0, 10.0, 10.0, 10.0])).tolist())   # apply, F
+    [1.0, 10.0, 20.0, 60.0]
+    >>> print(jets.derivative_block_weight_to_taylor((3,), np.ones((2, 4))).tolist())                     # probe
+    [[1.0, 1.0, 2.0, 6.0], [1.0, 1.0, 2.0, 6.0]]
+    >>> print(jets.derivative_block_weight_to_taylor((1, 2), np.ones((2, 3))).tolist())                   # k_1! k_2!
+    [[1.0, 1.0, 2.0], [1.0, 1.0, 2.0]]
+
+    A weight of the type of ``z`` (here one per slot, ``F + (1,)`` for ``W``) is not a block weight:
+
+    >>> jets.derivative_block_weight_to_taylor((3,), np.ones((4, 1)))    # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: derivative_block_weight_to_taylor: ...
     """
 
-`prepare_probe_derivative_data`: today's `prepare_derivative_data` (`jets.py:1093-1169`) with: "data, the validation
-data and the block weight"; "**The block weight** (``(d,) + F``, checked) chosen for the derivative residuals becomes
-the Taylor block weight that gives the same misfit (:py:func:`derivative_block_weight_to_taylor`). With
-``block_weight=None`` the default is ones in the data's own coordinates, the derivatives, so the block weight returned
-is the ``k_1! ... k_m!`` table. A full weight is not an argument: it is the same in both coordinates, and multiplies
-the returned block weight in the fit."; the recipe
+**`prepare_probe_derivative_data`:**
 
-    y_taylor, _, _ = prepare_probe_derivative_data(order, y_derivatives)
-    block_weight = equalizing_weight(data_block_norms('probe', order, y_taylor))
+    """Prepare probe derivative data for a fit: the data, the validation data and the block weight, in one call.
 
-and "The data are one array per mode, a tuple or a list; a single array raises, naming ``unpack_vectors``". The
-entries kind has no version (no jets). `prepare_apply_derivative_data` likewise for one array and the block ``F``.
+    **The library's data coordinates are Taylor coefficients, everywhere.** Data measured as derivatives are converted
+    once, at the boundary, data and block weight together, by this function, and every stored copy (the data, the
+    validation data, anything compared with a model's output) stays in Taylor coordinates. The outputs of the fitted
+    tensor are Taylor coefficients too; :py:func:`taylor_to_derivatives` converts them back.
+
+    **The block weight**, one number per mode and slot (``(d,) + F``, checked), chosen for the derivative residuals,
+    becomes the Taylor block weight that gives the same misfit (:py:func:`derivative_block_weight_to_taylor`: slot
+    ``k`` times ``k_1! ... k_m!``). With ``block_weight=None`` the default is ones in the data's own coordinates, the
+    derivatives, so the block weight returned is the ``k_1! ... k_m!`` table, the same in every mode: pass it to the
+    fit. That default is rarely what data with decaying jets want: their high slots then dominate. **A full weight is
+    not an argument**: the factorials are constant on a block, so a full weight is the same in both coordinates; pass
+    it to the fit as it is, where it multiplies the block weight returned.
+
+    **The recipe for a weight computed from the data** (an equalizing weight, say): convert the data first, then
+    compute the weight from the Taylor data; it then needs no conversion::
+
+        y_taylor, _, _ = prepare_probe_derivative_data(order, y_derivatives)
+        block_weight = equalizing_weight(data_block_norms('probe', order, y_taylor))
+
+    Taylor coordinates widen the spread across slots by up to ``n!`` against derivatives, so an equalizing weight's
+    relative floor depends on the coordinates; rescale the direction first, then equalize.
+
+    **The data are one array per mode**, a tuple or a list of ``d`` arrays ``F + W + C + (N_i,)``, and so are the
+    validation data; the data come back as tuples. A single array (data packed for the uniform layout) raises a
+    ``TypeError`` naming :py:func:`~t3toolbox.backend.ut3_operations.unpack_vectors`: prepare the data ragged, then
+    pack. Each array leads with ``F`` exactly; nothing else of its shape is read. The block weight returned is a new
+    array, in the block weight's floating precision, or with none given in the lowest floating precision of the data
+    (the default float for integer data). The result is on jax if any array given is a jax array.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. With no jets, ``()``, there is nothing to convert and the block weight returned is ones,
+        ``shape=(d,)``.
+    y: tuple or list of NDArray
+        The data, as derivatives: ``len=d``, ``elm_shape=F+W+C+(Ni,)``.
+    block_weight: NDArray or None
+        Chosen for the derivative residuals: ``shape=(d,)+F``. ``None`` is ones on the derivatives.
+    validation: tuple or list of NDArray, or None
+        Validation data, as derivatives, in the form of ``y``: ``len=d``, each leading with ``F``.
+
+    Returns
+    -------
+    y_taylor: tuple of NDArray
+        The data in Taylor coefficients, one array per mode.
+    block_weight_taylor: NDArray
+        The block weight on Taylor coefficient residuals, ``shape=(d,)+F``.
+    validation_taylor: tuple of NDArray, or None
+        The validation data in Taylor coefficients, or ``None`` if none were given.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, ``y`` or ``validation`` is a single array, or the block weight is a
+        tuple or a list.
+    ValueError
+        If a jet shape entry is negative, an array of ``y`` or ``validation`` does not lead with ``F``, ``validation``
+        has another count of arrays than ``y``, or the block weight is not of shape ``(d,) + F``.
+
+    See Also
+    --------
+    prepare_apply_derivative_data
+    derivative_block_weight_to_taylor
+    derivatives_to_taylor
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> np.random.seed(0)
+    >>> y_derivatives = [np.random.randn(4, 5, N) for N in (6, 7)]          # d = 2, F = (4,), W = (5,)
+    >>> y, block, validation = jets.prepare_probe_derivative_data((3,), y_derivatives)
+    >>> print([y_i.shape for y_i in y], block.tolist(), validation)
+    [(4, 5, 6), (4, 5, 7)] [[1.0, 1.0, 2.0, 6.0], [1.0, 1.0, 2.0, 6.0]] None
+
+    The module's docstring walks through the cases: a block weight chosen for derivatives, no weight, validation
+    data, two jet variables.
+    """
+
+**`prepare_apply_derivative_data`:**
+
+    """Prepare apply derivative data for a fit: the data, the validation data and the block weight, in one call.
+
+    As :py:func:`prepare_probe_derivative_data`, for the apply kind: the data and the validation data are one array
+    ``F + W + C`` each (a tuple or a list raises a ``TypeError``), and the block weight is one number per slot,
+    ``shape=F``. With ``block_weight=None`` the block weight returned is the ``k_1! ... k_m!`` table, ``shape=F``
+    (``()`` with no jets: a 0-d array of one). A full weight is not an argument: it is the same in both coordinates.
+    The recipe for a weight computed from the data, the precision of the block weight returned and what raises are
+    :py:func:`prepare_probe_derivative_data`'s, for one array.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. With no jets, ``()``, there is nothing to convert and the block weight returned is one.
+    y: NDArray
+        The data, as derivatives: ``shape=F+W+C``.
+    block_weight: NDArray or None
+        Chosen for the derivative residuals: ``shape=F``. ``None`` is ones on the derivatives.
+    validation: NDArray or None
+        Validation data, as derivatives, leading with ``F``.
+
+    Returns
+    -------
+    y_taylor: NDArray
+        The data in Taylor coefficients.
+    block_weight_taylor: NDArray
+        The block weight on Taylor coefficient residuals, ``shape=F``.
+    validation_taylor: NDArray or None
+        The validation data in Taylor coefficients, or ``None`` if none were given.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or ``y``, ``validation`` or the block weight is a tuple or a list.
+    ValueError
+        If a jet shape entry is negative, ``y`` or ``validation`` does not lead with ``F``, or the block weight is not
+        of shape ``F``.
+
+    See Also
+    --------
+    prepare_probe_derivative_data
+    derivative_block_weight_to_taylor
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> y_derivatives = np.array([[1.0], [1.0], [2.0], [6.0]])            # F + W = (4,) + (1,)
+    >>> y, block, validation = jets.prepare_apply_derivative_data((3,), y_derivatives)
+    >>> print(y[:, 0].tolist(), block.tolist(), validation)
+    [1.0, 1.0, 1.0, 1.0] [1.0, 1.0, 2.0, 6.0] None
+
+    The module's docstring walks through the cases: a block weight chosen for derivatives, no weight, validation
+    data, two jet variables, and the probe kind.
+    """
+
+**What they check:** `derivative_block_weight_to_taylor`, a tuple or a list is a `TypeError`; rank `m` or `m + 1`
+with the trailing `m` axes `F` exactly, else a `ValueError`. `prepare_*`: `y` and `validation` in the kind's form
+(probe: a tuple or a list, a single array a `TypeError` naming `unpack_vectors`; apply: one array, a tuple a
+`TypeError`), each array leading with `F` exactly; probe `validation` with `d` arrays; the block weight `(d,) + F` or
+`F` exactly. Nothing else of `y`'s shape (no sample is given: `W` and `C` are not known here).
+
+**Two choices in the build that the texts state** (decisions P3-4 and P3-5 of the note): with no block weight the
+table returned is a fresh array (`table * ones((d,) + (1,) * m)` for probe, not `broadcast_to`, whose numpy result is
+read-only: a user zeroes a block in it, as `equalizing_weight`'s docstring tells); and it is in the lowest floating
+precision of `y`'s arrays (today's `prepare_derivative_data` reads mode 0's alone; the same on every input whose modes
+share a dtype, which is every input of the suite and the battery).
+
+**What I changed in the fourth implementer's draft:** `derivative_block_weight_to_taylor`'s docstring says what
+raises, its precision and its backend, and shows two jet variables and the refusal of a weight of the type of `z`
+(`F + (1,)`, today's per-slot form: the trap of a user who converts an old weight); "the same in both coordinates" is
+given its reason (the factorials are constant on a block).
+
+### 2.5 `check_data` learns the exact shape of `y` (`jets.py:1605-1691`)
+
+The rule after part 3 is the engine's `_check_y` (part 2): `y` has `z`'s shape, but that each `C` axis may be 1; the
+`d` arrays of a probe `y` with one pattern of size-1 `C` axes (refused naming `np.broadcast_to`, as the engine does).
+`_check_of_type_of_z` keeps today's rule for `check_weight` (part 4 removes it with its caller), so the build gives it
+a private flag for `y`'s rule (its docstring and the flag's comment are reviewed with the build, note §10); its
+messages for `y` keep "the data y", "(mode %d) has shape" and "it is of the type of z" (the tests'
+`assertRaisesRegex` read them: `test_oracle_data_space.TestCheckBatch`, `test_dispatch`'s
+`test_the_checkers_run_under_jit`) and add the rule: "...: exactly that shape, but that each C axis may be 1 (data
+shared by a stack); never the stack of directions K".
+
+`y`'s signature comment, before:
+
+```python
+        y:            typ.Any,                  # Y*, of the type of z: probe len=d (or (d,)+...), elm_shape=F+W+C+(Ni,); apply F+W+C; entries W+C
+```
+
+after (two lines; `typ.Any`: a per-mode object in two forms, a tuple or a list or a mode-leading array, until K2's
+`PerSite`):
+
+```python
+        y:            typ.Any,                  # Y*, z's shape, only its C axes may be 1: probe len=d (or (d,)+...),
+                                                #   elm_shape=F+W+C+(Ni,); apply F+W+C; entries W+C
+```
+
+The docstring, before (`:1615-1631`):
+
+```
+    The data are of the type of ``z``, on the full box ``F = (n_1 + 1, ..., n_m + 1)`` whatever the input jet sizes,
+    and with the model's stack ``C``: for ``'probe'`` ``d`` arrays (a tuple, a list, or one array whose first axis is
+    the mode, of length exactly ``d``), the ``i``-th of shape ``F + W + C + (N_i,)``; for ``'apply'`` one array of shape
+    ``F + W + C``; for ``'entries'`` one array of shape ``W + C``. **Each axis has that size or 1**, a size of 1 meaning
+    the same datum along the axis: data shared by every model of a stack have size-1 ``C`` axes, data constant over
+    the samples a size-1 ``W`` axis. The rank is exact, so data of a stacked model checked without its
+    ``stack_shape`` fail by rank. Data measured only up to a total degree are given in the box, with weight zero on the
+    slots not measured. ``W``, ``d`` and the mode sizes are read from the sample, which is taken to be good: call
+    :py:func:`check_sample` on it first. Probe data packed for the uniform layout pass only where every ``N_i`` is the
+    padded ``N`` (the checkers take the unpadded form).
+
+    **What a shape cannot say** (the trap of :py:func:`check_sample`). ``W`` is read off the sample with the jet
+    shape given, which is never inferred. With a forgotten jet shape (``order = ()``), input jets read as one more
+    axis of ``W``, and data whose leading axes happen to have the input jet sizes pass as data with no jets (the
+    last example). Axes given in another order pass when their sizes coincide. Say the jet shape.
+
+    This is a checker, not a guarantee: no backend function calls it (the engine checks the same rule on entry).
+```
+
+After (lines `:1615-1617` and `:1626-1629` unchanged; the inserted sentences force the re-fill from `:1618` to the
+paragraph's end, `:1624`; the last paragraph is rewritten):
+
+```
+    The data are of the type of ``z``, on the full box ``F = (n_1 + 1, ..., n_m + 1)`` whatever the input jet sizes,
+    and with the model's stack ``C``: for ``'probe'`` ``d`` arrays (a tuple, a list, or one array whose first axis is
+    the mode, of length exactly ``d``), the ``i``-th of shape ``F + W + C + (N_i,)``; for ``'apply'`` one array of shape
+    ``F + W + C``; for ``'entries'`` one array of shape ``W + C``. **The shape is exact, but that each ``C`` axis may
+    be 1**: data shared by every model of a stack have size-1 ``C`` axes, and the ``d`` arrays of probe data have one
+    pattern of them. Data the same for every sample are not a dataset (one sample's data passed against many): a
+    size-1 ``W``, jet or edge axis is refused, as the engine refuses it. The rank is exact, so data of a stacked model
+    checked without its ``stack_shape`` fail by rank. Data measured only up to a total degree are given in the box,
+    with a zero block weight on the slots not measured. ``W``, ``d`` and the mode sizes are read from the sample,
+    which is taken to be good: call :py:func:`check_sample` on it first. Probe data packed for the uniform layout pass
+    only where every ``N_i`` is the padded ``N`` (the checkers take the unpadded form).
+
+    **What a shape cannot say** (the trap of :py:func:`check_sample`). ``W`` is read off the sample with the jet
+    shape given, which is never inferred. With a forgotten jet shape (``order = ()``), input jets read as one more
+    axis of ``W``, and data whose leading axes happen to have the input jet sizes pass as data with no jets (the
+    last example). Axes given in another order pass when their sizes coincide. Say the jet shape.
+
+    This is a checker, not a guarantee: no backend function calls it but
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker (the engine checks the same rule
+    on entry). It is the checker of ``y`` and of a residual, not of a weight, whose ``W`` axes may be 1: the batch's
+    weight is checked by :py:func:`check_weight`.
+```
+
+The examples, before (`:1666-1669`):
+
+```
+    >>> jets.check_data('apply', (2,), line, np.zeros((3, 7)))                         # F + W: good
+    >>> jets.check_data('probe', (2,), line, [np.zeros((3, 7, N)) for N in (4, 5, 6)])
+    >>> jets.check_data('apply', (2,), line, np.zeros((3, 7, 2)), stack_shape=(2,))    # F + W + C, C = (2,)
+    >>> jets.check_data('apply', (2,), line, np.zeros((3, 1, 1)), stack_shape=(2,))    # one datum per slot: good
+```
+
+after: the last of these four lines becomes
+
+```
+    >>> jets.check_data('apply', (2,), line, np.zeros((3, 7, 1)), stack_shape=(2,))    # shared by the stack: good
+```
+
+and after the example "Data of a stacked model, checked without its stack, fail by rank:" (`:1678-1683`) a new one:
+
+```
+    One datum per slot, the same for every sample, is not a dataset (a ``W`` of 1):
+
+    >>> jets.check_data('apply', (2,), line, np.zeros((3, 1)))  # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: the data y of the apply kind has shape (3, 1); ...   (the line to be pasted from the build's run)
+```
+
+"See Also" is unchanged (`check_weight` stays until part 4).
+
+**What I changed in the fourth implementer's draft, and why:**
+- "This is a checker, not a guarantee: no backend function calls it ... is now exact; it stays": it is not exact; the
+  batch's `check` (`backend/fitting.py:201`) calls it since part 0. Rewritten as in the module docstring.
+- The O3 sentence existed twice, differently (here, "It checks ``y``, not a full weight, whose ``W`` axes may be 1: the
+  batch's check checks both", and in §7, "It is the checker of ``y`` (and of a residual): a full weight ... is refused
+  by it, and is checked by the batch's check"). On part 3's tree the batch has no full weight: its one weight is
+  checked by `check_weight`. One sentence now, true of part 3 (part 4 rewrites it with `check_weight`'s removal); §7's
+  item is marked as superseded by this one.
+- The re-filled lines written out (the draft left them to the build); "with weight zero" made "with a zero block
+  weight" (the weight per slot is now named); the two `y` refusal sentences kept as drafted.
+
+**`check_sample` and `check_weight`: the same false sentence** (the orchestrator's ruling 2 on the prose note: fixed in
+part 3, one line each, as `check_data`'s). Both are called by the batch's `check` since part 0.
+
+`check_sample`, `jets.py:1492`, before:
+
+```
+    This is a checker, not a guarantee: no backend function calls it.
+```
+
+after (two lines):
+
+```
+    This is a checker, not a guarantee: no backend function calls it but
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker.
+```
+
+`check_weight`, `jets.py:1717`, before:
+
+```
+    This is a checker, not a guarantee: no backend function calls it (the engine checks the same rule on entry).
+```
+
+after (three lines; "the same rule" is untrue too since part 2, whose engine reads this weight as the full weight and
+refuses a size-1 jet or edge axis that `check_weight` passes):
+
+```
+    This is a checker, not a guarantee: no backend function calls it but
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker. The engine checks a stricter rule
+    on entry: the oracle passes the weight to it as the full weight, whose jet and edge axes are exact.
+```
+
+### 2.6 The other texts of `jets.py` that part 3 changes
+
+- `derivatives_to_taylor` (`:898-911`, `:937-941`) points to the new functions and loses its reference to the removed
+  pair. Before:
+
+```
+    The library holds a jet as Taylor coefficients, the coefficient of ``s_1^k_1 ... s_m^k_m`` in slot ``k``. The
+    mixed derivative ``d^k / ds^k`` at ``s = 0`` is ``k_1! ... k_m!`` times it. Data measured as derivatives are
+    converted with this function before they are given to a fit (or with :py:func:`prepare_derivative_data`, which
+    also takes care of the weight). With no jets nothing changes (the entries kind: its data as they are).
+
+    This converts a measurement, an element of ``Y*`` (data, a residual, an output). An element of ``Y`` (what
+    :py:func:`data_metric` returns, what a transpose takes) converts the contragredient way: its pairing with a
+    measurement must not change, so slot ``k`` is multiplied where a measurement's is divided, and the conversion of an
+    element of ``Y`` from derivative to Taylor coordinates is :py:func:`taylor_to_derivatives`.
+
+    ``kind`` says which type the jets are of. For ``'probe'`` one array per mode, taken along the first axis of
+    ``jets`` (a tuple, a list, or an array packed for the uniform layout, ``(d,) + F + ...``), and a tuple is
+    returned; for ``'apply'`` and ``'entries'`` one array, its leading axes the jet axes. A tuple given with
+    ``kind='apply'`` is not of the apply type (see :py:func:`jet_to_dual_jet`); nothing here checks for it.
+    ...
+    See Also
+    --------
+    taylor_to_derivatives
+    derivative_weight_to_taylor_weight
+    prepare_derivative_data
+```
+
+  After (`:898-899` unchanged; `:900-901` re-filled; `:903` and `:905-910` unchanged; `:904` and `:911` changed; the
+  See Also's last two entries):
+
+```
+    converted with this function before they are given to a fit (or with :py:func:`prepare_probe_derivative_data` or
+    :py:func:`prepare_apply_derivative_data`, which also convert the block weight). With no jets nothing changes (the
+    entries kind: its data as they are).
+    ...
+    a data metric returns, what a transpose takes) converts the contragredient way: its pairing with a
+    ...
+    ``kind='apply'`` is not of the apply type (see the module docstring); nothing here checks for it.
+    ...
+    taylor_to_derivatives
+    derivative_block_weight_to_taylor
+    prepare_probe_derivative_data
+    prepare_apply_derivative_data
+```
+
+- `taylor_to_derivatives` (`:986-989`), before:
+
+```
+    The reverse of :py:func:`derivatives_to_taylor`, for a user who wants an output of the library (which is
+    always in Taylor coefficients) as mixed derivatives. On an element of ``Y`` (the dual side, :py:func:`data_metric`'s
+    result) it is the conversion the other way, from derivative to Taylor coordinates (see
+    :py:func:`derivatives_to_taylor`). ``kind`` says which type the jets are of, in the same way:
+```
+
+  after, `:987` only:
+
+```
+    always in Taylor coefficients) as mixed derivatives. On an element of ``Y`` (the dual side, what a data metric
+```
+
+  and `:988` "result) it is the conversion ..." becomes "returns) it is the conversion the other way, from derivative
+  to Taylor coordinates (see" (the same line, its first word changed).
+- `__all__`: under "# The data metric" the three metrics before `data_metric` and `blocks_to_weight`; under "# The dual
+  jet" the four converters in the pair's place; under "# Derivative data" `derivative_block_weight_to_taylor`,
+  `prepare_probe_derivative_data`, `prepare_apply_derivative_data` beside the two they succeed. The comment "# The
+  checkers of a sample, its data and its weight" stays.
+- `prepare_derivative_data`'s last sentence (`:1204-1205`), "The module's docstring walks through the cases: a weight
+  chosen for derivatives, no weight, validation data, two jet variables, and the probe kind.", is untrue once the
+  walk-through is on the new functions. After (two lines):
+
+```
+    The module's docstring walks through the same cases with :py:func:`prepare_apply_derivative_data` and
+    :py:func:`prepare_probe_derivative_data`, whose block weight, placed by :py:func:`blocks_to_weight`, is the weight
+    returned here.
+```
+
+  (`k1/check_math.py` check 6: today's weight is the new block weight reshaped, bitwise.)
+- `data_metric`, `blocks_to_weight`, `derivative_weight_to_taylor_weight`, `check_weight` and the rest of
+  `prepare_derivative_data`: their texts do not change in part 3 (each is still true of its function; they refer to
+  one another and to functions that stay). `data_metric`'s code changes (2.0), its text does not.
+
+### 2.7 The batch's texts that part 3 makes false (`backend/fitting.py`)
+
+`check_data` is called by `LeastSquaresBatch.check`, whose docstring states the old rule for `y`; and the class
+docstring's `y` bullet states it too. **The class docstring's sentence was due in part 2** (§1.2: "the `y` sentence
+... arrives in part 2 (the engine)") and is not in the working tree: on part 2's tree the class says that `y` may have
+size-1 `W` axes, which the engine refuses. I write both here so that part 3 makes them true. **Ruled (the
+orchestrator, ruling 1 on the prose note): both stay in part 3**; part 2's review is finished on its present tree, and
+the class sentence is recorded as stale between parts 2 and 3 (the branch is squashed).
+
+The class docstring, `backend/fitting.py:84-89`, before:
+
+```
+    - ``y`` and ``weight``: **of the type of** ``z``, with the model's stack of base points ``C``: probe
+      ``F+W+C+(Ni,)`` per mode (a tuple or a list of ``d`` arrays, or one array whose first axis is the mode; packed
+      ``(d,)+F+W+C+(e,)`` on the uniform layout), apply ``F+W+C``, entries ``W+C``; each axis 1 or that size, a size of
+      1 meaning the same along the axis (data shared by a stack have size-1 ``C`` axes, a weight per slot size-1 ``W``,
+      ``C`` and edge axes). :py:func:`~t3toolbox.backend.jets.blocks_to_weight` makes a weight from one value per
+      block. ``weight=None`` is ones.
+```
+
+After (the first two lines unchanged; the rest re-filled. The edge is `N` now, not "1 or `N`"; a weight with a size-1
+edge or jet axis is refused when the oracle passes it to the engine, so "a weight per slot size-1 ... edge axes" and
+the pointer to `blocks_to_weight`, whose probe weight has an edge of 1, would mislead on this tree):
+
+```
+    - ``y`` and ``weight``: **of the type of** ``z``, with the model's stack of base points ``C``: probe
+      ``F+W+C+(Ni,)`` per mode (a tuple or a list of ``d`` arrays, or one array whose first axis is the mode; packed
+      ``(d,)+F+W+C+(N,)`` on the uniform layout), apply ``F+W+C``, entries ``W+C``. ``y`` has exactly that shape but
+      that each ``C`` axis may be 1 (data shared by a stack). The weight has each axis 1 or that size, a size of 1
+      meaning the same along the axis; the oracle passes it to the engine as the full weight, so its mode, jet and
+      edge axes are full. ``weight=None`` is ones.
+```
+
+`LeastSquaresBatch.check`'s docstring, `:182-187`, before:
+
+```
+        '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
+        ragged form (check before packing): the sample against the jet shape and ``shape``
+        (:py:func:`~t3toolbox.backend.jets.check_sample`), the data and the weight against the sample and the model's
+        stack (``check_data``, ``check_weight``: each of the type of ``z``, every axis 1 or ``z``'s size); raise a
+        ``ValueError`` naming what is wrong. Data of a stacked model checked without its ``stack_shape`` fail by rank.
+        A checker: the oracle's ``query`` does not call it; the frontend does, where a batch enters.
+```
+
+After (the first two lines unchanged; the rest re-filled; the doctest is unchanged, its `y` with `C` of 1 is legal):
+
+```
+        '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
+        ragged form (check before packing): the sample against the jet shape and ``shape``
+        (:py:func:`~t3toolbox.backend.jets.check_sample`), ``y`` against the sample and the model's stack, ``z``'s
+        shape exactly but that each ``C`` axis may be 1 (``check_data``), and the weight, each axis 1 or ``z``'s size
+        (``check_weight``); raise a ``ValueError`` naming what is wrong. Data of a stacked model checked without its
+        ``stack_shape`` fail by rank. A checker: the oracle's ``query`` does not call it; the frontend does, where a
+        batch enters.
+```
+
+### 2.8 What part 3 turns red or green, and the files it touches (read from the code; the list itself is recorded by a run)
+
+**Turns red** (besides part 2's list, `k1/part2_EXPECTED_RED.txt`, which stays red until part 4): **I expect no new red
+node.** Read test by test:
+
+1. The direct calls of a batch's `check` (the only backend caller of `check_data`):
+   `tests/test_least_squares_oracle.py::TestTheBatch::test_check` (`:476`, `:489`): its good batch's `y` is the
+   target's own output (`Fixture.batch`, `data_of`), exact, so it stays green, and its bad cases stay refused;
+   `tests/test_oracle_data_space.py::TestCheckBatch` (`:138-158`): its `shared_y` has a `C` of 1 (legal), the others
+   exact or refused already; its `assertRaisesRegex(ValueError, 'of the type of z')` holds if the message keeps that
+   phrase (2.5). `tests/test_dispatch.py`'s `test_the_checkers_run_under_jit` (`:777-812`): its `y`s are exact; its
+   `'the data y'` regex holds.
+2. Fits through the frontend's `prepare_batch(check=True)` whose `y` has a size-1 `W`, jet or edge axis: each already
+   reaches the engine and is red since part 2; part 3 refuses it one step earlier, at `check_data`, so the cause in the
+   record moves (the run shows it), and the node stays red.
+3. `test_block_sums.TestSharedData`'s "shared by the samples" `y` reaches neither the engine nor `check_data` (the
+   oracle's `y_block_sumsq` only; part 2's handover): it stays green until part 4 rewrites it.
+
+**Turns green:** nothing of part 2's list (the fits reach the engine through the bridge with the batch's one weight
+until part 4). The page `docs/fitting_and_optimization.md` and the four examples stay red (part 4).
+
+**Not red, by design:** `data_metric` (routed through `_metric`, bitwise), `blocks_to_weight`,
+`derivative_weight_to_taylor_weight`, `prepare_derivative_data`, `check_weight` keep their behaviour; their tests stay
+green and move in parts 4 and 5.
+
+**The test files part 3 touches** (the note's §6.1 part-3 row, every use of the removed pair found by grep in
+`tests/`; corrected against the fourth implementer's list):
+- `tests/test_jets.py`: `TestDualJet` (`:111-398`, onto the four converters: the dual jet as the weights then the turn,
+  against loops with an asymmetric block table and a full weight; no weight is the turn; the round trip; the pairing;
+  the zero weight; the refusals of note §4.5, the packed probe jet among them; the kind-in-the-name rule replaces
+  `test_kind_decides_the_type...`, `test_an_object_of_the_other_type...` and `test_the_four_functions_take_kind_then_order`;
+  the precision; the 0-d input); `TestDerivativeData` (`:400-600`: the new functions beside `derivatives_to_taylor` /
+  `taylor_to_derivatives`, K6's, which stay; `derivative_block_weight_to_taylor` against factorials written out at
+  `(2, 1)`; the objective on derivatives reproduced with a full weight passed unchanged beside it); `TestCheckers`'
+  `check_data` rows (`:707-788`: `y` exact but `C`; the `C` pattern across modes; a `W`, jet or edge axis of 1
+  refused); `check_weight`'s rows stay (part 4). `test_every_public_function_has_a_doctest` (`:905`) then covers the
+  nine new functions (each text above has one).
+- `tests/test_data_metric.py`: **gains** the three metrics' tests (note §6.3: against loops over every index with
+  both weights, either, neither; probe ragged and packed, apply, entries; `F`, `W`, `C`, `K` distinct and equal; the
+  refusals of the table, the E3b coincidence among them; the precision over three dtypes). `data_metric`'s own classes
+  (`TestValues`, `TestStructure`, `TestPrecision`) and `TestBlocksToWeight` stay until part 5, `TestBatchMethod` until
+  part 4 (the draft's "rewritten for the three metrics" would have deleted the tests of a function that stays). One
+  test changes: `TestBlocksToWeight.test_through_the_metric_it_is_the_old_block_weighting_bitwise` (`:259-286`) calls
+  `jet_to_dual_jet` (`:277`): onto `probe_jet_to_dual_jet` / `apply_jet_to_dual_jet` with the blocks as the block
+  weight (entries: `entries_data_metric`), the subject (the bridge is bitwise) kept.
+- `tests/test_type_laws.py`: `TestConverters` (`:91-113`) and `TestTheLawsCatch.test_the_jet_law_catches...`
+  (`:174-190`, its "swapped" converter at `:188`; the draft named only `TestConverters`). `TestDataMetric`
+  (`:46-89`) calls `data_metric` and `blocks_to_weight`, which stay: unchanged.
+- `tests/test_dispatch.py`: the pair's rows (`:521-523`, `:547-549`, `:556`, `:686-688`, `:708-709`, `:724-727`,
+  `:733`) onto the converters, and rows added for the three metrics, the four converters,
+  `derivative_block_weight_to_taylor` and the two `prepare_*` (jit and jax-in, jax-out, as the old rows).
+- `tests/test_jax_absent.py`: `:183-184` and `:197` (the draft named the first two) onto the converters, and the new
+  functions added to the subprocess's list.
+- Read, not changed unless the run says so: `tests/test_sampling_typed.py`, `tests/test_transposes_typed.py` (they
+  call `data_metric`, which stays).
+
+### 2.9 For the build: what the texts above commit the code to (not prose; for the implementer and the reviewer)
+
+- The three metrics check as 2.2 says and then call `_metric` per array (probe ragged: mode `i` with `block[i]` and
+  `full[i]`; packed: the whole table and the packed full weight; apply and entries: the one array); `xnp` read over
+  `(r, block_weight, full_weight, minibatch_scale)`.
+- `entries_data_metric` is `apply_data_metric`'s check and call at `order = ()` with its own name in the messages.
+- The converters: the metric's check of their kind, then `_flipped(_metric(..., None, xnp), m)`; the inverse casts
+  the dual jet to the metric's dtype (the lowest of the dual jet's array and the weights given), flips back, and divides
+  by `_metric` of ones (2.0) when a weight is given.
+- `data_metric` through `_metric`; `_omega_squared` deleted; the pair deleted; `__all__` (2.6).
+- `prepare_*`: 2.4's checks; `_scale_slots` for `y` and `validation`; the block weight by
+  `derivative_block_weight_to_taylor`, or the fresh `k!` table in the lowest precision of `y`.
+- The doctests' outputs are pasted from the build's run (the prototype's are above). No function of `jets.py` may call
+  a function named `check_*` (`test_no_backend_module_calls_a_checker`): the new checks are private helpers.
+- **Messages the tests match on, kept** (the orchestrator's ruling 4): `check_data`'s refusals of `y` keep "the data
+  y", "(mode %d) has shape" and "of the type of z" (`test_oracle_data_space.TestCheckBatch`'s `assertRaisesRegex(...,
+  'of the type of z')`, `test_dispatch`'s `test_the_checkers_run_under_jit` with `'the data y'`, `test_jets`' rows that
+  part 3 does not rewrite).
+- **Not part 3's** (ruling 3): `docs/contributor/signature_style.md` cites `data_metric`'s signature as its exemplar;
+  part 5, which deletes `data_metric`, decides in its prose round what the page shows instead.
 
 ---
 
@@ -837,8 +2119,13 @@ lines re-filled; the first sentence unchanged).
 
 ### 3.9 `jets._metric` (new, private; the note's §4.3 header)
 
-    '''``gamma * (block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric's one formula, the only
-    place in the library where the weights are squared and multiplied. ``block_X`` is the block weight's part for
+As built (after `K1_part2_REVIEW_r1.md` finding 1 and the orchestrator's ruling: the texts say what `_metric` is on
+part 2's tree, where `data_metric` and the dual-jet pair still square the one old weight through `_omega_squared`; the
+"one place" sentence comes back in the part that makes it true, §2.0 and §5). The header's comment is `# the data
+metric of the two weights`, and the docstring:
+
+    '''``gamma * (block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric of the two weights, as the
+    engine's steps apply it. ``block_X`` is the block weight's part for
     ``r_X`` (a mode's row ``F``, the whole table ``(d,) + F`` against a packed ``r_X``, the table ``F`` for apply, the
     number for entries), reshaped here onto ``r_X``'s leading axes (left-aligned: its axes are the first of
     ``r_X``'s, every axis after them 1); ``full_X`` has ``r_X``'s rank, each axis 1 or ``r_X``'s size, and is read
@@ -846,9 +2133,14 @@ lines re-filled; the first sentence unchanged).
     given (the absorbing rule; the default float when none is floating; on jax, capped at jax's own float); ``r_X``
     and each given weight are cast to it, and each square is formed in it; the product ``block**2 * full**2`` only
     when both are given; then ``* r_X``; ``gamma`` last, cast to that dtype (it does not raise it). ``None`` is ones
-    for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry, the public
-    metrics of :py:mod:`t3toolbox.backend.jets`). Values in a packed ``r_X``'s padding come back multiplied by the
-    weights; masking them is the engine's.'''
+    for either weight and 1 for ``gamma``. It checks nothing: its caller checks (the engine, on entry). Values in a
+    packed ``r_X``'s padding come back multiplied by the weights; masking them is the engine's.'''
+
+(The first sentence's change leaves line 2 short, so that line 3 on stays as signed off; the "callers" sentence was
+untrue on part 2's tree too, the public metrics being part 3's, and its re-fill takes its line and the next.)
+`_omega_squared`'s docstring, its last line, before "of :py:func:`data_metric`, the one place the squared weight of the
+full form is made.", after "of :py:func:`data_metric` and of the dual-jet pair, the square of the one weight of the
+full form." (part 3 removes the pair, part 5 `data_metric` and with it `_omega_squared`).
 
 ### 3.10 The oracle's bridge (`backend/fitting.py:561`, `LeastSquaresOracle.query`)
 
@@ -967,6 +2259,19 @@ the library's Taylor coefficients: :py:func:`derivatives_to_taylor`, :py:func:`t
 "the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
 ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted fit (a
 batch has it as the method ``batch.data_metric(r)``)"; the item on `blocks_to_weight` goes.
+
+**Carried from part 2's review** (finding 1): when `data_metric` goes, `_metric`'s docstring regains its "one place"
+sentence, "the data metric's one formula, the only place in the library where the weights are squared and
+multiplied", unless part 3 wrote it already (§2.0). **Settled (part 3's prose round): part 3 writes it** (§2.0); part
+5 only takes `data_metric` out of `_metric`'s "callers" sentence.
+
+**Added by part 3's prose round** (the texts part 3 writes that name the one-weight functions, which part 5 deletes):
+in `jets.py`'s module docstring, the data metric's bullet loses "; :py:func:`data_metric` is the metric of the
+batch's one weight (below)" and the paragraph on the one-weight functions goes (part 4 will have reduced it, below);
+in its paragraph "**``kind`` says ...**" :py:func:`prepare_derivative_data` leaves the list of the functions that
+compute (kept by part 3 so that its lines stay); `prepare_derivative_data`, `derivative_weight_to_taylor_weight`,
+`blocks_to_weight` and `data_metric` go with their docstrings. No other text written by part 3 names them (a grep of
+`t3toolbox/` for the four names at part 5 confirms it).
 
 ---
 
@@ -1148,7 +2453,14 @@ the residual (the sum of squares with no weight). A block is ... (as today)". Th
 
 - **Part 3, `check_data`'s docstring** (O3): one sentence after its rule: "It is the checker of ``y`` (and of a
   residual): a full weight, whose sample axes may be 1, is refused by it, and is checked by the batch's
-  :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`."
+  :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`." **Superseded by §2.5** (part 3's prose round): on
+  part 3's tree the batch has one weight, checked by `check_weight`; §2.5's sentence says so, and part 4 rewrites it.
+- **Part 4, the texts of part 3 that name `check_weight` or the batch's one weight** (added by part 3's prose round):
+  in `jets.py`'s module docstring, the checkers' bullet (`check_weight` gone) and the paragraph "**The batch's one
+  weight**" (the batch then has two weights: what is left is a sentence naming `data_metric`, `blocks_to_weight`,
+  `derivative_weight_to_taylor_weight` and `prepare_derivative_data` as the functions of a weight of the type of
+  ``z``, which part 5 deletes); `check_data`'s last sentence (the batch's full weight is checked by the batch's
+  `check`, O3's original wording); `LeastSquaresBatch`'s class docstring and `check` (§2.7), with the two weights.
 - **Part 4, `backend/optimizers.py:1849-1851` and `:2096-2098`** (finding r1-8): "``eps (|omega y| |omega r| +
   |f|)``" and "``ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|)``" become "``eps (|y|_M |r|_M + |f|)``" and "``ε·(‖y‖_M·‖r‖_M + |f|)``", with
   "``|v|_M = <v, M v>^(1/2)``, the norm of the data metric" said once at the first; the 2026.5.0 floor's quotation

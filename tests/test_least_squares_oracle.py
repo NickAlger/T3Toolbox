@@ -162,7 +162,7 @@ class TestTheEngineAdditions(Fixture):
             b = self.batch(kind, order)
             for (layout, call), (frame, dirs) in layouts.items():
                 for want in patterns:
-                    args = dict(order=order, y=b.y, weight=b.weight, **dirs)
+                    args = dict(order=order, y=b.y, full_weight=b.weight, **dirs)    # the bridge's form (K1 part 2)
                     variants = [('plain', args)]
                     if kind == 'probe' and call == 'manifold' and layout == 'ragged' and 'z' in want:
                         variants.append(('Vc', dict(args, Vc=self.frame.data[0])))      # a z route through Vc
@@ -216,7 +216,7 @@ class TestTheEngineAdditions(Fixture):
                         return original(rule, *a, **k)
                     with unittest.mock.patch.object(sv, '_run', side_effect=counting):
                         _, held = oracle.query(self.frame.data, b, want, **d)
-                    args = dict(order=order, y=b.y, weight=b.weight, **d)
+                    args = dict(order=order, y=b.y, full_weight=b.weight, **d)       # the bridge's form (K1 part 2)
                     free = sv.computed_names(kind, self.frame.data, b.sample, want, **args)
                     # holding adds no work: the oracle runs exactly what want alone runs (nothing computed to be held)
                     self.assertEqual(frozenset(n for n in ran if not n.startswith('_')), free)
@@ -230,7 +230,8 @@ class TestTheEngineAdditions(Fixture):
                         self.assertIs(held2[name], held[name])
                     self.assertEqual(set(held2.keys()) - set(held.keys()),
                                      set(HOLD) & sv.computed_names(kind, self.frame.data, b.sample, ('g',),
-                                                                   order=order, y=b.y, weight=b.weight, held=held))
+                                                                   order=order, y=b.y, full_weight=b.weight,
+                                                                   held=held))
 
     def test_frame_shape(self):
         """The mode sizes for the four forms: from the Tucker cores on ragged, from the static shape on uniform (not
@@ -279,13 +280,13 @@ class TestQuery(Fixture):
                         # a manifold frame takes both forms; a point the raw one only
                         d = dict(core_directions=self.dirs, **({'variations': self.v} if call == 'manifold' else {}))
                         got, held = oracle.query(frame, b, WANT, **d)
-                        ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y, weight=b.weight,
-                                                    **d)
+                        ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y,
+                                                    full_weight=b.weight, **d)
                         for name, a, c in zip(WANT, got, ref):
                             self.assertEqual(relerr(a, c), 0.0, name)
                         self.assertTrue(set(held.keys()) <= set(HOLD))
-                        free = sv.computed_names(kind, frame, b.sample, WANT, order=order, y=b.y, weight=b.weight,
-                                                 **d)
+                        free = sv.computed_names(kind, frame, b.sample, WANT, order=order, y=b.y,
+                                                 full_weight=b.weight, **d)
                         self.assertEqual(set(held.keys()), free & set(HOLD))
                         (ybs, fres, f), _ = oracle.query(frame, b, ('y_block_sumsq', 'f_resolution', 'f'))
                         ybs_ref = y_block_metric_y(kind, order, b.y, b.weight, dict(zip(WANT, got))['r'])
@@ -363,8 +364,8 @@ class TestTheCorewiseDirection(Fixture):
             oracle.query(point, b, ('JtJp',), variations=other, core_directions=self.dirs)
         # on a manifold frame both forms go through as given
         (JtJp, Kp), _ = oracle.query(self.frame.data, b, ('JtJp', 'Kp'), variations=self.v, core_directions=self.dirs)
-        ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y, weight=b.weight,
-                                    variations=self.v, core_directions=self.dirs)
+        ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y,
+                                    full_weight=b.weight, variations=self.v, core_directions=self.dirs)
         self.assertEqual(relerr((JtJp, Kp), ref), 0.0)
 
 

@@ -23,9 +23,9 @@ start)``.
   on whole variables.
 - ``reads``: the step's arrays, in order, each a name of one of three disjoint namespaces: a variable some row
   makes; a store of the frame (``D``, ``U``, ``L``, ``R``); an argument of the call (``w``, the sample; ``y``;
-  ``weight``; ``Vc``). A sweep's carry is its first argument and is not listed; its first read is the TT store it
-  sweeps through, and that store's end bond sizes its start value (``R`` for ``nu``, ``L`` for ``nu_L``: with tails
-  they differ).
+  ``block_weight``; ``full_weight``; ``Vc``). A sweep's carry is its first argument and is not listed; its first
+  read is the TT store it sweeps through, and that store's end bond sizes its start value (``R`` for ``nu``, ``L``
+  for ``nu_L``: with tails they differ).
 - ``needs``: the facts of the call the row requires: the arguments given (``y``, ``Vc``, ``variations``,
   ``core_directions``) and the call type (``_manifold``, ``_corewise``).
 - ``carries_K``: whether the row runs with the call's stack of directions ``K``, or with ``K = 0``.
@@ -51,9 +51,9 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `z` | site | `z_step` | `eta`, `Vc` | `Vc` | no |  |
 | `z` | site | `z_step` | `eta_D`, `D` |  | no |  |
 | `r` | whole | `r_step` | `z`, `y` | `y` | no |  |
-| `f` | whole | `f_step` | `r`, `weight` |  | no |  |
-| `r_block_sumsq` | whole | `r_block_sumsq_step` | `r`, `weight` |  | no |  |
-| `w_tilde` | whole | `w_tilde_step` | `r`, `weight` |  | no |  |
+| `f` | whole | `f_step` | `r`, `block_weight`, `full_weight` |  | no |  |
+| `r_block_sumsq` | whole | `r_block_sumsq_step` | `r`, `block_weight`, `full_weight` |  | no |  |
+| `w_tilde` | whole | `w_tilde_step` | `r`, `block_weight`, `full_weight` |  | no |  |
 | `xi_tilde` | site | `xi_tilde_step` | `D`, `w_tilde` |  | no |  |
 | `mu_tilde` | left | `mu_tilde_step` | `L`, `mu`, `xi`, `xi_tilde` |  | no | zeros |
 | `nu_tilde` | right | `nu_tilde_step` | `R`, `nu`, `xi`, `xi_tilde` |  | no | zeros |
@@ -81,7 +81,7 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `eta_D_dot` | whole | `identity_step` | `_frame.eta_D_dot` | `variations` | yes |  |
 | `Jp` | site | `Jp_step` | `_frame.eta_D_dot`, `D`, `eta`, `V` | `variations` | yes |  |
 | `Jp` | site | `Jp_step` | `_raw.eta_D_dot`, `D`, `eta_D`, `D_dot` | `core_directions` | yes |  |
-| `Jp_norm_sq` | whole | `Jp_norm_sq_step` | `Jp`, `weight` |  | yes |  |
+| `Jp_norm_sq` | whole | `Jp_norm_sq_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
 | `xi_tilde_dot` | site | `xi_tilde_dot_step` | `D_dot`, `w_tilde` | `core_directions` | yes |  |
 | `mu_tilde_dot` | left | `mu_tilde_dot_step` | `L`, `mu_dot`, `mu_tilde`, `mu`, `xi_tilde_dot`, `xi_dot`, `xi_tilde`, `xi`, `L_dot` | `core_directions` | yes | zeros |
 | `nu_L_tilde_dot` | right | `nu_tilde_dot_step` | `L`, `_raw.nu_L_dot`, `nu_L_tilde`, `nu_L`, `xi_tilde_dot`, `xi_dot`, `xi_tilde`, `xi`, `L_dot` | `core_directions` | yes | zeros |
@@ -90,7 +90,7 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `V_tilde_dot` | site | `V_tilde_dot_step` | `_eta_D_tilde_dot_top`, `_raw.eta_D_dot`, `w`, `w_tilde` | `core_directions` | yes |  |
 | `H_tilde_dot` | site | `H_tilde_dot_step` | `mu_tilde_dot`, `mu_dot`, `mu_tilde`, `mu`, `xi_tilde_dot`, `xi_dot`, `xi_tilde`, `xi`, `nu_L_tilde_dot`, `_raw.nu_L_dot`, `nu_L_tilde`, `nu_L` | `core_directions` | yes |  |
 | `Kp` | whole | `g_step` | `V_tilde_dot`, `H_tilde_dot` | `core_directions` | yes |  |
-| `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `weight` |  | yes |  |
+| `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
 | `_Jp.xi_tilde` | site | `xi_tilde_step` | `D`, `_Jp.w_tilde` |  | yes |  |
 | `_Jp.mu_tilde` | left | `mu_tilde_step` | `L`, `mu`, `xi`, `_Jp.xi_tilde` |  | yes | zeros |
 | `_Jp.nu_tilde` | right | `nu_tilde_step` | `R`, `nu`, `xi`, `_Jp.xi_tilde` |  | yes | zeros |
@@ -119,7 +119,8 @@ from a raw ``Jp`` would give a mixed product with no use.
 ``K``, the seed reading ``Jp`` for ``r``. ``JtJp`` is the twin of ``g``. The full ``eta_tilde`` has no twin. ``JtJp``
 has a second route, from a held ``Jp`` with no direction (``held:Jp``, P12): the twin path is linear in ``Jp``, so
 **holding any vector of** ``Jp``'s **shape as** ``Jp`` **gives** ``J^T`` **of that vector** (the seed is the data metric
-of the held vector at ``gamma = 1``, ``weight**2`` times it, turned; with no weight, the vector itself). The transposes
+of the held vector at ``gamma = 1``, ``block_weight**2 * full_weight**2`` times it, turned; with no weight, the
+vector itself). The transposes
 take this route for ``c``, an element of ``Y`` with the shape of ``z`` (they pass no weight), with a stack ``K`` read
 off the held ``Jp``; a direction, when given, wins, and its ``K`` must agree.
 
@@ -180,7 +181,7 @@ whose whole steps take the kind) and the apply kind's own rows, its twins includ
 | `V_tilde_dot` | site | `V_top_step` | `_eta_D_tilde_dot_top`, `w` | `core_directions` | yes |  |
 | `H_tilde_dot` | site | `H_tilde_step` | `mu_dot`, `mu`, `xi_dot`, `xi`, `nu_L_tilde_dot`, `nu_L_tilde` | `core_directions` | yes |  |
 | `Kp` | whole | `g_step` | `V_tilde_dot`, `H_tilde_dot` | `core_directions` | yes |  |
-| `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `weight` |  | yes |  |
+| `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
 | `_Jp.nu_tilde` | right | `nu_step` | `R`, `xi` |  | yes | _Jp.w_tilde |
 | `_Jp.eta_tilde_top` | site | `eta_top_step` | `mu`, `U`, `_Jp.nu_tilde`, `w` |  | yes |  |
 | `_Jp.V_tilde` | site | `V_top_step` | `_Jp.eta_tilde_top`, `w` |  | yes |  |
@@ -306,9 +307,8 @@ over them). The engine
 masks once on entry, every input with the masks of the object it is defined at (``_UNIFORM_MASKS``): the stores with
 their own; ``V``, ``H`` and ``Vc`` with the frame's variation masks; ``D_dot`` and ``L_dot`` with the frame's ``D`` and
 ``L`` masks, never the point's (a superset at TT slack); every Tucker-shaped input, the sample and probe's ``y``
-with the shape mask on the mode axis ``N`` (the sample's jet axes untouched: their slots are coefficients; a ``y``
-with an edge of 1 is broadcast to ``N`` by its mask, so that its value cannot reach the padding of ``r``), and probe's
-weight when its edge is ``N`` (an edge of 1 has no padding, and multiplies padding that is zero); a held
+with the shape mask on the mode axis ``N`` (the sample's jet axes untouched: their slots are coefficients), and
+probe's full weight likewise (its edge is always ``N``; the block weight has no edge and is not masked); a held
 variable with its table's masks (padding is not a value). The start values carry ones on the real slots of their end
 bond only. The sample is packed (``pack_if_ragged`` with ``len_P=len(order)``: the modes' jet axes brought to their
 largest size by zero coefficients, which are data). The entries kind's numpy index outside ``[-N_i, N_i)`` raises an
@@ -382,9 +382,12 @@ _PLAIN_ROWS = (
 
 _RESIDUAL_ROWS = (
     Rule('r',              ('whole', 'r_step'),             ('z', 'y'),                    frozenset({'y'}),  False),
-    Rule('f',              ('whole', 'f_step'),             ('r', 'weight'),               _NONE,             False),
-    Rule('r_block_sumsq',  ('whole', 'r_block_sumsq_step'), ('r', 'weight'),               _NONE,             False),
-    Rule('w_tilde',        ('whole', 'w_tilde_step'),       ('r', 'weight'),               _NONE,             False),
+    Rule('f',              ('whole', 'f_step'),             ('r', 'block_weight', 'full_weight'),
+                                                                                           _NONE,             False),
+    Rule('r_block_sumsq',  ('whole', 'r_block_sumsq_step'), ('r', 'block_weight', 'full_weight'),
+                                                                                           _NONE,             False),
+    Rule('w_tilde',        ('whole', 'w_tilde_step'),       ('r', 'block_weight', 'full_weight'),
+                                                                                           _NONE,             False),
 )
 
 _DOT_ROWS = (
@@ -412,7 +415,8 @@ _DOT_ROWS = (
 )
 
 _DOT_SUM_ROWS = (
-    Rule('Jp_norm_sq',     ('whole', 'Jp_norm_sq_step'),    ('Jp', 'weight'),              _NONE,             True),
+    Rule('Jp_norm_sq',     ('whole', 'Jp_norm_sq_step'),    ('Jp', 'block_weight', 'full_weight'),
+                                                                                           _NONE,             True),
 )
 
 _PROBE_Z_ROWS = (
@@ -717,7 +721,8 @@ _PROBE_COREWISE_GRAPH = _GRAPHS['probe', '_corewise']
 _KINDS = ('probe', 'apply', 'entries')
 
 _STORES = frozenset({'D', 'U', 'L', 'R'})                   # the stores of a manifold frame
-_ARGUMENTS = frozenset({'w', 'index', 'y', 'weight', 'Vc', 'V', 'H', 'D_dot', 'L_dot'})   # what a row may read but
+_ARGUMENTS = frozenset({'w', 'index', 'y', 'block_weight', 'full_weight', 'Vc', 'V', 'H', 'D_dot', 'L_dot'})
+                                                    # what a row may read but
                                                     # the stores: 'w' the sample (input jets) or 'index' (the entries
                                                     # kind's grid points); V, H the variations; D_dot, L_dot the core
                                                     # directions
@@ -882,10 +887,10 @@ class HeldVariables:
     It checks no shape: the engine checks every held variable it is handed, at every call, against the shapes of its
     table, and trusts the values. **One contract on a value:** a held ``Jp`` need not be the output of a direction.
     ``JtJp`` is linear in ``Jp``, so holding any vector ``c`` of ``Jp``'s shape as ``Jp`` (with no direction) gives
-    ``J^T`` of ``weight**2 c``: this is how the transposes compute ``J^T c`` (they pass no weight), ``K`` read off
-    ``c``. Where jax is importable it is a registered pytree: the filled slots are the leaves, the set of filled slots
-    is the static structure. It refuses ``==`` and is unhashable, as every array-carrying class of the library is:
-    compare the slots you mean.
+    ``J^T`` of ``M c``, ``M = block_weight**2 * full_weight**2``: this is how the transposes compute ``J^T c`` (they
+    pass no weight), ``K`` read off ``c``. Where jax is importable it is a registered pytree: the filled slots are the
+    leaves, the set of filled slots is the static structure. It refuses ``==`` and is unhashable, as every
+    array-carrying class of the library is: compare the slots you mean.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.sampling_variables import HeldVariables
@@ -1108,10 +1113,10 @@ def _check_stacks(
     and of ``Vc`` exactly the sizes the stores give (P12a, round 1): ``V[i]`` and ``Vc[i]`` ``(nU_i, N_i)``, ``H[i]``
     ``(rL_i, nD_i, rR_(i+1))``, ``D_dot[i]`` ``(nD_i, N_i)`` and ``L_dot[i]`` ``(rL_i, nD_i, rL_(i+1))`` (on a corewise
     point, its own; on the uniform layout, the supercores' padded sizes). Structural: a ``ValueError`` naming the
-    operand. ``y`` and the weight are checked by ``_check_data_space`` (each axis 1 or ``z``'s size: there a size
-    of 1 is meant), the jet sizes by the checkers of :py:mod:`t3toolbox.backend.jets`. Its cost is about ``5d`` comparisons of short integer tuples per
-    call, at trace time only under ``jit``. (A removable check, pending O-18: delete this function, its one call and
-    its test class.)'''
+    operand. ``y`` and the two weights are checked by ``_check_y``, ``_check_full_weight`` and ``_check_block_weight``
+    (where they allow a size of 1, it is meant), the jet sizes by the checkers of :py:mod:`t3toolbox.backend.jets`. Its
+    cost is about ``5d`` comparisons of short integer tuples per call, at trace time only under ``jit``. (A removable
+    check, pending O-18: delete this function, its one call and its test class.)'''
     C, W, m = setting.C, setting.W, len(setting.order)
     core_ndim = {'D': 2, 'U': 3, 'L': 3, 'R': 3}
     operands = [(name, cores, core_ndim[name]) for name, cores in stores.items()]
@@ -1169,41 +1174,109 @@ def _check_stacks(
                                  '%s, where d = %d and N = %d' % (np.shape(sample), d, N))
 
 
-def _check_data_space(
+def _data_space_arrays(
         setting:  _Setting,
-        name:     str,                      # 'y' or 'weight', for the message
+        name:     str,                      # 'y' or 'the full weight', for the messages
         value:    typ.Any,                  # of the type of z: probe len=d (or a mode-leading array); else one array
         edges:    typ.Tuple[int, ...],      # probe: the mode edge of each array, N_i (ragged) or the padded N (packed)
-) -> None:
-    '''``y`` and the weight are of the type of ``z``: for probe exactly ``d`` arrays (a tuple, a list, or one array
-    whose first axis is the mode), each of the rank of ``z``'s array, ``F + W + C`` and the mode edge, each axis 1 or
-    ``z``'s size (the edge ``N_i``; ``N`` for a packed one). Structural: a ``ValueError`` naming the object, the mode
-    and the shapes. Static, so it runs under ``jit``. Without it, ``z - y`` would right-align a ``y`` of another rank:
-    a ``y`` with no ``C`` on a stacked model, with ``W`` of the size of ``C``, would be read along ``C`` with no error.
-    The stack of directions ``K`` is never in it (the engine places it, ``_with_K``).'''
-    body = setting.box + setting.W + setting.C
+) -> typ.List[typ.Tuple[typ.Optional[int], NDArray, typ.Tuple[int, ...]]]:  # (mode or None, array, z's shape there)
+    '''The arrays of a data-space object (``y``, the full weight) and the shape each must have: for probe exactly
+    ``d`` arrays (a tuple, a list, or one array whose first axis is the mode), each ``F + W + C`` and the mode
+    edge (``N_i`` ragged, ``N`` packed); for apply one array ``F + W + C``, for entries ``W + C``; a tuple or a
+    list for apply or entries raises. Structural, static.'''
+    body = (setting.box if setting.kind != 'entries' else ()) + setting.W + setting.C
     kind = setting.kind
     if kind != 'probe':
         if isinstance(value, (tuple, list)):
             raise ValueError('sampling_variables: %s of the %s kind is one array, of the type of z; got a %s'
                              % (name, kind, type(value).__name__))
-        expected = [(None, body if kind == 'apply' else setting.W + setting.C)]
-        arrays = [value]
-    else:
-        count = len(value) if isinstance(value, (tuple, list)) else (np.shape(value)[0] if np.ndim(value) else 0)
-        if count != setting.d:
-            raise ValueError('sampling_variables: %s of the probe kind has exactly d = %d arrays, one per mode (a '
-                             'tuple, a list, or one array whose first axis is the mode, of length d); got %d'
-                             % (name, setting.d, count))
-        expected = [(i, body + (int(edges[i]),)) for i in range(setting.d)]
-        arrays = [value[i] for i in range(setting.d)]
-    for (i, shape), array in zip(expected, arrays):
+        return [(None, value, body)]
+    count = len(value) if isinstance(value, (tuple, list)) else (np.shape(value)[0] if np.ndim(value) else 0)
+    if count != setting.d:
+        raise ValueError('sampling_variables: %s of the probe kind has exactly d = %d arrays, one per mode (a '
+                         'tuple, a list, or one array whose first axis is the mode, of length d); got %d'
+                         % (name, setting.d, count))
+    return [(i, value[i], body + (int(edges[i]),)) for i in range(setting.d)]
+
+
+def _check_y(
+        setting:  _Setting,
+        value:    typ.Any,                  # y: probe len=d (or a mode-leading array); else one array
+        edges:    typ.Tuple[int, ...],      # probe: the mode edge of each array, N_i (ragged) or the padded N (packed)
+) -> None:
+    '''``y``: ``z``'s shape exactly, each ``C`` axis 1 or ``C``'s size; the ``d`` arrays of a probe ``y`` with one
+    pattern of size-1 ``C`` axes. Without it ``z - y`` would right-align a ``y`` of another rank: a ``y`` with no
+    ``C`` on a stacked model, with ``W`` of the size of ``C``, would be read along ``C`` with no error. A
+    ``ValueError`` naming the mode and the shapes.'''
+    arrays = _data_space_arrays(setting, 'y', value, edges)
+    first = (len(setting.box) if setting.kind != 'entries' else 0) + len(setting.W)
+    loose = tuple(range(first, first + len(setting.C)))             # the C axes: 1 or C's size
+    for i, array, shape in arrays:
         got = tuple(np.shape(array))
-        if len(got) != len(shape) or any(a not in (1, b) for a, b in zip(got, shape)):
-            raise ValueError('sampling_variables: %s%s has shape %s; it is of the type of z, whose array there has '
-                             'shape %s (F + W + C%s): the same rank, each axis 1 or that size, and never the stack '
-                             'of directions K' % (name, '' if i is None else ' (mode %d)' % i, got, shape,
-                                                  ' and the mode edge' if kind == 'probe' else ''))
+        if len(got) != len(shape) or any(a != b and not (k in loose and a == 1)
+                                         for k, (a, b) in enumerate(zip(got, shape))):
+            raise ValueError('sampling_variables: y%s has shape %s, where z has shape %s there (F + W + C%s): y has '
+                             "z's shape exactly, but that each C axis may be 1 (data shared by the stack); a size-1 "
+                             'sample, jet or edge axis is not broadcast, and y never carries the stack of directions K'
+                             % ('' if i is None else ' (mode %d)' % i, got, shape,
+                                ' and the mode edge' if i is not None else ''))
+    patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _ in arrays]
+    for i, pattern in enumerate(patterns):
+        if pattern != patterns[0]:
+            raise ValueError('sampling_variables: the d arrays of a probe y have one pattern of size-1 C axes: mode 0 '
+                             'has the C axes %s, mode %d %s; write the shared ones out with np.broadcast_to'
+                             % (patterns[0], i, pattern))
+
+
+def _check_full_weight(
+        setting:  _Setting,
+        value:    typ.Any,                  # the full weight: probe len=d (or a mode-leading array); else one array
+        edges:    typ.Tuple[int, ...],      # probe: the mode edge of each array, N_i (ragged) or the padded N (packed)
+) -> None:
+    '''The full weight: ``z``'s shape, each ``W`` and ``C`` axis 1 or its size, the jet axes and the edge exact;
+    the ``d`` arrays of a probe full weight with one pattern of size-1 ``W`` and ``C`` axes (they may differ only
+    in the edge; the message names ``np.broadcast_to``). Never the stack of directions ``K``: the engine places
+    it (``_with_K``). A ``ValueError``.'''
+    arrays = _data_space_arrays(setting, 'the full weight', value, edges)
+    first = len(setting.box) if setting.kind != 'entries' else 0
+    loose = tuple(range(first, first + len(setting.W) + len(setting.C)))     # the W and C axes: 1 or their size
+    for i, array, shape in arrays:
+        got = tuple(np.shape(array))
+        if len(got) != len(shape) or any(a != b and not (k in loose and a == 1)
+                                         for k, (a, b) in enumerate(zip(got, shape))):
+            raise ValueError('sampling_variables: the full weight%s has shape %s, where z has shape %s there (F + W + '
+                             "C%s): the full weight has z's shape, but that each W and each C axis may be 1; the jet "
+                             'axes%s are exact, and it never carries the stack of directions K (the engine places it)'
+                             % ('' if i is None else ' (mode %d)' % i, got, shape,
+                                ' and the mode edge' if i is not None else '',
+                                ' and the mode edge' if i is not None else ''))
+    patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _ in arrays]
+    for i, pattern in enumerate(patterns):
+        if pattern != patterns[0]:
+            raise ValueError('sampling_variables: the d arrays of a probe full weight have one pattern of size-1 W and '
+                             'C axes (they may differ only in the edge): mode 0 has the W and C axes %s, mode %d %s; '
+                             'write them out with np.broadcast_to' % (patterns[0], i, pattern))
+
+
+def _check_block_weight(
+        setting:       _Setting,
+        block_weight:  typ.Union[NDArray, float],   # one number per block: probe (d,)+F; apply F; entries ()
+) -> None:
+    '''The block weight: one array of exactly the block shape, ``(d,) + F`` (probe), ``F`` (apply), ``()``
+    (entries); a tuple or a list is a ``TypeError`` (it is one array on both layouts). A ``ValueError`` otherwise,
+    naming the shape it has and the block shape.'''
+    kind = setting.kind
+    expected = ((setting.d,) if kind == 'probe' else ()) + (setting.box if kind != 'entries' else ())
+    if isinstance(block_weight, (tuple, list)):
+        raise TypeError('sampling_variables: the block weight is one array of the block shape %s (a number for '
+                        'entries), the same on both layouts, never a tuple or a list; got a %s'
+                        % (expected, type(block_weight).__name__))
+    got = tuple(np.shape(block_weight))
+    if got != expected:
+        raise ValueError('sampling_variables: the block weight of the %s kind at the jet shape %s has exactly the '
+                         'block shape %s (a block is %s); got shape %s'
+                         % (kind, setting.order, expected,
+                            {'probe': 'a mode at a slot', 'apply': 'a slot', 'entries': 'all of the data'}[kind], got))
 
 
 def _entry(name: str, kind: str) -> typ.Tuple[str, str, typ.Optional[str]]:
@@ -1414,7 +1487,7 @@ _UNIFORM_MASKS = {
     'R': (('right', 'lo'), ('down', None), ('right', 'hi')),
     'V': (('up', None), ('N', None)), 'Vc': (('up', None), ('N', None)),
     'H': (('left', 'lo'), ('down', None), ('right', 'hi')),
-    'w': (('N', None),), 'y': (('N', None),), 'weight': (('N', None),),
+    'w': (('N', None),), 'y': (('N', None),), 'full_weight': (('N', None),),
 }
 # A variable's mask, by the size of its table entry: a bond, site or mode variable over its edge; a block over the
 # axes of the core it stands for ('V' and 'VD' with the shape mask on N).
@@ -1584,7 +1657,8 @@ def computed_names(
         want:              typ.Sequence[str],                # variable names
         order:             typ.Tuple[int, ...] = (),
         y:                 typ.Optional[typ.Any] = None,     # presence only
-        weight:            typ.Optional[NDArray] = None,     # not read
+        block_weight:      typ.Optional[NDArray] = None,     # not read
+        full_weight:       typ.Optional[typ.Any] = None,     # not read
         variations:        typ.Optional[typ.Tuple] = None,   # presence only
         core_directions:   typ.Optional[typ.Tuple] = None,   # presence only
         Vc:                typ.Optional[typ.Sequence[NDArray]] = None,   # presence only
@@ -1597,8 +1671,8 @@ def computed_names(
 
     It reads the facts the engine reads, through the engine's own reading and its cached closure: which of ``y``,
     ``Vc``, ``variations`` and ``core_directions`` are given (presence only, never the values), the call type of the
-    frame (:py:func:`frame_form`), and ``held``'s filled slots. The sample, the weight, the jet sizes and every value
-    are not read. It raises where the engine raises on those facts, with the engine's messages.
+    frame (:py:func:`frame_form`), and ``held``'s filled slots. The sample, the two weights, the jet sizes and every
+    value are not read. It raises where the engine raises on those facts, with the engine's messages.
 
     It returns the **public** names (the graph's private nodes are internals), as a ``frozenset``. A name that
     ``held`` fills is not in it, wanted or not: the engine reuses it and does not compute it. The sample ``'w'`` is not
@@ -1685,9 +1759,12 @@ def sampling_variables(
         want:              typ.Sequence[str],                # variable names; the return is aligned with them
 
         order:             typ.Tuple[int, ...] = (),         # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        y:                 typ.Optional[typ.Any] = None,     # the data: Y*, of the type of z, each axis 1 or z's size:
+        y:                 typ.Optional[typ.Any] = None,     # the data: Y*, z's shape, only its C axes may be 1:
                                                              #   probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C; entries W+C
-        weight:            typ.Optional[typ.Any] = None,     # omega, of the type of z likewise (no K); None = ones
+        block_weight:      typ.Optional[NDArray] = None,     # one number per block, exact: probe (d,)+F; apply F;
+                                                             #   entries (); None = ones
+        full_weight:       typ.Optional[typ.Any] = None,     # one per measured number: z's shape, its W and C axes 1 or
+                                                             #   full, never K; None = ones
         variations:        typ.Optional[typ.Tuple] = None,   # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
         core_directions:   typ.Optional[typ.Tuple] = None,   # X, (D_dot, L_dot), the shapes of D, L with K+C
         Vc:                typ.Optional[typ.Sequence[NDArray]] = None,   # the frame's Tucker centers: len=d,
@@ -1705,9 +1782,11 @@ def sampling_variables(
     that is not a tuple of nonnegative integers raises; an entries call with jets raises; a wanted variable whose
     argument is missing raises (``r`` without ``y`` or a held ``r``), and so does a held variable of the wrong
     shape. The stacks are checked: every core, ``Vc`` and every input has exactly the ``C`` of ``D[0]`` and the ``W`` of
-    ``w[0]``, and every direction the ``K + C`` of the first (a size-1 axis would broadcast silently); ``y`` and the
-    weight are of the type of ``z``, each array of ``z``'s rank and each axis 1 or ``z``'s size (for probe exactly
-    ``d`` arrays), or a ``ValueError``. It does not check the mode sizes of the sample against the frame's or the jet
+    ``w[0]``, and every direction the ``K + C`` of the first (a size-1 axis would broadcast silently); ``y`` has
+    ``z``'s shape but for ``C`` axes of 1, the full weight ``z``'s shape but for ``W`` and ``C`` axes of 1, the
+    ``d`` arrays of a probe ``y`` or full weight agree in everything but the edge, and the block weight has the
+    block shape exactly, or a ``ValueError`` (a block weight given as a tuple or a list: a ``TypeError``). It does
+    not check the mode sizes of the sample against the frame's or the jet
     sizes (the checkers of :py:mod:`t3toolbox.backend.jets`), and nothing numerical: four inconsistent stores give a wrong answer, with no
     error.
 
@@ -1741,15 +1820,23 @@ def sampling_variables(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     y: sequence of NDArray or NDArray, optional
-        The data, of the type of ``z``: probe ``len=d`` (a tuple, a list, or one array whose first axis is the mode),
-        ``elm_shape=F+W+C+(Ni,)``; apply ``shape=F+W+C``; entries ``shape=W+C``; each axis 1 or that size (a size of 1
-        is the same datum along the axis: data shared by a stack have size-1 ``C`` axes). Needed for ``r`` and what
-        reads it. On the uniform layout probe data may come ragged (packed here) or packed, ``(d,)+F+W+C+(e,)`` with
-        the edge ``e`` 1 or ``N``.
-    weight: sequence of NDArray or NDArray, optional
-        ``omega``, of the type of ``z`` as ``y`` is, never with the stack of directions ``K`` (the engine places it
-        against ``Jp``); it enters squared, through :py:func:`~t3toolbox.backend.jets.data_metric` at ``gamma = 1``.
-        ``None`` is ones. :py:func:`~t3toolbox.backend.jets.blocks_to_weight` makes one from a value per block.
+        The data, of the type of ``z``, with ``z``'s shape exactly but that each ``C`` axis may be 1 (data shared by
+        a stack): probe ``len=d`` (a tuple, a list, or one array whose first axis is the mode),
+        ``elm_shape=F+W+C+(Ni,)``; apply ``shape=F+W+C``; entries ``shape=W+C``. The ``d`` arrays of a probe ``y``
+        have one pattern of size-1 ``C`` axes. Needed for ``r`` and what reads it. On the uniform layout probe data
+        may come ragged (packed here) or packed, ``(d,)+F+W+C+(N,)``.
+    block_weight: NDArray, optional
+        One number per block, exactly the block shape: probe ``shape=(d,)+F`` (a mode at a slot), apply ``F`` (a
+        slot), entries ``()`` (all of the data); one array (a number for entries), the same on both layouts, never a
+        tuple or a list (a ``TypeError``). It sits on the leading axes of ``r`` (row ``i`` on the jet axes of mode
+        ``i``), so it needs no placement against a stack of directions. ``None`` is ones.
+    full_weight: sequence of NDArray or NDArray, optional
+        One number per measured number, of the type of ``z``: ``z``'s shape, but that each ``W`` and each ``C`` axis
+        may be 1 (the same for every sample, or every element of the stack); never the stack of directions ``K`` (the
+        engine places it against ``Jp``). For probe the forms of ``y`` (on the uniform layout ragged, packed here, or
+        packed ``(d,)+F+W+C+(N,)``), the ``d`` arrays with one pattern of size-1 ``W`` and ``C`` axes. ``None`` is
+        ones. The two weights multiply: the rows that read them apply ``block_weight**2 * full_weight**2`` (the data
+        metric at ``gamma = 1``).
     variations: tuple, optional
         The direction in the frame's form, ``(V, H)``: ``V[i]`` of shape ``K+C+(nUi, Ni)``, ``H[i]``
         ``K+C+(rLi, nDi, rR(i+1))``, the stack of directions ``K`` the same for all. Needed for the dot variables,
@@ -1858,7 +1945,6 @@ def sampling_variables(
         if np.ndim(sample) < 1 or np.shape(sample)[0] != d:
             raise ValueError('sampling_variables: the entries kind\'s index has one row per mode, shape (d,) + W with '
                              'd = %d; got shape %s' % (d, np.shape(sample)))
-    y_given, weight_given = y, weight                   # as given, for their check (before any packing)
     masks = None
     if uniform:                                         # the families; the sample packed (zero jet coefficients and
         masks = _families(frame)                        # zero mode padding), its index checked as on ragged
@@ -1868,15 +1954,12 @@ def sampling_variables(
             sample = _uniform_index(sample, shape)
         else:
             sample = ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
-        if kind == 'probe':                             # y and the weight: the data-space packing (edge 1 kept)
-            y = None if y is None else ut3_operations._pack_data_space(y, N)
-            weight = None if weight is None else ut3_operations._pack_data_space(weight, N)
     graph = _GRAPHS[kind, call]
     held_Jp = held['Jp'] if held is not None and 'Jp' in held else None
     setting = _read_setting(kind, stores, sample, order, variations, graph, core_directions,
                             keep_W=not sum_over_samples, masks=masks, held_Jp=held_Jp)
     _check_stacks(setting, stores, sample, Vc, variations, core_directions)
-    for name, given in (('y', y_given), ('the weight', weight_given)):
+    for checker, given in ((_check_y, y), (_check_full_weight, full_weight)):
         if given is not None:                           # as given: ragged against N_i, packed against N
             if not uniform:
                 edges = setting.sizes['N']
@@ -1884,18 +1967,24 @@ def sampling_variables(
                 edges = tuple(frame[-2])                # the real mode sizes
             else:
                 edges = (np.shape(frame[0])[-1],) * setting.d
-            _check_data_space(setting, name, given, edges)
+            checker(setting, given, edges)
+    if block_weight is not None:
+        _check_block_weight(setting, block_weight)
+    if uniform and kind == 'probe':                     # y and the full weight packed, once checked (their modes agree)
+        y = None if y is None else ut3_operations.pack_if_ragged(y, N)
+        full_weight = None if full_weight is None else ut3_operations.pack_if_ragged(full_weight, N)
     if held is not None:
         _check_held(held, setting)
 
     # 4. numpy or jax, and the result dtype over the arrays the closure reads; those are cast once
     held_values = {name: held[name] for name in held_names}
-    use_jax = tree_contains_jax((frame, sample, y, weight, variations, core_directions, Vc,
+    use_jax = tree_contains_jax((frame, sample, y, block_weight, full_weight, variations, core_directions, Vc,
                                  tuple(held_values.values())))
     xnp, xmap, xscan = get_backend(uniform, use_jax)
     V, H = variations if variations is not None else (None, None)
     D_dot, L_dot = core_directions if core_directions is not None else (None, None)
-    inputs = dict(stores, y=y, weight=weight, Vc=Vc, V=V, H=H, D_dot=D_dot, L_dot=L_dot,
+    inputs = dict(stores, y=y, block_weight=block_weight, full_weight=full_weight, Vc=Vc, V=V, H=H, D_dot=D_dot,
+                  L_dot=L_dot,
                   **{('index' if kind == 'entries' else 'w'): sample})
     read = {name for rule in rules for name in _deps(rule)}
     held_counted = held_names & (read | set(want))         # a held variable read by a row, or wanted (an output)
@@ -1909,11 +1998,11 @@ def sampling_variables(
     values.update({name: _cast(held_values[name], dtype, xnp) for name in held_counted})
     if uniform:                                         # mask once: every input by the object it is defined at,
         for name in floating:                           # a held variable by its table (padding is not a value)
-            if name in ('y', 'weight') and kind != 'probe':          # apply's and entries' have no N edge
+            if name in ('y', 'full_weight') and kind != 'probe':     # apply's and entries' have no N edge
                 continue
-            if name == 'weight' and (values[name] is None or np.shape(values[name])[-1] == 1):
-                continue                                # None is ones; an edge of 1 has no padding to mask (the probe
-                                                        # y always: its value must not reach r's padding)
+            if name == 'full_weight' and values[name] is None:
+                continue                                # None is ones; the full weight always (its edge is N), the
+                                                        # block weight never (no edge: no entry in _UNIFORM_MASKS)
             if name in _UNIFORM_MASKS:
                 values[name] = _masked(values[name], _UNIFORM_MASKS[name], masks)
         for name in held_counted:

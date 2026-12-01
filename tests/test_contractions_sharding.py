@@ -269,19 +269,19 @@ class TestTheEngineShardsOverW(unittest.TestCase):
                                     ('ragged', (3,), (2,))):
             case = tsu.UniformCase('probe', (), (), True, False, order, F_in, '_manifold', W=W, seed=5)
             arguments = case.arguments() if layout == 'uniform' else case.ragged_arguments((), ())
-            weight = arguments['weight']
-            arguments = {k: v for k, v in arguments.items() if k not in ('y', 'weight', 'order')}
+            weight = arguments['full_weight']                   # sharded with W; the block weight closed over
+            arguments = {k: v for k, v in arguments.items() if k not in ('y', 'full_weight', 'order')}
             frame = case.frame if layout == 'uniform' else case.ragged_frame(())
             m = len(order)
             if layout == 'uniform':
                 fn = lambda sample, y, weight: sv.sampling_variables('probe', frame, sample, ('g', 'Kp'), order=order,
-                                                                     y=y, weight=weight, **arguments)
+                                                                     y=y, full_weight=weight, **arguments)
                 args = (case.sample, case.y, weight)
                 specs = (P(*([None] * (1 + m) + ['w', None])),) * 3
             else:
                 d = len(case.ragged_sample)
                 fn = lambda *a: sv.sampling_variables('probe', frame, list(a[:d]), ('g', 'Kp'), order=order,
-                                                      y=list(a[d:2 * d]), weight=list(a[2 * d:]), **arguments)
+                                                      y=list(a[d:2 * d]), full_weight=list(a[2 * d:]), **arguments)
                 args = tuple(case.ragged_sample) + tuple(case.ragged_y) + tuple(weight)
                 specs = tuple(P(*([None] * m + ['w', None])) for _ in args)
             with self.subTest(layout=layout, order=repr(order)):

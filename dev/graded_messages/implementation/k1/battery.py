@@ -5,7 +5,9 @@
     PYTHONPATH=<tree> python -B battery.py OUT_PREFIX part0    # on the tree after part 0 (the batch has kind, order;
                                                                #   one field `weight`)
     PYTHONPATH=<tree> python -B battery.py OUT_PREFIX new      # on the tree after part 5 (block_weight, full_weight)
-    python battery.py --compare OLD_PREFIX NEW_PREFIX [--expect part0|new]
+    PYTHONPATH=<tree> python -B battery.py OUT_PREFIX part2    # on the tree after part 2 or 3 (the engine on two
+                                                               #   weights; the batch still part0's one weight)
+    python battery.py --compare OLD_PREFIX NEW_PREFIX [--expect part0|part2|new]
 
 Not a test: the record of K1's gate (K1_DESIGN_NOTE.md section 7). The same script runs on every tree; only the
 adapter below (`_Api`) differs, by FORM: how an oracle and a batch are made, how a batch is drawn, counted and packed,
@@ -30,6 +32,10 @@ Expectations (`--compare`):
 - `--expect part0`: every key bitwise (dtype, shape, every bit), the optimizer paths included; the keys equal.
 - `--expect new`: bitwise but for the keys listed by the note's section 7.2 (the "both" rows, the uniform
   `y_block_sumsq` and `f_resolution`, the jitted rows), which are compared to their tolerances.
+- `--expect part2` (an intermediate tree, added by part 2's implementer): the engine's rows (`engine/`, and the
+  dtype rows `engine_dtype/`) bitwise, but the "both" rows to rounding, their keys and notes equal; every other key
+  is listed with what it became (a refusal through the oracle's bridge, or the same), not judged: those rows go through
+  the batch, which is one-weight until part 4.
 """
 import json
 import sys
@@ -46,7 +52,7 @@ RTOL_ROUNDING, RTOL_JAX = 1e-13, 1e-12
 # ---------------------------------------------------------------------------------------------------------------------
 class _Api:
     def __init__(self, form):
-        assert form in ('old', 'part0', 'new'), form
+        assert form in ('old', 'part0', 'part2', 'new'), form
         self.form = form
         import t3toolbox.backend.fitting as bfit
         import t3toolbox.backend.jets as jets
@@ -81,7 +87,7 @@ class _Api:
         return B(kind, order, sample, y, weight=w, minibatch_scale=scale, drawn_indices=indices)
 
     def engine_weights(self, kind, order, y, block, full):
-        if self.form == 'new':
+        if self.form in ('new', 'part2'):
             return dict(block_weight=block, full_weight=full)
         return dict(weight=self._weight(kind, order, y, block, full))
 
@@ -224,6 +230,32 @@ def engine_rows(api, rec):
                             rec.put('%s/%s' % (case, name), value)
                     except Exception as exc:
                         rec.error(case, exc)
+
+
+def engine_dtype_rows(api, rec):
+    '''The result dtype with a weight of lower precision than the data (K1 part 2's prose review, finding 1): the
+    lowest floating precision of the data and every weight given. Probe at (1,) on a manifold frame, ragged.'''
+    import t3toolbox.backend.sampling_variables as sv
+    f32 = lambda v: [np.asarray(a, np.float32) for a in v] if isinstance(v, list) else np.asarray(v, np.float32)
+    for label, which, data32 in (('block float32, data float64', ('block32', None), False),
+                                 ('full float32, data float64', (None, 'full32'), False),
+                                 ('data float32, block float64', ('block', None), True),
+                                 ('both float32, data float64', ('block32', 'full32'), False)):
+        case = 'engine_dtype/%s' % label
+        try:
+            rng, x, sample, y, block, full = _problem(13, 'probe', (1,))
+            frame = _frame_data(x, 'manifold')
+            pick = {'block': block, 'block32': f32(block), 'full': full, 'full32': f32(full), None: None}
+            b, f = pick[which[0]], pick[which[1]]
+            if data32:
+                frame = tuple(tuple(np.asarray(c, np.float32) for c in store) for store in frame)
+                sample, y = f32(list(sample)), f32(y)
+            kw = api.engine_weights('probe', (1,), y, b, f)
+            out = sv.sampling_variables('probe', frame, sample, ('f', 'r', 'w_tilde', 'g'), order=(1,), y=y, **kw)
+            for name, value in zip(('f', 'r', 'w_tilde', 'g'), out):
+                rec.put('%s/%s' % (case, name), value)
+        except Exception as exc:
+            rec.error(case, exc)
 
 
 def oracle_rows(api, rec):
@@ -416,8 +448,11 @@ def jit_rows(api, rec):
 def main_record(prefix, form):
     api = _Api(form)
     rec = _Record()
-    for part in (engine_rows, oracle_rows, batch_rows, display_rows, optimizer_rows, jit_rows):
-        part(api, rec)
+    for part in (engine_rows, engine_dtype_rows, oracle_rows, batch_rows, display_rows, optimizer_rows, jit_rows):
+        try:                                            # an intermediate tree may refuse a whole part (part2:
+            part(api, rec)                              # the display's probe block weight, through the bridge)
+        except Exception as exc:
+            rec.error(part.__name__, exc)
     np.savez_compressed(prefix + '.npz', **rec.arrays)
     with open(prefix + '.json', 'w') as f:
         json.dump(rec.notes, f, indent=0, sort_keys=True)
@@ -425,7 +460,64 @@ def main_record(prefix, form):
                                                    sum(1 for v in rec.notes.values() if v.startswith('raises'))))
 
 
+def compare_part2(a, b):
+    '''The engine's rows bitwise (the "both" rows to rounding), keys and notes equal; every other key listed.'''
+    za, zb = np.load(a + '.npz'), np.load(b + '.npz')
+    na, nb = json.load(open(a + '.json')), json.load(open(b + '.json'))
+    engine = lambda k: k.startswith('engine/') or k.startswith('engine_dtype/')
+    bad, counts = [], dict(bitwise=0, rounding=0)
+    ka, kb = {k for k in za.files if engine(k)}, {k for k in zb.files if engine(k)}
+    if ka != kb:
+        bad.append('engine array keys differ: %s / %s' % (sorted(ka - kb)[:10], sorted(kb - ka)[:10]))
+    ea, eb = {k: v for k, v in na.items() if engine(k)}, {k: v for k, v in nb.items() if engine(k)}
+    if ea != eb:
+        bad.append('engine notes differ: %s' % [(k, ea.get(k), eb.get(k)) for k in sorted(set(ea) | set(eb))
+                                                 if ea.get(k) != eb.get(k)][:10])
+    for key in sorted(ka & kb):
+        x, y = za[key], zb[key]
+        if x.dtype == y.dtype and x.shape == y.shape and x.tobytes() == y.tobytes():
+            counts['bitwise'] += 1
+            continue
+        both = '/both/' in key or '/both float32' in key        # the regrouped product; float32 to its precision
+        if both and x.dtype == y.dtype and x.shape == y.shape:
+            rel = float(np.linalg.norm((x - y).ravel()) / max(np.linalg.norm(y.ravel()), 1e-300))
+            if rel <= (RTOL_ROUNDING if x.dtype == np.float64 else 1e-6):
+                counts['rounding'] += 1
+                continue
+        bad.append('%s: %s %s vs %s %s' % (key, x.dtype, x.shape, y.dtype, y.shape))
+    print('engine rows: %d keys compared: %s; %d engine notes, equal: %s' % (len(ka & kb), counts, len(ea), ea == eb))
+    other_a = {k for k in set(za.files) | set(na) if not engine(k)}
+    other_b = {k for k in set(zb.files) | set(nb) if not engine(k)}
+    same, changed = 0, []
+    for key in sorted(other_a | other_b):
+        va = na.get(key) if key in na else (za[key] if key in za.files else None)
+        vb = nb.get(key) if key in nb else (zb[key] if key in zb.files else None)
+        if isinstance(va, np.ndarray) and isinstance(vb, np.ndarray) and va.dtype == vb.dtype and \
+                va.shape == vb.shape and va.tobytes() == vb.tobytes():
+            same += 1
+        elif isinstance(va, str) and va == vb:
+            same += 1
+        else:
+            changed.append(key)
+    # a changed row is listed by its case (the prefix before the output name), with what it became
+    cases = {}
+    for key in changed:
+        prefix = key if key in nb else key.rsplit('/', 1)[0]
+        while prefix and prefix not in nb and '/' in prefix:
+            prefix = prefix.rsplit('/', 1)[0]
+        cases.setdefault(prefix, nb.get(prefix, 'differs (arrays)'))
+    print('other rows: %d keys the same, %d changed, in %d cases:' % (same, len(changed), len(cases)))
+    for prefix in sorted(cases):
+        print('  CHANGED %s -> %s' % (prefix, cases[prefix]))
+    for line in bad[:50]:
+        print('MISMATCH', line)
+    print('RESULT (engine rows):', 'PASS' if not bad else 'FAIL (%d)' % len(bad))
+    return not bad
+
+
 def compare(a, b, expect):
+    if expect == 'part2':
+        return compare_part2(a, b)
     za, zb = np.load(a + '.npz'), np.load(b + '.npz')
     na, nb = json.load(open(a + '.json')), json.load(open(b + '.json'))
     bad = []

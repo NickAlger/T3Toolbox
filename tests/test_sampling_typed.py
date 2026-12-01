@@ -400,7 +400,7 @@ class TestTheEngineTypeColumn(Fixture):
             if base_name == 'frame' else dict(core_directions=self.core)
 
         def run(base, sample, y, weight, dd):
-            return sv.sampling_variables(kind, base, sample, names, order=order, y=y, weight=weight, **dd)
+            return sv.sampling_variables(kind, base, sample, names, order=order, y=y, full_weight=weight, **dd)
         return run, directions
 
     def public(self, kind, base_name):

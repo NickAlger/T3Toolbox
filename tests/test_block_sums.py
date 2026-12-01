@@ -10,10 +10,12 @@
   (``tests/oracle_sweeps/oracle.py``: ``weighted_residual_full``, ``weighted_full``, ``block_sumsq_full``), with ``z``
   per stack element from the reference module (``sampling_definitions``, the dense definitions); every kind, the jet
   shapes ``()``, ``(2,)``, ``(1, 1)``; weights per entry with zeros, per sample with a zero, constant per block, none;
-  ``y`` full, shared by the stack, shared by the samples, and (probe) constant over the mode edge.
+  ``y`` full, shared by the stack, shared by the samples, and (probe) constant over the mode edge. Since K1's part 2
+  the engine gets the per-block weight as its block weight and every other weight, and ``y``, written out to ``z``'s
+  shape but on the stack axes it may share; the oracle half keeps the old forms until K1's part 4.
 - **Data shared by the stack or the samples** count once per entry of ``z``: ``y_block_sumsq`` is ``|C|`` (or ``|W|``)
   times one copy's (the display's ratio was off by ``sqrt |C|`` before M3).
-- **No weight is the sum of squares**: ``weight=None``, full-form ones and ``blocks_to_weight`` of ones give ``Σ r²``
+- **No weight is the sum of squares**: no weight, a full weight of ones and a block weight of ones give ``Σ r²``
   bitwise; ``y_block_sumsq`` unweighted on a full ``y`` is ``data_block_norms(y)**2``.
 - **The scale**: on a drawn batch both sums are ``n / b`` times the dense sums over the drawn samples, and their ratio
   is the plain subset's; the law ``1/2 Σ_b r_block_sumsq = Σ_C f`` (two routes of the engine, a consistency check).
@@ -136,6 +138,30 @@ def weight_forms(rng, kind, order, C):
             'per block': blocks_to_weight(kind, order, blocks, y_like)}
 
 
+def written_out(kind, order, value, C, loose):
+    """``value`` (of the type of ``z``) with each size-1 axis written out to ``z``'s size (``np.broadcast_to``: the same
+    values), but on the stack axes ``loose`` (``'C'`` for ``y``, ``'WC'`` for a full weight), where a size of 1 is
+    legal for the engine since K1's part 2."""
+    if value is None:
+        return None
+    m, full = len(order), z_shapes(kind, order, W, C)
+    axes = (set(range(m, m + len(W))) if 'W' in loose else set()) | \
+        (set(range(m + len(W), m + len(W) + len(C))) if 'C' in loose else set())
+    arrays = list(value) if kind == 'probe' else [value]
+    return of_type(kind, [np.broadcast_to(a, tuple(np.shape(a)[k] if k in axes else n for k, n in enumerate(s)))
+                          for a, s in zip(arrays, full)])
+
+
+def engine_weight(kind, order, label, weight, C):
+    """The engine's keywords for a weight of `weight_forms` (since K1's part 2): ``'per block'`` is the block weight
+    (its blocks read off the placed array, whose other axes are 1), every other a full weight written out but on
+    ``W`` and ``C``."""
+    if label == 'per block':
+        return dict(block_weight=np.reshape(weight, ((len(SHAPE),) if kind == 'probe' else ())
+                                            + tuple(n + 1 for n in order)))
+    return dict(full_weight=written_out(kind, order, weight, C, 'WC'))
+
+
 def dense_sums(kind, order, frame_at, sample, y, weight, C):
     """The two block sums by the dense oracle: summed over the stack elements of loops over the blocks of
     ``omega * (z_c - y_c)`` and ``omega * y_c``, each written out to ``z_c``'s shape by ``np.repeat``."""
@@ -194,7 +220,8 @@ class TestAgainstDenseSums(unittest.TestCase):
                         calls = [('frame', frame, batch), ('point', x.data, batch), ('uniform', xu.data, pb)]
                         with self.subTest(kind=kind, order=order, C=C, y=y_label, weight=w_label):
                             (engine,) = sv.sampling_variables(kind, frame, sample, ('r_block_sumsq',), order=order,
-                                                              y=y, weight=weight)
+                                                              y=written_out(kind, order, y, C, 'C'),
+                                                              **engine_weight(kind, order, w_label, weight, C))
                             self.assertEqual(np.shape(engine), np.shape(r_ref))
                             self.assertLess(relerr(engine, r_ref), 1e-12, 'engine')
                             for label, fr, b in calls:
@@ -258,12 +285,12 @@ class TestNoWeight(unittest.TestCase):
                 plain = [np.sum(r_i * r_i, axis=tuple(range(m, r_i.ndim))) for r_i in rs]
                 plain = np.stack(plain) if kind == 'probe' else plain[0]
                 blocks = np.ones(((len(SHAPE),) if kind == 'probe' else ()) + tuple(n + 1 for n in order))
-                ones = {'None': None, 'ones': of_type(kind, [np.ones(s) for s in full]),
-                        'blocks of ones': blocks_to_weight(kind, order, blocks, y)}
-                for label, weight in ones.items():
+                ones = {'None': {}, 'ones': dict(full_weight=of_type(kind, [np.ones(s) for s in full])),
+                        'blocks of ones': dict(block_weight=blocks)}
+                for label, weights in ones.items():
                     with self.subTest(kind=kind, order=order, C=C, weight=label):
                         (got,) = sv.sampling_variables(kind, frame, sample, ('r_block_sumsq',), order=order, y=y,
-                                                       weight=weight)
+                                                       **weights)
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(plain).tobytes())
                 if not C:
                     with self.subTest(kind=kind, order=order, name='y_block_sumsq'):

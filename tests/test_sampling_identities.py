@@ -86,12 +86,12 @@ class TestHeld(unittest.TestCase):
     def setUp(self):
         self.problem = tsv.tails_one_axis()
         self.case = defs.MIXED_MODES
-        self.y, self.weight = self.problem.data('probe', self.case)
+        self.y, self.block = self.problem.blocks('probe', self.case)
         self.sample = self.problem.input_jets(self.case)
 
     def call(self, names, **extra):
         return sv.sampling_variables('probe', self.problem.frame, self.sample, names, order=self.case.order,
-                                     y=self.y, weight=self.weight, variations=tsv.stacked_directions(self.problem),
+                                     y=self.y, block_weight=self.block, variations=tsv.stacked_directions(self.problem),
                                      core_directions=tsv.stacked_core_directions(self.problem), **extra)
 
     def test_a_held_variable_gives_the_recomputed_result(self):
@@ -121,7 +121,7 @@ class TestHeld(unittest.TestCase):
         for r2_i, z_i, y_i in zip(r2, z, self.y):
             self.assertLessEqual(defs.relative_error(r2_i, 2.0 * z_i - y_i), TOL)
         (f2,) = sv.sampling_variables('probe', self.problem.frame, self.sample, ('f',), order=self.case.order,
-                                      weight=self.weight, held=sv.HeldVariables(r=r))
+                                      block_weight=self.block, held=sv.HeldVariables(r=r))
         self.assertEqual(float(f2), float(f))
 
 
@@ -147,10 +147,11 @@ class TestGradient(unittest.TestCase):
         A random nonuniform weight, every jet case."""
         problem = tsv.tails_one_axis()
         for case in defs.JET_CASES:
-            y, weight = problem.data('probe', case)
+            y, weight = problem.data('probe', case)             # weight: the block weight placed, z's rank
+            block = problem.block_weight('probe', case)
             sample = problem.input_jets(case)
             g, z = sv.sampling_variables('probe', problem.frame, sample, ('g', 'z'), order=case.order, y=y,
-                                         weight=weight)
+                                         block_weight=block)
             Jp = sdef.Jp('probe', problem.frame, sample, None, case.order, variations=(problem.V, problem.H))
             weights = [np.asarray(weight[i]) for i in range(problem.d)]     # of the type of z: z's rank
             f = lambda t: 0.5 * sum(float(np.sum((w_i * (z_i + t * p_i - y_i)) ** 2))
@@ -172,11 +173,12 @@ class TestTheDirection(unittest.TestCase):
             problem = make()
             variations = tsv.stacked_directions(problem)
             for case in defs.JET_CASES:
-                y, weight = problem.data('probe', case)
+                y, weight = problem.data('probe', case)         # weight: the block weight placed, z's rank
+                block = problem.block_weight('probe', case)
                 sample = problem.input_jets(case)
                 Jp, JtJp, norm_sq, r, g = sv.sampling_variables(
                     'probe', problem.frame, sample, ('Jp', 'JtJp', 'Jp_norm_sq', 'r', 'g'), order=case.order, y=y,
-                    weight=weight, variations=variations)
+                    block_weight=block, variations=variations)
                 lead = case.m + len(problem.W)
                 weights = [np.asarray(weight[i]) for i in range(problem.d)]     # of the type of z: z's rank
                 pair = lambda blocks, p: sum(float(np.sum(a * b)) for a, b in zip(blocks[0] + blocks[1],
@@ -191,7 +193,7 @@ class TestTheDirection(unittest.TestCase):
                         self.assertLessEqual(abs(pair(JtJp_k, p) - float(norm_sq[k])),
                                              TOL * max(abs(float(norm_sq[k])), 1.0))
                         (g_of_Jp,) = sv.sampling_variables('probe', problem.frame, sample, ('g',), order=case.order,
-                                                           weight=weight, held=sv.HeldVariables(r=Jp_k))
+                                                           block_weight=block, held=sv.HeldVariables(r=Jp_k))
                         for a, b in zip(tsv.arrays_of(g_of_Jp), tsv.arrays_of(JtJp_k)):
                             self.assertLessEqual(defs.relative_error(a, b), TOL)
 
