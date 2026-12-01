@@ -385,3 +385,19 @@ Disk: 19 GB free now (8 GB when the session stopped).
     rule "a size of 1 only on a stack axis" should end in one place (K2 adds the public checkers on plain arguments,
     K3 replaces the old ones, K5 rewrites the engine's reading of the forms); the design note of the slice that
     removes the duplicate says so.
+65. **Part 3's review, round 2 (the eighth reviewer): the fixes are right, NOT YET on tests only**
+    (`K1_part3_REVIEW_r2.md`): three of its 35 mutants survive the part's own tests, though the code is right in all
+    three (the full weight's rank check; the minibatch scale's refusal; the inverse converters' division when only a
+    full weight is given). The first would let a full weight of the jets' shape be read along the edge where sizes
+    coincide if the check were ever lost. Three test cells are added by the seventh implementer before part 3 is
+    committed. The reviewer chose to run the whole suite again on the fixed tree: the same 172 red nodes, five new
+    green tests.
+66. **Accepted by name: the weights audit's remaining FAIL on part 3 (four entries).** All four sites pass the block
+    table as the new functions' required third positional argument; the audit pairs only `block_weight=` keywords.
+    It is the audit's limit, read by two reviewers; no site changes.
+67. **"The result may be the input itself or a view of it"**, not "is" (the nine alias sentences of entry 60): on
+    jax the converters return new arrays, so "is" over-claims.
+68. **Part 4's list of sites is produced by a scan, not written by hand** (`k1/part4_sites.py`): the hand-written
+    list of test files was found incomplete three times (by the prose's author, by the builder, by the reviewer:
+    last, 22 harness calls with `weight=` in seven files and a `getattr(pb, 'weight')` in a green test, which a
+    rename would have turned into a silent default). The build's last check is that the scan finds nothing left.
