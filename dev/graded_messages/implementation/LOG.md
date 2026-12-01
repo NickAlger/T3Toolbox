@@ -1730,3 +1730,6 @@ exception rule carried to their callers, the core's acceptance of a mode-leading
 K5, a backend function for a uniform frame's padded width `N`; K5, the re-export removed, the engine's own statement
 of the rule and of `C`, the block weight's two statements; K7, an index at `W = (0,)`; P19, the released names that
 changed (`ut3_operations.pack_vectors`, `unpack_vectors`; `common.xcat`). Decisions: `K_ARC_DECISIONS.md` 84 to 94.
+K2's CI (`8771fe33`, read on the commit after it): green on both legs (py3.11 / numpy 2 / jax; py3.9 / numpy 1 / jax
+0.4.30), the examples and the docs. K3 started (2026-12-01, 17:20): a fresh implementer orients, measures what breaks
+and writes `K3_DESIGN_NOTE.md`; a fresh reviewer writes its own first look (`k3/REVIEWER_PRENOTES.md`).
