@@ -470,3 +470,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
     account and a missing test, `K1_part4_RESPONSE_r1.md`, `K1_part4_REVIEW_r2.md` SIGN OFF). Built by the seventh
     and the eighth implementer, reviewed by the ninth reviewer against its own record of the tree before K1. The
     branch is green again for the first time since part 1.
+76. **Part 5's prose and plan are written by a ninth implementer and built by a tenth** (`k1/prose_edits.md` §9,
+    `K1_part5_PLAN.md`; the scan `k1/part5_sites.py`: 233 sites; a table of the `typ.Any`s on the headers K1
+    touched, `k1/any_table.py`: 83). Its decisions, accepted subject to the prose review: the transposes' docstrings
+    name `batch.data_metric(r)` and the kind's metric by name (the full five-argument call would have pushed 22 lines
+    past 120 columns); `_taylor_weight` folds into `_taylor_block_weight`, its one caller left; the tests are
+    re-based while the old functions still exist, then the functions go; tests whose property still holds are
+    re-based, not deleted (11 test functions go with their subject); `docs/contributor/signature_style.md`'s example
+    signature becomes `probing.t3_probe_corewise_transpose` (the page showed `data_metric`'s). `ω` in two lines of
+    `t3toolbox/fitting.py` is left to P19 (correct if read as the product of the two weights, which the backend
+    defines).

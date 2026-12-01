@@ -11,6 +11,11 @@ missing-`sample` example, `flat_draw`'s and `_require_draw`'s texts, the docstri
 guards, the engine's `full_weight` entry, `check_data`'s O3 sentence, the `ω` lines of `backend/optimizers.py`). Parts 2
 to 5 stay listed changes for the design sign-off; each is completed in full and reviewed before its part is built.
 
+**Status (2026-12-01, the ninth implementer), part 5's prose in full, for review:** §9 (the four one-weight functions
+and their helpers deleted with every text that names them; the fixed substitutions of the docstring-only modules; the
+exemplar of `signature_style.md`; the tests' texts; the pages for P19), against `ff31188e`, built on the scan
+`k1/part5_sites.py`. §9 supersedes §5; §9.10 lists what I corrected in §5 and §7. The plan is `K1_part5_PLAN.md`.
+
 **Status (2026-12-01, the sixth implementer), part 4's prose in full, for review:** §8 (the fitting layer, the
 translation, the pages whose doctests build a weighted batch, and the account of how part 2's red turns green),
 written against the working tree with part 3 built. §8.2 supersedes §4; §8.1 completes §1.2 to §1.7 for part 4
@@ -2397,6 +2402,8 @@ and lacks the full weight and the modes' refusal. Kept for the record.
 
 ## 5. Part 5: the one-line references elsewhere
 
+**Superseded by §9** (part 5's prose in full; §9.10 says what changed).
+
 The fixed substitution in the transposes' docstrings (`tucker_tensor_train.py:3837-3839` and its siblings for apply
 and entries; `uniform_tucker_tensor_train.py`; `manifold.py:765-772`, `:923-926`; `backend/probing.py:116-118` and the
 apply and entries twins): "pass ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is
@@ -4207,3 +4214,748 @@ numbers are part 3's tree's):
   (§8.1.3); `data_metric`'s `r` and return (a per-mode object in two forms); `_check_of_type_of_z`'s `sample`, `value`;
   `_check_against_z`'s `value` (a per-mode object in two forms, or one array); `_take_data_space`'s `value`
   (unchanged); `_y_metric_y_terms` has none.
+---
+
+## 9. Part 5: the public names, the deletions, the pages (in full)
+
+**Status (2026-12-01, the ninth implementer): in full, for review.** Every text part 5 changes in `t3toolbox/` and
+`docs/`, before and after, against the tree of `ff31188e` (part 4 committed); line numbers are that tree's. Each "Before"
+is quoted from the file (checked by `scratchpad/implementer9/check9.py`: every Before block occurs verbatim at its
+lines; every After line in `t3toolbox/` and `docs/` within 120 columns, but the page's line kept byte for byte). Each
+"After" is true of the tree at the end of K1 and of nothing later: the forms are today's (D1), `derivatives_to_taylor`
+and its siblings keep `kind` (K6), the engine masks by a product (K5). Unchanged lines stay byte for byte; where a
+paragraph is re-filled the section says from which line to which. No text below names a part or a slice. The plan of
+the build, its tests and its evidence are `K1_part5_PLAN.md`.
+
+**What part 5 changes, by the scan.** `k1/part5_sites.py` (standard library; `ast`, `tokenize`, `doctest`) finds every
+reference to the four one-weight functions (`data_metric`, `blocks_to_weight`, `derivative_weight_to_taylor_weight`,
+`prepare_derivative_data`) and to the private helpers only they use (computed: `_check_pair`, `_mode_weights`,
+`_taylor_weights`), as a definition, a call, an import, a reference, a string, a cross-reference role or a mention, in
+the library and its doctests, the tests, the examples and the pages, and gives each its verdict. On `ff31188e`: 236
+233 sites. The library: 39 code sites and 15 in its doctests (all inside the deleted functions but the 4 imports, the
+8 `__all__` strings and `_taylor_weight`'s message), and 52 in its prose, 20 of them inside the deleted functions and
+32 outside (20 lines of §9.3, the others of a split naming only the batch's method; `jets.py`'s module docstring 7;
+`_metric` 1; `t3toolbox/fitting.py`'s list 4, on 2 lines). The tests: 100 code sites and 25 in prose. The examples:
+none. The pages' doctests: none. The pages' prose: 2, both in `signature_style.md` (§9.5).
+Nothing else in `backend/fitting.py`, `optimizer_display.py`, `backend/optimizers.py` or `t3toolbox/optimizers.py`
+names an old function (the translation stopped calling them in part 4), and `uniform_tucker_tensor_train.py`, which
+the design note listed among the docstring-only modules, has no such line (its transposes say "no metric" only).
+
+### 9.1 `t3toolbox/backend/jets.py`
+
+#### 9.1.1 The module docstring: the paragraph on `kind` (one name out of a list)
+
+Before (`t3toolbox/backend/jets.py:26-29`):
+
+```text
+**``kind`` says which type an object is of**, in every function that takes it; the object itself is never
+looked at to decide it. For ``'probe'`` the functions that compute (:py:func:`derivatives_to_taylor`,
+:py:func:`taylor_to_derivatives`,
+:py:func:`prepare_derivative_data`) go over the modes along the first axis of the object and return a tuple, one
+```
+
+After (`:26-27` unchanged; `:28-29` become one line; `:30-36` unchanged):
+
+```text
+**``kind`` says which type an object is of**, in every function that takes it; the object itself is never
+looked at to decide it. For ``'probe'`` the functions that compute (:py:func:`derivatives_to_taylor`,
+:py:func:`taylor_to_derivatives`) go over the modes along the first axis of the object and return a tuple, one
+```
+
+`:28` is today's short line, left by the part that renamed the derivative functions so that the lines after it
+stayed: with `prepare_derivative_data` gone the two lines join, and the paragraph's other lines stay byte for byte.
+What the paragraph says stays true of the two functions it then names (they keep `kind` until K6's split, which is not
+named in the text).
+
+#### 9.1.2 The module docstring: the data metric's bullet
+
+Before (`t3toolbox/backend/jets.py:40-42`):
+
+```text
+- **The data metric** ``M: Y* -> Y``, ``gamma * block_weight**2 * full_weight**2 * r``: what a transpose is applied
+  to for the gradient of a weighted fit. :py:func:`probe_data_metric`, :py:func:`apply_data_metric`,
+  :py:func:`entries_data_metric`; :py:func:`data_metric` is the metric of one weight of the type of ``z`` (below).
+```
+
+After (`:40-41` unchanged):
+
+```text
+- **The data metric** ``M: Y* -> Y``, ``gamma * block_weight**2 * full_weight**2 * r``: what a transpose is applied
+  to for the gradient of a weighted fit. :py:func:`probe_data_metric`, :py:func:`apply_data_metric`,
+  :py:func:`entries_data_metric`; a batch has the metric of its kind as its method ``data_metric``.
+```
+
+The batch's method takes the place of the deleted function in the bullet: it is the call a fit makes, and the one
+the six modules of §9.3 name first. (The wording is `t3toolbox/fitting.py`'s, §9.2.)
+
+#### 9.1.3 The module docstring: the paragraph on the functions of one weight, deleted
+
+Before (`t3toolbox/backend/jets.py:85-91`) (the paragraph and the blank line after it):
+
+```text
+**The functions of one weight of the type of** ``z`` (each axis 1 or ``z``'s size): :py:func:`data_metric` (its
+metric, ``gamma * weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py:func:`blocks_to_weight`
+(such a weight from one value per block), :py:func:`derivative_weight_to_taylor_weight` and
+:py:func:`prepare_derivative_data`. A :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` takes the two weights
+above, a block weight as it is; a weight of this one form is a full weight only where its mode, jet and edge axes are
+full (the probe weight of :py:func:`blocks_to_weight`, with an edge of 1, is not).
+
+```
+
+After: nothing. The paragraph "**The data coordinates are Taylor coefficients, everywhere.**" (`:92`) then follows
+the paragraph "**The two weights.**" (`:64-83`) after one blank line. No other text of the module docstring names
+the four functions (the scan, `k1/part5_sites.py`, finds none left in it).
+
+#### 9.1.4 `__all__`
+
+Before (`t3toolbox/backend/jets.py:195-221`):
+
+```text
+__all__ = [
+    # The data metric
+    'probe_data_metric',
+    'apply_data_metric',
+    'entries_data_metric',
+    'data_metric',
+    'blocks_to_weight',
+    # The dual jet
+    'probe_jet_to_dual_jet',
+    'apply_jet_to_dual_jet',
+    'probe_dual_jet_to_jet',
+    'apply_dual_jet_to_jet',
+    # Derivative data
+    'derivatives_to_taylor',
+    'taylor_to_derivatives',
+    'derivative_block_weight_to_taylor',
+    'prepare_probe_derivative_data',
+    'prepare_apply_derivative_data',
+    'derivative_weight_to_taylor_weight',
+    'prepare_derivative_data',
+    # The input jets
+    'affine_jet',
+    'index_to_one_hot',
+    # The checkers of a sample and its data
+    'check_sample',
+    'check_data',
+]
+```
+
+After:
+
+```text
+__all__ = [
+    # The data metric
+    'probe_data_metric',
+    'apply_data_metric',
+    'entries_data_metric',
+    # The dual jet
+    'probe_jet_to_dual_jet',
+    'apply_jet_to_dual_jet',
+    'probe_dual_jet_to_jet',
+    'apply_dual_jet_to_jet',
+    # Derivative data
+    'derivatives_to_taylor',
+    'taylor_to_derivatives',
+    'derivative_block_weight_to_taylor',
+    'prepare_probe_derivative_data',
+    'prepare_apply_derivative_data',
+    # The input jets
+    'affine_jet',
+    'index_to_one_hot',
+    # The checkers of a sample and its data
+    'check_sample',
+    'check_data',
+]
+```
+
+#### 9.1.5 `_taylor_weight` folds into `_taylor_block_weight`, its one caller left (decision P5-2)
+
+Before (`t3toolbox/backend/jets.py:307-338`):
+
+```text
+def _taylor_weight(
+        weight:  typ.Any,           # one array of a weight of the type of z: jet axes after `lead` axes, each 1 or F's
+        order:   typ.Tuple[int, ...],
+        lead:    int,               # 1 for a mode-leading probe array, else 0
+        xnp,
+) -> NDArray:                       # slot k of the jet axes multiplied by k_1! ... k_m!; a size-1 jet axis comes back full
+    weight_X = xnp.asarray(weight)
+    if not order:
+        return weight_X
+    m = len(order)
+    if weight_X.ndim < lead + m:
+        raise ValueError('derivative_weight_to_taylor_weight: a weight of rank %d has no %d jet axes after its %d '
+                         'leading axes; it is of the type of z, its jet axes first (after the mode axis of a '
+                         'mode-leading probe array)' % (weight_X.ndim, m, lead))
+    factors_F = xnp.asarray(_factorials(order), dtype=_lowest_precision_dtype(xnp, weight_X))
+    return weight_X * factors_F.reshape((1,) * lead + factors_F.shape + (1,) * (weight_X.ndim - lead - m))
+
+
+def _taylor_block_weight(
+        block_weight:  typ.Any,             # a block table: (d,)+F or F, checked by the caller
+        order:         typ.Tuple[int, ...],
+        lead:          int,                 # 1 for a probe table (its mode axis first), else 0
+        xnp,
+) -> NDArray:                               # a new array: slot k times k_1! ... k_m!; with no jets a copy
+    '''The Taylor block weight of a block table chosen for derivative residuals: a new array in the table's floating
+    precision (the default float for an integer table), also with no jets, so that a caller who writes into it (a
+    zero on a block) never writes into its own table. With jets, :py:func:`_taylor_weight` on that copy.'''
+    dtype = _lowest_precision_dtype(xnp, block_weight)
+    if dtype is None:
+        dtype = np.dtype(xnp.result_type(float))
+    table = xnp.array(block_weight, dtype=dtype)            # a copy, on numpy and on jax
+    return _taylor_weight(table, order, lead, xnp) if order else table
+```
+
+After:
+
+```text
+def _taylor_block_weight(
+        block_weight:  typ.Union[NDArray, float],   # a block table: (d,)+F or F, checked by the caller
+        order:         typ.Tuple[int, ...],
+        lead:          int,                         # 1 for a probe table (its mode axis first), else 0
+        xnp,
+) -> NDArray:                                       # a new array: slot k times k_1! ... k_m!; with no jets a copy
+    '''The Taylor block weight of a block table chosen for derivative residuals: slot ``k`` of its jet axes (after
+    ``lead`` mode axes) multiplied by ``k_1! ... k_m!``. A new array in the table's floating precision (the default
+    float for an integer table), also with no jets, so that a caller who writes into it (a zero on a block) never
+    writes into its own table.'''
+    dtype = _lowest_precision_dtype(xnp, block_weight)
+    if dtype is None:
+        dtype = np.dtype(xnp.result_type(float))
+    table = xnp.array(block_weight, dtype=dtype)            # a copy, on numpy and on jax
+    if not order:
+        return table
+    factors_F = xnp.asarray(_factorials(order), dtype=dtype)
+    return table * factors_F.reshape((1,) * lead + factors_F.shape)
+```
+
+Why (P5-2): with `derivative_weight_to_taylor_weight` and `_taylor_weights` gone, `_taylor_weight`'s one caller is
+`_taylor_block_weight`, and every line of it that differs from a table's multiplication is about the deleted weight: its
+parameter comment ("one array of a weight of the type of z: jet axes after `lead` axes, each 1 or F's"), its return
+comment ("a size-1 jet axis comes back full") and its `ValueError`, whose message names
+`derivative_weight_to_taylor_weight` and which cannot be reached from `_taylor_block_weight` (both of its callers check
+the table's shape first, `_read_block_weight` and `derivative_block_weight_to_taylor`'s own check). Kept, it would be a
+dead branch with a false text; folded, the arithmetic is the same: the same dtype (`_lowest_precision_dtype` of the
+copy is the copy's dtype), the same factor array, the same reshape (the table's rank is `lead + m`, so the trailing
+`(1,) * (ndim - lead - m)` is empty) and the same one multiply, so the Taylor block weight is bitwise the same (the
+battery's derivative rows and `TestTheDerivativeBlockWeight`'s factorials written out pin it). The parameter's type
+becomes precise (`typ.Union[NDArray, float]`: the apply kind's table at `order = ()` is a number; `_read_block_weight`
+refuses a tuple or a list before it gets here), which moves the comment column; the three comments are today's.
+
+#### 9.1.6 `_metric`: its callers' sentence
+
+Before (`t3toolbox/backend/jets.py:961-964`):
+
+```text
+    for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics,
+    the dual-jet converters, whose divisor is ``_metric`` of ones, the diagonal of ``M``, and :py:func:`data_metric`
+    of this module; the oracle's two sums of the data). Values in a packed ``r_X``'s padding come back multiplied by
+    the weights; masking them is the caller's (the engine's, by a product; the oracle's, by selection).'''
+```
+
+After (`:961` to the end of the docstring re-filled: the deleted name shortens `:962`):
+
+```text
+    for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics
+    and the dual-jet converters of this module, whose divisor is ``_metric`` of ones, the diagonal of ``M``; the
+    oracle's two sums of the data). Values in a packed ``r_X``'s padding come back multiplied by the weights;
+    masking them is the caller's (the engine's, by a product; the oracle's, by selection).'''
+```
+
+`_metric`'s first sentence keeps its final form, written by part 3 ("the data metric's one formula, the only place in
+the library where the weights are squared and multiplied (the dense reference, which must share no code with what it
+checks, reads them by its own)"), which is exactly true once `data_metric` (which read its one weight as a full
+weight through `_metric`) is gone; nothing of the first sentence changes. (The engine "on entry": the engine's steps
+call `_metric`, and the engine checks on entry; the phrase is part 3's and stays.)
+
+#### 9.1.7 Deleted whole: the four functions and the private helpers only they use
+
+Each span is the definition, its docstring with its doctests, its body and the two blank lines after it; the span
+before and after it stays byte for byte. The spans are at `ff31188e`; the scan (`k1/part5_sites.py`) computes the
+private helpers by a fixpoint over `jets.py`'s own call graph (a helper is deleted when every caller is deleted):
+
+| span | what | first line | its last caller in the library |
+|---|---|---|---|
+| `:348-374` | `_mode_weights` | `def _mode_weights(` | `prepare_derivative_data` |
+| `:923-942` | `_check_pair` | `def _check_pair(` | `data_metric`, `prepare_derivative_data` |
+| `:1162-1343` | `data_metric` | `def data_metric(` | the re-export in `t3toolbox/fitting.py` (none in code) |
+| `:1344-1424` | `blocks_to_weight` | `def blocks_to_weight(` | `prepare_derivative_data`; the re-export |
+| `:1576-1647` | `derivative_weight_to_taylor_weight` | `def derivative_weight_to_taylor_weight(` | the re-export |
+| `:1648-1658` | `_taylor_weights` | `def _taylor_weights(` | the two functions around it |
+| `:1659-1767` | `prepare_derivative_data` | `def prepare_derivative_data(` | the re-export |
+
+The section comments (`######## The data metric ####`, `:919-921`; `######## Derivative data ####`, `:1425-1427`) stay:
+each still heads functions (`_metric` and the three metrics; `derivatives_to_taylor` and the rest). No import of
+`jets.py` becomes unused (`itertools`, `math`, `contractions` keep their users: checked by a script on the tree with the
+spans cut), and no kept private helper loses its last caller but `_taylor_weight` (§9.1.5): `_arrays` (`_scale_slots`,
+`_prepare_derivative_data`), `_of_type_of_z`, `_kind_and_order`, `_require_kind` (also `data_preparation`),
+`_factorials`, `_BLOCKS` (`_read_block_weight`) keep theirs.
+
+`data_metric`'s docstring holds the one example of the limit of a kind-free metric (a packed weight with a mode axis of
+1, broadcast over the modes) and, since part 4, its refusal by `probe_data_metric`. Both go with it: the limit has no
+function left to show it on, and the refusal is shown by `probe_data_metric`'s own docstring (`:1056-1067`, the packed
+full weight with a mode axis of 1) and pinned by `test_data_metric.TestTheThreeMetrics.test_the_refusals` ("a packed
+full weight with a mode axis of 1").
+
+### 9.2 `t3toolbox/fitting.py`: the re-exports go (D4)
+
+#### 9.2.1 The module docstring's list
+
+Before (`t3toolbox/fitting.py:36-40`):
+
+```text
+  * derivative data to the library's Taylor coefficients: :py:func:`derivatives_to_taylor`,
+    :py:func:`taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
+    :py:func:`prepare_probe_derivative_data` / :py:func:`prepare_apply_derivative_data`, which do the data, the
+    validation data and the block weight in one call (:py:mod:`t3toolbox.backend.jets`); and, for one weight of the
+    type of ``z``, :py:func:`derivative_weight_to_taylor_weight` and :py:func:`prepare_derivative_data`;
+```
+
+After (`:36-38` unchanged; `:39` ends at the semicolon; `:40` deleted):
+
+```text
+  * derivative data to the library's Taylor coefficients: :py:func:`derivatives_to_taylor`,
+    :py:func:`taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
+    :py:func:`prepare_probe_derivative_data` / :py:func:`prepare_apply_derivative_data`, which do the data, the
+    validation data and the block weight in one call (:py:mod:`t3toolbox.backend.jets`);
+```
+
+Before (`t3toolbox/fitting.py:46-50`):
+
+```text
+  * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
+    ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
+    fit (a batch has the metric of its kind as the method ``batch.data_metric(r)``); and the metric of one weight of
+    the type of ``z``, :py:func:`data_metric`, with :py:func:`blocks_to_weight`, which makes that weight from one value
+    per block;
+```
+
+After (`:46-47` unchanged; `:48` ends at the semicolon; `:49-50` deleted):
+
+```text
+  * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
+    ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
+    fit (a batch has the metric of its kind as the method ``batch.data_metric(r)``);
+```
+
+These are the texts `prose_edits.md` §5 listed for part 5 (its first paragraph after the substitution); part 4 wrote
+everything else of the list in its final form (§8.8.2), so part 5 only cuts.
+
+#### 9.2.2 The import and `__all__`
+
+Before (`t3toolbox/fitting.py:82-97`):
+
+```text
+from t3toolbox.backend.jets import (                # reachable here under their backend names
+    derivatives_to_taylor,
+    taylor_to_derivatives,
+    derivative_block_weight_to_taylor,
+    prepare_probe_derivative_data,
+    prepare_apply_derivative_data,
+    derivative_weight_to_taylor_weight,
+    prepare_derivative_data,
+    probe_data_metric,
+    apply_data_metric,
+    entries_data_metric,
+    data_metric,
+    blocks_to_weight,
+    affine_jet,
+    index_to_one_hot,
+)
+```
+
+After:
+
+```text
+from t3toolbox.backend.jets import (                # reachable here under their backend names
+    derivatives_to_taylor,
+    taylor_to_derivatives,
+    derivative_block_weight_to_taylor,
+    prepare_probe_derivative_data,
+    prepare_apply_derivative_data,
+    probe_data_metric,
+    apply_data_metric,
+    entries_data_metric,
+    affine_jet,
+    index_to_one_hot,
+)
+```
+
+Before (`t3toolbox/fitting.py:107-118`):
+
+```text
+__all__ = ['LocalModel', 'local_model',
+           'LeastSquaresOracle', 'LeastSquaresBatch',
+           # derivative data and the data metric (the backend functions)
+           'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_block_weight_to_taylor',
+           'prepare_probe_derivative_data', 'prepare_apply_derivative_data',
+           'derivative_weight_to_taylor_weight', 'prepare_derivative_data',
+           'probe_data_metric', 'apply_data_metric', 'entries_data_metric', 'data_metric', 'blocks_to_weight',
+           # the input jets (the backend functions)
+           'affine_jet', 'index_to_one_hot',
+           # preparing the data of a fit (the backend functions, and this module's own rescale_coordinates)
+           'data_block_norms', 'equalizing_weight', 'rescale_direction', 'rescale_coordinates',
+           't3_unscale_coordinates']
+```
+
+After:
+
+```text
+__all__ = ['LocalModel', 'local_model',
+           'LeastSquaresOracle', 'LeastSquaresBatch',
+           # derivative data and the data metric (the backend functions)
+           'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_block_weight_to_taylor',
+           'prepare_probe_derivative_data', 'prepare_apply_derivative_data',
+           'probe_data_metric', 'apply_data_metric', 'entries_data_metric',
+           # the input jets (the backend functions)
+           'affine_jet', 'index_to_one_hot',
+           # preparing the data of a fit (the backend functions, and this module's own rescale_coordinates)
+           'data_block_norms', 'equalizing_weight', 'rescale_direction', 'rescale_coordinates',
+           't3_unscale_coordinates']
+```
+
+`t3toolbox.fitting` then re-exports fourteen names of the backend (ten of `jets`, four of `data_preparation`) and
+has one function of its own of a backend name (`rescale_coordinates`); `tests/test_jets.py`'s `TestFrontendReach`
+says "Fourteen" where it says "Eighteen" today, and lists the four old names among those `t3toolbox.fitting` does
+not have (§9.6).
+
+### 9.3 The one-line references in the docstring-only modules: fixed substitutions
+
+The transposes' docstrings tell a user what to pass for the gradient of a weighted fit. Each line is changed by one of
+four fixed substitutions, `KIND` the kind of the docstring's function (read off its name):
+
+- **S1** `` ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``) `` becomes
+  `` ``batch.data_metric(r)`` (or ``KIND_data_metric``) ``;
+- **S1, split**: the same over two lines, the first ending with `(or` and the second starting with
+  `` ``batch.data_metric(r)``) ``: the first line's call becomes `` ``batch.data_metric(r)`` ``, the second line's
+  becomes `` ``KIND_data_metric`` ``;
+- **S1'** (no "or"): `` ``data_metric(r, weight, minibatch_scale)``) `` becomes
+  `` ``batch.data_metric(r)`` or ``KIND_data_metric``) ``;
+- **S2** `` ``c = data_metric(r, weight, minibatch_scale)`` `` becomes `` ``c = batch.data_metric(r)`` ``.
+
+Why this form (decision P5-1): the batch's method is the call a fit makes and cannot forget a drawn batch's scale (the
+plan, §2.3), so it comes first; the kind's function is named after it, without its arguments, for a user with no batch
+(its five arguments would not fit the line, and a reader follows the name to its signature). Every changed line is
+shorter than today's, so no line moves and nothing is re-filled; the rest of each sentence ("which is ``r`` itself with
+no weight and no scale") stays true of both calls. The lines, generated and checked by
+`scratchpad/implementer9/subs.py` (which also applies them in the build):
+
+
+`t3toolbox/backend/apply.py:76` (`t3_apply_ambient_transpose`, S1'):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)``).
+    ``batch.data_metric(r)`` or ``apply_data_metric``).
+```
+
+`t3toolbox/backend/apply.py:165` (`tv_apply_transpose`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/backend/apply.py:250` (`t3_apply_corewise_transpose`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/backend/apply.py:293` (`t3_apply_corewise_hessian`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/backend/entries.py:128` (`tv_entries_transpose`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``entries_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/backend/entries.py:211` (`t3_entries_corewise_transpose`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``entries_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/backend/entries.py:253` (`t3_entries_corewise_hessian`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``entries_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/backend/probing.py:125` (`tv_probe_transpose`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/backend/probing.py:276` (`t3_probe_corewise_transpose`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/backend/probing.py:336` (`t3_probe_corewise_hessian`, S1):
+
+```text
+    ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weight and
+    ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r`` itself with no weight and
+```
+
+`t3toolbox/manifold.py:766` (`probe_transpose`, S1):
+
+```text
+        least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``
+        least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
+```
+
+`t3toolbox/manifold.py:772` (`probe_transpose`, S2):
+
+```text
+          ``J^T(M r)`` when ``c = data_metric(r, weight, minibatch_scale)``.
+          ``J^T(M r)`` when ``c = batch.data_metric(r)``.
+```
+
+`t3toolbox/manifold.py:923` (`apply_transpose`, S1, split (first line)):
+
+```text
+        the gradient of a weighted least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or
+        the gradient of a weighted least-squares fit pass ``batch.data_metric(r)`` (or
+```
+
+`t3toolbox/manifold.py:924` (`apply_transpose`, S1, split (second line)):
+
+```text
+        ``batch.data_metric(r)``), which is ``r`` itself with no weight and no scale. With ``sum_over_samples=True``
+        ``apply_data_metric``), which is ``r`` itself with no weight and no scale. With ``sum_over_samples=True``
+```
+
+`t3toolbox/manifold.py:926` (`apply_transpose`, S2):
+
+```text
+        ``c = data_metric(r, weight, minibatch_scale)``; with ``sum_over_samples=False`` it becomes the result's tangent
+        ``c = batch.data_metric(r)``; with ``sum_over_samples=False`` it becomes the result's tangent
+```
+
+`t3toolbox/tucker_tensor_train.py:3837` (`probe_corewise_transpose`, S1):
+
+```text
+        least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``
+        least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
+```
+
+`t3toolbox/tucker_tensor_train.py:3839` (`probe_corewise_transpose`, S2):
+
+```text
+        Gauss-Newton gradient ``J^T(M r)`` when ``c = data_metric(r, weight, minibatch_scale)``); ``False`` keeps the
+        Gauss-Newton gradient ``J^T(M r)`` when ``c = batch.data_metric(r)``); ``False`` keeps the
+```
+
+`t3toolbox/tucker_tensor_train.py:3904` (`apply_ambient_transpose`, S1'):
+
+```text
+        fit's, pass ``data_metric(r, weight, minibatch_scale)``). See *Batching & stacking* §11
+        fit's, pass ``batch.data_metric(r)`` or ``apply_data_metric``). See *Batching & stacking* §11
+```
+
+`t3toolbox/tucker_tensor_train.py:4007` (`apply_corewise_transpose`, S1, split (first line)):
+
+```text
+        gradient of a weighted least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or
+        gradient of a weighted least-squares fit pass ``batch.data_metric(r)`` (or
+```
+
+`t3toolbox/tucker_tensor_train.py:4008` (`apply_corewise_transpose`, S1, split (second line)):
+
+```text
+        ``batch.data_metric(r)``), which is ``r`` itself with no weight and no scale. ``sum_over_samples=True`` (the
+        ``apply_data_metric``), which is ``r`` itself with no weight and no scale. ``sum_over_samples=True`` (the
+```
+
+`t3toolbox/tucker_tensor_train.py:4010` (`apply_corewise_transpose`, S2):
+
+```text
+        ``c = data_metric(r, weight, minibatch_scale)``); ``False`` keeps the probe stack ``W`` (one gradient set per
+        ``c = batch.data_metric(r)``); ``False`` keeps the probe stack ``W`` (one gradient set per
+```
+
+`t3toolbox/tucker_tensor_train.py:4148` (`probe_corewise_hessian`, S1'):
+
+```text
+        ``data_metric(r, weight, minibatch_scale)``). ``core_directions`` as in :py:meth:`probe_corewise_tangent`.
+        ``batch.data_metric(r)`` or ``probe_data_metric``). ``core_directions`` as in :py:meth:`probe_corewise_tangent`.
+```
+
+
+### 9.4 The fitting layer, the optimizers, the display: nothing names an old function
+
+`backend/fitting.py`, `backend/uniform_fitting.py`, `backend/optimizers.py`, `backend/optimizer_display.py` and
+`t3toolbox/optimizers.py` have no reference to the four functions or their helpers, in code or in prose (the scan;
+`backend/fitting.py`'s two hits are the batch's own method `data_metric` and its `:py:meth:` role, which the scan reads
+as the method). The translation of the 2026.5.0 call form builds its batch with the block weight and
+`prepare_{probe,apply}_derivative_data` since part 4. Part 5 changes nothing in these modules.
+
+**Read for the one weight, as a first reader (not names; for the orchestrator, point 1 of the plan's §6):** the frontend
+module `t3toolbox/fitting.py` still writes the objective with an undefined `ω`, `½‖ω⊙(S(X) − y)‖²` (`:7`), and its
+`LocalModel.gradient` comment `M = gamma * omega**2` (`:466`); `backend/optimizers.py` defines `ω` once as the product
+of the batch's two weights (`:307-308`, part 4), and `backend/geometry.py` writes `omega^2` in four comments and
+docstrings (`:492`, `:497`, `:641`, `:1058`) without a definition. Read with `ω = block_weight * full_weight` each is
+true; none says the one weight. I propose no change in K1 (P5-6): the backend's definition is the one place, and the
+frontend's two lines are the narrative's (P19 rewrites `fitting_and_optimization.md` §4.6 with the two weights).
+
+
+### 9.5 `docs/contributor/signature_style.md`: the exemplar of the sampling signatures
+
+Before (`docs/contributor/signature_style.md:99-114`):
+
+```text
+  **role name**, where the comment gives one (a return, mostly), comes first, with a colon:
+  `# M r: Y, gamma * omega**2 * r elementwise`; `# z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)`. A placement or dtype
+  **tag** comes after the shape: `# len=d+1, elm_shape=C+(r,), HOST bool, static`. A signature whose arguments are
+  not data- or parameter-space objects keeps `len` first, with no type. The point of a corewise call is
+  `X` (`# the point: X, (B, G), ...`); a manifold frame, its centers `Vc` and the weight `omega` take a role
+  and no type (the frame is not in its own `X`; `omega**2` is the diagonal of `M`). A transpose at a frame
+  returns `X*` in a tangent's container, before the projection. The exemplar is
+  `backend/jets.py`'s `data_metric`:
+
+  ```python
+  def data_metric(
+          r:                typ.Any,                  # Y*, of the type of z, no K: probe len=d (or packed (d,)+...), elm_shape=F+W+C+(Ni,); apply F+W+C; entries W+C
+          weight:           typ.Optional[typ.Any],    # omega, of the type of z: each axis 1 or r's size; None = ones
+          minibatch_scale:  typ.Optional[typ.Any],    # gamma: a number or a 0-d array (traced under jit); None = 1
+  ) -> typ.Any:                                       # M r: Y, gamma * omega**2 * r elementwise, r's structure (a tuple for a tuple or a list)
+  ```
+```
+
+After (`:99` unchanged; `:100` one example replaced; `:103` to `:106` re-filled; the block replaced):
+
+```text
+  **role name**, where the comment gives one (a return, mostly), comes first, with a colon:
+  `# M r: Y, in r's form`; `# z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)`. A placement or dtype
+  **tag** comes after the shape: `# len=d+1, elm_shape=C+(r,), HOST bool, static`. A signature whose arguments are
+  not data- or parameter-space objects keeps `len` first, with no type. The point of a corewise call is
+  `X` (`# the point: X, (B, G), ...`); a manifold frame and its centers `Vc` take a role and no type (the frame is
+  not in its own `X`), and the two weights take no type (a weight is not an element of `Y` or `Y*`:
+  `gamma * block_weight**2 * full_weight**2` is the diagonal of `M`). A transpose at a frame returns `X*` in a
+  tangent's container, before the projection. The exemplar is `backend/probing.py`'s `t3_probe_corewise_transpose`:
+
+  ```python
+  def t3_probe_corewise_transpose(
+          x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores)
+          ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+          c:                 typ.Sequence[NDArray],        # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+          order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+          sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+  ) -> typ.Tuple[
+          typ.Tuple[NDArray, ...],                         # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
+          typ.Tuple[NDArray, ...],                         # TT-core blocks:     X*, len=d,
+                                                           #   elm_shape=[W]+[K]+C+(ri,nDi,r(i+1))
+  ]:
+  ```
+```
+
+### 9.6 The tests' texts (reviewed with the build, `K1_DESIGN_NOTE.md` §10)
+
+Which tests go, which are re-based and on what, is the plan's §2. The texts that change with them:
+
+- **`tests/test_data_metric.py`, the module docstring** (`:5-27`): its subject becomes the three metrics and the batch's
+  method. Item 1 (`TestValues`) is re-based: the full weights the rule allows (per entry; per sample, `W` full and the
+  structural axes exact; a `C` of 1; every stack axis 1), against `metric_loop`; item 2 (`TestStructure`) goes; item 3
+  (`TestPrecision`) on `apply_data_metric` with a full weight; item 4 becomes "the block weight is the old block
+  weighting, bitwise" (the one test of `TestBlocksToWeight` kept, renamed); item 5 unchanged; an item for
+  `TestTheThreeMetrics` (it has none today). Written in full with the build.
+- **`tests/test_jets.py`**: the module docstring's items 2 ("The data metric and its weight are tested in
+  ``test_data_metric.py``" becomes "The data metrics are tested in ``test_data_metric.py``") and 4 (the weight
+  conversion and ``prepare_derivative_data`` go from the list; "the weight ``k_1! ... k_m!`` when none is given"
+  becomes "the block weight ``k_1! ... k_m!`` when none is given, for apply ``F`` and for probe ``(d,) + F``");
+  `TestFrontendReach.test_the_names_of_t3toolbox_fitting`'s docstring "Eighteen" becomes "Fourteen";
+  `TestCheckers.test_the_batch_check_passes_each_good_weight_and_none`'s docstring "the blocks placed by
+  ``blocks_to_weight``" becomes "the blocks placed with size 1 off ``F`` (by the test)"; `TestDerivativeData`'s
+  `test_no_weight_returns_the_factorials` docstring loses "in the form of ``blocks_to_weight`` (size 1 off the jet
+  axes)" and says the table (`F`, `(d,) + F`). `TestTheDerivativeBlockWeight`'s P3-5 docstring keeps its history
+  ("``prepare_derivative_data`` read mode 0's alone"): a KEEP of the scan.
+- **`tests/test_type_laws.py`, the module docstring** item 1: "``blocks_to_weight`` maps ``P*`` blocks to a ``P*``
+  weight; the batch's method follows the law with its weight" becomes "the batch's method follows the law with its block
+  weight", and the metric's laws are said of ``probe_data_metric`` and ``apply_data_metric`` with a full weight.
+- **`tests/test_dispatch.py`**: `_data_metric_cases`' docstring (the three metrics, both weights, the scale traced);
+  `test_jit_data_metric_and_blocks_to_weight` renamed `test_jit_the_three_data_metrics`, its docstring "The same for
+  the three data metrics, the scale traced where it is an argument"; the line `:694` loses its one-weight comment
+  (`blocks` is drawn directly, `(d,) + F`).
+- **The substitution PREP** (five docstrings that say a fit's derivative data go "through ``prepare_derivative_data``",
+  false since part 4): `` ``prepare_derivative_data`` `` becomes `` ``prepare_probe_derivative_data`` /
+  ``prepare_apply_derivative_data`` `` (or the one of the kind where the text has one kind) in `tests/_fits.py:189`,
+  `tests/test_dispatch.py:56`, `tests/test_fitting.py:380` and `:418`, `tests/backend/test_curvature.py:953` (probe),
+  `tests/backend/test_optimizers.py:315`; each paragraph re-filled from the changed line to its end where the line
+  grows past 120.
+- **Kept on purpose** (the scan's KEEP): `tests/test_oracle_data_space.py:298` (a docstring's history: what the test
+  drew before), `tests/test_sampling_definitions.py:731` (a subTest label naming the old full form, which the test
+  refuses as a block weight), `tests/test_jets.py:358` (history, above).
+
+### 9.7 `tests/oracle_sweeps/oracle.py`: nothing goes
+
+The design note's part 5 deletes "`tests/oracle_sweeps/oracle.py`'s old full-form functions if no caller is left".
+Every one has callers, and none calls the library: `weighted_residual` and `misfit` (the archived sweeps,
+`sweep_models.py`, `sweep_exact.py`, `sweep_optimizers.py`, and the tests that compute a dense objective through `misfit`), `weighted_residual_full`
+and `weighted_full` (`tests/test_block_sums.py`'s dense sums), `misfit_full` (`test_transposes_typed`,
+`test_dense_oracle`, `test_oracle_data_space`), `expand`, `S_taylor`, `sumsq`, and the two-weight `weighted_residual_two`,
+`weighted_two`, `block_sumsq_full`. They are dense oracles of a weight of the old full form (each axis 1 or the data's
+size), written out by `np.repeat`, which is still a legal description of a full weight (whose structural axes are
+then full) and of the old vocabulary the sweeps keep. The README's policy (byte-close to the archived originals) is
+kept: no line of `oracle.py` or of the README changes.
+
+### 9.8 The pages
+
+**Doctests:** none calls an old function (the scan; part 4 rewrote the two pages whose doctests built a weighted
+batch). **Prose that K1 makes false, for P19** (narrative pages; none is changed in K1):
+
+| page | lines | what is false after K1 |
+|---|---|---|
+| `docs/fitting_and_optimization.md` | `:381-415` (§4.6, its heading and prose) | one `ω` "owned by the kind", "a matrix over two axes" applied with right-aligned broadcasting; "more rows than modes are ignored"; a 2-D `(d, 1)` rejected: the two weights, the exact block shape, no broadcasting of a block weight |
+| `docs/fitting_and_optimization.md` | `:128` | "`weight` is an `ω[mode, order]` matrix with broadcasting" (the old call form; P17 deletes the form) |
+| `docs/glossary.md` | `:456-458` | "residual weight (`weight=`, `ω`; per-order, per-mode)": the two weights, `block_weight` and `full_weight` |
+| `docs/glossary.md` | `:41` | "Unrelated to the residual weight `weight=`" |
+| `docs/weighting.md` | `:15-16` | "The optimizers' `weight=` is the residual weight `ω` ... a per-`(mode, order)` scaling" |
+| `docs/naming_conventions.md` | `:40-44` | the collision of `weight=` with the edge weights (the fit's weights are `block_weight` and `full_weight` now) |
+| `docs/naming_conventions.md` | `:220` | `pack_sample`/`pack_data` (`pack_data` deleted in K1; `pack_sample` goes in K5) |
+
+(`fitting_and_optimization.md:253-263` describes `SamplingKind`, deleted in K0: P19's already.)
+
+### 9.9 What the texts commit the build to (not prose; for the implementer and the reviewer)
+
+1. `jets.py`: the seven spans of §9.1.7 cut, `_taylor_block_weight` of §9.1.5 in place of the two helpers, the module
+   docstring's three edits, `__all__`, `_metric`'s sentence; `jets.py`'s doctests pass (`data_metric`'s, and the three
+   deleted functions' own, go with them); the Taylor block weight bitwise as before (the battery; the tests).
+2. `t3toolbox/fitting.py`: four names out of the import, `__all__` and the module docstring; `import t3toolbox` and
+   `from t3toolbox.fitting import *` work; `hasattr(t3toolbox.fitting, name)` is false for the four.
+3. The 22 lines of §9.3, by `subs.py --apply`, nothing else in those six files.
+4. `signature_style.md` per §9.5; the page's doctest step passes (it has no `>>>`).
+5. The scan exits 0: every site left is a KEEP of §9.6.
+
+### 9.10 Read as the first reviewer of §5 and §7 (what I corrected)
+
+- **§5's substitution** wrote "pass the kind's data metric, ``probe_data_metric(order, r, block_weight, full_weight,
+  minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r`` itself with no weights and no scale". It does not fit:
+  the lines are 119 and 120 columns today, and the call with its five arguments is 30 columns longer, so every one of
+  22 lines would force a re-fill of its paragraph to the end. §9.3 names the batch's method first and the kind's
+  function by its name (P5-1): every line gets shorter, nothing moves.
+- **§5 listed `uniform_tucker_tensor_train.py`** among the modules to change: it has no such line (§9.3).
+- **§5's `t3toolbox/fitting.py` list** was written for part 5 but part 4 wrote it already (§8.8.2, its two transitional
+  clauses aside): part 5 only cuts (§9.2).
+- **§5's "carried" sentence on `_metric`**: settled as it says; the callers' sentence is §9.1.6.
+- **§5's added paragraph** ("in its paragraph ``kind`` says ... `prepare_derivative_data` leaves the list") is §9.1.1;
+  "the paragraph on the one-weight functions goes (part 4 will have reduced it)" is §9.1.3; "No other text written by
+  part 3 names them" holds but for one text it did not foresee: `_taylor_weight`'s parameter comment and its message
+  (§9.1.5), which predate part 3.
+- **§7's items** are all built (parts 3 and 4); none is left for part 5. The "**The batch's one weight**" paragraph it
+  names was reduced by part 4 (§8.4.2) and goes here (§9.1.3).
+

@@ -691,3 +691,22 @@ pasted Before/After, checked by a targeted run). Steps 1 to 4 read and found sou
 - **08:10 CT: part 4 complete.** Sphinx PASS (0 warnings), slow tier PASS (52 passed, 13,076 subtests,
   `k1/part4_slow.log.gz`); scan exit 0; audit PASS. `K1_part4_HANDOVER.md` written. Nothing running.
 - **Review r1 answered** (`K1_part4_RESPONSE_r1.md`): five findings fixed; touched files rerun green; Q18-Q20 caught.
+
+## Part 5: the prose and the plan (the ninth implementer, 2026-12-01, on `ff31188e`)
+
+Scratch: `scratchpad/implementer9/`. No library, test, page or example change; no test run.
+- **Written:** `k1/prose_edits.md` §9 (part 5's texts in full; §5 marked superseded; §9.10 the corrections to §5 and
+  §7), `K1_part5_PLAN.md` (the build order, the tests with their oracles, the end-of-K1 evidence, the final list for
+  the later slices, the `typ.Any` table, decisions P5-1 to P5-6).
+- **Tools (in `k1/`):** `part5_sites.py [REPO] [--detail] [--kind K]` (the scan; 16 s; exit 1 while a site to act on is
+  left; its `RULES` table gives each site its verdict by file and scope, first match; the private helpers only the
+  old functions use are computed, not listed); record `part5_sites_ff31188e.txt` (233 sites). `any_table.py [REPO]`
+  (the `typ.Any`s of every header that differs from `282b46a9`, comments included); record `any_table_ff31188e.txt`
+  (83). In scratch: `compose9.py` + `head9.md`, `mid9.md`, `tail9a.md`, `tail9b.md` wrote §9 (Before blocks read from
+  the tree; rerunning it on a built tree would quote the built text: do not); `check9.py SECTION_MD REPO` (every Before
+  verbatim at its lines, After lines within 120; run it on §9 only, the older sections quote older trees);
+  `subs.py REPO [--apply]` (§9.3's 22 lines: prints them, or applies them in the build, asserting each form).
+- **Pitfalls:** the scan must not read the batch's method `data_metric` (a `def` inside a class, a `:py:meth:` role,
+  `<x>.data_metric(` on a non-module receiver) or `tests/test_uniform_manifold.py`'s own method `_check_pair` as the old
+  names; it reads top-level `def`s only. `_taylor_weight` is not an old-only helper (`_taylor_block_weight` calls it):
+  P5-2 folds it. A fixed substitution that lengthens a 119/120-column docstring line forces a re-fill: §9.3 shortens.

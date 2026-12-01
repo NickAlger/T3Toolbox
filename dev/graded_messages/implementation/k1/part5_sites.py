@@ -98,18 +98,17 @@ NAMES = tuple(OLD) + tuple(PRIVATE)
 
 S1 = 'S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind\'s metric (prose_edits.md §9.3)'
 S2 = 'S2: "``c = data_metric(r, weight, minibatch_scale)``" -> the kind\'s metric (prose_edits.md §9.3)'
+PREP = 'the derivative data go through prepare_probe/apply_derivative_data since part 4: the text says so (§9.6)'
+HISTORY = 'history: the text says what the test replaced; nothing calls the name (§9.6)'
 RULES = [
     # ---- jets.py: the functions themselves, their __all__ entries, the texts that name them
     ('DEF', JETS, None, None, 'DELETE', 'the function, its docstring and doctests'),
     ('IN-DEF', JETS, None, None, 'DELETE', 'inside a deleted function'),
     ('STR', JETS, r'^<module>$', None, 'DELETE', "its entry in jets.__all__"),
     (None, JETS, r'^<module>$', None, 'REWRITE', "jets' module docstring (prose_edits.md §9.1)"),
-    ('STRTXT', JETS, r'^_taylor_weight$', None, 'REWRITE',
-     "_taylor_weight's message; _taylor_weight folds into _taylor_block_weight, its one caller left (§9.1, P5-2)"),
-    (None, JETS, r'^_taylor_weight$', None, 'REWRITE', '_taylor_weight folds into _taylor_block_weight (§9.1, P5-2)'),
+    (None, JETS, r'^_taylor_weight$', None, 'REWRITE',
+     "_taylor_weight folds into _taylor_block_weight, its one caller left; its message goes (§9.1, P5-2)"),
     (None, JETS, r'^_metric$', None, 'REWRITE', "_metric's callers sentence (§9.1)"),
-    (None, JETS, r'^_arrays$', None, 'REWRITE', "_arrays' docstring (§9.1)"),
-    (None, JETS, r'^_scale_slots$', None, 'REWRITE', "_scale_slots (§9.1)"),
     # ---- t3toolbox/fitting.py: the re-exports
     ('IMPORT', 't3toolbox/fitting.py', None, None, 'DELETE', 'the re-export (D4)'),
     ('STR', 't3toolbox/fitting.py', None, None, 'DELETE', 'its entry in t3toolbox.fitting.__all__ (D4)'),
@@ -130,34 +129,56 @@ RULES = [
     # ---- the contributor page whose exemplar is data_metric's signature
     (None, 'docs/contributor/signature_style.md', None, None, 'REWRITE',
      "the exemplar of the sampling signatures becomes apply_data_metric's (§9.5)"),
-    # ---- the tests (prose_edits.md §9.6 and K1_part5_PLAN.md §2 say which test, and why)
-    (None, 'tests/test_data_metric.py', r'^TestStructure\.', None, 'TESTDEL', 'data_metric is its subject'),
-    (None, 'tests/test_data_metric.py', r'^TestBlocksToWeight\.', None, 'TESTDEL', 'blocks_to_weight is its subject'),
-    (None, 'tests/test_data_metric.py', r'^TestBatchMethod\.', None, 'REBASE',
-     "the batch's method against two_weight_loop (the dense loops of this file), not the old data_metric"),
-    (None, 'tests/test_data_metric.py', r'^TestCoordinates\.', None, 'REBASE',
-     'the coordinate law with the block weight, through probe/apply_data_metric'),
-    (None, 'tests/test_data_metric.py', r'^<module>$', None, 'REWRITE', "the module docstring and imports"),
-    (None, 'tests/test_data_metric.py', r'^two_weight_loop$', None, 'REWRITE', "the loop's own text"),
-    (None, 'tests/test_data_metric.py', r'^TestTheThreeMetrics\.', None, 'REWRITE',
-     'a text or a cross-check naming the old function (§9.6)'),
+    # ---- tests/test_data_metric.py (§9.6, plan §2)
+    (None, 'tests/test_data_metric.py', r'^TestValues\.', None, 'REBASE',
+     'onto probe/apply/entries_data_metric with the full weights the rule allows, against metric_loop'),
+    (None, 'tests/test_data_metric.py', r'^TestStructure\.test_both_factors_are_required$', None, 'REBASE',
+     'moved to TestTheThreeMetrics.test_every_argument_is_required: the three metrics take every argument (P5-4)'),
+    (None, 'tests/test_data_metric.py', r'^TestStructure\.', None, 'TESTDEL',
+     "data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)"),
+    (None, 'tests/test_data_metric.py', r'^TestPrecision\.', None, 'REBASE',
+     'onto apply_data_metric with a full weight F + (1,): the same grid of dtypes'),
+    (None, 'tests/test_data_metric.py', r'^TestBlocksToWeight\.(test_the_placement_against_a_loop|test_wrong_blocks_raise)',
+     None, 'TESTDEL', 'blocks_to_weight is its subject'),
+    (None, 'tests/test_data_metric.py', r'^TestBlocksToWeight\.', None, 'REBASE',
+     "the bitwise bridge kept as a test of the kind's metric with the blocks as its block weight (note §6.2)"),
+    (None, 'tests/test_data_metric.py', r'^<module>$', None, 'REWRITE', 'the module docstring'),
+    # ---- tests/test_jets.py
+    (None, 'tests/test_jets.py', r'^TestDerivativeData\.(test_the_weight_goes_the_opposite_way_on_its_jet_axes|'
+     r'test_the_objective_written_on_derivatives_is_reproduced|test_a_given_weight_and_validation_data_are_converted)',
+     None, 'TESTDEL', "the one-weight function is its subject; TestTheDerivativeBlockWeight has the block weight's"),
     (None, 'tests/test_jets.py', r'^TestDerivativeData\.', None, 'REBASE',
-     'onto prepare_probe/apply_derivative_data and factorials written out (§9.6)'),
-    (None, 'tests/test_jets.py', r'^TestFrontendReach\.', None, 'REWRITE', 'the re-exported names (D4)'),
-    (None, 'tests/test_jets.py', r'^TestTheDerivativeBlockWeight\.', None, 'REWRITE',
-     'a cross-check against the old function goes; the factorials written out stay (§9.6)'),
-    (None, 'tests/test_jets.py', None, None, 'REWRITE', 'a text naming the old function (§9.6)'),
-    (None, 'tests/test_dispatch.py', None, None, 'TESTDEL', "the old functions' rows of the dispatch table"),
-    (None, 'tests/test_jax_absent.py', None, None, 'TESTDEL', "the old functions' lines of the jax-absent run"),
-    (None, 'tests/test_type_laws.py', None, None, 'TESTDEL', "the old functions' rows of the type laws"),
-    (None, 'tests/test_sampling_typed.py', None, None, 'REBASE', '(§9.6)'),
-    (None, 'tests/test_block_sums.py', None, None, 'REWRITE', '(§9.6)'),
-    (None, 'tests/test_fitting.py', None, None, 'REWRITE', '(§9.6)'),
-    (None, 'tests/test_oracle_data_space.py', None, None, 'REWRITE', '(§9.6)'),
-    (None, 'tests/test_sampling_definitions.py', None, None, 'REWRITE', '(§9.6)'),
-    (None, 'tests/_fits.py', None, None, 'REWRITE', '(§9.6)'),
-    (None, 'tests/backend/test_curvature.py', None, None, 'REWRITE', '(§9.6)'),
-    (None, 'tests/backend/test_optimizers.py', None, None, 'REWRITE', '(§9.6)'),
+     'onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)'),
+    (None, 'tests/test_jets.py', r'^TestFrontendReach\.', None, 'REWRITE',
+     'the re-exported names (D4); the four old names join the not-re-exported list'),
+    (None, 'tests/test_jets.py', r'^TestTheDerivativeBlockWeight\.', None, 'KEEP', HISTORY),
+    (None, 'tests/test_jets.py', r'^TestCheckers\.', None, 'REWRITE', "the old placement written out in the test"),
+    (None, 'tests/test_jets.py', r'^<module>$', None, 'REWRITE', 'the module docstring'),
+    # ---- tests/test_dispatch.py
+    (None, 'tests/test_dispatch.py', r'^_fmodel$', None, 'REWRITE', PREP),
+    (None, 'tests/test_dispatch.py', r'^TestDispatch\._data_metric_cases$', None, 'REBASE',
+     'the jit cases of the three metrics with both weights, a traced scale (test renamed)'),
+    (None, 'tests/test_dispatch.py', r'^TestDispatch\.test_jit_data_metric_and_blocks_to_weight$', None, 'REBASE',
+     'renamed test_jit_the_three_data_metrics'),
+    (None, 'tests/test_dispatch.py', None, None, 'TESTDEL', "an old function's row (its rows go; the test stays)"),
+    # ---- tests/test_jax_absent.py
+    (None, 'tests/test_jax_absent.py', None, None, 'TESTDEL', "the old functions' lines of the jax-absent script"),
+    # ---- tests/test_type_laws.py: the laws hold of the metrics that stay
+    (None, 'tests/test_type_laws.py', r'^TestDataMetric\.test_blocks_to_weight_and_the_batch_method$', None,
+     'TESTDEL', "the blocks_to_weight subTest goes; the batch method's stays (test renamed)"),
+    (None, 'tests/test_type_laws.py', None, None, 'REBASE', 'the same law, on probe/apply_data_metric'),
+    # ---- tests/test_sampling_typed.py
+    (None, 'tests/test_sampling_typed.py', None, None, 'REBASE',
+     'the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)'),
+    # ---- the rest of the tests
+    (None, 'tests/test_block_sums.py', None, None, 'REWRITE', "'per block' placed by the test itself (§9.6)"),
+    (None, 'tests/test_fitting.py', None, None, 'REWRITE', PREP),
+    (None, 'tests/_fits.py', None, None, 'REWRITE', PREP),
+    (None, 'tests/backend/test_curvature.py', None, None, 'REWRITE', PREP),
+    (None, 'tests/backend/test_optimizers.py', None, None, 'REWRITE', PREP),
+    (None, 'tests/test_oracle_data_space.py', None, None, 'KEEP', HISTORY),
+    (None, 'tests/test_sampling_definitions.py', None, None, 'KEEP',
+     "a subTest label naming the old full form, which the test refuses as a block weight"),
 ]
 
 
@@ -202,6 +223,9 @@ def mentions(text):
             if name == 'data_metric':
                 continue                    # batch.data_metric, LeastSquaresBatch.data_metric, b.data_metric: a method
         start = text.rfind(':py:', 0, m.start())
+        if name == 'data_metric' and start != -1 and text[start:].startswith(':py:meth:') \
+                and ' ' not in text[start:m.start()]:
+            continue                        # :py:meth:`data_metric`: the batch's method
         is_role = start != -1 and '`' in text[start:m.start()] and ' ' not in text[start:m.start()].split('`', 1)[1]
         out.append((name, is_role))
     return out
@@ -217,7 +241,8 @@ class Scope(ast.NodeVisitor):
 
     def _visit_def(self, node):
         self._stack.append(node.name)
-        self.spans.append((node.lineno, node.end_lineno, '.'.join(self._stack), node.name in NAMES))
+        self.spans.append((node.lineno, node.end_lineno, '.'.join(self._stack),
+                           len(self._stack) == 1 and node.name in NAMES and not isinstance(node, ast.ClassDef)))
         self.generic_visit(node)
         self._stack.pop()
 
@@ -286,7 +311,8 @@ def code_sites(source, aliases):
             for a in node.names:
                 if a.name in NAMES:
                     out.append(('IMPORT', a.name, node.lineno, 'from %s import %s' % (node.module, a.name)))
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in NAMES:
+    for node in tree.body:                                  # top-level definitions only (a method is not one)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in NAMES:
             out.append(('DEF', node.name, node.lineno, 'def %s' % node.name))
     for node in ast.walk(tree):
         if id(node) in called:

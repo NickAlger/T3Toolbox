@@ -1,0 +1,288 @@
+K1 part 5 sites (k1/part5_sites.py), .
+OLD: data_metric, blocks_to_weight, derivative_weight_to_taylor_weight, prepare_derivative_data
+PRIVATE (jets helpers whose every caller is an OLD function or such a helper): _check_pair, _mode_weights, _taylor_weights
+
+By place and kind:
+  lib      DEF 7, IN-DEF 19, IMPORT 4, STR 8, STRTXT 1
+  libdoc   IN-DEF 15
+  tests    CALL 76, IMPORT 1, REF 1, STR 7, STRTXT 15
+  examples -
+  pages    -
+  prose    IN-DEF 20, ROLE 12, PROSE 47
+
+By verdict:
+  DELETE       73
+  REBASE       60
+  REWRITE      54
+  TESTDEL      43
+  KEEP         3
+
+By file (sites; verdicts):
+  t3toolbox/backend/apply.py                          4  REWRITE 4
+  t3toolbox/backend/entries.py                        3  REWRITE 3
+  t3toolbox/backend/jets.py                          74  DELETE 65, REWRITE 9
+  t3toolbox/backend/probing.py                        3  REWRITE 3
+  t3toolbox/fitting.py                               12  DELETE 8, REWRITE 4
+  t3toolbox/manifold.py                               4  REWRITE 4
+  t3toolbox/tucker_tensor_train.py                    6  REWRITE 6
+  tests/_fits.py                                      1  REWRITE 1
+  tests/backend/test_curvature.py                     1  REWRITE 1
+  tests/backend/test_optimizers.py                    1  REWRITE 1
+  tests/test_block_sums.py                            2  REWRITE 2
+  tests/test_data_metric.py                          38  REBASE 14, REWRITE 4, TESTDEL 20
+  tests/test_dispatch.py                             38  REBASE 23, REWRITE 1, TESTDEL 14
+  tests/test_fitting.py                               2  REWRITE 2
+  tests/test_jax_absent.py                            1  TESTDEL 1
+  tests/test_jets.py                                 22  KEEP 1, REBASE 8, REWRITE 7, TESTDEL 6
+  tests/test_oracle_data_space.py                     1  KEEP 1
+  tests/test_sampling_definitions.py                  1  KEEP 1
+  tests/test_sampling_typed.py                        8  REBASE 8
+  tests/test_type_laws.py                             9  REBASE 7, TESTDEL 2
+  docs/contributor/signature_style.md                 2  REWRITE 2
+
+Every site (place kind verdict file:line scope name | detail | why):
+  prose   PROSE   REWRITE      docs/contributor/signature_style.md:106 <page> data_metric | `backend/jets.py`'s `data_metric`: | the exemplar of the sampling signatures becomes apply_data_metric's (§9.5)
+  prose   PROSE   REWRITE      docs/contributor/signature_style.md:109 <page> data_metric | def data_metric( | the exemplar of the sampling signatures becomes apply_data_metric's (§9.5)
+  prose   PROSE   REWRITE      t3toolbox/backend/apply.py:76 t3_apply_ambient_transpose data_metric | ``data_metric(r, weight, minibatch_scale)``). | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/backend/apply.py:165 tv_apply_transpose data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/backend/apply.py:250 t3_apply_corewise_transpose data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/backend/apply.py:293 t3_apply_corewise_hessian data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/backend/entries.py:128 tv_entries_transpose data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/backend/entries.py:211 t3_entries_corewise_transpose data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/backend/entries.py:253 t3_entries_corewise_hessian data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   ROLE    REWRITE      t3toolbox/backend/jets.py:29 <module> prepare_derivative_data | :py:func:`prepare_derivative_data`) go over the modes along the first axis of the object a | jets' module docstring (prose_edits.md §9.1)
+  prose   ROLE    REWRITE      t3toolbox/backend/jets.py:42 <module> data_metric | :py:func:`entries_data_metric`; :py:func:`data_metric` is the metric of one weight of the  | jets' module docstring (prose_edits.md §9.1)
+  prose   ROLE    REWRITE      t3toolbox/backend/jets.py:85 <module> data_metric | **The functions of one weight of the type of** ``z`` (each axis 1 or ``z``'s size): :py:fu | jets' module docstring (prose_edits.md §9.1)
+  prose   ROLE    REWRITE      t3toolbox/backend/jets.py:86 <module> blocks_to_weight | metric, ``gamma * weight**2 * r`` elementwise, with no ``kind``) and, taking ``kind``, :py | jets' module docstring (prose_edits.md §9.1)
+  prose   ROLE    REWRITE      t3toolbox/backend/jets.py:87 <module> derivative_weight_to_taylor_weight | (such a weight from one value per block), :py:func:`derivative_weight_to_taylor_weight` an | jets' module docstring (prose_edits.md §9.1)
+  prose   ROLE    REWRITE      t3toolbox/backend/jets.py:88 <module> prepare_derivative_data | :py:func:`prepare_derivative_data`. A :py:class:`~t3toolbox.backend.fitting.LeastSquaresBa | jets' module docstring (prose_edits.md §9.1)
+  prose   ROLE    REWRITE      t3toolbox/backend/jets.py:90 <module> blocks_to_weight | full (the probe weight of :py:func:`blocks_to_weight`, with an edge of 1, is not). | jets' module docstring (prose_edits.md §9.1)
+  lib     STR     DELETE       t3toolbox/backend/jets.py:200 <module> data_metric | 'data_metric' | its entry in jets.__all__
+  lib     STR     DELETE       t3toolbox/backend/jets.py:201 <module> blocks_to_weight | 'blocks_to_weight' | its entry in jets.__all__
+  lib     STR     DELETE       t3toolbox/backend/jets.py:213 <module> derivative_weight_to_taylor_weight | 'derivative_weight_to_taylor_weight' | its entry in jets.__all__
+  lib     STR     DELETE       t3toolbox/backend/jets.py:214 <module> prepare_derivative_data | 'prepare_derivative_data' | its entry in jets.__all__
+  lib     STRTXT  REWRITE      t3toolbox/backend/jets.py:318 _taylor_weight derivative_weight_to_taylor_weight | derivative_weight_to_taylor_weight: a weight of rank %d has  | _taylor_weight folds into _taylor_block_weight, its one caller left; its message goes (§9.1, P5-2)
+  lib     DEF     DELETE       t3toolbox/backend/jets.py:348 _mode_weights _mode_weights | def _mode_weights | the function, its docstring and doctests
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:354 _mode_weights data_metric | '''The weight's array for each array of a value of the type of ``z``, read as :py:func:`da | inside a deleted function
+  lib     DEF     DELETE       t3toolbox/backend/jets.py:923 _check_pair _check_pair | def _check_pair | the function, its docstring and doctests
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:927 _check_pair data_metric | 'data_metric' | inside a deleted function
+  prose   ROLE    REWRITE      t3toolbox/backend/jets.py:962 _metric data_metric | the dual-jet converters, whose divisor is ``_metric`` of ones, the diagonal of ``M``, and  | _metric's callers sentence (§9.1)
+  lib     DEF     DELETE       t3toolbox/backend/jets.py:1162 data_metric data_metric | def data_metric | the function, its docstring and doctests
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1172 data_metric data_metric | this function's result, ``t3_apply_corewise_transpose(x, ww, data_metric(r, weight, miniba | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1179 data_metric blocks_to_weight | enters squared, and a zero drops an entry. :py:func:`blocks_to_weight` makes a weight of t | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1201 data_metric prepare_derivative_data | converted once, the data and the weight together, by :py:func:`prepare_derivative_data`. A | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1203 data_metric blocks_to_weight | ``blocks_to_weight(kind, order, equalizing_weight(data_block_norms(kind, order, y)), y)``, | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1234 data_metric blocks_to_weight | blocks_to_weight | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1246 data_metric data_metric | jets.data_metric | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1248 data_metric data_metric | jets.data_metric | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1255 data_metric blocks_to_weight | jets.blocks_to_weight | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1258 data_metric data_metric | jets.data_metric | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1271 data_metric data_metric | jets.data_metric | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1273 data_metric data_metric | jets.data_metric | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1285 data_metric data_metric | jets.data_metric | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1288 data_metric data_metric | ValueError: data_metric: the weight has rank 2, but the array it weighs has rank 3 ... | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1300 data_metric data_metric | jets.data_metric | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1311 data_metric data_metric | data_metric: the minibatch scale is one number (a scalar or  | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1321 data_metric data_metric | data_metric: r has %d arrays (modes) but the weight has %d | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1326 data_metric data_metric | data_metric: r has %d arrays (modes); a weight given as one  | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1332 data_metric data_metric | data_metric: an array r (packed for the uniform layout, or o | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1339 data_metric _check_pair | _check_pair | inside a deleted function
+  lib     DEF     DELETE       t3toolbox/backend/jets.py:1344 blocks_to_weight blocks_to_weight | def blocks_to_weight | the function, its docstring and doctests
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1357 blocks_to_weight data_metric | form :py:func:`data_metric` takes. For the probe kind the result is one array whose first  | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1392 blocks_to_weight blocks_to_weight | jets.blocks_to_weight | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1395 blocks_to_weight blocks_to_weight | jets.blocks_to_weight | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1398 blocks_to_weight blocks_to_weight | 'blocks_to_weight' | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1405 blocks_to_weight blocks_to_weight | blocks_to_weight: the modes of y have different ranks %s | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1417 blocks_to_weight blocks_to_weight | blocks_to_weight: y has too low a rank for the %s kind at th | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1419 blocks_to_weight blocks_to_weight | blocks_to_weight: the blocks of the %s kind at the jet shape | inside a deleted function
+  lib     DEF     DELETE       t3toolbox/backend/jets.py:1576 derivative_weight_to_taylor_weight derivative_weight_to_taylor_weight | def derivative_weight_to_taylor_weight | the function, its docstring and doctests
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1593 derivative_weight_to_taylor_weight prepare_derivative_data | (:py:func:`prepare_derivative_data` checks the weight against the data). | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1619 derivative_weight_to_taylor_weight prepare_derivative_data | prepare_derivative_data | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1620 derivative_weight_to_taylor_weight blocks_to_weight | blocks_to_weight | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1627 derivative_weight_to_taylor_weight derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1632 derivative_weight_to_taylor_weight derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1638 derivative_weight_to_taylor_weight derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1640 derivative_weight_to_taylor_weight derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1643 derivative_weight_to_taylor_weight derivative_weight_to_taylor_weight | 'derivative_weight_to_taylor_weight' | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1645 derivative_weight_to_taylor_weight _taylor_weights | _taylor_weights | inside a deleted function
+  lib     DEF     DELETE       t3toolbox/backend/jets.py:1648 _taylor_weights _taylor_weights | def _taylor_weights | the function, its docstring and doctests
+  lib     DEF     DELETE       t3toolbox/backend/jets.py:1659 prepare_derivative_data prepare_derivative_data | def prepare_derivative_data | the function, its docstring and doctests
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1679 prepare_derivative_data blocks_to_weight | **The weight** is of the type of ``z`` (each axis 1 or the data's size; :py:func:`blocks_t | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1681 prepare_derivative_data derivative_weight_to_taylor_weight | Taylor residuals that gives the same misfit (:py:func:`derivative_weight_to_taylor_weight` | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1683 prepare_derivative_data blocks_to_weight | weight returned is ``k_1! ... k_m!`` per slot, in the form of :py:func:`blocks_to_weight`  | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1689 prepare_derivative_data prepare_derivative_data | y_taylor, _, _ = prepare_derivative_data(kind, order, y_derivatives) | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1690 prepare_derivative_data blocks_to_weight | weight = blocks_to_weight(kind, order, equalizing_weight(data_block_norms(kind, order, y_t | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1719 prepare_derivative_data blocks_to_weight | array (mode-leading for probe) from :py:func:`blocks_to_weight`. | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1734 prepare_derivative_data derivative_weight_to_taylor_weight | derivative_weight_to_taylor_weight | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1735 prepare_derivative_data blocks_to_weight | blocks_to_weight | inside a deleted function
+  libdoc  IN-DEF  DELETE       t3toolbox/backend/jets.py:1742 prepare_derivative_data prepare_derivative_data | jets.prepare_derivative_data | inside a deleted function
+  prose   IN-DEF  DELETE       t3toolbox/backend/jets.py:1747 prepare_derivative_data blocks_to_weight | :py:func:`prepare_probe_derivative_data`, whose block weight, placed by :py:func:`blocks_t | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1750 prepare_derivative_data prepare_derivative_data | 'prepare_derivative_data' | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1758 prepare_derivative_data blocks_to_weight | blocks_to_weight | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1760 prepare_derivative_data _mode_weights | _mode_weights | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1761 prepare_derivative_data prepare_derivative_data | 'prepare_derivative_data' | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1762 prepare_derivative_data _check_pair | _check_pair | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1762 prepare_derivative_data prepare_derivative_data | 'prepare_derivative_data' | inside a deleted function
+  lib     IN-DEF  DELETE       t3toolbox/backend/jets.py:1763 prepare_derivative_data _taylor_weights | _taylor_weights | inside a deleted function
+  prose   PROSE   REWRITE      t3toolbox/backend/probing.py:125 tv_probe_transpose data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/backend/probing.py:276 t3_probe_corewise_transpose data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/backend/probing.py:336 t3_probe_corewise_hessian data_metric | ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric(r)``), which is ``r``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   ROLE    REWRITE      t3toolbox/fitting.py:40 <module> derivative_weight_to_taylor_weight | type of ``z``, :py:func:`derivative_weight_to_taylor_weight` and :py:func:`prepare_derivat | the module docstring's list (§9.2)
+  prose   ROLE    REWRITE      t3toolbox/fitting.py:40 <module> prepare_derivative_data | type of ``z``, :py:func:`derivative_weight_to_taylor_weight` and :py:func:`prepare_derivat | the module docstring's list (§9.2)
+  prose   ROLE    REWRITE      t3toolbox/fitting.py:49 <module> data_metric | the type of ``z``, :py:func:`data_metric`, with :py:func:`blocks_to_weight`, which makes t | the module docstring's list (§9.2)
+  prose   ROLE    REWRITE      t3toolbox/fitting.py:49 <module> blocks_to_weight | the type of ``z``, :py:func:`data_metric`, with :py:func:`blocks_to_weight`, which makes t | the module docstring's list (§9.2)
+  lib     IMPORT  DELETE       t3toolbox/fitting.py:82 <module> derivative_weight_to_taylor_weight | from t3toolbox.backend.jets import derivative_weight_to_taylor_weight | the re-export (D4)
+  lib     IMPORT  DELETE       t3toolbox/fitting.py:82 <module> prepare_derivative_data | from t3toolbox.backend.jets import prepare_derivative_data | the re-export (D4)
+  lib     IMPORT  DELETE       t3toolbox/fitting.py:82 <module> data_metric | from t3toolbox.backend.jets import data_metric | the re-export (D4)
+  lib     IMPORT  DELETE       t3toolbox/fitting.py:82 <module> blocks_to_weight | from t3toolbox.backend.jets import blocks_to_weight | the re-export (D4)
+  lib     STR     DELETE       t3toolbox/fitting.py:112 <module> derivative_weight_to_taylor_weight | 'derivative_weight_to_taylor_weight' | its entry in t3toolbox.fitting.__all__ (D4)
+  lib     STR     DELETE       t3toolbox/fitting.py:112 <module> prepare_derivative_data | 'prepare_derivative_data' | its entry in t3toolbox.fitting.__all__ (D4)
+  lib     STR     DELETE       t3toolbox/fitting.py:113 <module> data_metric | 'data_metric' | its entry in t3toolbox.fitting.__all__ (D4)
+  lib     STR     DELETE       t3toolbox/fitting.py:113 <module> blocks_to_weight | 'blocks_to_weight' | its entry in t3toolbox.fitting.__all__ (D4)
+  prose   PROSE   REWRITE      t3toolbox/manifold.py:766 T3Tangent.probe_transpose data_metric | least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/manifold.py:772 T3Tangent.probe_transpose data_metric | ``J^T(M r)`` when ``c = data_metric(r, weight, minibatch_scale)``. | S2: "``c = data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/manifold.py:923 T3Tangent.apply_transpose data_metric | the gradient of a weighted least-squares fit pass ``data_metric(r, weight, minibatch_scale | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/manifold.py:926 T3Tangent.apply_transpose data_metric | ``c = data_metric(r, weight, minibatch_scale)``; with ``sum_over_samples=False`` it become | S2: "``c = data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/tucker_tensor_train.py:3837 TuckerTensorTrain.probe_corewise_transpose data_metric | least-squares fit pass ``data_metric(r, weight, minibatch_scale)`` (or ``batch.data_metric | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/tucker_tensor_train.py:3839 TuckerTensorTrain.probe_corewise_transpose data_metric | Gauss-Newton gradient ``J^T(M r)`` when ``c = data_metric(r, weight, minibatch_scale)``);  | S2: "``c = data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/tucker_tensor_train.py:3904 TuckerTensorTrain.apply_ambient_transpose data_metric | fit's, pass ``data_metric(r, weight, minibatch_scale)``). See *Batching & stacking* §11 | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/tucker_tensor_train.py:4007 TuckerTensorTrain.apply_corewise_transpose data_metric | gradient of a weighted least-squares fit pass ``data_metric(r, weight, minibatch_scale)``  | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/tucker_tensor_train.py:4010 TuckerTensorTrain.apply_corewise_transpose data_metric | ``c = data_metric(r, weight, minibatch_scale)``); ``False`` keeps the probe stack ``W`` (o | S2: "``c = data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      t3toolbox/tucker_tensor_train.py:4148 TuckerTensorTrain.probe_corewise_hessian data_metric | ``data_metric(r, weight, minibatch_scale)``). ``core_directions`` as in :py:meth:`probe_co | S1: "pass ``data_metric(r, weight, minibatch_scale)``" -> the kind's metric (prose_edits.md §9.3)
+  prose   PROSE   REWRITE      tests/_fits.py:189 old_vocabulary prepare_derivative_data | jet) with ``prepare_derivative_data``; a 1-D per-order weight of a probe fit broadcast ove | the derivative data go through prepare_probe/apply_derivative_data since part 4: the text says so (§9.6)
+  prose   PROSE   REWRITE      tests/backend/test_curvature.py:953 _probe_weight prepare_derivative_data | as the exact ``(d, order+1)`` the oracle takes, on the derivatives (``prepare_derivative_d | the derivative data go through prepare_probe/apply_derivative_data since part 4: the text says so (§9.6)
+  prose   PROSE   REWRITE      tests/backend/test_optimizers.py:315 TestBackendOptimizers.test_derivative_data prepare_derivative_data | prepare_derivative_data. Check: (1) the objective is the old derivative kinds' 1/2 sum_t ω | the derivative data go through prepare_probe/apply_derivative_data since part 4: the text says so (§9.6)
+  tests   IMPORT  REWRITE      tests/test_block_sums.py:41 <module> blocks_to_weight | from t3toolbox.backend.jets import blocks_to_weight | 'per block' placed by the test itself (§9.6)
+  tests   CALL    REWRITE      tests/test_block_sums.py:139 weight_forms blocks_to_weight | blocks_to_weight | 'per block' placed by the test itself (§9.6)
+  prose   PROSE   REWRITE      tests/test_data_metric.py:5 <module> data_metric | """The data metric ``M: Y* -> Y`` (``backend.jets.data_metric``), its weight from blocks ( | the module docstring
+  prose   PROSE   REWRITE      tests/test_data_metric.py:5 <module> blocks_to_weight | """The data metric ``M: Y* -> Y`` (``backend.jets.data_metric``), its weight from blocks ( | the module docstring
+  prose   PROSE   REWRITE      tests/test_data_metric.py:19 <module> blocks_to_weight | 4. **``blocks_to_weight``** (`TestBlocksToWeight`): the placement against arrays filled by | the module docstring
+  prose   PROSE   REWRITE      tests/test_data_metric.py:20 <module> data_metric | with and without ``C``; through ``data_metric`` with no scale it gives the old block weigh | the module docstring
+  tests   CALL    REBASE       tests/test_data_metric.py:86 TestValues.test_apply_and_entries data_metric | jets.data_metric | onto probe/apply/entries_data_metric with the full weights the rule allows, against metric_loop
+  tests   CALL    REBASE       tests/test_data_metric.py:91 TestValues.test_apply_and_entries data_metric | jets.data_metric | onto probe/apply/entries_data_metric with the full weights the rule allows, against metric_loop
+  tests   CALL    REBASE       tests/test_data_metric.py:102 TestValues.test_probe_ragged_with_a_tuple_and_with_an_array_weight data_metric | jets.data_metric | onto probe/apply/entries_data_metric with the full weights the rule allows, against metric_loop
+  tests   CALL    REBASE       tests/test_data_metric.py:109 TestValues.test_probe_ragged_with_a_tuple_and_with_an_array_weight data_metric | jets.data_metric | onto probe/apply/entries_data_metric with the full weights the rule allows, against metric_loop
+  tests   CALL    REBASE       tests/test_data_metric.py:125 TestValues.test_probe_packed data_metric | jets.data_metric | onto probe/apply/entries_data_metric with the full weights the rule allows, against metric_loop
+  tests   CALL    TESTDEL      tests/test_data_metric.py:138 TestStructure.test_a_weight_of_another_rank_raises_and_no_weight_takes_any_r data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:140 TestStructure.test_a_weight_of_another_rank_raises_and_no_weight_takes_any_r data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:142 TestStructure.test_a_weight_of_another_rank_raises_and_no_weight_takes_any_r data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:143 TestStructure.test_a_weight_of_another_rank_raises_and_no_weight_takes_any_r data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:150 TestStructure.test_a_weight_never_grows_r data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:152 TestStructure.test_a_weight_never_grows_r data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:154 TestStructure.test_a_weight_never_grows_r data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:165 TestStructure.test_the_mode_count_of_a_ragged_r_is_exact data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:169 TestStructure.test_a_packed_r_with_a_ragged_weight_raises data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:175 TestStructure.test_the_scale_is_a_scalar data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   REF     REBASE       tests/test_data_metric.py:178 TestStructure.test_both_factors_are_required data_metric | jets.data_metric | moved to TestTheThreeMetrics.test_every_argument_is_required: the three metrics take every argument (P5-4)
+  tests   CALL    REBASE       tests/test_data_metric.py:182 TestStructure.test_both_factors_are_required data_metric | jets.data_metric | moved to TestTheThreeMetrics.test_every_argument_is_required: the three metrics take every argument (P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:187 TestStructure.test_the_result_has_r_s_shapes_and_structure data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:189 TestStructure.test_the_result_has_r_s_shapes_and_structure data_metric | jets.data_metric | data_metric's own pairing rule; what still holds is TestTheThreeMetrics.test_the_refusals' (and P5-4)
+  tests   CALL    REBASE       tests/test_data_metric.py:200 TestPrecision.test_the_lower_precision_and_a_scale_that_does_not_raise_it data_metric | jets.data_metric | onto apply_data_metric with a full weight F + (1,): the same grid of dtypes
+  tests   CALL    REBASE       tests/test_data_metric.py:202 TestPrecision.test_the_lower_precision_and_a_scale_that_does_not_raise_it data_metric | jets.data_metric | onto apply_data_metric with a full weight F + (1,): the same grid of dtypes
+  tests   CALL    TESTDEL      tests/test_data_metric.py:230 TestBlocksToWeight.test_the_placement_against_a_loop blocks_to_weight | jets.blocks_to_weight | blocks_to_weight is its subject
+  prose   PROSE   REBASE       tests/test_data_metric.py:245 TestBlocksToWeight._old_block_weighting data_metric | ``data_metric``, so the library's own converter can no longer be the reference): for each  | the bitwise bridge kept as a test of the kind's metric with the blocks as its block weight (note §6.2)
+  prose   PROSE   REBASE       tests/test_data_metric.py:260 TestBlocksToWeight.test_through_the_metric_it_is_the_old_block_weighting_bitwise data_metric | """With no scale, ``data_metric(r, blocks_to_weight(...), None)`` is the old block weighti | the bitwise bridge kept as a test of the kind's metric with the blocks as its block weight (note §6.2)
+  prose   PROSE   REBASE       tests/test_data_metric.py:260 TestBlocksToWeight.test_through_the_metric_it_is_the_old_block_weighting_bitwise blocks_to_weight | """With no scale, ``data_metric(r, blocks_to_weight(...), None)`` is the old block weighti | the bitwise bridge kept as a test of the kind's metric with the blocks as its block weight (note §6.2)
+  tests   CALL    REBASE       tests/test_data_metric.py:276 TestBlocksToWeight.test_through_the_metric_it_is_the_old_block_weighting_bitwise blocks_to_weight | jets.blocks_to_weight | the bitwise bridge kept as a test of the kind's metric with the blocks as its block weight (note §6.2)
+  tests   CALL    REBASE       tests/test_data_metric.py:277 TestBlocksToWeight.test_through_the_metric_it_is_the_old_block_weighting_bitwise data_metric | jets.data_metric | the bitwise bridge kept as a test of the kind's metric with the blocks as its block weight (note §6.2)
+  tests   CALL    TESTDEL      tests/test_data_metric.py:297 TestBlocksToWeight.test_wrong_blocks_raise blocks_to_weight | jets.blocks_to_weight | blocks_to_weight is its subject
+  tests   CALL    TESTDEL      tests/test_data_metric.py:298 TestBlocksToWeight.test_wrong_blocks_raise blocks_to_weight | jets.blocks_to_weight | blocks_to_weight is its subject
+  tests   CALL    TESTDEL      tests/test_data_metric.py:299 TestBlocksToWeight.test_wrong_blocks_raise blocks_to_weight | jets.blocks_to_weight | blocks_to_weight is its subject
+  tests   CALL    TESTDEL      tests/test_data_metric.py:300 TestBlocksToWeight.test_wrong_blocks_raise blocks_to_weight | jets.blocks_to_weight | blocks_to_weight is its subject
+  tests   CALL    TESTDEL      tests/test_data_metric.py:301 TestBlocksToWeight.test_wrong_blocks_raise blocks_to_weight | jets.blocks_to_weight | blocks_to_weight is its subject
+  tests   CALL    TESTDEL      tests/test_data_metric.py:303 TestBlocksToWeight.test_wrong_blocks_raise blocks_to_weight | jets.blocks_to_weight | blocks_to_weight is its subject
+  tests   CALL    TESTDEL      tests/test_data_metric.py:304 TestBlocksToWeight.test_wrong_blocks_raise blocks_to_weight | jets.blocks_to_weight | blocks_to_weight is its subject
+  prose   PROSE   REWRITE      tests/test_dispatch.py:56 _fmodel prepare_derivative_data | jet shape (), derivative data along lines through ``prepare_derivative_data``.''' | the derivative data go through prepare_probe/apply_derivative_data since part 4: the text says so (§9.6)
+  tests   CALL    TESTDEL      tests/test_dispatch.py:515 TestDispatch._jets_and_preparation_cases blocks_to_weight | jets.blocks_to_weight | an old function's row (its rows go; the test stays)
+  tests   CALL    TESTDEL      tests/test_dispatch.py:516 TestDispatch._jets_and_preparation_cases blocks_to_weight | jets.blocks_to_weight | an old function's row (its rows go; the test stays)
+  tests   STR     TESTDEL      tests/test_dispatch.py:541 TestDispatch._jets_and_preparation_cases derivative_weight_to_taylor_weight | 'derivative_weight_to_taylor_weight' | an old function's row (its rows go; the test stays)
+  tests   CALL    TESTDEL      tests/test_dispatch.py:542 TestDispatch._jets_and_preparation_cases derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | an old function's row (its rows go; the test stays)
+  tests   STR     TESTDEL      tests/test_dispatch.py:544 TestDispatch._jets_and_preparation_cases prepare_derivative_data | 'prepare_derivative_data' | an old function's row (its rows go; the test stays)
+  tests   CALL    TESTDEL      tests/test_dispatch.py:545 TestDispatch._jets_and_preparation_cases prepare_derivative_data | jets.prepare_derivative_data | an old function's row (its rows go; the test stays)
+  tests   STRTXT  TESTDEL      tests/test_dispatch.py:546 TestDispatch._jets_and_preparation_cases prepare_derivative_data | prepare_derivative_data, no weight | an old function's row (its rows go; the test stays)
+  tests   CALL    TESTDEL      tests/test_dispatch.py:547 TestDispatch._jets_and_preparation_cases prepare_derivative_data | jets.prepare_derivative_data | an old function's row (its rows go; the test stays)
+  tests   CALL    TESTDEL      tests/test_dispatch.py:571 TestDispatch._jets_and_preparation_cases prepare_derivative_data | jets.prepare_derivative_data | an old function's row (its rows go; the test stays)
+  tests   STRTXT  TESTDEL      tests/test_dispatch.py:571 TestDispatch._jets_and_preparation_cases prepare_derivative_data | prepare_derivative_data/entries () | an old function's row (its rows go; the test stays)
+  prose   PROSE   REBASE       tests/test_dispatch.py:582 TestDispatch._data_metric_cases data_metric | """(name, function of arrays only, numpy arguments) for ``data_metric`` and ``blocks_to_we | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  prose   PROSE   REBASE       tests/test_dispatch.py:582 TestDispatch._data_metric_cases blocks_to_weight | """(name, function of arrays only, numpy arguments) for ``data_metric`` and ``blocks_to_we | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:599 TestDispatch._data_metric_cases data_metric | jets.data_metric | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:599 TestDispatch._data_metric_cases data_metric | data_metric/probe, a tuple weight | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:600 TestDispatch._data_metric_cases data_metric | data_metric/probe, a mode-leading weight | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:601 TestDispatch._data_metric_cases data_metric | jets.data_metric | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:601 TestDispatch._data_metric_cases blocks_to_weight | jets.blocks_to_weight | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:602 TestDispatch._data_metric_cases data_metric | jets.data_metric | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:602 TestDispatch._data_metric_cases data_metric | data_metric/probe packed | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:603 TestDispatch._data_metric_cases data_metric | jets.data_metric | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:603 TestDispatch._data_metric_cases data_metric | data_metric/apply | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:604 TestDispatch._data_metric_cases data_metric | jets.data_metric | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:604 TestDispatch._data_metric_cases data_metric | data_metric/apply, no weight | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:605 TestDispatch._data_metric_cases blocks_to_weight | jets.blocks_to_weight | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:605 TestDispatch._data_metric_cases blocks_to_weight | blocks_to_weight/probe | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:606 TestDispatch._data_metric_cases blocks_to_weight | jets.blocks_to_weight | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:606 TestDispatch._data_metric_cases blocks_to_weight | blocks_to_weight/apply | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:610 TestDispatch._data_metric_cases data_metric | jets.data_metric | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:610 TestDispatch._data_metric_cases data_metric | data_metric/entries () | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   CALL    REBASE       tests/test_dispatch.py:611 TestDispatch._data_metric_cases blocks_to_weight | jets.blocks_to_weight | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  tests   STRTXT  REBASE       tests/test_dispatch.py:611 TestDispatch._data_metric_cases blocks_to_weight | blocks_to_weight/entries () | the jit cases of the three metrics with both weights, a traced scale (test renamed)
+  prose   PROSE   REBASE       tests/test_dispatch.py:622 TestDispatch.test_jit_data_metric_and_blocks_to_weight data_metric | """The same for ``data_metric`` and ``blocks_to_weight`` (M1), the scale traced where it i | renamed test_jit_the_three_data_metrics
+  prose   PROSE   REBASE       tests/test_dispatch.py:622 TestDispatch.test_jit_data_metric_and_blocks_to_weight blocks_to_weight | """The same for ``data_metric`` and ``blocks_to_weight`` (M1), the scale traced where it i | renamed test_jit_the_three_data_metrics
+  tests   CALL    TESTDEL      tests/test_dispatch.py:723 TestDispatch.test_one_dispatch_over_all_the_inputs_of_a_call prepare_derivative_data | jets.prepare_derivative_data | an old function's row (its rows go; the test stays)
+  tests   STRTXT  TESTDEL      tests/test_dispatch.py:723 TestDispatch.test_one_dispatch_over_all_the_inputs_of_a_call prepare_derivative_data | prepare_derivative_data, jax validation | an old function's row (its rows go; the test stays)
+  tests   CALL    TESTDEL      tests/test_dispatch.py:724 TestDispatch.test_one_dispatch_over_all_the_inputs_of_a_call prepare_derivative_data | jets.prepare_derivative_data | an old function's row (its rows go; the test stays)
+  tests   STRTXT  TESTDEL      tests/test_dispatch.py:724 TestDispatch.test_one_dispatch_over_all_the_inputs_of_a_call prepare_derivative_data | prepare_derivative_data, a jax weight | an old function's row (its rows go; the test stays)
+  prose   PROSE   REWRITE      tests/test_fitting.py:380 TestLocalModel.test_derivative_models prepare_derivative_data | derivatives' convention, through ``prepare_derivative_data``): the objective is the dense  | the derivative data go through prepare_probe/apply_derivative_data since part 4: the text says so (§9.6)
+  prose   PROSE   REWRITE      tests/test_fitting.py:418 TestResidualWeighting prepare_derivative_data | (entries); the derivatives' weight through ``prepare_derivative_data``. Oracles place ``ω[ | the derivative data go through prepare_probe/apply_derivative_data since part 4: the text says so (§9.6)
+  tests   STRTXT  TESTDEL      tests/test_jax_absent.py:147 <module> blocks_to_weight | import sys, warnings | the old functions' lines of the jax-absent script
+  prose   PROSE   REWRITE      tests/test_jets.py:26 <module> prepare_derivative_data | against derivatives of the dense tensor's outputs; the weight conversion and ``prepare_der | the module docstring
+  prose   PROSE   KEEP         tests/test_jets.py:358 TestTheDerivativeBlockWeight.test_no_block_weight_returns_the_factorial_table_fresh_and_in_the_lowest_precision_of_y prepare_derivative_data | modes differ in precision gives float32; ``prepare_derivative_data`` read mode 0's alone). | history: the text says what the test replaced; nothing calls the name (§9.6)
+  tests   CALL    TESTDEL      tests/test_jets.py:555 TestDerivativeData.test_the_weight_goes_the_opposite_way_on_its_jet_axes derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | the one-weight function is its subject; TestTheDerivativeBlockWeight has the block weight's
+  prose   PROSE   TESTDEL      tests/test_jets.py:570 TestDerivativeData.test_the_objective_written_on_derivatives_is_reproduced prepare_derivative_data | after ``prepare_derivative_data``. With no weight given: the plain sum of squares of the d | the one-weight function is its subject; TestTheDerivativeBlockWeight has the block weight's
+  tests   CALL    TESTDEL      tests/test_jets.py:588 TestDerivativeData.test_the_objective_written_on_derivatives_is_reproduced prepare_derivative_data | jets.prepare_derivative_data | the one-weight function is its subject; TestTheDerivativeBlockWeight has the block weight's
+  tests   CALL    TESTDEL      tests/test_jets.py:593 TestDerivativeData.test_the_objective_written_on_derivatives_is_reproduced prepare_derivative_data | jets.prepare_derivative_data | the one-weight function is its subject; TestTheDerivativeBlockWeight has the block weight's
+  prose   PROSE   REBASE       tests/test_jets.py:601 TestDerivativeData.test_no_weight_returns_the_factorials blocks_to_weight | """``k_1! ... k_m!`` per slot, in the form of ``blocks_to_weight`` (size 1 off the jet axe | onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)
+  tests   CALL    REBASE       tests/test_jets.py:609 TestDerivativeData.test_no_weight_returns_the_factorials prepare_derivative_data | jets.prepare_derivative_data | onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)
+  tests   CALL    REBASE       tests/test_jets.py:622 TestDerivativeData.test_no_weight_returns_the_factorials blocks_to_weight | jets.blocks_to_weight | onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)
+  tests   CALL    REBASE       tests/test_jets.py:628 TestDerivativeData.test_no_weight_returns_the_factorials prepare_derivative_data | jets.prepare_derivative_data | onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)
+  tests   CALL    REBASE       tests/test_jets.py:630 TestDerivativeData.test_no_weight_returns_the_factorials prepare_derivative_data | jets.prepare_derivative_data | onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)
+  tests   CALL    TESTDEL      tests/test_jets.py:638 TestDerivativeData.test_a_given_weight_and_validation_data_are_converted prepare_derivative_data | jets.prepare_derivative_data | the one-weight function is its subject; TestTheDerivativeBlockWeight has the block weight's
+  tests   CALL    TESTDEL      tests/test_jets.py:641 TestDerivativeData.test_a_given_weight_and_validation_data_are_converted derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | the one-weight function is its subject; TestTheDerivativeBlockWeight has the block weight's
+  tests   CALL    REBASE       tests/test_jets.py:651 TestDerivativeData.test_the_dtype_is_kept_and_an_unknown_kind_raises prepare_derivative_data | jets.prepare_derivative_data | onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)
+  tests   CALL    REBASE       tests/test_jets.py:654 TestDerivativeData.test_the_dtype_is_kept_and_an_unknown_kind_raises derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)
+  tests   CALL    REBASE       tests/test_jets.py:658 TestDerivativeData.test_the_dtype_is_kept_and_an_unknown_kind_raises prepare_derivative_data | jets.prepare_derivative_data | onto prepare_probe/apply_derivative_data, the factorial table written out (§9.6)
+  prose   PROSE   REWRITE      tests/test_jets.py:869 TestCheckers.test_the_batch_check_passes_each_good_weight_and_none blocks_to_weight | The old forms of every axis 1 and of the blocks placed by ``blocks_to_weight`` (size 1 off | the old placement written out in the test
+  tests   CALL    REWRITE      tests/test_jets.py:892 TestCheckers.test_the_batch_check_passes_each_good_weight_and_none blocks_to_weight | jets.blocks_to_weight | the old placement written out in the test
+  tests   STR     REWRITE      tests/test_jets.py:1016 TestFrontendReach.test_the_names_of_t3toolbox_fitting derivative_weight_to_taylor_weight | 'derivative_weight_to_taylor_weight' | the re-exported names (D4); the four old names join the not-re-exported list
+  tests   STR     REWRITE      tests/test_jets.py:1017 TestFrontendReach.test_the_names_of_t3toolbox_fitting prepare_derivative_data | 'prepare_derivative_data' | the re-exported names (D4); the four old names join the not-re-exported list
+  tests   STR     REWRITE      tests/test_jets.py:1017 TestFrontendReach.test_the_names_of_t3toolbox_fitting data_metric | 'data_metric' | the re-exported names (D4); the four old names join the not-re-exported list
+  tests   STR     REWRITE      tests/test_jets.py:1017 TestFrontendReach.test_the_names_of_t3toolbox_fitting blocks_to_weight | 'blocks_to_weight' | the re-exported names (D4); the four old names join the not-re-exported list
+  prose   PROSE   KEEP         tests/test_oracle_data_space.py:298 TestTake.test_a_mode_leading_weight_is_drawn_after_its_mode_axis blocks_to_weight | (K1 part 4: before, a weight placed by ``blocks_to_weight``, mode first with edges of 1: t | history: the text says what the test replaced; nothing calls the name (§9.6)
+  tests   STRTXT  KEEP         tests/test_sampling_definitions.py:731 TestTheTwoWeights.test_a_weight_of_another_form_raises blocks_to_weight | the old full form (blocks_to_weight) | a subTest label naming the old full form, which the test refuses as a block weight
+  prose   PROSE   REBASE       tests/test_sampling_typed.py:233 TestTheHelpers.test_the_weight_converter_and_prepare_derivative_data prepare_derivative_data | ``prepare_derivative_data`` moves ``y`` and the validation data by ``P``, the weight by `` | the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)
+  tests   CALL    REBASE       tests/test_sampling_typed.py:240 TestTheHelpers.test_the_weight_converter_and_prepare_derivative_data derivative_weight_to_taylor_weight | jets.derivative_weight_to_taylor_weight | the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)
+  tests   CALL    REBASE       tests/test_sampling_typed.py:246 TestTheHelpers.test_the_weight_converter_and_prepare_derivative_data data_metric | jets.data_metric | the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)
+  tests   CALL    REBASE       tests/test_sampling_typed.py:247 TestTheHelpers.test_the_weight_converter_and_prepare_derivative_data data_metric | jets.data_metric | the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)
+  tests   CALL    REBASE       tests/test_sampling_typed.py:249 TestTheHelpers.test_the_weight_converter_and_prepare_derivative_data prepare_derivative_data | jets.prepare_derivative_data | the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)
+  tests   CALL    REBASE       tests/test_sampling_typed.py:264 TestTheHelpers.test_block_norms_equalizing_and_the_recipe blocks_to_weight | jets.blocks_to_weight | the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)
+  tests   CALL    REBASE       tests/test_sampling_typed.py:272 TestTheHelpers.test_block_norms_equalizing_and_the_recipe data_metric | jets.data_metric | the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)
+  tests   CALL    REBASE       tests/test_sampling_typed.py:273 TestTheHelpers.test_block_norms_equalizing_and_the_recipe data_metric | jets.data_metric | the laws on derivative_block_weight_to_taylor, prepare_*_derivative_data and the metrics (§9.6)
+  prose   PROSE   REBASE       tests/test_type_laws.py:10 <module> blocks_to_weight | The scale does not move. ``blocks_to_weight`` maps ``P*`` blocks to a ``P*`` weight; the b | the same law, on probe/apply_data_metric
+  tests   CALL    REBASE       tests/test_type_laws.py:56 TestDataMetric.test_the_jet_law data_metric | jets.data_metric | the same law, on probe/apply_data_metric
+  tests   CALL    REBASE       tests/test_type_laws.py:60 TestDataMetric.test_the_jet_law data_metric | jets.data_metric | the same law, on probe/apply_data_metric
+  tests   CALL    REBASE       tests/test_type_laws.py:71 TestDataMetric.test_the_input_law data_metric | jets.data_metric | the same law, on probe/apply_data_metric
+  tests   STR     TESTDEL      tests/test_type_laws.py:82 TestDataMetric.test_blocks_to_weight_and_the_batch_method blocks_to_weight | 'blocks_to_weight' | the blocks_to_weight subTest goes; the batch method's stays (test renamed)
+  tests   CALL    TESTDEL      tests/test_type_laws.py:83 TestDataMetric.test_blocks_to_weight_and_the_batch_method blocks_to_weight | jets.blocks_to_weight | the blocks_to_weight subTest goes; the batch method's stays (test renamed)
+  tests   CALL    REBASE       tests/test_type_laws.py:183 TestTheLawsCatch.test_the_jet_law_catches_a_missing_square_a_missing_flip_a_one_axis_flip_and_a_swap data_metric | jets.data_metric | the same law, on probe/apply_data_metric
+  tests   CALL    REBASE       tests/test_type_laws.py:183 TestTheLawsCatch.test_the_jet_law_catches_a_missing_square_a_missing_flip_a_one_axis_flip_and_a_swap blocks_to_weight | jets.blocks_to_weight | the same law, on probe/apply_data_metric
+  tests   CALL    REBASE       tests/test_type_laws.py:197 TestTheLawsCatch.test_the_input_law_catches_c_read_as_a_measurement data_metric | jets.data_metric | the same law, on probe/apply_data_metric
+
+Not sites: the batch's method `<x>.data_metric(...)` (file:line receiver):
+  t3toolbox/backend/fitting.py:174 batch
+  t3toolbox/backend/fitting.py:182 both
+  t3toolbox/backend/fitting.py:182 both
+  tests/test_data_metric.py:334 batch
+  tests/test_data_metric.py:359 batch
+  tests/test_transposes_typed.py:256 drawn
+  tests/test_type_laws.py:85 LeastSquaresBatch(kind, order, None, y, block_weight=b, minibatch_scale=0.5)
+SKIPPED (doctest cannot parse it; CI skips it too): docs/contributor/doctest_style.md
+
+sites left to act on: 230
