@@ -725,3 +725,22 @@ signature has its first comment one column off. F3, Sphinx `-W` at zero warnings
 the HTML, so the docs check compares base with build.
 
 **Context:** about three quarters used after the preparation.
+
+### K3, second reviewer: part T reviewed (2026-12-02, about 02:15 CT)
+
+`K3_partT_REVIEW_r1.md`: **SIGN OFF**.
+- **What it rests on:**
+  - R0 (base) and R1 (part T), each a full `-v` suite with `r2_witness.py` and value hashing: 1,945 nodes recorded
+    on each.
+  - The tally by label: 1,945 SAME.
+  - The values: 352,008 hashes, 0 differ.
+  - Six mutants on both trees: kill sets identical.
+  - The AST diff: no assertion, case or exception type lost.
+- **Logs:** `k3/reviewer_tools/r2_R0_base_suite_v.log.gz` and `r2_R1_partT_suite_v.log.gz`. The witness records and
+  the mutant JSONs are in `scratchpad/k3_reviewer2/runs/`, `mut_*`.
+- **Finding 1 (should fix, the left list only):** three nodes build an entries batch from an array that part A would
+  read as packed, so they would stay green while testing something else: `TestTake`, `TestSharedData`, `TestPacking`.
+- **Finding 2, for part A:** the oracle's sums-only path on a ragged frame accepts a packed index.
+- **For part A's review:** R1 is the reference for "nothing moved". Run part A's suite with the plugin and compare
+  the values node by node against R1 on every node whose test is unchanged between T and A. `r2_witness.py`'s `_load`
+  now reads only the `.gw*` and `.main` files of a prefix. Refit `r2_mutants.py`'s part-A slot from the built text.

@@ -87,3 +87,10 @@ tests/test_tucker_tensor_train.py::TestEntriesIndexSemantics::test_negative_indi
 tests/test_tucker_tensor_train.py::TestTuckerTensorTrain::test_entries_ambient_transpose	AMBIENT-ENTRIES	A	the library's own array: the frontend's _as_index turns the tuple (or the test's nested list) into an array before t3_entries_ambient_transpose; part A stops the frontend calling it
 tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_entries	UNIFORM-TUPLE	U	not a ragged node: the test's own list given to the uniform frontend on purpose (unchanged file)
 # counts: {'A': 12, 'B': 40, 'C': 6, 'D': 5, 'E': 4, 'F': 1, 'G': 9, 'H': 3, 'U': 1}; total 81
+# Added by the orchestrator from the review (K3_partT_REVIEW_r1.md, finding 1): three nodes that build an entries batch
+# from an array and were missing above. After part A they would stay green while testing something else (part A reads
+# an array index as the packed form), so part A converts them. Finding 3: class E is 7 nodes, not 4 (three more
+# TestCheckers nodes hand an array to the old checkers; part A deletes them with the checkers).
+tests/test_oracle_data_space.py::TestTake::test_y_and_the_weight_against_index_loops	BATCH	B	missing above: would exercise the packed take, not the ragged one
+tests/test_block_sums.py::TestSharedData::test_shared_by_the_stack_and_by_the_samples	BATCH	B	missing above: the oracle's own sums on a ragged frame
+tests/test_oracle_data_space.py::TestPacking::test_pack_batch_packs_the_weight_by_the_rule_of_y	BATCH	C	missing above: the index kept rather than packed

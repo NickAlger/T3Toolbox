@@ -807,3 +807,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      or none; the reader returns nothing for a non-sequence and the refusal is worded without a count of 0. **For
      P19:** the table in `docs/entries_apply_probe.md` §4 shows the transposes' old argument orders (found in
      passing; outside K3).
+111. **Part T approved and committed on `k3-wip`** (2026-12-02, 01:20 CT; signed off in round 1). The reviewer's
+     evidence, independent of the builders': its own suite runs on the base and on part T's tree with value
+     hashing (1,945 nodes each, identical by node and subtest label; 352,008 hashed values at the entries
+     chokepoints, none differing); the AST diff unit by unit (no unit gone, no assertion, case, exception type or
+     regex lost); six mutants of the entries path killed by the same 90 nodes on both trees. **Taken from the
+     review:** three nodes that build an entries batch from an array were missing from the list left to part A, and
+     after part A would have stayed green while testing something else (an array index is then read as the packed
+     form): added to the list by the orchestrator, to be converted in part A. **For part A's build:** on the
+     prototype the oracle's sums-only path on a ragged frame accepts a packed index (the same batch accepted for
+     `y_block_sumsq` and refused for `f`): one rule for both. **Left as they are:** 19 converted lines over 120
+     characters (11 pushed over by the conversion, by 1 to 6 characters; `tests/` has 372 such lines and no rule
+     sets a width for tests); probe and apply samples that went from a list to a tuple where one call wraps every
+     kind (no node among them tests the container, and lists still reach the checkers and the engine in several
+     hundred nodes).

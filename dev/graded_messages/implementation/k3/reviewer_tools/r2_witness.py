@@ -80,7 +80,11 @@ def _layer_of_frame(frame):
 
 
 def _rec(site, kind, value, layer='-'):
-    _forms[(site, _text(kind), _form(value), layer, _members(value), _caller())] += 1
+    try:                                    # the library or test module that called the chokepoint (3 frames up)
+        via = os.path.basename(sys._getframe(3).f_code.co_filename)
+    except ValueError:
+        via = '?'
+    _forms[(site, _text(kind), _form(value), layer, _members(value), '%s via %s' % (_caller(), via))] += 1
 
 
 # ------------------------------------------------------------------ values
@@ -328,7 +332,7 @@ def pytest_runtest_teardown(item):
 def _load(prefix):
     import glob
     rows = {}
-    for path in sorted(glob.glob(prefix + '.*')):
+    for path in sorted(glob.glob(prefix + '.gw*') + glob.glob(prefix + '.main')):
         with open(path) as f:
             for line in f:
                 if line.strip():
