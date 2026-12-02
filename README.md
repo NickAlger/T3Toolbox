@@ -71,7 +71,7 @@ available for tangent vectors and with symmetric-derivative generalizations):
 ww = [np.random.randn(N) for N in x.shape]
 zz = x.probe(ww)                       # d vectors, one per mode (all but one mode contracted)
 a  = x.apply(ww)                       # a scalar (all modes contracted)
-e  = x.entries(np.array([3, 1, 2]))    # one entry
+e  = x.entries((3, 1, 2))              # one entry, at numpy's multi-index
 ```
 
 Fit a fixed-rank T3 to sampled measurements by Riemannian optimization (a zero start on the

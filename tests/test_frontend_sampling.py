@@ -5,10 +5,10 @@
 corewise methods of the two tensor-train classes.
 
 - **each method is its backend function** with ``self.data`` (or the frame's), at ``order = ()`` and ``(2,)``;
-- **the frontend's checks:** ``jets.check_sample`` through every method (the wrong number of modes, a mismatched
-  ``W``, too few axes for the jet shape, an integer ``order``, a non-integer index); a packed sample on the uniform
-  classes is the engine's; a direction is a pair of core sequences (or two supercores) and anything else raises a
-  ``TypeError``; a nested-list index is converted;
+- **the frontend's checks:** ``packing.check_vectors`` / ``check_index`` through every method (the wrong number of
+  modes, a mismatched ``W``, too few axes for the jet shape, an integer ``order``, a non-integer index); a packed sample
+  on the uniform classes is the engine's; a direction is a pair of core sequences (or two supercores) and anything else
+  raises a ``TypeError``; a nested-list index is converted;
 - **the new corewise methods:** the Hessian is symmetric, and is the derivative of the corewise transpose along the
   direction, by a polynomial-exact quotient (``J^T c`` is a polynomial of degree at most ``2d - 1`` in the cores
   along a line, so a fit on ``2d`` points is exact to rounding); the uniform ones mirror the sample's form and read
@@ -181,8 +181,14 @@ class TestTheChecks(Fixture):
         for label, s in {'d - 1 rows': idx[:2], 'a float index': idx.astype(float)}.items():
             for name, call in self.methods('entries').items():
                 with self.subTest(case=label, method=name):
-                    with self.assertRaises(ValueError):
-                        call(s)
+                    if name.startswith(('TT.', 'T3Tangent.')):      # ragged: one array refused, then the row's rule
+                        with self.assertRaises(TypeError):
+                            call(s)
+                        with self.assertRaises(ValueError):
+                            call(tuple(s))
+                    else:
+                        with self.assertRaises(ValueError):
+                            call(s)
 
     def test_an_integer_order_raises_a_type_error(self):
         ww = sample_of('probe', self.rng)

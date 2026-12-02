@@ -78,9 +78,9 @@ def z_shapes(kind, order, W, C):
 
 
 def sample_of(kind, rng, order, W):
-    """Input jets with len(order) jet axes of 2 slots (a line), or an index (d,)+W."""
+    """Input jets with len(order) jet axes of 2 slots (a line), or an index (d arrays of shape W)."""
     if kind == 'entries':
-        return np.stack([rng.integers(0, N, size=W) for N in SHAPE])
+        return tuple(rng.integers(0, N, size=W) for N in SHAPE)
     return [rng.standard_normal((2,) * len(order) + W + (N,)) for N in SHAPE]
 
 
@@ -574,7 +574,7 @@ class TestTheOraclesOwnSums(Base):
             ('ragged', 'a (d,) block weight at (2,)', x.data, dc.replace(good, block_weight=0.5 + self.rng.random(3)),
              'block weight'),
             ('ragged', 'a padded y on a ragged frame', x.data, dc.replace(good, y=packed.y),
-             r'the data y of the probe kind \(mode 0\) has shape'),
+             r'the data y of the probe kind is a tuple or a list of d arrays'),           # one array: a TypeError
             ('uniform', 'a (d,) block weight at (2,)', xu.data,
              dc.replace(packed, block_weight=0.5 + self.rng.random(3)), 'block weight'),
             ('uniform', 'a packed y with a W of 1', xu.data, dc.replace(packed, y=packed.y[:, :, :1]), 'the data y'),
@@ -587,7 +587,9 @@ class TestTheOraclesOwnSums(Base):
         for layout, label, frame, batch, words in cases:
             for want in (('y_block_sumsq',), ('f',)):
                 with self.subTest(layout=layout, case=label, want=want):
-                    with self.assertRaisesRegex(ValueError, words if want == ('y_block_sumsq',) else ''):
+                    wrong_container = label == 'a padded y on a ragged frame'
+                    with self.assertRaisesRegex(TypeError if wrong_container else ValueError,
+                                                words if want == ('y_block_sumsq',) else ''):
                         oracle.query(frame, batch, want)
 
 
@@ -620,7 +622,7 @@ class TestAZeroWeightDeletesASample(Base):
                 rest = np.array([k for k in range(W[0]) if k != j])
                 cut = lambda a, start: np.take(a, rest, axis=start)
                 if kind == 'entries':
-                    sample_cut = sample[:, rest]
+                    sample_cut = tuple(a[rest] for a in sample)
                 else:
                     sample_cut = [cut(a, m) for a in sample]
                 y_cut = [cut(a, m) for a in y] if kind == 'probe' else cut(y, m)

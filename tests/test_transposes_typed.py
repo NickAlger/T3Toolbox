@@ -238,7 +238,7 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
         for kind, order in (('probe', (2,)), ('apply', (2,)), ('entries', ())):
             F = tuple(n + 1 for n in order)
             if kind == 'entries':
-                sample = np.stack([rng.integers(0, n, size=Wn) for n in SHAPE])
+                sample = tuple(rng.integers(0, n, size=Wn) for n in SHAPE)
             else:
                 sample = [np.stack([rng.standard_normal(Wn + (n,)), rng.standard_normal(Wn + (n,))]) for n in SHAPE]
             shapes = [F + Wn + (n,) for n in SHAPE] if kind == 'probe' else [(F + Wn) if kind == 'apply' else Wn]

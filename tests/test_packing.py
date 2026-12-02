@@ -777,6 +777,9 @@ class TestTheModule(unittest.TestCase):
         self.assertEqual({'_read_order'}, used)
 
     def test_no_backend_module_but_packing_names_its_checkers(self):
+        """Checkers, not guarantees: outside ``packing`` no backend module names one of its checkers but ``fitting.py``,
+        inside ``LeastSquaresBatch.check`` only, itself a checker built from them (the allowance the old checkers of
+        ``jets`` had, moved with the batch's ``check``); and no backend module calls a batch's ``check``."""
         names = {name for name in packing.__all__ if name.startswith('check_')}
         self.assertEqual(8, len(names))
         backend = pathlib.Path(t3toolbox.__file__).resolve().parent / 'backend'
@@ -787,7 +790,22 @@ class TestTheModule(unittest.TestCase):
             used = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)} | \
                 {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
             with self.subTest(module=path.name):
-                self.assertEqual(set(), used & names)
+                if path.name == 'fitting.py':                               # only inside the batch's check
+                    batch_checker = [node for cls in ast.walk(tree)
+                                     if isinstance(cls, ast.ClassDef) and cls.name == 'LeastSquaresBatch'
+                                     for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == 'check']
+                    self.assertEqual(len(batch_checker), 1)
+                    inner = {id(n) for f in batch_checker for n in ast.walk(f)}
+                    inside = {n.attr for n in ast.walk(tree) if id(n) in inner and isinstance(n, ast.Attribute)}
+                    outside = {n.attr for n in ast.walk(tree) if id(n) not in inner and isinstance(n, ast.Attribute)} \
+                        | {n.id for n in ast.walk(tree) if id(n) not in inner and isinstance(n, ast.Name)}
+                    self.assertEqual(set(), outside & names)
+                    self.assertEqual(names, inside & names)
+                else:
+                    self.assertEqual(set(), used & names)
+                calls = {node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', None)
+                         for node in ast.walk(tree) if isinstance(node, ast.Call)}
+                self.assertNotIn('check', calls)                            # nothing in the backend calls it
 
 
 if __name__ == '__main__':

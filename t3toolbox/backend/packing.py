@@ -57,8 +57,9 @@ edge are the parts of one measurement and are exact; the rank is exact, so neith
 **Errors**, the rule of the sampling layer: a wrong container is a ``TypeError`` (a packed array where the ragged
 form is due, or the reverse; a tuple or a list, or any other object, where one array is due, a number excepted, which
 is a 0-d array; an integer argument that is not an integer); a wrong count, shape, size or dtype is a ``ValueError``.
-The checkers are checkers, not guarantees: no backend function calls them. Shapes are static, so they also run under
-``jax.jit``.
+The checkers are checkers, not guarantees: no backend function calls them but
+:py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker. Shapes are static, so they also run
+under ``jax.jit``.
 
 Examples
 --------
@@ -175,6 +176,9 @@ def _is_member(
     boolean scalar, read as a 0-d array, which then passes or fails by its shape like any other). Anything else, a
     numpy string scalar or an object whose ``.shape`` is not its array's among them, is not.'''
     return is_ndarray(value) or isinstance(value, (numbers.Number, np.number, np.bool_))
+
+
+_UNPACK = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'      # the fix a packed array is told
 
 
 def _read_int(
@@ -356,48 +360,68 @@ def unpack_vectors(
 
 
 def _index_member(
-        member:  typ.Union[NDArray, int, typ.Sequence],     # one mode's row of an index: an array, an int, or a
-                                                            #   nested list of ints
-        where:   str,                                       # 'pack_index: index[1]', for the message
-) -> typ.Tuple[typ.Tuple[int, ...], np.dtype]:             # its shape W and its dtype
+        member:  typ.Union[NDArray, numbers.Integral, typ.Sequence],  # one mode's member of an index: an array, an
+                                                                      #   integer or a (nested) list of integers
+        where:   str,                                                 # 'pack_index: index[1]', for the message
+) -> NDArray:                                                         # the member as one array: itself if an array,
+                                                                      #   else read by the array module of its leaves
+    '''One member of a ragged index as one array: the member itself if it is an array (numpy or jax, a tracer
+    included); otherwise an integer or a (nested) list read by the array module of its leaves (jax when a leaf is a
+    jax array, a list of traced scalars under ``jax.jit`` included; numpy otherwise). A ``ValueError`` naming
+    ``where`` if it cannot be read as one array.'''
     if is_ndarray(member):
-        return tuple(int(n) for n in member.shape), np.dtype(member.dtype)
+        return member
+    xnp, _, _ = get_backend(False, tree_contains_jax(member))        # jax when a leaf is: a list of traced scalars
     try:
-        array = np.asarray(member)
+        return xnp.asarray(member)
     except (TypeError, ValueError):                         # numpy 2: a nested list of uneven lengths
         raise ValueError('%s is neither an integer array nor an integer or a (nested) list of integers of one shape: '
                          'numpy cannot read it as one array' % where) from None
-    return tuple(array.shape), array.dtype
 
 
 def _require_index_members(
-        index:  typ.Sequence[typ.Any],
-        name:   str,
-) -> typ.Tuple[int, ...]:                   # W
-    shapes = []
-    for i, member in enumerate(index):
-        shape, dtype = _index_member(member, '%sindex[%d]' % (name, i))
+        index:  typ.Sequence[typ.Union[       # index^d: len=d, the members as given (an array, an integer or a
+                    NDArray,                  #   (nested) list of integers)
+                    numbers.Integral,
+                    typ.Sequence]],
+        name:   str,                          # the caller's prefix for the messages, 'sampling_variables: '
+) -> typ.Tuple[NDArray, ...]:                 # the members as arrays: len=d, elm_shape=W, an integer dtype (not bool)
+    '''The one reader of the members of a ragged index, for every function that takes one: at least one member,
+    each of an integer dtype that is not bool (a ``True`` would be read by numpy as a mask), all of one shape ``W``
+    exactly (numpy's fancy indexing would broadcast members of two shapes); a ``ValueError`` otherwise. A member's
+    dtype is numpy's reading of it: a list mixing bools and integers, ``[True, 0]``, reads as integers, its bools as 1
+    and 0, as numpy's own indexing reads it. Returns the members as arrays (:py:func:`_index_member`), so that a caller
+    converts nothing before or after it. Reads shapes and dtypes only, so it runs under ``jax.jit``. The caller has
+    checked the container and, where it knows ``d``, the count.'''
+    if len(index) == 0:
+        raise ValueError('%sthe index has no member: one integer array per mode, d >= 1' % name)
+    members = tuple(_index_member(member, '%sindex[%d]' % (name, i)) for i, member in enumerate(index))
+    for i, member in enumerate(members):
+        dtype = np.dtype(member.dtype)
         if not np.issubdtype(dtype, np.integer):
             raise ValueError('%sindex[%d] must be an integer array; got dtype %s' % (name, i, dtype))
-        shapes.append(shape)
+    shapes = [tuple(int(n) for n in np.shape(member)) for member in members]
     for i, shape in enumerate(shapes):
         if shape != shapes[0]:
             raise ValueError('%sindex[%d] has shape %s, where index[0] has %s: the d arrays of an index have one shape '
                              'W, exactly (they are not broadcast)' % (name, i, shape, shapes[0]))
-    return shapes[0]
+    return members
 
 
 def pack_index(
-        index:  typ.Sequence[NDArray],             # index^d: len=d, elm_shape=W, int; a member may be an int or a list
+        index:  typ.Sequence[typ.Union[            # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                    NDArray,                       #   exactly (not broadcast); a member is an array, an integer or a
+                    numbers.Integral,              #   (nested) list of integers
+                    typ.Sequence]],
 ) -> NDArray:                                      # index^d: shape=(d,)+W, int
     """Pack an entries index: its ``d`` integer arrays stacked on a new first axis, ``(d,) + W``. The ragged index is
     numpy's own multi-index, the form :py:func:`numpy.nonzero` returns and ``dense[tuple(index)]`` reads; a member may
     be an array, a Python integer or a (nested) list of integers. An index has no edge: nothing is padded.
 
-    A new array, numpy, or jax if any member is a jax array. Raises a ``TypeError`` for anything but a tuple or a list
-    (an array is packed already), a ``ValueError`` for no mode, a member that is not of an integer dtype, or members of
-    different shapes (one ``W``, exactly: they are not broadcast). The values are not read (an index out of range is
-    not caught here).
+    A new array, numpy, or jax if any member is or holds a jax array (a list of traced scalars under ``jax.jit``
+    included). Raises a ``TypeError`` for anything but a tuple or a list (an array is packed already), a ``ValueError``
+    for no mode, a member that is not of an integer dtype, or members of different shapes (one ``W``, exactly: they are
+    not broadcast). The values are not read (an index out of range is not caught here).
 
     >>> import numpy as np
     >>> from t3toolbox.backend.packing import pack_index, unpack_index
@@ -416,9 +440,9 @@ def pack_index(
                         % _given(index))
     if len(index) == 0:
         raise ValueError('pack_index: index has no mode (an empty %s)' % type(index).__name__)
-    _require_index_members(index, name)
-    xnp, _, _ = get_backend(False, tree_contains_jax(tuple(m for m in index if is_ndarray(m))))
-    return xnp.stack([xnp.asarray(m) for m in index])
+    members = _require_index_members(index, name)
+    xnp, _, _ = get_backend(False, tree_contains_jax(members))
+    return xnp.stack(members)
 
 
 def unpack_index(
@@ -460,8 +484,8 @@ def _require_input_jets(
     form = 'F_in_i+W+(Ni,), with %d leading jet axes' % m if m else 'W+(Ni,)'
     if _form(vectors) != 'ragged':
         raise TypeError('%s must be a tuple or a list of %s arrays, one per mode, the i-th of shape %s (the ragged '
-                        'form: check before packing, since a packed array has lost the widths N_i); got %s'
-                        % (name, 'd' if shape is None else len(shape), form, _given(vectors)))
+                        'form: check before packing, since a packed array has lost the widths N_i)%s; got %s'
+                        % (name, 'd' if shape is None else len(shape), form, _UNPACK, _given(vectors)))
     if shape is not None and len(vectors) != len(shape):
         raise ValueError('%s must have one array per mode: expected %d, got %d' % (name, len(shape), len(vectors)))
     for i, v in enumerate(vectors):
@@ -503,13 +527,14 @@ def check_vectors(
     of ``W``, and pass; so does a jet shape with one variable too many where an axis of ``W`` can be read as a jet
     axis. The jet shape is never inferred: say it.
 
-    Raises a ``TypeError`` for anything but a tuple or a list (a packed array: check before packing, its widths are
-    lost), a member that is neither an array nor a number, or a ``shape`` that is not a tuple or a list of integers; a
-    ``ValueError`` for a ``shape`` with no mode, the wrong number of arrays, too few axes (a number, a 0-d array, has
-    none), a jet axis of no slot, modes whose ``W`` disagree, or a mode size that is not ``N_i``; and, for the
-    jet shape, what the library's one reader of it raises everywhere (a ``TypeError`` for anything but a tuple of
-    integers, a ``ValueError`` for a negative entry; its message names this function). The values are not read. A
-    checker, not a guarantee: no backend function calls it.
+    Raises a ``TypeError`` for anything but a tuple or a list, read before ``shape`` (a packed array: check before
+    packing, its widths are lost; the message names :py:func:`unpack_vectors`), a member that is neither an array nor a
+    number, or a ``shape`` that is not a tuple or a list of integers; a ``ValueError`` for a ``shape`` with no mode, the
+    wrong number of arrays, too few axes (a number, a 0-d array, has none), a jet axis of no slot, modes whose ``W``
+    disagree, or a mode size that is not ``N_i``; and, for the jet shape, what the library's one reader of it raises
+    everywhere (a ``TypeError`` for anything but a tuple of integers, a ``ValueError`` for a negative entry; its message
+    names this function). The values are not read. A checker, not a guarantee: no backend function calls it but
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.packing import check_vectors
@@ -529,11 +554,16 @@ def check_vectors(
     >>> check_vectors(affine_jet(ww, pp), (), shape)                  # passes: W read as (2, 7)
     """
     order = contractions._read_order(order, 'check_vectors')
+    if _form(vectors) != 'ragged':                      # the form before shape: a packed sample is told its fix
+        _require_input_jets(vectors, tuple(shape) if isinstance(shape, (tuple, list)) else None, len(order))
     _require_input_jets(vectors, _read_shape(shape), len(order))
 
 
 def check_index(
-        index:  typ.Sequence[NDArray],        # index^d: len=d, elm_shape=W, int; a member may be an int or a list
+        index:  typ.Sequence[typ.Union[       # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly
+                    NDArray,                  #   (not broadcast); a member is an array, an integer or a (nested) list
+                    numbers.Integral,         #   of integers
+                    typ.Sequence]],
         shape:  typ.Sequence[int],            # the mode sizes (N_0, ..., N_(d-1))
 ) -> None:
     """Check the sample of entries, the index, in its ragged form: a tuple or a list of ``d = len(shape)`` integer
@@ -544,7 +574,8 @@ def check_index(
     ``shape`` that is not a tuple or a list of integers; a ``ValueError`` for a ``shape`` with no mode, the wrong number
     of arrays, a member not of an integer dtype, or members of different shapes. The values are not read: an
     index outside its mode's range is not caught (the sampling functions raise on a numpy one). A checker, not a
-    guarantee: no backend function calls it.
+    guarantee: no backend function calls it but :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a
+    checker.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.packing import check_index
@@ -568,6 +599,9 @@ def _require_ragged_sample(
         kind:    str,                       # 'probe' | 'apply' | 'entries'
         sample:  typ.Any,                   # as given
 ) -> None:
+    '''The data checkers' check of the sample's container (``_check_data``): the ragged form, a tuple or a list, else a
+    ``TypeError`` in the checkers' words. Not to be confused with ``sampling_variables._require_ragged_engine_sample``,
+    the engine's check on entry, in its words and with an index's count.'''
     if _form(sample) == 'ragged':
         return
     if kind == 'probe':
@@ -601,7 +635,7 @@ def _check_data(
                          % ('the index' if kind == 'entries' else 'the sample', type(sample).__name__))
     try:                                                    # read as the sample's own checker reads it
         if kind == 'entries':
-            W = _require_index_members(sample, '')
+            W = tuple(np.shape(_require_index_members(sample, '')[0]))
         else:
             W = _require_input_jets(sample, None, m, 'sample')
     except (TypeError, ValueError) as error:
@@ -612,8 +646,8 @@ def _check_data(
     if kind == 'probe':
         if _form(value) != 'ragged':
             raise TypeError('%s of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: '
-                            'check before packing, since a packed array has lost the widths N_i); got %s'
-                            % (what, _given(value)))
+                            'check before packing, since a packed array has lost the widths N_i)%s; got %s'
+                            % (what, _UNPACK, _given(value)))
         d = len(sample)
         if len(value) != d:
             raise ValueError('%s of the probe kind has exactly d = %d arrays, one per mode (the sample\'s); got %d'
@@ -659,7 +693,8 @@ def check_probe_data(
     that is not a tuple or a list of integers; a ``ValueError`` for an empty sample, another number of arrays than the
     sample's, or a shape against the rule (a number is a 0-d array, and fails by its shape). The sample is read as
     :py:func:`check_vectors` reads it (its members, their axes, one ``W``): a bad one raises that checker's exception,
-    the message ending with the checker to run first. A checker, not a guarantee: no backend function calls it.
+    the message ending with the checker to run first. A checker, not a guarantee: no backend function calls it but
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.packing import check_probe_data
@@ -695,7 +730,8 @@ def check_apply_data(
     survive packing, but the checkers take one form. Raises a ``TypeError`` for a ``y`` that is neither one array nor a
     number, a sample that is not a tuple or a list (a packed one included), or a ``stack_shape`` that is not a tuple or
     a list of integers; a ``ValueError`` for an empty sample or a shape against the rule; a bad sample as
-    :py:func:`check_probe_data` says. A checker, not a guarantee: no backend function calls it.
+    :py:func:`check_probe_data` says. A checker, not a guarantee: no backend function calls it but
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.packing import check_apply_data
@@ -713,7 +749,10 @@ def check_apply_data(
 def check_entries_data(
         y:            typ.Union[NDArray, numbers.Number],   # Y*: shape=W+C or a number; each C axis C's size or 1
 
-        index:        typ.Sequence[NDArray],      # index^d: len=d, elm_shape=W, int, good
+        index:        typ.Sequence[typ.Union[     # index^d, good: len=d, elm_shape=W, an integer dtype (not bool), one
+                          NDArray,                #   W exactly (not broadcast); a member is an array, an integer or a
+                          numbers.Integral,       #   (nested) list of integers
+                          typ.Sequence]],
         stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
 ) -> None:
     """Check entries data ``y`` against an index, in its ragged form, and the model's stack: one array of the shape of
@@ -726,7 +765,8 @@ def check_entries_data(
     array: pass ``tuple(index)``), or a ``stack_shape`` that is not a tuple or a list of integers; a ``ValueError`` for
     an empty index or a shape against the rule. The index is read as :py:func:`check_index` reads it (integer members of
     one ``W``): a bad one raises that checker's ``ValueError``, the message ending with ``check_index``. A checker, not
-    a guarantee: no backend function calls it.
+    a guarantee: no backend function calls it but :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself
+    a checker.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.packing import check_entries_data
@@ -752,8 +792,9 @@ def check_probe_full_weight(
     ``F + (1,)*len(W) + (1,)*len(C) + (N_i,)``. ``W`` and the widths are read off the sample (check it first,
     :py:func:`check_vectors`). Raise if wrong; return nothing.
 
-    Raises as :py:func:`check_probe_data` does. A checker, not a guarantee: no backend function calls it. (A block
-    weight has no checker of its own: it has no forms, and the sampling engine checks its exact shape on every call.)
+    Raises as :py:func:`check_probe_data` does. A checker, not a guarantee: no backend function calls it but
+    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker. (A block weight has no checker of
+    its own: it has no forms, and the sampling engine checks its exact shape on every call.)
 
     >>> import numpy as np
     >>> from t3toolbox.backend.packing import check_probe_full_weight
@@ -792,7 +833,10 @@ def check_apply_full_weight(
 def check_entries_full_weight(
         full_weight:  typ.Union[NDArray, numbers.Number],   # shape=W+C or a number; each W and C axis its size or 1
 
-        index:        typ.Sequence[NDArray],      # index^d: len=d, elm_shape=W, int, good
+        index:        typ.Sequence[typ.Union[     # index^d, good: len=d, elm_shape=W, an integer dtype (not bool), one
+                          NDArray,                #   W exactly (not broadcast); a member is an array, an integer or a
+                          numbers.Integral,       #   (nested) list of integers
+                          typ.Sequence]],
         stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
 ) -> None:
     """Check an entries full weight against an index, in its ragged form, and the model's stack: one array of the
@@ -814,8 +858,9 @@ def check_entries_full_weight(
 def _check_against_z(
         kind:      str,                     # 'probe' | 'apply' | 'entries', for the messages
 
-        value:     typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],   # y or the full weight: probe len=d,
-                                                                                #   or one array; else one array
+        value:     typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],   # y or the full weight: probe len=d
+                                                                                #   (read mode by mode) or packed (read
+                                                                                #   whole); else one array
 
         expected:  typ.Union[typ.Tuple[int, ...], typ.Sequence[typ.Tuple[int, ...]]],   # z's shape: one (read whole),
                                                                                          #   or d, one per probe mode
@@ -826,9 +871,8 @@ def _check_against_z(
         describe:  str,                     # what z's shape is made of, '(F = ..., W = ..., C = ...)'
 ) -> None:
     '''The rule of a data-space object, ``y`` or the full weight, against ``z``'s shape: its one statement for the
-    checkers of this module (``check_*_data``, ``check_*_full_weight``), for the old checkers of
-    :py:mod:`~t3toolbox.backend.jets` and the batch's ``check`` that use it, and for the oracle's own sums of the data,
-    which read ``y`` and the full weight without the engine.
+    checkers of this module (``check_*_data``, ``check_*_full_weight``), for the batch's ``check``, which calls them,
+    and for the oracle's own sums of the data, which read ``y`` and the full weight without the engine.
 
     **Each array has exactly the shape of** ``z`` **there, its rank included, but that an axis of a stack named in**
     ``size_one`` **may be 1.** The stacks, ``W`` (the samples) and ``C`` (the base points), are collections of
@@ -839,28 +883,25 @@ def _check_against_z(
     size-1 axes, so that they pack into one array (the refusal names ``np.broadcast_to``).
 
     ``expected`` says how ``value`` is read: one shape, ``value`` one array read whole (apply; entries; a probe object
-    packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode (a
-    tuple or a list of exactly ``d`` arrays, or one array along its first axis, of length exactly ``d``), each mode
-    against its own edge. The caller reads the shapes: off a ragged sample (this module's checkers;
-    ``jets._check_of_type_of_z``) or off the frame (the oracle). A ``ValueError`` naming the mode and the shapes. The
-    engine states the same rule for itself, in its own words, in ``sampling_variables._check_y`` and
-    ``_check_full_weight``.'''
+    packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode, a
+    tuple or a list of exactly ``d`` arrays, each mode against its own edge. The caller reads the shapes: off a ragged
+    sample (this module's checkers) or off the frame (the oracle). A wrong container is a ``TypeError`` (one array where
+    the ``d`` arrays are read mode by mode, naming :py:func:`unpack_vectors`; a tuple or a list where one array is read
+    whole), anything else a ``ValueError`` naming the mode and the shapes. The engine states the same rule for itself,
+    in its own words, in ``sampling_variables._check_y`` and ``_check_full_weight``.'''
     per_mode = len(expected) > 0 and isinstance(expected[0], (tuple, list))
     if per_mode:                                            # a probe object read mode by mode
         d = len(expected)
-        if isinstance(value, (tuple, list)):
-            count = len(value)
-        else:
-            count = int(np.shape(value)[0]) if np.ndim(value) >= 1 else None
-        if count != d:
-            raise ValueError('%s of the probe kind has exactly d = %d arrays, one per mode: a tuple, a list, or one '
-                             'array whose first axis is the mode, of length d (a mode axis of 1 is not broadcast); got '
-                             '%s' % (what, d, 'shape %s' % (tuple(np.shape(value)),) if count is None or not
-                                     isinstance(value, (tuple, list)) else '%d arrays' % count))
+        if not isinstance(value, (tuple, list)):
+            raise TypeError('%s of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form)%s; '
+                            'got %s' % (what, _UNPACK, _given(value)))
+        if len(value) != d:
+            raise ValueError('%s of the probe kind has exactly d = %d arrays, one per mode: a tuple or a list of '
+                             'length d; got %d arrays' % (what, d, len(value)))
         pairs = [(' (mode %d)' % i, value[i], tuple(expected[i]), 'F+W+C+(N_%d,)' % i) for i in range(d)]
     else:                                                   # one array read whole
         if isinstance(value, (tuple, list)):
-            raise ValueError('%s of the %s kind is one array, of the type of z; got a %s of length %d'
+            raise TypeError('%s of the %s kind is one array, of the type of z; got a %s of length %d'
                              % (what, kind, type(value).__name__, len(value)))
         form = {'probe': '(d,)+F+W+C+(N,)', 'apply': 'F+W+C', 'entries': 'W+C'}[kind]
         pairs = [('', value, tuple(expected), form)]

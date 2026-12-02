@@ -741,12 +741,16 @@ class TestPlainKindsTwoHole(unittest.TestCase):
                             self.assertLess(_relerr_tree(_elem(got, kk + cc), ref), 1e-13)
 
     def test_uniform_supercores(self):
-        """The kernels are polymorphic: packed uniform supercores (clean padding) give the ragged real block."""
+        """The uniform twins (``ut3_sampling``; the ragged functions refuse a uniform point and name them) on packed
+        uniform supercores (clean padding) give the ragged real block."""
         import t3toolbox.backend.ut3_conversions as u3c
         import t3toolbox.backend.ut3_operations as u3o
+        import t3toolbox.backend.ut3_sampling as ut3_sampling
         rng = np.random.default_rng(57)
         for kind in _PLAIN_KINDS:
             hess = _plain_ops(kind)[0]
+            twin = getattr(ut3_sampling, 'ut3_%s_corewise_hessian' % kind)
+            uhess = lambda z, s, th, dd: twin(th, s, z, dd)                     # the argument order of _plain_ops
             for name, struct in _PD_STRUCTURES.items():
                 for K, C in [((2,), ()), ((2, 3), (2,))]:
                     with self.subTest(kind=kind, structure=name, K=K, C=C):
@@ -759,7 +763,7 @@ class TestPlainKindsTwoHole(unittest.TestCase):
                         dir_u = u3c.t3_to_ut3(dirs, N=N, n=n, r=r, squash_tails=False)[:2]
                         s_u = sample if kind == 'entries' else u3o.pack_vectors(sample, N)
                         z_u = u3o.pack_vectors(z, N) if kind == 'probe' else z
-                        oB, oG = hess(z_u, s_u, th_u, dir_u)
+                        oB, oG = uhess(z_u, s_u, th_u, dir_u)
                         self.assertEqual(oB.shape, (d,) + K + C + (n, N))
                         self.assertEqual(oG.shape, (d,) + K + C + (r, n, r))
                         real = ([oB[i][..., :tr[i], :shape[i]] for i in range(d)],
@@ -1929,7 +1933,7 @@ class TestRequiredSixthOperation(unittest.TestCase):
         other = t3.TuckerTensorTrain(*_unit_point(_MINIMAL))
         fits = {'probe': F.fit(_MANIFOLD, 'probe', ww, other.probe(ww)),
                 'apply': F.fit(_MANIFOLD, 'apply', ww, other.apply(ww)),
-                'entries': F.fit(_MANIFOLD, 'entries', index, other.entries(tuple(index)))}
+                'entries': F.fit(_MANIFOLD, 'entries', tuple(index), other.entries(tuple(index)))}
         for kind in ('apply', 'entries', 'probe'):
             fits[kind + ' along lines'] = F.derivative_fit(_MANIFOLD, kind, 1, tuple(index) if kind == 'entries' else ww, pp,
                                                            dd.forward(other, kind, tuple(index) if kind == 'entries' else ww,

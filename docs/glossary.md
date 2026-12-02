@@ -416,8 +416,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **edge variables** (`xi`, `mu`, `nu`, `eta`; tangent `sigma`, `tau`, `dxi`, `deta`; adjoint `*_tilde`). The partial
   contractions of a sample through the network, one per edge: `ξ` up the Tucker cores, `μ`/`ν` along the left/right
   TT sweeps, `η` combined at each free mode. [Paper ↔ code map](entries_apply_probe.md#8-paper--code-map-probing-t4s-6)
-- **entries** (`entries`, `index`). Read off `X[i0, …, i(d-1)]` at multi-indices `index` of shape `(d,) + W`; a scalar
-  per index. Fitting from entries is tensor completion. [The three operations](entries_apply_probe.md#1-the-three-operations-precisely)
+- **entries** (`entries`, `index`). Read off `X[i0, …, i(d-1)]` at multi-indices `index`, numpy's: `d` integer arrays of
+  one shape `W`, a tuple, which for an unstacked tensor indexes its dense array the same way (packed `(d,) + W` on the
+  uniform layer); a scalar per index. Fitting from entries is tensor completion. [The three
+  operations](entries_apply_probe.md#1-the-three-operations-precisely)
 - **frame sweep** (`sweep`, `SamplingKind.precompute`, `*_from_sweep`; lean `(xi, mu)`, full `(xi, mu, nu, eta)`). The
   frame's edge variables for a sample, computed once per local model and reused by every `J`/`Jᵀ`.
   [Frame-sweep reuse](fitting_and_optimization.md#43-frame-sweep-reuse-inner-iterations-are-cheap)

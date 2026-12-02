@@ -322,7 +322,7 @@ class TestTheOracle(Fixture):
     def full_sample(self, kind, order):
         """The batch's sample before the draw, ``W = (6,)``."""
         if kind == 'entries':
-            return np.stack([self.rng.integers(0, n, size=(6,)) for n in SHAPE])
+            return tuple(self.rng.integers(0, n, size=(6,)) for n in SHAPE)
         return [self.rng.standard_normal((2,) * len(order) + (6,) + (n,)) for n in SHAPE]
 
     def directions(self, base_name):
@@ -348,7 +348,7 @@ class TestTheOracle(Fixture):
             base = self.frame if base_name == 'frame' else self.x.data
             moved_base = law.frame(base) if base_name == 'frame' else law.tucker(base)
             directions = self.directions(base_name)
-            drawn_index = None if kind != 'entries' else sample[:, self.INDICES]
+            drawn_index = None if kind != 'entries' else tuple(m[self.INDICES] for m in sample)
             meas = self.measurement(kind, drawn_index)
             dual = law.V if kind == 'probe' else ((lambda c: c) if kind == 'apply' else
                                                    (lambda c: law.entries_dual(c, sample)))

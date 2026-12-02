@@ -753,9 +753,10 @@ class TestTheTwoWeights(unittest.TestCase):
             with self.subTest(kind=kind, block_weight='a sequence'):
                 with self.assertRaises(TypeError):
                     sdef.f(kind, P.frame, sample, order=case.order, y=y, block_weight=list(np.atleast_1d(blocks)))
+            container = ('one per mode, (d,) + (1,) + (1,) + (1,)', 'a mode axis of 1', 'a tuple')   # the wrong form
             for label, weight in bad_full.items():
                 with self.subTest(kind=kind, full_weight=label):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaises(TypeError if label in container else ValueError):
                         sdef.f(kind, P.frame, sample, order=case.order, y=y, full_weight=weight)
             with self.subTest(kind=kind, weight='the right forms'):
                 sdef.f(kind, P.frame, sample, order=case.order, y=y, block_weight=blocks, full_weight=of_kind(full))
@@ -814,7 +815,7 @@ class TestTheTwoWeights(unittest.TestCase):
                     sdef.r(kind, P.frame, sample, order=case.order, y=constant)
             if kind == 'probe':
                 with self.subTest(kind=kind, y='a mode axis of 1'):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaises(TypeError):                  # one array: the wrong container
                         sdef.r(kind, P.frame, sample, order=case.order, y=np.asarray(y[0])[None])
                 with self.subTest(kind=kind, y='an edge of 1'):
                     with self.assertRaises(ValueError):

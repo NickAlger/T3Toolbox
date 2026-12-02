@@ -39,7 +39,7 @@ def _scale(kind, n, value):
 def _jet(kind, sample, pp, shape):
     """The input jet of the line, and the kind the merged method is called with (entries: apply at the one-hot)."""
     if kind == 'entries':
-        return 'apply', jets.affine_jet(jets.index_to_one_hot(sample, shape), pp)
+        return 'apply', jets.affine_jet(jets.index_to_one_hot(tuple(sample), shape), pp)
     return kind, jets.affine_jet(sample, pp)
 
 

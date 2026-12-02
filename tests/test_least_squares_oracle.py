@@ -74,7 +74,7 @@ def relerr(a, b):
 
 def jet_sample(kind, rng, order, n=6):
     if kind == 'entries':
-        return np.stack([rng.integers(0, N, size=n) for N in SHAPE])
+        return tuple(rng.integers(0, N, size=n) for N in SHAPE)
     sizes = {(): [()] * 3, (2,): [(3,), (2,), (1,)], (1, 1): [(2, 1), (1, 2), (2, 2)]}[order]
     return [rng.standard_normal(F_in + (n, N)) for F_in, N in zip(sizes, SHAPE)]
 
@@ -445,7 +445,7 @@ class TestTheBatch(Fixture):
                     self.assertIs(sub.block_weight, full.block_weight)                # constant over the samples
                     m = len(order)
                     if kind == 'entries':
-                        self.assertTrue(np.array_equal(sub.sample, full.sample[:, idx]))
+                        self.assertTrue(np.array_equal(sub.sample, tuple(a[idx] for a in full.sample)))
                         self.assertTrue(np.array_equal(sub.y, full.y[idx]))
                     else:
                         for a, c in zip(sub.sample, full.sample):
@@ -486,7 +486,8 @@ class TestTheBatch(Fixture):
                 bad['y'] = dc.replace(good, y=(good.y[:2] if kind == 'probe' else good.y[..., :3]))
             for label, b in bad.items():
                 with self.subTest(kind=kind, case=label):
-                    with self.assertRaises(ValueError):
+                    wrong_container = kind == 'probe' and label == 'full weight'        # one array (C2)
+                    with self.assertRaises(TypeError if wrong_container else ValueError):
                         b.check(SHAPE)
 
     def test_the_pytree_round_trip(self):

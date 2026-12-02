@@ -168,7 +168,7 @@ def on_numpy(value):
 ww = [rng.standard_normal(W + (n,)) for n in shape]
 pp = [rng.standard_normal(W + (n,)) for n in shape]
 qq = [rng.standard_normal(W + (n,)) for n in shape]
-index = np.stack([rng.integers(0, n, size=W) for n in shape])
+index = tuple(rng.integers(0, n, size=W) for n in shape)
 scales = [0.5 + rng.random(n) for n in shape]
 with warnings.catch_warnings():
     warnings.simplefilter('error')       # nothing here may ask for jax (the jax-absent warning would be an error)
@@ -177,8 +177,12 @@ with warnings.catch_warnings():
         sample = index if kind == 'entries' else (jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq))
         y = [rng.standard_normal(F + W + (n,)) for n in shape] if kind == 'probe' else rng.standard_normal(F + W)
         blocks = 0.5 + rng.random(((3,) if kind == 'probe' else ()) + F)
-        jets.check_sample(kind, order, sample, shape)
-        jets.check_data(kind, order, sample, y)
+        if kind == 'entries':                                                   # packing's checkers (K3)
+            packing.check_index(sample, shape)
+            packing.check_entries_data(y, sample)
+        else:
+            packing.check_vectors(sample, order, shape)
+            getattr(packing, 'check_%s_data' % kind)(y, sample, order)
         full = [0.5 + np.abs(a) for a in y] if kind == 'probe' else 0.5 + np.abs(y)   # K1 part 4: the batch's check
         fitting.LeastSquaresBatch(kind, order, sample, y, block_weight=blocks, full_weight=full).check(shape)
         if kind == 'probe':                                                     # K1 part 3: the two weights

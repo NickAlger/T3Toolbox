@@ -886,8 +886,8 @@ def _plain_fit_problem(kind, W=60, seed=13):
     shape = (6, 6, 6)
     target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1))
     if kind == 'entries':
-        sample = np.stack([rng.integers(0, N, size=3 * W) for N in shape])
-        clean = np.asarray(target.entries(tuple(sample)))
+        sample = tuple(rng.integers(0, N, size=3 * W) for N in shape)
+        clean = np.asarray(target.entries(sample))
     else:
         sample = [rng.standard_normal((W, N)) for N in shape]
         clean = np.asarray(target.apply(sample)) if kind == 'apply' else target.probe(sample)

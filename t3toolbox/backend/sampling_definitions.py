@@ -94,11 +94,13 @@ of the residual, or ``w_tilde`` for a seed of your own; ``w_tilde`` wins where b
 **The arguments** are the same for every function:
 
 - ``kind``: ``'probe'``, ``'apply'`` or ``'entries'``.
-- ``frame``: ``(D, U, L, R)``, each ``len=d``. A corewise point ``(B, G)`` is the frame ``(B, G, G, G)``; on it
-  ``nu_L`` and ``nu`` are one array, and so are ``eta_D`` and ``eta``.
-- ``sample``: the input jets ``ww`` (``len=d``, ``elm_shape=F_in_i+W+(Ni,)``; with ``order = ()``, ``W+(Ni,)``),
-  or for ``'entries'`` the grid points ``index`` (int, ``shape=(d,)+W``). ``order`` says how many leading axes of
-  ``ww[i]`` are jet axes, never the shape of the array.
+- ``frame``: ``(D, U, L, R)``, each ``len=d``. A corewise point ``(B, G)`` is the frame ``(B, G, G, G)``; on it ``nu_L``
+  and ``nu`` are one array, and so are ``eta_D`` and ``eta``. Unstacked: a stacked frame (``D[0]`` of more than two
+  axes) is refused.
+- ``sample``: the input jets ``ww`` (``len=d``, ``elm_shape=F_in_i+W+(Ni,)``; with ``order = ()``, ``W+(Ni,)``), or for
+  ``'entries'`` the grid points ``index``, numpy's multi-index: a tuple or a list of ``d`` integer arrays of one shape
+  ``W``. ``order`` says how many leading axes of ``ww[i]`` are jet axes, never the shape of the array. The sample is a
+  tuple or a list on every kind; one array is refused (a ``TypeError``).
 - ``i``: the index of the variable: a bond ``0 .. d`` for ``mu`` and ``nu`` (in any basis and grade), a site
   ``0 .. d-1`` for ``xi``, ``eta``, ``w`` and the blocks, a mode ``0 .. d-1`` for ``z``, ``r``, ``Jp`` and
   ``w_tilde`` of the probe kind. ``None`` (the default) returns the whole variable: a tuple over the index, or,
@@ -113,11 +115,11 @@ of the residual, or ``w_tilde`` for a seed of your own; ``w_tilde`` wins where b
 - ``full_weight``: one number per measured number, of the type of ``z``, with ``z``'s shape except that each
   sample axis ``W`` may be 1 (the same for every sample); it enters squared, entry by entry. ``None`` is ones.
 
-``y`` and the full weight are **data-space objects**, of the type of ``z``: for probe exactly ``d`` arrays (a
-tuple, a list, or one array whose first axis is the mode), each of the rank of ``z``'s array. ``y`` has ``z``'s
-shape exactly; the full weight has its jet axes and its mode edge exactly, its sample axes 1 or full. A size of 1
-elsewhere (a jet axis, the edge) raises a ``ValueError``: a weight per slot or per mode is a block weight. They are
-read by position, with no reshape. The two weights multiply: the misfit is ``1/2 sum b**2 f**2 r**2``.
+``y`` and the full weight are **data-space objects**, of the type of ``z``: for probe exactly ``d`` arrays, a tuple or a
+list (one array is a ``TypeError``), each of the rank of ``z``'s array. ``y`` has ``z``'s shape exactly; the full weight
+has its jet axes and its mode edge exactly, its sample axes 1 or full. A size of 1 elsewhere (a jet axis, the edge)
+raises a ``ValueError``: a weight per slot or per mode is a block weight. They are read by position, with no reshape.
+The two weights multiply: the misfit is ``1/2 sum b**2 f**2 r**2``.
 - ``w_tilde``: a seed, of the type of ``z``, stored turned.
 
 A function reads only the arguments its variable depends on, and raises a ``ValueError`` if one of those is
@@ -254,7 +256,11 @@ def _setting(
         order:   typ.Any,       # the jet shape
 ) -> _Setting:
     '''Read the common arguments. Raises only on what cannot be run: a jet shape that is not one, an unknown kind,
-    an entries call with jets, a frame that is not four stores, more sites than the einsum letters allow.
+    an entries call with jets, a frame that is not four stores or that is stacked, more sites than the einsum letters
+    allow, a sample that is not a tuple or a list, an index whose count is not ``d`` or whose members are not each one
+    array (numpy cannot read an uneven nested list) of an integer dtype (not bool) and of one shape, a probe ``y`` or
+    full weight that is not a tuple or a list, an apply or entries one that is (stated here in the reference's own
+    lines: it uses nothing of the library but the ``dense_*`` functions).
 
     The grid. Along jet variable ``j`` the inputs, clipped to the box ``F``, have at most ``a_j`` slots, so every
     edge variable, a product of at most ``d`` inputs and at most one seed of ``n_j + 1`` slots, has degree at most
@@ -273,12 +279,38 @@ def _setting(
     d = len(D)
     if d > len(_BOND) - 1:
         raise ValueError('the definitions are for small problems: at most %d sites, got %d' % (len(_BOND) - 1, d))
+    if np.ndim(D[0]) != 2:
+        raise ValueError('the dense reference has no stack C (D[0] has shape %s): apply it to each element of the '
+                         'stack' % (np.shape(D[0]),))
     xnp, _, _ = get_backend(False, tree_contains_jax((frame, sample)))
+    if not isinstance(sample, (tuple, list)):           # the sample: a tuple or a list on every kind
+        given = 'one array' if hasattr(sample, 'shape') else 'a %s' % type(sample).__name__
+        if kind == 'entries':
+            raise TypeError("the dense reference: the index is a tuple or a list of d integer arrays, each of shape W "
+                            "(numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got %s" % given)
+        raise TypeError('the dense reference: the input jets ww are a tuple or a list of d arrays, one per mode; for '
+                        'one packed array use packing.unpack_vectors(packed, mode_sizes); got %s' % given)
 
     m, box = len(order), tuple(n + 1 for n in order)
-    if kind == 'entries':
-        index = xnp.asarray(sample)
-        ww = [xnp.eye(D[i].shape[1], dtype=D[i].dtype)[index[i]] for i in range(d)]     # the unit vectors e_index
+    if kind == 'entries':                               # the count, then each member: one integer array, one shape
+        if len(sample) != d:
+            raise ValueError('the dense reference: the index has one member per mode, d = %d; got %d'
+                             % (d, len(sample)))
+        index = []
+        for i, given in enumerate(sample):
+            try:
+                index.append(xnp.asarray(given))
+            except (TypeError, ValueError):
+                raise ValueError('the dense reference: index[%d] is not one array of integers (numpy cannot read it)'
+                                 % i) from None
+        for i, member in enumerate(index):
+            if not np.issubdtype(member.dtype, np.integer):                            # bool is not an np.integer
+                raise ValueError('the dense reference: index[%d] is an integer array (not bool); got dtype %s'
+                                 % (i, member.dtype))
+            if member.shape != index[0].shape:
+                raise ValueError('the dense reference: index[%d] has shape %s, where index[0] has %s: one shape W, '
+                                 'not broadcast' % (i, member.shape, index[0].shape))
+        ww = [xnp.eye(D[i].shape[-1], dtype=D[i].dtype)[index[i]] for i in range(d)]    # the unit vectors e_index
     else:
         ww = list(sample)
     clipped = [w[tuple(slice(0, f) for f in box)] for w in ww]                         # slots beyond F reach nothing
@@ -671,17 +703,21 @@ def _map_type_of_z(S: _Setting, function: typ.Callable, *values: typ.Any) -> typ
 
 def _modes_of_data(
         S:      _Setting,
-        value:  typ.Any,                    # of the type of z: probe d arrays (a tuple, a list, or one array whose
-                                            #   first axis is the mode); apply and entries one array
+        value:  typ.Any,                    # of the type of z: probe d arrays, a tuple or a list; apply and
+                                            #   entries one array
         what:   str,                        # for the messages
 ) -> typ.Any:                               # probe: a tuple of d arrays; otherwise the value
-    '''The arrays of a data-space object, read by the reference's own rule: for probe exactly ``d`` of them, along the
-    first axis of an array or the items of a tuple or a list (a mode axis of 1 is not broadcast).'''
+    '''The arrays of a data-space object, read by the reference's own rule: for probe exactly ``d`` of them, the items
+    of a tuple or a list (one array is a ``TypeError``).'''
     if S.kind != 'probe':
         if isinstance(value, (tuple, list)):
-            raise ValueError('%s of the %s kind is one array, got a %s' % (what, S.kind, type(value).__name__))
+            raise TypeError('the dense reference: %s of the %s kind is one array, got a %s'
+                            % (what, S.kind, type(value).__name__))
         return value
-    count = len(value) if isinstance(value, (tuple, list)) else (np.shape(value)[0] if np.ndim(value) else 0)
+    if not isinstance(value, (tuple, list)):
+        raise TypeError('the dense reference: %s of the probe kind is a tuple or a list of d arrays, one per mode; for '
+                        'one packed array use packing.unpack_vectors(packed, mode_sizes); got one array' % what)
+    count = len(value)
     if count != S.d:
         raise ValueError('%s of the probe kind has exactly d = %d arrays, one per mode; got %d' % (what, S.d, count))
     return tuple(value[i] for i in range(S.d))
@@ -989,7 +1025,7 @@ def w(
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> index = np.array([[3, 0, 1], [4, 4, 2], [0, 5, 5]])                # (d,)+W, W=(3,)
+    >>> index = ([3, 0, 1], [4, 4, 2], [0, 5, 5])                          # d members, each of shape W=(3,)
     >>> w0 = sdef.w('entries', frame, index, 0)
     >>> print(w0.shape, w0[0].tolist())                                    # W + (N0,); sample 0 is at index 3
     (3, 4) [0.0, 0.0, 0.0, 1.0]
@@ -2643,8 +2679,8 @@ def z(
     True
     >>> print(bool(np.allclose(sdef.z('apply', frame, ww), np.einsum('opq,Wo,Wp,Wq->W', T, *ww))))
     True
-    >>> index = np.array([[3, 0, 1], [4, 4, 2], [0, 5, 5]])                # (d,)+W, W=(3,)
-    >>> print(bool(np.allclose(sdef.z('entries', frame, index), T[index[0], index[1], index[2]])))
+    >>> index = ([3, 0, 1], [4, 4, 2], [0, 5, 5])                          # d members, each of shape W=(3,)
+    >>> print(bool(np.allclose(sdef.z('entries', frame, index), T[index])))
     True
 
     Jets: the Taylor coefficients along ``ww + s pp`` (the input jet of two slots) on a leading axis. They sum to
@@ -2676,7 +2712,7 @@ def z(
     Traceback (most recent call last):
         ...
     TypeError: order is the jet shape, a tuple of maximum orders, one per jet variable (() for none, (n,) for one), got 2
-    >>> sdef.z('entries', frame, np.array([[3], [4], [0]]), order=(1,))  # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> sdef.z('entries', frame, ([3], [4], [0]), order=(1,))            # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: the entries kind has no jets: its order is (), got (1,). ...
@@ -3289,7 +3325,8 @@ def f(
     axes it raises: the edge is part of the measurement, never 1:
 
     >>> per_mode = np.array([1.0, 2.0, 3.0])
-    >>> sdef.f('probe', frame, ww, y=y, full_weight=per_mode.reshape(3, 1, 1))     # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> one_each = tuple(per_mode.reshape(3, 1, 1))                       # d arrays, each of shape (1, 1)
+    >>> sdef.f('probe', frame, ww, y=y, full_weight=one_each)               # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: the full weight (mode 0) has shape (1, 1); ... the mode edge exactly ...

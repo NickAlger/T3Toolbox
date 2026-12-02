@@ -265,16 +265,17 @@ class TestTheCheck(unittest.TestCase):
             for label, value in good_y.items():
                 with self.subTest(kind=kind, y=label):
                     self.call(kind, sample, order=o, y=value)
+            wrong_container = ('a tuple', 'a packed mode axis of 1')        # E4b, E4: a TypeError
             for label, value in bad_y.items():
                 with self.subTest(kind=kind, y=label):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaises(TypeError if label in wrong_container else ValueError):
                         self.call(kind, sample, order=o, y=value)
             for label, value in good_full.items():
                 with self.subTest(kind=kind, full_weight=label):
                     self.call(kind, sample, order=o, y=y, full_weight=value)
             for label, value in bad_full.items():
                 with self.subTest(kind=kind, full_weight=label):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaises(TypeError if label in wrong_container else ValueError):
                         self.call(kind, sample, order=o, y=y, full_weight=value)
         with self.subTest(y='larger than z where z is 1'):           # a one-sample batch, a y of three samples
             one = sample_of(self.rng, 'apply', (), (1,))

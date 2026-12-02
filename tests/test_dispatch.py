@@ -202,7 +202,7 @@ class TestDispatch(unittest.TestCase):
     # ---------------------------------------------------- jit bucket: TuckerTensorTrain
     def test_jit_tucker_tensor_train(self):
         vecs = tuple(jnp.ones(N) for N in STRUCT[0])
-        idx = jnp.array([1, 2, 3])
+        idx = tuple(jnp.array([1, 2, 3]))
         self.assert_jit_jax(lambda a: a.to_dense(), self.x)
         self.assert_jit_jax(lambda a, b: a.inner(b), self.x, self.x_other)  # T3-T3 inner (t3_linalg zipper)
         self.assert_jit_jax(lambda a, v0, v1, v2: a.apply((v0, v1, v2)), self.x, *vecs)
@@ -254,7 +254,7 @@ class TestDispatch(unittest.TestCase):
             lambda cc, i: t3.TuckerTensorTrain.entries_ambient_transpose(i, N, c=cc), jnp.ones(()), idx)
         self.assert_jit_jax(
             lambda cc, i: t3.TuckerTensorTrain.entries_ambient_transpose(i, N, c=cc, sum_over_samples=True),
-            jnp.ones(2), jnp.array([[1, 2], [2, 3], [3, 0]]))  # (d,) + W, W=(2,)
+            jnp.ones(2), tuple(jnp.array([[1, 2], [2, 3], [3, 0]])))  # d members, W=(2,)
         # corewise (non-manifold) adjoints: gradient w.r.t. the cores (frame x passed as a traced pytree)
         self.assert_jit_jax(
             lambda xx, cc, *ws: xx.apply_corewise_transpose(ws, c=cc, sum_over_samples=False), self.x, jnp.ones(2), *self.ww)
@@ -265,7 +265,7 @@ class TestDispatch(unittest.TestCase):
             lambda xx, cc, i: xx.entries_corewise_transpose(i, c=cc, sum_over_samples=False), self.x, jnp.ones(()), idx)
         self.assert_jit_jax(
             lambda xx, cc, i: xx.entries_corewise_transpose(i, c=cc),
-            self.x, jnp.ones(2), jnp.array([[1, 2], [2, 3], [3, 0]]))  # (d,) + W, W=(2,)
+            self.x, jnp.ones(2), tuple(jnp.array([[1, 2], [2, 3], [3, 0]])))  # d members, W=(2,)
         # probe transposes: residuals zz (d vecs, W+C+(N,)), probe vecs ww; ambient -> CP, corewise -> grads
         self.assert_jit_jax(
             lambda zt, w: t3.TuckerTensorTrain.probe_ambient_transpose(w, c=zt), list(self.zz), list(self.ww))
@@ -316,7 +316,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(
             lambda z, w: t3m.T3Tangent.probe_transpose(frame, w, c=z, sum_over_samples=False), self.zz_vstack, self.ww)
         self.assert_jit_jax(lambda a, w: a.apply(w), self.v_vstack, self.ww)              # tangent apply
-        self.assert_jit_jax(lambda a, i: a.entries(i), self.v_vstack, jnp.array([1, 2, 3]))  # tangent entries
+        self.assert_jit_jax(lambda a, i: a.entries(i), self.v_vstack, tuple(jnp.array([1, 2, 3])))  # tangent entries
         # tangent adjoints: c shape W (+C); both sum modes
         self.assert_jit_jax(
             lambda cc, w: t3m.T3Tangent.apply_transpose(frame, w, c=cc), jnp.ones(2), self.ww)
@@ -324,7 +324,7 @@ class TestDispatch(unittest.TestCase):
             lambda cc, w: t3m.T3Tangent.apply_transpose(frame, w, c=cc, sum_over_samples=False), jnp.ones(2), self.ww)  # keep W
         self.assert_jit_jax(
             lambda cc, i: t3m.T3Tangent.entries_transpose(frame, i, c=cc),
-            jnp.ones(()), jnp.array([1, 2, 3]))
+            jnp.ones(()), tuple(jnp.array([1, 2, 3])))
 
     # ---------------------------------------------------- jit bucket: symmetric probe derivatives
     def test_jit_the_interpreter_on_multi_group_strings(self):
@@ -831,7 +831,7 @@ class TestDispatch(unittest.TestCase):
         ww = [rng.standard_normal(W + (n,)) for n in shape]
         pp = [rng.standard_normal(W + (n,)) for n in shape]
         line = [jnp.asarray(w) for w in jets.affine_jet(ww, pp)]            # F_in = (2,)
-        index = jnp.asarray(np.stack([rng.integers(0, n, size=W) for n in shape]))
+        index = tuple(jnp.asarray(np.stack([rng.integers(0, n, size=W) for n in shape])))
         y_probe = [jnp.zeros((3,) + W + (n,)) for n in shape]
         y_apply = jnp.zeros((3,) + W)
         w_probe, w_apply = [jnp.ones((3, 1, n)) for n in shape], jnp.ones((3, 1))   # full weights: W of 1
@@ -853,14 +853,19 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(kind=kind):
                 b = blocks[kind]
                 jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, b))(sample, y, weight, b)
-                with self.assertRaisesRegex(ValueError, 'one array per mode|index must have shape'):
+                with self.assertRaisesRegex(ValueError, 'one array per mode|one integer array per mode'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample[:2], y, full, b))(sample, y, weight, b)
                 with self.assertRaisesRegex(ValueError, 'the data y'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, bad_y[kind], full, b))(
                         sample, y, weight, b)
+                bad_full = [jnp.ones((3,))] * 3 if kind == 'probe' else jnp.ones((3,))    # probe: d arrays
                 with self.assertRaisesRegex(ValueError, 'the full weight of the %s kind' % kind):
-                    jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, jnp.ones((3,)), b))(
+                    jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, bad_full, b))(
                         sample, y, weight, b)
+                if kind == 'probe':                         # one array: the container's TypeError (C2)
+                    with self.assertRaisesRegex(TypeError, 'the full weight of the probe kind is a tuple or a list'):
+                        jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, jnp.ones((3,)), b))(
+                            sample, y, weight, b)
                 with self.assertRaisesRegex(ValueError, 'the block weight has shape'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, jnp.ones((7,))))(
                         sample, y, weight, b)
@@ -966,16 +971,16 @@ class TestDispatch(unittest.TestCase):
             z = getattr(module, 't3_%s' % kind)(x, tuple(s), **kw)
             Jp = getattr(module, 'tv_%s' % kind)(frame, var, tuple(s), **kw)
             calls = {
-                't3': (lambda x_, s_: getattr(module, 't3_%s' % kind)(x_, s_, **kw), x, s),
-                'tv': (lambda f_, v_, s_: getattr(module, 'tv_%s' % kind)(f_, v_, s_, **kw), frame, var, s),
+                't3': (lambda x_, s_: getattr(module, 't3_%s' % kind)(x_, s_, **kw), x, tuple(s)),
+                'tv': (lambda f_, v_, s_: getattr(module, 'tv_%s' % kind)(f_, v_, s_, **kw), frame, var, tuple(s)),
                 'tv_transpose': (lambda f_, s_, c_: getattr(module, 'tv_%s_transpose' % kind)(f_, s_, c_, **kw),
-                                 frame, s, Jp),
+                                 frame, tuple(s), Jp),
                 'corewise_tangent': (lambda x_, s_, d_: getattr(module, 't3_%s_corewise_tangent' % kind)(
-                    x_, s_, d_, **kw), x, s, dirs),
+                    x_, s_, d_, **kw), x, tuple(s), dirs),
                 'corewise_transpose': (lambda x_, s_, c_: getattr(module, 't3_%s_corewise_transpose' % kind)(
-                    x_, s_, c_, **kw), x, s, z),
+                    x_, s_, c_, **kw), x, tuple(s), z),
                 'corewise_hessian': (lambda x_, s_, c_, d_: getattr(module, 't3_%s_corewise_hessian' % kind)(
-                    x_, s_, c_, d_, sum_over_samples=False, **kw), x, s, z, dirs),
+                    x_, s_, c_, d_, sum_over_samples=False, **kw), x, tuple(s), z, dirs),
                 'ut3': (lambda a, b, s_: getattr(ut3s, 'ut3_%s' % kind)(upt(a, b), s_, **kw), ux[0], ux[1], s),
                 'utv': (lambda a, b, c, d, va, vb, s_: getattr(utvs, 'utv_%s' % kind)(
                     ufr(a, b, c, d), (va, vb), s_, **kw), *uf[:4], *uv[:2], s),
@@ -1136,7 +1141,7 @@ class TestDispatch(unittest.TestCase):
                       tuple(rng.standard_normal((2, rL[i], nD[i], rR[i + 1])) for i in range(3)))
         core_directions = (tuple(rng.standard_normal((2, nD[i], N[i])) for i in range(3)),
                            tuple(rng.standard_normal((2, rL[i], nD[i], rL[i + 1])) for i in range(3)))
-        index = np.array([[0, 3, 3, 1], [4, 4, 0, 2], [2, 0, 2, 2]])
+        index = tuple(np.array([[0, 3, 3, 1], [4, 4, 0, 2], [2, 0, 2, 2]]))
         y = rng.standard_normal(4)
         weight = np.asarray(0.7)                                                       # the block weight
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
@@ -1299,9 +1304,9 @@ class TestDispatch(unittest.TestCase):
         on_numpy = bjets.index_to_one_hot(tuple(index), shape)
         self.assertTrue(all(common.is_numpy_ndarray(e) and e.dtype == np.float64 for e in on_numpy))
         one_hot = lambda index: bjets.index_to_one_hot(index, shape)
-        self.assert_jit_jax(one_hot, jnp.asarray(index))
-        self.assert_eager_jax(one_hot, jnp.asarray(index))
-        for a, b in zip(jax.jit(one_hot)(jnp.asarray(index)), on_numpy):
+        self.assert_jit_jax(one_hot, tuple(jnp.asarray(index)))
+        self.assert_eager_jax(one_hot, tuple(jnp.asarray(index)))
+        for a, b in zip(jax.jit(one_hot)(tuple(jnp.asarray(index))), on_numpy):
             self.assertEqual(a.dtype, jnp.zeros(()).dtype)
             self.assertTrue(np.array_equal(np.asarray(a), b))
 
@@ -1489,7 +1494,7 @@ class TestDispatch(unittest.TestCase):
             'entries': (rnd(W), index, bentries.t3_entries_corewise_hessian, ut3s.ut3_entries_corewise_hessian)}
         for name, (z, s, hess, uhess) in kinds.items():
             with self.subTest(kind=name):
-                self.assert_jit_jax(lambda zz, th, dd: hess(th, s, zz, dd), z, theta, dirs)
+                self.assert_jit_jax(lambda zz, th, dd: hess(th, tuple(s), zz, dd), z, theta, dirs)
                 u = lambda a, b: (a, b, ux.data[2], ux.data[3])                  # masks: host constants, closed over
                 jitted = jax.jit(lambda zz, a, b, da, db: uhess(u(a, b), s, zz, (da, db)))(z, *ux.data[:2], *u_dirs)
                 self._leaves_all_jax(jitted)
@@ -1500,9 +1505,9 @@ class TestDispatch(unittest.TestCase):
                     self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
                 # the exact local model, ragged and uniform: one cache key across points
                 forward = {'probe': probing.t3_probe, 'apply': bapply.t3_apply, 'entries': bentries.t3_entries}[name]
-                data = forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data, s)
+                data = forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data, tuple(s))
                 data = [d + 0.1 for d in data] if name == 'probe' else data + 0.1
-                fit = F.fit(bgeo.ManifoldGeometryOps(), name, s, data,
+                fit = F.fit(bgeo.ManifoldGeometryOps(), name, tuple(s), data,
                             block_weight=jnp.asarray([0.5, 1.0, 2.0]) if name == 'probe' else None)
                 problems = ((fit, [t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data for _ in range(2)]),
                             (F.uniform(fit, ux)[0],
@@ -1580,7 +1585,7 @@ class TestDispatch(unittest.TestCase):
         # the geometry-generic GN model, every (kind x geometry): the model's held values and frame fold in as
         # closure constants; the trial tangent pp is the traced input. evaluate exercises the oracle's quadratic and
         # the projection; gn_hessian exercises the oracle's JtJp + geometry.project.
-        index = jnp.array([[1, 2], [2, 3], [3, 0]])              # (d,)+W, W=(2,)
+        index = tuple(jnp.array([[1, 2], [2, 3], [3, 0]]))       # d members, W=(2,)
         probe_y = tuple(jnp.ones((2, N)) for N in STRUCT[0])     # d probe data vectors, W=(2,)
         for geom in (t3m.MANIFOLD, t3m.COREWISE):                # corewise: NO Π; manifold: gauged
             models = [_fmodel(geom, self.x, 'apply', self.ww, jnp.ones(2)),

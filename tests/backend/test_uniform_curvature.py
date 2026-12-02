@@ -747,7 +747,7 @@ def _kind_setup(kind, shape, W, n, rng, masks, N, order=1, block_weight=(1.0, 0.
         w = np.tile(np.asarray(block_weight, float), (d, 1)) if base == 'probe' else np.asarray(block_weight, float)
         fit = F.derivative_fit(_MANIFOLD, base, order, first, pp, y, block_weight=w, shape=shape)
     else:
-        sample = (np.stack([rng.integers(0, N_, size=W) for N_ in shape]) if kind == 'entries'
+        sample = (tuple(rng.integers(0, N_, size=W) for N_ in shape) if kind == 'entries'
                   else [rng.standard_normal((W, N_)) for N_ in shape])
         y = [rng.standard_normal((W, N_)) for N_ in shape] if kind == 'probe' else rng.standard_normal(W)
         fit = F.fit(_MANIFOLD, kind, sample, y, block_weight=np.linspace(0.5, 2.0, d) if kind == 'probe' else None)

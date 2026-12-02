@@ -185,7 +185,7 @@ class TestUniformProblem(unittest.TestCase):
         O = 3
         return {
             'apply':   (ww, np.random.randn(self.W)),
-            'entries': (idx, np.random.randn(self.W)),
+            'entries': (tuple(idx), np.random.randn(self.W)),
             'probe':   (ww, [np.random.randn(self.W, n) for n in SH]),
             'apply_derivatives':   ((ww, pp), np.random.randn(O + 1, self.W)),
             'entries_derivatives': ((tuple(idx), pp), np.random.randn(O + 1, self.W)),

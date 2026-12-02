@@ -405,8 +405,16 @@ class TestTheIndex(unittest.TestCase):
             index = np.resize(case.index, (rows,) + case.index.shape[1:])
             for layout, frame in (('ragged', case.ragged_frame(())), ('uniform', case.frame)):
                 with self.subTest(rows=rows, layout=layout):
-                    with self.assertRaisesRegex(ValueError, r'one row per mode, shape \(d,\) \+ W with d = 3'):
-                        sv.sampling_variables('entries', frame, index, ('z',))
+                    if layout == 'ragged':                  # one array is refused; its members, by their count
+                        with self.assertRaisesRegex(TypeError, r'on a ragged frame the entries index is a tuple or a '
+                                                               r'list of 3 integer arrays'):
+                            sv.sampling_variables('entries', frame, index, ('z',))
+                        with self.assertRaisesRegex(ValueError, r'the entries index has one member per mode, d = 3; '
+                                                                r'got %d' % rows):
+                            sv.sampling_variables('entries', frame, tuple(index), ('z',))
+                    else:
+                        with self.assertRaisesRegex(ValueError, r'one row per mode, shape \(d,\) \+ W with d = 3'):
+                            sv.sampling_variables('entries', frame, index, ('z',))
 
     def test_one_hot_w_has_the_padded_length(self):
         case = UniformCase('entries', (), (), True, False, (), None, '_corewise', seed=15)

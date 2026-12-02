@@ -72,9 +72,9 @@ def z_shapes(kind, order, W, C):
 
 
 def sample_of(kind, rng, order, W):
-    """Input jets of 2 slots on every jet axis, or an index (d,)+W."""
+    """Input jets of 2 slots on every jet axis, or an index: d integer arrays of shape W."""
     if kind == 'entries':
-        return np.stack([rng.integers(0, N, size=W) for N in SHAPE])
+        return tuple(rng.integers(0, N, size=W) for N in SHAPE)
     return [rng.standard_normal((2,) * len(order) + W + (N,)) for N in SHAPE]
 
 

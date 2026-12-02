@@ -583,10 +583,10 @@ def _tied(geometry, x):
 
 
 def _is_packed(batch) -> bool:
-    '''Whether a least-squares batch is already packed for the uniform layer (its sample a supercore, not a list).
-    Asked only for a uniform point: a ragged point's batch is always checked.'''
-    return (isinstance(batch, LeastSquaresBatch) and batch.kind in ('probe', 'apply')
-            and not isinstance(batch.sample, (tuple, list)))
+    '''Whether a least-squares batch is already packed for the uniform layer: its sample one array, not a tuple or a
+    list (the input jets of probe and apply, or the index of entries). Asked only for a uniform point: a ragged point's
+    batch is always checked.'''
+    return isinstance(batch, LeastSquaresBatch) and not isinstance(batch.sample, (tuple, list))
 
 
 def prepare_batch(

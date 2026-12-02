@@ -98,7 +98,7 @@ class TestEqualizing(unittest.TestCase):
             for order in (JET_SHAPES if kind != 'entries' else ((),)):
                 for W in ((7,), (), (2, 3)):
                     y = random_data(rng, kind, order, W)
-                    sample = (np.stack([rng.integers(0, N, size=W) for N in SHAPE]) if kind == 'entries'
+                    sample = (tuple(rng.integers(0, N, size=W) for N in SHAPE) if kind == 'entries'
                               else [rng.standard_normal(F_of(order) + W + (N,)) for N in SHAPE])
                     norms = prep.data_block_norms(kind, order, y)
                     with self.subTest(kind=kind, order=order, W=W):

@@ -64,7 +64,7 @@ def make_sample(kind, shape, W, rng):
     ww = [rng.standard_normal(W + (N,)) for N in shape]
     ww = [w / np.linalg.norm(w, axis=-1, keepdims=True) for w in ww]
     pp = [rng.standard_normal(W + (N,)) for N in shape]
-    index = np.stack([rng.integers(0, N, size=W) for N in shape])
+    index = tuple(rng.integers(0, N, size=W) for N in shape)
     if kind == 'apply':
         return ww
     if kind == 'probe':
@@ -73,7 +73,7 @@ def make_sample(kind, shape, W, rng):
         return index
     if kind in ('apply_derivatives', 'probe_derivatives'):
         return (ww, pp)
-    return (tuple(index), pp)
+    return (index, pp)
 
 
 def make_weight(kind, d, order, wspec):

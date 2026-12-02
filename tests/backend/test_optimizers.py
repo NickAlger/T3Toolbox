@@ -1481,7 +1481,8 @@ class TestOracleSeam(unittest.TestCase):
         ww = unit_vecs(20, SHAPE, self.rng)
         index = np.stack([self.rng.integers(0, N, 20) for N in SHAPE])
         Ad = self.A.to_dense()
-        data = {'probe': (ww, dense_probe(Ad, ww)), 'apply': (ww, dense_apply(Ad, ww)), 'entries': (index, Ad[tuple(index)])}
+        data = {'probe': (ww, dense_probe(Ad, ww)), 'apply': (ww, dense_apply(Ad, ww)),
+                'entries': (tuple(index), Ad[tuple(index)])}
         for layer in ('ragged', 'uniform'):
             for geometry in ('manifold', 'corewise'):
                 for kind, (sample, y) in data.items():

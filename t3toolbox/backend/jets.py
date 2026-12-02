@@ -2,8 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Jets of the sampling outputs: the dual jet, derivative data, the input jets, and the checkers of a sample and its
-data.
+"""Jets of the sampling outputs: the dual jet, derivative data and the input jets.
 
 A **jet** here is what a sampling function returns with a jet shape ``order = (n_1, ..., n_m)``: the Taylor
 coefficients of its output as a polynomial in the jet variables ``s_1 ... s_m``, on the box ``F = (n_1 + 1, ...,
@@ -34,7 +33,7 @@ into one array, which fails where the modes differ in size and otherwise reads t
 entries kind takes ``order = ()`` only (its sample, an integer index, cannot carry jets): any other jet shape
 raises, and with ``()`` these functions return its data as they are.
 
-Five groups of functions:
+Four groups of functions:
 
 - **The data metric** ``M: Y* -> Y``, ``gamma * block_weight**2 * full_weight**2 * r``: what a transpose is applied
   to for the gradient of a weighted fit. :py:func:`probe_data_metric`, :py:func:`apply_data_metric`,
@@ -54,11 +53,10 @@ Five groups of functions:
   vectors as polynomials in the jet variables. :py:func:`affine_jet` makes the input jet of a point moved along
   directions, ``w + s_1 p_1 + ... + s_m p_m`` (the line ``w + s p`` with one), and :py:func:`index_to_one_hot` the
   one-hot vectors of a grid point, the apply kind's sample of an entry.
-- **Checkers.** :py:func:`check_sample` and :py:func:`check_data` raise a ``ValueError`` that names what is wrong
-  with the form or the shape of a sample or its data (the batch's weights: its ``check``). They are checkers, not
-  guarantees: no backend function calls them but :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`,
-  itself a checker. A backend function given a wrong shape computes a wrong answer or fails deep inside; call the
-  checker first if you want the error. Shapes are static, so every checker also runs under ``jax.jit``.
+
+The checkers of a sample and its data are :py:mod:`~t3toolbox.backend.packing`'s (``check_vectors``,
+``check_index``, ``check_<kind>_data``, ``check_<kind>_full_weight``), which take the ragged form; a batch is checked
+by its :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`.
 
 **The two weights.** The measurement space is a direct sum of **blocks**: one per mode and jet slot (probe), one per
 slot (apply), one in all (entries). The data metric weighs it with two weights, which multiply,
@@ -177,6 +175,7 @@ A block weight per mode and slot, chosen for derivatives, is converted slot by s
 """
 import itertools
 import math
+import numbers
 import typing as typ
 
 import numpy as np
@@ -204,9 +203,6 @@ __all__ = [
     # The input jets
     'affine_jet',
     'index_to_one_hot',
-    # The checkers of a sample and its data
-    'check_sample',
-    'check_data',
 ]
 
 _KINDS = ('probe', 'apply', 'entries')
@@ -1594,27 +1590,33 @@ def affine_jet(
 
 
 def index_to_one_hot(
-        index:  NDArray,                # index^d, shape=(d,)+W, int
-        shape:  typ.Sequence[int],      # the mode sizes N_i, len=d
-) -> typ.Tuple[NDArray, ...]:           # e_index: V_i, len=d, elm_shape=W+(Ni,), in the default float dtype
+        index:  typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly (not
+                    NDArray,             #   broadcast); a member is an array, an integer or a (nested) list of integers
+                    numbers.Integral,
+                    typ.Sequence]],
+        shape:  typ.Sequence[int],       # the mode sizes N_i, len=d
+) -> typ.Tuple[NDArray, ...]:            # e_index: V_i, len=d, elm_shape=W+(Ni,), in the default float dtype
     """The one-hot vectors of a grid point: ``e_index[i]`` in each mode ``i``.
 
     ``entries`` at ``index`` is ``apply`` at these vectors. The entries kind has no jets; the jets of a tensor
     along a curve of input vectors that starts at the grid point are the apply kind's at an input jet whose slot
     ``0`` is these vectors, for example ``affine_jet(index_to_one_hot(index, shape), pp)`` for the line
-    ``e_index + s pp``. It is also the sample of a tensor with some discrete modes beside continuous ones.
+    ``e_index + s pp``. It is also the sample of a tensor with some discrete modes beside continuous ones. The index is
+    a tuple or a list of ``d`` members (a tuple of them is numpy's multi-index): one array of shape ``(d,) + W`` is
+    refused, ``tuple(index)`` makes it one.
 
-    The vectors are numpy for a numpy index and jax for a jax index (a traced one included), in the library's
-    default floating dtype (float64 on numpy; on jax float32 unless x64 is on); there is no ``dtype`` argument, and
-    the sampling functions lower it to the cores' precision. Index semantics are numpy's indexing, as in
-    :py:func:`~t3toolbox.backend.entries.dense_entries`: an index in ``[-N_i, 0)`` wraps, and a numpy index
-    outside ``[-N_i, N_i)`` raises an ``IndexError``. A jax index (a traced one included) cannot be checked, and an
-    out-of-range one gives a zero vector.
+    The vectors are numpy when every member is numpy (or a Python integer or list), and jax when a member is or holds a
+    jax array (a traced one, or a list of traced scalars, included), in the library's default floating dtype (float64 on
+    numpy; on jax float32 unless x64 is on); there is no ``dtype`` argument, and the sampling functions lower it to the
+    cores' precision. Index semantics are numpy's indexing, as in :py:func:`~t3toolbox.backend.entries.dense_entries`:
+    an index in ``[-N_i, 0)`` wraps, and a numpy index outside ``[-N_i, N_i)`` raises an ``IndexError``. A jax index (a
+    traced one included) cannot be checked, and an out-of-range one gives a zero vector.
 
     Parameters
     ----------
-    index: NDArray
-        The grid points, one row per mode. dtype=int, shape=(d,)+W
+    index: typ.Sequence[NDArray]
+        The grid points as numpy's multi-index: ``d`` integer arrays of one shape ``W`` (a member may be a Python
+        integer or a list), ``index[i]`` the coordinates in mode ``i``. len=d, elm_shape=W
     shape: typ.Sequence[int]
         The mode sizes ``N_i``. len=d
 
@@ -1625,10 +1627,13 @@ def index_to_one_hot(
 
     Raises
     ------
+    TypeError
+        If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
     ValueError
-        If ``index`` is not of an integer dtype, or has not one row per mode.
+        If ``index`` has not one member per mode, a member is not of an integer dtype (a bool included), or the members'
+        shapes differ.
     IndexError
-        If ``index`` is a numpy array and an index of mode ``i`` is outside ``[-N_i, N_i)``.
+        If ``index`` is numpy and an index of mode ``i`` is outside ``[-N_i, N_i)``.
 
     See Also
     --------
@@ -1639,7 +1644,7 @@ def index_to_one_hot(
     --------
     >>> import numpy as np
     >>> from t3toolbox.backend.jets import index_to_one_hot
-    >>> index = np.array([[0, 2], [1, -1]])                   # (d,) + W: d = 2, W = (2,)
+    >>> index = ([0, 2], [1, -1])                             # d = 2 arrays, each of shape W = (2,)
     >>> e = index_to_one_hot(index, (3, 4))
     >>> print([x.shape for x in e], e[0].dtype)
     [(2, 3), (2, 4)] float64
@@ -1648,20 +1653,21 @@ def index_to_one_hot(
 
     An index outside the grid has no one-hot vector (structural gotcha):
 
-    >>> index_to_one_hot(np.array([[0, 3], [1, 0]]), (3, 4))      # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> index_to_one_hot(([0, 3], [1, 0]), (3, 4))      # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     IndexError: index_to_one_hot: mode 0 has the index or indices [3], outside [-3, 3)
     """
+    if packing._form(index) != 'ragged':                # the container, the count, the members (read once)
+        raise TypeError("index_to_one_hot: the index is a tuple or a list of d integer arrays, each of shape W "
+                        "(numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got %s"
+                        % packing._given(index))
+    if len(index) != len(shape):
+        raise ValueError('index_to_one_hot: the index has one member per mode, len(shape) = %d; got %d'
+                         % (len(shape), len(index)))
+    index = packing._require_index_members(index, 'index_to_one_hot: ')
     use_jax = tree_contains_jax(index)
     xnp, _, _ = get_backend(True, use_jax)
-    if not is_ndarray(index):
-        index = np.asarray(index)
-    if not np.issubdtype(index.dtype, np.integer):
-        raise ValueError('index_to_one_hot: the index is of an integer dtype; got %s' % (index.dtype,))
-    if index.ndim < 1 or index.shape[0] != len(shape):
-        raise ValueError('index_to_one_hot: the index has one row per mode, %d; got the shape %s'
-                         % (len(shape), tuple(index.shape)))
     if not use_jax:                             # a concrete numpy index: checked as numpy's indexing checks it
         for i, N in enumerate(shape):
             outside = (index[i] < -N) | (index[i] >= N)
@@ -1674,272 +1680,3 @@ def index_to_one_hot(
         index_i = xnp.where(index[i] < 0, index[i] + N, index[i])
         vectors.append((index_i[..., None] == xnp.arange(N)).astype(default_float))
     return tuple(vectors)
-
-
-######################################################################
-########    The checkers of a sample, its data and its weight    #####
-######################################################################
-
-def _require_input_jets(
-        ww:     typ.Any,                     # expected: len=d, elm_shape=F_in_i+W+(Ni,)
-        shape:  typ.Sequence[int],           # the mode sizes N_i, len=d
-        m:      int,                         # the number of jet variables
-) -> typ.Tuple[int, ...]:                    # W, read from the first input after its m jet axes
-    '''A tuple or a list of ``d`` arrays, the ``i``-th of shape ``F_in_i + W + (N_i,)`` with ``m`` jet axes of at
-    least one slot each, and one ``W`` for all.'''
-    d = len(shape)
-    form = 'F_in_i+W+(Ni,), with %d leading jet axes' % m if m else 'W+(Ni,)'
-    if not isinstance(ww, (tuple, list)):
-        raise ValueError('ww must be a tuple or a list of %d arrays, one per mode, the i-th of shape %s; got a %s'
-                         % (d, form, type(ww).__name__))
-    if len(ww) != d:
-        raise ValueError('ww must have one array per mode: expected %d, got %d' % (d, len(ww)))
-    for i, w in enumerate(ww):
-        if isinstance(w, (tuple, list)):
-            raise ValueError('ww[%d] must be one array of shape %s; got a %s' % (i, form, type(w).__name__))
-        if len(np.shape(w)) < m + 1:
-            raise ValueError('ww[%d] has shape %s: too few axes for the jet shape, which has %d jet axes, before the '
-                             'sample axes W and the mode axis' % (i, tuple(np.shape(w)), m))
-        if m and min(np.shape(w)[:m]) < 1:
-            raise ValueError('ww[%d] has the jet sizes %s: every jet axis has at least one slot'
-                             % (i, tuple(np.shape(w)[:m])))
-    W = tuple(np.shape(ww[0])[m:-1])
-    for i, w in enumerate(ww):
-        if tuple(np.shape(w)[m:-1]) != W:
-            raise ValueError('ww[%d] has the sample stack W = %s once its %d jet axes are read; ww[0] has W = %s. '
-                             'All modes share one W (is the jet shape right?)'
-                             % (i, tuple(np.shape(w)[m:-1]), m, W))
-        if np.shape(w)[-1] != shape[i]:
-            raise ValueError('ww[%d] has the mode size %d; expected N_%d = %d' % (i, np.shape(w)[-1], i, shape[i]))
-    return W
-
-
-def check_sample(
-        kind:    str,                      # 'probe' | 'apply' | 'entries'
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); entries: ()
-        sample:  typ.Any,                  # P_in_i⊗V_i (probe, apply: the input jets ww) | index^d (entries)
-        shape:   typ.Sequence[int],        # the mode sizes N_i, len=d
-) -> None:                                 # P_in_i⊗V_i: d arrays F_in_i+W+(Ni,), each with len(order) jet axes
-                                           #   of size >= 1 and one W for all; or index^d, (d,)+W, integer
-    """Check the form and the shapes of a sample against the jet shape and the mode sizes; raise a ``ValueError``
-    if wrong.
-
-    What a good sample is:
-
-    - for ``'probe'`` and ``'apply'``, the input jets ``ww``: a tuple or a list of ``d`` arrays, the ``i``-th of
-      shape ``F_in_i + W + (N_i,)``. Its first ``m = len(order)`` axes are the jet axes, of sizes of its own, each
-      at least 1 (an input with fewer slots than the box is zero beyond them; one with more is not read beyond
-      the box); then the sample stack ``W``, the same for every mode; then the mode axis, of size ``N_i``;
-    - for ``'entries'``, one integer array ``index`` of shape ``(d,) + W``, with ``order = ()``: the entries kind
-      has no jets.
-
-    **What a shape cannot say.** How many leading axes of ``ww[i]`` are jet axes is not in its shape: ``W`` has any
-    number of axes. This function reads the first ``len(order)`` axes as jet axes and the axes between them and the
-    last as ``W``, and requires one ``W`` for all modes. A sample of the wrong form for the jet shape is caught when
-    the modes' ``W`` then disagree or an input has too few axes; but an input jet given with ``order = ()`` (a
-    forgotten jet shape), or a sample whose every mode has the same jet sizes, can read as one more axis of ``W``
-    and pass; and a jet shape with one variable too many reads an axis of ``W`` as a jet axis (``(1, 1)`` given for a
-    line), and passes too. The jet shape is never inferred from the sample; say it.
-
-    This is the ragged form of a sample. Vectors packed for the uniform layout, one array ``(d,) + F_in + W + (N,)``,
-    are not accepted: check before packing. The values are not looked at (an index out of range is not caught).
-    Shapes are static, so the check also runs under ``jax.jit``.
-
-    This is a checker, not a guarantee: no backend function calls it but
-    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker.
-
-    Parameters
-    ----------
-    kind: str
-        ``'probe'``, ``'apply'`` or ``'entries'``.
-    order: tuple of int
-        The jet shape. ``()`` for no jets, and the only one the entries kind takes.
-    sample
-        The input jets ``ww``, or ``index`` for the entries kind.
-    shape: Sequence[int]
-        The mode sizes ``(N_0, ..., N_(d-1))`` of the tensor the sample is for.
-
-    Raises
-    ------
-    ValueError
-        Naming what is wrong; and for a jet shape given to the entries kind.
-    TypeError
-        If ``order`` is not a tuple of integers.
-
-    See Also
-    --------
-    check_data
-    affine_jet
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.backend.jets as jets
-    >>> np.random.seed(0)
-    >>> shape = (4, 5, 6)
-    >>> ww = [np.random.randn(7, N) for N in shape]             # W = (7,)
-    >>> pp = [np.random.randn(7, N) for N in shape]
-    >>> jets.check_sample('probe', (), ww, shape)               # good: returns nothing
-    >>> jets.check_sample('apply', (2,), jets.affine_jet(ww, pp), shape)       # input jets of the line ww + s pp
-    >>> jets.check_sample('entries', (), np.zeros((3, 7), dtype=int), shape)
-
-    Inputs with too few axes for the jet shape, and modes of different jet sizes read with too few jet axes:
-
-    >>> jets.check_sample('apply', (1, 2), ww, shape)          # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: ww[0] has shape (7, 4): too few axes for the jet shape, which has 2 jet axes, before ...
-    >>> mixed = [np.random.randn(2, 7, 4), np.random.randn(3, 7, 5), np.random.randn(1, 7, 6)]  # F_in: (2,), (3,), (1,)
-    >>> jets.check_sample('probe', (2,), mixed, shape)          # good: one jet axis, sizes of their own
-    >>> jets.check_sample('probe', (), mixed, shape)            # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: ww[1] has the sample stack W = (3, 7) once its 0 jet axes are read; ww[0] has W = (2, 7). ...
-
-    The trap: input jets that all have the same jet sizes, given with no jet shape, pass, their jet axis read as
-    one more sample axis:
-
-    >>> jets.check_sample('probe', (), jets.affine_jet(ww, pp), shape)        # passes: W read as (2, 7)
-    """
-    order = _kind_and_order(kind, order, 'check_sample')
-    d = len(shape)
-    if kind == 'entries':
-        if isinstance(sample, (tuple, list)):
-            raise ValueError('index must be one integer array of shape (d,)+W with d=%d; got a %s'
-                             % (d, type(sample).__name__))
-        index_shape = tuple(np.shape(sample))
-        if len(index_shape) < 1 or index_shape[0] != d:
-            raise ValueError('index must have shape (d,)+W with d=%d; got shape %s' % (d, index_shape))
-        if not np.issubdtype(np.dtype(sample.dtype), np.integer):
-            raise ValueError('index must be an integer array; got dtype %s' % (np.dtype(sample.dtype),))
-        return
-    _require_input_jets(sample, shape, len(order))
-
-
-def _check_of_type_of_z(
-        kind:         str,
-        order:        typ.Tuple[int, ...],  # read
-        sample:       typ.Any,              # a good sample
-        value:        typ.Any,              # y or the full weight: probe len=d or a mode-leading array; else one array
-        stack_shape:  typ.Tuple[int, ...],  # C
-        what:         str,                  # 'the data y' or 'the full weight', for the messages
-        size_one:     typ.Tuple[str, ...],  # the stacks whose axes may be 1: ('C',) for y, ('W', 'C') the full weight
-) -> None:
-    '''The rule of a data-space object, against ``z``'s shape read from the sample and the stack: for ``'probe'`` exactly
-    ``d`` arrays (a tuple, a list, or one array whose first axis is the mode, of length exactly ``d``), each of shape
-    ``F + W + C + (N_i,)``; for ``'apply'`` one array ``F + W + C``, for ``'entries'`` ``W + C``. That shape exactly,
-    but that each axis of the stacks named in ``size_one`` may be 1 (``y``: ``C``; the full weight: ``W`` and ``C``);
-    the ``d`` arrays of a probe object with one pattern of those size-1 axes, the refusal naming ``np.broadcast_to``.'''
-    m = len(order)
-    F = tuple(n + 1 for n in order)
-    C = tuple(int(n) for n in stack_shape)
-    W = tuple(np.shape(sample)[1:]) if kind == 'entries' else tuple(np.shape(sample[0])[m:-1])
-    describe = '(F = %s, W = %s, C = %s)' % (F, W, C)
-    if kind == 'probe':                                     # one shape per mode, the edge N_i read off the sample
-        expected = tuple(F + W + C + (int(np.shape(w)[-1]),) for w in sample)
-    else:
-        expected = (F + W + C) if kind == 'apply' else (W + C)
-    first = m if kind != 'entries' else 0                   # where W starts
-    start = first if 'W' in size_one else first + len(W)
-    packing._check_against_z(kind, value, expected, tuple(range(start, first + len(W) + len(C))), size_one, what,
-                             describe)
-
-
-def check_data(
-        kind:         str,                      # 'probe' | 'apply' | 'entries'
-        order:        typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...). entries: ()
-        sample:       typ.Any,                  # P_in_i⊗V_i (the input jets ww) | index^d, a good sample
-        y:            typ.Any,                  # Y*, z's shape, only its C axes may be 1: probe len=d (or (d,)+...),
-                                                #   elm_shape=F+W+C+(Ni,); apply F+W+C; entries W+C
-        stack_shape:  typ.Tuple[int, ...] = (), # C, the model's stack of base points; () for an unstacked model
-) -> None:
-    """Check the form and the shapes of the data ``y`` against a sample and the model's stack; raise a ``ValueError``
-    if wrong.
-
-    The data are of the type of ``z``, on the full box ``F = (n_1 + 1, ..., n_m + 1)`` whatever the input jet sizes,
-    and with the model's stack ``C``: for ``'probe'`` ``d`` arrays (a tuple, a list, or one array whose first axis is
-    the mode, of length exactly ``d``), the ``i``-th of shape ``F + W + C + (N_i,)``; for ``'apply'`` one array of shape
-    ``F + W + C``; for ``'entries'`` one array of shape ``W + C``. **The shape is exact, but that each ``C`` axis may
-    be 1**: data shared by every model of a stack have size-1 ``C`` axes, and the ``d`` arrays of probe data have one
-    pattern of them. Data the same for every sample are not a dataset (one sample's data passed against many): a
-    size-1 ``W``, jet or edge axis is refused, as the engine refuses it. The rank is exact, so data of a stacked model
-    checked without its ``stack_shape`` fail by rank. Data measured only up to a total degree are given in the box,
-    with a zero block weight on the slots not measured. ``W``, ``d`` and the mode sizes are read from the sample,
-    which is taken to be good: call :py:func:`check_sample` on it first. Probe data packed for the uniform layout pass
-    only where every ``N_i`` is the padded ``N`` (the checkers take the unpadded form).
-
-    **What a shape cannot say** (the trap of :py:func:`check_sample`). ``W`` is read off the sample with the jet
-    shape given, which is never inferred. With a forgotten jet shape (``order = ()``), input jets read as one more
-    axis of ``W``, and data whose leading axes happen to have the input jet sizes pass as data with no jets (the
-    last example). Axes given in another order pass when their sizes coincide. Say the jet shape.
-
-    This is a checker, not a guarantee: no backend function calls it but
-    :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`, itself a checker (the engine checks the same rule
-    on entry). It is the checker of ``y`` and of a residual, not of a weight, whose ``W`` axes may be 1: the batch's
-    full weight is checked by the batch's :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check`.
-
-    Parameters
-    ----------
-    kind: str
-        ``'probe'``, ``'apply'`` or ``'entries'``.
-    order: tuple of int
-        The jet shape. ``()`` for no jets, and the only one the entries kind takes.
-    sample
-        A good sample for ``kind`` and ``order`` (see :py:func:`check_sample`).
-    y: tuple of NDArray or NDArray
-        The data, of the type of ``z``.
-    stack_shape: tuple of int
-        The model's stack of base points ``C``; ``()`` (the default) for an unstacked model.
-
-    Raises
-    ------
-    ValueError
-        Naming what is wrong; and for a jet shape given to the entries kind.
-    TypeError
-        If ``order`` is not a tuple of integers.
-
-    See Also
-    --------
-    check_sample
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.backend.jets as jets
-    >>> np.random.seed(0)
-    >>> ww = [np.random.randn(7, N) for N in (4, 5, 6)]         # W = (7,)
-    >>> pp = [np.random.randn(7, N) for N in (4, 5, 6)]
-    >>> line = jets.affine_jet(ww, pp)                          # F_in = (2,)
-    >>> jets.check_data('apply', (2,), line, np.zeros((3, 7)))                         # F + W: good
-    >>> jets.check_data('probe', (2,), line, [np.zeros((3, 7, N)) for N in (4, 5, 6)])
-    >>> jets.check_data('apply', (2,), line, np.zeros((3, 7, 2)), stack_shape=(2,))    # F + W + C, C = (2,)
-    >>> jets.check_data('apply', (2,), line, np.zeros((3, 7, 1)), stack_shape=(2,))    # shared by the stack: good
-
-    Data on the input's jet sizes, not on the full box:
-
-    >>> jets.check_data('apply', (2,), line, np.zeros((2, 7)))  # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: the data y of the apply kind has shape (2, 7); it is of the type of z, ...
-
-    Data of a stacked model, checked without its stack, fail by rank:
-
-    >>> jets.check_data('apply', (2,), line, np.zeros((3, 7, 2)))  # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: the data y of the apply kind has shape (3, 7, 2); it is of the type of z, ...
-
-    One datum per slot, the same for every sample, is not a dataset (a ``W`` of 1):
-
-    >>> jets.check_data('apply', (2,), line, np.zeros((3, 1)))  # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: the data y of the apply kind has shape (3, 1); ...
-
-    The trap: the jets of the line at ``(1,)``, checked with the jet shape forgotten, pass as data with no jets
-    (``W`` read as ``(2, 7)``):
-
-    >>> jets.check_data('apply', (), line, np.zeros((2, 7)))   # passes: it should have been order=(1,)
-    """
-    order = _kind_and_order(kind, order, 'check_data')
-    _check_of_type_of_z(kind, order, sample, y, stack_shape, 'the data y', size_one=('C',))
