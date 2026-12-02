@@ -60,6 +60,34 @@ the step's expected state.
 6. **The new tests** (§2), then a targeted run of every touched test file. *Expected:* green.
 7. **The gate and the evidence** (§4).
 
+### 1a. Step 3's expected state, by node (M-2 of the texts' sign-off; the builder, 2026-12-02)
+
+Step 3's claim is checked node by node against a full `-v` run (a few files cannot show "nothing else"); the run waits
+for the machine. The form part T leaves each class in (`k3/partT_progress.md`, column "left for part A"): the batch
+paths keep the `(d,)+W` array index (the old `check` refused a tuple); the refusal rows and the rows whose exception
+changes keep their old expectation; the `jit` rows of `tests/test_dispatch.py` keep the array (reverted). So after
+step 3's library edits, **before its conversions**, red is exactly:
+
+- **The checker scans:** `test_packing::TestTheModule::test_no_backend_module_but_packing_names_its_checkers` and
+  `test_jets::TestCheckers::test_no_backend_module_calls_a_checker` (the batch's `check` now calls `packing`'s
+  checkers: D12's allowance moves in step 5).
+- **The batch paths** (an array index or a mode-leading probe full weight reaching `LeastSquaresBatch.check`, now
+  `TypeError` C3 / C2): measured on the scratch copy `test_least_squares_oracle::TestTheBatch::test_check`,
+  `test_data_preparation::TestEqualizing::test_the_block_norms_have_the_block_shape`, `test_oracle_data_space`
+  (10: `TestCheckBatch`), `test_transposes_typed::TestTheGradientOfAWeightedFit::test_every_kind`, and
+  `test_jets::TestCheckers`' batch-check tests (deleted in step 5); by part T's list also `test_fitting`
+  (`TestLocalModel`, 11; the entries rows of `test_plain_kinds_match_*`, `test_every_kind_builds_exact`,
+  `TestUniformLayerLocalModel`, `test_mismatches_are_named_value_errors`), `test_optimizers_frontend::
+  TestFrontendExactNewtonPlainKinds::test_entries`, `test_sampling_typed::TestTheOracle` (green on the copy: its
+  sample reaches `take`, which takes the tuple), the O2 and exact-Hessian sweeps, `test_curvature::
+  test_every_layout_builds_an_exact_model`, `test_uniform_curvature`, `test_optimizers::test_a_query_given_the_
+  models_held_runs_no_plain_sweep`, `test_uniform_fitting::test_plain_kinds_match_ragged`.
+- **The frontend's refusal rows** whose exception becomes C3's `TypeError` in step 3:
+  `test_frontend_sampling::TestTheChecks::test_a_malformed_sample_raises` (measured, 12 subtests).
+- **The `jit` rows of an entries frontend path with a traced array index** (`tests/test_dispatch.py`, the eleven
+  part T reverted, where they pass an array to a frontend method): red from step 3 (C3), convertible only in step 4.
+- Everything else green. The conversions of step 3 then turn the batch paths green; the rest wait for steps 4 and 5.
+
 ## 2. The new tests, and what each is checked against (never the engine against itself)
 
 The note's §5.1 table stands. Oracles: index loops written in the test; `x.to_dense()[idx]` and numpy's own

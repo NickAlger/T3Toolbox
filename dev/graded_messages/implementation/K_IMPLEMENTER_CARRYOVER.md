@@ -977,3 +977,28 @@ step's expected state.
 - An instrumented multi-file test run was refused by the permission system while part T had the machine; ask the
   orchestrator before any run longer than one test file.
 - `jax.jit(lambda u, i: u.entries(i))(ux, list_index)` fails in `_as_index` today: K4's, not K3's.
+
+## K3 part A: the build (the builder, 2026-12-02, on a scratch copy while part T holds the working tree)
+
+- Scripts in `k3/build/`: `_edit.py` (helpers: `fence`, `sub` asserting one occurrence, `header`, `refill` = re-fill a
+  paragraph from the line where the changed text starts, `Files` = write only after every assertion and the
+  120-column check of new lines), `step2.py` (packing), `step3.py` (the callers, the pages, README, example),
+  `remake.sh 2 3` (re-copy the working tree to `scratchpad/k3_partA_build/tree` and apply the steps). Each step takes
+  the tree root as its argument; run them on the working tree in the same order once part T is committed.
+- Step 2 on the copy: `test_packing` 40 passed; packing doctests pass. Step 3 on the copy: the touched modules'
+  doctests pass (TT 75, manifold 12, uniform 14, fitting 5, uniform_fitting 2, frontend fitting 3, optimizers 2,
+  packing 14). Light runs' red (logs in `scratchpad/k3_partA_build/logs/`): test_packing's checker-scan
+  (`test_no_backend_module_but_packing_names_its_checkers`, M-2's node), test_frontend_sampling 12 (the array-index
+  refusal rows: C3 now `TypeError`), test_least_squares_oracle `TestTheBatch::test_check` (packed probe full weight
+  and array index refused by the batch's check), test_jets 34 (TestCheckers: the batch-check rows and the scan;
+  deleted in step 5), test_data_preparation 3, test_oracle_data_space 10, test_transposes_typed 1 (part T's
+  batch-path nodes, to convert in step 3). Green: TT, manifold, sampling_typed, block_sums.
+- Not yet: step 3's test conversions (the nodes part T left for the batch path), step 4 onward.
+- Also green on the step-3 copy: test_engine_data_space, test_sampling_uniform, test_uniform_probing (the uniform
+  frontend's `_check_sample` onto packing). Done meanwhile: plan §1a (M-2, step 3's expected red by node), prose §0's
+  superseded A4 row deleted (B4), the `See Also` sentence corrected (M-1). **Next for a successor:** step 3's test
+  conversions (the batch-path nodes of plan §1a, as pasted pairs in `k3/convert_tests.py` style), then step 4 (the
+  refusers: prose §5.1 to §5.6, §5.14, `_check_against_z` §5.4 (d), the `_y_metric_y_terms` / `_take_data_space` texts
+  §5.7 (f), (g)), written as `k3/build/step4.py` on the same helpers. `refill` stops at a blank line, a `>>>` line, a
+  line starting with quotes or a line ending a docstring; it does not know markdown list items (do those by hand, as
+  step3 does the glossary).

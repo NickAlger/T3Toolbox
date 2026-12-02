@@ -44,7 +44,6 @@ function knows (`d` where it does not). A regex in a test matches the words befo
 | A1 | `index_to_one_hot`, `dense_entries`, `t3_entries_ambient_transpose`, the dense reference's `_setting` | the index not a tuple or a list | `TypeError` | `<function>: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got <given>` |
 | A2 | `t3_probe_ambient_transpose`, `t3_apply_ambient_transpose`, `dense_probe`, `dense_apply`, the reference's `_setting` | `ww` not a tuple or a list | `TypeError` | `<function>: the input jets ww are a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` |
 | A3 | `t3_probe_ambient_transpose` | the probe `c` not a tuple or a list | `TypeError` | `t3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` |
-| A4 | `index_to_one_hot` | `len(index) != len(shape)` | `ValueError` | superseded by revision 2's A4, below |
 | D2 | the dense reference's `_setting` (its own statement: it imports nothing of the library) | a member of a dtype not integer, or bool; members of two shapes | `ValueError` | `the dense reference: index[<i>] is an integer array (not bool); got dtype <dtype>`; `the dense reference: index[<i>] has shape <s>, where index[0] has <s0>: one shape W, not broadcast` |
 | D1 | the dense reference's `_setting` | a stacked frame (`np.ndim(D[0]) != 2`) | `ValueError` | `the dense reference has no stack C (D[0] has shape <s>): apply it to each element of the stack` |
 | K1 | `packing._check_against_z`, a probe object read mode by mode (the oracle's own sums on a ragged frame) | one array | `TypeError` | `<what> of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form); for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)` |
@@ -1106,7 +1105,7 @@ all 18:
 
 The faces test (`TestRaggedFacesRefuseAUniformObject`) derives each twin (`'u' + face`, looked up in the two modules'
 `__all__`) and checks that the face's docstring names it under `See Also` (the parsed section, not a substring of the
-whole text). Sphinx `-W` resolves each name (a wrong one warns).
+whole text). (Sphinx `-W` does not check the names, `docs/conf.py` having no `nitpicky`: the test of the faces and a reading of the built HTML are the check; M-1 of the sign-off.)
 
 **(b) The ambient transposes** `t3_probe_ambient_transpose`, `t3_apply_ambient_transpose` gain a `Raises` before their
 `Examples` (`apply`'s has none: before the closing quotes):
