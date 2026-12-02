@@ -830,3 +830,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      scan of the leaves; the reader's docstring says that a member's dtype is numpy's reading of it; on P19's list,
      and, unlike the uniform case of entry 106, closed by no later slice; the page's grid example uses numpy's own
      maker `np.ix_` (refused as it stands, accepted after `np.broadcast_arrays`).
+113. **Part A is built and closed on the working tree and sent to review** (2026-12-02, 05:15 CT; four builders in
+     turn, the build being the step scripts applied to part T's commit, reproducible by `k3/steps/remake.sh`). The
+     first whole suite run of part A showed only conversions still owed (and one the scripts had missed); the final
+     run, after the last change: 1,946 passed, none failed; the slow tier, the gate's other steps and Sphinx green;
+     the examples printing the lines of the tree before K3; a bitwise battery of 774 records with none differing.
+     Entry 111's rule for the oracle became one private check of the sample, called by the engine and by the
+     oracle's own sums. **Two points open until the review's view is in:** the local floor environment (numpy 1.22)
+     fails the 21 rows of the new refusal table for an uneven nested list (numpy before 1.24 reads it as an object
+     array, so the reader refuses it with another row's true words, the same `ValueError`): the lean is a row that
+     states the version in the test; and one line of the new page passage prints differently on numpy before 1.23:
+     the lean is an example that does not depend on how numpy reads a list.

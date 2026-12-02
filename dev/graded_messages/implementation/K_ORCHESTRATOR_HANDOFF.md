@@ -13,19 +13,17 @@ happened since, and where to pick up:**
   (`8771fe33`, "K2: backend/packing.py"; CI green on both legs). `graded-messages` on the remote holds all three.
 - **K3 is being built on the side branch `k3-wip`** (checked out; pushed). Its design is signed off (`K3_DESIGN_NOTE.md`,
   revision 3; `K_ARC_DECISIONS.md` 95 to 107). Two parts:
-  - **Part T, the tests converted to the tuple form on the unchanged library: built, closed, IN REVIEW, NOT
-    COMMITTED.** It is the uncommitted diff of `tests/` in the working tree (backed up on the remote as the branch
-    `k3-partT-unreviewed-backup`). Handover `K3_partT_HANDOVER.md`; suite 1,939 passed, tally against K2's log 0 nodes
-    differ; 81 nodes left to part A (`k3/partT_LEFT_FOR_PART_A.txt`). The second K3 reviewer reviews it
-    (`K3_partT_REVIEW_r1.md` when written). **When it signs off: commit `tests/` on `k3-wip` ("K3 part T"), delete the
-    backup branch, then tell part A's builder the tree and the machine are its.**
-  - **Part A, the library: its texts are signed off** (`k3/prose_edits.md`, revision 4; `K3_partA_PLAN.md`), and its
-    steps 2 to 5 exist **as scripts** in `k3/steps/` (`remake.sh 2 3 3_tests 4 4_tests 5` copies the working tree to
-    `scratchpad/k3_partA_build/tree` and applies them; proven on that copy by light runs only). **Nothing of part A
-    is in the working tree yet.** A third builder is writing step 6 (the new tests) and the remaining conversions on
-    the copy; after part T's commit it reruns the scripts on the working tree, makes the long runs, and writes
-    `K3_partA_HANDOVER.md`. The fourth reviewer has prepared the build review (`k3/REVIEWER4_PLAN.md`,
-    `k3/reviewer_tools/r4_*`) but was at three quarters of its context: a fifth may be needed.
+  - **Part T, the tests converted to the tuple form on the unchanged library: DONE, committed on `k3-wip`**
+    (`c63e7886`; `K3_partT_HANDOVER.md`, `K3_partT_REVIEW_r1.md`).
+  - **Part A, the library: BUILT AND CLOSED ON THE WORKING TREE, IN REVIEW, NOT COMMITTED** (written 2026-12-02,
+    05:20 CT). It is the uncommitted diff of `t3toolbox/`, `tests/`, `docs/`, `examples/`, `README.md` (backed up on
+    the remote as the branch `k3-partA-unreviewed-backup`), equal to the step scripts in `k3/steps/` applied to
+    `c63e7886` (`remake.sh`). Handover `K3_partA_HANDOVER.md`: suite 1,946 passed, slow tier 52 passed, the gate's
+    other steps green. The fifth K3 reviewer reviews it (`K3_partA_REVIEW_r1.md` when written; its plan
+    `k3/REVIEWER5_PLAN.md`). Two points wait for its view and my ruling (`K_ARC_DECISIONS.md` 113: the numpy-1.22
+    rows of the refusal table; one page line). **When it signs off: fixes by a builder with a bounded orientation,
+    the suite again if a library or test file changes, then commit on `k3-wip` ("K3 part A") and delete the backup
+    branch.**
   - **Then:** squash `k3-wip`'s code onto `graded-messages` with `git merge --squash` (as K1), push, read CI on both
     legs, write the log entry, start K4.
 - **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
