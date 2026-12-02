@@ -5,10 +5,10 @@
 corewise methods of the two tensor-train classes.
 
 - **each method is its backend function** with ``self.data`` (or the frame's), at ``order = ()`` and ``(2,)``;
-- **the frontend's checks:** ``jets.check_sample`` through every method (the wrong number of modes, a mismatched
-  ``W``, too few axes for the jet shape, an integer ``order``, a non-integer index); a packed sample on the uniform
-  classes is the engine's; a direction is a pair of core sequences (or two supercores) and anything else raises a
-  ``TypeError``; a nested-list index is converted;
+- **the frontend's checks:** ``packing.check_vectors`` / ``check_index`` through every method (the wrong number of
+  modes, a mismatched ``W``, too few axes for the jet shape, an integer ``order``, a non-integer index); a packed sample
+  on the uniform classes is the engine's; a direction is a pair of core sequences (or two supercores) and anything else
+  raises a ``TypeError``; a nested-list index is converted;
 - **the new corewise methods:** the Hessian is symmetric, and is the derivative of the corewise transpose along the
   direction, by a polynomial-exact quotient (``J^T c`` is a polynomial of degree at most ``2d - 1`` in the cores
   along a line, so a fit on ``2d`` points is exact to rounding); the uniform ones mirror the sample's form and read
@@ -92,7 +92,7 @@ class TestEachMethodIsItsBackendFunction(Fixture):
             m = MODULES[kind]
             for order in ([(), (2,)] if kind != 'entries' else [()]):
                 with self.subTest(kind=kind, order=order):
-                    s, kw = sample_of(kind, self.rng, order), okw(kind, order)
+                    s, kw = tuple(sample_of(kind, self.rng, order)), okw(kind, order)
                     z = getattr(x, kind)(s, **kw)
                     self.assertEqual(relerr(z, getattr(m, 't3_%s' % kind)(x.data, s, **kw)), 0.0)
                     c = residual_like(kind, self.rng, z)
@@ -113,7 +113,7 @@ class TestEachMethodIsItsBackendFunction(Fixture):
             m = MODULES[kind]
             for order in ([(), (2,)] if kind != 'entries' else [()]):
                 with self.subTest(kind=kind, order=order):
-                    s, kw = sample_of(kind, self.rng, order), okw(kind, order)
+                    s, kw = tuple(sample_of(kind, self.rng, order)), okw(kind, order)
                     Jp = getattr(v, kind)(s, **kw)
                     self.assertEqual(relerr(Jp, getattr(m, 'tv_%s' % kind)(fd, v.variations.data, s, **kw)), 0.0)
                     c = residual_like(kind, self.rng, Jp)
@@ -132,7 +132,7 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                 for form, su in forms:
                     with self.subTest(kind=kind, order=order, sample=form):
                         for name, args in (('', ()), ('_corewise_tangent', (None,))):
-                            ref = getattr(x, kind + name)(s, *([y.data] if args else []), **kw)
+                            ref = getattr(x, kind + name)(tuple(s), *([y.data] if args else []), **kw)
                             got = getattr(xu, kind + name)(su, *([yu.data[:2]] if args else []), **kw)
                             if kind == 'probe' and form == 'packed':
                                 self.assertTrue(ut3o.is_packed(got))
@@ -181,8 +181,14 @@ class TestTheChecks(Fixture):
         for label, s in {'d - 1 rows': idx[:2], 'a float index': idx.astype(float)}.items():
             for name, call in self.methods('entries').items():
                 with self.subTest(case=label, method=name):
-                    with self.assertRaises(ValueError):
-                        call(s)
+                    if name.startswith(('TT.', 'T3Tangent.')):      # ragged: one array refused, then the row's rule
+                        with self.assertRaises(TypeError):
+                            call(s)
+                        with self.assertRaises(ValueError):
+                            call(tuple(s))
+                    else:
+                        with self.assertRaises(ValueError):
+                            call(s)
 
     def test_an_integer_order_raises_a_type_error(self):
         ww = sample_of('probe', self.rng)
@@ -202,18 +208,18 @@ class TestTheChecks(Fixture):
         as_list = idx.tolist()
         c = self.rng.standard_normal(W)
         pairs = [
-            (self.x.entries(as_list), self.x.entries(idx)),
+            (self.x.entries(as_list), self.x.entries(tuple(idx))),
             (self.xu.entries(as_list), self.xu.entries(idx)),
-            (self.v.entries(as_list), self.v.entries(idx)),
+            (self.v.entries(as_list), self.v.entries(tuple(idx))),
             (self.vu.entries(as_list), self.vu.entries(idx)),
-            (self.x.entries_corewise_transpose(as_list, c=c), self.x.entries_corewise_transpose(idx, c=c)),
-            (self.x.entries_corewise_tangent(as_list, self.y.data), self.x.entries_corewise_tangent(idx, self.y.data)),
+            (self.x.entries_corewise_transpose(as_list, c=c), self.x.entries_corewise_transpose(tuple(idx), c=c)),
+            (self.x.entries_corewise_tangent(as_list, self.y.data), self.x.entries_corewise_tangent(tuple(idx), self.y.data)),
             (t3.TuckerTensorTrain.entries_ambient_transpose(as_list, self.x.shape, c=c),
-             t3.TuckerTensorTrain.entries_ambient_transpose(idx, self.x.shape, c=c)),
+             t3.TuckerTensorTrain.entries_ambient_transpose(tuple(idx), self.x.shape, c=c)),
             (t3m.T3Tangent.entries_transpose(self.frame, as_list, c=c).variations.data,
-             t3m.T3Tangent.entries_transpose(self.frame, idx, c=c).variations.data),
+             t3m.T3Tangent.entries_transpose(self.frame, tuple(idx), c=c).variations.data),
             (self.x.entries_corewise_hessian(as_list, c, self.y.data),
-             self.x.entries_corewise_hessian(idx, c, self.y.data)),
+             self.x.entries_corewise_hessian(tuple(idx), c, self.y.data)),
             (ut3m.UT3Tangent.entries_transpose(self.vu.frame, as_list, c=c).variations.supercores,
              ut3m.UT3Tangent.entries_transpose(self.vu.frame, idx, c=c).variations.supercores),
             (self.xu.entries_corewise_transpose(as_list, c=c), self.xu.entries_corewise_transpose(idx, c=c)),
@@ -255,7 +261,7 @@ class TestTheCorewiseHessianMethods(Fixture):
         z = t3.TuckerTensorTrain.randn(*STRUCT)
         for kind in KINDS:
             with self.subTest(kind=kind):
-                s = sample_of(kind, self.rng)
+                s = tuple(sample_of(kind, self.rng))
                 c = residual_like(kind, self.rng, getattr(self.x, kind)(s))
                 H = lambda d: getattr(self.x, kind + '_corewise_hessian')(s, c=c, core_directions=d)
                 self.assertLess(abs(dot(self.y.data, H(z.data)) - dot(z.data, H(self.y.data))),
@@ -269,7 +275,7 @@ class TestTheCorewiseHessianMethods(Fixture):
         for kind in KINDS:
             for order in ([(), (2,)] if kind != 'entries' else [()]):
                 with self.subTest(kind=kind, order=order):
-                    s, kw = sample_of(kind, self.rng, order), okw(kind, order)
+                    s, kw = tuple(sample_of(kind, self.rng, order)), okw(kind, order)
                     c = residual_like(kind, self.rng, getattr(self.x, kind)(s, **kw))
                     at = lambda t: t3.TuckerTensorTrain(*[tuple(a + t * b for a, b in zip(p, q))
                                                          for p, q in zip(self.x.data, self.y.data)])
@@ -289,12 +295,12 @@ class TestTheSumFlag(Fixture):
         for kind in KINDS:
             with self.subTest(kind=kind):
                 s = sample_of(kind, self.rng)
-                c = residual_like(kind, self.rng, getattr(self.x, kind)(s))
+                c = residual_like(kind, self.rng, getattr(self.x, kind)(tuple(s)))
                 calls = [          # (the call, the axis of W: 0 on core tuples, 1 on supercores, after d)
-                    (lambda f: getattr(self.x, kind + '_corewise_transpose')(s, c=c, sum_over_samples=f), 0),
-                    (lambda f: getattr(self.x, kind + '_corewise_hessian')(s, c=c, core_directions=self.y.data,
+                    (lambda f: getattr(self.x, kind + '_corewise_transpose')(tuple(s), c=c, sum_over_samples=f), 0),
+                    (lambda f: getattr(self.x, kind + '_corewise_hessian')(tuple(s), c=c, core_directions=self.y.data,
                                                                           sum_over_samples=f), 0),
-                    (lambda f: getattr(t3m.T3Tangent, kind + '_transpose')(self.frame, s, c=c,
+                    (lambda f: getattr(t3m.T3Tangent, kind + '_transpose')(self.frame, tuple(s), c=c,
                                                                            sum_over_samples=f).variations.data, 0),
                     (lambda f: getattr(self.xu, kind + '_corewise_transpose')(s, c=c, sum_over_samples=f), 1),
                 ]

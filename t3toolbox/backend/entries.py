@@ -9,13 +9,25 @@ corewise Hessian (the exact Hessian's sampling term), each but the ambient trans
 and the dense reference :py:func:`dense_entries`. The most-special case of probe ⊃ apply ⊃ entries; imports
 from ``apply`` (its ambient transpose), never the reverse. See ``docs/entries_apply_probe.md``.
 
+**The index** is numpy's multi-index: a tuple or a list of ``d`` integer arrays of one shape ``W`` (``index[i]`` the
+coordinates in mode ``i``; a member may be a Python integer or a list); a tuple of integer arrays is the object
+``np.nonzero`` returns and ``dense[index]`` reads, so ``t3_entries(x, idx)`` and ``dense_entries(T, idx)`` take one
+object. One array of shape
+``(d,) + W`` is refused (a ``TypeError``: ``tuple(index)`` makes it one); so are a count other than ``d``, a member that
+is not of an integer dtype (a bool included) and members of two shapes (a ``ValueError``). Every function here that
+takes a point or a frame is the ragged layer's: given a uniform one it raises a ``TypeError`` naming its twin in
+:py:mod:`~t3toolbox.backend.ut3_sampling` or :py:mod:`~t3toolbox.backend.utv_sampling` (each names it in its
+``See Also``).
+
 Index semantics are numpy's throughout (forward and all transposes): a negative index wraps; an
 out-of-range index raises under numpy but **clamps silently under jax** (gather semantics) --
 validate indices yourself on the jax path.
 """
+import numbers
 import typing as typ
 
 import t3toolbox.backend.apply as apply
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.sampling_variables as sampling_variables
 from t3toolbox.backend.common import *
 
@@ -35,12 +47,19 @@ __all__ = [
 def t3_entries(
         x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores), elm_shapes
                                                          #   C+(nDi,Ni), C+(ri,nDi,r(i+1))
-        index:             NDArray,                      # index^d, shape=(d,)+W, int: the grid points
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
 ) -> NDArray:                               # z: ℝ, shape=W+C
     '''The entries of a Tucker tensor train at the grid points ``index``.
 
     One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` wanting ``z`` on the point ``x``
     (a corewise call). No jets (entry 120: along a curve, use the apply kind at ``index_to_one_hot``).
+
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_entries : the uniform layer's twin (a uniform point given here is refused).
 
     Examples
     --------
@@ -51,20 +70,34 @@ def t3_entries(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
-    >>> index = np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]])                     # (d,) + W, W = (3,)
+    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> z = entries.t3_entries(x, index)
     >>> print(z.shape)
     (3,)
+
+    One array of shape ``(d,) + W`` is not an index; ``tuple`` makes it one:
+
+    >>> rows = np.array(index)                                                 # (d,) + W
+    >>> entries.t3_entries(x, rows)                                            # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of d integer arrays, ...
+    >>> print(np.array_equal(entries.t3_entries(x, tuple(rows)), z))
+    True
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_entries', 'ut3_sampling.ut3_entries')
     (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',))
     return z
 
 
 def t3_entries_ambient_transpose(
-        index:              NDArray,                # index^d, shape=(d,)+W, int
-        shape:              typ.Sequence[int],      # ambient dims (N0,...,N(d-1)) -- to size the one-hots
-        c:                  NDArray,                # ℝ, shape=W+C
-        sum_over_samples:   bool = False,           # True: W becomes the CP rank (scatter-adds collisions)
+        index:              typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                                NDArray,             #   exactly (not broadcast); a member is an array, an integer or a
+                                numbers.Integral,    #   (nested) list of integers
+                                typ.Sequence]],
+        shape:              typ.Sequence[int],       # ambient dims (N0,...,N(d-1)) -- to size the one-hots
+        c:                  NDArray,                 # ℝ, shape=W+C
+        sum_over_samples:   bool = False,            # True: W becomes the CP rank (scatter-adds collisions)
 ) -> typ.Sequence[NDArray]:  # canonical (CP) factors: E*, len=d, ith elm_shape=stack_shape+(R, Ni)
     '''Ambient transpose of :py:func:`t3_entries`: scatter ``c`` at ``index`` into CP factors.
 
@@ -74,10 +107,40 @@ def t3_entries_ambient_transpose(
     ``sum_over_samples=True`` makes ``W`` the CP rank (scatter-adding colliding indices -- the ``J^T c`` for entry
     sampling). ``shape`` supplies the ambient dims, which (unlike the apply case, where ``ww`` carries them) ``c`` and
     ``index`` alone do not determine. Returns CP factors (see the apply version).
+
+    The index is read as every function here reads it (the module docstring); its count is ``len(shape)``.
+
+    Raises
+    ------
+    TypeError
+        If ``index`` is not a tuple or a list (one array of shape ``(d,) + W``: pass ``tuple(index)``).
+    ValueError
+        If ``index`` has not ``len(shape)`` members, a member is not of an integer dtype (a bool included), or the
+        members' shapes differ.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.entries as entries
+    >>> index = ([3, 0], [5, 1], [7, 2])                                       # two grid points, W = (2,)
+    >>> shape, c = (10, 11, 12), np.array([2.0, -1.0])                     # c: one number per sample
+    >>> factors = entries.t3_entries_ambient_transpose(index, shape, c, sum_over_samples=True)
+    >>> print([f.shape for f in factors])                                     # one rank-1 term per sample: R = 2
+    [(2, 10), (2, 11), (2, 12)]
+    >>> T = np.einsum('ri,rj,rk->ijk', *factors)
+    >>> print(float(T[3, 5, 7]), float(T[0, 1, 2]), float(np.abs(T).sum()))   # c scattered at the index, zero elsewhere
+    2.0 -1.0 3.0
     '''
+    if packing._form(index) != 'ragged':                # the container, the count, the members (read once)
+        raise TypeError("t3_entries_ambient_transpose: the index is a tuple or a list of d integer arrays, each of "
+                        "shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got %s"
+                        % packing._given(index))
+    if len(index) != len(shape):
+        raise ValueError('t3_entries_ambient_transpose: the index has one member per mode, len(shape) = %d; got %d'
+                         % (len(shape), len(index)))
+    index = packing._require_index_members(index, 't3_entries_ambient_transpose: ')
     use_jax = tree_contains_jax((c, index))
     xnp, _, _ = get_backend(False, use_jax)
-    index = xnp.array(index)
     # one-hot CP factors e_{index_i}, elm_shape = W + (Ni,). eye(N)[index] follows numpy index semantics
     # (a negative index wraps), exactly like the forward t3_entries and the tangent/corewise transposes; the
     # former `arange(N) == index` scatter matched nothing for a negative index and silently returned zero factors.
@@ -88,11 +151,18 @@ def t3_entries_ambient_transpose(
 def tv_entries(
         frame:             typ.Tuple,                    # the base point: (D, U, L, R)
         variations:        typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
-        index:             NDArray,                      # index^d, shape=(d,)+W, int: the grid points
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
 ) -> NDArray:                               # Jp: ℝ, shape=W+K+C
     '''The entries of a tangent vector: ``J p``, the derivative along the direction ``variations`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` wanting ``Jp``.
+
+    See Also
+    --------
+    t3toolbox.backend.utv_sampling.utv_entries : the uniform layer's twin (a uniform point given here is refused).
 
     Examples
     --------
@@ -103,18 +173,22 @@ def tv_entries(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
-    >>> index = np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]])                     # (d,) + W, W = (3,)
+    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> Jp = entries.tv_entries(frame, variations, index)
     >>> print(Jp.shape)
     (3,)
     '''
+    sampling_variables._require_layout(frame, 'ragged', 'tv_entries', 'utv_sampling.utv_entries')
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',), variations=variations)
     return Jp
 
 
 def tv_entries_transpose(
         frame:             typ.Tuple,                    # the base point: (D, U, L, R)
-        index:             NDArray,                      # index^d, shape=(d,)+W, int: the grid points
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
         c:                 NDArray,                      # ℝ, shape=W+[K]+C
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
 ) -> typ.Tuple[
@@ -132,6 +206,11 @@ def tv_entries_transpose(
     iterative solver), call :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the
     frame's sweeps are then computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.utv_sampling.utv_entries_transpose : the uniform layer's twin (a uniform point given here is
+        refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -141,13 +220,14 @@ def tv_entries_transpose(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
-    >>> index = np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]])                     # (d,) + W, W = (3,)
+    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> Jp = entries.tv_entries(frame, variations, index)
     >>> V, H = entries.tv_entries_transpose(frame, index, Jp)
     >>> pair = lambda a, b: sum(float(np.sum(u * v)) for u, v in zip(a[0] + a[1], tuple(b[0]) + tuple(b[1])))
     >>> print(bool(np.isclose(pair((V, H), variations), float(np.sum(Jp * Jp)))))       # <p, J^T J p> = |J p|^2
     True
     '''
+    sampling_variables._require_layout(frame, 'ragged', 'tv_entries_transpose', 'utv_sampling.utv_entries_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     (blocks,) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples)
@@ -156,7 +236,10 @@ def tv_entries_transpose(
 
 def t3_entries_corewise_tangent(
         x:                 typ.Tuple,                    # the point: X, (B, G), whose cores the directions vary
-        index:             NDArray,                      # index^d, shape=(d,)+W, int: the grid points
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
         core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
 ) -> NDArray:                               # J x_dot: ℝ, shape=W+K+C
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_entries`) along
@@ -171,6 +254,11 @@ def t3_entries_corewise_tangent(
     :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the point's sweeps are then
     computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_entries_corewise_tangent : the uniform layer's twin (a uniform point given here
+        is refused).
+
     Examples
     --------
     ``z`` is homogeneous of degree ``2d`` in the cores, so the derivative along ``x`` itself is ``2d z`` (Euler):
@@ -180,7 +268,7 @@ def t3_entries_corewise_tangent(
     >>> from t3toolbox.backend.t3_constructors import t3_corewise_randn
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> index = np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]])                     # (d,) + W, W = (3,)
+    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> z = entries.t3_entries(x, index)
     >>> Jx = entries.t3_entries_corewise_tangent(x, index, x)
     >>> print(Jx.shape)
@@ -188,6 +276,8 @@ def t3_entries_corewise_tangent(
     >>> print(np.allclose(Jx, 6 * z))                                     # Euler: J x = 2d z
     True
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_entries_corewise_tangent',
+                                       'ut3_sampling.ut3_entries_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
                                                    core_directions=core_directions)
     return Jp
@@ -195,7 +285,10 @@ def t3_entries_corewise_tangent(
 
 def t3_entries_corewise_transpose(
         x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores)
-        index:             NDArray,                      # index^d, shape=(d,)+W, int: the grid points
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
         c:                 NDArray,                      # ℝ, shape=W+[K]+C
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
 ) -> typ.Tuple[
@@ -214,6 +307,11 @@ def t3_entries_corewise_transpose(
     frame (inside an iterative solver), call :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with
     ``held=``: the frame's sweeps are then computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_entries_corewise_transpose : the uniform layer's twin (a uniform point given here
+        is refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -223,12 +321,14 @@ def t3_entries_corewise_transpose(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
-    >>> index = np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]])                     # (d,) + W, W = (3,)
+    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> c = entries.t3_entries(x, index)
     >>> B, G = entries.t3_entries_corewise_transpose(x, index, c)
     >>> print([b.shape for b in B], [g.shape for g in G])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_entries_corewise_transpose',
+                                       'ut3_sampling.ut3_entries_corewise_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples)
@@ -237,7 +337,10 @@ def t3_entries_corewise_transpose(
 
 def t3_entries_corewise_hessian(
         x:                 typ.Tuple,                    # the point: X, (B, G), whose cores the directions vary
-        index:             NDArray,                      # index^d, shape=(d,)+W, int: the grid points
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
         c:                 NDArray,                      # ℝ, shape=W+C
         core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
@@ -258,6 +361,11 @@ def t3_entries_corewise_hessian(
     :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the frame's sweeps are then
     computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_entries_corewise_hessian : the uniform layer's twin (a uniform point given here
+        is refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -267,12 +375,14 @@ def t3_entries_corewise_hessian(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
-    >>> index = np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]])                     # (d,) + W, W = (3,)
+    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> c = entries.t3_entries(x, index)
     >>> KB, KG = entries.t3_entries_corewise_hessian(x, index, c, x)    # the direction x itself
     >>> print([b.shape for b in KB], [g.shape for g in KG])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_entries_corewise_hessian',
+                                       'ut3_sampling.ut3_entries_corewise_hessian')
     held = sampling_variables.HeldVariables(r=c)
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
                                                        core_directions=core_directions,
@@ -285,10 +395,13 @@ def t3_entries_corewise_hessian(
 ##########################################
 
 def dense_entries(
-        T:      NDArray,                # E, shape=C+(N0,...,N(d-1))
-        index:  NDArray,                # index^d, shape=(d,)+W, int
-) -> NDArray:                           # z: ℝ, shape=W+C
-    """Entries of a dense tensor: ``T[index[0], ..., index[d-1]]``, one number per sample.
+        T:      NDArray,                 # E, shape=C+(N0,...,N(d-1))
+        index:  typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly (not
+                    NDArray,             #   broadcast); a member is an array, an integer or a (nested) list of integers
+                    numbers.Integral,
+                    typ.Sequence]],
+) -> NDArray:                            # z: ℝ, shape=W+C
+    """Entries of a dense tensor: ``T[index]``, numpy's multi-index, one number per sample.
 
     The dense ground truth of ``entries``. The tensor is indexed, with no arithmetic: an entry comes back as it is
     stored, whatever the other entries hold. The entries kind has no jets: an index is a point of the grid, and a
@@ -296,15 +409,20 @@ def dense_entries(
     the grid point (one such extension) the jets are those of :py:func:`~t3toolbox.backend.apply.dense_apply` at the
     one-hot vectors :py:func:`~t3toolbox.backend.jets.index_to_one_hot` (example below).
 
-    The argument ``T`` is the tensor. Index semantics are numpy's: a negative index wraps; an out-of-range index
-    raises under numpy and **clamps silently under jax**.
+    The argument ``T`` is the tensor. The index is numpy's multi-index, a tuple or a list of ``d`` integer arrays of one
+    shape ``W``, read as every function of this module reads it (the module docstring), so ``dense_entries(T, idx)`` is
+    ``T[idx]`` for an unstacked ``T``; members of two shapes, which numpy's own indexing would broadcast, and bool
+    members, which it would read as a mask, are refused. Index semantics are numpy's: a negative index wraps; an
+    out-of-range index raises under numpy and **clamps silently under jax**.
 
     Parameters
     ----------
     T: NDArray
-        The tensor. shape=C+(N0,...,N(d-1)); ``d`` is the length of ``index``.
-    index: NDArray
-        The grid points, one row per mode. dtype=int, shape=(d,)+W
+        The tensor. shape=C+(N0,...,N(d-1)); ``d`` is the length of ``index``, and the axes before the last ``d`` are
+        the stack ``C``. With fewer members than ``T`` has modes, the leading modes are read as a stack, and
+        ``dense_entries(x.to_dense(), idx)`` differs from ``x.entries(idx)``, which requires ``d`` members.
+    index: typ.Sequence[NDArray]
+        The grid points, numpy's multi-index: ``d`` integer arrays of one shape ``W``. len=d, elm_shape=W
 
     Returns
     -------
@@ -313,8 +431,11 @@ def dense_entries(
 
     Raises
     ------
+    TypeError
+        If ``index`` is not a tuple or a list (one array of shape ``(d,) + W``: pass ``tuple(index)``).
     ValueError
-        If the index has more rows than the tensor has axes.
+        If the index has no member or more members than the tensor has axes, a member is not of an integer dtype (a
+        bool included), or the members' shapes differ.
 
     See Also
     --------
@@ -325,17 +446,17 @@ def dense_entries(
     Examples
     --------
 
-    Entries at a stack of grid points; value-match against indexing:
+    Entries at a stack of grid points; value-match against numpy's own indexing, at the same object:
 
     >>> import numpy as np
     >>> import t3toolbox.backend.entries as t3e
     >>> np.random.seed(0)
     >>> T = np.random.randn(10, 11, 12)
-    >>> index = np.array([[3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5]])     # (d,)+W, W=(4,)
+    >>> index = ([3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5])                  # d = 3 members, W = (4,)
     >>> z = t3e.dense_entries(T, index)
     >>> print(z.shape)                           # one number per sample: W
     (4,)
-    >>> print(bool(np.allclose(z, T[index[0], index[1], index[2]])))
+    >>> print(bool(np.allclose(z, T[index])))    # numpy's own multi-index: the same object
     True
 
     A stacked tensor: ``W`` outer, ``C`` inner:
@@ -344,12 +465,19 @@ def dense_entries(
     >>> import t3toolbox.backend.entries as t3e
     >>> np.random.seed(0)
     >>> T = np.random.randn(2, 10, 11, 12)       # C=(2,) stack on the tensor
-    >>> index = np.array([[3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5]])
+    >>> index = ([3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5])
     >>> z = t3e.dense_entries(T, index)
     >>> print(z.shape)                           # W + C
     (4, 2)
-    >>> print(bool(np.allclose(z, T[:, index[0], index[1], index[2]].T)))
+    >>> print(bool(np.allclose(z, T[(slice(None),) + index].T)))
     True
+
+    Members of two shapes are refused, where numpy's own indexing would broadcast them:
+
+    >>> t3e.dense_entries(T, ([3, 0], [1], [0, 11]))      # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: dense_entries: index[1] has shape (1,), where index[0] has (2,): ...
 
     Off the grid, along ``e_index + s pp``: the apply at the one-hot vectors moved in the direction ``pp``. Slot 0
     is the entry; slot 1 the sum over the modes of ``pp`` contracted into that mode, at the grid point in the
@@ -361,7 +489,7 @@ def dense_entries(
     >>> from t3toolbox.backend.jets import affine_jet, index_to_one_hot
     >>> np.random.seed(0)
     >>> T = np.random.randn(10, 11, 12)
-    >>> index = np.array([[3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5]])
+    >>> index = ([3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5])
     >>> pp = [np.random.randn(4, N) for N in (10, 11, 12)]
     >>> z = t3a.dense_apply(T, affine_jet(index_to_one_hot(index, T.shape), pp), order=(2,))
     >>> print(z.shape)                           # F=(3,) outermost, then W=(4,)
@@ -374,13 +502,18 @@ def dense_entries(
     >>> print(bool(np.allclose(z[1], slope)))
     True
     """
+    if packing._form(index) != 'ragged':                # the container, the count, the members (read once)
+        raise TypeError("dense_entries: the index is a tuple or a list of d integer arrays, each of shape W (numpy's "
+                        'multi-index); for one array of shape (d,)+W, pass tuple(index); got %s'
+                        % packing._given(index))
     xnp, _, _ = get_backend(True, tree_contains_jax((T, index)))
     T = xnp.asarray(T)
-    index = xnp.asarray(index)
-    d = index.shape[0]
-    if T.ndim < d:
-        raise ValueError('dense_entries: an index with %d rows for a tensor with %d axes' % (d, T.ndim))
-    n_C, n_W = T.ndim - d, index.ndim - 1
-    z_CW = T[(Ellipsis,) + tuple(index[ii] for ii in range(d))]                 # indexing: no arithmetic
+    d = len(index)
+    if d == 0 or d > T.ndim:                            # the axes before the last d are the stack C
+        raise ValueError('dense_entries: the index has one member per mode, 1 <= d <= T.ndim = %d; got %d'
+                         % (T.ndim, d))
+    index = packing._require_index_members(index, 'dense_entries: ')
+    n_C, n_W = T.ndim - d, index[0].ndim
+    z_CW = T[(Ellipsis,) + index]                                               # numpy's multi-index: no arithmetic
     return xnp.moveaxis(z_CW, tuple(range(n_C, n_C + n_W)), tuple(range(n_W)))  # C + W -> W + C
 

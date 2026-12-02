@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import numpy as np
+import numbers
 import typing as typ
 import t3toolbox.backend.common as common
 import functools as ft
@@ -30,7 +31,7 @@ import t3toolbox.backend.tv_operations as tv_operations
 import t3toolbox.backend.probing as probing
 import t3toolbox.backend.apply as apply
 import t3toolbox.backend.entries as entries
-import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.ranks as ranks
 import t3toolbox.backend.padded_frames as padded_frames
 from t3toolbox.backend.common import *
@@ -715,6 +716,15 @@ class T3Tangent(common.ExplicitEquality):
         See Section 6.2.2 (Algorithms 6-7) of Alger et al. (2026), "Tucker Tensor Train Taylor
         Series" (arXiv:2603.21141).
 
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.packing.unpack_vectors` with ``self.shape``).
+        ValueError
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
+            (:py:func:`~t3toolbox.backend.packing.check_vectors`).
+
         See Also
         --------
         probe_transpose
@@ -744,7 +754,7 @@ class T3Tangent(common.ExplicitEquality):
         >>> print(zzb[0].shape)            # W + K + C + (N0,) = (2,) + (3,) + () + (10,)
         (2, 3, 10)
         """
-        jets.check_sample('probe', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         # probing's frame order is exactly T3Frame.data = (down, up, left, right) -- no reorder.
         return probing.tv_probe(self.frame.data, self.variations.data, ww, order=order)
 
@@ -829,7 +839,7 @@ class T3Tangent(common.ExplicitEquality):
         >>> print(bool(err < 1e-9))
         True
         """
-        jets.check_sample('probe', order, ww, frame.shape)
+        packing.check_vectors(ww, order, frame.shape)
         V_tildes, H_tildes = probing.tv_probe_transpose(frame.data, ww, c, order=order,
                                                         sum_over_samples=sum_over_samples)
         return T3Tangent(frame, bvf.T3Variations(V_tildes, H_tildes))
@@ -849,6 +859,15 @@ class T3Tangent(common.ExplicitEquality):
 
         See Section 6.2.2 (Algorithms 6-7) of Alger et al. (2026), "Tucker Tensor Train Taylor
         Series" (arXiv:2603.21141).
+
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.packing.unpack_vectors` with ``self.shape``).
+        ValueError
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
+            (:py:func:`~t3toolbox.backend.packing.check_vectors`).
 
         See Also
         --------
@@ -870,20 +889,32 @@ class T3Tangent(common.ExplicitEquality):
         >>> print(bool(abs(float(a) - float(a_dense)) < 1e-9))
         True
         """
-        jets.check_sample('apply', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         return apply.tv_apply(self.frame.data, self.variations.data, ww, order=order)
 
     def entries(
             self,
-            index:  NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+            index:  typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                        NDArray,                #   exactly (not broadcast); a member is an array, an integer or a
+                        numbers.Integral,       #   (nested) list of integers
+                        typ.Sequence]],
     ) -> NDArray:                               # Jp: ℝ, shape=W+K+C
         """Extract entries of the dense tangent at ``index`` (without forming the dense tangent).
 
         The tangent analogue of :py:meth:`.TuckerTensorTrain.entries`, and the all-modes special case
         of :py:meth:`probe` with unit vectors -- computed by **slicing** Tucker-core fibers (no
-        contraction, no ``N`` factor), then the same left-to-right sweep as :py:meth:`apply`. ``index``
-        is ``(d,) + W``: ``index[m]`` holds the (stack ``W`` of) indices into mode ``m``. Result
-        stacked ``W + K + C``.
+        contraction, no ``N`` factor), then the same left-to-right sweep as :py:meth:`apply`. ``index`` is numpy's
+        multi-index, a tuple or a list of ``d`` integer arrays of one shape ``W`` (``index[m]`` the indices into mode
+        ``m``; a member may be an int or a list), as for :py:meth:`.TuckerTensorTrain.entries`. Result stacked ``W + K +
+        C``.
+
+        Raises
+        ------
+        TypeError
+            If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
+        ValueError
+            If ``index`` has not ``d`` members, a member is not of an integer dtype (a bool included), or the members'
+            shapes differ (:py:func:`~t3toolbox.backend.packing.check_index`).
 
         See Also
         --------
@@ -903,8 +934,7 @@ class T3Tangent(common.ExplicitEquality):
         >>> print(bool(abs(float(v.entries(idx)) - float(v.to_dense()[idx])) < 1e-9))
         True
         """
-        index = t3._as_index(index)
-        jets.check_sample('entries', (), index, self.shape)
+        packing.check_index(index, self.shape)
         return entries.tv_entries(self.frame.data, self.variations.data, index)
 
     @staticmethod
@@ -949,14 +979,17 @@ class T3Tangent(common.ExplicitEquality):
         >>> print(bool(abs(lhs - 1.7 * float(v.apply(ww))) < 1e-9))
         True
         """
-        jets.check_sample('apply', order, ww, frame.shape)
+        packing.check_vectors(ww, order, frame.shape)
         V, H = apply.tv_apply_transpose(frame.data, ww, c, order=order, sum_over_samples=sum_over_samples)
         return T3Tangent(frame, bvf.T3Variations(V, H))
 
     @staticmethod
     def entries_transpose(
             frame:             bvf.T3Frame,
-            index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
             c:                 NDArray,                    # ℝ, shape=W+[K]+C
             sum_over_samples:  bool = True,                # False: keep the sample stack W (W+K tangents)
     ) -> 'T3Tangent':                                      # X*, in a T3Tangent at frame (before the projection);
@@ -973,8 +1006,7 @@ class T3Tangent(common.ExplicitEquality):
         entries
         apply_transpose
         """
-        index = t3._as_index(index)
-        jets.check_sample('entries', (), index, frame.shape)
+        packing.check_index(index, frame.shape)
         V, H = entries.tv_entries_transpose(frame.data, index, c, sum_over_samples=sum_over_samples)
         return T3Tangent(frame, bvf.T3Variations(V, H))
 

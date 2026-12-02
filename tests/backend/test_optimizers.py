@@ -230,7 +230,7 @@ class TestBackendOptimizers(unittest.TestCase):
             sample = unit_vecs(M, SHAPE, rng); zfun = lambda T: dense_probe(T, sample)
         else:  # entries
             flat = rng.choice(int(np.prod(SHAPE)), size=M, replace=False)
-            sample = np.array(np.unravel_index(flat, SHAPE)); zfun = lambda T: T[tuple(sample)]
+            sample = np.unravel_index(flat, SHAPE); zfun = lambda T: T[tuple(sample)]
         return F.fit(geom_b, kind_name, sample, zfun(A)), zfun
 
     def test_model_matches_dense_ground_truth(self):
@@ -322,7 +322,7 @@ class TestBackendOptimizers(unittest.TestCase):
         X0 = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         ww = [rng.standard_normal((NP, NX, N)) for N in SHAPE]
         pp = [rng.standard_normal((NP, NX, N)) for N in SHAPE]
-        index = np.stack([rng.integers(0, N, size=(NP, NX)) for N in SHAPE], axis=0)
+        index = tuple(rng.integers(0, N, size=(NP, NX)) for N in SHAPE)
         for name, sample in (('apply', ww), ('entries', index), ('probe', ww)):
             with self.subTest(kind=name):
                 weight = np.tile(omega, (len(SHAPE), 1)) if name == 'probe' else omega
@@ -1481,7 +1481,8 @@ class TestOracleSeam(unittest.TestCase):
         ww = unit_vecs(20, SHAPE, self.rng)
         index = np.stack([self.rng.integers(0, N, 20) for N in SHAPE])
         Ad = self.A.to_dense()
-        data = {'probe': (ww, dense_probe(Ad, ww)), 'apply': (ww, dense_apply(Ad, ww)), 'entries': (index, Ad[tuple(index)])}
+        data = {'probe': (ww, dense_probe(Ad, ww)), 'apply': (ww, dense_apply(Ad, ww)),
+                'entries': (tuple(index), Ad[tuple(index)])}
         for layer in ('ragged', 'uniform'):
             for geometry in ('manifold', 'corewise'):
                 for kind, (sample, y) in data.items():

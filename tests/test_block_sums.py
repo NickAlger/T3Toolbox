@@ -72,9 +72,9 @@ def z_shapes(kind, order, W, C):
 
 
 def sample_of(kind, rng, order, W):
-    """Input jets of 2 slots on every jet axis, or an index (d,)+W."""
+    """Input jets of 2 slots on every jet axis, or an index: d integer arrays of shape W."""
     if kind == 'entries':
-        return np.stack([rng.integers(0, N, size=W) for N in SHAPE])
+        return tuple(rng.integers(0, N, size=W) for N in SHAPE)
     return [rng.standard_normal((2,) * len(order) + W + (N,)) for N in SHAPE]
 
 
@@ -168,7 +168,7 @@ def dense_sums(kind, order, frame_at, sample, y, weight, C):
     axis = m + len(W)                                      # the stack axis C (one axis here) of every data array
     r_sums = y_sums = 0.0
     for c in (np.ndindex(*C) if C else [()]):
-        z_c = sdef.z(kind, frame_at(c), sample, order=order)
+        z_c = sdef.z(kind, frame_at(c), tuple(sample), order=order)
         z_c = list(z_c) if kind == 'probe' else z_c
         y_c = at_element(kind, y, axis, c[0]) if C else y
         w_c = at_element(kind, weight, axis, c[0]) if C else weight
@@ -219,7 +219,7 @@ class TestAgainstDenseSums(unittest.TestCase):
                             pb = with_garbage(pb)
                         calls = [('frame', frame, batch), ('point', x.data, batch), ('uniform', xu.data, pb)]
                         with self.subTest(kind=kind, order=order, C=C, y=y_label, weight=w_label):
-                            (engine,) = sv.sampling_variables(kind, frame, sample, ('r_block_sumsq',), order=order,
+                            (engine,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_sumsq',), order=order,
                                                               y=written_out(kind, order, y, C, 'C'),
                                                               **engine_weight(kind, order, w_label, weight, C))
                             self.assertEqual(np.shape(engine), np.shape(r_ref))
@@ -289,7 +289,7 @@ class TestNoWeight(unittest.TestCase):
                 full = z_shapes(kind, order, W, C)
                 y = of_type(kind, [rng.standard_normal(s) for s in full])
                 m = len(order)
-                (r,) = sv.sampling_variables(kind, frame, sample, ('r',), order=order, y=y)
+                (r,) = sv.sampling_variables(kind, frame, tuple(sample), ('r',), order=order, y=y)
                 rs = list(r) if kind == 'probe' else [r]
                 plain = [np.sum(r_i * r_i, axis=tuple(range(m, r_i.ndim))) for r_i in rs]
                 plain = np.stack(plain) if kind == 'probe' else plain[0]
@@ -298,7 +298,7 @@ class TestNoWeight(unittest.TestCase):
                         'blocks of ones': dict(block_weight=blocks)}
                 for label, weights in ones.items():
                     with self.subTest(kind=kind, order=order, C=C, weight=label):
-                        (got,) = sv.sampling_variables(kind, frame, sample, ('r_block_sumsq',), order=order, y=y,
+                        (got,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_sumsq',), order=order, y=y,
                                                        **weights)
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(plain).tobytes())
                 if not C:
@@ -336,7 +336,7 @@ class TestTheScale(unittest.TestCase):
                 sub_sample = [np.take(s, indices, axis=m) for s in sample]
             sub_y = [pick(a) for a in y] if kind == 'probe' else pick(y)
             sub_w = [pick(a) for a in weight] if kind == 'probe' else pick(weight)
-            z = sdef.z(kind, frame, sub_sample, order=order)
+            z = sdef.z(kind, frame, tuple(sub_sample), order=order)
             z = list(z) if kind == 'probe' else z
             r_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_residual_full(kind, z, sub_y, sub_w), m)
             y_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_full(kind, z, sub_y, sub_w), m)

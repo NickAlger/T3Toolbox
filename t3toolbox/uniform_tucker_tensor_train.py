@@ -26,7 +26,7 @@ import t3toolbox.backend.ut3_operations as ut3_operations
 import t3toolbox.backend.ut3_orthogonalization as ut3_orthogonalization
 import t3toolbox.backend.ut3_linalg as ut3_linalg
 import t3toolbox.backend.ut3_sampling as ut3_sampling
-import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.data_preparation as data_preparation
 import t3toolbox.backend.ut3_svd as ut3_svd
 import t3toolbox.backend.ut3_constructors as ut3_constructors
@@ -52,13 +52,18 @@ __all__ = [
 def _check_sample(
         kind:    str,                       # 'probe' | 'apply' | 'entries'
         order:   Tuple[int, ...],
-        sample,                             # ragged (len=d) or packed ((d,)+F_in+W+(N,)) input jets; or index
+        sample:  typ.Union[Sequence[NDArray], NDArray],   # ragged (len=d) or packed ((d,)+F_in+W+(N,)) input jets;
+                                                          #   or the index, one array (d,)+W (from _as_index)
         shape:   Tuple[int, ...],           # the mode sizes
 ) -> None:
-    '''``jets.check_sample`` on a ragged sample (or an index); a packed sample is the engine's to check (its ``d`` and
-    ``N``), since ``check_sample`` takes the ragged form only.'''
-    if kind == 'entries' or not ut3_operations.is_packed(sample):
-        jets.check_sample(kind, order, sample, shape)
+    '''The checkers of :py:mod:`~t3toolbox.backend.packing` on what they can read: an index (one array here) as its
+    ``d`` members, ``check_index(tuple(index), shape)``, an index of no axis as given (refused by the checker); a
+    ragged sample by ``check_vectors``; a packed sample is the engine's to check (its ``d`` and ``N``), since the
+    checkers take the ragged form only.'''
+    if kind == 'entries':
+        packing.check_index(tuple(sample) if np.ndim(sample) >= 1 else sample, shape)
+    elif not ut3_operations.is_packed(sample):
+        packing.check_vectors(sample, order, shape)
 
 @dataclass(frozen=True, eq=False)  # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand (a bare
 class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See ValueHashedMasks.

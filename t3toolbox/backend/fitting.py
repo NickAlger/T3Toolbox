@@ -16,6 +16,7 @@ the gradient ``Jᵀr = Π∘𝒥ᵀr``; :py:mod:`t3toolbox.backend.optimizers` c
 '''
 
 import math
+import numbers
 import typing as typ
 from dataclasses import dataclass
 
@@ -81,18 +82,17 @@ class LeastSquaresBatch:
       batch is made, and ``order`` is kept as Python ints.
     - ``sample``: the input jets ``ww`` (probe, apply: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``, or packed
       ``(d,)+F_in+W+(N,)`` on the uniform layout, :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`), or the
-      integer ``index`` ``(d,)+W`` (entries).
+      integer ``index`` (entries: ``len=d``, ``elm_shape=W``, numpy's multi-index; packed ``(d,)+W``).
     - ``y``: the data, exactly ``z``'s shape with the model's stack of base points ``C``: probe ``F+W+C+(Ni,)`` per
-      mode (a tuple or a list of ``d`` arrays, or one array whose first axis is the mode; packed ``(d,)+F+W+C+(N,)``
-      on the uniform layout), apply ``F+W+C``, entries ``W+C``. Only its ``C`` axes may be 1 (data shared by a stack);
-      data the same for every sample are not a dataset.
-    - ``block_weight``: one number per block, a mode at a slot (probe, ``(d,)+F``), a slot (apply, ``F``) or all of
-      the data (entries, ``()``, a number), the same array on both layouts. ``full_weight``: one number per measured
-      number, in ``y``'s form and of ``z``'s shape, each ``W`` and ``C`` axis 1 or full (a weight the same for every
-      sample has ``W`` axes of 1), the mode, jet and edge axes exact. ``None`` is ones. They multiply: the data metric
-      is ``M = gamma * block_weight**2 * full_weight**2`` (:py:meth:`data_metric`).
-    - ``minibatch_scale``: ``gamma``, ``n / b`` on a batch drawn by :py:meth:`take`, ``None`` (one) on a full batch;
-      ``drawn_indices``: the flat sample indices a draw took, relative to the batch it was taken from.
+      mode (a tuple or a list of ``d`` arrays; packed ``(d,)+F+W+C+(N,)`` on the uniform layout), apply ``F+W+C``,
+      entries ``W+C``. Only its ``C`` axes may be 1 (data shared by a stack); data the same for every sample are not a
+      dataset. - ``block_weight``: one number per block, a mode at a slot (probe, ``(d,)+F``), a slot (apply, ``F``) or
+      all of the data (entries, ``()``, a number), the same array on both layouts. ``full_weight``: one number per
+      measured number, in ``y``'s form and of ``z``'s shape, each ``W`` and ``C`` axis 1 or full (a weight the same for
+      every sample has ``W`` axes of 1), the mode, jet and edge axes exact. ``None`` is ones. They multiply: the data
+      metric is ``M = gamma * block_weight**2 * full_weight**2`` (:py:meth:`data_metric`). - ``minibatch_scale``:
+      ``gamma``, ``n / b`` on a batch drawn by :py:meth:`take`, ``None`` (one) on a full batch; ``drawn_indices``: the
+      flat sample indices a draw took, relative to the batch it was taken from.
 
     The arrays are checked against a model by :py:meth:`check`, which the frontend calls where a batch enters, never by
     the oracle's ``query`` (the engine, and the oracle's own sums of the data, check the rule of ``y`` and the
@@ -115,13 +115,23 @@ class LeastSquaresBatch:
         ...
     TypeError: LeastSquaresBatch.__init__() missing 1 required positional argument: 'sample'
     """
-    kind:             str                                        # 'probe' | 'apply' | 'entries'; static (aux_data)
-    order:            typ.Tuple[int, ...]                        # the jet shape, Python ints; entries (); static
-    sample:           typ.Any                                    # P_in_i⊗V_i (the input jets ww) | index^d (entries)
-    y:                typ.Any = None                             # Y*: probe len=d, F+W+C+(Ni,); apply F+W+C; entries W+C
+    kind:             str                                         # 'probe' | 'apply' | 'entries'; static (aux_data)
+    order:            typ.Tuple[int, ...]                         # the jet shape, Python ints; entries (); static
+    sample:           typ.Union[                                  # P_in_i⊗V_i (the input jets ww) | index^d
+                          typ.Sequence[typ.Union[                 #   (entries): ragged len=d (a member of an index
+                              NDArray,                            #   an array, an integer or a nested list), or
+                              numbers.Integral,                   #   packed (d,)+...
+                              typ.Sequence]],
+                          NDArray,
+                      ]
+    y:                typ.Optional[typ.Union[                     # Y*: probe len=d, F+W+C+(Ni,), or packed
+                          typ.Sequence[NDArray], NDArray,         #   (d,)+F+W+C+(N,); apply F+W+C; entries W+C (a
+                          numbers.Number]] = None                 #   number: 0-d)
 
     block_weight:     typ.Optional[typ.Union[NDArray, float]] = None   # probe (d,)+F, apply F, entries (); None = ones
-    full_weight:      typ.Any = None                                   # z's shape, W and C axes 1 or full; None = ones
+    full_weight:      typ.Optional[typ.Union[                          # z's shape, W and C axes 1 or full, in y's
+                          typ.Sequence[NDArray], NDArray,              #   form; None = ones
+                          numbers.Number]] = None
     minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None   # gamma: n / b on a drawn batch; None = 1
     drawn_indices:    typ.Optional[NDArray] = None                     # int, (batch_size,): the draw, flat over W
 
@@ -129,11 +139,11 @@ class LeastSquaresBatch:
             self,
             kind:             str,                               # 'probe' | 'apply' | 'entries'
             order:            typ.Tuple[int, ...],               # a tuple of nonnegative ints; entries: ()
-            sample:           typ.Any,
-            y:                typ.Any = None,
+            sample:           typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]], NDArray],
+            y:                typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]] = None,
             *,
             block_weight:     typ.Optional[typ.Union[NDArray, float]] = None,
-            full_weight:      typ.Any = None,
+            full_weight:      typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]] = None,
             minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None,
             drawn_indices:    typ.Optional[NDArray] = None,
     ) -> None:
@@ -195,14 +205,16 @@ class LeastSquaresBatch:
             stack_shape:  typ.Tuple[int, ...] = (),           # C, the model's stack of base points; () unstacked
     ) -> None:
         '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
-        ragged form (check before packing): the sample against the jet shape and ``shape``
-        (:py:func:`~t3toolbox.backend.jets.check_sample`), ``y`` against the sample and the model's stack, ``z``'s
-        shape exactly but that each ``C`` axis may be 1 (``check_data``); the full weight ``z``'s shape but that each
-        ``W`` and each ``C`` axis may be 1, the ``d`` arrays of a probe full weight with one pattern of them; the block
-        weight exactly the block shape, ``(d,) + F``, ``F`` or ``()`` (a tuple or a list is a ``TypeError``). Raise a
-        ``ValueError`` naming what is wrong. The ranks are exact, so neither ``y`` nor a weight carries the stack of
-        directions ``K``, and data of a stacked model checked without its ``stack_shape`` fail by rank. A checker: the
-        oracle's ``query`` does not call it; the frontend does, where a batch enters.
+        ragged form (check before packing), with the checkers of :py:mod:`~t3toolbox.backend.packing` for its kind:
+        the sample (:py:func:`~t3toolbox.backend.packing.check_vectors`, or for entries
+        :py:func:`~t3toolbox.backend.packing.check_index`), ``y`` (``check_<kind>_data``: ``z``'s shape exactly but
+        that each ``C`` axis may be 1) and the full weight (``check_<kind>_full_weight``: ``z``'s shape but that each
+        ``W`` and each ``C`` axis may be 1, the ``d`` arrays of a probe full weight with one pattern of them); the block
+        weight exactly the block shape, ``(d,) + F``, ``F`` or ``()``. A wrong container (a packed member: check before
+        packing) is a ``TypeError``, anything else a ``ValueError`` naming what is wrong. The ranks are exact, so
+        neither ``y`` nor a weight carries the stack of directions ``K``, and data of a stacked model checked without
+        its ``stack_shape`` fail by rank. A checker: the oracle's ``query`` does not call it; the frontend does,
+        where a batch enters.
 
         >>> import numpy as np
         >>> from t3toolbox.backend.fitting import LeastSquaresBatch
@@ -224,31 +236,53 @@ class LeastSquaresBatch:
             ...
         ValueError: LeastSquaresBatch.check: the block weight has shape (10,); the block weight of the apply kind ...
         '''
-        jets.check_sample(self.kind, self.order, self.sample, shape)
-        if self.y is not None:
-            jets.check_data(self.kind, self.order, self.sample, self.y, stack_shape)
-        if self.full_weight is not None:
-            jets._check_of_type_of_z(self.kind, self.order, self.sample, self.full_weight, stack_shape,
-                                     'the full weight', size_one=('W', 'C'))
+        if self.kind == 'entries':
+            packing.check_index(self.sample, shape)
+            if self.y is not None:
+                packing.check_entries_data(self.y, self.sample, stack_shape)
+            if self.full_weight is not None:
+                packing.check_entries_full_weight(self.full_weight, self.sample, stack_shape)
+        else:
+            packing.check_vectors(self.sample, self.order, shape)
+            if self.kind == 'probe':
+                check_data, check_full_weight = packing.check_probe_data, packing.check_probe_full_weight
+            else:
+                check_data, check_full_weight = packing.check_apply_data, packing.check_apply_full_weight
+            if self.y is not None:
+                check_data(self.y, self.sample, self.order, stack_shape)
+            if self.full_weight is not None:
+                check_full_weight(self.full_weight, self.sample, self.order, stack_shape)
         F = tuple(n + 1 for n in self.order)
         block_shape = ((len(shape),) if self.kind == 'probe' else ()) + (F if self.kind != 'entries' else ())
         jets._read_block_weight(self.block_weight, block_shape, self.kind, self.order, 'LeastSquaresBatch.check')
 
     def _w_axes(self):
-        '''(where W starts in the sample, the number of W axes): after the jets (and the packed d), or after the
-        mode axis of an index.'''
+        '''(where W starts in the sample, the number of W axes): after the jets in each array of ragged input jets,
+        after the mode axis and the jets in packed ones; at 0 in each member of a ragged index, after the mode axis in
+        a packed one.'''
         m = len(self.order)
         if self.kind == 'entries':
+            if packing._form(self.sample) == 'ragged':
+                return 0, len(self._W())
             return 1, np.ndim(self.sample) - 1
         if isinstance(self.sample, (tuple, list)):
             return m, np.ndim(self.sample[0]) - m - 1
         return 1 + m, np.ndim(self.sample) - m - 2
 
     def _W(self) -> typ.Tuple[int, ...]:
-        '''The sample stack ``W``, read off the sample.'''
+        '''The sample stack ``W``, read off the sample in its form (the container): off ``sample[0]`` for ragged input
+        jets; for a ragged index off the first of the members the index reader returns (every member read, an int
+        or a list too, and one ``W`` required); off the axes after the first for a packed one. A sample of
+        neither form is a ``TypeError``.'''
+        form = packing._form(self.sample)
+        if form is None:
+            raise TypeError('LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array '
+                            'whose first axis is the mode (packed); got %s' % packing._given(self.sample))
+        if self.kind == 'entries' and form == 'ragged':
+            members = packing._require_index_members(self.sample, 'LeastSquaresBatch: ')
+            return tuple(int(n) for n in np.shape(members[0]))
         start, n_w = self._w_axes()
-        lead = self.sample if self.kind == 'entries' or not isinstance(self.sample, (tuple, list)) \
-            else self.sample[0]
+        lead = self.sample if form == 'packed' else self.sample[0]
         return tuple(int(n) for n in np.shape(lead)[start:start + n_w])
 
     @property
@@ -264,8 +298,10 @@ class LeastSquaresBatch:
         '''A draw: the samples at ``indices`` (flat over ``W``, which becomes one axis of ``b = len(indices)``), with
         ``minibatch_scale = n / b`` (times this batch's own scale) and ``drawn_indices = indices``, relative to this
         batch. The scale makes the drawn ``f`` (and every scaled output) an unbiased estimate of the full one under a
-        uniform draw of ``b`` of the ``n`` samples. Traceable, ``b`` static. For a plain subset with no scale, such as a
-        fixed validation slice, drop it: ``dataclasses.replace(sub, minibatch_scale=None)``.
+        uniform draw of ``b`` of the ``n`` samples. Traceable, ``b`` static. A ragged entries index is read by the index
+        reader (each member one array, of the array module of its leaves), drawn member by member and returned as a
+        tuple (numpy's multi-index; a ragged sample of input jets keeps its container). For a plain subset with no
+        scale, such as a fixed validation slice, drop it: ``dataclasses.replace(sub, minibatch_scale=None)``.
 
         ``y`` is exactly ``z``'s shape on ``W``, and is gathered at ``indices``. The full weight is drawn like ``y``, or
         kept as it is when every one of its ``W`` axes is 1 (the same for every sample: one axis of 1 in their place,
@@ -293,12 +329,22 @@ class LeastSquaresBatch:
         [2.]
         >>> print(dc.replace(batch, block_weight=0.5).take(np.array([0, 3])).block_weight)
         0.5
+
+        An entries batch at numpy's multi-index draws each member:
+
+        >>> index = np.nonzero(np.arange(24).reshape(2, 3, 4) % 5 == 0)      # d = 3 arrays, W = (5,)
+        >>> sub = LeastSquaresBatch('entries', (), index, np.arange(5.0)).take(np.array([1, 4]))
+        >>> print(type(sub.sample).__name__, [i.tolist() for i in sub.sample], sub.y.tolist())
+        tuple [[0, 1], [1, 2], [1, 0]] [1.0, 4.0]
         '''
         n = self.n_measurements
         start, n_w = self._w_axes()
         W = self._W()
         m = len(self.order)
-        if self.kind == 'entries':
+        if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):     # a tuple: numpy's index
+            sample = tuple(_flat_gather(member, 0, n_w, indices)
+                           for member in packing._require_index_members(self.sample, 'LeastSquaresBatch: '))
+        elif self.kind == 'entries':
             sample = _flat_gather(self.sample, 1, n_w, indices)
         elif isinstance(self.sample, (tuple, list)):
             sample = [_flat_gather(w, m, n_w, indices) for w in self.sample]
@@ -359,22 +405,22 @@ def _y_metric_y_terms(
     ``y``, the full weight and the block weight are first checked by the engine's rule, before anything is packed:
     ``y`` of ``z``'s shape but that each ``C`` axis may be 1, the full weight of ``z``'s shape but that each ``W`` and
     each ``C`` axis may be 1 (:py:func:`~t3toolbox.backend.packing._check_against_z`, against shapes read off the frame:
-    on a ragged frame every probe object mode by mode against ``N_i``, a mode-leading array included, as the engine
-    reads it; on a uniform frame a ragged object mode by mode against ``N_i``, a packed one whole against
-    ``(d,) + F + W + C + (N,)``); the block weight of exactly the block shape,
-    ``(d,) + F``, ``F`` or ``()`` (:py:func:`~t3toolbox.backend.jets._read_block_weight`, ``d`` the frame's). A
-    ``ValueError`` (a ``TypeError`` for a block weight given as a tuple or a list), so that a sum the engine is not
-    asked for (``y_block_sumsq`` alone) neither broadcasts a size-1 sample or structural axis nor places a block
-    weight of another shape. Then ``y`` and the full weight are broadcast to ``z``'s shape, so a ``y`` shared by the
-    stack counts in every element's sum, as in ``f``.
+    on a ragged frame every probe object a tuple or a list, mode by mode against ``N_i``, as the engine reads it (one
+    array: a ``TypeError``); on a uniform frame a ragged object mode by mode against ``N_i``, a packed one whole against
+    ``(d,) + F + W + C + (N,)``); the block weight of exactly the block shape, ``(d,) + F``, ``F`` or ``()``
+    (:py:func:`~t3toolbox.backend.jets._read_block_weight`, ``d`` the frame's). A ``ValueError`` (a ``TypeError`` for a
+    wrong container: one array for a probe object on a ragged frame, a tuple or a list for apply or entries data or a
+    block weight), so that a sum the engine is not asked for (``y_block_sumsq`` alone) neither broadcasts a size-1
+    sample or structural axis nor places a block weight of another shape. Then ``y`` and the full weight are broadcast
+    to ``z``'s shape, so a ``y`` shared by the stack counts in every element's sum, as in ``f``.
 
-    On a ragged frame, mode by mode (a tuple, a list, or one array read along its first axis): one product per mode,
-    ``F + W + C + (N_i,)``. On a uniform frame, one array: a ragged ``y`` or full weight, once checked, is packed
-    (``pack_if_ragged``, as the engine does), then both are masked by selection on the last
-    axis with the frame's mode sizes, ``where(mask, x, 0)`` with the zero of ``x``'s dtype, so nothing of their
-    padding is read, then one product, ``(d,) + F + W + C + (N,)``, its padding zero. Apply and entries: one array,
-    as on both layouts. The block weight sits on the leading axes, never masked. The dtype is the promotion of
-    ``y``'s with the metric's (the lowest floating precision of ``y`` and the weights given, ``_metric``'s rule).'''
+    On a ragged frame, mode by mode: one product per mode, ``F + W + C + (N_i,)``. On a uniform frame, one array: a
+    ragged ``y`` or full weight, once checked, is packed (``pack_if_ragged``, as the engine does), then both are masked
+    by selection on the last axis with the frame's mode sizes, ``where(mask, x, 0)`` with the zero of ``x``'s dtype, so
+    nothing of their padding is read, then one product, ``(d,) + F + W + C + (N,)``, its padding zero. Apply and
+    entries: one array, as on both layouts. The block weight sits on the leading axes, never masked. The dtype is the
+    promotion of ``y``'s with the metric's (the lowest floating precision of ``y`` and the weights given, ``_metric``'s
+    rule).'''
     kind, order, y, block, full = batch.kind, batch.order, batch.y, batch.block_weight, batch.full_weight
     layout, _ = sampling_variables.frame_form(frame)
     mode_sizes = sampling_variables.frame_shape(frame)
@@ -393,7 +439,8 @@ def _y_metric_y_terms(
         full_z = None if full is None else xnp.broadcast_to(xnp.asarray(full), z_shape)
         return [y_z * jets._metric(y_z, block, full_z, None, xnp)]
     per_mode = tuple(F + W + C + (n,) for n in mode_sizes)
-    if layout == 'ragged':                                  # mode by mode, a mode-leading array included
+    if layout == 'ragged':                                  # mode by mode: a tuple or a list
+                                                            #   (the core refuses one array)
         for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
             _check_data_space(kind, value, per_mode, m, size_one, what, len(W), len(C), describe)
         terms = []
@@ -473,13 +520,12 @@ def _take_data_space(
         m:        int,                      # the number of jet axes
         W:        typ.Tuple[int, ...],      # the batch's sample stack
         value:    typ.Any,                  # y or the full weight, of the type of z: probe a tuple or a list of d
-                                            #   arrays, or one mode-leading array (packed or not); else one array; None
+                                            #   arrays (ragged), or one packed array; else one array; None
         indices:  NDArray,                  # int, (b,): flat positions over W
         what:     str,                      # 'the data y' or 'the full weight', for the message
 ) -> typ.Any:                               # value drawn, its form kept; None for None
     '''``y`` or the full weight of a drawn batch (:py:meth:`LeastSquaresBatch.take`): its ``W`` axes start at ``m`` in
-    an apply or entries array and in each array of a ragged probe object, and at ``1 + m`` in a mode-leading probe
-    array.'''
+    an apply or entries array and in each array of a ragged probe object, and at ``1 + m`` in a packed probe array.'''
     if value is None:
         return None
     if kind == 'probe' and isinstance(value, (tuple, list)):
@@ -516,7 +562,10 @@ class LeastSquaresOracle(ValueHashedFields):
     full batch's without bias, as ``f`` does. Each batch's sums use that batch's own weights: a validation batch with
     another full weight (or none) gives the ratio under that full weight. On a uniform frame the oracle's own sums of
     the data (``y_block_sumsq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight by
-    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product.
+    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product. On a ragged
+    frame these sums read the sample by the engine's rule, also when the engine is not asked (``y_block_sumsq`` alone):
+    one array, an entries index or packed input jets, is the engine's ``TypeError``, and an index of another count its
+    ``ValueError``.
 
     **The outputs, typed** (the glossary's Symbols): ``r`` and ``Jp`` are in ``Y*``, of the type of ``z``; ``g``,
     ``JtJp`` and ``Kp`` in ``X*``, the blocks before the geometry's projection; ``f``, ``Jp_norm_sq`` and
@@ -616,6 +665,8 @@ class LeastSquaresOracle(ValueHashedFields):
                              'needs the batch\'s data y, which is None (f alone can come from a held r; the '
                              'resolution cannot)')
         if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
+            if sampling_variables.frame_form(frame)[0] == 'ragged':     # the sample by the engine's rule, as for f
+                sampling_variables._require_ragged_engine_sample(batch.kind, batch.sample, len(frame[0]))
             W, C = batch._W(), sampling_variables.frame_stack_shape(frame)
             terms = _y_metric_y_terms(batch, frame, W, C)
             xnp, _, _ = get_backend(False, tree_contains_jax((terms,)))

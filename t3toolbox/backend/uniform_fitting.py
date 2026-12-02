@@ -17,6 +17,7 @@ import typing as typ
 import numpy as np
 
 from t3toolbox.backend import fitting as bfit
+from t3toolbox.backend import packing
 from t3toolbox.backend import ut3_operations
 from t3toolbox.backend import ranks
 from t3toolbox.backend.common import *
@@ -31,22 +32,24 @@ __all__ = [
 # --------------------------------------------------------------------------------------------------
 # Packing a batch. Packs the LOOP-INVARIANT sample + data ONCE (the input jets to the supercore mode width N; the
 # probe y and full weight, d-lists -> packed (d,)+F+W+C+(N,) arrays), so the backend LocalModel/optimizers run FULLY
-# PACKED -- no per-matvec pack/unpack (the whole point of the uniform layer). apply/entries data, the block weight +
-# the entries
-# integer index need no packing. The optimizer's state is the bare supercore pair (x0.data[0], x0.data[1]); the masks
-# of x0's fixed rank are held by the geometry (docs/uniform_backend_jit_recipe.md).
+# PACKED -- no per-matvec pack/unpack (the whole point of the uniform layer). the entries index packed with
+# packing.pack_index (no edge, so no padding); apply/entries data and the block weight need none. The optimizer's state
+# is the bare supercore pair (x0.data[0], x0.data[1]); the masks of x0's fixed rank are held by the geometry
+# (docs/uniform_backend_jit_recipe.md).
 # --------------------------------------------------------------------------------------------------
 def pack_sample(
         kind:    str,                       # 'probe' | 'apply' | 'entries'
         order:   typ.Tuple[int, ...],       # the jet shape: the number of leading jet axes of each input jet
         sample:  typ.Any,                   # P_in_i⊗V_i (the input jets ww, len=d, elm_shape=F_in_i+W+(Ni,)) | index^d
-                                            #   ((d,)+W, int)
+                                            #   (ragged len=d, or packed (d,)+W)
         N:       int,                       # the packed mode width
-) -> typ.Any:                               # P_in_i⊗V_i packed (d,)+F_in+W+(N,) | index^d unchanged
+) -> typ.Any:                               # P_in_i⊗V_i packed (d,)+F_in+W+(N,) | index^d packed (d,)+W
     """Pack the loop-invariant sample once for the uniform layout: the input jets with
     :py:func:`~t3toolbox.backend.ut3_operations.pack_if_ragged` and ``len_P=len(order)`` (each jet axis brought to its
     largest size across the modes by zero coefficients, which are data: an input jet is zero beyond its slots, O-45;
-    the modes padded to ``N`` with zeros). The entries ``index`` is never packed. A packed sample is kept as it is.
+    the modes padded to ``N`` with zeros). The entries index is packed with
+    :py:func:`~t3toolbox.backend.packing.pack_index` (it has no edge: ``N`` does not apply). A packed sample is kept as
+    it is.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.uniform_fitting import pack_sample
@@ -55,7 +58,7 @@ def pack_sample(
     (2, 2, 3, 6)
     """
     if kind == 'entries':
-        return sample
+        return packing.pack_index(sample) if isinstance(sample, (tuple, list)) else sample
     return ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
 
 
@@ -68,10 +71,12 @@ def pack_batch(
     largest size across the modes by writing zero coefficients (data, not padding: an input jet is zero beyond its
     slots, O-45), and a probe ``y`` and full weight with :py:func:`~t3toolbox.backend.packing.pack_vectors`,
     the one packer (the ``d`` arrays of a probe object agree in everything but the edge), each to
-    ``(d,)+F+W+C+(N,)`` with zero padding. The entries ``index``, the data and the full weight of apply and entries
-    (one array, no edge), the block weight (the same array on both layouts), the scale and the drawn indices are not
-    packed. A packed sample, ``y`` or full weight is kept as it is. ``N=None`` is the largest mode size of a ragged
-    sample (an entries batch is not padded, and a packed sample keeps its own width).
+    ``(d,)+F+W+C+(N,)`` with zero padding. The entries index is packed with
+    :py:func:`~t3toolbox.backend.packing.pack_index`, ``(d,) + W`` (it has no edge, so nothing is padded and ``N`` does
+    not apply). The data and the full weight of apply and entries (one array, no edge), the block weight (the same array
+    on both layouts), the scale and the drawn indices are not packed. A packed sample, ``y`` or full weight is kept as
+    it is. ``N=None`` is the largest mode size of a ragged sample (an entries batch is not padded, and a packed sample
+    keeps its own width).
 
     **What raises**, a ``ValueError`` before anything is packed, naming the object and the mode: a probe batch whose
     ragged members disagree in their mode sizes (the last axis of the sample's, ``y``'s and the full weight's arrays,
@@ -96,9 +101,15 @@ def pack_batch(
     Traceback (most recent call last):
         ...
     ValueError: pack_batch: y (mode 1) has the mode size 6, where the sample has 5; packed, the widths ...
+
+    An entries index is packed, ``(d,) + W``:
+
+    >>> index = ([0, 3], [1, 4], [2, 5])                              # d = 3 members, W = (2,)
+    >>> print(pack_batch(LeastSquaresBatch('entries', (), index, np.zeros(2))).sample.tolist())     # packed: (d,) + W
+    [[0, 3], [1, 4], [2, 5]]
     """
     kind, order = batch.kind, batch.order
-    if kind == 'entries':                                   # nothing to pad
+    if kind == 'entries':                                   # nothing to pad: pack_index
         return dc.replace(batch, sample=pack_sample(kind, order, batch.sample, N))
     members = [('the sample', batch.sample)]
     if kind == 'probe':

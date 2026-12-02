@@ -57,6 +57,7 @@ import numpy as np
 
 import t3toolbox.backend.contractions as contractions
 import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 from t3toolbox.backend.common import *
 
 __all__ = []
@@ -845,7 +846,8 @@ def xi_gather_step(
 
 
 def w_one_hot_step(
-        index:  NDArray,                    # the grid points, int, shape=(d,)+W
+        index:  typ.Union[typ.Sequence[NDArray], NDArray],   # index^d, int: ragged len=d, elm_shape=W; uniform (d,)+W
+
         D:      typ.Sequence[NDArray],      # the Tucker cores, read for the mode sizes N_i and the dtype
         *,
         lens:   contractions.GroupLengths,
@@ -855,10 +857,13 @@ def w_one_hot_step(
 ) -> typ.Tuple[NDArray, ...]:               # w = e_index. len=d, elm_shape=W+(Ni,), in D's dtype
     '''The entries kind's input vectors, by their definition: the one-hot vectors ``e_index[i]``
     (:py:func:`~t3toolbox.backend.jets.index_to_one_hot`, so its index semantics: a numpy index outside ``[-N_i, N_i)``
-    raises an ``IndexError``, as the gather does), in the dtype of ``D`` (the result dtype, ``D`` being cast). Made only
-    when ``'w'`` is wanted: nothing else reads it.'''
+    raises an ``IndexError``, as the gather does), in the dtype of ``D`` (the result dtype, ``D`` being cast). The
+    index as the engine holds it: the tuple of ``d`` members on the ragged layout, one array on the uniform one (its
+    members read off it, :py:func:`~t3toolbox.backend.packing.unpack_index`). Made only when ``'w'`` is wanted:
+    nothing else reads it.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((index, D)))
-    vectors = jets.index_to_one_hot(index, [np.shape(B)[-1] for B in D])
+    members = index if isinstance(index, (tuple, list)) else packing.unpack_index(index)     # uniform: (d,)+W
+    vectors = jets.index_to_one_hot(members, [np.shape(B)[-1] for B in D])
     if is_ndarray(D):                                   # the uniform layout: the padded N, packed (the index is real)
         return xnp.stack([xnp.asarray(e, dtype=D.dtype) for e in vectors])
     return tuple(xnp.asarray(e, dtype=D[0].dtype) for e in vectors)

@@ -118,7 +118,7 @@ class UniformCase:
         # the stack C (the data-metric rule): each element's ragged twin gets its own slice
         if kind == 'entries':
             self.index = np.stack([rng.integers(-N[i], N[i], size=W) for i in range(d)])
-            self.ragged_sample, self.sample = self.index, self.index
+            self.ragged_sample, self.sample = tuple(self.index), self.index
             self.y, self.weight = rng.standard_normal(W + C), 0.5 + rng.random(W + C)
             self.ragged_weight = self.weight
         else:
@@ -393,7 +393,7 @@ class TestTheIndex(unittest.TestCase):
             index[1, 0] = bad
             with self.subTest(index=bad):
                 with self.assertRaises(IndexError):
-                    sv.sampling_variables('entries', case.ragged_frame(()), index, ('z',))
+                    sv.sampling_variables('entries', case.ragged_frame(()), tuple(index), ('z',))
                 with self.assertRaisesRegex(IndexError, 'out of range for mode 1 of size %d' % N[1]):
                     sv.sampling_variables('entries', case.frame, index, ('z',))
 
@@ -405,15 +405,23 @@ class TestTheIndex(unittest.TestCase):
             index = np.resize(case.index, (rows,) + case.index.shape[1:])
             for layout, frame in (('ragged', case.ragged_frame(())), ('uniform', case.frame)):
                 with self.subTest(rows=rows, layout=layout):
-                    with self.assertRaisesRegex(ValueError, r'one row per mode, shape \(d,\) \+ W with d = 3'):
-                        sv.sampling_variables('entries', frame, index, ('z',))
+                    if layout == 'ragged':                  # one array is refused; its members, by their count
+                        with self.assertRaisesRegex(TypeError, r'on a ragged frame the entries index is a tuple or a '
+                                                               r'list of 3 integer arrays'):
+                            sv.sampling_variables('entries', frame, index, ('z',))
+                        with self.assertRaisesRegex(ValueError, r'the entries index has one member per mode, d = 3; '
+                                                                r'got %d' % rows):
+                            sv.sampling_variables('entries', frame, tuple(index), ('z',))
+                    else:
+                        with self.assertRaisesRegex(ValueError, r'one row per mode, shape \(d,\) \+ W with d = 3'):
+                            sv.sampling_variables('entries', frame, index, ('z',))
 
     def test_one_hot_w_has_the_padded_length(self):
         case = UniformCase('entries', (), (), True, False, (), None, '_corewise', seed=15)
         (w,) = sv.sampling_variables('entries', case.frame, case.index, ('w',))
         self.assertIsInstance(w, np.ndarray)                                # packed, not a tuple of d vectors
         self.assertEqual(np.shape(w), (D_SITES,) + case.W + (case.Np,))
-        expected = jets.index_to_one_hot(case.index, N)
+        expected = jets.index_to_one_hot(tuple(case.index), N)
         for i in range(D_SITES):
             check_real_and_zero(self, w[i], expected[i], 'w %d' % i)
 

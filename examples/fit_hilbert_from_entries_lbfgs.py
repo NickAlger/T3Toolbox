@@ -107,11 +107,10 @@ def hilbert_tensor(shape):
 
 
 def sample_indices(n, shape, rng):
-    """``n`` distinct random multi-indices of ``shape``, as an int array of shape ``(d, n)`` -- the
-    ``index`` format ``TuckerTensorTrain.entries`` / ``fitting.LeastSquaresBatch`` expect (mode ``i``'s
-    indices in row ``i``)."""
+    """``n`` distinct random multi-indices of ``shape``, in the ``index`` format ``TuckerTensorTrain.entries`` /
+    ``fitting.LeastSquaresBatch`` expect: numpy's multi-index, ``d`` arrays of shape ``(n,)``."""
     flat = rng.choice(int(np.prod(shape)), size=n, replace=False)
-    return np.array(np.unravel_index(flat, shape))        # (d, n)
+    return np.unravel_index(flat, shape)                  # d arrays of (n,)
 
 
 def rms(x):
@@ -187,12 +186,13 @@ def main():
     A_norm = float(np.linalg.norm(A))
 
     # ---- target + data: observe a fraction of the entries (train + held-out validation) -------------
-    index_all = sample_indices(N_TRAIN + N_VAL, SHAPE, rng)        # (d, N_TRAIN+N_VAL)
-    y_clean = A[tuple(index_all)]                                  # (N_TRAIN+N_VAL,)
+    index_all = sample_indices(N_TRAIN + N_VAL, SHAPE, rng)        # d arrays of (N_TRAIN+N_VAL,)
+    y_clean = A[index_all]                                         # (N_TRAIN+N_VAL,)
     y_rms = rms(y_clean)
     y_all = y_clean + NOISE_LEVEL * y_rms * rng.standard_normal(y_clean.shape)
 
-    idx_tr, idx_va = index_all[:, :N_TRAIN], index_all[:, N_TRAIN:]
+    idx_tr = tuple(i[:N_TRAIN] for i in index_all)
+    idx_va = tuple(i[N_TRAIN:] for i in index_all)
     y_tr, y_va = y_all[:N_TRAIN], y_all[N_TRAIN:]
 
     frac = (N_TRAIN + N_VAL) / float(np.prod(SHAPE))

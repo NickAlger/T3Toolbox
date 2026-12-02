@@ -122,7 +122,7 @@ L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
 R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
 ww = [rng.standard_normal((5, n)) for n in N]
 pp = [rng.standard_normal((5, n)) for n in N]
-index = np.stack([rng.integers(0, n, size=5) for n in N])
+index = tuple(rng.integers(0, n, size=5) for n in N)
 line = [np.stack([w, p]) for w, p in zip(ww, pp)]      # the input jet of w + s p, built by hand: jets is not imported
 arguments = dict(variations=([rng.standard_normal((nU[i], N[i])) for i in range(3)],
                                       [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]),
@@ -168,7 +168,7 @@ def on_numpy(value):
 ww = [rng.standard_normal(W + (n,)) for n in shape]
 pp = [rng.standard_normal(W + (n,)) for n in shape]
 qq = [rng.standard_normal(W + (n,)) for n in shape]
-index = np.stack([rng.integers(0, n, size=W) for n in shape])
+index = tuple(rng.integers(0, n, size=W) for n in shape)
 scales = [0.5 + rng.random(n) for n in shape]
 with warnings.catch_warnings():
     warnings.simplefilter('error')       # nothing here may ask for jax (the jax-absent warning would be an error)
@@ -177,8 +177,12 @@ with warnings.catch_warnings():
         sample = index if kind == 'entries' else (jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq))
         y = [rng.standard_normal(F + W + (n,)) for n in shape] if kind == 'probe' else rng.standard_normal(F + W)
         blocks = 0.5 + rng.random(((3,) if kind == 'probe' else ()) + F)
-        jets.check_sample(kind, order, sample, shape)
-        jets.check_data(kind, order, sample, y)
+        if kind == 'entries':                                                   # packing's checkers (K3)
+            packing.check_index(sample, shape)
+            packing.check_entries_data(y, sample)
+        else:
+            packing.check_vectors(sample, order, shape)
+            getattr(packing, 'check_%s_data' % kind)(y, sample, order)
         full = [0.5 + np.abs(a) for a in y] if kind == 'probe' else 0.5 + np.abs(y)   # K1 part 4: the batch's check
         fitting.LeastSquaresBatch(kind, order, sample, y, block_weight=blocks, full_weight=full).check(shape)
         if kind == 'probe':                                                     # K1 part 3: the two weights
@@ -219,7 +223,7 @@ with warnings.catch_warnings():
     line = on_numpy(jets.affine_jet(ww, pp))
     assert [x.shape for x in line] == [(2,) + W + (n,) for n in shape]
     assert on_numpy(jets.affine_jet(np.stack(ww[:1] * 2), np.stack(pp[:1] * 2))).shape == (2, 2) + W + (4,)
-    one_hot = on_numpy(jets.index_to_one_hot(index, shape))
+    one_hot = on_numpy(jets.index_to_one_hot(tuple(index), shape))
     assert [x.dtype for x in one_hot] == [np.float64] * 3
     import t3toolbox
     assert t3toolbox.affine_jet is jets.affine_jet and t3toolbox.index_to_one_hot is jets.index_to_one_hot
@@ -310,7 +314,7 @@ with warnings.catch_warnings():
                                               variations=variations, core_directions=core_directions)
     assert isinstance(z_a, np.ndarray) and z_a.shape == (3, 2), z_a
     assert all(isinstance(a, np.ndarray) for a in Kp_a[0] + Kp_a[1] + JtJp_a[0] + JtJp_a[1])
-    index = np.array([[0, 3], [1, 1], [2, 2]])
+    index = tuple(np.array([[0, 3], [1, 1], [2, 2]]))
     z_e, g_e = sv.sampling_variables('entries', frame, index, ('z', 'g'), y=rng.standard_normal(2))
     assert isinstance(z_e, np.ndarray) and z_e.shape == (2,) and all(isinstance(a, np.ndarray) for a in g_e[0])
     held = sv.HeldVariables(mu=mu)

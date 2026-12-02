@@ -84,7 +84,7 @@ def close(test, a, b, tol=TOL):
 
 def sample_of(rng, kind, order, W):
     if kind == 'entries':
-        return np.stack([rng.integers(0, n, size=W) for n in SHAPE])
+        return tuple(rng.integers(0, n, size=W) for n in SHAPE)
     ww = [rng.standard_normal(W + (n,)) for n in SHAPE]
     if not order:
         return ww
@@ -265,16 +265,17 @@ class TestTheCheck(unittest.TestCase):
             for label, value in good_y.items():
                 with self.subTest(kind=kind, y=label):
                     self.call(kind, sample, order=o, y=value)
+            wrong_container = ('a tuple', 'a packed mode axis of 1')        # E4b, E4: a TypeError
             for label, value in bad_y.items():
                 with self.subTest(kind=kind, y=label):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaises(TypeError if label in wrong_container else ValueError):
                         self.call(kind, sample, order=o, y=value)
             for label, value in good_full.items():
                 with self.subTest(kind=kind, full_weight=label):
                     self.call(kind, sample, order=o, y=y, full_weight=value)
             for label, value in bad_full.items():
                 with self.subTest(kind=kind, full_weight=label):
-                    with self.assertRaises(ValueError):
+                    with self.assertRaises(TypeError if label in wrong_container else ValueError):
                         self.call(kind, sample, order=o, y=y, full_weight=value)
         with self.subTest(y='larger than z where z is 1'):           # a one-sample batch, a y of three samples
             one = sample_of(self.rng, 'apply', (), (1,))
@@ -392,7 +393,7 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
                 for w in zeroed:
                     w[(slice(None),) * m + (drop,)] = 0.0
                 take = lambda v, axis: np.take(np.asarray(v), keep, axis=axis)
-                sample_without = (take(sample, 1) if kind == 'entries' else [take(w, m) for w in sample])
+                sample_without = (tuple(take(sample, 1)) if kind == 'entries' else [take(w, m) for w in sample])
                 y_without = of_kind(kind, [take(a, m) for a in leaves(y)])
                 weight_without = of_kind(kind, [take(w, m) for w in per_sample])
                 layouts = [('ragged', frame, (V, H))]

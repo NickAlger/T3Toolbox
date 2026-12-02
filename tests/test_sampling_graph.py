@@ -548,7 +548,6 @@ class TestChecks(unittest.TestCase):
         bad = {
             'one array too few':   (sv.HeldVariables(mu=mu[:-1]), r"the held mu must be a tuple of 4; got a tuple of "
                                                                    r"length 3"),
-            'one array, not a tuple': (sv.HeldVariables(mu=mu[0]), r"the held mu must be a tuple of 4; got ndarray"),
             'a wrong bond size':   (sv.HeldVariables(mu=mu[:1] + (np.zeros((3, 5)),) + mu[2:]),
                                     r'the held mu\[1\] has shape \(3, 5\); expected \(3, 2\)'),
             'a jet axis too many': (sv.HeldVariables(z=tuple(z_i[None] for z_i in z)),
@@ -560,6 +559,10 @@ class TestChecks(unittest.TestCase):
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, pattern):
                     sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=held)     # checked though unread
+        with self.subTest(case='one array, not a tuple'):           # the wrong container: a TypeError, its count
+            with self.assertRaisesRegex(TypeError, r'on a ragged frame the held mu is a tuple or a list of 4 arrays, '
+                                                   r'one per bond \(the two ends included\); got one array'):
+                sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=sv.HeldVariables(mu=mu[0]))
         # every filled slot is checked, not only the first, and a slot that nothing wanted reads is checked too: a
         # good mu and a wrong nu, wanting eta_D (which reads mu and nu_L, not nu)
         bad_nu = sv.sampling_variables('probe', self.frame, self.ww, ('nu_L',))[0]       # rL sizes where rR go

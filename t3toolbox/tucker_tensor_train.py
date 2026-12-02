@@ -7,6 +7,7 @@ Basic Tucker tensor trains with non-uniform (ragged) shape and ranks.
 """
 import math
 import numpy as np
+import numbers
 import typing as typ
 import functools as ft
 from dataclasses import dataclass
@@ -18,7 +19,7 @@ import t3toolbox.backend.tt_operations as tt_operations
 import t3toolbox.backend.probing as probing
 import t3toolbox.backend.apply as apply
 import t3toolbox.backend.entries as entries
-import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.data_preparation as data_preparation
 import t3toolbox.backend.ranks as ranks
 import t3toolbox.backend.tt_orthogonalization as orth
@@ -57,8 +58,8 @@ __all__ = [
 #####################################################################
 #########    The frontend's checks of a sampling call    ############
 #####################################################################
-# Inseparable from the classes (the razor's exception): the backend's checker ``jets.check_sample`` is called here,
-# and the form of a direction is guarded here; everything else is the engine's (graded messages, P13).
+# Inseparable from the classes (the razor's exception): the backend's checkers ``packing.check_vectors`` and
+# ``packing.check_index`` are called here, and the form of a direction is guarded here; everything else is the engine's.
 
 def _as_index(
         index,              # an integer array (numpy or jax), or a nested sequence of ints, shape=(d,)+W
@@ -69,10 +70,12 @@ def _as_index(
 
 
 def _sample_shape(
-        ww,                 # input jets, len=d, elm_shape=F_in_i+W+(Ni,)
-) -> Tuple[int, ...]:       # (N0, ..., N(d-1)) read off the vectors' last axes; () if ww is not a sequence
-    '''The mode sizes a frame-free sample implies (the ambient transposes have no object to read them from).'''
-    return tuple(np.shape(w)[-1] for w in ww) if isinstance(ww, (tuple, list)) else ()
+        ww,                                # input jets, len=d, elm_shape=F_in_i+W+(Ni,)
+) -> typ.Optional[Tuple[int, ...]]:        # (N0, ..., N(d-1)) read off the vectors' last axes; None if no sequence
+    '''The mode sizes a frame-free sample implies (the ambient transposes have no object to read them from); ``None``
+    for what is not a tuple or a list, whose count is not known: its refusal (``packing.check_vectors``, which reads the
+    form first) then states no count.'''
+    return tuple(np.shape(w)[-1] for w in ww) if isinstance(ww, (tuple, list)) else None
 
 
 def _check_core_directions(
@@ -3457,7 +3460,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def entries(
             self,
-            index:  NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+            index:  typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                        NDArray,                #   exactly (not broadcast); a member is an array, an integer or a
+                        numbers.Integral,       #   (nested) list of integers
+                        typ.Sequence]],
     ) -> NDArray:                               # z: ℝ, shape=W+C
         '''Compute an entry (or multiple entries) of a Tucker tensor train.
 
@@ -3468,11 +3474,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ----------
         self: TuckerTensorTrain
             Tucker tensor train with ``shape=(N0,...,N(d-1))``
-        index: NDArray
-            Index array or convertible to ``NDArray`` with ``dtype=int`` and
-            ``shape=(d,)+idx_stack_shape``. numpy index semantics throughout (``entries`` and all three
-            transposes agree): a negative index wraps. An out-of-range index raises under numpy but
-            **clamps silently under jax** (gather semantics) -- validate indices yourself on the jax path.
+        index: Sequence[NDArray]
+            The grid points as numpy's multi-index: a tuple or a list of ``d`` integer arrays, all of one shape
+            ``W`` (``idx_stack_shape``; not broadcast), ``index[i]`` the coordinates in mode ``i``. A member may be a
+            Python integer or a (nested) list of integers. Every way of writing one (a grid, flat positions, random
+            samples, lists, a stack) is shown on the user guide's page on entries, applies and probes. For a tuple and
+            an unstacked ``x`` the same object indexes the dense tensor: ``x.entries(idx)`` is ``x.to_dense()[idx]``
+            (not for a list: from numpy 1.23 a list is a fancy index along axis 0, and earlier versions read a list of
+            lists as a multi-index, with a ``FutureWarning``). numpy index semantics throughout (``entries`` and all
+            three transposes agree): a negative index wraps. An out-of-range index raises under numpy but **clamps
+            silently under jax** (gather semantics) -- validate indices yourself on the jax path.
 
         Returns
         -------
@@ -3482,8 +3493,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Raises
         ------
+        TypeError
+            If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
         ValueError
-            If ``len(index)`` is not equal to Tucker tensor train dimension
+            If ``index`` has not ``d`` members, a member is not of an integer dtype (a bool included), or the members'
+            shapes differ (:py:func:`~t3toolbox.backend.packing.check_index`).
 
         See Also
         --------
@@ -3493,16 +3507,43 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Examples
         --------
 
-        Compute one entry:
+        Compute one entry, at a tuple of ``d`` integers:
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,2,1))
-        >>> index = [9, 4, 7]
-        >>> result = x.entries(index)
+        >>> result = x.entries((9, 4, 7))
         >>> result2 = x.to_dense()[9, 4, 7]
         >>> print(np.allclose(result, result2))
+        True
+
+        Many entries at once: ``d`` integer arrays of one shape ``W``, entry ``w`` at ``(idx[0][w], idx[1][w],
+        idx[2][w])``; the result has shape ``W``:
+
+        >>> idx = (np.array([9, 0, 13]), np.array([4, 14, 2]), np.array([7, 15, 0]))     # W = (3,)
+        >>> print(x.entries(idx).shape)
+        (3,)
+        >>> print(np.allclose(x.entries(idx), [x.to_dense()[idx[0][w], idx[1][w], idx[2][w]] for w in range(3)]))
+        True
+
+        The index is numpy's multi-index: for a tuple and an unstacked ``x``, ``x.entries(idx)`` and
+        ``x.to_dense()[idx]`` take the same object, for example the grid points ``np.nonzero`` returns:
+
+        >>> idx = np.nonzero(x.to_dense() > 3.0)                  # a tuple of 3 integer arrays, each of shape W
+        >>> print(len(idx), x.entries(idx).shape == idx[0].shape)
+        3 True
+        >>> print(np.allclose(x.entries(idx), x.to_dense()[idx]))
+        True
+
+        One array of shape ``(d,) + W`` is not an index (``tuple`` makes it one):
+
+        >>> rows = np.array([[9, 0], [4, 1], [7, 2]])            # (d,) + W, W = (2,)
+        >>> x.entries(rows)                                      # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, ... pass tuple(index) ...
+        >>> print(np.allclose(x.entries(tuple(rows)), x.to_dense()[tuple(rows)]))
         True
 
         With stacked index and stacked T3s -- output is frame-inner ``idx_stack_shape + t3_stack_shape``:
@@ -3561,8 +3602,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         >>> jax.config.update("jax_enable_x64", False)  # restore the default (no leak into later doctests)
         '''
-        index = _as_index(index)
-        jets.check_sample('entries', (), index, self.shape)
+        packing.check_index(index, self.shape)
         return entries.t3_entries(self.data, index)
 
     def apply(
@@ -3588,8 +3628,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Raises
         ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.packing.unpack_vectors` with ``self.shape``).
         ValueError
-            Error raised if the provided vectors in ``ww`` are inconsistent with each other or the Tucker tensor train.
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
+            (:py:func:`~t3toolbox.backend.packing.check_vectors`).
 
         See Also
         --------
@@ -3654,7 +3698,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.allclose(dAuuu, dAuuu_diff, rtol=1e-5)))
         True
         '''
-        jets.check_sample('apply', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         return apply.t3_apply(self.data, ww, order=order)
 
     def probe(
@@ -3678,6 +3722,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Sequence of vectors if ``ww`` elements are vectors, and sequence of ``NDArray``s each
             with ``elm_shape=W+(Ni,)`` if ``ww`` elements are matrices.
         
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.packing.unpack_vectors` with ``self.shape``).
+        ValueError
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
+            (:py:func:`~t3toolbox.backend.packing.check_vectors`).
+
         See Also
         --------
         :py:meth:`.TuckerTensorTrain.entries`
@@ -3752,7 +3805,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(wrong[0].shape, right[0].shape, bool(np.allclose(wrong[0][1], right[0][1])))
         (2, 7, 4) (2, 7, 4) False
         """
-        jets.check_sample('probe', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         return probing.t3_probe(self.data, ww, order=order)
 
     @staticmethod
@@ -3775,6 +3828,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         ``sum_over_samples=False`` (the default) keeps the probe stack ``W`` (a ``W (+ C)`` stack of rank-``d`` CPs);
         ``True`` folds ``W`` into the CP rank (one rank-``d|W|`` CP, the ambient ``J^T c``), cheap as CP.
+
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.packing.unpack_vectors`); for probe, likewise ``c``.
 
         See Also
         --------
@@ -3811,7 +3870,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(abs(lhs - pair(right)) < 1e-9 * abs(lhs), abs(lhs - pair(wrong)) < 1e-9 * abs(lhs))
         True False
         """
-        jets.check_sample('probe', (), ww, _sample_shape(ww))
+        packing.check_vectors(ww, (), _sample_shape(ww))
         return probing.t3_probe_ambient_transpose(ww, c, sum_over_samples=sum_over_samples)
 
     def probe_corewise_transpose(
@@ -3864,7 +3923,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(abs(lhs - pair(right)) < 1e-12 * abs(lhs), abs(lhs - pair(wrong)) < 1e-12 * abs(lhs))
         True False
         """
-        jets.check_sample('probe', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         return probing.t3_probe_corewise_transpose(self.data, ww, c, order=order,
                                                    sum_over_samples=sum_over_samples)
 
@@ -3904,6 +3963,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
         fit's, pass ``batch.data_metric(r)`` or ``apply_data_metric``). See *Batching & stacking* §11
         (``docs/batching_and_stacking.md``) for the stacking conventions.
 
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.packing.unpack_vectors`); for probe, likewise ``c``.
+
         See Also
         --------
         apply
@@ -3926,12 +3991,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(abs(lhs - 1.7 * float(x.apply(ww))) < 1e-9))
         True
         """
-        jets.check_sample('apply', (), ww, _sample_shape(ww))
+        packing.check_vectors(ww, (), _sample_shape(ww))
         return apply.t3_apply_ambient_transpose(ww, c, sum_over_samples=sum_over_samples)
 
     @staticmethod
     def entries_ambient_transpose(
-            index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
             shape:             Sequence[int],              # the mode sizes (N0, ..., N(d-1))
             c:                 NDArray,                    # ℝ, shape=W+C
             sum_over_samples:  bool = False,               # True: W becomes the CP rank (collisions scatter-add)
@@ -3950,6 +4018,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
         which (unlike :py:meth:`apply_ambient_transpose`, where ``ww`` carries them) ``c`` and ``index`` alone do not
         determine. ``c`` is an element of ``Y`` (``ℝ`` per sample), with no metric. Returns CP ``factors`` for
         :py:meth:`from_canonical`.
+
+        Raises
+        ------
+        TypeError
+            If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
+        ValueError
+            If ``index`` has not ``len(shape)`` members, a member is not of an integer dtype (a bool included), or the
+            members' shapes differ.
 
         See Also
         --------
@@ -3973,8 +4049,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.linalg.norm(rest) < 1e-9))                          # zero elsewhere
         True
         """
-        index = _as_index(index)
-        jets.check_sample('entries', (), index, shape)
+        packing.check_index(index, shape)
         return entries.t3_entries_ambient_transpose(index, shape, c, sum_over_samples=sum_over_samples)
 
     def apply_corewise_transpose(
@@ -4034,13 +4109,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print([g.shape for g in gG] == [g.shape for g in x.tt_cores])       # matches TT cores
         True
         """
-        jets.check_sample('apply', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         return apply.t3_apply_corewise_transpose(self.data, ww, c, order=order,
                                                  sum_over_samples=sum_over_samples)
 
     def entries_corewise_transpose(
             self,
-            index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
             c:                 NDArray,                    # ℝ, shape=W+[K]+C
             sum_over_samples:  bool = True,                # False: W joins the stack
     ) -> Tuple[
@@ -4062,8 +4140,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         entries_ambient_transpose
         apply_corewise_transpose
         """
-        index = _as_index(index)
-        jets.check_sample('entries', (), index, self.shape)
+        packing.check_index(index, self.shape)
         return entries.t3_entries_corewise_transpose(self.data, index, c, sum_over_samples=sum_over_samples)
 
 
@@ -4104,7 +4181,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print([a.shape for a in Jx], all(np.allclose(a, b) for a, b in zip(Jx, y.probe(ww))))
         [(3, 4), (3, 5), (3, 6)] True
         """
-        jets.check_sample('probe', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         _check_core_directions(core_directions)
         return probing.t3_probe_corewise_tangent(self.data, ww, core_directions, order=order)
 
@@ -4115,18 +4192,20 @@ class TuckerTensorTrain(common.ExplicitEquality):
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
     ) -> NDArray:                                          # J x_dot: P, shape=F+W+K+C
         """The corewise forward derivative of :py:meth:`apply`, as :py:meth:`probe_corewise_tangent`."""
-        jets.check_sample('apply', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         _check_core_directions(core_directions)
         return apply.t3_apply_corewise_tangent(self.data, ww, core_directions, order=order)
 
     def entries_corewise_tangent(
             self,
-            index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
             core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
     ) -> NDArray:                                          # J x_dot: ℝ, shape=W+K+C
         """The corewise forward derivative of :py:meth:`entries`, as :py:meth:`probe_corewise_tangent`."""
-        index = _as_index(index)
-        jets.check_sample('entries', (), index, self.shape)
+        packing.check_index(index, self.shape)
         _check_core_directions(core_directions)
         return entries.t3_entries_corewise_tangent(self.data, index, core_directions)
 
@@ -4172,7 +4251,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(all(np.allclose(a, b, atol=1e-6) for a, b in zip(KG, fd)))
         True
         """
-        jets.check_sample('probe', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         _check_core_directions(core_directions)
         return probing.t3_probe_corewise_hessian(self.data, ww, c, core_directions, order=order,
                                                  sum_over_samples=sum_over_samples)
@@ -4189,14 +4268,17 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
     ]:
         """The corewise Hessian of :py:meth:`apply`, as :py:meth:`probe_corewise_hessian`."""
-        jets.check_sample('apply', order, ww, self.shape)
+        packing.check_vectors(ww, order, self.shape)
         _check_core_directions(core_directions)
         return apply.t3_apply_corewise_hessian(self.data, ww, c, core_directions, order=order,
                                                sum_over_samples=sum_over_samples)
 
     def entries_corewise_hessian(
             self,
-            index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
             c:                 NDArray,                    # ℝ, shape=W+C
             core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
             sum_over_samples:  bool = True,                # False: W joins the blocks' stack
@@ -4205,8 +4287,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
     ]:
         """The corewise Hessian of :py:meth:`entries`, as :py:meth:`probe_corewise_hessian`."""
-        index = _as_index(index)
-        jets.check_sample('entries', (), index, self.shape)
+        packing.check_index(index, self.shape)
         _check_core_directions(core_directions)
         return entries.t3_entries_corewise_hessian(self.data, index, c, core_directions,
                                                    sum_over_samples=sum_over_samples)

@@ -209,8 +209,10 @@ def _old_fit(
     else ``(n+1,)``): the batch's block weight, chosen for the derivatives of a derivative kind, which the conversion
     multiplies by ``k!``; with no weight a derivative kind's block weight is the ``k!`` table itself (ones in the
     derivatives' coordinates), and a plain kind's is ``None``. An old probe dataset given as one array (the uniform
-    layer took one) is first unpacked to its modes. The old data, one dataset for a stacked point, gain size-1 ``C``
-    axes (shared by the stack)."""
+    layer took one) is first unpacked to its modes. An old entries index, ``(d,) + W`` (an array or a nested list; its
+    first axis the mode), is made numpy's multi-index, ``tuple(index)``, before the batch and the one-hot vectors (a
+    tuple given is itself). The old data, one dataset for a stacked point, gain size-1 ``C`` axes (shared by the
+    stack)."""
     kind = str(kind).lower()
     d = len(shape)
     if kind in _OLD_PLAIN:
@@ -221,6 +223,8 @@ def _old_fit(
         if kind == 'probe' and not isinstance(data, (tuple, list)):
             data = ut3_operations.unpack_vectors(data, shape)     # an old packed dataset, to its modes
         data = _shared_by_the_stack(kind, data, stack_shape)
+        if kind == 'entries':
+            sample = tuple(sample)                                # the old (d,)+W index: numpy's multi-index
         block = None if wm is None else np.ascontiguousarray(np.broadcast_to(wm[:d, 0], (d,)))
         return LeastSquaresOracle(), LeastSquaresBatch(kind, (), sample, data, block_weight=block)
     if kind not in _OLD_DERIVATIVE:
@@ -238,7 +242,7 @@ def _old_fit(
         w = np.ascontiguousarray(w)
     main, pp = sample
     if base == 'entries':
-        base, main = 'apply', jets.index_to_one_hot(main, shape)
+        base, main = 'apply', jets.index_to_one_hot(tuple(main), shape)
     if base == 'probe' and not isinstance(data, (tuple, list)):
         data = ut3_operations.unpack_vectors(data, shape)         # an old packed dataset, to its modes
     data = _shared_by_the_stack(base, data, stack_shape)

@@ -886,7 +886,7 @@ def _plain_fit_problem(kind, W=60, seed=13):
     shape = (6, 6, 6)
     target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1))
     if kind == 'entries':
-        sample = np.stack([rng.integers(0, N, size=3 * W) for N in shape])
+        sample = tuple(rng.integers(0, N, size=3 * W) for N in shape)
         clean = np.asarray(target.entries(sample))
     else:
         sample = [rng.standard_normal((W, N)) for N in shape]
@@ -947,7 +947,7 @@ def _derivative_fit_problem(kind, W=60, seed=13, order=2):
     target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1))
     pp = [rng.standard_normal((W, N)) for N in shape]
     if kind == 'entries_derivatives':
-        first = np.stack([rng.integers(0, N, size=W) for N in shape])
+        first = tuple(rng.integers(0, N, size=W) for N in shape)
         clean = np.asarray(dd.forward(target, 'entries', first, pp, order))
     else:
         first = [rng.standard_normal((W, N)) for N in shape]
@@ -1541,7 +1541,7 @@ class TestTheTranslation(unittest.TestCase):
         s, y = _tr_problem('entries_derivatives', 1)
         oracle, batch = topt._old_fit('ENTRIES_DERIVATIVES', s, y, shape, 1, [1., 2.], 'test')
         self.assertEqual((batch.kind, batch.order), ('apply', (1,)))
-        for got, want in zip(batch.sample, affine_jet(index_to_one_hot(s[0], shape), s[1])):
+        for got, want in zip(batch.sample, affine_jet(index_to_one_hot(tuple(s[0]), shape), s[1])):
             self.assertTrue(np.array_equal(got, want))
         self.assertTrue(np.array_equal(batch.block_weight, np.array([1., 2.])) and batch.full_weight is None)
         s, y = _tr_problem('probe', 0)

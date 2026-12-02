@@ -2046,7 +2046,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
 
                         index = np.array([np.random.choice(N, size=INDEX_STACK_SHAPE) for N in shape])
 
-                        entries = x.entries(index)
+                        entries = x.entries(tuple(index))
                         self.assertEqual(INDEX_STACK_SHAPE + STACK_SHAPE, entries.shape)  # F + G
 
                         def _get_entries_dense(a, ind, ss, iss):
@@ -2205,7 +2205,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     with self.subTest(BASE=BASE, C=C, W=W):
                         nW, nN = len(W), d
                         x = t3.TuckerTensorTrain.randn(*(BASE + (C,)))
-                        idx = np.array([np.random.randint(0, N, size=W) for N in shape])  # (d,) + W
+                        idx = tuple(np.random.randint(0, N, size=W) for N in shape)  # index^d, elm_shape=W
                         c = np.asarray(np.random.randn(*(W + C)))
                         fwd = np.asarray(x.entries(idx))                      # W + C
                         xd = x.to_dense()                                     # C + N
@@ -2300,7 +2300,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                         nW, nC = len(W), len(C)
                         x = t3.TuckerTensorTrain.randn(*(BASE + (C,)))
                         tk, tt = [list(cs) for cs in x.data]
-                        idx = np.array([np.random.randint(0, N, size=W) for N in shape])   # (d,)+W
+                        idx = tuple(np.random.randint(0, N, size=W) for N in shape)   # index^d, elm_shape=W
                         c = np.asarray(np.random.randn(*(W + C)))
                         dB = [np.random.randn(*b.shape) for b in tk]
                         dG = [np.random.randn(*g.shape) for g in tt]
@@ -3023,7 +3023,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
         W = (2,)
         ww = [np.random.randn(*(W + (N,))) for N in shapes]
         pp = [np.random.randn(*(W + (N,))) for N in shapes]
-        index = np.stack([np.random.randint(0, N, size=W) for N in shapes], axis=0)
+        index = tuple(np.random.randint(0, N, size=W) for N in shapes)
         ORDER = 3
 
         # order 0 == the non-derivative op
@@ -3066,7 +3066,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(shapes, (3, 4, 3), (1, 3, 2, 3))   # rR_d = 3, not 1
         ww = [np.random.randn(*(W + (N,))) for N in shapes]
         pp = [np.random.randn(*(W + (N,))) for N in shapes]
-        index = np.stack([np.random.randint(0, N, size=W) for N in shapes], axis=0)
+        index = tuple(np.random.randint(0, N, size=W) for N in shapes)
         # the forward, dense and in derivatives (slot t times t!): independent of the engine
         factorials = np.array([math.factorial(t) for t in range(ORDER + 1)], dtype=float).reshape((ORDER + 1, 1))
         dense = lambda data, first: factorials * apply.dense_apply(t3_conversions.t3_to_dense(data),
@@ -3108,18 +3108,18 @@ class TestEntriesIndexSemantics(unittest.TestCase):
         for index in ([-1, -2, -3], [[-1, 2], [0, -6], [3, -1]]):     # single and W-stacked indices
             with self.subTest(index=index):
                 idx = np.array(index)
-                e = np.asarray(x.entries(idx))
+                e = np.asarray(x.entries(tuple(idx)))
                 ref = xd[tuple(idx)]
                 self.assertLess(norm(e - ref) / max(1.0, norm(ref)), 1e-12)
                 c = np.random.randn(*e.shape)
                 # ambient transpose: <E^T c, X> == <c, E X>  (the adjoint identity it used to fail)
-                T = t3.TuckerTensorTrain.from_canonical(x.entries_ambient_transpose(idx, x.shape, c=c))
+                T = t3.TuckerTensorTrain.from_canonical(x.entries_ambient_transpose(tuple(idx), x.shape, c=c))
                 lhs = float(np.sum(np.asarray(T.to_dense()) * xd))
                 self.assertLess(abs(lhs - float(np.sum(c * e))) / max(1.0, abs(lhs)), 1e-12)
                 # corewise transpose: negative indices == the wrapped positive ones, core by core
-                g_neg = x.entries_corewise_transpose(idx, c=c, sum_over_samples=False)
-                g_pos = x.entries_corewise_transpose(idx % np.array(x.shape)[:, None] if idx.ndim > 1
-                                                     else idx % np.array(x.shape), c=c, sum_over_samples=False)
+                g_neg = x.entries_corewise_transpose(tuple(idx), c=c, sum_over_samples=False)
+                g_pos = x.entries_corewise_transpose(tuple(idx % np.array(x.shape)[:, None] if idx.ndim > 1
+                                                           else idx % np.array(x.shape)), c=c, sum_over_samples=False)
                 for a, b in zip(g_neg[0] + g_neg[1], g_pos[0] + g_pos[1]):
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12)
 
@@ -3154,9 +3154,9 @@ class TestEntriesIndexSemantics(unittest.TestCase):
         for c in (1.7, np.float64(1.7), np.asarray(1.7)):
             with self.subTest(type=type(c).__name__):
                 ga = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False)
-                ge = x.entries_corewise_transpose(idx, c=c, sum_over_samples=False)
+                ge = x.entries_corewise_transpose(tuple(idx), c=c, sum_over_samples=False)
                 ta = t3m.T3Tangent.apply_transpose(frame, ww, c=c, sum_over_samples=False)
-                te = t3m.T3Tangent.entries_transpose(frame, idx, c=c, sum_over_samples=False)
+                te = t3m.T3Tangent.entries_transpose(frame, tuple(idx), c=c, sum_over_samples=False)
                 ref = x.apply_corewise_transpose(ww, c=np.asarray(1.7), sum_over_samples=False)
                 for a, b in zip(ga[0] + ga[1], ref[0] + ref[1]):
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12)

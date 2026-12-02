@@ -54,9 +54,12 @@ individual entries::
 	>>> a = x.apply(ww)                                      # all modes contracted: a scalar
 	>>> print(bool(np.isclose(a, np.einsum('ijk,i,j,k->', x_dense, *ww))))
 	True
-	>>> e = x.entries(np.array([3, 1, 2]))                   # one entry
+	>>> e = x.entries((3, 1, 2))                             # one entry, at numpy's multi-index
 	>>> print(bool(np.isclose(e, x_dense[3, 1, 2])))
 	True
+
+Many entries at once take ``d`` integer arrays of one shape (numpy's multi-index, as ``np.nonzero`` returns);
+:doc:`entries_apply_probe` shows every way of asking for entries.
 
 Tangents and retraction
 -----------------------

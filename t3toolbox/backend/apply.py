@@ -9,6 +9,11 @@ corewise Hessian (the exact Hessian's sampling term), each but the ambient trans
 and the dense reference :py:func:`dense_apply` (containment probe ⊃ apply ⊃ entries; this module imports from
 ``probing``, never the reverse). Costs and the role in Riemannian least-squares:
 ``docs/entries_apply_probe.md``.
+
+Every function here is the ragged layer's: it takes the sample as a tuple or a list of arrays, one per mode (one array
+is a ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`); and every one that takes a point or a
+frame, given a uniform one, raises a ``TypeError`` naming its twin in :py:mod:`~t3toolbox.backend.ut3_sampling` or
+:py:mod:`~t3toolbox.backend.utv_sampling` (each names it in its ``See Also``).
 """
 import numpy as np
 import typing as typ
@@ -41,6 +46,10 @@ def t3_apply(
     One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` wanting ``z`` on the point ``x``
     (a corewise call). Taylor coefficients on the jet shape ``order`` (``()`` for none).
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_apply : the uniform layer's twin (a uniform point given here is refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -55,6 +64,7 @@ def t3_apply(
     >>> print(z.shape)
     (3,)
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_apply', 'ut3_sampling.ut3_apply')
     (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order)
     return z
 
@@ -84,7 +94,14 @@ def t3_apply_ambient_transpose(
 
     Returns the CP ``factors`` (``c`` folded into the first), in the layout
     ``t3_conversions.t3_from_canonical`` consumes.
+
+    Raises
+    ------
+    TypeError
+        If ``ww`` is not a tuple or a list of arrays, one per mode (one packed array: use
+        :py:func:`~t3toolbox.backend.packing.unpack_vectors`).
     '''
+    probing._require_per_mode(ww, 't3_apply_ambient_transpose', 'the input jets ww are')
     use_jax = tree_contains_jax((c, ww))
     xnp, _, _ = get_backend(False, use_jax)
     c = xnp.asarray(c)
@@ -130,6 +147,10 @@ def tv_apply(
 
     One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` wanting ``Jp``.
 
+    See Also
+    --------
+    t3toolbox.backend.utv_sampling.utv_apply : the uniform layer's twin (a uniform point given here is refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -144,6 +165,7 @@ def tv_apply(
     >>> print(Jp.shape)
     (3,)
     '''
+    sampling_variables._require_layout(frame, 'ragged', 'tv_apply', 'utv_sampling.utv_apply')
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order, variations=variations)
     return Jp
 
@@ -169,6 +191,11 @@ def tv_apply_transpose(
     iterative solver), call :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the
     frame's sweeps are then computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.utv_sampling.utv_apply_transpose : the uniform layer's twin (a uniform point given here is
+        refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -185,6 +212,7 @@ def tv_apply_transpose(
     >>> print(bool(np.isclose(pair((V, H), variations), float(np.sum(Jp * Jp)))))       # <p, J^T J p> = |J p|^2
     True
     '''
+    sampling_variables._require_layout(frame, 'ragged', 'tv_apply_transpose', 'utv_sampling.utv_apply_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     (blocks,) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples)
@@ -209,6 +237,11 @@ def t3_apply_corewise_tangent(
     :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the point's sweeps are then
     computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_apply_corewise_tangent : the uniform layer's twin (a uniform point given here is
+        refused).
+
     Examples
     --------
     ``z`` is homogeneous of degree ``2d`` in the cores, so the derivative along ``x`` itself is ``2d z`` (Euler):
@@ -226,6 +259,8 @@ def t3_apply_corewise_tangent(
     >>> print(np.allclose(Jx, 6 * z))                                     # Euler: J x = 2d z
     True
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_apply_corewise_tangent',
+                                       'ut3_sampling.ut3_apply_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions)
     return Jp
@@ -253,6 +288,11 @@ def t3_apply_corewise_transpose(
     frame (inside an iterative solver), call :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with
     ``held=``: the frame's sweeps are then computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_apply_corewise_transpose : the uniform layer's twin (a uniform point given here
+        is refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -268,6 +308,8 @@ def t3_apply_corewise_transpose(
     >>> print([b.shape for b in B], [g.shape for g in G])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_apply_corewise_transpose',
+                                       'ut3_sampling.ut3_apply_corewise_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples)
@@ -298,6 +340,11 @@ def t3_apply_corewise_hessian(
     :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the frame's sweeps are then
     computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_apply_corewise_hessian : the uniform layer's twin (a uniform point given here is
+        refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -313,6 +360,8 @@ def t3_apply_corewise_hessian(
     >>> print([b.shape for b in KB], [g.shape for g in KG])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_apply_corewise_hessian',
+                                       'ut3_sampling.ut3_apply_corewise_hessian')
     held = sampling_variables.HeldVariables(r=c)
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
@@ -362,7 +411,8 @@ def dense_apply(
     Raises
     ------
     TypeError
-        If ``order`` is not a tuple of integers (an integer is not a jet shape).
+        If ``order`` is not a tuple of integers (an integer is not a jet shape), or ``ww`` is not a tuple or a list (one
+        packed array: use :py:func:`~t3toolbox.backend.packing.unpack_vectors`).
     ValueError
         If an entry of ``order`` is negative, or an input does not have the jet axes of the jet shape (each of
         at least one slot), the sample stack of ``ww[0]`` or the length of its mode.
@@ -432,5 +482,6 @@ def dense_apply(
     >>> print(bool(np.allclose(z[0, 2], with_(q0, q1, w2) + with_(q0, w1, q2) + with_(w0, q1, q2))))
     True
     """
+    probing._require_per_mode(ww, 'dense_apply', 'the input jets ww are')
     return probing._dense_jet(T, ww, order, None, 'dense_apply')
 

@@ -9,12 +9,19 @@ derivative and the corewise Hessian (the exact Hessian's sampling term), each bu
 of the engine :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables`; and the dense reference
 :py:func:`dense_probe`, whose dense jets ``apply`` builds on (probe ⊃ apply ⊃ entries). Reference module
 for the signature style (``docs/contributor/signature_style.md``).
+
+Every function here is the ragged layer's: it takes the sample, ``c`` and the data as tuples or lists of arrays, one per
+mode (one array is a ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`); and every one that
+takes a point or a frame, given a uniform one, raises a ``TypeError`` naming its twin in
+:py:mod:`~t3toolbox.backend.ut3_sampling` or :py:mod:`~t3toolbox.backend.utv_sampling` (each names it in its
+``See Also``).
 """
 import itertools
 import math
 import typing as typ
 
 import t3toolbox.backend.contractions as contractions
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.sampling_variables as sampling_variables
 from t3toolbox.backend.common import *
 
@@ -54,6 +61,10 @@ def t3_probe(
     One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` wanting ``z`` on the point ``x``
     (a corewise call). Taylor coefficients on the jet shape ``order`` (``()`` for none).
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_probe : the uniform layer's twin (a uniform point given here is refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -68,6 +79,7 @@ def t3_probe(
     >>> print([zi.shape for zi in z])
     [(3, 4), (3, 5), (3, 6)]
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_probe', 'ut3_sampling.ut3_probe')
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order)
     return z
 
@@ -86,6 +98,10 @@ def tv_probe(
 
     One call of :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` wanting ``Jp``.
 
+    See Also
+    --------
+    t3toolbox.backend.utv_sampling.utv_probe : the uniform layer's twin (a uniform point given here is refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -100,6 +116,7 @@ def tv_probe(
     >>> print([a.shape for a in Jp])
     [(3, 4), (3, 5), (3, 6)]
     '''
+    sampling_variables._require_layout(frame, 'ragged', 'tv_probe', 'utv_sampling.utv_probe')
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order, variations=variations)
     return Jp
 
@@ -129,6 +146,11 @@ def tv_probe_transpose(
     iterative solver), call :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the
     frame's sweeps are then computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.utv_sampling.utv_probe_transpose : the uniform layer's twin (a uniform point given here is
+        refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -145,6 +167,7 @@ def tv_probe_transpose(
     >>> print(bool(np.isclose(pair((V, H), variations), sum(float(np.sum(a * a)) for a in Jp))))       # <p, J^T J p> = |J p|^2
     True
     '''
+    sampling_variables._require_layout(frame, 'ragged', 'tv_probe_transpose', 'utv_sampling.utv_probe_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     (blocks,) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples)
@@ -177,6 +200,12 @@ def t3_probe_ambient_transpose(
     Returns CP ``factors`` (factor ``k`` has the diagonal structure: rank slot ``k`` = ``c_k``,
     the others = ``ww_k``), in the layout :py:func:`t3_conversions.t3_from_canonical` consumes.
 
+    Raises
+    ------
+    TypeError
+        If ``ww`` (or, for probe, ``c``) is not a tuple or a list of arrays, one per mode (one packed array: use
+        :py:func:`~t3toolbox.backend.packing.unpack_vectors`).
+
     Examples
     --------
     The adjoint of ``probe`` on the full tensor space, ``<J^T c, T> = <c, dense_probe(T, ww)>``. **The argument order**
@@ -195,6 +224,8 @@ def t3_probe_ambient_transpose(
     >>> print(abs(lhs - pair(right)) < 1e-12 * abs(lhs), abs(lhs - pair(wrong)) < 1e-12 * abs(lhs))
     True False
     '''
+    _require_per_mode(ww, 't3_probe_ambient_transpose', 'the input jets ww are')
+    _require_per_mode(c, 't3_probe_ambient_transpose', 'c is')
     use_jax = tree_contains_jax((c, ww))
     xnp, _, _ = get_backend(False, use_jax)
     d = len(ww)
@@ -235,6 +266,11 @@ def t3_probe_corewise_tangent(
     :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the point's sweeps are then
     computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_probe_corewise_tangent : the uniform layer's twin (a uniform point given here is
+        refused).
+
     Examples
     --------
     ``z`` is homogeneous of degree ``2d`` in the cores, so the derivative along ``x`` itself is ``2d z`` (Euler):
@@ -252,6 +288,8 @@ def t3_probe_corewise_tangent(
     >>> print(all(np.allclose(a, 6 * b) for a, b in zip(Jx, z)))        # Euler: J x = 2d z
     True
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_probe_corewise_tangent',
+                                       'ut3_sampling.ut3_probe_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions)
     return Jp
@@ -278,6 +316,11 @@ def t3_probe_corewise_transpose(
     ``x`` wanting ``JtJp`` with ``c`` held as ``Jp``. Summed over the samples by default. For repeated calls at one
     frame (inside an iterative solver), call :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with
     ``held=``: the frame's sweeps are then computed once.
+
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_probe_corewise_transpose : the uniform layer's twin (a uniform point given here
+        is refused).
 
     Examples
     --------
@@ -307,6 +350,8 @@ def t3_probe_corewise_transpose(
     >>> print(abs(lhs - pair(right)) < 1e-12 * abs(lhs), abs(lhs - pair(wrong)) < 1e-12 * abs(lhs))
     True False
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_probe_corewise_transpose',
+                                       'ut3_sampling.ut3_probe_corewise_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples)
@@ -340,6 +385,11 @@ def t3_probe_corewise_hessian(
     :py:func:`~t3toolbox.backend.sampling_variables.sampling_variables` with ``held=``: the frame's sweeps are then
     computed once.
 
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_probe_corewise_hessian : the uniform layer's twin (a uniform point given here is
+        refused).
+
     Examples
     --------
     >>> import numpy as np
@@ -355,6 +405,8 @@ def t3_probe_corewise_hessian(
     >>> print([b.shape for b in KB], [g.shape for g in KG])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
+    sampling_variables._require_layout(x, 'ragged', 't3_probe_corewise_hessian',
+                                       'ut3_sampling.ut3_probe_corewise_hessian')
     held = sampling_variables.HeldVariables(r=c)
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
@@ -365,6 +417,18 @@ def t3_probe_corewise_hessian(
 ###############################################
 ##########    Probe dense tensor    ###########
 ###############################################
+
+def _require_per_mode(
+        value:     typ.Any,                 # what a function with no point or frame was given for a per-mode argument
+        function:  str,                     # the function, 'dense_probe', for the message
+        what:      str,                     # 'the input jets ww are', 'c is'
+) -> None:
+    '''A per-mode argument of a function with no point or frame (an ambient transpose, a dense function), which reads
+    no layer off an object: a tuple or a list of ``d`` arrays, else a ``TypeError`` naming the fix.'''
+    if packing._form(value) != 'ragged':
+        raise TypeError('%s: %s a tuple or a list of d arrays, one per mode%s; got %s'
+                        % (function, what, packing._UNPACK, packing._given(value)))
+
 
 def _dense_contract_one_mode(
         A:          NDArray,    # shape=[W]+C+(the modes not yet contracted)
@@ -499,7 +563,8 @@ def dense_probe(
     Raises
     ------
     TypeError
-        If ``order`` is not a tuple of integers (an integer is not a jet shape).
+        If ``order`` is not a tuple of integers (an integer is not a jet shape), or ``ww`` is not a tuple or a list (one
+        packed array: use :py:func:`~t3toolbox.backend.packing.unpack_vectors`).
     ValueError
         If an entry of ``order`` is negative, or an input does not have the jet axes of the jet shape (each of
         at least one slot), the sample stack of ``ww[0]`` or the length of its mode.
@@ -602,4 +667,5 @@ def dense_probe(
         ...
     TypeError: dense_probe: order is the jet shape, a tuple of maximum orders, ...
     """
+    _require_per_mode(ww, 'dense_probe', 'the input jets ww are')
     return tuple(_dense_jet(T, ww, order, ii, 'dense_probe') for ii in range(len(ww)))

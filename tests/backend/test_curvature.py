@@ -665,7 +665,7 @@ def _plain_blocksum(kind, z, sample, theta, dirs, kk, cc):
     nW = (sample[0].ndim - 1) if kind != 'entries' else sample.ndim - 1
     th_c, dir_kc = _elem(theta, cc), _elem(dirs, kk + cc)
     one = _plain_ops(kind)[1]
-    return oracles.blocksum(one(_plain_residual_at(kind, z, nW, cc), sample, oracles.doubled(th_c, dir_kc)), th_c)
+    return oracles.blocksum(one(_plain_residual_at(kind, z, nW, cc), tuple(sample), oracles.doubled(th_c, dir_kc)), th_c)
 
 
 class TestPlainKindsTwoHole(unittest.TestCase):
@@ -694,7 +694,7 @@ class TestPlainKindsTwoHole(unittest.TestCase):
                         continue                                    # the extra structures at one stack
                     with self.subTest(kind=kind, structure=name, K=K, C=C):
                         _, theta, sample, z, dirs = _plain_problem(kind, struct, K, C, (5,), rng, raw)
-                        got = hess(z, sample, theta, dirs)
+                        got = hess(z, tuple(sample), theta, dirs)
                         for blk, ref_c in zip(got[0] + got[1], dirs[0] + dirs[1]):
                             self.assertEqual(blk.shape, ref_c.shape)
                         for kk in np.ndindex(*K):
@@ -714,11 +714,11 @@ class TestPlainKindsTwoHole(unittest.TestCase):
             for name, struct in _PD_STRUCTURES.items():
                 with self.subTest(kind=kind, structure=name):
                     _, theta, sample, z, dirs = _plain_problem(kind, struct, (), (), (6,), rng)
-                    got = hess(z, sample, theta, dirs)
+                    got = hess(z, tuple(sample), theta, dirs)
                     d = len(struct[0])
                     hs = [0.1 / 2 ** k for k in range(d)]
                     weights = np.linalg.solve(np.array([[h ** (2 * j) for j in range(d)] for h in hs]).T, np.eye(d)[0])
-                    g = lambda t: one(z, sample, cw.corewise_add(theta, cw.corewise_scale(dirs, t)))
+                    g = lambda t: one(z, tuple(sample), cw.corewise_add(theta, cw.corewise_scale(dirs, t)))
                     fd = None
                     for w, h in zip(weights, hs):
                         term = cw.corewise_scale(cw.corewise_sub(g(h), g(-h)), w * 0.5 / h)
@@ -733,33 +733,37 @@ class TestPlainKindsTwoHole(unittest.TestCase):
             for W, K, C in [((2, 3), (2, 2), (2, 3)), ((), (2,), (2,)), ((4,), (), ())]:
                 with self.subTest(kind=kind, W=W, K=K, C=C):
                     _, theta, sample, z, dirs = _plain_problem(kind, _MINIMAL, K, C, W, rng)
-                    got = hess(z, sample, theta, dirs)
+                    got = hess(z, tuple(sample), theta, dirs)
                     for cc in np.ndindex(*C):
                         z_c = _plain_residual_at(kind, z, len(W), cc)
                         for kk in np.ndindex(*K):
-                            ref = hess(z_c, sample, _elem(theta, cc), _elem(dirs, kk + cc))
+                            ref = hess(z_c, tuple(sample), _elem(theta, cc), _elem(dirs, kk + cc))
                             self.assertLess(_relerr_tree(_elem(got, kk + cc), ref), 1e-13)
 
     def test_uniform_supercores(self):
-        """The kernels are polymorphic: packed uniform supercores (clean padding) give the ragged real block."""
+        """The uniform twins (``ut3_sampling``; the ragged functions refuse a uniform point and name them) on packed
+        uniform supercores (clean padding) give the ragged real block."""
         import t3toolbox.backend.ut3_conversions as u3c
         import t3toolbox.backend.ut3_operations as u3o
+        import t3toolbox.backend.ut3_sampling as ut3_sampling
         rng = np.random.default_rng(57)
         for kind in _PLAIN_KINDS:
             hess = _plain_ops(kind)[0]
+            twin = getattr(ut3_sampling, 'ut3_%s_corewise_hessian' % kind)
+            uhess = lambda z, s, th, dd: twin(th, s, z, dd)                     # the argument order of _plain_ops
             for name, struct in _PD_STRUCTURES.items():
                 for K, C in [((2,), ()), ((2, 3), (2,))]:
                     with self.subTest(kind=kind, structure=name, K=K, C=C):
                         shape, tr, ttr = struct
                         d = len(shape)
                         _, theta, sample, z, dirs = _plain_problem(kind, struct, K, C, (7,), rng)
-                        rag = hess(z, sample, theta, dirs)
+                        rag = hess(z, tuple(sample), theta, dirs)
                         N, n, r = max(shape), max(tr) + 1, max(ttr) + 1      # forced-larger padding everywhere
                         th_u = u3c.t3_to_ut3(theta, N=N, n=n, r=r, squash_tails=False)   # P12: the uniform .data
                         dir_u = u3c.t3_to_ut3(dirs, N=N, n=n, r=r, squash_tails=False)[:2]
                         s_u = sample if kind == 'entries' else u3o.pack_vectors(sample, N)
                         z_u = u3o.pack_vectors(z, N) if kind == 'probe' else z
-                        oB, oG = hess(z_u, s_u, th_u, dir_u)
+                        oB, oG = uhess(z_u, s_u, th_u, dir_u)
                         self.assertEqual(oB.shape, (d,) + K + C + (n, N))
                         self.assertEqual(oG.shape, (d,) + K + C + (r, n, r))
                         real = ([oB[i][..., :tr[i], :shape[i]] for i in range(d)],
@@ -776,7 +780,7 @@ class TestPlainKindsTwoHole(unittest.TestCase):
                     with self.subTest(kind=kind, structure=name, C=C):
                         n_dir = 4
                         _, theta, sample, z, dirs = _plain_problem(kind, struct, (n_dir,), C, (5,), rng)
-                        Kd = hess(z, sample, theta, dirs)
+                        Kd = hess(z, tuple(sample), theta, dirs)
                         c = 'abcdef'[:len(C)]
                         gram = sum(np.einsum('k%sx,l%sx->kl%s' % (c, c, c),
                                              a.reshape((n_dir,) + C + (-1,)), b.reshape((n_dir,) + C + (-1,)))
@@ -800,24 +804,24 @@ class TestPlainKindsTwoHole(unittest.TestCase):
                 hess, one = _plain_ops(kind)
                 _, theta, sample, _, dirs = _plain_problem(kind, struct, (), (), W, rng)
                 forward = {'probe': probing.t3_probe, 'apply': bapply.t3_apply, 'entries': bentries.t3_entries}[kind]
-                fwd = lambda cores: forward(cores, sample)
+                fwd = lambda cores: forward(cores, tuple(sample))
                 y = fwd(_unit_point(struct))
                 if w is None:
                     w2 = lambda r: r
                 else:                                            # probe's per-mode row: omega_i^2 on mode i
                     w2 = lambda r: [ri * wi ** 2 for ri, wi in zip(r, w)]
                 sub = (lambda a, b: [p - q for p, q in zip(a, b)]) if kind == 'probe' else (lambda a, b: a - b)
-                grad = lambda cores: one(w2(sub(fwd(cores), y)), sample, cores)
+                grad = lambda cores: one(w2(sub(fwd(cores), y)), tuple(sample), cores)
                 h = 2e-5                            # a polynomial in h: central difference O(h^2)
                 shift = lambda t: cw.corewise_add(theta, cw.corewise_scale(dirs, t))
                 fd_hess = cw.corewise_scale(cw.corewise_sub(grad(shift(h)), grad(shift(-h))), 0.5 / h)
-                gn = one(w2(fwd(oracles.doubled(theta, dirs))), sample, theta)          # J theta_hat = S(Y)
+                gn = one(w2(fwd(oracles.doubled(theta, dirs))), tuple(sample), theta)   # J theta_hat = S(Y)
                 curv_fd = cw.corewise_sub(fd_hess, gn)
                 r = sub(fwd(theta), y)
-                got = hess(w2(r), sample, theta, dirs)
+                got = hess(w2(r), tuple(sample), theta, dirs)
                 self.assertLess(_relerr_tree(got, curv_fd), 1e-6)
                 if w is not None:
-                    unweighted = hess(r, sample, theta, dirs)
+                    unweighted = hess(r, tuple(sample), theta, dirs)
                     self.assertGreater(_relerr_tree(unweighted, curv_fd), 1e-2)       # the weight is not a no-op
 
 
@@ -830,7 +834,7 @@ _DERIV_KINDS = ('apply_derivatives', 'entries_derivatives')
 def _deriv_sample(kind, shape, W, rng):
     """The paired sample: ``(ww, pp)`` or ``(index, pp)``."""
     if kind == 'entries_derivatives':
-        first = np.stack([np.asarray(rng.integers(0, N, size=W)) for N in shape])    # (d,)+W
+        first = tuple(np.asarray(rng.integers(0, N, size=W)) for N in shape)     # index^d, elm_shape=W
     else:
         first = [rng.standard_normal(W + (N,)) for N in shape]
     return first, [rng.standard_normal(W + (N,)) for N in shape]
@@ -1429,7 +1433,7 @@ def _plain_fit(kind, struct, W, rng, C=(), block_weight=None, geom=_MANIFOLD, no
     x, other = _unit_point(struct, C), _unit_point(struct)                 # the data shared by C (size-1 C axes)
     shape = struct[0]
     if kind == 'entries':
-        sample = np.stack([rng.integers(0, N, size=W) for N in shape])
+        sample = tuple(rng.integers(0, N, size=W) for N in shape)
     else:
         sample = [rng.standard_normal(W + (N,)) for N in shape]
     clean = {'probe': probing.t3_probe, 'apply': bapply.t3_apply, 'entries': bentries.t3_entries}[kind](other, sample)
@@ -1929,10 +1933,10 @@ class TestRequiredSixthOperation(unittest.TestCase):
         other = t3.TuckerTensorTrain(*_unit_point(_MINIMAL))
         fits = {'probe': F.fit(_MANIFOLD, 'probe', ww, other.probe(ww)),
                 'apply': F.fit(_MANIFOLD, 'apply', ww, other.apply(ww)),
-                'entries': F.fit(_MANIFOLD, 'entries', index, other.entries(index))}
+                'entries': F.fit(_MANIFOLD, 'entries', tuple(index), other.entries(tuple(index)))}
         for kind in ('apply', 'entries', 'probe'):
-            fits[kind + ' along lines'] = F.derivative_fit(_MANIFOLD, kind, 1, index if kind == 'entries' else ww, pp,
-                                                           dd.forward(other, kind, index if kind == 'entries' else ww,
+            fits[kind + ' along lines'] = F.derivative_fit(_MANIFOLD, kind, 1, tuple(index) if kind == 'entries' else ww, pp,
+                                                           dd.forward(other, kind, tuple(index) if kind == 'entries' else ww,
                                                                       pp, 1), shape=_MINIMAL[0])
         for name, fit in fits.items():
             for layer in ('ragged', 'uniform'):

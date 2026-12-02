@@ -313,7 +313,7 @@ def _batch(kind, order, W, rng, target, block_weight=None):
     """A batch of ``target``'s exact data at a random sample; ``block_weight`` one value per block
     (``_weight_shape``), the batch's block weight."""
     if kind == 'entries':
-        index = np.stack([rng.integers(0, N, W) for N in SH])
+        index = tuple(rng.integers(0, N, W) for N in SH)
         y = target.entries(index)
         return LeastSquaresBatch(kind, order, index, y, block_weight=block_weight)
     sample = _jets(order, W, rng)

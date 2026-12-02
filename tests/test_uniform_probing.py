@@ -154,7 +154,7 @@ class TestUT3TangentForward(unittest.TestCase):
         nW = int(np.prod(W)) if W else 1
         for i, leaf in enumerate(self._leaves(v)):
             u = ee.reshape((nW, -1))[:, i]
-            self.assertTrue(np.allclose(u, np.asarray(leaf.entries(index)), atol=1e-9),
+            self.assertTrue(np.allclose(u, np.asarray(leaf.entries(tuple(index))), atol=1e-9),
                             msg='entries element %d' % i)
 
     def test_probe(self):
@@ -237,11 +237,11 @@ class TestUT3TangentForwardDerivatives(unittest.TestCase):
                                         atol=1e-8), msg='apply_deriv element %d' % i)
 
     def _check_entries(self, v, index, pp, W):
-        ee = np.asarray(dd.forward(v, 'entries', index, pp, _ORDER))
+        ee = np.asarray(dd.forward(v, 'entries', tuple(index), pp, _ORDER))
         nW, O = (int(np.prod(W)) if W else 1), _ORDER + 1
         for i, leaf in enumerate(self._leaves(v)):
             u = ee.reshape((O, nW, -1))[:, :, i]
-            self.assertTrue(np.allclose(u, np.asarray(dd.forward(leaf, 'entries', index, pp, _ORDER)).reshape((O, nW)),
+            self.assertTrue(np.allclose(u, np.asarray(dd.forward(leaf, 'entries', tuple(index), pp, _ORDER)).reshape((O, nW)),
                                         atol=1e-8), msg='entries_deriv element %d' % i)
 
     def test_probe(self):
@@ -307,8 +307,8 @@ class TestUniformT3PlainDerivatives(unittest.TestCase):
                     x, xu = self._models(C, fp)
                     self.assertTrue(np.allclose(np.asarray(dd.forward(xu, 'apply', ww, pp, _ORDER)),
                                                 np.asarray(dd.forward(x, 'apply', ww, pp, _ORDER)), atol=1e-9))
-                    self.assertTrue(np.allclose(np.asarray(dd.forward(xu, 'entries', index, pp, _ORDER)),
-                                                np.asarray(dd.forward(x, 'entries', index, pp, _ORDER)), atol=1e-9))
+                    self.assertTrue(np.allclose(np.asarray(dd.forward(xu, 'entries', tuple(index), pp, _ORDER)),
+                                                np.asarray(dd.forward(x, 'entries', tuple(index), pp, _ORDER)), atol=1e-9))
 
 
 class TestUT3TangentTranspose(unittest.TestCase):
@@ -433,7 +433,7 @@ class TestUT3CorewiseTranspose(unittest.TestCase):
                 x, xu = self._xs(C)
                 c = np.random.randn(*((2,) + C))
                 self._cmp(*xu.entries_corewise_transpose(index, c=c),
-                          *x.entries_corewise_transpose(index, c=c))
+                          *x.entries_corewise_transpose(tuple(index), c=c))
 
     def test_probe_corewise(self):
         ww = _probe_vectors((2,))
@@ -500,12 +500,12 @@ class TestUT3TangentTransposeDerivatives(unittest.TestCase):
         for C, K in _CONFIGS:
             with self.subTest(C=C, K=K):
                 v = _uniform_tangent(C, K)
-                self._adjoint(v, lambda: dd.forward(v, 'entries', index, pp, _ORDER),
-                              lambda r: dd.tangent_transpose(ut3m.UT3Tangent, 'entries', r, index, pp, v.frame, _ORDER, sum_over_probes=True))
+                self._adjoint(v, lambda: dd.forward(v, 'entries', tuple(index), pp, _ORDER),
+                              lambda r: dd.tangent_transpose(ut3m.UT3Tangent, 'entries', r, tuple(index), pp, v.frame, _ORDER, sum_over_probes=True))
         with self.subTest('varying_C'):
             v = _varying_C_tangent()
-            self._adjoint(v, lambda: dd.forward(v, 'entries', index, pp, _ORDER),
-                          lambda r: dd.tangent_transpose(ut3m.UT3Tangent, 'entries', r, index, pp, v.frame, _ORDER, sum_over_probes=True))
+            self._adjoint(v, lambda: dd.forward(v, 'entries', tuple(index), pp, _ORDER),
+                          lambda r: dd.tangent_transpose(ut3m.UT3Tangent, 'entries', r, tuple(index), pp, v.frame, _ORDER, sum_over_probes=True))
 
     def test_sum_over_probes_is_W_sum(self):
         # sum_over_probes=True == Σ_W (sum_over_probes=False): the kept-W gradient summed over its W axis
@@ -555,8 +555,8 @@ class TestUT3CorewiseTransposeDerivatives(unittest.TestCase):
             with self.subTest(C=C):
                 x, xu = self._xs(C)
                 c = np.random.randn(*((_ORDER + 1, 2) + C))
-                self._cmp(*dd.corewise_transpose(xu, 'entries', c, index, pp, _ORDER, sum_over_probes=True),
-                          *dd.corewise_transpose(x, 'entries', c, index, pp, _ORDER, sum_over_probes=True))
+                self._cmp(*dd.corewise_transpose(xu, 'entries', c, tuple(index), pp, _ORDER, sum_over_probes=True),
+                          *dd.corewise_transpose(x, 'entries', c, tuple(index), pp, _ORDER, sum_over_probes=True))
 
     def test_probe_corewise(self):
         ww, pp = _probe_vectors((2,)), _pert_vectors((2,))
@@ -673,8 +673,8 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                                                        dd.forward(d, 'probe', ww, pp, _ORDER)))
                 self.assertTrue(np.allclose(np.asarray(dd.forward(v, 'apply', ww, pp, _ORDER)),
                                             np.asarray(dd.forward(d, 'apply', ww, pp, _ORDER)), atol=1e-8))
-                self.assertTrue(np.allclose(np.asarray(dd.forward(v, 'entries', index, pp, _ORDER)),
-                                            np.asarray(dd.forward(d, 'entries', index, pp, _ORDER)), atol=1e-8))
+                self.assertTrue(np.allclose(np.asarray(dd.forward(v, 'entries', tuple(index), pp, _ORDER)),
+                                            np.asarray(dd.forward(d, 'entries', tuple(index), pp, _ORDER)), atol=1e-8))
 
     def test_transpose_garbage_robust(self):
         ww, pp, index = _probe_vectors((2,)), _pert_vectors((2,)), _index((2,))
@@ -685,7 +685,7 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                 r = [np.random.randn(*z.shape) for z in dd.forward(v, 'probe', ww, pp, _ORDER)]
                 c = np.random.randn(*np.asarray(dd.forward(v, 'apply', ww, pp, _ORDER)).shape)
                 T = ut3m.UT3Tangent
-                pairs = [('probe', (r, ww, pp)), ('apply', (c, ww, pp)), ('entries', (c, index, pp))]
+                pairs = [('probe', (r, ww, pp)), ('apply', (c, ww, pp)), ('entries', (c, tuple(index), pp))]
                 for kind, args in pairs:
                     clean = dd.tangent_transpose(T, kind, *args, v.frame, _ORDER, sum_over_probes=True)
                     dirty = dd.tangent_transpose(T, kind, *args, bd, _ORDER, sum_over_probes=True)
@@ -706,7 +706,7 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                     exp = _expected_gauge_masks(v.frame, K_new)
                     outs = [dd.tangent_transpose(T, 'probe', r, ww, pp, v.frame, _ORDER, sum_over_probes=sop),
                             dd.tangent_transpose(T, 'apply', c, ww, pp, v.frame, _ORDER, sum_over_probes=sop),
-                            dd.tangent_transpose(T, 'entries', c, index, pp, v.frame, _ORDER, sum_over_probes=sop)]
+                            dd.tangent_transpose(T, 'entries', c, tuple(index), pp, v.frame, _ORDER, sum_over_probes=sop)]
                     for JT in outs:
                         for got, e in zip(JT.variations.masks.data, exp):
                             self.assertTrue(np.array_equal(got, e), msg='sop=%s' % sop)
@@ -725,8 +725,8 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                     dd.corewise_transpose(xu, 'apply', c, ww, pp, _ORDER, sum_over_probes=True),
                     dd.corewise_transpose(xd, 'apply', c, ww, pp, _ORDER, sum_over_probes=True)))
                 self.assertTrue(self._equal_supercores(
-                    dd.corewise_transpose(xu, 'entries', c, index, pp, _ORDER, sum_over_probes=True),
-                    dd.corewise_transpose(xd, 'entries', c, index, pp, _ORDER, sum_over_probes=True)))
+                    dd.corewise_transpose(xu, 'entries', c, tuple(index), pp, _ORDER, sum_over_probes=True),
+                    dd.corewise_transpose(xd, 'entries', c, tuple(index), pp, _ORDER, sum_over_probes=True)))
                 self.assertTrue(self._equal_supercores(
                     dd.corewise_transpose(xu, 'probe', zt, ww, pp, _ORDER, sum_over_probes=True),
                     dd.corewise_transpose(xd, 'probe', zt, ww, pp, _ORDER, sum_over_probes=True)))
@@ -860,7 +860,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
             ('apply', lambda f, s: utvs.utv_apply_transpose(f, ww, c, sum_over_samples=s),
              lambda f, r, s: bapply.tv_apply_transpose(f, ww, r, sum_over_samples=s), c),
             ('entries', lambda f, s: utvs.utv_entries_transpose(f, index, c, sum_over_samples=s),
-             lambda f, r, s: bentries.tv_entries_transpose(f, index, r, sum_over_samples=s), c),
+             lambda f, r, s: bentries.tv_entries_transpose(f, tuple(index), r, sum_over_samples=s), c),
         ]
 
     @staticmethod
@@ -930,7 +930,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
             ('apply', lambda d, s: ut3s.ut3_apply_corewise_transpose(d, ww, c, sum_over_samples=s),
              lambda x, r, s: bapply.t3_apply_corewise_transpose(x, ww, r, sum_over_samples=s), c),
             ('entries', lambda d, s: ut3s.ut3_entries_corewise_transpose(d, index, c, sum_over_samples=s),
-             lambda x, r, s: bentries.t3_entries_corewise_transpose(x, index, r, sum_over_samples=s), c),
+             lambda x, r, s: bentries.t3_entries_corewise_transpose(x, tuple(index), r, sum_over_samples=s), c),
         ]
 
     def test_corewise_transposes(self):
