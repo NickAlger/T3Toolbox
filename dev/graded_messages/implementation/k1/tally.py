@@ -68,7 +68,10 @@ RENAMED_BY_PART = {'0': RENAMED, '1': {  # K1 part 1's rename of the reference's
     'TestDataMetric::test_blocks_to_weight_and_the_batch_method': 'TestDataMetric::test_the_batch_method',
     'TestTheHelpers::test_the_weight_converter_and_prepare_derivative_data':
         'TestTheHelpers::test_the_block_weight_converter_and_the_prepare_functions'},
-    'k2': {}}  # K2 renames no test
+    'k2': {},  # K2 renames no test
+    'k3': {  # K3 part A: test_jets' TestCheckers loses its 13 tests of the deleted checkers; the two kept are renamed
+    'TestCheckers::test_the_validators_of_pp_are_gone': 'TestTheModule::test_the_validators_of_pp_are_gone',
+    'TestCheckers::test_every_public_function_has_a_doctest': 'TestTheModule::test_every_public_function_has_a_doctest'}}
 PART = next((arg.split('=')[1] for arg in sys.argv if arg.startswith('--part=')), '0')
 sys.argv = [arg for arg in sys.argv if not arg.startswith('--part=')]
 RENAMED = RENAMED_BY_PART[PART]
