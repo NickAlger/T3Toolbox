@@ -35,7 +35,7 @@ Yes, every step, with the points below (none needs a design change; each is a bu
 
 ## 2. How I apply the texts and keep the tree importable
 
-- One script per step in `k3/build/` (`stepN_edits.py`, in the form of `k2/records/step3_edits.py`): `fence(marker,
+- One script per step in `k3/steps/` (`stepN_edits.py`, in the form of `k2/records/step3_edits.py`): `fence(marker,
   k)` reads the k-th fenced block after a heading of `k3/prose_edits.md`; `sub(t, old, new)` asserts one occurrence;
   a guard at the top refuses an already-built file. Unchanged lines are left byte for byte (replacements are of
   whole spans located by content and `ast`, never by line number; no re-flow, no formatter). Code changes that carry
@@ -50,7 +50,7 @@ Yes, every step, with the points below (none needs a design change; each is a bu
 ## 3. The first long run, and when
 
 After step 3 (the callers moved; packing changed in step 2 is checked by `tests/test_packing.py` alone first): the
-full suite, `-v`, `-n 2`, detached (`run_gate.sh --detach -n 2 -l k3/build/step3` with the suite only, or the plain
+full suite, `-v`, `-n 2`, detached (`run_gate.sh --detach -n 2 -l k3/steps/step3` with the suite only, or the plain
 `pytest -v` detached and waited on by PID), about 20 to 35 minutes at 13 GB. Its red list, by node, against plan
 §1 step 3's expected state; the `-v` log gzipped into `k3/`. **I ask the orchestrator before starting it,** since
 part T's evidence may hold the machine.

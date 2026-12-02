@@ -1,0 +1,11 @@
+#!/bin/bash
+# Remake the scratch tree from the working tree and apply the build steps given (e.g. ./remake.sh 2 3).
+set -e
+B=$(cd $(dirname $0) && pwd)
+S=/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k3_partA_build/tree
+R=/home/nick/repos/T3Toolbox
+rm -rf $S && mkdir -p $S
+cd $R && cp -r t3toolbox tests docs examples README.md pyproject.toml $S/
+find $S -name __pycache__ -prune -exec rm -rf {} +
+cd $B
+for k in "$@"; do python3 step$k.py $S; done

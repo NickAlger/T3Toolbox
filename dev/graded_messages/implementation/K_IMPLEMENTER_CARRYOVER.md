@@ -978,27 +978,70 @@ step's expected state.
   orchestrator before any run longer than one test file.
 - `jax.jit(lambda u, i: u.entries(i))(ux, list_index)` fails in `_as_index` today: K4's, not K3's.
 
-## K3 part A: the build (the builder, 2026-12-02, on a scratch copy while part T holds the working tree)
+## K3 part A: the build (the builder, 2026-12-02; steps 2 and 3 stand on a scratch copy; a successor takes step 4)
 
-- Scripts in `k3/build/`: `_edit.py` (helpers: `fence`, `sub` asserting one occurrence, `header`, `refill` = re-fill a
-  paragraph from the line where the changed text starts, `Files` = write only after every assertion and the
-  120-column check of new lines), `step2.py` (packing), `step3.py` (the callers, the pages, README, example),
-  `remake.sh 2 3` (re-copy the working tree to `scratchpad/k3_partA_build/tree` and apply the steps). Each step takes
-  the tree root as its argument; run them on the working tree in the same order once part T is committed.
-- Step 2 on the copy: `test_packing` 40 passed; packing doctests pass. Step 3 on the copy: the touched modules'
-  doctests pass (TT 75, manifold 12, uniform 14, fitting 5, uniform_fitting 2, frontend fitting 3, optimizers 2,
-  packing 14). Light runs' red (logs in `scratchpad/k3_partA_build/logs/`): test_packing's checker-scan
-  (`test_no_backend_module_but_packing_names_its_checkers`, M-2's node), test_frontend_sampling 12 (the array-index
-  refusal rows: C3 now `TypeError`), test_least_squares_oracle `TestTheBatch::test_check` (packed probe full weight
-  and array index refused by the batch's check), test_jets 34 (TestCheckers: the batch-check rows and the scan;
-  deleted in step 5), test_data_preparation 3, test_oracle_data_space 10, test_transposes_typed 1 (part T's
-  batch-path nodes, to convert in step 3). Green: TT, manifold, sampling_typed, block_sums.
-- Not yet: step 3's test conversions (the nodes part T left for the batch path), step 4 onward.
-- Also green on the step-3 copy: test_engine_data_space, test_sampling_uniform, test_uniform_probing (the uniform
-  frontend's `_check_sample` onto packing). Done meanwhile: plan §1a (M-2, step 3's expected red by node), prose §0's
-  superseded A4 row deleted (B4), the `See Also` sentence corrected (M-1). **Next for a successor:** step 3's test
-  conversions (the batch-path nodes of plan §1a, as pasted pairs in `k3/convert_tests.py` style), then step 4 (the
-  refusers: prose §5.1 to §5.6, §5.14, `_check_against_z` §5.4 (d), the `_y_metric_y_terms` / `_take_data_space` texts
-  §5.7 (f), (g)), written as `k3/build/step4.py` on the same helpers. `refill` stops at a blank line, a `>>>` line, a
-  line starting with quotes or a line ending a docstring; it does not know markdown list items (do those by hand, as
-  step3 does the glossary).
+**Where it stands.** Texts signed off (round 2, decision 105). Part T not yet committed when I stopped, so nothing is
+built on the working tree: steps 2 and 3 (and step 3's test conversions) are scripts proven on a scratch copy.
+`K3_partA_BUILD_NOTES.md` (B1 to B6, agreed by the orchestrator) and plan §1a (step 3's expected red, by node, M-2)
+are mine.
+
+**The scripts, `k3/steps/`** (not `build/`: `.gitignore` ignores every `build/`). Each takes the tree root:
+`python3 stepN.py TREE`. `remake.sh 2 3 3_tests` deletes and re-copies the working tree's `t3toolbox/`, `tests/`,
+`docs/`, `examples/`, `README.md`, `pyproject.toml` to `scratchpad/k3_partA_build/tree` and applies the named steps in
+order (rerun it whenever part T's review changes a test). On the working tree, once part T is committed: run
+`step2.py`, `step3.py`, `step3_tests.py` with the repository root. Run with `python -B`, `PYTHONPATH` = the tree.
+
+**`_edit.py`, the helpers, and their limits.** `fence(marker, k)`: the k-th ```text/```python block after the first
+occurrence of `marker` in `k3/prose_edits.md`. `sub(t, old, new)`: asserts exactly one occurrence. `header(t, name,
+cls=None)`: a def's lines from `def` to the line before its body (the docstring excluded), by `ast`. `refill(t, old,
+new, first=False)`: replaces `old` (which may cross line breaks) inside one paragraph and re-wraps from the line
+where `old` starts to the paragraph's end at 120 columns, that line's indentation; a paragraph ends at a blank line,
+a `>>>` line, a line starting with quotes, or a line ending a docstring. It does not know markdown list items or
+`# ` comment blocks (step 3 does the glossary and the `uniform_fitting` comment by hand) and it does not start a
+paragraph on a docstring's opening line. `Files`: reads once, writes nothing unless every assertion passed and every
+NEW line is within 120 columns (old long lines are left alone).
+
+**Step 2 (`step2.py`, packing only).** `_index_member` returns the member as one array (itself if an array, else
+`xnp.asarray` with xnp jax when a leaf is jax: a list of traced scalars works); `_require_index_members` refuses an
+empty index (R0), returns the tuple of members (dtype, then shape checks); `check_index` ignores the return,
+`_check_data` reads `W` off `members[0]`, `pack_index` stacks the members (P3); `check_vectors` reads the order, then
+the form (S1), then `shape`; C1 and C2 messages carry `_UNPACK` (a module constant, the shared clause); prose §3's
+signatures for the readers, `pack_index`, `check_index`, `check_entries_data`, `check_entries_full_weight`; §5.4 (a),
+(b), (c), (e) texts. **Moved to step 4:** `_check_against_z` (§5.4 (d), rows K1, K2) and the batch's §5.7 (f), (g)
+texts, because they describe the refusals step 4 adds.
+
+**Step 3 (`step3.py`).** `tucker_tensor_train.py` and `manifold.py`: `packing.check_vectors` / `check_index`, no
+`_as_index` (kept in the module for the uniform frontend until K4), `import numbers`, `jets` import dropped (unused),
+§1's entries texts and examples, §3's signatures, the `Raises` of §5.9 and §5.10 with §7's "(a bool included)".
+`uniform_tucker_tensor_train._check_sample` (§5.11; it reads `np.ndim(sample)` to pass an index with no axis as
+given). `backend/fitting.py`: fields and `__init__` exact types, `import numbers`, class and `check` docstrings
+(§4), `check` three-way (note §3.8), `_w_axes`/`_W` (§5.7 (d); B0 in `_W`), `take` (a ragged index drawn member by
+member through the reader, returned as a tuple; its example). `uniform_fitting`: imports `packing`, `pack_sample`
+packs a ragged index with `pack_index`, §5.8 texts and example. `fitting._is_packed` (§5.12), `_old_fit`
+`tuple(index)` both places (§5.13). §6: `getting_started.rst`, `entries_apply_probe.md:61`, `glossary.md` (by hand),
+`README.md:74`, the example. Import edges added: `packing` into `tucker_tensor_train`, `manifold`,
+`uniform_tucker_tensor_train`, `uniform_fitting`; `test_import_graph` pins none.
+
+**`step3_tests.py`** (part T's standard): MADE `tuple(...)` where the index is made in `test_data_preparation`
+(`:101`), `test_oracle_data_space.sample_of`, `test_least_squares_oracle.jet_sample`, `test_transposes_typed:239`;
+IDIOM `tuple(a[rest] for a in sample)` (`test_oracle_data_space:623`) and `tuple(a[idx] for a in full.sample)`
+(`test_least_squares_oracle:448`); EXPECT `test_least_squares_oracle::TestTheBatch::test_check`'s probe `'full
+weight'` row (`np.ones(7)`, one array) becomes `TypeError` (C2): a change of behaviour, for the handover.
+
+**Light runs on the copy** (logs `scratchpad/k3_partA_build/logs/`). Module doctests of every touched module pass.
+After step 3 + its conversions: green `test_data_preparation` (29, 143 subtests), `test_oracle_data_space` (15, 349),
+`test_least_squares_oracle` (19, 293), `test_transposes_typed` (5, 150), `test_tucker_tensor_train`, `test_manifold`,
+`test_sampling_typed`, `test_block_sums`, `test_engine_data_space`, `test_sampling_uniform`, `test_uniform_probing`.
+Red, as §1a says: `test_packing::TestTheModule::test_no_backend_module_but_packing_names_its_checkers` (step 5),
+`test_frontend_sampling::TestTheChecks::test_a_malformed_sample_raises` (12 subtests: array index now C3's
+`TypeError`; an EXPECT conversion, not yet written), `test_jets::TestCheckers` (34; deleted in step 5).
+
+**Not run** (wait for the machine): `test_dispatch` (the eleven `jit` nodes, red from step 3), `test_fitting`,
+`backend/test_curvature`, `backend/test_uniform_curvature`, `backend/test_optimizers`, `backend/test_uniform_fitting`,
+`test_optimizers_frontend`, the oracle sweeps; their batch-path nodes (plan §1a) are NOT yet converted; the full `-v`
+run against §1a. **Next:** those conversions (same script, after a run shows each node's cause), then `step4.py`.
+
+**Pitfalls met.** `header()`'s name must be the last backtick field of prose §3's heading; a refill that ran past a
+docstring's closing quotes swallowed code (fixed: a line ending in quotes ends the paragraph); the `(a bool included)`
+insertion needs a refill, not a `sub` (lines go past 120); `uniform_fitting` did not import `packing` (its doctest
+caught it); the prose mixes fenced blocks, inline "X becomes Y" and `...` elisions (split the fences on `...\n`).
