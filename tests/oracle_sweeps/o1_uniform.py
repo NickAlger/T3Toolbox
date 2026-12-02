@@ -68,7 +68,7 @@ def sweep(sname, struct, sh, force_pad):
             check('u_entries', sname, rep, C, W, (), sh, lambda: relerr(ux.entries(index), dense_entries(X, index, d, shape)))
             check('u_probe', sname, rep, C, W, (), sh, lambda: max(relerr(a, b) for a, b in zip(ux.probe(ww), dense_probe(X, ww, d))))
             check('u_apply_derivatives', sname, rep, C, W, (), sh, lambda: relerr(dd.forward(ux, 'apply', ww, pp, ORDER), dense_apply_jets(X, ww, pp, d, ORDER)))
-            check('u_entries_derivatives', sname, rep, C, W, (), sh, lambda: relerr(dd.forward(ux, 'entries', index, pp, ORDER), dense_apply_jets(X, onehots(index, shape), pp, d, ORDER)))
+            check('u_entries_derivatives', sname, rep, C, W, (), sh, lambda: relerr(dd.forward(ux, 'entries', tuple(index), pp, ORDER), dense_apply_jets(X, onehots(index, shape), pp, d, ORDER)))
             check('u_probe_derivatives', sname, rep, C, W, (), sh, lambda: max(relerr(a, b) for a, b in zip(dd.forward(ux, 'probe', ww, pp, ORDER), dense_probe_jets(X, ww, pp, d, ORDER))))
             # corewise transposes vs ragged (masked content)
             rng = np.random.RandomState(11)
@@ -77,11 +77,11 @@ def sweep(sname, struct, sh, force_pad):
             def _cw_vs_ragged(kind, sum_, deriv):
                 if deriv:
                     if kind == 'apply': gu = dd.corewise_transpose(ux, 'apply', cj, ww, pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'apply', cj, ww, pp, ORDER, sum_over_probes=sum_)
-                    elif kind == 'entries': gu = dd.corewise_transpose(ux, 'entries', cj, index, pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'entries', cj, index, pp, ORDER, sum_over_probes=sum_)
+                    elif kind == 'entries': gu = dd.corewise_transpose(ux, 'entries', cj, tuple(index), pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'entries', cj, tuple(index), pp, ORDER, sum_over_probes=sum_)
                     else: gu = dd.corewise_transpose(ux, 'probe', ztj, ww, pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'probe', ztj, ww, pp, ORDER, sum_over_probes=sum_)
                 else:
                     if kind == 'apply': gu = ux.apply_corewise_transpose(ww, c=c, sum_over_samples=sum_); gr = x.apply_corewise_transpose(ww, c=c, sum_over_samples=sum_)
-                    elif kind == 'entries': gu = ux.entries_corewise_transpose(index, c=c, sum_over_samples=sum_); gr = x.entries_corewise_transpose(index, c=c, sum_over_samples=sum_)
+                    elif kind == 'entries': gu = ux.entries_corewise_transpose(index, c=c, sum_over_samples=sum_); gr = x.entries_corewise_transpose(tuple(index), c=c, sum_over_samples=sum_)
                     else: gu = ux.probe_corewise_transpose(ww, c=zt, sum_over_samples=sum_); gr = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=sum_)
                 # gu: uniform grads -> compare to ragged grads via adjoint identity with a random ragged delta
                 # (convert uniform grad supercores to ragged by slicing real parts using ux's masks)
@@ -109,7 +109,7 @@ def sweep(sname, struct, sh, force_pad):
                 check('utv_entries', sname, rep, C, W, K, sh, lambda: relerr(v.entries(index), dense_entries(Vd, index, d, shape)))
                 check('utv_probe', sname, rep, C, W, K, sh, lambda: max(relerr(a, b) for a, b in zip(v.probe(ww), dense_probe(Vd, ww, d))))
                 check('utv_apply_derivatives', sname, rep, C, W, K, sh, lambda: relerr(dd.forward(v, 'apply', ww, pp, ORDER), dense_apply_jets(Vd, ww, pp, d, ORDER)))
-                check('utv_entries_derivatives', sname, rep, C, W, K, sh, lambda: relerr(dd.forward(v, 'entries', index, pp, ORDER), dense_apply_jets(Vd, onehots(index, shape), pp, d, ORDER)))
+                check('utv_entries_derivatives', sname, rep, C, W, K, sh, lambda: relerr(dd.forward(v, 'entries', tuple(index), pp, ORDER), dense_apply_jets(Vd, onehots(index, shape), pp, d, ORDER)))
                 check('utv_probe_derivatives', sname, rep, C, W, K, sh, lambda: max(relerr(a, b) for a, b in zip(dd.forward(v, 'probe', ww, pp, ORDER), dense_probe_jets(Vd, ww, pp, d, ORDER))))
                 rng = np.random.RandomState(21)
                 rk = np.asarray(rng.randn(*(W + K + C))); ztk = [rng.randn(*(W + K + C + (N,))) for N in shape]
@@ -117,7 +117,7 @@ def sweep(sname, struct, sh, force_pad):
                 def _adj(kind, sum_, deriv):
                     if deriv:
                         if kind == 'apply': Jv = dd.forward(v, 'apply', ww, pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'apply', rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
-                        elif kind == 'entries': Jv = dd.forward(v, 'entries', index, pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'entries', rkj, index, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        elif kind == 'entries': Jv = dd.forward(v, 'entries', tuple(index), pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'entries', rkj, tuple(index), pp, frame, ORDER, sum_over_probes=sum_); r = rkj
                         else: Jv = dd.forward(v, 'probe', ww, pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'probe', ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
                     else:
                         if kind == 'apply': Jv = v.apply(ww); t = ut3m.UT3Tangent.apply_transpose(frame, ww, c=rk, sum_over_samples=sum_); r = rk

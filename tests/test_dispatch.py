@@ -963,8 +963,8 @@ class TestDispatch(unittest.TestCase):
         for kind, module in modules.items():
             s = index if kind == 'entries' else ww
             kw = {} if kind == 'entries' else {'order': (2,)}
-            z = getattr(module, 't3_%s' % kind)(x, s, **kw)
-            Jp = getattr(module, 'tv_%s' % kind)(frame, var, s, **kw)
+            z = getattr(module, 't3_%s' % kind)(x, tuple(s), **kw)
+            Jp = getattr(module, 'tv_%s' % kind)(frame, var, tuple(s), **kw)
             calls = {
                 't3': (lambda x_, s_: getattr(module, 't3_%s' % kind)(x_, s_, **kw), x, s),
                 'tv': (lambda f_, v_, s_: getattr(module, 'tv_%s' % kind)(f_, v_, s_, **kw), frame, var, s),
@@ -1234,9 +1234,9 @@ class TestDispatch(unittest.TestCase):
             for dtype, smoke_tol in ((np.float64, 1e-12), (np.float32, 1e-5)):
                 T = rng.standard_normal(C + shape).astype(dtype)
                 if order is None:
-                    first = index
+                    first = tuple(index)
                     fn = lambda T, first: function(T, first)
-                    jfirst = jnp.asarray(first)
+                    jfirst = tuple(jnp.asarray(first))
                 else:
                     first = [rng.standard_normal(s + W + (n,)).astype(dtype) for s, n in zip(sizes, shape)]
                     fn = lambda T, first, order=order: function(T, first, order)
@@ -1296,7 +1296,7 @@ class TestDispatch(unittest.TestCase):
                     for a, b in zip(jax.tree_util.tree_leaves(out), jax.tree_util.tree_leaves(on_numpy)):
                         self.assertTrue(np.array_equal(np.asarray(a), b))
         index = np.stack([rng.integers(-n, n, size=W) for n in shape])
-        on_numpy = bjets.index_to_one_hot(index, shape)
+        on_numpy = bjets.index_to_one_hot(tuple(index), shape)
         self.assertTrue(all(common.is_numpy_ndarray(e) and e.dtype == np.float64 for e in on_numpy))
         one_hot = lambda index: bjets.index_to_one_hot(index, shape)
         self.assert_jit_jax(one_hot, jnp.asarray(index))
@@ -1532,7 +1532,7 @@ class TestDispatch(unittest.TestCase):
         pp = tuple(rnd(W, N) for N in STRUCT[0])
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(*STRUCT)).to_jax()
         samples = {'apply_derivatives': tuple(rnd(W, N) for N in STRUCT[0]),
-                   'entries_derivatives': jnp.asarray(np.stack([np.random.randint(0, N, size=W) for N in STRUCT[0]]))}
+                   'entries_derivatives': tuple(jnp.asarray(np.stack([np.random.randint(0, N, size=W) for N in STRUCT[0]])))}
         for name, first in samples.items():
             s = (first, pp)
             with self.subTest(kind=name):
@@ -3893,7 +3893,7 @@ class TestJetDtypeUnderX64(unittest.TestCase):
         F = order[0] + 1
         cp = [rng.standard_normal((F, W, n)) for n in shape]                   # a probe c, F + W + (Ni,)
         ca = rng.standard_normal((F, W))                                       # an apply c, F + W
-        index = np.stack([rng.integers(0, n, size=W) for n in shape])
+        index = tuple(rng.integers(0, n, size=W) for n in shape)
         ce = rng.standard_normal((W,))
         dirs = tuple(tuple(rng.standard_normal(c.shape) for c in cores) for cores in x.data)
         udirs = tuple(rng.standard_normal(c.shape) for c in ux.data[:2])
@@ -4132,7 +4132,7 @@ class TestCurvatureJvpOracle(unittest.TestCase):
         dirs = (tuple(rnd(2, *B.shape) for B in core_pair[0]), tuple(rnd(2, *G.shape) for G in core_pair[1]))
         ww = tuple(rnd(W, N) for N in STRUCT[0])
         pp = tuple(rnd(W, N) for N in STRUCT[0])
-        index = jnp.asarray(np.stack([np.random.randint(0, N, size=W) for N in STRUCT[0]]))
+        index = tuple(jnp.asarray(np.stack([np.random.randint(0, N, size=W) for N in STRUCT[0]])))
         zt = tuple(rnd(W, N) for N in STRUCT[0])
         zt_jets = tuple(rnd(order + 1, W, N) for N in STRUCT[0])
         c, c_jets = rnd(W), rnd(order + 1, W)

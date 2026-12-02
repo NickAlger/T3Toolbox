@@ -73,7 +73,7 @@ def make_sample(kind, shape, W, rng):
         return index
     if kind in ('apply_derivatives', 'probe_derivatives'):
         return (ww, pp)
-    return (index, pp)
+    return (tuple(index), pp)
 
 
 def make_weight(kind, d, order, wspec):

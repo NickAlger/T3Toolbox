@@ -91,7 +91,7 @@ def randn_like(rng, x):
 def sample_of(kind, rng, shape=STRUCT[0], order=()):
     """The kind's sample: ww (input jets of the given jet shape) or an index grid."""
     if kind == 'entries':
-        return np.stack([rng.integers(0, N, size=W) for N in shape])
+        return tuple(rng.integers(0, N, size=W) for N in shape)
     if order == ():
         return [rng.standard_normal(W + (N,)) for N in shape]
     return list(jets.affine_jet([rng.standard_normal(W + (N,)) for N in shape],
@@ -544,7 +544,7 @@ class TestTheCorewiseTangent(unittest.TestCase):
         for kind in KINDS:
             for order in ORDERS[kind]:
                 with self.subTest(kind=kind, order=order):
-                    s = jet_sample(kind, self.rng, order)
+                    s = tuple(jet_sample(kind, self.rng, order))
                     kw = order_kw(kind, order)
                     J = call(kind, 't3_%s_corewise_tangent', self.x.data, s, self.dirs, **kw)
                     lead = (slice(None),) * (len(order) + len(W))           # F + W, then K
@@ -559,7 +559,7 @@ class TestTheCorewiseTangent(unittest.TestCase):
         for kind in KINDS:
             for order in ORDERS[kind]:
                 with self.subTest(kind=kind, order=order):
-                    s = jet_sample(kind, self.rng, order)
+                    s = tuple(jet_sample(kind, self.rng, order))
                     kw = order_kw(kind, order)
                     J = call(kind, 't3_%s_corewise_tangent', self.x.data, s, self.dirs, **kw)
                     sub = call(kind, 'tv_%s', cf, self.dirs, s, **kw)
@@ -596,7 +596,7 @@ class TestTheCorewiseHessianFlag(unittest.TestCase):
         for kind in KINDS:
             for order in ORDERS[kind]:
                 with self.subTest(kind=kind, order=order):
-                    s = jet_sample(kind, rng, order)
+                    s = tuple(jet_sample(kind, rng, order))
                     kw = order_kw(kind, order)
                     c = residual_like(kind, rng, call(kind, 't3_%s', x.data, s, **kw))
                     H = call(kind, 't3_%s_corewise_hessian', x.data, s, c, dirs, **kw)
@@ -630,7 +630,7 @@ class TestAgainstAutomaticDifferentiation(unittest.TestCase):
         for kind in KINDS:
             for order in ORDERS[kind]:
                 with self.subTest(kind=kind, order=order):
-                    s = jet_sample(kind, rng, order)
+                    s = tuple(jet_sample(kind, rng, order))
                     kw = order_kw(kind, order)
                     x_dot = randn_like(rng, x.data)
                     f = lambda y: call(kind, 't3_%s', y, s, **kw)
@@ -699,7 +699,7 @@ class TestTheUniformTwins(unittest.TestCase):
                 kw = order_kw(kind, order)
                 for form, s, packed in self.samples(kind, order):
                     with self.subTest(kind=kind, order=order, sample=form):
-                        base = s if not packed else self._ragged_of(s, order)
+                        base = tuple(s) if not packed else self._ragged_of(s, order)
                         z = call(kind, 't3_%s', x, base, **kw)
                         self.assert_vectors(kind, getattr(ut3s, 'ut3_%s' % kind)(xu, s, **kw), z, packed)
                         J = call(kind, 't3_%s_corewise_tangent', x, base, dirs, **kw)
@@ -722,7 +722,7 @@ class TestTheUniformTwins(unittest.TestCase):
                 kw = order_kw(kind, order)
                 for form, s, packed in self.samples(kind, order):
                     with self.subTest(kind=kind, order=order, sample=form):
-                        base = s if not packed else self._ragged_of(s, order)
+                        base = tuple(s) if not packed else self._ragged_of(s, order)
                         Jp = call(kind, 'tv_%s', rf, rv, base, **kw)
                         self.assert_vectors(kind, getattr(utvs, 'utv_%s' % kind)(uf, uv, s, **kw), Jp, packed)
                         c = residual_like(kind, self.rng, Jp)                       # with the stack K of rv

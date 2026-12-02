@@ -249,7 +249,7 @@ class Problem:
         self.ww = [rn(self.W + (n,)) for n in shape]
         self.pp = [rn(self.W + (n,)) for n in shape]
         self.qq = [rn(self.W + (n,)) for n in shape]
-        self.index = np.stack([rng.integers(0, n, size=self.W) for n in shape])
+        self.index = tuple(rng.integers(0, n, size=self.W) for n in shape)
         self.rng = rng
 
     def inputs(self, kind):
@@ -1316,7 +1316,7 @@ class TestKp(unittest.TestCase):
         import jax.numpy as jnp
         to_jax = common.tree_to_jax
         args = P.arguments(kind, case)
-        sample = jnp.asarray(P.index) if kind == 'entries' else to_jax(P.input_jets(case))
+        sample = tuple(jnp.asarray(P.index)) if kind == 'entries' else to_jax(P.input_jets(case))
         return (tuple(to_jax(store) for store in P.frame), sample,
                 dict(order=case.order, variations=(to_jax(P.V), to_jax(P.H)),
                      core_directions=(to_jax(P.D_dot), to_jax(P.L_dot)),
@@ -1952,14 +1952,14 @@ class TestDenseFunctions(unittest.TestCase):
 
     def test_dense_entries_is_indexing(self):
         i0, i1, i2 = self.index
-        z = entries.dense_entries(self.T, self.index)
+        z = entries.dense_entries(self.T, tuple(self.index))
         self.assertEqual(z.shape, (2, 2))
         self.assertTrue(np.array_equal(z, self.T[i0, i1, i2]))             # one-hot contraction: exact
-        z = entries.dense_entries(self.TC, self.index)
+        z = entries.dense_entries(self.TC, tuple(self.index))
         self.assertEqual(z.shape, (2, 2, 2, 3))                             # W + C
         self.check(z, np.moveaxis(self.TC[:, :, i0, i1, i2], (0, 1), (2, 3)))
         # numpy's index semantics: a negative index wraps
-        self.assertTrue(np.array_equal(entries.dense_entries(self.T, self.index - np.array(self.shape)[:, None, None]),
+        self.assertTrue(np.array_equal(entries.dense_entries(self.T, tuple(self.index - np.array(self.shape)[:, None, None])),
                                        self.T[i0, i1, i2]))
         self.check(entries.dense_entries(self.T, self.index.tolist()), self.T[i0, i1, i2])    # a nested list
         # indexing, with no arithmetic: an entry does not see the others. A non-finite entry elsewhere leaves
@@ -1969,8 +1969,8 @@ class TestDenseFunctions(unittest.TestCase):
         T[i0[0, 0], (i1[0, 0] + 1) % 3, i2[0, 0]] = np.nan
         expected = T[i0, i1, i2]
         self.assertTrue(np.isfinite(expected[0, 0]))
-        self.assertTrue(np.array_equal(entries.dense_entries(T, self.index), expected, equal_nan=True))
-        self.assertTrue(np.array_equal(entries.dense_entries(self.T, self.index[:, 0, 0]),         # W = ()
+        self.assertTrue(np.array_equal(entries.dense_entries(T, tuple(self.index)), expected, equal_nan=True))
+        self.assertTrue(np.array_equal(entries.dense_entries(self.T, tuple(self.index[:, 0, 0])),         # W = ()
                                        self.T[i0[0, 0], i1[0, 0], i2[0, 0]]))
 
     # ---------------------------------------------------------------- jets: against the definition
@@ -2067,9 +2067,9 @@ class TestDenseFunctions(unittest.TestCase):
         T = self.T                                  # one grid point of an unstacked tensor at a time
         d = T.ndim
         for n in (1, 2, 4):
-            got = apply.dense_apply(T, jets.affine_jet(jets.index_to_one_hot(self.index, self.shape), self.pp), (n,))
+            got = apply.dense_apply(T, jets.affine_jet(jets.index_to_one_hot(tuple(self.index), self.shape), self.pp), (n,))
             self.assertEqual((n + 1, 2, 2), got.shape)
-            self.assertTrue(np.array_equal(got[0], entries.dense_entries(T, self.index)))
+            self.assertTrue(np.array_equal(got[0], entries.dense_entries(T, tuple(self.index))))
             for a, b in itertools.product(range(2), range(2)):
                 with self.subTest(order=n, sample=(a, b)):
                     ref = np.zeros(n + 1)
@@ -2109,7 +2109,7 @@ class TestDenseFunctions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'dense_apply: ww\\[0\\] has 1 axes'):
             apply.dense_apply(self.T, [np.ones(4), np.ones((2, 3)), np.ones((2, 5))], (1, 1))    # too few axes
         with self.assertRaisesRegex(ValueError, 'dense_entries'):
-            entries.dense_entries(self.T[0, 0], self.index)                 # more index rows than axes
+            entries.dense_entries(self.T[0, 0], tuple(self.index))          # more index rows than axes
         with self.assertRaisesRegex(ValueError, 'dense_probe'):
             probing.dense_probe(self.T[0, 0], self.ww)                      # more vectors than axes
 
@@ -2128,7 +2128,7 @@ class TestDenseFunctions(unittest.TestCase):
         line32 = [np.stack([w, p]).astype(np.float32) for w, p in zip(self.ww, self.pp)]
         plane32 = [np.stack([line32[i], np.zeros_like(line32[i])], axis=1) for i in range(3)]   # jet sizes (2, 2)
         for value in (probing.dense_probe(T32, line32, (2,))[0], apply.dense_apply(T32, line32, (2,)),
-                      apply.dense_apply(T32, plane32, (1, 2)), entries.dense_entries(T32, self.index)):
+                      apply.dense_apply(T32, plane32, (1, 2)), entries.dense_entries(T32, tuple(self.index))):
             self.assertIsInstance(value, np.ndarray)
             self.assertEqual(value.dtype, np.float32)
 
@@ -2140,7 +2140,7 @@ class TestDenseFunctions(unittest.TestCase):
         T, jline = jnp.asarray(self.T), common.tree_to_jax(line)
         for got, expected in ((probing.dense_probe(T, jline, (2,))[1], probing.dense_probe(self.T, line, (2,))[1]),
                               (apply.dense_apply(T, jline, (2,)), apply.dense_apply(self.T, line, (2,))),
-                              (entries.dense_entries(T, jnp.asarray(self.index)), entries.dense_entries(self.T, self.index)),
+                              (entries.dense_entries(T, tuple(jnp.asarray(self.index))), entries.dense_entries(self.T, tuple(self.index))),
                               (apply.dense_apply(T, self.ww), apply.dense_apply(self.T, self.ww))):  # mixed: jax wins
             self.assertTrue(common.is_jax_ndarray(got))
             self.check(np.asarray(got), expected, 1e-4)
@@ -2210,7 +2210,7 @@ class TestInputJets(unittest.TestCase):
     def test_index_to_one_hot_is_the_rows_of_the_identity(self):
         import t3toolbox.backend.jets as jets
         index = np.stack([self.rng.integers(-n, n, size=(2, 3)) for n in self.shape])
-        e = jets.index_to_one_hot(index, self.shape)
+        e = jets.index_to_one_hot(tuple(index), self.shape)
         self.assertIsInstance(e, tuple)
         for i, n in enumerate(self.shape):
             self.assertEqual((2, 3, n), e[i].shape)
@@ -2218,23 +2218,23 @@ class TestInputJets(unittest.TestCase):
             self.assertTrue(np.array_equal(e[i], np.eye(n)[index[i]]))                  # a negative index wraps
         # entries is apply at the one-hot vectors, exactly (each product has one nonzero term)
         T = self.rng.standard_normal(self.shape)
-        self.assertTrue(np.array_equal(apply.dense_apply(T, e), entries.dense_entries(T, index)))
+        self.assertTrue(np.array_equal(apply.dense_apply(T, e), entries.dense_entries(T, tuple(index))))
         # outside [-N, N): a numpy index raises, naming the mode and the values, as numpy's indexing does
         with self.assertRaisesRegex(IndexError, r'index_to_one_hot: mode 1 has the index or indices \[-9, 4\], outside \[-4, 4\)'):
-            jets.index_to_one_hot(np.array([[0, 2], [-9, 4], [0, 1]]), self.shape)
+            jets.index_to_one_hot(tuple(np.array([[0, 2], [-9, 4], [0, 1]])), self.shape)
         with self.assertRaisesRegex(IndexError, 'mode 0'):
-            jets.index_to_one_hot(np.array([[3], [0], [0]]), self.shape)                # N: one past the end
+            jets.index_to_one_hot(tuple(np.array([[3], [0], [0]])), self.shape)         # N: one past the end
         with self.assertRaisesRegex(IndexError, r'mode 1 has the index or indices \[-5\]'):
-            jets.index_to_one_hot(np.array([[0], [-5], [0]]), self.shape)               # -N - 1, alone in its mode
-        jets.index_to_one_hot(np.array([[-3, 2], [-4, 3], [-2, 1]]), self.shape)        # the ends of [-N, N): fine
+            jets.index_to_one_hot(tuple(np.array([[0], [-5], [0]])), self.shape)        # -N - 1, alone in its mode
+        jets.index_to_one_hot(tuple(np.array([[-3, 2], [-4, 3], [-2, 1]])), self.shape)  # the ends of [-N, N): fine
         if common.jax_available:                # a jax index (possibly a tracer) is not checked: zeros out of range
             import jax.numpy as jnp
-            e = jets.index_to_one_hot(jnp.asarray(np.array([[5, 0], [-9, 1], [0, 1]])), self.shape)
+            e = jets.index_to_one_hot(tuple(jnp.asarray(np.array([[5, 0], [-9, 1], [0, 1]]))), self.shape)
             self.assertTrue(np.all(np.asarray(e[0][0]) == 0) and np.all(np.asarray(e[1][0]) == 0))
             self.assertTrue(np.array_equal(np.asarray(e[0][1]), np.eye(3)[0]))
         for bad in (np.zeros((2, 3), int), np.zeros((3, 2))):
             with self.assertRaises(ValueError):
-                jets.index_to_one_hot(bad, self.shape)                                    # rows; integer dtype
+                jets.index_to_one_hot(tuple(bad), self.shape)                             # rows; integer dtype
 
 
 if __name__ == '__main__':

@@ -156,7 +156,7 @@ class TestRescalings(unittest.TestCase):
         rng = np.random.default_rng(7)
         law = InputLaw([0.5 + 1.5 * rng.random(n) for n in SHAPE])
         import t3toolbox.backend.entries as bentries
-        index = np.stack([rng.integers(0, n, size=W) for n in SHAPE])
+        index = tuple(rng.integers(0, n, size=W) for n in SHAPE)
         assert_law(self, lambda x: bentries.t3_entries(x, index), (self.x,), (law.tucker(self.x),),
                    lambda z: law.entries(z, index))
         ww = [rng.standard_normal(W + (n,)) for n in SHAPE]

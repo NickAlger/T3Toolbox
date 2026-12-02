@@ -140,7 +140,7 @@ class Base(unittest.TestCase):
 
     def data(self, kind, target, sample, order):
         if kind == 'entries':
-            return target.entries(sample)
+            return target.entries(tuple(sample))
         return getattr(target, kind)(sample, order)
 
 

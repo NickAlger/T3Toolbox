@@ -537,7 +537,7 @@ class TestUniformPlainKindsTwoHole(unittest.TestCase):
                         D_r = [tuple(_ragged_slices(D[j], K, n, lambda cc, j=j: _theta_shapes(rframes[cc])[j])[c]
                                      for j in range(2)) for c in range(n)]
                         out = hess(z, s, theta, D)
-                        ref = [ragged_hess(z_of(c), s, (rframes[c][0], rframes[c][2]), D_r[c]) for c in range(n)]
+                        ref = [ragged_hess(z_of(c), tuple(s), (rframes[c][0], rframes[c][2]), D_r[c]) for c in range(n)]
                         for j in range(2):
                             _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'two-hole %d' % j)
                         # garbage everywhere padded: theta (the frame), the residual and the vectors (beyond N_i)
@@ -739,7 +739,7 @@ def _kind_setup(kind, shape, W, n, rng, masks, N, order=1, block_weight=(1.0, 0.
     d = len(shape)
     if kind == 'probe_derivatives' or kind in _DERIV_KINDS:
         base = kind[:-len('_derivatives')]
-        first = (np.stack([rng.integers(0, N_, size=W) for N_ in shape]) if base == 'entries'
+        first = (tuple(rng.integers(0, N_, size=W) for N_ in shape) if base == 'entries'
                  else [rng.standard_normal((W, N_)) for N_ in shape])
         pp = [rng.standard_normal((W, N_)) for N_ in shape]
         y = ([rng.standard_normal((order + 1, W, N_)) for N_ in shape] if base == 'probe'

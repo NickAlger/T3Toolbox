@@ -88,7 +88,7 @@ def weight_of(kind, rng, order):                    # one value per block (the b
 
 def data_of(kind, target, sample, order):
     if kind == 'entries':
-        return target.entries(sample)
+        return target.entries(tuple(sample))
     return getattr(target, kind)(sample, order)
 
 

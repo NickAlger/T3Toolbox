@@ -118,7 +118,7 @@ class UniformCase:
         # the stack C (the data-metric rule): each element's ragged twin gets its own slice
         if kind == 'entries':
             self.index = np.stack([rng.integers(-N[i], N[i], size=W) for i in range(d)])
-            self.ragged_sample, self.sample = self.index, self.index
+            self.ragged_sample, self.sample = tuple(self.index), self.index
             self.y, self.weight = rng.standard_normal(W + C), 0.5 + rng.random(W + C)
             self.ragged_weight = self.weight
         else:
@@ -393,7 +393,7 @@ class TestTheIndex(unittest.TestCase):
             index[1, 0] = bad
             with self.subTest(index=bad):
                 with self.assertRaises(IndexError):
-                    sv.sampling_variables('entries', case.ragged_frame(()), index, ('z',))
+                    sv.sampling_variables('entries', case.ragged_frame(()), tuple(index), ('z',))
                 with self.assertRaisesRegex(IndexError, 'out of range for mode 1 of size %d' % N[1]):
                     sv.sampling_variables('entries', case.frame, index, ('z',))
 
@@ -413,7 +413,7 @@ class TestTheIndex(unittest.TestCase):
         (w,) = sv.sampling_variables('entries', case.frame, case.index, ('w',))
         self.assertIsInstance(w, np.ndarray)                                # packed, not a tuple of d vectors
         self.assertEqual(np.shape(w), (D_SITES,) + case.W + (case.Np,))
-        expected = jets.index_to_one_hot(case.index, N)
+        expected = jets.index_to_one_hot(tuple(case.index), N)
         for i in range(D_SITES):
             check_real_and_zero(self, w[i], expected[i], 'w %d' % i)
 

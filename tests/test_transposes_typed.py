@@ -106,7 +106,7 @@ class Fixture(unittest.TestCase):
 
     def sample(self, kind, order):
         if kind == 'entries':
-            return np.stack([self.rng.integers(0, n, size=W) for n in SHAPE])
+            return tuple(self.rng.integers(0, n, size=W) for n in SHAPE)
         return [self.rng.standard_normal((2,) * len(order) + W + (n,)) for n in SHAPE]
 
     def c(self, kind, order):
@@ -182,6 +182,8 @@ class TestTheInputLaw(Fixture):
             for name, base, f, mover in families(kind, order):
                 ambient = mover == 'ambient'
                 s = self.sample(kind, () if ambient else order)
+                if kind == 'entries' and name.startswith(('u', 'U')):
+                    s = np.stack(s)                     # the uniform layer's index stays one (d,)+W array until K4, K5
                 c = self.c(kind, () if ambient else order)
                 b = {'frame': self.frame, 'point': self.x.data, None: None}[base]
                 moved_b = {'frame': law.frame, 'point': law.tucker, None: lambda v: None}[base](b)

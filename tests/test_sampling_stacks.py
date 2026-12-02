@@ -136,11 +136,11 @@ class Case:
 
     def run(self, names=None, **extra):
         names = self.names() if names is None else names
-        return sv.sampling_variables(self.kind, self.at, self.sample, names, **dict(self.arguments(), **extra))
+        return sv.sampling_variables(self.kind, self.at, tuple(self.sample), names, **dict(self.arguments(), **extra))
 
     def oracle(self, k, c, names):
         """The unstacked engine at direction ``k``, frame element ``c``, ``W`` flattened to one axis."""
-        sample = self.flat(self.sample, 'index' if self.kind == 'entries' else 'w')
+        sample = tuple(self.flat(self.sample, 'index' if self.kind == 'entries' else 'w'))
         return sv.sampling_variables(self.kind, self.element_at(c), sample, names,
                                      **self.arguments(k, c, flat=True))
 
@@ -448,10 +448,10 @@ class TestTheDtypeMatrix(unittest.TestCase):
         case = Case('entries', (), (), (3,), (), '_manifold', seed=52)
         frame32 = tuple(tuple(np.asarray(core, np.float32) for core in store) for store in case.frame)
         for index_dtype in (np.int32, np.int64):
-            w, z = sv.sampling_variables('entries', frame32, case.sample.astype(index_dtype), ('w', 'z'))
+            w, z = sv.sampling_variables('entries', frame32, tuple(case.sample.astype(index_dtype)), ('w', 'z'))
             with self.subTest(index=np.dtype(index_dtype).name):
                 self.assertEqual((w[0].dtype, z.dtype), (np.dtype(np.float32),) * 2)
-        one_hot = jets.index_to_one_hot(case.sample, N)                     # float64
+        one_hot = jets.index_to_one_hot(tuple(case.sample), N)              # float64
         (z,) = sv.sampling_variables('apply', frame32, one_hot, ('z',))
         self.assertEqual(z.dtype, np.float32)
         (z,) = sv.sampling_variables('apply', case.frame, tuple(e.astype(np.float32) for e in one_hot), ('z',))

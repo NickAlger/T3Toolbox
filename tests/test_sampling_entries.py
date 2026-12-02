@@ -166,7 +166,7 @@ class TestTheIndex(unittest.TestCase):
         problem = defs.small()
         for frame_dtype, index_dtype in ((np.float32, np.int64), (np.float64, np.int32)):
             frame = tuple(tuple(core.astype(frame_dtype) for core in store) for store in problem.frame)
-            index = problem.index.astype(index_dtype)
+            index = tuple(np.asarray(problem.index).astype(index_dtype))
             z, xi = sv.sampling_variables('entries', frame, index, ('z', 'xi'))
             with self.subTest(frame=np.dtype(frame_dtype).name, index=np.dtype(index_dtype).name):
                 self.assertEqual((z.dtype, xi[0].dtype), (np.dtype(frame_dtype),) * 2)
@@ -194,10 +194,10 @@ class TestTheIndex(unittest.TestCase):
         with tsg.CountingSteps() as steps:
             sv.sampling_variables('entries', problem.frame, problem.index, ('w',))
         self.assertEqual(steps.counts(), {'w_one_hot_step': 1})
-        bad = problem.index.copy()
+        bad = np.array(problem.index)                                   # a copy, as one array to edit
         bad[1, 0] = problem.shape[1]
         with self.assertRaises(IndexError):
-            sv.sampling_variables('entries', problem.frame, bad, ('w',))
+            sv.sampling_variables('entries', problem.frame, tuple(bad), ('w',))
         ww = problem.ww
         self.assertIs(sv.sampling_variables('apply', problem.frame, ww, ('w',))[0], ww)
 

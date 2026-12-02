@@ -388,7 +388,7 @@ class TestLocalModel(unittest.TestCase):
         other = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)).to_dense()
         ww = [rng.standard_normal((NW, N)) for N in shape]
         pp = [rng.standard_normal((NW, N)) for N in shape]
-        index = np.stack([rng.integers(0, N, size=NW) for N in shape], axis=0)
+        index = tuple(rng.integers(0, N, size=NW) for N in shape)
         cases = [('apply_derivatives', (ww, pp)), ('entries_derivatives', (index, pp)),
                  ('probe_derivatives', (ww, pp))]
         Xd = X.to_dense()
@@ -428,7 +428,7 @@ class TestResidualWeighting(unittest.TestCase):
         other = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS).to_dense()
         ww = [rng.standard_normal((NW, N)) for N in SHAPE]
         pp = [rng.standard_normal((NW, N)) for N in SHAPE]
-        index = np.stack([rng.integers(0, N, size=NW) for N in SHAPE], axis=0)
+        index = tuple(rng.integers(0, N, size=NW) for N in SHAPE)
         data = {kind: dense_oracle.S(kind, other, sample, order) for kind, sample in
                 (('probe_derivatives', (ww, pp)), ('apply_derivatives', (ww, pp)),
                  ('entries_derivatives', (index, pp)))}
@@ -560,7 +560,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
             ('probe', ww, vecs, None, None),
             ('probe', ww, vecs, None, omega_mode),                      # per-mode
             ('apply_derivatives', (ww, pp), jet_s, order, omega),
-            ('entries_derivatives', (index, pp), jet_s, order, omega),
+            ('entries_derivatives', (tuple(index), pp), jet_s, order, omega),
             ('probe_derivatives', (ww, pp), jet_v, order, omega),
             ('probe_derivatives', (ww, pp), jet_v, order, wmat),         # matrix
         ]
@@ -1102,7 +1102,7 @@ class TestExactLocalModel(unittest.TestCase):
                 d = len(struct[0])
                 if kind == 'entries':
                     sample = np.stack([rng.integers(0, N, size=9) for N in struct[0]])
-                    data = other.entries(sample) + 0.1 * rng.standard_normal(9)
+                    data = other.entries(tuple(sample)) + 0.1 * rng.standard_normal(9)
                 else:
                     sample = [rng.standard_normal((9, N)) for N in struct[0]]
                     data = (other.apply(sample) + 0.1 * rng.standard_normal(9) if kind == 'apply'
@@ -1135,7 +1135,7 @@ class TestExactLocalModel(unittest.TestCase):
                     x = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x.data, labels))
                 pp = [rng.standard_normal((9, N)) for N in struct[0]]
                 if kind == 'entries_derivatives':
-                    first = np.stack([rng.integers(0, N, size=9) for N in struct[0]])
+                    first = tuple(rng.integers(0, N, size=9) for N in struct[0])
                     clean = dd.forward(other, 'entries', first, pp, order)
                 else:
                     first = [rng.standard_normal((9, N)) for N in struct[0]]
@@ -1164,10 +1164,10 @@ class TestExactLocalModel(unittest.TestCase):
         ww = [rng.standard_normal((6, N)) for N in x.shape]
         pp = [rng.standard_normal((6, N)) for N in x.shape]
         idx = np.stack([rng.integers(0, N, size=6) for N in x.shape])
-        builds = {'apply': (ww, x.apply(ww), None), 'entries': (idx, x.entries(idx), None),
+        builds = {'apply': (ww, x.apply(ww), None), 'entries': (idx, x.entries(tuple(idx)), None),
                   'probe': (ww, x.probe(ww), None),
                   'apply_derivatives': ((ww, pp), dd.forward(x, 'apply', ww, pp, 1), 1),
-                  'entries_derivatives': ((idx, pp), dd.forward(x, 'entries', idx, pp, 1), 1),
+                  'entries_derivatives': ((tuple(idx), pp), dd.forward(x, 'entries', tuple(idx), pp, 1), 1),
                   'probe_derivatives': ((ww, pp), dd.forward(x, 'probe', ww, pp, 1), 1)}
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         for name, (sample, data, order) in builds.items():

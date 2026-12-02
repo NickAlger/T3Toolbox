@@ -122,7 +122,7 @@ L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
 R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
 ww = [rng.standard_normal((5, n)) for n in N]
 pp = [rng.standard_normal((5, n)) for n in N]
-index = np.stack([rng.integers(0, n, size=5) for n in N])
+index = tuple(rng.integers(0, n, size=5) for n in N)
 line = [np.stack([w, p]) for w, p in zip(ww, pp)]      # the input jet of w + s p, built by hand: jets is not imported
 arguments = dict(variations=([rng.standard_normal((nU[i], N[i])) for i in range(3)],
                                       [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]),
@@ -219,7 +219,7 @@ with warnings.catch_warnings():
     line = on_numpy(jets.affine_jet(ww, pp))
     assert [x.shape for x in line] == [(2,) + W + (n,) for n in shape]
     assert on_numpy(jets.affine_jet(np.stack(ww[:1] * 2), np.stack(pp[:1] * 2))).shape == (2, 2) + W + (4,)
-    one_hot = on_numpy(jets.index_to_one_hot(index, shape))
+    one_hot = on_numpy(jets.index_to_one_hot(tuple(index), shape))
     assert [x.dtype for x in one_hot] == [np.float64] * 3
     import t3toolbox
     assert t3toolbox.affine_jet is jets.affine_jet and t3toolbox.index_to_one_hot is jets.index_to_one_hot
@@ -310,7 +310,7 @@ with warnings.catch_warnings():
                                               variations=variations, core_directions=core_directions)
     assert isinstance(z_a, np.ndarray) and z_a.shape == (3, 2), z_a
     assert all(isinstance(a, np.ndarray) for a in Kp_a[0] + Kp_a[1] + JtJp_a[0] + JtJp_a[1])
-    index = np.array([[0, 3], [1, 1], [2, 2]])
+    index = tuple(np.array([[0, 3], [1, 1], [2, 2]]))
     z_e, g_e = sv.sampling_variables('entries', frame, index, ('z', 'g'), y=rng.standard_normal(2))
     assert isinstance(z_e, np.ndarray) and z_e.shape == (2,) and all(isinstance(a, np.ndarray) for a in g_e[0])
     held = sv.HeldVariables(mu=mu)

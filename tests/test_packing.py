@@ -497,7 +497,7 @@ class TestCheckData(unittest.TestCase):
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1))
         ww = [np.random.randn(N) for N in SHAPE]
-        z_entries, z_apply, z_probe = x.entries(np.array([1, 2, 3])), x.apply(ww), x.probe(ww)
+        z_entries, z_apply, z_probe = x.entries((1, 2, 3)), x.apply(ww), x.probe(ww)
         self.assertNotIsInstance(z_entries, np.ndarray)
         self.assertIsNone(packing.check_entries_data(z_entries, (1, 2, 3)))
         self.assertIsNone(packing.check_apply_data(z_apply, ww, ()))
@@ -674,7 +674,7 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                         y, full = (obj, None) if which == 'y' else (y_good, obj)
                         checker = (lambda: data_check(kind, y, ragged, order, C)) if which == 'y' else \
                             (lambda: full_check(kind, full, ragged, order, C))
-                        engine = lambda: sv.sampling_variables(kind, frame, sample, ('f',), order=order, y=y,
+                        engine = lambda: sv.sampling_variables(kind, frame, tuple(sample), ('f',), order=order, y=y,
                                                                full_weight=full)
                         with self.subTest(kind=kind, order=order, C=C, object=which, change=change):
                             self.assertEqual(expected, _verdict(checker))

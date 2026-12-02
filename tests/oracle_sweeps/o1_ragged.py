@@ -79,7 +79,7 @@ def sweep_structure(sname, struct, sh):
         check('orthogonal_representations', sname, 'ragged', C, (), (), sh, _orep)
         Bd = np.asarray(frame.to_dense())
         for W in WS:
-            ww = rand_ww(shape, W, 7); pp = rand_ww(shape, W, 8); index = rand_index(shape, W, 9)
+            ww = rand_ww(shape, W, 7); pp = rand_ww(shape, W, 8); index = tuple(rand_index(shape, W, 9))
             ww_n = [w / np.linalg.norm(w, axis=-1, keepdims=True) for w in ww]
             # ---- forward sampling on TuckerTensorTrain
             check('t3_apply', sname, 'ragged', C, W, (), sh, lambda: relerr(x.apply(ww), dense_apply(X, ww, d)))

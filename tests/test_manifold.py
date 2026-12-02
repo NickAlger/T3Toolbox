@@ -609,7 +609,7 @@ class TestManifold(unittest.TestCase):
                         v = t3m.COREWISE.randn(frame, stack_shape=K)
                         idx = np.array(tuple(np.random.randint(0, N, size=W) for N in STRUCT[0]))  # (d,)+W
 
-                        e = np.asarray(v.entries(idx))
+                        e = np.asarray(v.entries(tuple(idx)))
                         self.assertEqual(W + K + FRAME_STACK, e.shape)
                         vd = np.asarray(v.to_dense())
                         if W:
@@ -656,7 +656,7 @@ class TestManifold(unittest.TestCase):
                     x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=FRAME_STACK)
                     frame, _ = bvf.t3_orthogonal_representations(x)
                     v = t3m.COREWISE.randn(frame)
-                    idx = np.array(tuple(np.random.randint(0, N, size=W) for N in STRUCT[0]))  # (d,)+W
+                    idx = tuple(np.random.randint(0, N, size=W) for N in STRUCT[0])  # index^d, elm_shape=W
                     c = np.asarray(np.random.randn(*(W + FRAME_STACK)))
 
                     ETc = t3m.T3Tangent.entries_transpose(frame, idx, c=c)
@@ -674,7 +674,7 @@ class TestManifold(unittest.TestCase):
         NW, K = 4, 3
         frame, _ = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*STRUCT))
         ww = tuple(np.random.randn(NW, N) for N in STRUCT[0])
-        idx = np.array(tuple(np.random.randint(0, N, size=NW) for N in STRUCT[0]))
+        idx = tuple(np.random.randint(0, N, size=NW) for N in STRUCT[0])
         vs = [t3m.MANIFOLD.randn(frame) for _ in range(K)]
         for op, fwd, tr in [('apply', lambda v: apply.tv_apply(frame.data, v.variations.data, ww),
                                       lambda c: apply.tv_apply_transpose(frame.data, ww, c)),
@@ -930,7 +930,7 @@ class TestManifold(unittest.TestCase):
         W = (2,)
         ww = [np.random.randn(*(W + (N,))) for N in shapes]
         pp = [np.random.randn(*(W + (N,))) for N in shapes]
-        index = np.stack([np.random.randint(0, N, size=W) for N in shapes], axis=0)
+        index = tuple(np.random.randint(0, N, size=W) for N in shapes)
         ORDER = 3
 
         # order 0 == the non-derivative op

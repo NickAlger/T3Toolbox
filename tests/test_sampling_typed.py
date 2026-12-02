@@ -119,7 +119,7 @@ class Fixture(unittest.TestCase):
 
     def sample(self, kind, order):
         if kind == 'entries':
-            return np.stack([self.rng.integers(0, n, size=W) for n in SHAPE])
+            return tuple(self.rng.integers(0, n, size=W) for n in SHAPE)
         return [self.rng.standard_normal((2,) * len(order) + W + (n,)) for n in SHAPE]
 
     def measurement(self, kind, index=None):
@@ -139,6 +139,8 @@ class TestTheForwardsAndTangents(Fixture):
             order = () if kind == 'entries' else (2,)
             for name, base, direction, f in forwards_and_tangents(kind, order):
                 s = self.sample(kind, order)
+                if kind == 'entries' and name.startswith(('u', 'U')):
+                    s = np.stack(s)                     # the uniform layer's index stays one (d,)+W array until K4, K5
                 b = self.frame if base == 'frame' else self.x.data
                 moved_b = law.frame(b) if base == 'frame' else law.tucker(b)
                 p = {'variations': self.variations, 'core': self.core, None: None}[direction]
