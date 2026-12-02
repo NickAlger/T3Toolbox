@@ -844,3 +844,338 @@ doctests `k3/doc_*_draft.txt`.
   `PYTHONPATH=<git archive v2026.5.0>`) gives §3.12's 2026.5.0 column. **Left to the builder:** the texts of prose §5
   in full (B7's list included), outputs pasted; `k3/convert_tests.py` and `k3/conversion_audit.py` (note §5.2) do not
   exist yet; the recording shim for S2's item 3.
+
+## K3 part T: where it stands (the first builder, 2026-12-01 night; context near its end, a successor continues)
+
+The branch is `k3-wip`; **nothing in `tests/` (or anywhere in the library) is changed yet.** Rulings: decisions 96 to
+99; note revision 1 §5.2 (S2) and §7.1; `K3_DESIGN_REVIEW_r2.md` §2 (five minors) and §3 (what part T's review checks).
+
+**Tools written (in `k3/`):**
+- `index_shim.py TREE` instruments a scratch copy's library (inserted code, so xdist and reloads cannot lose it; the
+  node from `PYTEST_CURRENT_TEST`); run the suite there with `K3_SHIM_LOG=FILE`; `index_shim.py --report FILE VLOG`
+  gives the nodes by tag and the coverage (TOUCH = nodes that reached the engine at all, against the `-v` log).
+  Tags in its docstring; `UNIFORM-TUPLE` (added after the first run started) flags a shared fixture converted at its
+  making: compare its node list before and after the conversion. The engine record skips calls from the ragged
+  frontend (the frontend's own FRONTEND record covers them), by a stack walk: it makes the suite ~2x slower.
+- `conversion_audit.py BASE [--repo R] [--out F]`: S2 items 1 and 2 (per function: assertions, subTests, literal loop
+  cases, assertRaises types/regexes before and after; changed lines under the container normalization; the rest
+  listed UNNORMALIZED). Not yet run on a conversion.
+- `convert_tests.py REPO [--check]`: the pasted-pairs applier (each pair exactly once; tags MADE/CALL/IDIOM/STRING).
+  Its pairs are a DRAFT (its header says what is right and what is not).
+
+**Running when I stopped, or finished (see below):** the shim run of the UNCONVERTED suite,
+`scratchpad/k3_builder/shim/` (log `shim_before.log`, `-v` log `shim_before_v.log`, `shim_before.done` when over).
+
+**What the first targeted run of the generated MADE pairs on the old library showed** (5 files): the generated
+`np.stack` → `tuple` is wrong wherever the index is also used as an array, so the conversion is file by file, by hand:
+- `tests/oracle_sweeps/oracle.py:37` (the dense oracle) reads `index.shape`: the oracle may read the tuple
+  (`np.asarray`) or the callers keep the array for it (IDIOM; `test_dense_oracle.py` is not on the red list: leave it
+  unconverted);
+- `test_block_sums.py`: one `sample` serves the engine, the dense reference, the batch (`take`: fails on a tuple on
+  the old library) and the uniform layer; `np.asarray(sample)[:, indices]` (`:334`) builds the drawn index as an array.
+  Keep `sample_of` an array and wrap the ragged calls (`sv.sampling_variables(..., tuple(sample) ...)`,
+  `sdef.z(..., tuple(sub_sample))`); `test_a_drawn_batch`'s batch line stays (part A);
+- `test_sampling_stacks.py:124, :279, :451`: `.reshape`, `[:, i]`, `.astype` on the index (IDIOM);
+- `test_frontend_sampling.py`: `sample_of` is shared by the ragged and uniform tests: the CALL pairs in the draft are
+  right; `test_a_malformed_sample_raises` (array refusal rows through ragged and uniform methods) is part A's (EXPECT).
+
+**The method I would follow:** (1) take the shim's before-list (nodes and tags) as the list to convert, with
+`k3/red_proto_r1.txt`'s 220 as the cross-check (every one must be in the shim's list: that is its coverage claim);
+(2) per file, read the index's makings and uses; MADE only when every use is ragged and array-free, else CALL at the
+ragged calls, IDIOM for array operations; leave batch-path, refusal and EXPECT nodes for part A; (3) run each converted
+file on the old library (`git archive HEAD t3toolbox tests pyproject.toml` + `convert_tests.py`), then the shim run on
+the converted tree (its before/after diff: no ENGINE/DENSE/ONE-HOT/SDEF/FRONTEND node left but part A's list, no new
+UNIFORM-TUPLE node); (4) the `-v` suite on the repo tree, the tally against `k2/k2_suite_v.log.gz` with every converted
+node's subtest count equal; `conversion_audit.py 569baaa6`; the floor (`tttt`) on the converted files; the scan.
+Mind minor 4 of the review: "passes on both libraries" is not the claim; the counts, the audit and the reviewer's
+mutants are.
+
+**For part A (the orchestrator's message, from the second reviewer's preparation; all accepted; to go into the note,
+the prose's §0 table, the texts and the build of part A):**
+- F1: an empty index (`()`, `[]`) leaks an `IndexError` on 12 backend paths (the member reader runs before the count);
+  today the engine says `ValueError` and `dense_entries(T, ())` returns `T`. The count is checked first wherever an
+  index is read (engine, `dense_entries`, `index_to_one_hot`, the ambient transpose, the reference's own statement):
+  a `ValueError`. Rows in the refusal table and the tests.
+- F2: `t3_entries_ambient_transpose` drops a (d+1)-th member silently (today too) and leaks an `IndexError` with d-1:
+  a count check against `len(shape)`, a `ValueError`; a test row each way.
+- F4: stale texts `sampling_variables.py:1118` and `:1816` ("the checkers of jets"); scan for every sentence naming a
+  function part A deletes (Sphinx `-W` does not catch them).
+- F6: delete the dangling table fragments in the note (§0, about lines 100-106; after §3.12's table) and the stray
+  fragment at the end of the prose §6's glossary line.
+- F3 (§3.12): the old call form with a nested-list entries sample failed in 2026.5.0 (`AttributeError`; only the array
+  ran); add the row `x.entries((True, 0, 1))`: ran in 2026.5.0 (read as 1), refused after K3 (for P19's list).
+
+**The shim run of the unconverted suite is done** (`k3/shim_before.log.gz`, `-v` log `k3/shim_before_v.log.gz`, report
+`k3/shim_before_report.txt`; 35 min at `-n 2`). 1,937 passed; the 2 failures are the instrumentation's own artefacts
+(`test_import_graph...import_downward`, `test_sampling_definitions...calls_nothing_of_the_library...`: they scan the
+library source, which the shim edits). Coverage: every one of the 1,945 nodes in the `-v` log was run with the shim
+in place (inserted code cannot be lost); 619 reached the engine; **222 nodes hand one array to the ragged layer**
+(tags: ENGINE-INDEX 108, ONE-HOT 55, FRONTEND 50, DENSE-ENTRIES 45, SDEF 40, BATCH-CHECK 29, AMBIENT-ENTRIES 7,
+ENGINE-Y 2, BATCH-Y 2, ORACLE-Y 1, FACE-UNIFORM 1). Against `k3/red_proto_r1.txt` (220): all 215 index-caused red
+nodes are in the shim's list; the 5 others are red for other causes (the two checker scans, K2's placeholder message,
+the reference's import pin, S4's held variable). **7 shim nodes are green on the prototype**: the reviewer's two
+(`test_sampling_entries::TestTheIndex::test_a_zero_name_raises`, `test_sampling_definitions::TestStructure::
+test_what_cannot_be_run_raises`), two more of the same kind (an array index reaching a refusal that raises first:
+`test_sampling_functions::TestTheHeldJpRoute::test_a_call_with_neither_names_the_missing_direction`,
+`test_sampling_graph::TestChecks::test_the_jet_shape`), and three where the array is the LIBRARY's own (the
+translation's `index_to_one_hot(main, shape)`, fixed by part A, not by a test conversion:
+`test_optimizers_frontend::TestTheTranslation::test_newton_cg_weight_forms_and_kinds`, `::test_stochastic_draws_...`,
+`test_oracle_sweep::TestO2OptimizerOracleSweep::test_pairwise_subset`). Note that ONE-HOT and BATCH-CHECK nodes may
+come from library code (the translation), not from a test's own array: read the node before converting it.
+Scratch trees deleted; to redo: `git archive HEAD t3toolbox tests pyproject.toml | tar -x -C DIR`,
+`python3 k3/index_shim.py DIR`, run with `K3_SHIM_LOG=...` (about 2x slower than the plain suite).
+
+## K3 part A: for the builder (part A's implementer, 2026-12-01 night; written for an agent who has seen none of today)
+
+**Where it stands.** Part A's texts are revision 3 (`k3/prose_edits.md`), answering `K3_partA_TEXTS_REVIEW_r1.md`
+(NOT YET, no blocking finding) in `K3_partA_TEXTS_RESPONSE_r1.md`; a round 2 of the texts review comes before any
+library line changes. The design is `K3_DESIGN_NOTE.md` revision 3 (read its banner, §3.1 to §3.13, §8 D18 to D25,
+§9); the build plan `K3_partA_PLAN.md` revision 3. Rulings: decisions 96 to 102 in `K_ARC_DECISIONS.md`. Part T (the
+tests on the unchanged library) is done or being finished: its handover `K3_partT_HANDOVER.md` and
+`k3/partT_progress.md` list the nodes it leaves to part A, by class; the plan's §1 places each in its step.
+
+**What to paste, from where (do not retype).**
+- Every docstring, comment and message: `k3/prose_edits.md`. §0 is the table of refusals with their exact words (a
+  test's regex matches the words before the first `;`); §1 to §6 the texts, before and after, with `file:line` at
+  `f5ba7b30` (= `569baaa6` for the library); §7 corrections that apply across sections (read it: e.g. "(a bool
+  included)" in every `Raises`).
+- The signatures: prose §3, generated by `k3/partA_sigs.py` (run it with the repository's `t3toolbox/` as the working
+  directory, on the tree BEFORE your edits; it prints each new signature block; only the index lines differ from the
+  tree). The manual blocks (engine `sample`, `_read_setting`, `_check_stacks`, `w_one_hot_step`, the readers, the
+  batch's fields) are at the end of §3.
+- The doctests: `k3/partA_doctests_draft.txt` holds every drafted block exactly as run (`k3/partA_rundocs.py FILE`
+  runs them: 10 blocks, 133 examples). Paste from the prose, then run the module doctests.
+- The code logic: `k3/protoA.py` shows the behaviour (below), not the form.
+
+**`k3/protoA.py`: what it is good for and what not.** Remake it: `git archive HEAD t3toolbox tests examples
+pyproject.toml | tar -x -C DIR`, then `python3 k3/proto_edit.py DIR && python3 k3/proto_edit_r1.py DIR && python3
+k3/protoA.py DIR`. Good for: running the drafted doctests and `k3/attackA.py` (every refusal path; the records of the
+last run are `k3/attackA_records.txt`), the battery `k3/partA_battery.py` (array before vs tuple after, bitwise: 315
+records, 0 differ), and seeing the order container, count, reader. **Not the build:** it lacks the texts and the
+signatures; the 18 faces refuse through a wrapper appended to each module, not `_require_layout`; the reference
+imports `packing` (the build must not: a test pins the reference's independence; the reference states the rule in
+its own lines); the frontend's `_sample_shape` and the probe `c` checks are the r1 prototype's placeholders; its
+messages for A2, A3, K1 are placeholders (prose §0 has the real ones).
+
+**The order** (plan §1): texts reviewed; `packing` (the reader returns the members, D23; R0; B3; S1; C1/C2 clauses;
+P3); the callers (frontend, uniform `_check_sample`, the batch with B0, `pack_batch`, `_is_packed`, the translation,
+the README/page/example lines); the refusers (engine, `w_one_hot_step`, `index_to_one_hot`, `_check_against_z`, the
+18 faces with `_require_layout` and `See Also`, ambient transposes and dense functions, the reference, `_uniform_index`
+R1u); the old checkers deleted; the new tests; the gate. A targeted run after each step, its red compared with the
+step's expected state.
+
+**Pitfalls.**
+- Under `jax.jit` today's library does not take a traced tuple index (engine, `index_to_one_hot`, `_as_index`):
+  the `jit` conversions are possible only after the refusers step.
+- The reader must run before anything converts a member (S2), and its return is used: a second `asarray` after it is
+  the finding of round 1.
+- `dense_entries` with fewer members than `T.ndim` is a stacked call, not an error (D21).
+- `numbers.Integral` includes Python `bool`: the runtime refusal (R1) carries it; do not "fix" the annotation.
+- Variable names in the reference's `_setting`: `m` is the number of jet axes; the prototype once clobbered it with a
+  loop variable (the doctests of `sdef.w` caught it).
+- The 18 faces' `See Also` names must resolve under Sphinx `-W`; the faces test parses the section.
+- An instrumented multi-file test run was refused by the permission system while part T had the machine; ask the
+  orchestrator before any run longer than one test file.
+- `jax.jit(lambda u, i: u.entries(i))(ux, list_index)` fails in `_as_index` today: K4's, not K3's.
+
+## K3 part A: the build (the builder, 2026-12-02; steps 2 and 3 stand on a scratch copy; a successor takes step 4)
+
+**Where it stands.** Texts signed off (round 2, decision 105). Part T not yet committed when I stopped, so nothing is
+built on the working tree: steps 2 and 3 (and step 3's test conversions) are scripts proven on a scratch copy.
+`K3_partA_BUILD_NOTES.md` (B1 to B6, agreed by the orchestrator) and plan §1a (step 3's expected red, by node, M-2)
+are mine.
+
+**The scripts, `k3/steps/`** (not `build/`: `.gitignore` ignores every `build/`). Each takes the tree root:
+`python3 stepN.py TREE`. `remake.sh 2 3 3_tests` deletes and re-copies the working tree's `t3toolbox/`, `tests/`,
+`docs/`, `examples/`, `README.md`, `pyproject.toml` to `scratchpad/k3_partA_build/tree` and applies the named steps in
+order (rerun it whenever part T's review changes a test). On the working tree, once part T is committed: run
+`step2.py`, `step3.py`, `step3_tests.py` with the repository root. Run with `python -B`, `PYTHONPATH` = the tree.
+
+**`_edit.py`, the helpers, and their limits.** `fence(marker, k)`: the k-th ```text/```python block after the first
+occurrence of `marker` in `k3/prose_edits.md`. `sub(t, old, new)`: asserts exactly one occurrence. `header(t, name,
+cls=None)`: a def's lines from `def` to the line before its body (the docstring excluded), by `ast`. `refill(t, old,
+new, first=False)`: replaces `old` (which may cross line breaks) inside one paragraph and re-wraps from the line
+where `old` starts to the paragraph's end at 120 columns, that line's indentation; a paragraph ends at a blank line,
+a `>>>` line, a line starting with quotes, or a line ending a docstring. It does not know markdown list items or
+`# ` comment blocks (step 3 does the glossary and the `uniform_fitting` comment by hand) and it does not start a
+paragraph on a docstring's opening line. `Files`: reads once, writes nothing unless every assertion passed and every
+NEW line is within 120 columns (old long lines are left alone).
+
+**Step 2 (`step2.py`, packing only).** `_index_member` returns the member as one array (itself if an array, else
+`xnp.asarray` with xnp jax when a leaf is jax: a list of traced scalars works); `_require_index_members` refuses an
+empty index (R0), returns the tuple of members (dtype, then shape checks); `check_index` ignores the return,
+`_check_data` reads `W` off `members[0]`, `pack_index` stacks the members (P3); `check_vectors` reads the order, then
+the form (S1), then `shape`; C1 and C2 messages carry `_UNPACK` (a module constant, the shared clause); prose §3's
+signatures for the readers, `pack_index`, `check_index`, `check_entries_data`, `check_entries_full_weight`; §5.4 (a),
+(b), (c), (e) texts. **Moved to step 4:** `_check_against_z` (§5.4 (d), rows K1, K2) and the batch's §5.7 (f), (g)
+texts, because they describe the refusals step 4 adds.
+
+**Step 3 (`step3.py`).** `tucker_tensor_train.py` and `manifold.py`: `packing.check_vectors` / `check_index`, no
+`_as_index` (kept in the module for the uniform frontend until K4), `import numbers`, `jets` import dropped (unused),
+§1's entries texts and examples, §3's signatures, the `Raises` of §5.9 and §5.10 with §7's "(a bool included)".
+`uniform_tucker_tensor_train._check_sample` (§5.11; it reads `np.ndim(sample)` to pass an index with no axis as
+given). `backend/fitting.py`: fields and `__init__` exact types, `import numbers`, class and `check` docstrings
+(§4), `check` three-way (note §3.8), `_w_axes`/`_W` (§5.7 (d); B0 in `_W`), `take` (a ragged index drawn member by
+member through the reader, returned as a tuple; its example). `uniform_fitting`: imports `packing`, `pack_sample`
+packs a ragged index with `pack_index`, §5.8 texts and example. `fitting._is_packed` (§5.12), `_old_fit`
+`tuple(index)` both places (§5.13). §6: `getting_started.rst`, `entries_apply_probe.md:61`, `glossary.md` (by hand),
+`README.md:74`, the example. Import edges added: `packing` into `tucker_tensor_train`, `manifold`,
+`uniform_tucker_tensor_train`, `uniform_fitting`; `test_import_graph` pins none.
+
+**`step3_tests.py`** (part T's standard): MADE `tuple(...)` where the index is made in `test_data_preparation`
+(`:101`), `test_oracle_data_space.sample_of`, `test_least_squares_oracle.jet_sample`, `test_transposes_typed:239`;
+IDIOM `tuple(a[rest] for a in sample)` (`test_oracle_data_space:623`) and `tuple(a[idx] for a in full.sample)`
+(`test_least_squares_oracle:448`); EXPECT `test_least_squares_oracle::TestTheBatch::test_check`'s probe `'full
+weight'` row (`np.ones(7)`, one array) becomes `TypeError` (C2): a change of behaviour, for the handover.
+
+**Light runs on the copy** (logs `scratchpad/k3_partA_build/logs/`). Module doctests of every touched module pass.
+After step 3 + its conversions: green `test_data_preparation` (29, 143 subtests), `test_oracle_data_space` (15, 349),
+`test_least_squares_oracle` (19, 293), `test_transposes_typed` (5, 150), `test_tucker_tensor_train`, `test_manifold`,
+`test_sampling_typed`, `test_block_sums`, `test_engine_data_space`, `test_sampling_uniform`, `test_uniform_probing`.
+Red, as §1a says: `test_packing::TestTheModule::test_no_backend_module_but_packing_names_its_checkers` (step 5),
+`test_frontend_sampling::TestTheChecks::test_a_malformed_sample_raises` (12 subtests: array index now C3's
+`TypeError`; an EXPECT conversion, not yet written), `test_jets::TestCheckers` (34; deleted in step 5).
+
+**Not run** (wait for the machine): `test_dispatch` (the eleven `jit` nodes, red from step 3), `test_fitting`,
+`backend/test_curvature`, `backend/test_uniform_curvature`, `backend/test_optimizers`, `backend/test_uniform_fitting`,
+`test_optimizers_frontend`, the oracle sweeps; their batch-path nodes (plan §1a) are NOT yet converted; the full `-v`
+run against §1a. **Next:** those conversions (same script, after a run shows each node's cause), then `step4.py`.
+
+**Pitfalls met.** `header()`'s name must be the last backtick field of prose §3's heading; a refill that ran past a
+docstring's closing quotes swallowed code (fixed: a line ending in quotes ends the paragraph); the `(a bool included)`
+insertion needs a refill, not a `sub` (lines go past 120); `uniform_fitting` did not import `packing` (its doctest
+caught it); the prose mixes fenced blocks, inline "X becomes Y" and `...` elisions (split the fences on `...\n`).
+
+## K3 part A: step 4 and step 5 (the second builder, 2026-12-02; scripts on the scratch copy, nothing on the working tree)
+
+**Where it stands.** `k3/steps/step4.py` (the refusers) and `step5.py` (the old checkers deleted) are written;
+`remake.sh 2 3 3_tests 4` applies cleanly (every replacement asserted once, every new line within 120 columns).
+`step4_tests.py` is started (two conversions so far); `step3_tests.py` gained two MADE conversions found by single-file
+runs (`backend/test_uniform_fitting`'s and `backend/test_uniform_curvature`'s plain-entries index of a ragged fit).
+Order to remake: `./remake.sh 2 3 3_tests 4 4_tests 5`.
+
+**Prose revision 4 (decision 106, orchestrator's two points):** R1u's row (§0), `_uniform_index`'s docstring (§5.1 (c'))
+and the last sentence of §5.1 (b)'s paragraph now say exactly what is refused (the dtype of the index read as one
+array: a sequence mixing bools and integers passes, as in 2026.5.0; for K4/K5 and P19); §3's `_index_member` first
+comment moved one column left (step 2 pastes it from the prose, so the fix reaches the build by a remake).
+
+**Helpers added (`_edit.py`):** `wrap(text, width, keep_literals, **kw)`; `refill(..., keep_literals=False)` (step 4 on
+passes True: no line break inside a ``literal``; a break inside ``W + [K] + C`` put a line starting "+ " in an rst
+docstring). Steps 2 and 3 keep their output. In `step4.py`: `para_sub(t, first, last, old, new, subsequent=None)`
+re-wraps the lines from the one holding `first` to the one holding `last` (for numpydoc entries and markdown list items,
+which `refill` cannot bound: it would swallow the next entry), `comment_lines(code, col, text)` (a wrapped comment).
+
+**Step 4's light runs (on the copy):** every touched module imports, its doctests pass (sampling_variables,
+sampling_steps, jets, packing, fitting, entries, probing, apply, sampling_definitions; and the frontends). `check4.py`
+(in `k3/steps/`): 92 checks, 0 failed: every index path eager (arrays, lists, a list of lists) and under `jax.jit` with
+traced arrays and with lists of traced scalars (`t3_entries`, `tv_entries`, `tv_entries_transpose`, the corewise
+transpose and Hessian, `dense_entries`, `index_to_one_hot`, the ambient transpose, the engine's `w`, `x.entries`,
+`sdef.z`, `pack_index`, the batch's `take` and `n_measurements` with the batch traced) against numpy's own indexing; and
+44 refusal rows of prose §0 (type and the words before the first `;`), R1u eager and under `jit`. **R1u on the four
+uniform entries files** (decision 105's condition): no node turns red by R1u in `test_sampling_uniform`,
+`test_uniform_probing`, `backend/test_uniform_fitting`, `backend/test_uniform_curvature`; their red is the container
+only (E1, A1), converted.
+
+**Choices to report in the handover** (not in the prose, or the prose not buildable as written): `sampling_variables`
+imports `numbers` (the engine's `sample` type); `probing._require_per_mode` (a private helper, A2/A3's one statement,
+used by `apply` too, so only `probing` imports `packing`); long `See Also` entries wrapped (description continued 8
+spaces in) where the one-line form passes 120; the faces' `_require_layout` call split over two lines where long;
+`_data_space_arrays`' and `fitting`'s ragged-branch comments wrapped (the prose's one line is 122); `_check_against_z`'s
+count message for a per-mode object rewritten (it said one mode-leading array was accepted); the reference's
+`_modes_of_data` comment and docstring made true (one array now refused); three reference doctest inputs beyond §5.14
+(`sdef.z('entries', ..., ([3], [4], [0]), order=(1,))`, and `sdef.f`'s per-mode full weight given as a tuple of `(1, 1)`
+arrays: same expected output); `_y_metric_y_terms`: "against shapes read off the frame:" kept (§5.7 (f)'s elision
+read as unchanged); `dense_entries` computes `xnp` before the count (it needs `T.ndim`; nothing is converted).
+`_uniform_index` reads `np.asarray(index).dtype` for a sequence (as the prose says): a list of traced scalars on the
+uniform layer fails there as it did before K3 (K4's).
+
+**Later the same session.** `step4_tests.py` holds the conversions of plan §1b ("Converted"); `step5.py` runs and its
+files are green on a copy (plan §1b). The reference must not use `common.is_ndarray` (its structure test pins it):
+fixed (`hasattr(sample, 'shape')`). **A finding, reported, not converted:** E5's message is raised for every held
+indexed variable given as one array on a ragged frame, a bond variable too (`test_sampling_graph`, held `mu`: "the held
+mu (the c of a transpose, the r of a Hessian) is a tuple or a list of 4 arrays, one per mode"): the condition is the
+layer's rule, the words are false for `mu`/`nu` (bonds) and `xi`/blocks (sites). Recommendation: words true of any
+indexed variable (e.g. "a tuple or a list of %d arrays, one per index (one per mode for the c of a transpose and the
+r of a Hessian)"), a prose change for the reviewer; the test row is converted once the words are ruled.
+
+**Not done:** the rest of `step4_tests.py`: the files listed "not yet run after step 4" in plan §1b (above all
+`test_dispatch`'s eleven `jit` nodes, `backend/test_curvature::test_uniform_supercores` (L1: its twin or a refusal row),
+`test_optimizers_frontend::TestTheTranslation`, and whatever else each run shows); the E5 row after the ruling;
+steps 6 (the new tests, plan §2), 7 (the evidence), the handover. `check4.py` is the seed of step 6's refusal table
+(`k3/partA_refusals.py` in plan §4) and of its `jit` rows.
+
+## K3 part A: the third builder (2026-12-02; scripts on the scratch copy, nothing on the working tree)
+
+**Order to remake:** `./remake.sh 2 3 3_tests 4 4_tests 5 5x 6` (never while a run uses the scratch tree: remake deletes
+it). **Done on the copy:**
+- **Decision 107 (E5's words)**, in `step4.py` (`_check_form` takes `per`; `_PER`, `_per`; `_check_held`'s docstring),
+  prose revision 5 (§0 row E5, §5.1 (f)); `step4_tests.py` converts `test_sampling_graph`'s row ('one array, not a
+  tuple': a subTest of its own, `TypeError`, "4 arrays, one per bond (the two ends included)"). Per-mode variables of the
+  type of z keep the signed-off words; site "one per core"; bond `d + 1` "one per bond (the two ends included)"; the pair
+  of g/JtJp/Kp "2 tuples (the blocks of the Tucker cores, those of the TT cores)".
+- **Decision 109 (the ways of asking for entries)**: prose §8 (the page passage with a 35-example doctest block, the
+  docstring's "many entries" example and pointer, the quickstart's pointer); `step5x.py` applies it. Page, quickstart and
+  module doctests pass (numpy 2.4). K4 owes the uniform examples (say so in the handover).
+- **Step 6**: `new_tests/test_ragged_sequences.py`, placed by `step6.py` (one new file, not the note's five homes:
+  a departure to report, reason: one table read whole; no existing class touched). 19 tests, 905 subtests, ~60 s;
+  green on the copy. `mutants6.py TREE COPY [WORD]`: 12 mutants of part A's checks, each KILLED by the new file's class
+  (E1, R0, R1, R2, B3, take's packed gather, B0, R1u, a wrong twin, E5's bond words, the translation's two
+  `tuple`s; the first translation mutant had hit a docstring only and was replaced). Classes: TestEveryIndexPath (19 paths x forms x W, eager + jit traced arrays / lists of traced
+  scalars / a list of traced arrays; oracles numpy indexing, an index loop, adjoint identities against dense tensors
+  built from replaced cores), TestTheRefusals (the table; order rows), TestRaggedFacesRefuseAUniformObject (twin
+  derived, See Also parsed, the twin's parameters equal), TestTheBatchReadsAnIndexInItsForm (the packed-read-ragged
+  mutant row: d = 3 >= b = 2), TestAFitOfAnIndexWithListMembers (use_jit), TestTheUniformLayer (R1u incl. newton_cg
+  with a packed bool batch), TestTheReleasedCallForm (array vs nested list / tuple / list of arrays / list of d ints,
+  ragged and uniform, at 1e-8).
+- **Conversions added to `step4_tests.py`** (from reading; NOT yet run): test_dispatch's nine class-G nodes (MADE /
+  CALL; one EXPECT: `test_the_checkers_run_under_jit`'s regex alternative `index must have shape` -> `one integer array
+  per mode`, check_index's count words), `test_fitting::test_mismatches_are_named_value_errors` (CALL).
+**A finding (minor), not built:** row C1 on the frontend ambient transposes given one array says "a tuple or a list of
+0 arrays" (`_sample_shape(ww)` returns `()` for a non-sequence, and C1's `<d>` is `len(shape)`, as the prose says).
+Recommendation: `_sample_shape` returns `None` for a non-sequence, so that C1 says "d arrays". The new test pins only
+the words up to "a tuple or a list of" + `unpack_vectors`.
+**Outside the slice:** `docs/entries_apply_probe.md` §4's table gives the transposes' old argument orders
+(`entries_transpose(c, index, frame, …)`; the code is `(frame, index, c)`).
+
+**Light runs after `./remake.sh 2 3 3_tests 4 4_tests 5 5x 6`** (logs `scratchpad/k3_partA_build/logs/`, one file at a
+time): green: test_sampling_{functions,stacks,entries,apply,corewise,variables,identities,graph,definitions,typed,
+uniform}, test_tucker_tensor_train, test_manifold, test_transposes_typed, test_block_sums, test_least_squares_oracle,
+test_data_preparation, test_type_laws, backend/test_optimizer_display, test_jets, test_packing, test_engine_data_space,
+test_oracle_data_space, test_frontend_sampling, test_uniform_probing, test_ragged_sequences. Converted after their run
+(in `step4_tests.py`): test_block_sums' `sample_of` (MADE), test_sampling_typed's `full_sample` (MADE) and drawn index
+(IDIOM): 559 subtests = 557 + the 2 red. **Wait for the machine** (a selected-node run of test_dispatch was refused by
+the permission system): test_dispatch (the nine class-G nodes, converted from reading, not run), test_fitting (its
+row converted, not run; the class-B nodes of TestLocalModel 11, TestExactLocalModel 2, TestUniformLayerLocalModel 2
+NOT converted: `_problem`'s `sample = np.stack(...)` feeds both `entries_dense` (an array helper) and the model; the
+run must show each use), backend/test_curvature (C; F `test_uniform_supercores`), backend/test_optimizers (C),
+test_optimizers_frontend (`test_entries`, B; TestTheTranslation, H: checked, no change), the oracle sweeps
+(`sweep_models.make_sample`'s plain-entries index, B). Then step 7 and the handover.
+
+## K3 part A: the closer (2026-12-02; part A applied to the WORKING TREE)
+
+**On the working tree:** `step2 3 3_tests 4 4_tests 5 5x 6` applied (with the root), plus the closer's changes made in
+the scripts and the prose first: decision 110 (b) (`step3.py`: `_sample_shape` returns `None`, prose §5.9 / revision
+6; the new test pins the whole message), decision 111 (`step4.py`: `sampling_variables._require_ragged_sample`, the
+engine's entry rule for the sample, called by the engine and by `LeastSquaresOracle.query` on a ragged frame before
+its own sums; prose §5.7 (h); test `TestTheBatchReadsAnIndexInItsForm::test_the_oracle_s_own_sums_...`), the reviewer's
+four points of 02:xx (the `_require_index_members` docstring: a member's dtype is numpy's reading, prose §5.4 (c) and
+row R1; the page's grid example on `np.ix_` + `np.broadcast_arrays`, prose §8 and the page; two mutants added to
+`mutants6.py`). `remake.sh` now starts from `git archive c63e7886` (part T's commit), since the working tree holds
+part A. The three nodes the orchestrator added to the left list are converted by the fixtures already (`sample_of` of
+`test_oracle_data_space` and `test_block_sums` are MADE tuples): no further change. `k1/tally.py --part=k3` carries
+the two `TestCheckers` -> `TestTheModule` renames. Scratch: `scratchpad/k3_partA_close/`.
+
+**Progress (the closer, later).** First suite run of part A (`scratchpad/k3_partA_close/suite1_v.log`): 1944 passed,
+4 failed nodes + subtests, all on the owed list, plus `test_dispatch::test_the_checkers_run_under_jit`'s probe row
+(C2, converted). `k3/steps/step7_tests.py` holds the owed conversions (test_fitting, test_curvature incl. the twin of
+`test_uniform_supercores`, test_optimizers, test_optimizers_frontend, `sweep_models.make_sample`, test_dispatch); green
+on the scratch tree, applied to the working tree. Remake order now `2 3 3_tests 4 4_tests 5 5x 6 7_tests` (from
+`c63e7886`). Done on the built tree: k3_sites (`k3/sites_partA_built.txt`), surface diff, import graph, any table,
+changed-unit list, the battery extended (774 records, 0 differ; probe/apply/frontend/jax/old-form fits), check4 (92 ok).
+Left: the second suite `-v` (running: `suite2_v.log`), its tally, the gate (no suite step), slow tier, floor,
+mutants6, the handover.
+
+**Closed (the closer, end of session).** Part A whole on the working tree (= `remake.sh 2 3 3_tests 4 4_tests 5 5x 6
+7_tests` from `c63e7886`, checked identical). Final suite 1,946 passed, 0 failed (`k3/partA_final_suite_v.log.gz`);
+gate steps green; slow tier 52 passed; floor: only numpy-1.22 artefacts (21 uneven-list rows, one page line). Handover:
+`K3_partA_HANDOVER.md`; records `k3/records/`. Nothing running.

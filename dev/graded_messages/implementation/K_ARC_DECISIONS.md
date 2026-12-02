@@ -676,7 +676,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
     passing; the arc has no red middle. The audit of the conversions counts, per test, assertions, `subTest`s, loop
     cases and `assertRaises` types and regexes before and after, and compares every changed line after normalizing
     the container change away ("the assert statements are unchanged" does not show it).
-99. **K3's design approved** (signed off in round 2, 2026-12-01, 19:50 CT; revision 1). The second measurement, on a
+99. **K3's design approved** (signed off in round 2, 2026-12-01, about 19:30 CT; revision 1). The second measurement, on a
     prototype completed with every designed change, found one more error of the design itself: the dense reference
     may not import the library's checker (a test pins its independence), so it states the member rule in its own
     lines, which is also right for an oracle (one that shared the checker would agree with whatever it checks).
@@ -686,3 +686,181 @@ Disk: 19 GB free now (8 GB when the session stopped).
     of mutants on the identical library, where a lost kill can only come from the conversion. Built on the side
     branch `k3-wip` in two reviewed parts, T then A, by the builder who read the design first; a second reviewer,
     prepared before the build, reviews both.
+100. **Four points from the second K3 reviewer's preparation, accepted for part A** (in neither design round): an
+     empty index leaked an `IndexError` on 12 backend paths (the member reader ran before the count check): the
+     count is checked first, a `ValueError`; `t3_entries_ambient_transpose` silently dropped a (d+1)-th index
+     member, on today's tree too: a count check against `len(shape)`; two stale texts naming "the checkers of
+     jets"; fragments left in the note. **For P19's list of released changes:** `x.entries((True, 0, 1))` ran in
+     2026.5.0 (the bool read as 1) and is refused after K3. Also: the first reviewer's witness plugin had lost its
+     records to a `json.dumps` failure per xdist worker, not to reloads; the second's records every node and hashes
+     the values computed at 14 chokepoints, so part T's tree is compared with the base node by node on values, not
+     only on outcomes. **Corrected:** `_as_index` stays until K4 (the plan's §4.2); K3 only stops the ragged
+     frontend calling it (my brief to the reviewer said otherwise).
+101. **K3's first builder ran out of context before converting a test** (its orientation, its reading of the design
+     and the measurement used it up), and K3's two parts now have an implementer each, working at once on disjoint
+     files. **Part T's implementer has a deliberately narrow orientation** (the brief, the entries path it converts
+     calls to, the design's part section, the predecessor's method and tools): part T changes only `tests/`, and a
+     full orientation costs more than half an agent's context. It keeps a progress table per file, so that a
+     successor continues from any point. **Part A's implementer orients fully and writes part A's texts meanwhile**
+     (the note brought up to date with entry 100, every changed docstring in full, the plan of the build), running
+     no suite; the texts are reviewed before any library line changes. What the first builder measured stands: with
+     a recording shim on the unchanged library, 222 test nodes hand one array to the ragged layer (all 215
+     index-caused red nodes of the prototype among them; 7 are not for conversion), and the mechanical rewrite of
+     `np.stack` to `tuple` breaks wherever the index is also used as an array, so the conversion is hand work, file
+     by file.
+102. **Part A's texts are written before part T is finished** (`K3_DESIGN_NOTE.md` revision 2, `k3/prose_edits.md`
+     revision 2 with every changed text in full and its doctests run on a prototype, `K3_partA_PLAN.md`), and its
+     three open points are ruled: (P1) **the dense reference refuses a probe object given as one mode-leading array
+     and an apply `y` given as a tuple, with the layer's `TypeError`** (the plan's K3 paragraph names the reference
+     among what takes these as `d` arrays; its tests are measured by a run before they are converted); (P2) **the
+     batch refuses a sample of neither form** (`LeastSquaresBatch('entries', (), None, None).n_measurements` was 1,
+     silently): a `TypeError` in the reader of `W`, for every kind; (P3) `pack_index` under `jit` with list members
+     (K2's function, reached from K3 through `pack_batch`): the one-line fix in part A. Also accepted: the build
+     order with the callers first (frontend, batch, `pack_batch`, translation, which the old engine accepts) and the
+     refusers last, so that the tree is not red from the second step; `Raises` sections on the six forward methods
+     and the three ambient transposes, and the 18 functions' refusal of a uniform object documented once per module;
+     `dense_entries` checks `1 <= d <= T.ndim` (fewer members than axes read the leading axes as the stack, its
+     documented meaning). A third reviewer, oriented fresh, reviews the texts and then part A's build; the second
+     keeps to part T.
+103. **Part A's texts, review round 1 (NOT YET, nothing blocking), ruled:** (a) **a silent wrong answer the design
+     opened, closed:** a packed entries batch is no longer checked by the frontend, so a bool `(d,)+W` index in a
+     uniform entries fit was read as 0 and 1 on the prototype (the tree before K3 refuses it); the engine's reader
+     of the uniform index refuses a bool or non-integer dtype (it reads only the dtype, so it holds under `jit`),
+     which carries entry 95 (a) to both layers. (b) **The ragged entries index has one exact annotation wherever K3
+     writes it,** `typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]]` (the maintainer's ruling,
+     entry 92; the texts had `Sequence[NDArray]` on public signatures and a wider type on the private reader). It
+     is long, on about 16 signatures; the alternative, the short `Sequence[NDArray]` with the liberal members in
+     the docstring, is annotation only and is put to the maintainer as a thing he may prefer. (c) The README's
+     quick tour, which is also the PyPI page and is run by no CI step, uses the refused form and is changed with the
+     pages. (d) The member reader runs before any conversion (its message for an unreadable member was never raised
+     on four of five paths). (e) Each ragged sampling function that has a uniform twin names it in a `See Also`
+     entry (the module paragraph does not reach a function's own page), checked by the test of the faces. (f) No
+     docstring names a design row; the wrapped signatures are written out in the prose as they will stand.
+104. **Part T's conversion is done; its premise is corrected.** The tests of 29 files are converted by hand, file by
+     file (a tuple where the index is made when every user is ragged; `tuple(...)` at the ragged call when the same
+     object also serves the uniform layer or array arithmetic, the shared fixtures keeping their arrays). **Entry
+     98's premise was not quite true:** under `jax.jit` a traced tuple index fails today in the ragged engine,
+     `index_to_one_hot` and the frontend's `_as_index`, which convert the members with numpy; 11 conversions in
+     `tests/test_dispatch.py` were reverted, and every `jit` test of an entries path with a traced index is part A's.
+     The converting implementer ran out of context before the closing evidence; **the orchestrator started the
+     suite on the converted tree itself** (the tree backed up first on the remote), and a successor with a narrow
+     orientation finishes the evidence (the tally by node and subtest count against K2's log; the audit's
+     unnormalized lines read by hand and the whole diff read once; the shim run against the list left to part A;
+     the floor) and writes the handover.
+105. **Part A's texts signed off** (round 2, 2026-12-01, 20:58 CT; revision 3) **and approved**: the build
+     follows the note, the prose and the plan, with two minor points taken into it: the sentence "Sphinx `-W`
+     resolves each name" is false (`docs/conf.py` has no `nitpicky`, so a wrong `See Also` name renders silently:
+     the test of the faces and a reading of the built HTML are the check); and **step 3's expected red is written as
+     a list of nodes from part T's handover and compared with the run node by node** (as worded it could not be
+     told from a mistake). The uniform index's refusal of a non-integer dtype is signed on a scan (a float index
+     already fails loudly in numpy's gather today, so a node it turned red would be loud), on condition that the
+     four uniform entries test files are run as soon as the check lands. The texts' reviewer is at the end of its
+     context; a fourth reviewer prepares part A's build review from its plan.
+106. **Part A is built as scripts on a scratch copy while part T's evidence holds the working tree** (one script per
+     step in `k3/steps/`, each taking the tree's root and asserting every replacement exactly once; `remake.sh`
+     copies the tree and applies them): steps 2 and 3 and step 3's first test conversions stand on the copy, by a
+     builder who then ran out of context; a successor with a bounded orientation builds steps 4 and 5. The same
+     scripts are rerun on the working tree when part T is committed, where the long runs are made. A fourth
+     reviewer has prepared the build review (the diff classed line by line against an allowlist written from the
+     note and the prose; the prose's 35 inline pairs, which the earlier text check did not read; probe and apply
+     byte for byte at every public name). From its reading, ruled: **the uniform index's dtype check does not
+     refuse a bool mixed with integers** (numpy promotes the sequence before the dtype is read; `ux.entries((True,
+     0, 1))` still reads the bool as 1, as in 2026.5.0): K3 does not widen the check (K4 and K5 close it by
+     construction); its row and docstring are made to say exactly what is refused; the case goes on the list for
+     K4/K5 and P19.
+107. **Part A's steps 4 and 5 stand on the scratch copy** (the refusers; the old checkers deleted), by a second builder
+     with a bounded orientation, who stopped at the end of step 5 with its context long. Its check script: every
+     index path equal to numpy's own indexing eagerly and under `jit` (traced arrays and lists of traced scalars);
+     44 rows of the refusal table with the right exception and words; the uniform dtype check turning no node red
+     in the four uniform entries test files (entry 105's condition). **One finding, ruled:** the engine's refusal of
+     a held variable given as one array on a ragged frame said "a tuple or a list of 4 arrays, one per mode" of any
+     held variable, which is false of the bond variables (`mu`, `nu`: `d+1` bonds) and of the site variables; the
+     refusal is right, the words are not. **The message states the count the variable has and says "one per mode",
+     and names `unpack_vectors` as the fix, only for the per-mode objects of the type of `z` for which that is
+     true;** the test row waits for the corrected words and is not converted to pin false ones.
+108. **Part T is closed and sent to review** (2026-12-01, 23:41 CT). Its closer, a third agent with a narrow
+     orientation, found by the shim run two real errors of the conversion (two fixtures made tuples although one
+     table of ragged and uniform functions runs on them) and four nodes the conversion had missed, fixed them, and
+     ran the suite again after the last change: 1,939 passed, the tally against K2's log 0 nodes differ; 222 nodes
+     handed one array to the ragged layer before, 81 after, each classed for part A. A third builder for part A
+     writes the new tests and the remaining conversions on the scratch copy meanwhile.
+109. **Ruled by the maintainer (2026-12-01, 23:55 CT), shown one signature both ways:** "Long is fine. Let's make sure
+     we have examples that illustrate all the main ways of asking for entries." The ragged entries index keeps the
+     exact annotation of entry 103 (b) (Claude had recommended the short one on seeing them side by side; the
+     maintainer chose the long). **And part A adds the examples:** `x.entries`' docstring and the user pages show
+     each main way of asking for entries as a doctest run on the tree (one entry by a tuple of ints; many entries by
+     `d` arrays; a sample stack `W` of several axes; an index from numpy's own makers, `np.nonzero`,
+     `np.unravel_index`; list members; an old `(d,)+W` array converted with `tuple(index)`, and the refusal it
+     replaces; the equality with `x.to_dense()[idx]`; a stacked tensor; the uniform frontend's form), one distinct
+     behaviour per example, by the project's doctest style. New text: written by part A's builder, reviewed with the
+     build.
+110. **Part A's third builder: the held-variable message, the examples of entry 109 and the new tests stand on the
+     scratch copy.** The entries examples: one passage in `docs/entries_apply_probe.md` showing every form (35
+     examples as one doctest), the docstring keeping the four a first reader needs with a pointer to the page, the
+     quickstart one sentence; K4 owes the uniform examples. The new tests: one new file, `tests/
+     test_ragged_sequences.py` (19 tests, 905 subtests: every index path for three stack shapes and every member
+     form, eagerly and under `jit`; the whole refusal table with exact words; the 18 faces and their twins; the
+     batch on both forms; the released call forms), 12 mutants of part A's checks all killed by it. **Ruled:** (a)
+     one new file instead of the design's five homes: accepted (the table reads in one place and no existing class
+     is touched); (b) the frontend ambient transposes, given one array, said "a tuple or a list of 0 arrays" (the
+     reader of the sample's shape returns `()` for what is not a sequence): the message must state the true count
+     or none; the reader returns nothing for a non-sequence and the refusal is worded without a count of 0. **For
+     P19:** the table in `docs/entries_apply_probe.md` §4 shows the transposes' old argument orders (found in
+     passing; outside K3).
+111. **Part T approved and committed on `k3-wip`** (2026-12-02, 02:05 CT; signed off in round 1). The reviewer's
+     evidence, independent of the builders': its own suite runs on the base and on part T's tree with value
+     hashing (1,945 nodes each, identical by node and subtest label; 352,008 hashed values at the entries
+     chokepoints, none differing); the AST diff unit by unit (no unit gone, no assertion, case, exception type or
+     regex lost); six mutants of the entries path killed by the same 90 nodes on both trees. **Taken from the
+     review:** three nodes that build an entries batch from an array were missing from the list left to part A, and
+     after part A would have stayed green while testing something else (an array index is then read as the packed
+     form): added to the list by the orchestrator, to be converted in part A. **For part A's build:** on the
+     prototype the oracle's sums-only path on a ragged frame accepts a packed index (the same batch accepted for
+     `y_block_sumsq` and refused for `f`): one rule for both. **Left as they are:** 19 converted lines over 120
+     characters (11 pushed over by the conversion, by 1 to 6 characters; `tests/` has 372 such lines and no rule
+     sets a width for tests); probe and apply samples that went from a list to a tuple where one call wraps every
+     kind (no node among them tests the container, and lists still reach the checkers and the engine in several
+     hundred nodes).
+112. **A fifth reviewer prepared part A's build review while the fourth builder brought part A onto the working tree**
+     (the reviewers who wrote the review's tools were near the end of their context). It compares the values every
+     test computes, node by node, with part T's reviewed run, on every test unchanged between the parts. From its
+     preparation, accepted and passed to the builder: the new test did not pin entry 110 (b) (the old "0 arrays"
+     message also matched its pattern, and the mutant survived); **a member list mixing bools and integers is read
+     by numpy as integers on the ragged layer too** (`x.entries(([True, 0], [0, 1], [1, 2]))`, as in 2026.5.0): no
+     scan of the leaves; the reader's docstring says that a member's dtype is numpy's reading of it; on P19's list,
+     and, unlike the uniform case of entry 106, closed by no later slice; the page's grid example uses numpy's own
+     maker `np.ix_` (refused as it stands, accepted after `np.broadcast_arrays`).
+113. **Part A is built and closed on the working tree and sent to review** (2026-12-02, 05:15 CT; four builders in
+     turn, the build being the step scripts applied to part T's commit, reproducible by `k3/steps/remake.sh`). The
+     first whole suite run of part A showed only conversions still owed (and one the scripts had missed); the final
+     run, after the last change: 1,946 passed, none failed; the slow tier, the gate's other steps and Sphinx green;
+     the examples printing the lines of the tree before K3; a bitwise battery of 774 records with none differing.
+     Entry 111's rule for the oracle became one private check of the sample, called by the engine and by the
+     oracle's own sums. **Two points open until the review's view is in:** the local floor environment (numpy 1.22)
+     fails the 21 rows of the new refusal table for an uneven nested list (numpy before 1.24 reads it as an object
+     array, so the reader refuses it with another row's true words, the same `ValueError`): the lean is a row that
+     states the version in the test; and one line of the new page passage prints differently on numpy before 1.23:
+     the lean is an example that does not depend on how numpy reads a list.
+114. **Part A's build review: SIGN OFF in round 1, no blocking or should-fix finding** (`K3_partA_REVIEW_r1.md`). The
+     reviewer's own evidence: the remade tree equal to the working tree; its suite run equal to the builder's
+     (1,946 passed); the values of all 1,116 test nodes unchanged between the parts equal to part T's reviewed run,
+     and of 812 of the 814 changed ones (the two explained); the tally by label; three sets of mutants (14, 24 and
+     14), all killed; the slow tier; the gate's other steps. **Ruled on its view:** (a) the refusal table's rows for
+     an uneven nested list are made explicit by numpy version in the test (below 1.24 the reader's other true
+     message is expected, word for word); the library is not changed for it (the reviewer's reason against making
+     the library say the first message: "numpy cannot read it as one array" is false of an object array). (b) **The
+     page does not show what numpy does with a list**: the reviewer's correction of my lean (`X[np.asarray(lst)]`
+     with "numpy reads a list as that array" makes the same version-dependent claim in prose): the line is dropped,
+     the comparison with the tuple kept, and the version said in the prose, in the page and in `x.entries`'
+     docstring. (c) The engine's new private check of the sample is renamed: it had the name of a private function
+     of `packing` with another signature and job. (d) Two slips on the page. **For P19:**
+     `docs/fitting_and_optimization.md:125` still describes the old call form's index as a "(d,)+W integer grid".
+     **A defect in a reviewer's inherited tool, not in the build:** the fourth reviewer's mutant runner counted a
+     kill only from `FAILED` lines and reported 20 of 24 mutants as surviving, since a failing subtest prints
+     `SUBFAILED`; the fifth's runner reruns them rightly. The fixes are made by a builder with a narrow orientation
+     as one more step script, with the suite run again; the orchestrator checks that diff itself.
+115. **Part A approved and committed on `k3-wip`** (2026-12-02, 07:54 CT). The after-review fixes were made by a
+     builder with a narrow orientation as step 8; it handed back with its last suite run still going, and the
+     orchestrator finished the step: the run (1,946 passed, none failed), its tally against the reviewed run (1,952
+     nodes, none differing), the handover's section, and a reading of the fixes' diff against the reviewed tree (six
+     files, as ruled, nothing else), in place of a second review round. K3 is then squashed onto `graded-messages`.

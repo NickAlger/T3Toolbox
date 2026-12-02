@@ -626,3 +626,154 @@ Also still useful:
   (`AttributeError`).
 
 **Context:** about 90% used at the sign-off. A fresh reviewer takes the build review.
+
+## K3, second reviewer: prepared for the build (2026-12-01)
+
+Reviewer 2 of K3 (Claude) takes K3's build review, part T then part A. Oriented on the briefs, `CLAUDE.md`, the plan,
+the notes, decisions to 98, the note (revision 1), the prose, the design reviews r1 and r2, the response, the build
+notes, the prenotes and the first reviewer's tools. **My plan: `k3/REVIEWER2_PLAN.md`** (the tools and what each
+showed, how part T is shown not to weaken a test, part A's checks, findings F1 to F6, the order of each review).
+- **My tools, `k3/reviewer_tools/r2_*.py`:** `r2_witness.py` (the plugin, fixed: it records every node under xdist and
+  hashes the values computed at 14 chokepoints, so two runs compare node by node), `r2_tally.py` (two `-v` logs by node
+  and subtest label), `r2_astdiff.py` (test files unit by unit on the AST, containers normalized, exception types
+  kept), `r2_mutants.py` (sample-order mutants of the entries path plus M1 to M6, on node lists, kill sets compared),
+  `r2_partA.py` (the §0 table word for word, the member matrix of 16 paths x 27 cases, the batch's readers on both
+  forms, the 18 faces), `r2_released.py` (§3.12 with value hashes), `r2_surface.py`.
+- **Why the first witness lost records:** `json.dumps` raised in `pytest_unconfigure` on the batch tests that pass an
+  array as the kind; each worker lost every later record. Not reloads.
+- **Not yet run, and needed first:** R0, the suite on base with `K3W_VALUES=1 -p r2_witness` (about 35 to 40 min), the
+  anchor of part T's value comparison. Scratch: `scratchpad/k3_reviewer2/` (`base/`, `proto/`, `v265/`, `rec/`).
+- **New findings for the build** (not in the design reviews): an empty index leaks an `IndexError` on twelve backend
+  paths (the reader runs before the count); `t3_entries_ambient_transpose` silently drops a `d + 1`-th member (today
+  too); §3.12 misses the bool row and is wrong on the nested-list old form; two stale "checkers of jets" texts in
+  `sampling_variables.py` (`:1118`, `:1816`).
+
+## K3, third reviewer (2026-12-01)
+
+Reviewer 3 of K3 (Claude) reviewed part A's texts, and will review part A's build. Reviewer 2 keeps to part T.
+
+**Round 1: `K3_partA_TEXTS_REVIEW_r1.md`, NOT YET.** No blocking finding; seven should-fix, three of them for the
+orchestrator:
+- **S1:** `README.md:74` shows `x.entries(np.array([3, 1, 2]))`; the README is also the PyPI page.
+- **S2:** R3's words are unreachable on the backend paths, because each member is converted before the reader.
+- **S3:** 11 of the 16 index signature lines do not fit 120 columns as written.
+- **S4:** D5 lets a bool packed index through a uniform entries fit, silently.
+- **S5:** the ragged index is annotated two ways.
+- **S6:** autoapi renders each function on its own page, so D20's module paragraph does not reach it.
+- **S7:** two docstrings name design rows.
+
+P1 was measured: 5 subtests of `test_sampling_definitions` change type, and nothing relies on the reference accepting
+one array.
+
+**My plan for the build: `k3/REVIEWER3_PLAN.md`.** My tools are in `k3/reviewer_tools/`:
+- `r3_texts.py`: each prose block present in a tree, word for word; validated on base;
+- `r3_attack.py`: the docstrings' claims and the inherited tools' gaps; it prints, it does not judge.
+
+**Scratch** is `scratchpad/k3_reviewer3/` (`base`, `proto`, `proto_p1`, `v265`, `attack_proto.txt`, `tools/`).
+
+**Facts worth knowing:**
+- autoapi has `autoapi_own_page_level = 'method'` (`docs/conf.py:48`): one page per function, with no module
+  docstring on it.
+- On this branch the uniform engine reads a bool index as 0 and 1 (`ut3_entries`); in 2026.5.0 it was an `IndexError`.
+- `ut3_entries` takes a tuple index and packs it.
+- Reviewer 2's `r2_partA.py` expects K2's words for a tuple apply `y` given through the batch; there the outer checker
+  answers first, so that row is the tool's expectation, not a finding.
+
+**Context:** about two thirds used after round 1.
+
+### Reviewer 3: part A's texts signed off (round 2, 2026-12-01)
+
+`K3_partA_TEXTS_REVIEW_r2.md`: **SIGN OFF**. Two minors are folded into the build:
+- M-1: `-W` does not check `See Also` names; `docs/conf.py` has no `nitpicky`.
+- M-2: plan step 3's expected red is not exact. It misses `test_packing`'s D12 scan test and lists the step-4
+  refusal rows as red after step 3.
+
+The §3 of that file lists what the builder must not get wrong, in order of risk.
+
+**For the build review:**
+- the prototype is now `scratchpad/k3_reviewer3/proto3/` (revision 3); `attack_proto3.txt` is its attack output;
+- `r2_partA.py`'s regexes for E1, E2, E5 and A4 predate M1, M2 and M10: update them before using the tool.
+
+Context after round 2: about 85% used. **A successor should prepare part A's build review** from `k3/REVIEWER3_PLAN.md`
+and the two text reviews.
+
+## K3, fourth reviewer: prepared for part A's build (2026-12-01)
+
+Reviewer 4 of K3 (Claude) takes part A's build review from reviewer 3. **My plan: `k3/REVIEWER4_PLAN.md`** (the long
+runs in order; the six risks of the texts review, each with its check; what the inherited tools miss and my tools for
+it; the order of the review; findings F1 to F3).
+
+**My tools (`k3/reviewer_tools/r4_*.py`), each validated on base and on the prototype:**
+
+| tool | what it shows | on the prototype |
+|---|---|---|
+| `r4_partA.py [--jax]` | `r2_partA.py` brought to the signed-off §0: E1, E2, E5, A4 regexes fixed; K2 reached through the oracle's sums; rows A5, A6, D3, D2b, R0, B0, R1u, A7, A8, E4 (full weight), R3 on every path; section E (a bool beside integers on each layer, printed) | 223 ok, 6 failed: the prototype's placeholders only |
+| `r4_scope.py BASE BUILD` | every changed library line by unit against the design's allowlist (NAMED, MAYBE, UNNAMED, MISSING); lines over 120 columns; the alignment of every changed signature | the prototype's guards UNNAMED, as they should be |
+| `r4_inline.py TREE` | the prose's 35 inline `"before" becomes "after"` pairs (`r3_texts.py` reads fenced blocks only) | base: 26 TODO, 3 BEFORE-STAYS, 6 NEITHER (read by hand) |
+| `r4_unchanged.py OUT [--jax]`, `--diff` | the probe and apply kinds at every public name, bitwise | 268 numpy rows, 244 jax; base vs prototype 0 differ |
+| `r4_mutants.py list|run` | mutants found in the built text by pattern (reader dropped or its return ignored, at every site; the count after the reader; R1u admitting bool; a wrong twin; `take`; the engine's form check; the reference's dtype rule), plus a `HAND` list | finds 21 on the prototype; the runner checked on two |
+| `r4_docs.py HTML [--base HTML]` | the 18 See Also links resolved to the twin's page; new unresolved references; the rendered index signatures; the pages | run on the August build in `docs/_build/html` |
+| `r4_testscan.py OLD NEW` | per new or changed test: bare `assertRaises`, oracle vs under-test calls, CIRCULAR? flags, counts | a reading aid |
+
+**Scratch:** `scratchpad/k3_reviewer4/` (`base/`, `proto/`, `v265/`, `out/` with every tool's record on base and
+proto: `attack_proto.txt`, `rel_*.txt`, `unch_*.json`, `msg_*.json`, `inline_base.txt`, `r4_partA_proto.txt`).
+
+**Found while preparing:** F1, a bool beside integers (`(True, 0, 1)`) is still read as 1 by `ux.entries` and
+`ut3_entries`: R1u reads the dtype of `np.asarray(index)`, which numpy promotes to an integer. Not K3's regression
+(2026.5.0 ran it). K4 and K5 close it; R1u's docstring claims more than the check does. F2, prose §3's `_index_member`
+signature has its first comment one column off. F3, Sphinx `-W` at zero warnings still leaves unresolved names in
+the HTML, so the docs check compares base with build.
+
+**Context:** about three quarters used after the preparation.
+
+### K3, second reviewer: part T reviewed (2026-12-02, about 02:15 CT)
+
+`K3_partT_REVIEW_r1.md`: **SIGN OFF**.
+- **What it rests on:**
+  - R0 (base) and R1 (part T), each a full `-v` suite with `r2_witness.py` and value hashing: 1,945 nodes recorded
+    on each.
+  - The tally by label: 1,945 SAME.
+  - The values: 352,008 hashes, 0 differ.
+  - Six mutants on both trees: kill sets identical.
+  - The AST diff: no assertion, case or exception type lost.
+- **Logs:** `k3/reviewer_tools/r2_R0_base_suite_v.log.gz` and `r2_R1_partT_suite_v.log.gz`. The witness records and
+  the mutant JSONs are in `scratchpad/k3_reviewer2/runs/`, `mut_*`.
+- **Finding 1 (should fix, the left list only):** three nodes build an entries batch from an array that part A would
+  read as packed, so they would stay green while testing something else: `TestTake`, `TestSharedData`, `TestPacking`.
+- **Finding 2, for part A:** the oracle's sums-only path on a ragged frame accepts a packed index.
+- **For part A's review:** R1 is the reference for "nothing moved". Run part A's suite with the plugin and compare
+  the values node by node against R1 on every node whose test is unchanged between T and A. `r2_witness.py`'s `_load`
+  now reads only the `.gw*` and `.main` files of a prefix. Refit `r2_mutants.py`'s part-A slot from the built text.
+
+## K3, fifth reviewer: prepared for part A's build (2026-12-02)
+
+Reviewer 5 of K3 (Claude) takes part A's build review from reviewer 4. **My plan: `k3/REVIEWER5_PLAN.md`** (what I add
+to `REVIEWER4_PLAN.md`, which stands; findings 1 to 5 of my preparation).
+
+**My tools (`k3/reviewer_tools/r5_*.py`), each validated on my snapshot build:**
+
+| tool | what it shows | on my snapshot (steps of ~02:00, mid revision 6) |
+|---|---|---|
+| `r5_partA_extra.py [-v]` | the rows r4_partA lacks: H (decision 107, every held slot x kind x point/frame, count checked against the engine's own value), F (110 (b), no "0 arrays"), O (111, one rule for `'f'` / `'y_block_sumsq'` / `'f_resolution'`), M (a bool-and-int member list, printed) | 115 ok, 10 failed: O only, as expected before §5.7 (h) |
+| `r5_mutants.py list\|run` | 12 hand mutants neither r4_mutants nor mutants6 makes (110 (b), take's reader, 107's words, A7, A8, D1, A2/A3, A5, E4, R1u under jit); clean run first, killers by node | 12 FOUND; `_sample_shape` back to `()` SURVIVES `TestTheRefusals` |
+| `r5_compare.py RT RA ROOT_T ROOT_A` | the witness values node by node, split UNCHANGED / CHANGED test (function, class, module top level, helper modules) | R1 vs R1: PASS; a perturbed hash reported |
+
+**Scratch:** `scratchpad/k3_reviewer5/` (`base/` = `c63e7886`, `build/`, `impl/k3/` the step snapshot, `out/`,
+`runs/R1.*` copied from reviewer 2's scratch: the reference values of part T).
+
+### Reviewer 5: part A's build reviewed (2026-12-02)
+
+`K3_partA_REVIEW_r1.md`: **SIGN OFF**. There is no blocking or should-fix finding.
+- **Findings 1 and 2 are for the orchestrator:** the numpy 1.22 rows of the refusal table, and the page line about how
+  numpy reads a list.
+- **Five minors (3 to 7):** two private `_require_ragged_sample`s; the `np.ix_` comment; the handover's surface and
+  tally claims; `fitting_and_optimization.md:125` for P19; the release-form class being relative.
+
+**For a successor:**
+- **`r4_mutants.py`'s own runner misses kills of subtest-based tests.** It reads `^FAILED` only, and unittest
+  subtests print `SUBFAILED(...)`. Run r4's mutants with `r5_mutants.py run TREE SCRATCH --from-r4`.
+- **New tools:**
+  - `r5_attribute.py`: for each prose block `r3_texts.py` marks absent, the closest passage and the words that differ.
+  - `r5_compare.py`: part T's values against part A's.
+- **Records:** in `scratchpad/k3_reviewer5/`: `runs/RA.*` (part A's witness values, the `-v` log), `out/`, `gate/`,
+  `slow/`, `floor/`.

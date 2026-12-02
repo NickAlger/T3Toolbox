@@ -1,5 +1,30 @@
 # K3 design note: the ragged layer takes sequences only
 
+**Revision 3** (part A's implementer, after `K3_partA_TEXTS_REVIEW_r1.md`, NOT YET with seven should-fix findings,
+and decision 102; every finding answered in `K3_partA_TEXTS_RESPONSE_r1.md`). What changed: **the index reader runs
+first and returns the members as arrays** (S2: §3.3, §3.4, §3.5, D23; R3 now reachable on every path, the reference's
+own words for it, row D2b); **a bool or non-integer packed index refused by the uniform engine** (S4, ruled: §3.8,
+D24, row R1u); **one exact type for the ragged index everywhere K3 writes it** (S5, ruled: §3.1, D25); **every index
+signature written out** (S3: prose §3); **a `See Also` naming the twin in each of the 18 faces** (S6, ruled: D20
+revised); no docstring names a design row (S7); the README's line (S1, prose §6); P1 to P3 ruled yes (§9); §10's
+contradiction (M9) removed. The other minors are prose and plan wording (the response).
+
+**Revision 2** (part A's implementer, 2026-12-01 night, on `f5ba7b30`; library identical to `569baaa6`). What changed:
+**decision 100 designed at each site** (§3.13, new: the count before the members on every path, an empty index a
+`ValueError` everywhere, the entries ambient transpose's count against `len(shape)`; §3.4, §3.5, §3.6 brought in line;
+rows E3, A4 changed and R0, A5, A6, D3 added to `k3/prose_edits.md` §0); **§3.12 corrected and extended** from runs on
+`git archive v2026.5.0` (`k3/released_rows_A.py`, records `k3/released_rows_A_records.txt`): the old call form with a
+nested list, a list of `d` integers or a tuple failed in 2026.5.0 (`AttributeError`), for `entries` and
+`entries_derivatives`, and runs after K3 with the array's numbers; `x.entries((True, 0, 1))` ran (read as 1) and is
+refused; **round 2's five minors** (`take` under `jit`, §3.8; the false sentence on `test_packing`, §3.9; the
+fragments deleted, after §0 and §3.12; part T's overclaim, §7.1; the shim's coverage, done by part T's first builder);
+**part A's decisions D18 to D22 and three open points P1 to P3** (§8, §9), from a fresh reading with an attack on a
+prototype extended to part A's messages (`k3/protoA.py`, `k3/attackA.py`); a first battery of the entries paths, array
+before against tuple after, bitwise (§7.3); §10 updated. Part A's texts are in full in `k3/prose_edits.md` §5; part A's
+build plan is `K3_partA_PLAN.md`.
+
+**Revision 1, as signed off.**
+
 Implementer, 2026-12-01, on `graded-messages` at `569baaa6` (K2 committed at `8771fe33`; the tree clean). **Revision 1**
 (after `K3_DESIGN_REVIEW_r1.md`, NOT YET, and the builder's first reading `K3_BUILD_NOTES.md`; the orchestrator's
 rulings; every finding answered in `K3_DESIGN_RESPONSE_r1.md`). What changed: **one reader of a ragged index on every
@@ -96,14 +121,8 @@ confirmed).
 | O5 | a released call form refused (`x.entries(np.array([9, 4, 7]))`, a `(d,)+W` array) | refused, naming `tuple(index)` |
 | O6 | "got one array (packed)" | keep |
 | 95(a), 95(c) | the engine and the reference refuse a bool; the reference refuses a stacked frame | in K3 (D13, D17) |
-
----|---|---|
-| O1 | the wording `vectors[i]` for a user who called `x.probe(ww)` (decision 89) | keep (§3.9) |
-| O2 | `dense_entries` takes the tuple (the plan names "the dense reference", which is `sampling_definitions`) | yes (§3.6) |
-| O3 | the engine's container refusals K3 does not otherwise touch (`_check_form` of a held variable, `frame_form`) keep their `ValueError` until K5 | yes (§3.7) |
-| O4 | two pages' definitional lines on the index (`entries_apply_probe.md:61`, `glossary.md:419`) changed in K3, not P19 | yes (§6) |
-| O5 | a released call form refused: `x.entries(np.array([9, 4, 7]))`, `x.entries(rows)` of shape `(d,)+W` | refuse, as planned (§3.12) |
-| O6 | the message's "got one array (packed)" for a ragged user | keep |
+| 100 | the count before the members everywhere; the ambient transpose's count; stale texts; fragments | in K3 (§3.13, D18) |
+| P1 to P3 | revision 2: the reference's probe objects; the batch's sample of neither form; `pack_index` under `jit` | open (§9) |
 
 ---
 
@@ -213,6 +232,12 @@ B1's cases checked by hand on the prototype (members `(3,), (1,), (3,)` either o
 
 ### 3.1 The rule, and where each check happens
 
+**The type of a ragged index** (revision 3, S5, ruled): `typ.Sequence[typ.Union[NDArray, numbers.Integral,
+typ.Sequence]]`, written out wherever K3 writes one (the public signatures, the private reader, `pack_index`,
+`check_index` and the entries data checkers, the batch's `sample` and the engine's `sample` in a union with the packed
+array). `numbers.Integral` covers numpy's integer scalars on both numpy generations (measured). A Python `bool` is an
+`Integral` to Python and is refused at run time (R1); the comment says "not bool", which the type cannot.
+
 **The rule of the ragged layer** (plan §1.1, §1.5; notes §4): a per-mode object is a tuple or a list of `d` arrays.
 The entries index is `d` integer arrays of one shape `W` exactly (not broadcast); a member may be an array, a Python
 integer or a (nested) list of integers (numpy reads each with `asarray`). A single array, of any rank, where a
@@ -271,8 +296,9 @@ and returns the packed form (the plan's E6); the prototype measured who relies o
 `t3_entries_ambient_transpose(index, shape, c, ...)`, `dense_probe(T, ww, order)`, `dense_apply(T, ww, order)`,
 `dense_entries(T, index)`. They are ragged only (no twin). Each refuses a single array for its per-mode arguments
 (`ww`; the probe `c`; the `index`) with a `TypeError` naming the fix, by `packing._form`. **An index is read by
-`packing._require_index_members`** (B1: members of an integer dtype that is not bool, of one shape `W` exactly), each
-member first converted with `xnp.asarray`; only then is it used. `dense_entries` then indexes with numpy's own
+`packing._require_index_members`** (B1: members of an integer dtype that is not bool, of one shape `W` exactly), which
+returns the members as arrays (revision 3, S2: nothing converts a member before the reader, which left R3 unreachable,
+or after it); the function uses what it returns. `dense_entries` then indexes with numpy's own
 multi-index, `T[(Ellipsis,) + tuple(index)]`, and moves `C + W -> W + C` as today: after the reader no member can be
 a bool (read by numpy as a mask) or broadcast against another. The entries ambient transpose builds its one-hot
 factors member by member (`xnp.eye(N_i)[index[i]]`) after the same reader.
@@ -284,11 +310,14 @@ In `sampling_variables`, after `_closure_facts` (which reads the layout) and bef
 - **ragged layout, the container:** `packing._form(sample) != 'ragged'` → `TypeError` (messages: `k3/prose_edits.md`
   §0, rows E1 and E2). A probe `y` or full weight given as one array: `_data_space_arrays` (§3.7), row E4. A held
   probe object given as one array: `_check_form` (§3.7, S4), row E5.
-- **ragged layout, the index's members (B1, B3): converted once, then read.** `sample = tuple(xnp.asarray(member)
-  for member in sample)`, with `xnp` chosen by `tree_contains_jax(sample)` (a Python integer, a list, a list of traced
-  scalars under `jit` become arrays here; an array stays itself). Then `packing._require_index_members(sample,
-  'sampling_variables: ')`: every member of an integer dtype that is not bool, all of one shape `W` exactly, a
-  `ValueError` otherwise (rows R1 to R3). Then `len(sample)` against `d` (row E3). This is **where a list member becomes
+- **ragged layout, the index: the count first, then the members, converted once (B1, B3; decision 100).**
+  `len(sample)` against `d = len(frame[0])` (row E3, a `ValueError`; the empty index included). Then
+  `sample = packing._require_index_members(sample, 'sampling_variables: ')` (revision 3, S2): the reader reads each
+  member, converting one that is not an array with the array module of its leaves (a Python integer, a list, a list of
+  traced scalars under `jit` become arrays; an array stays itself), requires every member of an integer dtype that is
+  not bool and all of one shape `W` exactly (a `ValueError` otherwise: rows R1 to R3, R3 for a member numpy cannot read
+  as one array), and returns the members as arrays. The engine's old count check (`:1969-1973`,
+  `np.shape(sample)[0]`) stays for the uniform layout only. This is **where a list member becomes
   an array, once, for every face** (the frontend's `check_index` before it only reads). The engine then reads `W` off
   `sample[0]` (`_read_setting`), which is now an array on every path, traced or not.
 - **the members, after:** kept as a tuple through the per-site loop (`_run`, `_at_sites` read `index[i]` from a tuple
@@ -308,16 +337,21 @@ def index_to_one_hot(
 ) -> typ.Tuple[NDArray, ...]:           # e_index: V_i, len=d, elm_shape=W+(Ni,), in the default float dtype
 ```
 
-A tuple or a list of `d` members, each converted with `xnp.asarray` and read by `packing._require_index_members`
-(integer and not bool, one `W` exactly; the K2 reader, so one statement of the rule); one array, of any rank, is a `TypeError` naming `tuple(index)`; a count other than
-`len(shape)` a `ValueError`; the range check and the numbers unchanged. Ragged only (plan §12.4).
+A tuple or a list of `d` members: one array, of any rank, is a `TypeError` naming `tuple(index)` (row A1); then the
+count against `len(shape)`, a `ValueError` (row A4, the empty index included); then the members read and returned as
+arrays by `packing._require_index_members` (integer and not bool, one `W` exactly; the K2 reader, so one statement of
+the rule; S2), the array module of the vectors read off them (`tree_contains_jax`: a list of traced scalars was read by
+`jnp`); the range check (numpy only) and the numbers unchanged, member by member, nothing stacked.
+Ragged only (plan §12.4).
 `w_one_hot_step` passes the index as the engine holds it: the tuple on ragged; on uniform (`(d,)+W`, until K5)
 `packing.unpack_index(index)` first, then stacks the vectors as today (K5 replaces it with one comparison, plan §6).
 
 ### 3.6 The dense reference
 
-`sampling_definitions._setting`: the entries index a tuple or a list (one array: `TypeError`, row A1), its members
-converted and read **by the reference's own few lines** (an integer dtype that is not bool, one shape; row D2): the
+`sampling_definitions._setting`: the entries index a tuple or a list (one array: `TypeError`, row A1), its count
+`d` (row D3, a `ValueError`, before the members: decision 100), its members converted and read **by the reference's
+own few lines** (each member converted in a `try`, so an uneven nested list gets the reference's own words, row
+D2b, revision 3) (an integer dtype that is not bool, one shape; row D2): the
 reference may import nothing of the library but the `dense_*` functions (pinned by
 `TestStructure.test_the_module_calls_nothing_of_the_library_but_the_dense_functions`), and an independent statement
 keeps its errors uncorrelated with the engine's (bool and float members, and members of two shapes, refused: decision
@@ -398,8 +432,11 @@ says so). `test_jets.TestCheckers.test_no_backend_module_calls_a_checker` allows
 **The readers.** `_W` of a ragged index is `packing._require_index_members(index, 'LeastSquaresBatch: ')` (B3: it
 reads each member's shape whatever it is, an array, an int, a list, a list of traced scalars when the batch is a
 pytree leaf under `jit`; and it checks the rule on the way); a packed index's is `np.shape(index)[1:]`. `_w_axes` for
-entries: a ragged index `(0, len(self._W()))`, a packed one `(1, np.ndim(index) - 1)`. `take`: a ragged index is drawn member by member, `tuple(_flat_gather(xnp.asarray(member), 0, n_w, indices)
-for member in index)` (a tuple: numpy's multi-index; the probe sample's list stays a list as today, since a sample's
+entries: a ragged index `(0, len(self._W()))`, a packed one `(1, np.ndim(index) - 1)`. `take`: a ragged index is drawn member by member, `tuple(_flat_gather(member, 0, n_w, indices) for member in
+packing._require_index_members(index, 'LeastSquaresBatch: '))` (revision 3: the reader returns the members as arrays,
+each of the array module of its leaves; round 2, minor 1: a list member
+of a batch that is a pytree leaf under `jit` is a list of traced scalars; the prototype's `np.asarray` failed there;
+measured on `k3/protoA.py`: `jax.jit(lambda b, i: b.take(i).sample)` runs) (a tuple: numpy's multi-index; the probe sample's list stays a list as today, since a sample's
 container has no meaning beyond its form, while a tuple index is also numpy's index: `take`'s docstring says so, M6);
 a packed one as today. The form is read by the container (plan §1.1), so the batch is still one class for both layouts (K4's
 frontend batch wraps it).
@@ -408,6 +445,19 @@ frontend batch wraps it).
 index has no edge, `N` unused); a packed one is kept, as every packed member is. `pack_sample('entries', ...)` does
 the same (its last library caller is `pack_batch`; it goes in K5). Its docstring's "The entries ``index`` ... is not
 packed" becomes "is packed with `pack_index`".
+
+**S4 (revision 3, ruled): what D5 opens, and its fix.** With D5 a packed entries batch is no longer checked by the
+frontend, and the uniform engine read a bool `(d,)+W` index as 0 and 1 (the reviewer's run: `f = 150.047` with no error,
+where the tree before K3 refused it through the old checker). `_uniform_index` now reads the index's dtype first and
+refuses one that is not an integer, or is bool, with R1's words for one array (row R1u, a `ValueError`; only the dtype
+is read, so it holds under `jit`). This carries out decision 95 (a) ("the engine refuses a bool") on the uniform layer
+too. Measured on `k3/protoA.py`: the bool index through `prepare_batch` and the oracle, and `ut3_entries` with a bool
+and with a float index, each refused. **Does anything in the suite hand the uniform engine a non-integer index
+today?** By scan, no: no test makes an index of a bool or float dtype (`grep` of `tests/` for an index, sample or idx
+made with `dtype=bool`, `astype(bool|float)` or a float comparison, and of every call of a uniform entries function
+with something other than an index variable: no hit). By run it is not yet measured: an instrumented run of the
+uniform test files was refused while part T's run had the machine. The build's run, with R1u in place, is the
+measurement: any red node it gives there is a finding, stated in the handover (plan §5).
 
 **`prepare_batch` / `_is_packed`** (`t3toolbox/fitting.py:585`): an entries batch whose index is one array is packed
 (as one whose sample is one array, today, for probe and apply), so it is neither checked nor packed again for a uniform
@@ -421,7 +471,9 @@ the backend face. **The form is read first (S1, ruled).** `packing.check_vectors
 moved in K2's function): a packed sample given to a frontend ambient transpose, where `_sample_shape(ww)` returns
 `()`, is then the rule's `TypeError` naming `unpack_vectors`, not `ValueError: shape has no mode`. What it changes in
 K2's rows: a row giving both a non-sequence and a bad `shape` now meets the `TypeError` first; the build lists such rows
-of `tests/test_packing.py` (the run on the revised prototype has none red, §2.4). **The refusals of a packed sample
+of `tests/test_packing.py` (none changes its expectation under S1; on the revised prototype four `test_packing`
+nodes are red for other causes, `k3/red_proto_r1.txt`: the rule table's index arrays, D12's scan, the prototype's
+placeholder message, and the library's `z` at one sample through an index array; round 2, minor 2). **The refusals of a packed sample
 name the fix (M2):** `check_vectors`' and the probe data checkers' container messages gain "for one packed array, use
 packing.unpack_vectors(packed, mode_sizes)" (rows C1, C2; K2's regexes match words before the clause).
 The entries methods take `index` as given (no `_as_index`), annotated
@@ -453,36 +505,53 @@ as today the sample is. The old draw (`_old_draw`) goes through `_old_fit`, so e
 
 ### 3.12 What a user of 2026.5.0 meets
 
-From runs on `git archive v2026.5.0` (`k3/released_rows.py`, record `k3/released_rows_v2026.5.0.txt`) and on the
-revised prototype:
+From runs on `git archive v2026.5.0` (`k3/released_rows.py`, record `k3/released_rows_v2026.5.0.txt`; revision 2:
+`k3/released_rows_A.py`, records `k3/released_rows_A_records.txt`, run on `v2026.5.0`, on the tree before K3 and on
+the part-A prototype) and on the revised prototype:
 
 | released call | 2026.5.0 | after K3 |
 |---|---|---|
 | `x.entries([9, 4, 7])`, `x.entries((9, 4, 7))`, a list of `d` arrays of one shape, a nested list | runs | runs, the same numbers |
 | `x.entries(np.array([9, 4, 7]))`, `x.entries(rows)` with `rows` of shape `(d,)+W`, a jax array | runs | `TypeError` (row C3): `index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got one array (packed)` (O5, ruled: refused) |
+| `x.entries((True, 0, 1))`, `x.entries((np.True_, 0, 1))` (revision 2, decision 100) | runs: the bool read as 1, `x.to_dense()[1, 0, 1]` | `ValueError` (row R1): `index[0] must be an integer array; got dtype bool` (decision 95(a); for P19's list of released changes) |
 | `v.entries(rows)` (`T3Tangent`) | runs | the same `TypeError` |
 | `x.probe(packed)` (one array) | numpy's broadcast `ValueError` deep inside | `TypeError` naming `unpack_vectors` (row C1) |
 | `backend.entries.t3_entries(x.data, rows)` | runs | the engine's `TypeError` naming `tuple(index)` (row E1) |
 | `t3_entries(ux.data, ...)`, `t3_probe(ux.data, ww)` (a ragged face on a uniform point) | `ValueError: too many values to unpack` | `TypeError` naming the twin (row L1). The mirroring (a packed result) was this branch's since P12, never released |
 | `tv_entries`, `tv_entries_transpose`, `t3_entries_corewise_transpose`, `t3_entries_ambient_transpose` | `(index, variation, frame)`, `(c, index, frame, ...)`, `(c, index, core_pair, ...)`, `(c, index, shape, ...)`; `t3_entries_corewise_tangent` absent | the argument orders changed on this branch before K3 (P arc); in the new order an array index is refused (rows E1, A1) |
-| the optimizers' old call form, entries `sample` an array or a nested list | runs | runs, the same numbers (the translation) |
-| the optimizers' old call form with a **tuple** index | `AttributeError: 'tuple' object has no attribute 'shape'` (the reviewer's run, S5) | runs (`tuple(tuple)` is itself) |
+| the optimizers' old call form, kind `'entries'` or `'entries_derivatives'`, the sample an array `(d,)+W` or `(d,)` (revision 2: corrected) | runs | runs, the same numbers (the translation; the fitted tensor's norm equal to 12 digits on both layouts) |
+| the same with the sample a **nested list**, a **list of `d` integers** or a **tuple** of arrays (revision 2: corrected and added; the tuple row is the reviewer's S5) | `AttributeError: 'list' object has no attribute 'shape'` (`'tuple'` for a tuple), for both kinds and both layouts | runs, with the numbers of the array form (`tuple` of a nested list or a tuple is the right object). On the tree before K3, `'entries'` refused them with the old checker's `ValueError` and `'entries_derivatives'` ran them |
 | `ux.entries(...)` (uniform) | runs | unchanged until K4 |
 
 Not released, so no user: `index_to_one_hot`, `dense_entries`, `LeastSquaresBatch`, `jets`, `packing`.
 
----|---|
-| `x.entries([9, 4, 7])`, `x.entries((9, 4, 7))`, `x.entries([i0, i1, i2])` (arrays of one shape), a nested list `[[...], [...], [...]]` | runs, the same numbers |
-| `x.entries(np.array([9, 4, 7]))`, `x.entries(np.array(rows))` (`(d,)+W`), a jax array | `TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got one array (packed)` |
-| `x.entries_corewise_transpose(...)`, `entries_corewise_tangent`, `entries_corewise_hessian`, `entries_ambient_transpose`, `v.entries`, `v.entries_transpose` with one array | the same `TypeError` (their argument orders already changed in this release) |
-| `t3toolbox.backend.entries.t3_entries(x, index_array)` (public in 2026.5.0) | the engine's `TypeError`, naming `tuple(index)` |
-| `t3_entries(ux.data, ...)`, any `t3_*` on a uniform point | `TypeError` naming the `ut3_*` twin (2026.5.0 ran it and mirrored) |
-| the optimizers' old call form with an entries `sample` (array or nested list) | runs, the same numbers (the translation) |
-| `ux.entries(...)` (uniform) | unchanged until K4 |
+### 3.13 The count before the members, on every path (revision 2: decision 100)
 
-Not released, so no user: `index_to_one_hot`, `dense_entries`, `LeastSquaresBatch`, `jets`, `packing`.
+An empty index leaked an `IndexError` from the member reader on 12 backend paths, since the reader ran before the
+count (`packing._require_index_members` returns `shapes[0]`); and `t3_entries_ambient_transpose` read `index[i]` for
+`i < len(shape)` only, so a (d+1)-th member was dropped silently (today too) and a short index leaked an `IndexError`.
+The rule, on every path that reads an index: **the container, then the count, then the members** (each member's
+dtype, then the shapes), **then the range** (numpy only). Who checks the count, where, and the words (prose §0):
 
----
+| path | the count, against | where | row |
+|---|---|---|---|
+| the engine, ragged | `d = len(frame[0])`, the empty index included | after the container (E1), before the conversion and the reader | E3 |
+| the engine, uniform (until K5) | `np.shape(index)[0]` against `d` | as today (`:1969-1973`) | unchanged |
+| `index_to_one_hot` | `len(shape)` | after A1, before the reader | A4 |
+| `dense_entries` | `1 <= d <= T.ndim` (`d` is the index's own count; `T`'s leading axes are `C`) | after A1, before the reader | A5 |
+| `t3_entries_ambient_transpose` | `len(shape)` (F2) | after A1, before the reader | A6 |
+| the dense reference | `d = len(D)` | after A1, before its own statement of the members | D3 |
+| `check_index` (and so every frontend entries method, the batch's `check`, the uniform frontend until K4) | `len(shape)` | after its container check, before the reader (K2's order, unchanged) | K2's |
+| the batch's `_W` (`n_measurements`, `take`), `_check_data` | none known (`d` is not the batch's) | the reader's own guard | R0 |
+
+**The reader guards itself too** (R0): `_require_index_members` raises a `ValueError` for an index with no member,
+whoever calls it, so that no future caller can leak an `IndexError` (one line; the callers that know `d` still check
+it first, with their own words). Measured on `k3/protoA.py` (`k3/attackA.py`): the empty index `()` and `[]`, `d - 1`
+and `d + 1` members, through `t3_entries`, `tv_entries_transpose`, `dense_entries`, the ambient transpose,
+`index_to_one_hot`, `sdef.z`, `check_index`, `x.entries` and the batch: a `ValueError` on every path (for `d - 1`,
+`dense_entries` reads `T`'s first axis as a stack, its documented meaning, and the batch, which does not know `d`,
+counts the samples). **Tests:** the rows of §5.1's member-rule test gain `()`, `[]`, `d - 1` and `d + 1` members on
+every path, and the ambient transpose's two rows (F2) each way.
 
 ## 4. The texts
 
@@ -493,7 +562,8 @@ index argument, the engine's `sample`, the batch's texts, the page and the examp
 written in full and reviewed before part A is built (K1's practice, decision 28): the engine's module and parameter
 paragraphs, `jets`' "Checkers" bullet, `packing`'s nine "no backend function calls" sentences (D12), `pack_batch`,
 `T3Tangent.entries` / `entries_transpose`, `dense_entries`, the ambient transposes' and the frontend methods'
-`Raises`. No text names a slice or a part.
+`Raises`. No text names a slice or a part. **Revision 2: all of them are in full** (prose §5, with §0's added rows and §7's corrections),
+their doctests run on `k3/protoA.py`.
 
 ---
 
@@ -607,7 +677,10 @@ reviewer's `k3_mutants.py`).
 Today's library already takes a tuple index everywhere but the batch's `check` (the old `check_sample` refuses a
 sequence) and `take` (it reads `.shape`): `x.entries` converts with `_as_index`, the engine with one `asarray`, the
 dense functions and `index_to_one_hot` with `asarray` (the builder's measurement, `K3_BUILD_NOTES.md` §3). So most of
-the conversion can be made and shown on the unchanged library.
+the conversion can be made and shown on the unchanged library. **Corrected (revision 3, part T's measurement):** not under `jax.jit`: a traced
+tuple index fails with `TracerArrayConversionError` in the ragged engine and `index_to_one_hot` (numpy conversion of
+the members) and in the frontend's `_as_index`; every `jit` node of an entries path with a traced index is part A's,
+convertible in its refusers step (`K3_partA_PLAN.md` §1, step 4).
 
 **Part T: the tests converted, alone, on the library of `569baaa6`** (a pure test refactor).
 - **In it:** every conversion that keeps its test's meaning and passes on the unchanged library: an index made as a
@@ -634,8 +707,10 @@ the conversion can be made and shown on the unchanged library.
   conversion moves to part A, so part T's tree is green.
 - **Evidence of part T:** the suite `-v` on the unchanged library, green; the tally against `k2/k2_suite_v.log.gz` with
   **every converted node keeping its subtest count** (a decrease is a finding); S2's audit (§5.2); the scan's ARRAY
-  class in `tests/` reduced to the part-A list. A converted test that passes on the old library and on the new has
-  not been weakened into passing.
+  class in `tests/` reduced to the part-A list. That a converted test passes on the old library and on the new does
+  not by itself show it was not weakened (round 2, minor 4): the evidence is the counts, the audit, and the mutants of
+  untouched code run on the identical library with the tests before and after (a lost kill can come only from the
+  conversion).
 
 **Part A: the library, the new tests, the conversions that need it, the page, the example, the two page lines.**
 Its steps, each leaving the tree importable (the builder's, `K3_BUILD_NOTES.md` §4): (1) the texts of prose §5 and
@@ -646,6 +721,8 @@ B7's list in full, outputs pasted from runs, reviewed before any library line ch
 functions, the reference; (5) the batch, `pack_batch`, `pack_sample`, `_is_packed`, the translation; (6) the frontend;
 (7) the old checkers deleted (the scan: no OLD site outside `packing` and the uniform frontend); (8) the new tests of
 §5.1 and part T's moved conversions, a targeted run of the touched files; (9) the full gate. **Green at its end.**
+**Revision 2:** the steps, the tests with their oracles, the conversions left by part T and the evidence are
+`K3_partA_PLAN.md`; step (1), the texts, is `k3/prose_edits.md` §5 (revision 2), in full.
 
 ### 7.2 The gate and the evidence at the end
 
@@ -672,6 +749,12 @@ given as an array before and as `tuple(array)` after, `W` in `()`, `(5,)`, `(2, 
 jax; the old-form fits of entries and `entries_derivatives` (ragged and uniform `x0`; losses, iteration counts, stop
 reasons, the represented tensor at a few entries); a fit with a new-form batch of each kind. **Bitwise** expected
 everywhere (the computation does not change: the engine reads the same members). A difference is a finding.
+
+**Measured for the design (revision 2):** `k3/partA_battery.py` records every ragged entries function at an index
+given as one array on the tree before K3 and as `tuple(array)` on the part-A prototype (`k3/protoA.py`: the index kept
+a tuple in the engine, D2), on numpy: `C` in `()`, `(2,)`; `W` in `()`, `(5,)`, `(2, 3)`; negative indices; both
+values of `sum_over_samples`; the engine's `w`, `z`, `xi`; `index_to_one_hot`, `dense_entries`, the ambient
+transpose: **315 records, 0 differ** (bitwise). The build extends it (jax, the fits, the frontend: `K3_partA_PLAN.md`).
 
 ---
 
@@ -722,7 +805,74 @@ everywhere (the computation does not change: the engine reads the same members).
 - **D17. The dense reference refuses a stacked frame** (decision 95(c)) **and a packed sample** (M4), and reads
   `N_i` as `D[i].shape[-1]`.
 
-## 9. Open points: all ruled in round 1
+Revision 2 (part A's implementer):
+
+- **D18. The count before the members, on every path, and the reader guards itself** (decision 100; §3.13): the
+  callers that know `d` check it first in their own words (E3, A4, A5, A6, D3); `_require_index_members` refuses an
+  empty index whoever calls it (R0), one line, so that no later caller can leak an `IndexError`.
+- **D19. The engine's container refusals of the ragged layout are raised together, on entry** (E1, E2, E4), after
+  `_closure_facts` and before anything reads a shape; `_data_space_arrays` then documents that one array for a probe
+  object was refused before it (one place for the ragged layer's rule, read before any member).
+- **D20. The frontend's `Raises`**: the six forward methods (`entries`, `apply`, `probe` of `TuckerTensorTrain` and
+  of `T3Tangent`) and the three ambient transposes carry a `Raises` section (two of the six had one); the twelve
+  corewise transposes, tangents and Hessians and the two tangent transposes keep their docstrings, which say "as" a
+  forward method or point to it. Twelve copies of one paragraph would be the drift `signature_style.md` warns of; the
+  checkers' own texts are the reference. **The 18 ragged faces' refusal of a uniform object** is said once per module
+  (`probing`, `apply`, `entries`: a paragraph of the module docstring), and (revision 3, S6, ruled) each face's own page
+  names its twin in its `See Also` (autoapi renders each function on a page of its own, `docs/conf.py:48`, without the
+  module docstring); the faces test checks the names. The ambient transposes and the dense functions have no twin, and
+  the module paragraph promises one only to a function that takes a point or a frame.
+- **D21. `dense_entries`' count is its own** (row A5): `1 <= d <= T.ndim`, since `T`'s leading axes are its stack `C`
+  by the function's documented meaning; it is the only count `dense_entries` can check (it has no `shape`).
+- **D22. `w_one_hot_step` takes both forms until K5**: the tuple on the ragged layout, one array on the uniform one,
+  unpacked with `packing.unpack_index` before `index_to_one_hot` (which takes the tuple only); its signature says the
+  union written out.
+
+Revision 3:
+
+- **D23. The index reader runs first and returns the members as arrays** (S2): `_index_member` returns the member as
+  one array (where it returned its shape and dtype), `_require_index_members` the tuple of them (where it returned `W`);
+  every path checks the container and the count, calls the reader and uses its return, so no member is converted
+  twice or before the rule is read; `take` needs no array module of its own. A private change of K2's reader; its K2
+  callers (`check_index`, `_check_data`, `pack_index`) read `W` off the first member or stack the return.
+- **D24. The uniform engine refuses a packed index of a dtype not integer, or bool** (S4, ruled; row R1u).
+- **D25. One exact type for the ragged index** (S5, ruled; §3.1, prose §3). With it, the long signatures are wrapped
+  as `signature_style.md` allows for pathologically long types, every line within 120 columns, generated from the
+  tree by `k3/partA_sigs.py` so that only the index lines change.
+
+## 9. Open points
+
+**Revision 3: P1 to P3 ruled yes (decision 102).** P1 measured by the reviewer: exactly five subtests of
+`tests/test_sampling_definitions.py` change from `ValueError` to `TypeError` (two of them, "a mode axis of 1", become
+container rows; the count rule stays covered by "d - 1 arrays"); nothing in the suite relies on the reference
+accepting a mode-leading array.
+
+**Revision 2 (part A's implementer), for the orchestrator** (each designed in the prose, rows A7, A8, B0 and §5.4 (e);
+each measured on `k3/protoA.py` with `k3/attackA.py`):
+
+- **P1. The dense reference reads a probe `y`, full weight or `w_tilde` given as one array along its first axis**
+  (`_modes_of_data`, `sampling_definitions.py:672-686`), where the engine on a ragged frame refuses it from K3 (E4):
+  `sdef.r('probe', frame, ww, y=one_array)` runs, `sv.sampling_variables('probe', frame, ww, ('r',), y=one_array)` is a
+  `TypeError`; and it refuses an apply `y` given as a tuple with a `ValueError` where the engine says `TypeError`. The
+  plan's K3 paragraph names the dense reference among what takes "a probe object of the type of `z` as `d` arrays".
+  **Recommended: carry it out** (rows A7, A8: the reference's `_modes_of_data` refuses one array for probe and a
+  sequence for apply and entries, each a `TypeError`, in its own words; three lines). The tests of the reference that
+  pass one array for a probe object (if any: the shim's tags did not record them) are converted in part A; the build
+  measures them by a run before it changes anything.
+- **P2. The batch reads a sample of neither form as packed** (`_W`: `np.shape(None)`): `LeastSquaresBatch('entries',
+  (), None, None).n_measurements` is `1`, silently, today and on the prototype. **Recommended: a `TypeError`** (row B0)
+  in `_W`, for every kind (the form is read by the container, plan §1.1; `form_of` refuses the same objects). It costs
+  nothing (`_W` already branches on the container) and touches no released name. A batch whose sample is `None` and
+  that is only asked for `data_metric` (the doctest of `data_metric`) is unaffected.
+- **P3. `packing.pack_index` reads the array module off its array members only**, so a list member of traced scalars
+  fails under `jit` (`TracerArrayConversionError`, measured); from K3 `pack_batch` calls it on a ragged index. The
+  library calls `pack_batch` eagerly (`prepare_batch`), so no library path meets it; a user jitting `pack_batch` would.
+  **Recommended: fix it in part A** (`tree_contains_jax(index)`, one line and one sentence of K2's docstring, §5.4 (e);
+  B3's rule: a member is read by the array module of its leaves wherever it is read). **For K4 (recorded, not K3's):**
+  `jax.jit(lambda u, i: u.entries(i))(ux, [[0, 1], [1, 2], [2, 3]])` fails today in `_as_index` (`np.asarray` of
+  tracers); K4 removes `_as_index`.
+
+**Revision 1: all ruled in round 1.**
 
 O1 keep `vectors[i]` (a refusal of a packed sample names `unpack_vectors`, D15); O2 `dense_entries` takes the tuple;
 O3 as S4 (D16), the engine's other container refusals keep their type until K5, listed in §3.7; O4 the two
@@ -733,9 +883,16 @@ beyond §3.12.
 
 ## 10. The `typ.Any`s on the signatures K3 touches (planned; the build's `k1/any_table.py` gives the record)
 
+**Revision 2:** also removed, `_check_stacks.sample` (now the union written out, §5.1 (d)) and
+`_require_index_members.index` (`typ.Sequence[typ.Any]` becomes the members' exact type, §5.4 (c)); annotated where
+there was none, the uniform `_check_sample`'s `sample` (§5.11). Left, with the reason: `_data_space_arrays.value` (its
+comment changes, its form is read by the layout and K5 rewrites the engine's reading, decision 64); the reference's
+`sample` (exempt). `w_one_hot_step.index` was `NDArray` (false on ragged) and becomes the union written out.
+
 **Removed (about 15):** the six of the deleted `jets` checkers (`_require_input_jets.ww`, `check_sample.sample`,
 `_check_of_type_of_z.sample` and `.value`, `check_data.sample` and `.y`); the engine's `sample`; `_read_setting`'s
-`sample` and `_data_space_arrays`' `value` (their comments change); the batch's six (D9).
+`sample` (its comment changes); the batch's six (D9). (`_data_space_arrays`' `value` stays `typ.Any`: revision 2's
+paragraph above, M9.)
 **Left on touched signatures:** `_check_y.value` and `_check_full_weight.value` if their comments change (K5 rewrites
 them: decision 64); `_take_data_space.value` is not touched. **Not touched:** the engine's other arguments and the
 steps (K5).
