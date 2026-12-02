@@ -924,3 +924,24 @@ translation's `index_to_one_hot(main, shape)`, fixed by part A, not by a test co
 come from library code (the translation), not from a test's own array: read the node before converting it.
 Scratch trees deleted; to redo: `git archive HEAD t3toolbox tests pyproject.toml | tar -x -C DIR`,
 `python3 k3/index_shim.py DIR`, run with `K3_SHIM_LOG=...` (about 2x slower than the plain suite).
+
+## K3 part A: the texts and the plan (part A's implementer, 2026-12-01 night, on `f5ba7b30`)
+
+Scratch: `scratchpad/k3_partA/` (deleted at the end of the turn). No library, test, page or example change; no suite
+run (part T's implementer had the machine).
+- **Written:** `K3_DESIGN_NOTE.md` revision 2 (banner; §3.12 rebuilt from runs; §3.13 the count before the members;
+  D18 to D22; open points P1 to P3 in §9; §7.3's first battery; §10), `k3/prose_edits.md` revision 2 (§0's new rows,
+  §5 in full, §7 corrections), `K3_partA_PLAN.md` (the order: callers first, refusers last; the tests; part T's
+  leftovers by class; the evidence; the stops).
+- **Tools (in `k3/`):** `protoA.py TREE` (run after `proto_edit.py` and `proto_edit_r1.py` on a `git archive HEAD
+  t3toolbox tests examples pyproject.toml` copy: the real messages of §0, the index kept a tuple in the engine, the
+  count first, F2, `take` under `jit`; NOT the build: the 18 faces still refuse through the prototype's wrapper, the
+  reference imports `packing`); `attackA.py` (the cases of decision 100 on every path, B3 and minor 1 under `jit`,
+  the uniform frontend, the reference's probe `y`); `partA_battery.py` (array before vs tuple after, bitwise: 315
+  records, 0 differ); `released_rows_A.py` and its records `released_rows_A_records.txt` (v2026.5.0, the tree before
+  K3, the prototype); `partA_doctests_draft.txt` with `partA_rundocs.py` (every drafted doctest of prose §5: 10
+  blocks, 132 examples, 0 failed on `protoA`).
+- **Easy to trip on:** the old engine reads a tuple index with `np.shape(sample)`, which fails on traced members, so
+  step 3 of the plan (callers first) may turn `jit` rows red until step 4 lands; `dense_entries` with fewer members
+  than `T.ndim` is a stacked call, not an error (D21); `pack_index` fails under `jit` on list members (P3);
+  `ux.entries(list)` under `jit` fails today in `_as_index` (K4's).

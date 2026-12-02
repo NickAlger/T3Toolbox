@@ -708,3 +708,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      index-caused red nodes of the prototype among them; 7 are not for conversion), and the mechanical rewrite of
      `np.stack` to `tuple` breaks wherever the index is also used as an array, so the conversion is hand work, file
      by file.
+102. **Part A's texts are written before part T is finished** (`K3_DESIGN_NOTE.md` revision 2, `k3/prose_edits.md`
+     revision 2 with every changed text in full and its doctests run on a prototype, `K3_partA_PLAN.md`), and its
+     three open points are ruled: (P1) **the dense reference refuses a probe object given as one mode-leading array
+     and an apply `y` given as a tuple, with the layer's `TypeError`** (the plan's K3 paragraph names the reference
+     among what takes these as `d` arrays; its tests are measured by a run before they are converted); (P2) **the
+     batch refuses a sample of neither form** (`LeastSquaresBatch('entries', (), None, None).n_measurements` was 1,
+     silently): a `TypeError` in the reader of `W`, for every kind; (P3) `pack_index` under `jit` with list members
+     (K2's function, reached from K3 through `pack_batch`): the one-line fix in part A. Also accepted: the build
+     order with the callers first (frontend, batch, `pack_batch`, translation, which the old engine accepts) and the
+     refusers last, so that the tree is not red from the second step; `Raises` sections on the six forward methods
+     and the three ambient transposes, and the 18 functions' refusal of a uniform object documented once per module;
+     `dense_entries` checks `1 <= d <= T.ndim` (fewer members than axes read the leading axes as the stack, its
+     documented meaning). A third reviewer, oriented fresh, reviews the texts and then part A's build; the second
+     keeps to part T.
