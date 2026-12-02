@@ -647,3 +647,36 @@ showed, how part T is shown not to weaken a test, part A's checks, findings F1 t
   paths (the reader runs before the count); `t3_entries_ambient_transpose` silently drops a `d + 1`-th member (today
   too); §3.12 misses the bool row and is wrong on the nested-list old form; two stale "checkers of jets" texts in
   `sampling_variables.py` (`:1118`, `:1816`).
+
+## K3, third reviewer (2026-12-01)
+
+Reviewer 3 of K3 (Claude) reviewed part A's texts, and will review part A's build. Reviewer 2 keeps to part T.
+
+**Round 1: `K3_partA_TEXTS_REVIEW_r1.md`, NOT YET.** No blocking finding; seven should-fix, three of them for the
+orchestrator:
+- **S1:** `README.md:74` shows `x.entries(np.array([3, 1, 2]))`; the README is also the PyPI page.
+- **S2:** R3's words are unreachable on the backend paths, because each member is converted before the reader.
+- **S3:** 11 of the 16 index signature lines do not fit 120 columns as written.
+- **S4:** D5 lets a bool packed index through a uniform entries fit, silently.
+- **S5:** the ragged index is annotated two ways.
+- **S6:** autoapi renders each function on its own page, so D20's module paragraph does not reach it.
+- **S7:** two docstrings name design rows.
+
+P1 was measured: 5 subtests of `test_sampling_definitions` change type, and nothing relies on the reference accepting
+one array.
+
+**My plan for the build: `k3/REVIEWER3_PLAN.md`.** My tools are in `k3/reviewer_tools/`:
+- `r3_texts.py`: each prose block present in a tree, word for word; validated on base;
+- `r3_attack.py`: the docstrings' claims and the inherited tools' gaps; it prints, it does not judge.
+
+**Scratch** is `scratchpad/k3_reviewer3/` (`base`, `proto`, `proto_p1`, `v265`, `attack_proto.txt`, `tools/`).
+
+**Facts worth knowing:**
+- autoapi has `autoapi_own_page_level = 'method'` (`docs/conf.py:48`): one page per function, with no module
+  docstring on it.
+- On this branch the uniform engine reads a bool index as 0 and 1 (`ut3_entries`); in 2026.5.0 it was an `IndexError`.
+- `ut3_entries` takes a tuple index and packs it.
+- Reviewer 2's `r2_partA.py` expects K2's words for a tuple apply `y` given through the batch; there the outer checker
+  answers first, so that row is the tool's expectation, not a finding.
+
+**Context:** about two thirds used after round 1.

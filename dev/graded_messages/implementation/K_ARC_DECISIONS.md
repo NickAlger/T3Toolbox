@@ -722,3 +722,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      `dense_entries` checks `1 <= d <= T.ndim` (fewer members than axes read the leading axes as the stack, its
      documented meaning). A third reviewer, oriented fresh, reviews the texts and then part A's build; the second
      keeps to part T.
+103. **Part A's texts, review round 1 (NOT YET, nothing blocking), ruled:** (a) **a silent wrong answer the design
+     opened, closed:** a packed entries batch is no longer checked by the frontend, so a bool `(d,)+W` index in a
+     uniform entries fit was read as 0 and 1 on the prototype (the tree before K3 refuses it); the engine's reader
+     of the uniform index refuses a bool or non-integer dtype (it reads only the dtype, so it holds under `jit`),
+     which carries entry 95 (a) to both layers. (b) **The ragged entries index has one exact annotation wherever K3
+     writes it,** `typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]]` (the maintainer's ruling,
+     entry 92; the texts had `Sequence[NDArray]` on public signatures and a wider type on the private reader). It
+     is long, on about 16 signatures; the alternative, the short `Sequence[NDArray]` with the liberal members in
+     the docstring, is annotation only and is put to the maintainer as a thing he may prefer. (c) The README's
+     quick tour, which is also the PyPI page and is run by no CI step, uses the refused form and is changed with the
+     pages. (d) The member reader runs before any conversion (its message for an unreadable member was never raised
+     on four of five paths). (e) Each ragged sampling function that has a uniform twin names it in a `See Also`
+     entry (the module paragraph does not reach a function's own page), checked by the test of the faces. (f) No
+     docstring names a design row; the wrapped signatures are written out in the prose as they will stand.
