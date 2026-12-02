@@ -784,3 +784,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      ran the suite again after the last change: 1,939 passed, the tally against K2's log 0 nodes differ; 222 nodes
      handed one array to the ragged layer before, 81 after, each classed for part A. A third builder for part A
      writes the new tests and the remaining conversions on the scratch copy meanwhile.
+109. **Ruled by the maintainer (2026-12-01, 23:55 CT), shown one signature both ways:** "Long is fine. Let's make sure
+     we have examples that illustrate all the main ways of asking for entries." The ragged entries index keeps the
+     exact annotation of entry 103 (b) (Claude had recommended the short one on seeing them side by side; the
+     maintainer chose the long). **And part A adds the examples:** `x.entries`' docstring and the user pages show
+     each main way of asking for entries as a doctest run on the tree (one entry by a tuple of ints; many entries by
+     `d` arrays; a sample stack `W` of several axes; an index from numpy's own makers, `np.nonzero`,
+     `np.unravel_index`; list members; an old `(d,)+W` array converted with `tuple(index)`, and the refusal it
+     replaces; the equality with `x.to_dense()[idx]`; a stacked tensor; the uniform frontend's form), one distinct
+     behaviour per example, by the project's doctest style. New text: written by part A's builder, reviewed with the
+     build.
