@@ -686,3 +686,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
     of mutants on the identical library, where a lost kill can only come from the conversion. Built on the side
     branch `k3-wip` in two reviewed parts, T then A, by the builder who read the design first; a second reviewer,
     prepared before the build, reviews both.
+100. **Four points from the second K3 reviewer's preparation, accepted for part A** (in neither design round): an
+     empty index leaked an `IndexError` on 12 backend paths (the member reader ran before the count check): the
+     count is checked first, a `ValueError`; `t3_entries_ambient_transpose` silently dropped a (d+1)-th index
+     member, on today's tree too: a count check against `len(shape)`; two stale texts naming "the checkers of
+     jets"; fragments left in the note. **For P19's list of released changes:** `x.entries((True, 0, 1))` ran in
+     2026.5.0 (the bool read as 1) and is refused after K3. Also: the first reviewer's witness plugin had lost its
+     records to a `json.dumps` failure per xdist worker, not to reloads; the second's records every node and hashes
+     the values computed at 14 chokepoints, so part T's tree is compared with the base node by node on values, not
+     only on outcomes. **Corrected:** `_as_index` stays until K4 (the plan's §4.2); K3 only stops the ragged
+     frontend calling it (my brief to the reviewer said otherwise).

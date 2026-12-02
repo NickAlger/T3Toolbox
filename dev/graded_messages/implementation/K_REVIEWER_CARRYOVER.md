@@ -626,3 +626,24 @@ Also still useful:
   (`AttributeError`).
 
 **Context:** about 90% used at the sign-off. A fresh reviewer takes the build review.
+
+## K3, second reviewer: prepared for the build (2026-12-01)
+
+Reviewer 2 of K3 (Claude) takes K3's build review, part T then part A. Oriented on the briefs, `CLAUDE.md`, the plan,
+the notes, decisions to 98, the note (revision 1), the prose, the design reviews r1 and r2, the response, the build
+notes, the prenotes and the first reviewer's tools. **My plan: `k3/REVIEWER2_PLAN.md`** (the tools and what each
+showed, how part T is shown not to weaken a test, part A's checks, findings F1 to F6, the order of each review).
+- **My tools, `k3/reviewer_tools/r2_*.py`:** `r2_witness.py` (the plugin, fixed: it records every node under xdist and
+  hashes the values computed at 14 chokepoints, so two runs compare node by node), `r2_tally.py` (two `-v` logs by node
+  and subtest label), `r2_astdiff.py` (test files unit by unit on the AST, containers normalized, exception types
+  kept), `r2_mutants.py` (sample-order mutants of the entries path plus M1 to M6, on node lists, kill sets compared),
+  `r2_partA.py` (the §0 table word for word, the member matrix of 16 paths x 27 cases, the batch's readers on both
+  forms, the 18 faces), `r2_released.py` (§3.12 with value hashes), `r2_surface.py`.
+- **Why the first witness lost records:** `json.dumps` raised in `pytest_unconfigure` on the batch tests that pass an
+  array as the kind; each worker lost every later record. Not reloads.
+- **Not yet run, and needed first:** R0, the suite on base with `K3W_VALUES=1 -p r2_witness` (about 35 to 40 min), the
+  anchor of part T's value comparison. Scratch: `scratchpad/k3_reviewer2/` (`base/`, `proto/`, `v265/`, `rec/`).
+- **New findings for the build** (not in the design reviews): an empty index leaks an `IndexError` on twelve backend
+  paths (the reader runs before the count); `t3_entries_ambient_transpose` silently drops a `d + 1`-th member (today
+  too); §3.12 misses the bool row and is wrong on the nested-list old form; two stale "checkers of jets" texts in
+  `sampling_variables.py` (`:1118`, `:1816`).
