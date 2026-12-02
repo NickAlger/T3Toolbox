@@ -1179,3 +1179,25 @@ mutants6, the handover.
 7_tests` from `c63e7886`, checked identical). Final suite 1,946 passed, 0 failed (`k3/partA_final_suite_v.log.gz`);
 gate steps green; slow tier 52 passed; floor: only numpy-1.22 artefacts (21 uneven-list rows, one page line). Handover:
 `K3_partA_HANDOVER.md`; records `k3/records/`. Nothing running.
+
+## K4: the plan phase (the K4 implementer, 2026-12-02, on `2b4965ae`)
+
+**Written:** `K4_DESIGN_NOTE.md` (revision 0), `k4/prose_edits.md` (§0 refusals, §1 signatures, §2 `PackedVectors`, §3
+the frontend batch, §5 the uniform entries passage in full; §4 listed), `k4/k4_sites.py` (+ record
+`k4/sites_2b4965ae.txt`), `k4/proto_edit.py` (+ `proto_packed_vectors.py.txt`, `proto_batch.py.txt`: the measuring
+prototype; remake: `git archive HEAD t3toolbox tests examples docs pyproject.toml README.md | tar -x -C DIR` then
+`python3 k4/proto_edit.py DIR`), `k4/red.py` (K3's with K4's causes), `k4/released_rows.py` and `k4/released_fits.py`
+(run with `PYTHONPATH` = `git archive v2026.5.0`, the base, the prototype; records `k4/released_*_records.txt`),
+`k4/proto_outside.sh TREE OUTDIR` (module doctests, pages one by one, examples), `k4/drafts/` (the doctests as run).
+**Easy to trip on:** the 2026.5.0 transposes took `c` first (`released_rows.py` switches on `REL`); `mc_sgd`'s
+iteration count is `max_iter`; the prototype's `prepare_batch` first passed a user's batch type unread, but today's
+calls its `check` (O-29): the note keeps that (§3.6), the prototype script was corrected after the measured run.
+**Measured (all on the prototype, 2026-12-02 morning):** the suite `-v -n 2` (31:53): 1,894 passed, 117 red nodes,
+every one a call form or type K4 changes on purpose (classes in the note §2.2, conversions §5.2), plus one prototype
+error (a user's batch type must keep its `check` called: D14); module doctests 10 red; pages 0 red; examples 0 red, the
+two uniform ones identical line by line; old-form uniform fits equal to 10 digits on 2026.5.0, the base and the
+prototype; Sphinx `-W` clean but for a scratch-copy artifact (`CHANGELOG.md` not archived), the two batch classes
+resolve. Scratch trees deleted; nothing running. **Not yet written:** prose §4's texts in full (the 18 uniform method
+docstrings and the rest, listed (a) to (k)); the step scripts; part A's own red-list run (only the full prototype was
+measured). **Waiting on rulings:** O1 (`d`, `N`) and O2 (`allclose`, `corewise_equal`) are the maintainer's; O5 to O8 the
+orchestrator's.
