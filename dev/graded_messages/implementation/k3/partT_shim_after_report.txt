@@ -1,0 +1,97 @@
+nodes that reached the engine (TOUCH): 619
+nodes in the -v log: 1945; TOUCH nodes not in it: 0
+nodes handing one array to the ragged layer: 84
+  AMBIENT-ENTRIES  6
+  BATCH-CHECK      29
+  BATCH-Y          2
+  ENGINE-INDEX     42
+  ENGINE-Y         2
+  FACE-UNIFORM     1
+  FRONTEND         9
+  ONE-HOT          16
+  ORACLE-Y         1
+  UNIFORM-TUPLE    4
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_uniform_supercores	FACE-UNIFORM
+tests/backend/test_curvature.py::TestRequiredSixthOperation::test_every_layout_builds_an_exact_model	ENGINE-INDEX
+tests/backend/test_optimizers.py::TestOracleSeam::test_a_query_given_the_models_held_runs_no_plain_sweep	ENGINE-INDEX
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_every_exact_action_per_element	ENGINE-INDEX
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_garbage_in_the_frame_padding	ENGINE-INDEX
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_shared_uniform_subcase	ENGINE-INDEX
+tests/backend/test_uniform_fitting.py::TestUniformProblem::test_plain_kinds_match_ragged	ENGINE-INDEX
+tests/test_block_sums.py::TestAgainstDenseSums::test_engine_and_oracle	ENGINE-INDEX
+tests/test_block_sums.py::TestTheScale::test_a_drawn_batch	ENGINE-INDEX
+tests/test_data_preparation.py::TestEqualizing::test_the_block_norms_have_the_block_shape	BATCH-CHECK
+tests/test_dispatch.py::TestDispatch::test_jit_fitting	BATCH-CHECK,ENGINE-INDEX
+tests/test_dispatch.py::TestDispatch::test_jit_input_jet_helpers	ONE-HOT
+tests/test_dispatch.py::TestDispatch::test_jit_plain_kind_two_holes	ENGINE-INDEX
+tests/test_dispatch.py::TestDispatch::test_jit_sampling_variables_the_entries_kind	ENGINE-INDEX
+tests/test_dispatch.py::TestDispatch::test_jit_tangent	FRONTEND
+tests/test_dispatch.py::TestDispatch::test_jit_the_sampling_functions	ENGINE-INDEX
+tests/test_dispatch.py::TestDispatch::test_jit_tucker_tensor_train	AMBIENT-ENTRIES,FRONTEND
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives	ONE-HOT
+tests/test_dispatch.py::TestDispatch::test_the_checkers_run_under_jit	BATCH-CHECK
+tests/test_engine_data_space.py::TestTheCheck::test_other_forms_raise	ENGINE-Y
+tests/test_fitting.py::TestExactLocalModel::test_every_kind_builds_exact	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestFactoryValidation::test_mismatches_are_named_value_errors	BATCH-CHECK,FRONTEND
+tests/test_fitting.py::TestLocalModel::test_dense_truth	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint	BATCH-CHECK,ENGINE-INDEX,FRONTEND
+tests/test_fitting.py::TestLocalModel::test_matched_pair	BATCH-CHECK,ENGINE-INDEX,FRONTEND
+tests/test_fitting.py::TestLocalModel::test_matches_established_corewise	BATCH-CHECK,ENGINE-INDEX,FRONTEND
+tests/test_fitting.py::TestLocalModel::test_razor_self_containment	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestLocalModel::test_regularizer	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestLocalModel::test_residual	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestLocalModel::test_same_frame_guard	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestLocalModel::test_two_form_consistency	BATCH-CHECK,ENGINE-INDEX
+tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency	BATCH-CHECK
+tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model	BATCH-CHECK,ENGINE-INDEX
+tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises	FRONTEND
+tests/test_frontend_sampling.py::TestTheChecks::test_entries_takes_no_order_and_converts_a_nested_list	AMBIENT-ENTRIES,UNIFORM-TUPLE
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_jets_the_checkers_and_data_preparation_run_without_jax	BATCH-CHECK
+tests/test_jets.py::TestCheckers::test_check_data_passes_size_1_C_axes_and_refuses_every_other_size_1_axis	BATCH-Y
+tests/test_jets.py::TestCheckers::test_check_data_raises_on_each_wrong_y	BATCH-Y
+tests/test_jets.py::TestCheckers::test_the_batch_check_passes_each_good_weight_and_none	BATCH-CHECK
+tests/test_jets.py::TestCheckers::test_the_batch_check_raises_on_every_other_full_weight	BATCH-CHECK
+tests/test_least_squares_oracle.py::TestQuery::test_each_output_against_the_engine	ENGINE-INDEX
+tests/test_least_squares_oracle.py::TestQuery::test_the_uniform_layout_after_pack_batch	ENGINE-INDEX
+tests/test_least_squares_oracle.py::TestTheBatch::test_check	BATCH-CHECK
+tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_computed_names_is_what_the_engine_runs	ENGINE-INDEX
+tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_the_oracle_holds_what_is_free	ENGINE-INDEX
+tests/test_least_squares_oracle.py::TestTheMinibatchScale::test_a_drawn_batch	ENGINE-INDEX
+tests/test_least_squares_oracle.py::TestTheMinibatchScale::test_unbiased_over_every_subset	ENGINE-INDEX
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_entries	BATCH-CHECK,ENGINE-INDEX
+tests/test_optimizers_frontend.py::TestTheTranslation::test_each_old_form_is_the_new_form	ONE-HOT
+tests/test_optimizers_frontend.py::TestTheTranslation::test_newton_cg_weight_forms_and_kinds	ONE-HOT
+tests/test_optimizers_frontend.py::TestTheTranslation::test_stochastic_draws_the_scale_and_the_batch_argument	ONE-HOT
+tests/test_oracle_data_space.py::TestAZeroWeightDeletesASample::test_f_g_and_JtJp_are_those_of_the_batch_without_it	ENGINE-INDEX
+tests/test_oracle_data_space.py::TestCheckBatch::test_each_part_wrong_with_both_weights	BATCH-CHECK
+tests/test_oracle_data_space.py::TestCheckBatch::test_the_stack_reaches_both_checkers	BATCH-CHECK
+tests/test_oracle_data_space.py::TestFResolution::test_against_a_dense_sum_over_zs_shape	ENGINE-INDEX
+tests/test_oracle_data_space.py::TestStackedDataAreSeparateFits::test_each_element_is_its_own_fit	ENGINE-INDEX
+tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked	ENGINE-Y,ORACLE-Y
+tests/test_oracle_data_space.py::TestUnbiasedOverEverySubset::test_with_a_partly_broadcast_weight	ENGINE-INDEX
+tests/test_oracle_sweep.py::TestExactHessianOracleSweep::test_full_sweep	BATCH-CHECK,ENGINE-INDEX
+tests/test_oracle_sweep.py::TestO1RaggedOracleSweep::test_full_sweep	AMBIENT-ENTRIES
+tests/test_oracle_sweep.py::TestO2ModelOracleSweep::test_full_sweep	BATCH-CHECK,ENGINE-INDEX,FRONTEND
+tests/test_oracle_sweep.py::TestO2OptimizerOracleSweep::test_pairwise_subset	BATCH-CHECK,ENGINE-INDEX
+tests/test_sampling_entries.py::TestTheIndex::test_w_is_the_one_hot_vectors	ONE-HOT
+tests/test_sampling_stacks.py::TestTheDtypeMatrix::test_the_index_and_the_one_hot_vectors	ONE-HOT
+tests/test_sampling_stacks.py::TestTheStackMatrix::test_the_covering_design	ONE-HOT
+tests/test_sampling_stacks.py::TestTheStackMatrix::test_the_maximal_case_of_each_kind	ONE-HOT
+tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36	UNIFORM-TUPLE
+tests/test_sampling_typed.py::TestTheOracle::test_the_input_law	ENGINE-INDEX
+tests/test_sampling_uniform.py::TestEquivalence::test_the_covering_design	ONE-HOT
+tests/test_sampling_uniform.py::TestEquivalence::test_the_maximal_case_of_each_kind	ONE-HOT
+tests/test_sampling_uniform.py::TestTheIndex::test_one_hot_w_has_the_padded_length	ONE-HOT
+tests/test_sampling_uniform.py::TestTheIndex::test_the_index_has_one_row_per_mode_on_both_layouts	ENGINE-INDEX
+tests/test_transposes_typed.py::TestTheGradientOfAWeightedFit::test_every_kind	FRONTEND
+tests/test_transposes_typed.py::TestTheInputLaw::test_all_42	AMBIENT-ENTRIES,UNIFORM-TUPLE
+tests/test_tucker_tensor_train.py::TestEntriesIndexSemantics::test_negative_indices_agree_across_all_entries_ops	AMBIENT-ENTRIES
+tests/test_tucker_tensor_train.py::TestTuckerTensorTrain::test_entries_ambient_transpose	AMBIENT-ENTRIES
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_corewise_garbage_robust	ONE-HOT
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_forward_garbage_robust	ONE-HOT
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks	ONE-HOT
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust	ONE-HOT
+tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_entries	UNIFORM-TUPLE

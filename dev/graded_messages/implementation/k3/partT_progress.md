@@ -55,3 +55,38 @@ Audit: `python3 dev/graded_messages/implementation/k3/conversion_audit.py 659cee
   `k2/k2_suite_v.log.gz` (`k1/tally.py --part=k2`), the shim run on the converted tree (the scratch tree is prepared:
   `scratchpad/k3_partT/shim/`, instrumented, tests copied after the last edit; run with `K3_SHIM_LOG=...` at `-n 2`,
   then `index_shim.py --report`), the floor (`tttt`) run of the converted files, and `K3_partT_HANDOVER.md`.
+
+## The third part-T implementer (closing: evidence and handover; from 2026-12-01 20:51 CT)
+
+- **Suite on the working tree** (the orchestrator's run, pid 153166, 20:51 to 21:30): `1939 passed, 5 skipped, 1 xfailed,
+  1 warning, 91159 subtests passed` (38:53). Kept as `k3/partT_suite_v.log.gz`. **Tally against `k2/k2_suite_v.log.gz`
+  (`k1/tally.py --part=k2`): 1,945 nodes each, `0 nodes differ`** (every node present, same outcome, same subtest count).
+- **Audit rerun** (`conversion_audit.py 659ceee9`): exit 0; 96 functions, 139 normalized, 7 unnormalized (the six
+  `np.stack([...], axis=0)` -> `tuple(...)` and `bad = np.array(problem.index)`), no DECREASE / RAISES / REMOVED.
+- **Diff read whole:** no change made to the tests (decision: the `tuple(...)` the conversion puts on a generic sample
+  also turns a list of probe/apply vectors into a tuple in `test_frontend_sampling` and `test_sampling_functions`;
+  kept, every reader of the ragged layer takes `(tuple, list)` alike; recorded in the handover).
+- **Shim run on the converted tree:** started 21:31 at `-n 2` in `scratchpad/k3_partT/shim/` (tests identical to the
+  working tree's, `diff -rq`), log `shim_after.log`, `-v` log `shim_after_v.log`, `shim_after.done` when over.
+- Then: the report, the floor (`tttt`), the handover `K3_partT_HANDOVER.md`.
+- **Shim run done** (21:31 to 22:08): `2 failed, 1937 passed` (the two failures: the instrumentation's own, as before);
+  619 TOUCH, every one of the 1,945 nodes run; 84 nodes still hand one array to the ragged layer, **4 UNIFORM-TUPLE**.
+  Read node by node: two are tests' own nested lists given to the uniform frontend on purpose
+  (`test_frontend_sampling::...converts_a_nested_list`, `test_uniform_tucker_tensor_train::test_entries`, an
+  unchanged file); **two were conversion errors**: `test_sampling_typed` `sample()` and `test_transposes_typed`
+  `sample()` (MADE) feed tables of ragged AND uniform functions. **Fixed:** in `test_the_input_law_on_all_36` and
+  `test_all_42` the uniform rows (`name.startswith(('u', 'U'))`) get `np.stack(s)`, the very array of before.
+  **Also missed by the conversion:** `test_uniform_probing.TestUT3DerivativeHardening` (4 nodes) handed its own array
+  to `index_to_one_hot` through `_derivative_data`: `tuple(index)` at its 7 entries calls. Each of the 3 files rerun
+  alone (`-n 2`, tally against k2: 0 differ) and in the shim tree (no UNIFORM-TUPLE, no ONE-HOT left there).
+  Audit after: 102 functions, 145 normalized, 11 unnormalized, exit 0 (`k3/partT_audit.txt`).
+- **Floor running** (`scratchpad/k3_partT/floor.sh`, serial, `tttt`), summary in `floor_summary.txt`; then the
+  importers of `test_sampling_definitions`; then the full suite once more (test files changed after the 20:51 run).
+- 22:20: the left list is `k3/partT_LEFT_FOR_PART_A.txt` (81 nodes, classes A to H and U; the class-A and H records
+  checked by caller; 2 batch nodes found by a BATCH-ARRAY record on the 144 nodes that left the shim's list). Shim
+  report and records kept (`partT_shim_after_report.txt`, `partT_shim_records.log.gz`); the shim tree deleted. The
+  handover `K3_partT_HANDOVER.md` is written but for the floor (§3.5) and the final suite (§3.1).
+- **Closed (23:42 CT).** Floor (`tttt`, serial): all 27 converted modules and the 5 importers of the dense reference
+  green. The suite once more after the last test edit (23:05 to 23:40): `1939 passed, 5 skipped, 1 xfailed, 91159
+  subtests passed`, tally against k2 `0 nodes differ` (`k3/partT_final_suite_v.log.gz`). Handover:
+  `K3_partT_HANDOVER.md`. Nothing running; the shim tree and the large scratch logs deleted.
