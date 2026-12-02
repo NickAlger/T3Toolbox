@@ -736,3 +736,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      on four of five paths). (e) Each ragged sampling function that has a uniform twin names it in a `See Also`
      entry (the module paragraph does not reach a function's own page), checked by the test of the faces. (f) No
      docstring names a design row; the wrapped signatures are written out in the prose as they will stand.
+104. **Part T's conversion is done; its premise is corrected.** The tests of 29 files are converted by hand, file by
+     file (a tuple where the index is made when every user is ragged; `tuple(...)` at the ragged call when the same
+     object also serves the uniform layer or array arithmetic, the shared fixtures keeping their arrays). **Entry
+     98's premise was not quite true:** under `jax.jit` a traced tuple index fails today in the ragged engine,
+     `index_to_one_hot` and the frontend's `_as_index`, which convert the members with numpy; 11 conversions in
+     `tests/test_dispatch.py` were reverted, and every `jit` test of an entries path with a traced index is part A's.
+     The converting implementer ran out of context before the closing evidence; **the orchestrator started the
+     suite on the converted tree itself** (the tree backed up first on the remote), and a successor with a narrow
+     orientation finishes the evidence (the tally by node and subtest count against K2's log; the audit's
+     unnormalized lines read by hand and the whole diff read once; the shim run against the list left to part A;
+     the floor) and writes the handover.
