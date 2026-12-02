@@ -821,3 +821,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      sets a width for tests); probe and apply samples that went from a list to a tuple where one call wraps every
      kind (no node among them tests the container, and lists still reach the checkers and the engine in several
      hundred nodes).
+112. **A fifth reviewer prepared part A's build review while the fourth builder brought part A onto the working tree**
+     (the reviewers who wrote the review's tools were near the end of their context). It compares the values every
+     test computes, node by node, with part T's reviewed run, on every test unchanged between the parts. From its
+     preparation, accepted and passed to the builder: the new test did not pin entry 110 (b) (the old "0 arrays"
+     message also matched its pattern, and the mutant survived); **a member list mixing bools and integers is read
+     by numpy as integers on the ragged layer too** (`x.entries(([True, 0], [0, 1], [1, 2]))`, as in 2026.5.0): no
+     scan of the leaves; the reader's docstring says that a member's dtype is numpy's reading of it; on P19's list,
+     and, unlike the uniform case of entry 106, closed by no later slice; the page's grid example uses numpy's own
+     maker `np.ix_` (refused as it stands, accepted after `np.broadcast_arrays`).

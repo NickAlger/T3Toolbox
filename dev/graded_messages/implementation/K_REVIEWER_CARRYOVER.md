@@ -744,3 +744,19 @@ the HTML, so the docs check compares base with build.
 - **For part A's review:** R1 is the reference for "nothing moved". Run part A's suite with the plugin and compare
   the values node by node against R1 on every node whose test is unchanged between T and A. `r2_witness.py`'s `_load`
   now reads only the `.gw*` and `.main` files of a prefix. Refit `r2_mutants.py`'s part-A slot from the built text.
+
+## K3, fifth reviewer: prepared for part A's build (2026-12-02)
+
+Reviewer 5 of K3 (Claude) takes part A's build review from reviewer 4. **My plan: `k3/REVIEWER5_PLAN.md`** (what I add
+to `REVIEWER4_PLAN.md`, which stands; findings 1 to 5 of my preparation).
+
+**My tools (`k3/reviewer_tools/r5_*.py`), each validated on my snapshot build:**
+
+| tool | what it shows | on my snapshot (steps of ~02:00, mid revision 6) |
+|---|---|---|
+| `r5_partA_extra.py [-v]` | the rows r4_partA lacks: H (decision 107, every held slot x kind x point/frame, count checked against the engine's own value), F (110 (b), no "0 arrays"), O (111, one rule for `'f'` / `'y_block_sumsq'` / `'f_resolution'`), M (a bool-and-int member list, printed) | 115 ok, 10 failed: O only, as expected before §5.7 (h) |
+| `r5_mutants.py list\|run` | 12 hand mutants neither r4_mutants nor mutants6 makes (110 (b), take's reader, 107's words, A7, A8, D1, A2/A3, A5, E4, R1u under jit); clean run first, killers by node | 12 FOUND; `_sample_shape` back to `()` SURVIVES `TestTheRefusals` |
+| `r5_compare.py RT RA ROOT_T ROOT_A` | the witness values node by node, split UNCHANGED / CHANGED test (function, class, module top level, helper modules) | R1 vs R1: PASS; a perturbed hash reported |
+
+**Scratch:** `scratchpad/k3_reviewer5/` (`base/` = `c63e7886`, `build/`, `impl/k3/` the step snapshot, `out/`,
+`runs/R1.*` copied from reviewer 2's scratch: the reference values of part T).
