@@ -5,6 +5,7 @@ exact (old, new) pair written from the built text; `list` reports FOUND (old occ
 pair gone stale on the final build is seen before anything runs.
 
     python3 r5_mutants.py list TREE
+    (--from-r4: run r4_mutants.py's pattern-found mutants instead of this file's, with this runner)
     python3 r5_mutants.py run TREE SCRATCH [--only ID,ID] [-n N] [--targets SEL,SEL]   (overrides every target)
 
 `run` copies TREE's t3toolbox/, tests/, pyproject.toml to SCRATCH/tree (TREE is never edited), runs each distinct
@@ -91,10 +92,17 @@ MUTANTS = [
      'dtype = np.dtype(index.dtype) if is_ndarray(index) else np.asarray(index).dtype',
      'dtype = np.asarray(index).dtype',
      [NEW + '::TestTheUniformLayer', 'tests/test_dispatch.py']),
-    # C1 (S1): check_vectors reads shape before the form
-    # (written at the handover from the built text: the line that reads the form first)
-    # decision 111: the oracle's own sums on a ragged frame skip the engine's sample rule
-    # (written at the handover from the built text of _require_ragged_sample's call in query)
+    # C1 (S1): check_vectors reads shape before the form (the form-first branch removed)
+    ('H19-C1-SHAPE-FIRST', PK,
+     "    if _form(vectors) != 'ragged':                      # the form before shape",
+     "    if False:                      # the form before shape",
+     [NEW, 'tests/test_packing.py', 'tests/test_frontend_sampling.py']),
+    # E3: the engine's count of an index removed (an empty index meets the reader's R0 words; d + 1 members pass
+    # to the reader); decision 111's helper now holds it (mutants6 covers the call in query)
+    ('H20-ENGINE-COUNT', SV,
+     "    if kind == 'entries' and len(sample) != d:",
+     '    if False:',
+     [NEW, 'tests/test_sampling_entries.py', 'tests/test_sampling_variables.py']),
 ]
 
 
@@ -161,7 +169,20 @@ def run(tree, scratch, only, n, override=None):
     json.dump(results, open(os.path.join(scratch, 'r5_mutants.json'), 'w'), indent=1)
 
 
+def _from_r4(tree):
+    '''r4_mutants.py's pattern-found mutants, run by this runner: r4's own runner counts a kill by `^FAILED` lines
+    only, and a unittest test whose subtests fail prints `SUBFAILED(...)` instead, so it reported 20 of 24 SURVIVED on
+    part A's build (TWIN@t3_apply among them, which the faces test must kill).'''
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import r4_mutants
+    return [(mid, rel, old, new, targets) for mid, rel, old, new, targets, _ in r4_mutants.mutants(os.path.abspath(tree))
+            if old is not None]
+
+
 if __name__ == '__main__':
+    if '--from-r4' in sys.argv:
+        sys.argv.remove('--from-r4')
+        MUTANTS[:] = _from_r4(sys.argv[2])
     if sys.argv[1] == 'list':
         listing(sys.argv[2])
     else:

@@ -841,3 +841,21 @@ Disk: 19 GB free now (8 GB when the session stopped).
      array, so the reader refuses it with another row's true words, the same `ValueError`): the lean is a row that
      states the version in the test; and one line of the new page passage prints differently on numpy before 1.23:
      the lean is an example that does not depend on how numpy reads a list.
+114. **Part A's build review: SIGN OFF in round 1, no blocking or should-fix finding** (`K3_partA_REVIEW_r1.md`). The
+     reviewer's own evidence: the remade tree equal to the working tree; its suite run equal to the builder's
+     (1,946 passed); the values of all 1,116 test nodes unchanged between the parts equal to part T's reviewed run,
+     and of 812 of the 814 changed ones (the two explained); the tally by label; three sets of mutants (14, 24 and
+     14), all killed; the slow tier; the gate's other steps. **Ruled on its view:** (a) the refusal table's rows for
+     an uneven nested list are made explicit by numpy version in the test (below 1.24 the reader's other true
+     message is expected, word for word); the library is not changed for it (the reviewer's reason against making
+     the library say the first message: "numpy cannot read it as one array" is false of an object array). (b) **The
+     page does not show what numpy does with a list**: the reviewer's correction of my lean (`X[np.asarray(lst)]`
+     with "numpy reads a list as that array" makes the same version-dependent claim in prose): the line is dropped,
+     the comparison with the tuple kept, and the version said in the prose, in the page and in `x.entries`'
+     docstring. (c) The engine's new private check of the sample is renamed: it had the name of a private function
+     of `packing` with another signature and job. (d) Two slips on the page. **For P19:**
+     `docs/fitting_and_optimization.md:125` still describes the old call form's index as a "(d,)+W integer grid".
+     **A defect in a reviewer's inherited tool, not in the build:** the fourth reviewer's mutant runner counted a
+     kill only from `FAILED` lines and reported 20 of 24 mutants as surviving, since a failing subtest prints
+     `SUBFAILED`; the fifth's runner reruns them rightly. The fixes are made by a builder with a narrow orientation
+     as one more step script, with the suite run again; the orchestrator checks that diff itself.

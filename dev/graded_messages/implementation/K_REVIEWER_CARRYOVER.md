@@ -760,3 +760,20 @@ to `REVIEWER4_PLAN.md`, which stands; findings 1 to 5 of my preparation).
 
 **Scratch:** `scratchpad/k3_reviewer5/` (`base/` = `c63e7886`, `build/`, `impl/k3/` the step snapshot, `out/`,
 `runs/R1.*` copied from reviewer 2's scratch: the reference values of part T).
+
+### Reviewer 5: part A's build reviewed (2026-12-02)
+
+`K3_partA_REVIEW_r1.md`: **SIGN OFF**. There is no blocking or should-fix finding.
+- **Findings 1 and 2 are for the orchestrator:** the numpy 1.22 rows of the refusal table, and the page line about how
+  numpy reads a list.
+- **Five minors (3 to 7):** two private `_require_ragged_sample`s; the `np.ix_` comment; the handover's surface and
+  tally claims; `fitting_and_optimization.md:125` for P19; the release-form class being relative.
+
+**For a successor:**
+- **`r4_mutants.py`'s own runner misses kills of subtest-based tests.** It reads `^FAILED` only, and unittest
+  subtests print `SUBFAILED(...)`. Run r4's mutants with `r5_mutants.py run TREE SCRATCH --from-r4`.
+- **New tools:**
+  - `r5_attribute.py`: for each prose block `r3_texts.py` marks absent, the closest passage and the words that differ.
+  - `r5_compare.py`: part T's values against part A's.
+- **Records:** in `scratchpad/k3_reviewer5/`: `runs/RA.*` (part A's witness values, the `-v` log), `out/`, `gate/`,
+  `slow/`, `floor/`.
