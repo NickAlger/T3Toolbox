@@ -33,6 +33,13 @@ E2, E3, the engine's words, through one private helper both call), so that one b
 `'y_block_sumsq'` alike. §5.4 (c): `_require_index_members`' docstring says that a member's dtype is numpy's
 reading of it (a list mixing bools and integers reads as integers; row R1). §8: the open grid made by `np.ix_`.
 
+**Revision 7 (after the build review, 2026-12-02; the orchestrator's rulings on its points).** §9, made by
+`k3/steps/step8.py`: the page passage and `TuckerTensorTrain.entries`' docstring say how numpy reads a list on every
+supported version (the line printing it is dropped); two comments of the page's block corrected; the engine's check of
+the sample renamed `_require_ragged_engine_sample`, and it and K2's `packing._require_ragged_sample` each name the
+other. The blocks of §1, §5.7 (h) and §8 that §9 replaces stay as they were (steps 3, 4 and 5x read them); a note at
+each says so.
+
 **Status (revision 2).** Everything is in full: §0 (every refusal: revision 2 adds R0, A5, A6, A7, A8, D3, B0 and
 corrects E3 and A4, decision 100 and §8 of the note), §1 to §4 and §6 as revision 1 had them (§7 lists their
 corrections), and §5, part A's texts, in full (revision 1's list replaced). Rows A7, A8 and B0 are designed but wait
@@ -185,6 +192,9 @@ added after them; the stacked, jit and grad blocks unchanged: they pass a list o
 ```
 
 (Run: `k3/doc_entries_draft.txt` on the prototype, 11 examples, passed; `k3/doc_one_hot_draft.txt` for §2.)
+
+Revision 7: the parameter's sentence "(a list is not: to numpy it is a fancy index along axis 0)" is replaced by a
+version note; the paragraph as it stands is §9 (c).
 
 Body, before (`:3564-3566`) / after:
 
@@ -1240,6 +1250,10 @@ alone): one array, an entries index or packed input jets, is the engine's ``Type
 count its ``ValueError``." The words are the engine's (`sampling_variables: ` included): one rule, one message.
 Rows E1, E2 and E3 of §0 gain the function `LeastSquaresOracle.query` (any `want`, on a ragged frame).
 
+Revision 7: the helper is renamed `_require_ragged_engine_sample` (K2's `packing` has a `_require_ragged_sample` of
+its own, another check), and each of the two docstrings names the other; the two blocks above as they stand are §9
+(d) and (e), the engine's call §9 (f), `packing`'s docstring §9 (g).
+
 ### 5.8 `backend/uniform_fitting.py`
 
 **(a) The comment block (`:31-37`)**: "apply/entries data, the block weight + the entries integer index need no
@@ -1483,6 +1497,9 @@ points to the page; the quickstart's one-entry example gains one sentence pointi
 form is not shown (it changes in K4: K4 owes the uniform examples). Outputs pasted from a run on the scratch copy
 (steps 2 to 5), numpy 2.4.
 
+Revision 7: the passage's sentence on lists and its doctest block as they stand are §9 (a) and (b) (no line depends on
+how numpy reads a list; two comments corrected); the docstring's parameter, §9 (c).
+
 **(a) `docs/entries_apply_probe.md`, the passage added** (its text, then its block, then its closing text):
 
 ```text
@@ -1591,4 +1608,181 @@ retraction"), the paragraph added:
 ```text
 Many entries at once take ``d`` integer arrays of one shape (numpy's multi-index, as ``np.nonzero`` returns);
 :doc:`entries_apply_probe` shows every way of asking for entries.
+```
+
+## 9. After the build review (revision 7)
+
+The build review of part A (`K3_partA_REVIEW_r1.md`, signed off) left two points for the orchestrator and five minors;
+the orchestrator's rulings are made by one more step script, `k3/steps/step8.py`, which reads its texts from this
+section. Each block below is the text as it stands in the tree after step 8; the blocks of §1, §5.7 (h) and §8 that it
+replaces are kept as they were, since steps 3, 4 and 5x read them (the remake from part T's commit runs them first).
+
+(a) `docs/entries_apply_probe.md`, the passage's text (replaces the first block of §8 (a)). The sentence on lists is
+true on numpy 1.22 to 2.x: from numpy 1.23 a list is a fancy index along axis 0; earlier versions read a list of lists
+as a multi-index, with a `FutureWarning`.
+
+```text
+#### The ways of asking for entries
+
+The index is numpy's multi-index: a tuple (or a list) of `d` integer arrays of one shape `W`, `index[m]` the
+coordinates in mode `m`, and the result has shape `W` (`W + C` for a stack `C` of tensors). One entry is `d`
+integers; many are `d` arrays written out, entry `w` at `(idx[0][w], …, idx[d-1][w])`; a sample stack of several
+axes, such as a grid from `np.meshgrid(..., indexing='ij')`, gives a result of its shape. The members are **not
+broadcast** against each other (numpy's own indexing would broadcast them; here members of two shapes are an error,
+so that a slip in the shapes cannot silently become a grid): the open grid `np.ix_` makes is broadcast first, by
+`np.broadcast_arrays`. numpy's own makers give the form directly: `np.unravel_index` for flat positions, `np.nonzero`
+for the entries a mask selects, a tuple of random integer arrays for `n` random entries (the samples of a fit). A
+member may be a list, and so may the container; but compare against the tuple, not the list: from numpy 1.23
+`X[list]` is a fancy index along axis 0, and earlier versions read a list of lists as a multi-index, with a
+`FutureWarning`. One array of shape `(d,) + W`, the form 2026.5.0 took, is refused: `tuple(index)` gives its rows. On
+a stack `C` of tensors the result is `W + C` (the stack inner), while `x.to_dense()` puts `C` first.
+```
+
+(b) The passage's doctest block (replaces the second block of §8 (a)): the line that printed `X[list].shape` is dropped
+(it printed `(2,)` on numpy before 1.23); the comment over `np.ix_` says what is true (the same points as an open grid,
+`W = (2, 3, 1)`); the comment of `np.broadcast_arrays` is in its neighbours' column. Outputs from a run (numpy 2.4 and
+1.22).
+
+```python
+>>> import numpy as np
+>>> import t3toolbox as t3t
+>>> np.random.seed(0)
+>>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+>>> X = x.to_dense()                                        # dense ground truth, for checking only
+>>> print(bool(np.isclose(x.entries((3, 1, 2)), X[3, 1, 2])))      # one entry: d integers
+True
+>>> idx = (np.array([3, 0, 2, 3]), np.array([1, 4, 4, 0]), np.array([2, 5, 0, 1]))   # 4 entries: W = (4,)
+>>> print(x.entries(idx).shape, bool(np.allclose(x.entries(idx), X[idx])))
+(4,) True
+>>> loop = [X[idx[0][w], idx[1][w], idx[2][w]] for w in range(4)]     # entry w at (idx[0][w], idx[1][w], idx[2][w])
+>>> print(bool(np.allclose(x.entries(idx), loop)))
+True
+>>> rows, cols = np.meshgrid([0, 2], [1, 3, 4], indexing='ij')         # a 2 x 3 grid in modes 0 and 1, W = (2, 3)
+>>> grid = (rows, cols, np.full((2, 3), 5))
+>>> print(x.entries(grid).shape, bool(np.allclose(x.entries(grid), X[grid])))
+(2, 3) True
+>>> open_grid = np.ix_([0, 2], [1, 3, 4], [5])                         # the same points as an open grid, W = (2, 3, 1)
+>>> x.entries(open_grid)                                               # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+ValueError: index[1] has shape (1, 3, 1), where index[0] has (2, 1, 1): the d arrays of an index have one shape W, ...
+>>> full = np.broadcast_arrays(*open_grid)                             # a list (numpy 1), a tuple (numpy 2): both taken
+>>> print(x.entries(full).shape, bool(np.allclose(x.entries(full), X[open_grid])))
+(2, 3, 1) True
+>>> flat = np.array([7, 30, 119])                                      # positions in X.ravel()
+>>> idx = np.unravel_index(flat, x.shape)
+>>> print(bool(np.allclose(x.entries(idx), X.ravel()[flat])))
+True
+>>> rng = np.random.default_rng(0)
+>>> idx = tuple(rng.integers(0, N, size=100) for N in x.shape)          # 100 random entries, for a fit
+>>> print(x.entries(idx).shape)
+(100,)
+>>> idx = np.nonzero(X > 1.0)                                           # every entry above 1
+>>> print(bool(np.allclose(x.entries(idx), X[idx])))
+True
+>>> e = x.entries([[3, 0], [1, 2], [2, 1]])                             # a list of lists: d members, W = (2,)
+>>> print(bool(np.allclose(e, [X[3, 1, 2], X[0, 2, 1]])))
+True
+>>> old = np.array([[3, 0], [1, 4], [2, 5]])                            # one array (d,) + W, the form of 2026.5.0
+>>> x.entries(old)                                                      # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, ... pass tuple(index) ...
+>>> print(bool(np.allclose(x.entries(tuple(old)), X[tuple(old)])))
+True
+>>> xs = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))   # a stack C = (2,)
+>>> idx = (np.array([3, 0, 2]), np.array([1, 4, 4]), np.array([2, 5, 0]))                 # W = (3,)
+>>> print(xs.entries(idx).shape)                                                          # W + C
+(3, 2)
+>>> Xs = xs.to_dense()                                                  # C + shape: its leading axis is the stack
+>>> print(bool(np.allclose(xs.entries(idx), np.moveaxis(Xs[(slice(None),) + idx], 0, -1))))
+True
+
+```
+
+(c) `TuckerTensorTrain.entries`' docstring, the parameter `index` (§1's block, with the sentence §8 (b) adds), before:
+
+```text
+        index: Sequence[NDArray]
+            The grid points as numpy's multi-index: a tuple or a list of ``d`` integer arrays, all of one shape
+            ``W`` (``idx_stack_shape``; not broadcast), ``index[i]`` the coordinates in mode ``i``. A member may be a
+            Python integer or a (nested) list of integers. Every way of writing one (a grid, flat positions, random
+            samples, lists, a stack) is shown on the user guide's page on entries, applies and probes. For a tuple and
+            an unstacked ``x`` the same object indexes the dense tensor: ``x.entries(idx)`` is ``x.to_dense()[idx]`` (a
+            list is not: to numpy it is a fancy index along axis 0). numpy index semantics throughout (``entries`` and
+            all three transposes agree): a negative index wraps. An out-of-range index raises under numpy but **clamps
+            silently under jax** (gather semantics) -- validate indices yourself on the jax path.
+```
+
+after (the same version note as the page; the rest of the paragraph re-filled):
+
+```text
+        index: Sequence[NDArray]
+            The grid points as numpy's multi-index: a tuple or a list of ``d`` integer arrays, all of one shape
+            ``W`` (``idx_stack_shape``; not broadcast), ``index[i]`` the coordinates in mode ``i``. A member may be a
+            Python integer or a (nested) list of integers. Every way of writing one (a grid, flat positions, random
+            samples, lists, a stack) is shown on the user guide's page on entries, applies and probes. For a tuple and
+            an unstacked ``x`` the same object indexes the dense tensor: ``x.entries(idx)`` is ``x.to_dense()[idx]``
+            (not for a list: from numpy 1.23 a list is a fancy index along axis 0, and earlier versions read a list of
+            lists as a multi-index, with a ``FutureWarning``). numpy index semantics throughout (``entries`` and all
+            three transposes agree): a negative index wraps. An out-of-range index raises under numpy but **clamps
+            silently under jax** (gather semantics) -- validate indices yourself on the jax path.
+```
+
+(d) The engine's check of the sample on a ragged frame is renamed `_require_ragged_engine_sample` (it was
+`_require_ragged_sample`, the name of K2's private helper in `packing`, a different check: the data checkers' container,
+with their words and no count); its docstring names the other (replaces the first block of §5.7 (h)):
+
+```python
+def _require_ragged_engine_sample(
+        kind:    str,                                    # 'probe' | 'apply' | 'entries'
+        sample:  typ.Union[                              # ww: the input jets, len=d, elm_shape=F_in_i+W+(Ni,);
+                     typ.Sequence[typ.Union[             #   entries: index^d, len=d, elm_shape=W; a member an array,
+                         NDArray,                        #   an integer or a (nested) list (its members are not read
+                         numbers.Integral,               #   here); one array: refused
+                         typ.Sequence]],
+                     NDArray,
+                 ],
+        d:       int,                                    # the frame's number of modes
+) -> None:
+    '''The sample on a ragged frame, as the engine reads it on entry: a tuple or a list (one array, packed, is a
+    ``TypeError`` naming the fix), and an entries index of ``d`` members (a ``ValueError``); its members are read
+    after. Also called by :py:meth:`~t3toolbox.backend.fitting.LeastSquaresOracle.query` for the sums of the data it
+    computes without the engine, so that a batch is refused alike whatever is asked of it. Not to be confused with
+    ``packing._require_ragged_sample``, the data checkers' check of the container, in their words and with no count.'''
+    if packing._form(sample) != 'ragged':
+        if kind == 'entries':
+            raise TypeError('sampling_variables: on a ragged frame the entries index is a tuple or a list of %d '
+                            "integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, "
+                            'pass tuple(index); got %s' % (d, packing._given(sample)))
+        raise TypeError('sampling_variables: on a ragged frame the input jets are a tuple or a list of %d arrays, one '
+                        'per mode%s; got %s' % (d, packing._UNPACK, packing._given(sample)))
+    if kind == 'entries' and len(sample) != d:
+        raise ValueError('sampling_variables: the entries index has one member per mode, d = %d; got %d'
+                         % (d, len(sample)))
+```
+
+(e) `LeastSquaresOracle.query`'s call (replaces the second block of §5.7 (h)):
+
+```python
+            if sampling_variables.frame_form(frame)[0] == 'ragged':     # the sample by the engine's rule, as for f
+                sampling_variables._require_ragged_engine_sample(batch.kind, batch.sample, len(frame[0]))
+```
+
+(f) The engine's call, its comment kept in its column:
+
+```text
+        _require_ragged_engine_sample(kind, sample, d)  # the container, then an index's count
+```
+
+(g) `packing._require_ragged_sample` (K2's; it had no docstring) gains one, naming the engine's:
+
+```python
+def _require_ragged_sample(
+        kind:    str,                       # 'probe' | 'apply' | 'entries'
+        sample:  typ.Any,                   # as given
+) -> None:
+    '''The data checkers' check of the sample's container (``_check_data``): the ragged form, a tuple or a list, else a
+    ``TypeError`` in the checkers' words. Not to be confused with ``sampling_variables._require_ragged_engine_sample``,
+    the engine's check on entry, in its words and with an index's count.'''
 ```

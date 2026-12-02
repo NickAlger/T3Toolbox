@@ -13,7 +13,7 @@ PY = '/home/nick/miniconda3/envs/t3toolbox/bin/python'
 T = 'tests/test_ragged_sequences.py'
 MUTANTS = [   # (label, file, old, new, test selector)
     ('the engine accepts one array on a ragged frame (E1 removed)', 't3toolbox/backend/sampling_variables.py',
-     "    if packing._form(sample) != 'ragged':\n        if kind == 'entries':",       # in _require_ragged_sample
+     "    if packing._form(sample) != 'ragged':\n        if kind == 'entries':",   # in _require_ragged_engine_sample
      "    if packing._form(sample) != 'ragged':\n        if False:", T + '::TestTheRefusals'),
     ('the reader: no dtype check (R1)', 't3toolbox/backend/packing.py',
      "        if not np.issubdtype(dtype, np.integer):\n            raise ValueError('%sindex[%d] must be",
@@ -47,7 +47,7 @@ MUTANTS = [   # (label, file, old, new, test selector)
      'isinstance(ww, (tuple, list)) else None', 'isinstance(ww, (tuple, list)) else ()',
      T + '::TestTheRefusals::test_the_ambient_transposes_read_the_form_first'),
     ("the oracle's own sums skip the engine's rule for the sample", 't3toolbox/backend/fitting.py',
-     '                sampling_variables._require_ragged_sample(batch.kind, batch.sample, len(frame[0]))\n',
+     '                sampling_variables._require_ragged_engine_sample(batch.kind, batch.sample, len(frame[0]))\n',
      '                pass\n',
      T + "::TestTheBatchReadsAnIndexInItsForm::test_the_oracle_s_own_sums_read_the_sample_by_the_engine_s_rule"),
 ]

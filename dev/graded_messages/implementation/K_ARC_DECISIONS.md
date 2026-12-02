@@ -859,3 +859,8 @@ Disk: 19 GB free now (8 GB when the session stopped).
      kill only from `FAILED` lines and reported 20 of 24 mutants as surviving, since a failing subtest prints
      `SUBFAILED`; the fifth's runner reruns them rightly. The fixes are made by a builder with a narrow orientation
      as one more step script, with the suite run again; the orchestrator checks that diff itself.
+115. **Part A approved and committed on `k3-wip`** (2026-12-02, 08:00 CT). The after-review fixes were made by a
+     builder with a narrow orientation as step 8; it handed back with its last suite run still going, and the
+     orchestrator finished the step: the run (1,946 passed, none failed), its tally against the reviewed run (1,952
+     nodes, none differing), the handover's section, and a reading of the fixes' diff against the reviewed tree (six
+     files, as ruled, nothing else), in place of a second review round. K3 is then squashed onto `graded-messages`.

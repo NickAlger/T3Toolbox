@@ -12,7 +12,8 @@ and asserting each replacement exactly once, the texts read from `k3/prose_edits
 every assertion passed and every new line is within 120 columns. From part T's commit:
 
     cd dev/graded_messages/implementation/k3/steps
-    ./remake.sh 2 3 3_tests 4 4_tests 5 5x 6 7_tests     # git archive c63e7886 -> scratchpad/k3_partA_build/tree
+    ./remake.sh 2 3 3_tests 4 4_tests 5 5x 6 7_tests 8   # git archive c63e7886 -> scratchpad/k3_partA_build/tree
+                                                         # (8: after the review, section 9 below)
 
 On the working tree they were run in that order with the repository's root (`python3 -B stepN.py ROOT`);
 `./remake.sh ...` then gives a tree identical to the working tree (`diff -rq`: no difference but untracked build
@@ -146,7 +147,7 @@ Records in `k3/records/`.
 | `check4.py` on the tree | `PYTHONPATH=. python -B k3/steps/check4.py` | 92 checks, 0 failed (every index path eagerly and under `jit`, 44 refusal rows, R1u) |
 | `mutants6.py` | `python3 k3/steps/mutants6.py ROOT COPY` | **14 of 14 killed**, each by its named class of `test_ragged_sequences` (`k3/records/mutants6_partA.txt`): the third builder's 12 and the closer's two (`_sample_shape` back to `()`; the oracle's own sums without the engine's rule). E1's mutant was re-aimed at `_require_ragged_sample`, where the rule now stands (its first run printed NOT APPLIED; then KILLED) |
 | the battery: probe and apply unchanged, the entries paths the same | `k3/partA_battery.py` (extended: probe and apply at every backend face, dense function and ambient transpose, the frontend methods of the point and a tangent, `K = (2,)`, `C` in `()` and `(2,)`, both `sum_over_samples`, jax inputs, the old call form's `newton_cg` fits for entries, apply and probe on both layers) on `569baaa6` with the array index and on the build with `tuple(index)` | **774 records, 0 differ, bitwise** |
-| the public surface | `k2/surface.py` on `569baaa6` and the build, `--diff` (`k3/records/surface_569baaa6_vs_partA.txt`) | exactly: the index annotations (`TuckerTensorTrain`'s five entries methods, `T3Tangent.entries` / `entries_transpose`, `index_to_one_hot` also through `t3toolbox` and `t3toolbox.fitting`, `check_index`, `pack_index`, `check_entries_data`, `check_entries_full_weight`), the engine's `sample`, the batch's `sample` / `y` / `full_weight` (D9); `jets.check_sample` and `check_data` removed. The tool reports no changed first docstring line |
+| the public surface | `k2/surface.py` on `569baaa6` and the build, `--diff` (`k3/records/surface_569baaa6_vs_partA.txt`) | exactly: the index annotations (`TuckerTensorTrain`'s five entries methods, `T3Tangent.entries` / `entries_transpose`, `index_to_one_hot` also through `t3toolbox` and `t3toolbox.fitting`, `check_index`, `pack_index`, `check_entries_data`, `check_entries_full_weight`), the engine's `sample`, the batch's `sample` / `y` / `full_weight` (D9); `jets.check_sample` and `check_data` removed; one changed first docstring line, `dense_entries`' ("``T[index[0], ..., index[d-1]]``" became "``T[index]``, numpy's multi-index"), as prose §5.5 designs (corrected after the review: this cell said none changed) |
 | the import graph | an `ast` listing of `t3toolbox`'s imports on both trees (`k3/records/import_graph_569baaa6_vs_partA.txt`) | added: `entries`, `probing`, `sampling_steps`, `sampling_variables`, `manifold`, `tucker_tensor_train`, `uniform_tucker_tensor_train` -> `backend.packing`; removed: `manifold`, `tucker_tensor_train`, `uniform_tucker_tensor_train` -> `backend.jets`. No ragged module imports a uniform one anew; the reference imports nothing new |
 | the site scan | `python3 k3/k3_sites.py ROOT --detail` (`k3/records/sites_partA_built.txt`) | ARRAY index sites left on the ragged layer: 2 refusal doctests (`check_index`, the engine), `test_least_squares_oracle:547,549` (the batch's constructor only, as the review of part T found right), `test_ragged_sequences:689` (the uniform frontend's 0-d refusal row). OLD: only `packing`'s own `_require_input_jets`, the batch's local name `check_data` (packing's checker) and the uniform frontend's `_as_index` / `_check_sample` (`uniform_tucker_tensor_train`, `uniform_manifold`: K4's) |
 | the kept-text check | `python3 k1/kept_text_check.py 569baaa6` (`k3/records/kept_text_569baaa6_vs_partA.txt`) and an `ast` unit list (`k3/records/changed_units_c63e7886_vs_partA.txt`) | every changed statement is one of §1's: the 18 faces (`_require_layout`, `See Also`), the frontend methods (the checkers, `Raises`, signatures), the batch, the engine's entry and its helpers, the reference's `_setting` / `_modes_of_data` / `w` / `z` / `f`, `packing`'s readers and checkers, the deleted checkers; the rest unchanged byte for byte |
@@ -220,6 +221,9 @@ None of these was introduced by a change of type; each was `typ.Any` before or i
 - A probe `y` or full weight given as one mode-leading array on a ragged frame: refused (`TypeError`).
 - (`jets.check_sample` / `check_data`, deleted here, were not in 2026.5.0: `jets` is new on this branch.)
 - Outside K3, found in passing: `docs/entries_apply_probe.md` §4's table gives the transposes' old argument orders.
+- `docs/fitting_and_optimization.md:125` still describes the old call form's entries index as a "`(d,)+W` integer
+  grid"; the translation now also takes a tuple or a nested list (the build review's point 6). If the page compares
+  with `X[list]`, it needs the version note of prose §9 (a).
 
 ## 8. For the orchestrator
 
@@ -233,3 +237,39 @@ plus one probe row of `test_dispatch` (C2) on a converted node, converted. For y
   (§5.7 (h), §5.9 and §5.4 (c)): the build reviewer reads them as new text.
 - Nothing is left running. Scratch trees deleted except `scratchpad/k3_partA_build/tree` (the remade copy) and the
   logs in `scratchpad/k3_partA_close/`; the Sphinx output deleted.
+
+## After the review (2026-12-02; written by the orchestrator from the fixer's report and its own runs)
+
+The build review signed off in round 1 (`K3_partA_REVIEW_r1.md`) and left two points for a ruling and five minors
+(`K_ARC_DECISIONS.md` 114). They are made as one more step, `k3/steps/step8.py`, whose texts are `k3/prose_edits.md`
+§9 (the superseded blocks of §1, §5.7 (h) and §8 are left as the earlier steps read them, each pointing to §9). Part A
+is now `remake.sh 2 3 3_tests 4 4_tests 5 5x 6 7_tests 8` on `git archive c63e7886`; the remade copy equals the
+working tree (`diff -r`; `docs/make.bat` differs in line endings only).
+
+- **The refusal table on numpy before 1.24** (`tests/test_ragged_sequences.py`, `_refusal_rows`): numpy before 1.24
+  reads an uneven nested list as an object array, so the reader refuses it by its dtype (row R1; D2 in the dense
+  reference) and not as unreadable (R3; D2b). The 21 rows are explicit by version
+  (`np.lib.NumpyVersion(np.__version__) < '1.24.0'`) and pin `got dtype object` there. No pattern loosened; the
+  library unchanged.
+- **The page and `TuckerTensorTrain.entries`' docstring do not depend on how numpy reads a list**: the line printing
+  `X[list].shape` is dropped; the prose says to compare against the tuple and gives the version (from numpy 1.23 a
+  list is a fancy index along axis 0; earlier versions read a list of lists as a multi-index, with a
+  `FutureWarning`).
+- **`sampling_variables._require_ragged_sample` is renamed `_require_ragged_engine_sample`** (definition, the
+  engine's call, `LeastSquaresOracle.query`'s call, `mutants6.py`); it had the name of `packing`'s private function
+  of another signature and job; each docstring now names the other (`packing`'s gains a three-line docstring).
+- **The page's grid example:** the comment over `np.ix_` says what is true (the same points as an open grid,
+  `W = (2, 3, 1)`); the comment beside `np.broadcast_arrays` is in its neighbours' column.
+- This file's surface cell is corrected (`dense_entries`' first docstring line did change, as the prose's §5.5
+  designs) and its P19 list gains `docs/fitting_and_optimization.md:125`.
+- A reviewer's tool, `k3/reviewer_tools/r4_scope.py:60`, still lists the old name of the renamed function; left as
+  the record of the review it served.
+
+**Runs after the last change to any file:** the suite `-v -n 2`: 1,946 passed, 5 skipped, 1 xfailed, 91,809 subtests,
+none failed (32:16; `k3/partA_after_review_suite_v.log.gz`); its tally against `k3/partA_final_suite_v.log.gz`: 1,952
+nodes each, 0 differ. `tests/test_ragged_sequences.py` and `tests/test_packing.py`: 60 passed, 1,447 subtests. The
+page's doctest, the quickstart's, and the module doctests of the four touched modules (100): passed. `check4.py`: 92
+ok. `mutants6.py`: 14 of 14 killed. On the floor environment (`tttt`, numpy 1.22.4): `tests/test_ragged_sequences.py`
+passes whole (20 passed) and the page's doctest passes. Sphinx not rerun (the private helpers are not rendered; the
+other changes add only literals). The diff of these fixes against the reviewed tree was read by the orchestrator: six
+files, as listed above, and nothing else.

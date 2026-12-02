@@ -1,5 +1,6 @@
 #!/bin/bash
 # Remake the scratch tree from part T's commit and apply the build steps given (e.g. ./remake.sh 2 3).
+# Part A whole, in its order: ./remake.sh 2 3 3_tests 4 4_tests 5 5x 6 7_tests 8
 set -e
 B=$(cd $(dirname $0) && pwd)
 S=/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k3_partA_build/tree
