@@ -580,3 +580,49 @@ annotation.
 `-v` (1,939 passed; 0 nodes differ from the builder's), Sphinx `-W` (0 warnings), 16 of 16 of my mutants killed, the floor
 runs, my message witness (1,159 outcomes, 0 differ) and all tools: PASS. `r2_core_verbatim.py` now expects a header
 that differs in `value`'s annotation only (decision 92); it still prints FAIL for that, which is expected.
+
+## K3 (reviewer of K3's design, 2026-12-01)
+
+One reviewer took K3's design:
+- the pre-notes (`k3/REVIEWER_PRENOTES.md`, written before the note);
+- `K3_DESIGN_REVIEW_r1.md`: NOT YET. Its B1 (with no stack, nothing enforced one `W` or a non-bool index on the backend)
+  was found by the builder too. Ruled in `K_ARC_DECISIONS.md` 96 to 98;
+- `K3_DESIGN_REVIEW_r2.md`: **SIGN OFF**, with five minor findings folded into the build. Its §3 lists what part T's
+  review and part A's review must check first. Read it before anything else.
+
+**The parts (decision 98).** Part T comes first: the tests converted on the unchanged library of `569baaa6`. Part A
+follows: the library.
+
+**My tools (`k3/reviewer_tools/`).** Run them with `PYTHONPATH=<tree> /home/nick/miniconda3/envs/t3toolbox/bin/python -B`.
+
+| tool | what it shows | last result |
+|---|---|---|
+| `k3_refusals.py --mode today\|k3 [--jax] [-v]` | every refusal K3 owes (type and the word the message must hold), every acceptance against the dense truth: frontend, backend faces, engine, reference, a uniform object to the ragged faces, the batch, `pack_batch`, the seam, the old call form, jax and `jit` | `proto1`: 295 / 300 PASS (the 3 deletions, C2's clause, 1 open row: `pack_batch` keeps a packed index, agreed) |
+| `k3_dense_index.py --api old\|new [--jax]` | 27 index cases against an index loop and numpy's `T[idx]` (SAME / CAVEAT / SUBSET / BOTH-REFUSE / WRONG); `v.entries`, the ambient transpose, the adjoint pairs, a stacked `x`, `d = 1`, `jit` | today `--api old`: 1 WRONG (Python bools read as 1); `proto1 --api new --jax`: PASS |
+| `k3_values_witness.py OUT --form old\|new`, `--diff` | 134 exact-byte records of every entries entry point (`W`, `C`, `K`, negatives; engine outputs; reference; batch; oracle ragged and through `pack_batch`; the old call form; probe/apply control) | the bar for part A: `--form new` on the build against `records_569baaa6/values_witness_old_form.json`, 0 differences (`proto1`: 0) |
+| `k3_scan.py ROOT [--json] [--list CLASS]` | static scan: entries-index calls classed (array / seq / unknown / kind-variable), the old checkers' references, shape reads off containers | record `records_569baaa6/scan.json.gz` |
+| `k3_witness.py` (pytest plugin, `-p k3_witness`, `K3_WITNESS=<out>`), `summarize <out> [--nodes]` | the form and layer of every entries index at the chokepoints, per node | **loses its wrappers under xdist partway** (saw 100 of 215 red nodes): run it at `-n 0`, per file. It makes `TestFrontendReach`'s identity check fail (it wraps `index_to_one_hot`): an artifact |
+| `k3_conversion_audit.py BASE NEW [--files] [--show]` | per test: assertion, `subTest`, literal-case and `assertRaises` counts before and after; per changed line, the container-normalized comparison | self-tested on a synthetic diff |
+| `k3_mutants.py TREE SCRATCH --tests ...` / `--compare A B [--rename]` | `SHARED` M1 to M6, mutants of code K3 leaves alone, run on two trees with the kill sets compared node by node; `K3_MUTANTS` to fill from the built text | validated on one file; **part T's key evidence** (the same library, so a lost kill is the conversion's) |
+
+Also still useful:
+- `k2/reviewer_tools/k2_old_vs_new.py`: maps the 145 rows of `TestCheckers` to `packing`'s checkers. PASS today.
+- `r2_usage.py`: the batch's `check` composed of `packing`'s checkers, 172 cases.
+- `k2_surface.py`.
+
+**Scratch trees worth rebuilding** (`scratchpad/k3_reviewer/`, may be cleared):
+- `proto1/`: `git archive 569baaa6 t3toolbox tests examples pyproject.toml`, then `k3/proto_edit.py` and
+  `k3/proto_edit_r1.py`;
+- `trees/base/`: `git archive 569baaa6 t3toolbox tests`;
+- `v265/`: `git archive v2026.5.0 t3toolbox`;
+- `wit_old.json`: the same as the kept record.
+
+**Facts worth knowing:**
+- Today the library already takes a tuple index everywhere but the batch's `check` and `take`. That is why part T can
+  run on the old library.
+- `einsum` (numpy and jax) broadcasts a size-1 labelled axis. That is why B1 mattered.
+- The prototype's `take` uses `np.asarray` per member and fails under `jit` on a list member (minor 1 of round 2).
+- 2026.5.0 refused a ragged face on a uniform point (`too many values to unpack`) and an old-form tuple index
+  (`AttributeError`).
+
+**Context:** about 90% used at the sign-off. A fresh reviewer takes the build review.

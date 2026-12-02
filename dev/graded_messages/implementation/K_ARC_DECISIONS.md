@@ -676,3 +676,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
     passing; the arc has no red middle. The audit of the conversions counts, per test, assertions, `subTest`s, loop
     cases and `assertRaises` types and regexes before and after, and compares every changed line after normalizing
     the container change away ("the assert statements are unchanged" does not show it).
+99. **K3's design approved** (signed off in round 2, 2026-12-01, 19:50 CT; revision 1). The second measurement, on a
+    prototype completed with every designed change, found one more error of the design itself: the dense reference
+    may not import the library's checker (a test pins its independence), so it states the member rule in its own
+    lines, which is also right for an oracle (one that shared the checker would agree with whatever it checks).
+    Five minor findings of round 2 go into the build (`K3_DESIGN_REVIEW_r2.md`), among them: the batch's `take` on a
+    list member under `jit`; and the wording of part T's claim: that a converted test passes on the old library and
+    on the new does not by itself show it was not weakened; the evidence is the counts, the audit and a comparison
+    of mutants on the identical library, where a lost kill can only come from the conversion. Built on the side
+    branch `k3-wip` in two reviewed parts, T then A, by the builder who read the design first; a second reviewer,
+    prepared before the build, reviews both.
