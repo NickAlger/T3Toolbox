@@ -1772,3 +1772,8 @@ that still describe the old index (`docs/fitting_and_optimization.md:125`), the 
 **How it went:** 15 agents (K3 was built overnight; no agent lasted more than a phase, and three builders ran out of
 context before building anything until their orientation was bounded and the build was made as scripts on a scratch
 copy while a reviewer held the machine).
+K3's CI (`13439805`, read on the records commit `2b4965ae` after it, the same code): green on both legs (py3.11 /
+numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs. (A first run's floor leg was cancelled by the
+orchestrator's own push of a records commit 25 minutes in: a push restarts CI; hold pushes while a run is read.) K4
+started (2026-12-02, 08:00): a fresh implementer orients, measures and writes `K4_DESIGN_NOTE.md`; a fresh reviewer
+has written its own first look (`k4/REVIEWER_PRENOTES.md`).
