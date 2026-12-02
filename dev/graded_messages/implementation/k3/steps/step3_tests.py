@@ -37,4 +37,12 @@ F[P] = sub(F[P], """                    with self.assertRaises(ValueError):
                         b.check(SHAPE)""", """                    wrong_container = kind == 'probe' and label == 'full weight'        # one array (C2)
                     with self.assertRaises(TypeError if wrong_container else ValueError):
                         b.check(SHAPE)""")
+# MADE, found by single-file runs on the copy after step 4 (plan §1a's batch paths): the plain-entries index of a ragged
+# fit that the uniform side receives packed by pack_batch (pack_index takes the tuple)
+P = 'tests/backend/test_uniform_fitting.py'
+F[P] = sub(F[P], "            'entries': (idx, np.random.randn(self.W)),",
+           "            'entries': (tuple(idx), np.random.randn(self.W)),")
+P = 'tests/backend/test_uniform_curvature.py'
+F[P] = sub(F[P], "        sample = (np.stack([rng.integers(0, N_, size=W) for N_ in shape]) if kind == 'entries'",
+           "        sample = (tuple(rng.integers(0, N_, size=W) for N_ in shape) if kind == 'entries'")
 F.write()

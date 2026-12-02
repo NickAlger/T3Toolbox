@@ -768,3 +768,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      0, 1))` still reads the bool as 1, as in 2026.5.0): K3 does not widen the check (K4 and K5 close it by
      construction); its row and docstring are made to say exactly what is refused; the case goes on the list for
      K4/K5 and P19.
+107. **Part A's steps 4 and 5 stand on the scratch copy** (the refusers; the old checkers deleted), by a second builder
+     with a bounded orientation, who stopped at the end of step 5 with its context long. Its check script: every
+     index path equal to numpy's own indexing eagerly and under `jit` (traced arrays and lists of traced scalars);
+     44 rows of the refusal table with the right exception and words; the uniform dtype check turning no node red
+     in the four uniform entries test files (entry 105's condition). **One finding, ruled:** the engine's refusal of
+     a held variable given as one array on a ragged frame said "a tuple or a list of 4 arrays, one per mode" of any
+     held variable, which is false of the bond variables (`mu`, `nu`: `d+1` bonds) and of the site variables; the
+     refusal is right, the words are not. **The message states the count the variable has and says "one per mode",
+     and names `unpack_vectors` as the fix, only for the per-mode objects of the type of `z` for which that is
+     true;** the test row waits for the corrected words and is not converted to pin false ones.

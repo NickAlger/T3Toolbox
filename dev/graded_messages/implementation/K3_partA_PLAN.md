@@ -88,6 +88,46 @@ step 3's library edits, **before its conversions**, red is exactly:
   part T reverted, where they pass an array to a frontend method): red from step 3 (C3), convertible only in step 4.
 - Everything else green. The conversions of step 3 then turn the batch paths green; the rest wait for steps 4 and 5.
 
+### 1b. Steps 4 and 5: the state by node (the second builder, 2026-12-02; single-file runs on the scratch copy)
+
+**After step 4's library edits, before its conversions**, red by node in the files run (logs
+`scratchpad/k3_partA_build/logs/`; each red caused by a row of prose §0, none by R1u):
+
+- `test_sampling_uniform::TestTheIndex::test_the_index_has_one_row_per_mode_on_both_layouts` (3 ragged subtests; E1).
+- `test_uniform_probing::TestUT3DerivativeHardening` (15 subtests of `test_forward_garbage_robust`,
+  `test_transpose_exact_masks`, `test_transpose_garbage_robust`, `test_corewise_garbage_robust`; A1 in the harness
+  `tests/_derivative_data._jet`).
+- `backend/test_uniform_fitting::TestUniformProblem::test_plain_kinds_match_ragged` (2 entries subtests; E1, a step-3
+  batch path) and `backend/test_uniform_curvature::TestUniformPlainKindsExactLocalModel` (18 entries subtests of
+  `test_every_exact_action_per_element`, `test_garbage_in_the_frame_padding`, `test_shared_uniform_subcase`; E1, the
+  plain-entries index of `_kind_setup`, a step-3 batch path).
+- `test_frontend_sampling::TestTheChecks::test_a_malformed_sample_raises` (12; C3, from step 3).
+- `test_sampling_definitions`: the five P1 subtests of `TestTheTwoWeights` (A7, A8) and
+  `TestStructure::test_the_module_calls_nothing_of_the_library_but_the_dense_functions` (fixed in `step4.py`: the
+  reference no longer uses `common.is_ndarray`).
+- `test_engine_data_space::TestTheCheck::test_other_forms_raise` (6: E4b x4, E4 x2).
+- `test_oracle_data_space::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked` (2; K1, E4).
+- `test_sampling_graph::TestChecks::test_a_held_variable_of_a_wrong_form_raises` ('one array, not a tuple'; E5 on a
+  held `mu`: **not converted, a finding**, the message's words; see the carry-over).
+- `test_packing::TestTheModule::test_no_backend_module_but_packing_names_its_checkers` (fitting.py; step 5).
+- Not yet run after step 4 (each needs its own run): `test_dispatch` (the eleven `jit` nodes), `backend/test_curvature`
+  (`test_uniform_supercores`, L1), `test_optimizers_frontend` (`TestTheTranslation`), `test_fitting`,
+  `backend/test_optimizers`, the oracle sweeps, `test_sampling_functions`, `test_sampling_stacks`,
+  `test_sampling_entries`, `test_tucker_tensor_train`, `test_manifold`, `test_sampling_typed`, `test_transposes_typed`,
+  `test_block_sums`, `test_least_squares_oracle`, `test_data_preparation`, `test_type_laws`,
+  `backend/test_optimizer_display`, `test_sampling_apply`, `_corewise`, `_variables`, `_identities`.
+
+**Converted** (`step3_tests.py`: the two step-3 batch paths above; `step4_tests.py`: `_derivative_data._jet`,
+`TestTheIndex`, the 12 frontend subtests, the five P1 subtests, `test_other_forms_raise`, `TestTheOraclesOwnSums`).
+**Step 5** (`step5.py`): `jets`' four checkers, their `__all__` entries and texts deleted; `test_jets::TestCheckers`'
+13 tests of the old checkers deleted (the two that are not, `test_the_validators_of_pp_are_gone` and
+`test_every_public_function_has_a_doctest`, kept in a class renamed `TestTheModule`: two node renames for the tally);
+`test_packing`'s scan carries the allowance for `LeastSquaresBatch.check` and the no-`check`-call assertion;
+`test_jax_absent`'s script 2 onto `packing`'s checkers with a tuple index. On a copy with steps 2 to 5:
+`test_jets` 24 passed, `test_packing` 40, `test_jax_absent` 5, `test_frontend_sampling` 12, `test_sampling_uniform` 15;
+§5.15's grep finds no name of a deleted checker in `t3toolbox/`, `docs/`, `examples/`, `README.md` (false hits only:
+`fitting.check`'s local `check_data`, the uniform frontend's `_check_sample`).
+
 ## 2. The new tests, and what each is checked against (never the engine against itself)
 
 The note's §5.1 table stands. Oracles: index loops written in the test; `x.to_dense()[idx]` and numpy's own

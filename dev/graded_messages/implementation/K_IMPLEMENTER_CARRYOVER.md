@@ -1045,3 +1045,61 @@ run against §1a. **Next:** those conversions (same script, after a run shows ea
 docstring's closing quotes swallowed code (fixed: a line ending in quotes ends the paragraph); the `(a bool included)`
 insertion needs a refill, not a `sub` (lines go past 120); `uniform_fitting` did not import `packing` (its doctest
 caught it); the prose mixes fenced blocks, inline "X becomes Y" and `...` elisions (split the fences on `...\n`).
+
+## K3 part A: step 4 and step 5 (the second builder, 2026-12-02; scripts on the scratch copy, nothing on the working tree)
+
+**Where it stands.** `k3/steps/step4.py` (the refusers) and `step5.py` (the old checkers deleted) are written;
+`remake.sh 2 3 3_tests 4` applies cleanly (every replacement asserted once, every new line within 120 columns).
+`step4_tests.py` is started (two conversions so far); `step3_tests.py` gained two MADE conversions found by single-file
+runs (`backend/test_uniform_fitting`'s and `backend/test_uniform_curvature`'s plain-entries index of a ragged fit).
+Order to remake: `./remake.sh 2 3 3_tests 4 4_tests 5`.
+
+**Prose revision 4 (decision 106, orchestrator's two points):** R1u's row (§0), `_uniform_index`'s docstring (§5.1 (c'))
+and the last sentence of §5.1 (b)'s paragraph now say exactly what is refused (the dtype of the index read as one
+array: a sequence mixing bools and integers passes, as in 2026.5.0; for K4/K5 and P19); §3's `_index_member` first
+comment moved one column left (step 2 pastes it from the prose, so the fix reaches the build by a remake).
+
+**Helpers added (`_edit.py`):** `wrap(text, width, keep_literals, **kw)`; `refill(..., keep_literals=False)` (step 4 on
+passes True: no line break inside a ``literal``; a break inside ``W + [K] + C`` put a line starting "+ " in an rst
+docstring). Steps 2 and 3 keep their output. In `step4.py`: `para_sub(t, first, last, old, new, subsequent=None)`
+re-wraps the lines from the one holding `first` to the one holding `last` (for numpydoc entries and markdown list items,
+which `refill` cannot bound: it would swallow the next entry), `comment_lines(code, col, text)` (a wrapped comment).
+
+**Step 4's light runs (on the copy):** every touched module imports, its doctests pass (sampling_variables,
+sampling_steps, jets, packing, fitting, entries, probing, apply, sampling_definitions; and the frontends). `check4.py`
+(in `k3/steps/`): 92 checks, 0 failed: every index path eager (arrays, lists, a list of lists) and under `jax.jit` with
+traced arrays and with lists of traced scalars (`t3_entries`, `tv_entries`, `tv_entries_transpose`, the corewise
+transpose and Hessian, `dense_entries`, `index_to_one_hot`, the ambient transpose, the engine's `w`, `x.entries`,
+`sdef.z`, `pack_index`, the batch's `take` and `n_measurements` with the batch traced) against numpy's own indexing; and
+44 refusal rows of prose §0 (type and the words before the first `;`), R1u eager and under `jit`. **R1u on the four
+uniform entries files** (decision 105's condition): no node turns red by R1u in `test_sampling_uniform`,
+`test_uniform_probing`, `backend/test_uniform_fitting`, `backend/test_uniform_curvature`; their red is the container
+only (E1, A1), converted.
+
+**Choices to report in the handover** (not in the prose, or the prose not buildable as written): `sampling_variables`
+imports `numbers` (the engine's `sample` type); `probing._require_per_mode` (a private helper, A2/A3's one statement,
+used by `apply` too, so only `probing` imports `packing`); long `See Also` entries wrapped (description continued 8
+spaces in) where the one-line form passes 120; the faces' `_require_layout` call split over two lines where long;
+`_data_space_arrays`' and `fitting`'s ragged-branch comments wrapped (the prose's one line is 122); `_check_against_z`'s
+count message for a per-mode object rewritten (it said one mode-leading array was accepted); the reference's
+`_modes_of_data` comment and docstring made true (one array now refused); three reference doctest inputs beyond §5.14
+(`sdef.z('entries', ..., ([3], [4], [0]), order=(1,))`, and `sdef.f`'s per-mode full weight given as a tuple of `(1, 1)`
+arrays: same expected output); `_y_metric_y_terms`: "against shapes read off the frame:" kept (§5.7 (f)'s elision
+read as unchanged); `dense_entries` computes `xnp` before the count (it needs `T.ndim`; nothing is converted).
+`_uniform_index` reads `np.asarray(index).dtype` for a sequence (as the prose says): a list of traced scalars on the
+uniform layer fails there as it did before K3 (K4's).
+
+**Later the same session.** `step4_tests.py` holds the conversions of plan §1b ("Converted"); `step5.py` runs and its
+files are green on a copy (plan §1b). The reference must not use `common.is_ndarray` (its structure test pins it):
+fixed (`hasattr(sample, 'shape')`). **A finding, reported, not converted:** E5's message is raised for every held
+indexed variable given as one array on a ragged frame, a bond variable too (`test_sampling_graph`, held `mu`: "the held
+mu (the c of a transpose, the r of a Hessian) is a tuple or a list of 4 arrays, one per mode"): the condition is the
+layer's rule, the words are false for `mu`/`nu` (bonds) and `xi`/blocks (sites). Recommendation: words true of any
+indexed variable (e.g. "a tuple or a list of %d arrays, one per index (one per mode for the c of a transpose and the
+r of a Hessian)"), a prose change for the reviewer; the test row is converted once the words are ruled.
+
+**Not done:** the rest of `step4_tests.py`: the files listed "not yet run after step 4" in plan §1b (above all
+`test_dispatch`'s eleven `jit` nodes, `backend/test_curvature::test_uniform_supercores` (L1: its twin or a refusal row),
+`test_optimizers_frontend::TestTheTranslation`, and whatever else each run shows); the E5 row after the ruling;
+steps 6 (the new tests, plan §2), 7 (the evidence), the handover. `check4.py` is the seed of step 6's refusal table
+(`k3/partA_refusals.py` in plan §4) and of its `jit` rows.

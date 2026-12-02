@@ -16,6 +16,11 @@ out as it will stand (S3, S5); §5.1 (M6, M7, M8, S4's `_uniform_index`), §5.3 
 §5.5 (a) (M3, M4), §5.6 (S6: a `See Also` per face), §5.7 (S5, S7, S2's `take`), §5.14 (D2b, P1 ruled), §6 (S1, the
 README). P1 to P3 are ruled yes (decision 102): rows A7, A8 and B0 are the design.
 
+**Revision 4 (part A's second builder, 2026-12-02; decision 106).** R1u's row (§0) and `_uniform_index`'s docstring
+(§5.1 (c')), with the last sentence of §5.1 (b)'s paragraph, say exactly what is refused: the dtype of the index read
+as one array, so a sequence mixing bools and integers passes (numpy promotes it), as in 2026.5.0. §3's
+`_index_member`: the first comment moved one column left, to its group's column.
+
 **Status (revision 2).** Everything is in full: §0 (every refusal: revision 2 adds R0, A5, A6, A7, A8, D3, B0 and
 corrects E3 and A4, decision 100 and §8 of the note), §1 to §4 and §6 as revision 1 had them (§7 lists their
 corrections), and §5, part A's texts, in full (revision 1's list replaced). Rows A7, A8 and B0 are designed but wait
@@ -64,7 +69,7 @@ changed and added:
 | A7 (new; P1, ruled yes) | the dense reference (`_modes_of_data`: `y` and the full weight of the probe kind; `w_tilde` is not read through it) | one array | `TypeError` | `the dense reference: <what> of the probe kind is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array` |
 | A8 (new; P1, ruled yes) | the same, apply and entries | a tuple or a list | `TypeError` (was `ValueError`) | `the dense reference: <what> of the <kind> kind is one array, got a <type>` (the prefix added, M13) |
 | D2b (new, revision 3: S2) | the dense reference's `_setting` (its own lines) | a member numpy cannot read as one array (an uneven nested list) | `ValueError` | `the dense reference: index[<i>] is not one array of integers (numpy cannot read it)` |
-| R1u (new, revision 3: S4, ruled) | `sampling_variables._uniform_index` (every uniform entries call: `ut3_entries` and its twins, a uniform entries fit, `ux.entries`) | an index (packed, or a sequence read as one array) not of an integer dtype, or bool | `ValueError` | `sampling_variables: the entries index must be an integer array; got dtype <dtype>` (R1's words for one array; only the dtype is read, so it holds under `jit`) |
+| R1u (new, revision 3: S4, ruled) | `sampling_variables._uniform_index` (every uniform entries call: `ut3_entries` and its twins, a uniform entries fit, `ux.entries`) | an index whose dtype, read as one array (a sequence is read by `np.asarray` first), is not integer or is bool | `ValueError` | `sampling_variables: the entries index must be an integer array; got dtype <dtype>` (R1's words for one array; only the dtype is read, so it holds under `jit`). **Not refused** (revision 4, decision 106): a sequence mixing bools and integers, `(True, 0, 1)`, which numpy reads as one integer array, the bool as 1, as in 2026.5.0; K4/K5 close it by construction (the uniform layer takes one array only); listed for P19 |
 | B0 (new; P2, ruled yes) | `LeastSquaresBatch._W` (so `n_measurements`, `take`) | a sample of neither form (`None`, a generator, a dict) | `TypeError` | `LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array whose first axis is the mode (packed); got <given>` |
 
 **C1, made exact.** `check_vectors` reads the form before `shape` (S1); its `<d>` is `len(shape)` when `shape` is a
@@ -561,7 +566,7 @@ def check_entries_full_weight(
 #### `backend/packing.py:358` `_index_member` and `:373` `_require_index_members`
 ```text
 def _index_member(
-        member:  typ.Union[NDArray, numbers.Integral, typ.Sequence],   # one mode's member of an index: an array, an
+        member:  typ.Union[NDArray, numbers.Integral, typ.Sequence],  # one mode's member of an index: an array, an
                                                                       #   integer or a (nested) list of integers
         where:   str,                                                 # 'pack_index: index[1]', for the message
 ) -> NDArray:                                                         # the member as one array: itself if an array,
@@ -678,8 +683,8 @@ index's count is checked first (a ``ValueError``, the empty index included), the
 an index (``packing._require_index_members``, which returns them as arrays: nothing converts a member before it or
 again after it): each of an integer dtype that is not bool, all of one shape ``W`` exactly (members of two shapes
 would broadcast silently in the gathers), a ``ValueError`` otherwise. The members stay a tuple through the run: the
-site rows read ``index[i]``, and nothing stacks them. On the uniform layout the index's dtype is read (an integer,
-not bool), its values against the real mode sizes.
+site rows read ``index[i]``, and nothing stacks them. On the uniform layout the index is read as one array (a
+sequence first by ``np.asarray``), its dtype (an integer, not bool) and its values against the real mode sizes.
 ```
 
 **(c) `_read_setting`'s signature (`:1064`).** `sample: typ.Any, # the input jets; or the entries kind's index, (d,)+W`
@@ -694,15 +699,16 @@ becomes
 `np.shape(sample)[1:]` for a packed one; the comment at `:1077`, `# the grid points, (d,) + W: no jets`, becomes
 `# the grid points, len=d (ragged) or (d,)+W (uniform): no jets` (M8).
 
-**(c') `_uniform_index`** (`:1557-1564`, S4, ruled): the dtype read first (`index.dtype` of an array, of
+**(c') `_uniform_index`** (`:1557-1564`, S4, ruled; the docstring made exact in revision 4, decision 106: a sequence mixing bools and integers is read as integers and passes): the dtype read first (`index.dtype` of an array, of
 `np.asarray(index)` otherwise), R1u's `ValueError` for a dtype not integer or bool. The docstring after:
 
 ```text
-    """The entries kind's index on a padded ``D``: of an integer dtype, not bool (a bool would be read as 0 and 1;
-    only the dtype is read, so this holds under ``jax.jit``); as on the ragged layout, a numpy index outside
-    ``[-N_i, N_i)`` raises an ``IndexError`` (on the padded layout it would read a masked column, a silent zero), and
-    a negative one counts from ``N_i``, not from the padded ``N``. A jax index (maybe traced) cannot be checked for
-    its range: one out of range reads a zero column."""
+    """The entries kind's index on a padded ``D``: one array whose dtype is integer and not bool, else a
+    ``ValueError`` (a bool array would be read as 0 and 1; only the dtype is read, so this holds under ``jax.jit``).
+    A sequence is read as one array first, so a sequence mixing bools with integers reads as integers and its bools
+    as 0 and 1. As on the ragged layout, a numpy index outside ``[-N_i, N_i)`` raises an ``IndexError`` (on the
+    padded layout it would read a masked column, a silent zero), and a negative one counts from ``N_i``, not from the
+    padded ``N``. A jax index (maybe traced) cannot be checked for its range: one out of range reads a zero column."""
 ```
 
 **(d) `_check_stacks` (`:1103`, `:1116-1119`).** The signature: §3 (its type was `typ.Any`). In the docstring,

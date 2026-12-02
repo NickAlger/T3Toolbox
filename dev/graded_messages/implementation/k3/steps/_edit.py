@@ -39,10 +39,11 @@ def _stop(line):
     return not s or s.startswith('>>>') or s.startswith("'''") or s.startswith('"""')
 
 
-def refill(t, old, new, width=120, first=False):
+def refill(t, old, new, width=120, first=False, keep_literals=False):
     '''Replace ``old`` by ``new``, where ``old`` occurs once in the text of one paragraph read with its line breaks as
     spaces (it may cross lines), and re-fill the paragraph from the line where ``old`` starts to the paragraph's end
-    (a blank line, a doctest line, or the closing quotes), keeping that line's indentation.'''
+    (a blank line, a doctest line, or the closing quotes), keeping that line's indentation. ``keep_literals``: never
+    break a line inside a ````literal```` (step 4 on; steps 2 and 3 were built without it and keep their output).'''
     lines = t.split('\n')
     hits = []
     i = 0
@@ -69,9 +70,17 @@ def refill(t, old, new, width=120, first=False):
     para = ' '.join(l.strip() for l in lines[k:end + 1])
     assert para.count(old) == 1, ('refill: old starts before its line', old[:100])
     para = para.replace(old, new)
-    wrapped = textwrap.wrap(para, width - len(indent), break_long_words=False, break_on_hyphens=False)
+    wrapped = wrap(para, width - len(indent), keep_literals)
     lines[k:end + 1] = [indent + w for w in wrapped]
     return '\n'.join(lines)
+
+
+def wrap(text, width, keep_literals=False, **kw):
+    '''``textwrap.wrap`` with no broken words or hyphens; ``keep_literals``: no break inside a ````literal````.'''
+    if keep_literals:
+        text = re.sub(r'``[^`]*``', lambda m: m.group(0).replace(' ', '\x01'), text)
+    lines = textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False, **kw)
+    return [line.replace('\x01', ' ') for line in lines]
 
 
 class Files:
