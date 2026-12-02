@@ -1733,3 +1733,42 @@ changed (`ut3_operations.pack_vectors`, `unpack_vectors`; `common.xcat`). Decisi
 K2's CI (`8771fe33`, read on the commit after it): green on both legs (py3.11 / numpy 2 / jax; py3.9 / numpy 1 / jax
 0.4.30), the examples and the docs. K3 started (2026-12-01, 17:20): a fresh implementer orients, measures what breaks
 and writes `K3_DESIGN_NOTE.md`; a fresh reviewer writes its own first look (`k3/REVIEWER_PRENOTES.md`).
+
+### K3 complete (2026-12-02, 08:00 CT): the ragged layer takes sequences only
+
+Commit `13439805` (the squash of the side branch `k3-wip`, which is kept, local and on the remote, as the record of
+the parts: `c63e7886` part T, `b72ca84e` part A). Design in two rounds (`K3_DESIGN_NOTE.md`, revision 3), read before
+the build by the builder and by a second reviewer, who each found what the design's own review had not; part A's
+texts in two rounds (`k3/prose_edits.md`, revisions 2 to 7; `K3_partA_PLAN.md`).
+**Built in two parts.** *Part T:* the tests converted to the tuple form alone, on the unchanged library
+(`K3_partT_HANDOVER.md`, `K3_partT_REVIEW_r1.md`): 1,945 nodes identical by node and subtest label, 352,008 hashed
+values at the entries chokepoints with none differing, the same mutant kills before and after; 81 nodes left to part
+A. *Part A:* the library, as step scripts applied to part T's commit and reproducible by `k3/steps/remake.sh`
+(`K3_partA_HANDOVER.md`, `K3_partA_REVIEW_r1.md`, SIGN OFF in round 1; the after-review fixes as step 8).
+**What K3 is:** on the ragged layer a per-mode object is a tuple or a list of `d` arrays and one array is refused
+naming the fix; **the entries index is numpy's multi-index, `d` integer arrays of one shape `W`** (a released call
+form changes: one array of shape `(d,)+W` is a `TypeError` naming `tuple(index)`); every path that reads an index
+checks the container, the count, then the members through one reader (integer and not bool, one `W` exactly; lists
+of traced scalars under `jit`), and the dense reference states the rule in its own lines; the 18 ragged sampling
+functions refuse a uniform object and name their twin; the four old checkers of `jets` deleted; the batch's `check`
+built from `packing`'s checkers, its readers on a tuple index; the uniform engine refuses an index array of a bool
+or non-integer dtype; one rule of exception types for the layer. The entries examples the maintainer asked for: one
+passage in `docs/entries_apply_probe.md` showing every main way of asking for entries.
+**Evidence at the end:** suite 1,946 passed, 5 skipped, 1 xfailed, 91,809 subtests (the builder's run, the
+reviewer's own, and the run after the fixes); slow tier 52 passed; module doctests 336; quickstart; 47 pages one by
+one; 14 examples printing the lines of the tree before K3; Sphinx 0 warnings, the 18 `See Also` links resolving;
+probe and apply byte for byte (774 records); the values of every test unchanged between the parts equal to part T's
+reviewed run; three sets of mutants (14, 24, 14) all killed; the new test file and the page green on the local floor
+environment (numpy 1.22).
+**Left to later slices** (`K3_partA_HANDOVER.md` §6, §7; `K_ARC_DECISIONS.md`): K4, `_as_index` and the uniform
+frontend's `_check_sample` removed, the uniform entries examples, `PackedVectors`; K4 or K5, a bool beside integers
+in a uniform index (still read as 1), a backend function for a uniform frame's padded width; K5, the engine's
+remaining container refusals to the layer's exception rule, the re-export of the packers removed; K6 or the backlog,
+the dead nested copy in `sampling_steps.py`; K7, an index at `W = (0,)`; P19, the released behaviour that changes
+(`x.entries(one array)` refused; a bool member refused, and a bool inside a member list still read by numpy as an
+integer; the old call form now taking a tuple or a nested list; `jets.check_sample`, `check_data` gone), the pages
+that still describe the old index (`docs/fitting_and_optimization.md:125`), the old argument orders in
+`docs/entries_apply_probe.md` §4. Decisions: `K_ARC_DECISIONS.md` 95 to 115.
+**How it went:** 20 agents (K3 was built overnight; no agent lasted more than a phase, and three builders ran out of
+context before building anything until their orientation was bounded and the build was made as scripts on a scratch
+copy while a reviewer held the machine).
