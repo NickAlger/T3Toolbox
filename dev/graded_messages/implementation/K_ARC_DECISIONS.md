@@ -756,3 +756,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      already fails loudly in numpy's gather today, so a node it turned red would be loud), on condition that the
      four uniform entries test files are run as soon as the check lands. The texts' reviewer is at the end of its
      context; a fourth reviewer prepares part A's build review from its plan.
+106. **Part A is built as scripts on a scratch copy while part T's evidence holds the working tree** (one script per
+     step in `k3/steps/`, each taking the tree's root and asserting every replacement exactly once; `remake.sh`
+     copies the tree and applies them): steps 2 and 3 and step 3's first test conversions stand on the copy, by a
+     builder who then ran out of context; a successor with a bounded orientation builds steps 4 and 5. The same
+     scripts are rerun on the working tree when part T is committed, where the long runs are made. A fourth
+     reviewer has prepared the build review (the diff classed line by line against an allowlist written from the
+     note and the prose; the prose's 35 inline pairs, which the earlier text check did not read; probe and apply
+     byte for byte at every public name). From its reading, ruled: **the uniform index's dtype check does not
+     refuse a bool mixed with integers** (numpy promotes the sequence before the dtype is read; `ux.entries((True,
+     0, 1))` still reads the bool as 1, as in 2026.5.0): K3 does not widen the check (K4 and K5 close it by
+     construction); its row and docstring are made to say exactly what is refused; the case goes on the list for
+     K4/K5 and P19.

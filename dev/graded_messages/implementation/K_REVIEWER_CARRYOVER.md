@@ -696,3 +696,32 @@ The §3 of that file lists what the builder must not get wrong, in order of risk
 
 Context after round 2: about 85% used. **A successor should prepare part A's build review** from `k3/REVIEWER3_PLAN.md`
 and the two text reviews.
+
+## K3, fourth reviewer: prepared for part A's build (2026-12-01)
+
+Reviewer 4 of K3 (Claude) takes part A's build review from reviewer 3. **My plan: `k3/REVIEWER4_PLAN.md`** (the long
+runs in order; the six risks of the texts review, each with its check; what the inherited tools miss and my tools for
+it; the order of the review; findings F1 to F3).
+
+**My tools (`k3/reviewer_tools/r4_*.py`), each validated on base and on the prototype:**
+
+| tool | what it shows | on the prototype |
+|---|---|---|
+| `r4_partA.py [--jax]` | `r2_partA.py` brought to the signed-off §0: E1, E2, E5, A4 regexes fixed; K2 reached through the oracle's sums; rows A5, A6, D3, D2b, R0, B0, R1u, A7, A8, E4 (full weight), R3 on every path; section E (a bool beside integers on each layer, printed) | 223 ok, 6 failed: the prototype's placeholders only |
+| `r4_scope.py BASE BUILD` | every changed library line by unit against the design's allowlist (NAMED, MAYBE, UNNAMED, MISSING); lines over 120 columns; the alignment of every changed signature | the prototype's guards UNNAMED, as they should be |
+| `r4_inline.py TREE` | the prose's 35 inline `"before" becomes "after"` pairs (`r3_texts.py` reads fenced blocks only) | base: 26 TODO, 3 BEFORE-STAYS, 6 NEITHER (read by hand) |
+| `r4_unchanged.py OUT [--jax]`, `--diff` | the probe and apply kinds at every public name, bitwise | 268 numpy rows, 244 jax; base vs prototype 0 differ |
+| `r4_mutants.py list|run` | mutants found in the built text by pattern (reader dropped or its return ignored, at every site; the count after the reader; R1u admitting bool; a wrong twin; `take`; the engine's form check; the reference's dtype rule), plus a `HAND` list | finds 21 on the prototype; the runner checked on two |
+| `r4_docs.py HTML [--base HTML]` | the 18 See Also links resolved to the twin's page; new unresolved references; the rendered index signatures; the pages | run on the August build in `docs/_build/html` |
+| `r4_testscan.py OLD NEW` | per new or changed test: bare `assertRaises`, oracle vs under-test calls, CIRCULAR? flags, counts | a reading aid |
+
+**Scratch:** `scratchpad/k3_reviewer4/` (`base/`, `proto/`, `v265/`, `out/` with every tool's record on base and
+proto: `attack_proto.txt`, `rel_*.txt`, `unch_*.json`, `msg_*.json`, `inline_base.txt`, `r4_partA_proto.txt`).
+
+**Found while preparing:** F1, a bool beside integers (`(True, 0, 1)`) is still read as 1 by `ux.entries` and
+`ut3_entries`: R1u reads the dtype of `np.asarray(index)`, which numpy promotes to an integer. Not K3's regression
+(2026.5.0 ran it). K4 and K5 close it; R1u's docstring claims more than the check does. F2, prose §3's `_index_member`
+signature has its first comment one column off. F3, Sphinx `-W` at zero warnings still leaves unresolved names in
+the HTML, so the docs check compares base with build.
+
+**Context:** about three quarters used after the preparation.
