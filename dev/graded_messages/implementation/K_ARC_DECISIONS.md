@@ -807,7 +807,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
      or none; the reader returns nothing for a non-sequence and the refusal is worded without a count of 0. **For
      P19:** the table in `docs/entries_apply_probe.md` §4 shows the transposes' old argument orders (found in
      passing; outside K3).
-111. **Part T approved and committed on `k3-wip`** (2026-12-02, 01:20 CT; signed off in round 1). The reviewer's
+111. **Part T approved and committed on `k3-wip`** (2026-12-02, 02:05 CT; signed off in round 1). The reviewer's
      evidence, independent of the builders': its own suite runs on the base and on part T's tree with value
      hashing (1,945 nodes each, identical by node and subtest label; 352,008 hashed values at the entries
      chokepoints, none differing); the AST diff unit by unit (no unit gone, no assertion, case, exception type or
