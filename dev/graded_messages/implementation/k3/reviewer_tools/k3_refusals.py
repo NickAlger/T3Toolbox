@@ -88,19 +88,27 @@ def gone(name, module, attr):
     rows.append(('gone', name, lambda: getattr(module, attr), 'AttributeError', None, False, None))
 
 
+def _c_for(i):
+    '''c of the index's W (an empty index: a number, so the call itself refuses the index).'''
+    try:
+        return np.ones(np.shape(np.asarray(i[0])))
+    except Exception:                                       # noqa: BLE001
+        return np.ones(())
+
+
 # ------------------------------------------------------------------- the entries index at the ragged frontend
 FRONT = [
     ('x.entries', lambda i: x.entries(i), lambda i: T[tuple(np.asarray(m) for m in i)]),
     ('x.entries_corewise_tangent', lambda i: x.entries_corewise_tangent(i, x.data), None),
-    ('x.entries_corewise_transpose', lambda i: x.entries_corewise_transpose(i, np.ones(np.shape(np.asarray(i[0])))),
+    ('x.entries_corewise_transpose', lambda i: x.entries_corewise_transpose(i, _c_for(i)),
      None),
-    ('x.entries_corewise_hessian', lambda i: x.entries_corewise_hessian(i, np.ones(np.shape(np.asarray(i[0]))),
+    ('x.entries_corewise_hessian', lambda i: x.entries_corewise_hessian(i, _c_for(i),
                                                                        x.data), None),
     ('TuckerTensorTrain.entries_ambient_transpose',
-     lambda i: t3.TuckerTensorTrain.entries_ambient_transpose(i, SHAPE, np.ones(np.shape(np.asarray(i[0])))), None),
+     lambda i: t3.TuckerTensorTrain.entries_ambient_transpose(i, SHAPE, _c_for(i)), None),
     ('v.entries', lambda i: v.entries(i), lambda i: Tv[tuple(np.asarray(m) for m in i)]),
     ('T3Tangent.entries_transpose', lambda i: t3m.T3Tangent.entries_transpose(frame, i,
-                                                                               np.ones(np.shape(np.asarray(i[0])))),
+                                                                               _c_for(i)),
      None),
 ]
 for name, call, truth in FRONT:

@@ -651,3 +651,28 @@ Disk: 19 GB free now (8 GB when the session stopped).
     one-hot reads the Tucker rank instead of the mode size on a stacked frame (`sampling_definitions.py:281`); the
     reference documents that it does not support stacked frames, but nothing checks it and `sdef.f` on one returns
     a wrong shape with no error: a refusal there is cheap and is put to K3's design.
+96. **K3's design, round 1 (NOT YET): the reviewer and the builder, reading independently, found the same blocking
+    point.** The design kept the ragged index as a tuple inside the engine, which removed the one `asarray` that,
+    by accident, was all that refused index members of different shapes: members would have broadcast silently
+    (with the adjoint refusing what the forward accepted), `dense_entries`, the oracle of many tests, likewise, and
+    a bool member read as a mask. Ruled: every ragged function that takes an index reads its members through
+    `packing._require_index_members` (integer and not bool, one `W` exactly; under `jit`): the engine's ragged
+    entry, `index_to_one_hot`, `dense_entries`, `t3_entries_ambient_transpose`, the dense reference. This carries
+    out entry 95 (a); 95 (c), the reference's refusal of a stacked frame, is also K3's.
+97. **K3's other rulings:** a held `c` given as one array on a ragged frame becomes a `TypeError` naming
+    `unpack_vectors` in K3 (the engine's remaining container refusals keep their type until K5, listed by name);
+    the ambient transposes read the form before the shape (a packed sample got "shape has no mode"); `dense_entries`
+    takes the tuple; the 18 ragged sampling functions each refuse a uniform object through one private reader that
+    names the uniform twin (the engine cannot know which layer its caller fixes without a new public argument);
+    `vectors[i]` stays in the checkers' messages (the message names the parameter of the function that raises);
+    the two definitional page lines change in K3, the narrative pages in P19; the released call form
+    `x.entries(one array)` is refused naming `tuple(index)`, as the plan rules. The exact wording of every refusal
+    is part of the design (a table in the prose file); the longer docstrings are written at the start of the build
+    and reviewed before the code.
+98. **K3's parts, reordered on the builder's proposal:** today's library already accepts a tuple index everywhere but
+    the batch's `check` and `take`, so **the tests are converted first, alone, on the unchanged library (part T)**,
+    green there apart from a recorded list; then the library with its new tests, the page and the example (part A),
+    ending green. A converted test that passes on the old library and on the new has not been weakened into
+    passing; the arc has no red middle. The audit of the conversions counts, per test, assertions, `subTest`s, loop
+    cases and `assertRaises` types and regexes before and after, and compares every changed line after normalizing
+    the container change away ("the assert statements are unchanged" does not show it).

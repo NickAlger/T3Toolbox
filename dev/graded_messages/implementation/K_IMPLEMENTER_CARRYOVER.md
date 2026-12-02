@@ -824,3 +824,17 @@ doctests `k3/doc_*_draft.txt`.
   `index[0]`; the engine's ragged per-site loop reads `index[i]` from a tuple as from an array (`_run`, `_at_sites`),
   so no stacking is needed (D2); `pack_sample` is still `pack_batch`'s callee for probe/apply; `T3Tangent`'s checks
   are in `manifold.py` (6 calls), the uniform frontend's `_check_sample` also serves `uniform_manifold.py`.
+
+## K3: the builder's orientation (2026-12-01 night, on `a18b93fa`)
+
+- **Written:** `K3_BUILD_NOTES.md` (B1 to B7; the conversion idioms; an order with part B1 first on the unchanged
+  library; the evidence) and `k3/builder_attack.py` (136 cases, sections A to F). No library change, no suite run.
+- **Remake the prototypes** (scratch deleted): `git archive HEAD t3toolbox tests examples pyproject.toml | tar -x -C
+  DIR`, `python3 k3/proto_edit.py DIR`; for the design's D2 (index kept a tuple in the engine) replace in
+  `sampling_variables.py` `(xnp.stack([xnp.asarray(a) for a in inputs[name]]) if` by
+  `(tuple(xnp.asarray(a) for a in inputs[name]) if`, and in `sampling_steps.py` pass `tuple(index)` to
+  `index_to_one_hot` when the index is a tuple.
+- **Easy to trip on:** a list member of an index inside a batch becomes a list of scalar tracers under jit (B3); numpy
+  fancy indexing broadcasts index members of two shapes and reads a bool as a mask (B1, B2); `check_vectors` reads
+  `shape` before the container (B5); today's library accepts a tuple index everywhere but the batch's `check` and
+  `take`, which is what makes "the converted tests pass on the old library" a usable witness.
