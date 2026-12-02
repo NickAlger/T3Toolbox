@@ -696,3 +696,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      the values computed at 14 chokepoints, so part T's tree is compared with the base node by node on values, not
      only on outcomes. **Corrected:** `_as_index` stays until K4 (the plan's §4.2); K3 only stops the ragged
      frontend calling it (my brief to the reviewer said otherwise).
+101. **K3's first builder ran out of context before converting a test** (its orientation, its reading of the design
+     and the measurement used it up), and K3's two parts now have an implementer each, working at once on disjoint
+     files. **Part T's implementer has a deliberately narrow orientation** (the brief, the entries path it converts
+     calls to, the design's part section, the predecessor's method and tools): part T changes only `tests/`, and a
+     full orientation costs more than half an agent's context. It keeps a progress table per file, so that a
+     successor continues from any point. **Part A's implementer orients fully and writes part A's texts meanwhile**
+     (the note brought up to date with entry 100, every changed docstring in full, the plan of the build), running
+     no suite; the texts are reviewed before any library line changes. What the first builder measured stands: with
+     a recording shim on the unchanged library, 222 test nodes hand one array to the ragged layer (all 215
+     index-caused red nodes of the prototype among them; 7 are not for conversion), and the mechanical rewrite of
+     `np.stack` to `tuple` breaks wherever the index is also used as an array, so the conversion is hand work, file
+     by file.
