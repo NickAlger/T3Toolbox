@@ -805,3 +805,22 @@ K2's). The scratch prototype is deleted; `k2/proto_edit.py` remakes it.
   `k2/records/` (not `k2/build/`: `.gitignore` ignores `build/`). Tools: `k2/message_witness.py`, `k2/mutations.py`,
   `k2/surface.py`, `k2/core_compare.py`, `k2/builder_attack.py`; `k1/tally.py --part=k2`. Nothing running; scratch
   deleted. Waiting for the build review.
+
+## K3: the plan phase (the K3 implementer, 2026-12-01 evening, on `569baaa6`)
+
+Scratch: `scratchpad/k3_implementer/` (`proto/` = `git archive 569baaa6 t3toolbox tests examples pyproject.toml` +
+`k3/proto_edit.py`; the suite log `proto_suite_v.log`; `outside.sh` runs the module doctests, every page one by one and
+the 14 examples on the prototype, status in `outside.status`; drafted doctests `doc_*.txt`). **Deleted at the end of
+the phase;** remake the prototype with `git archive 569baaa6 t3toolbox tests examples pyproject.toml | tar -x -C DIR`
+then `python3 k3/proto_edit.py DIR`; the outside runs are `k3/proto_outside.sh` (edit its paths), the drafted
+doctests `k3/doc_*_draft.txt`.
+- **Written:** `K3_DESIGN_NOTE.md` (revision 0; §2 is the measurement), `k3/prose_edits.md` (status line says what is
+  in full), `k3/k3_sites.py` (the scan: INDEX / OLD / ENGINE families; 3 s; `--detail`), `k3/proto_edit.py` (the
+  measuring prototype: refuses an array index / sample / probe y on the ragged engine, the frontend on packing's
+  checkers, the batch three-way, `pack_batch` packs the index, `_is_packed` knows entries, the translation
+  `tuple(index)`, the 18 faces refuse a uniform object by a wrapper appended to each module: crude, NOT the build),
+  `k3/red.py` (the red list of a `-v` log by cause; its causes match the prototype's PROTO messages).
+- **Easy to trip on:** `np.shape(tuple_of_tracers)` fails under jit (numpy converts the tuple): read `W` off
+  `index[0]`; the engine's ragged per-site loop reads `index[i]` from a tuple as from an array (`_run`, `_at_sites`),
+  so no stacking is needed (D2); `pack_sample` is still `pack_batch`'s callee for probe/apply; `T3Tangent`'s checks
+  are in `manifold.py` (6 calls), the uniform frontend's `_check_sample` also serves `uniform_manifold.py`.
