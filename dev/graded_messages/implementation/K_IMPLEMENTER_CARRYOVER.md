@@ -1150,3 +1150,32 @@ NOT converted: `_problem`'s `sample = np.stack(...)` feeds both `entries_dense` 
 run must show each use), backend/test_curvature (C; F `test_uniform_supercores`), backend/test_optimizers (C),
 test_optimizers_frontend (`test_entries`, B; TestTheTranslation, H: checked, no change), the oracle sweeps
 (`sweep_models.make_sample`'s plain-entries index, B). Then step 7 and the handover.
+
+## K3 part A: the closer (2026-12-02; part A applied to the WORKING TREE)
+
+**On the working tree:** `step2 3 3_tests 4 4_tests 5 5x 6` applied (with the root), plus the closer's changes made in
+the scripts and the prose first: decision 110 (b) (`step3.py`: `_sample_shape` returns `None`, prose §5.9 / revision
+6; the new test pins the whole message), decision 111 (`step4.py`: `sampling_variables._require_ragged_sample`, the
+engine's entry rule for the sample, called by the engine and by `LeastSquaresOracle.query` on a ragged frame before
+its own sums; prose §5.7 (h); test `TestTheBatchReadsAnIndexInItsForm::test_the_oracle_s_own_sums_...`), the reviewer's
+four points of 02:xx (the `_require_index_members` docstring: a member's dtype is numpy's reading, prose §5.4 (c) and
+row R1; the page's grid example on `np.ix_` + `np.broadcast_arrays`, prose §8 and the page; two mutants added to
+`mutants6.py`). `remake.sh` now starts from `git archive c63e7886` (part T's commit), since the working tree holds
+part A. The three nodes the orchestrator added to the left list are converted by the fixtures already (`sample_of` of
+`test_oracle_data_space` and `test_block_sums` are MADE tuples): no further change. `k1/tally.py --part=k3` carries
+the two `TestCheckers` -> `TestTheModule` renames. Scratch: `scratchpad/k3_partA_close/`.
+
+**Progress (the closer, later).** First suite run of part A (`scratchpad/k3_partA_close/suite1_v.log`): 1944 passed,
+4 failed nodes + subtests, all on the owed list, plus `test_dispatch::test_the_checkers_run_under_jit`'s probe row
+(C2, converted). `k3/steps/step7_tests.py` holds the owed conversions (test_fitting, test_curvature incl. the twin of
+`test_uniform_supercores`, test_optimizers, test_optimizers_frontend, `sweep_models.make_sample`, test_dispatch); green
+on the scratch tree, applied to the working tree. Remake order now `2 3 3_tests 4 4_tests 5 5x 6 7_tests` (from
+`c63e7886`). Done on the built tree: k3_sites (`k3/sites_partA_built.txt`), surface diff, import graph, any table,
+changed-unit list, the battery extended (774 records, 0 differ; probe/apply/frontend/jax/old-form fits), check4 (92 ok).
+Left: the second suite `-v` (running: `suite2_v.log`), its tally, the gate (no suite step), slow tier, floor,
+mutants6, the handover.
+
+**Closed (the closer, end of session).** Part A whole on the working tree (= `remake.sh 2 3 3_tests 4 4_tests 5 5x 6
+7_tests` from `c63e7886`, checked identical). Final suite 1,946 passed, 0 failed (`k3/partA_final_suite_v.log.gz`);
+gate steps green; slow tier 52 passed; floor: only numpy-1.22 artefacts (21 uneven-list rows, one page line). Handover:
+`K3_partA_HANDOVER.md`; records `k3/records/`. Nothing running.

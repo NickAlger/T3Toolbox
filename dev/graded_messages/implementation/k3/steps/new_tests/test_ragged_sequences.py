@@ -472,14 +472,20 @@ class TestTheRefusals(unittest.TestCase):
 
     def test_the_ambient_transposes_read_the_form_first(self):
         '''The frontend ambient transposes read the mode sizes off ``ww``; given one array or no sequence, the form is
-        refused, with ``unpack_vectors`` named, before the sizes are read.'''
+        refused, with ``unpack_vectors`` named, before the sizes are read, and with no count (``d``, the letter: the
+        count of what is not a sequence is not known).'''
         for name, call in (('probe_ambient_transpose', t3.TuckerTensorTrain.probe_ambient_transpose),
                            ('apply_ambient_transpose', t3.TuckerTensorTrain.apply_ambient_transpose)):
-            for label, ww in (('one packed array', np.ones((3, 2, 6))), ('a generator', (w for w in ())),
-                              ('None', None)):
+            for label, ww, given in (('one packed array', np.ones((3, 2, 6)), 'one array (packed)'),
+                                     ('a generator', (w for w in ()), 'a generator'), ('None', None, 'a NoneType')):
                 with self.subTest(function=name, case=label):
-                    with self.assertRaisesRegex(TypeError, r'^vectors must be a tuple or a list of .*unpack_vectors'):
+                    with self.assertRaises(TypeError) as caught:
                         call(ww, np.ones(2))
+                    self.assertEqual(str(caught.exception),
+                                     'vectors must be a tuple or a list of d arrays, one per mode, the i-th of shape '
+                                     'W+(Ni,) (the ragged form: check before packing, since a packed array has lost '
+                                     'the widths N_i); for one packed array use packing.unpack_vectors(packed, '
+                                     'mode_sizes); got ' + given)
 
 
 class TestRaggedFacesRefuseAUniformObject(unittest.TestCase):
@@ -585,6 +591,37 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
         draw = np.array([2, 0])
         np.testing.assert_array_equal(batch.take(draw).sample, np.stack(idx)[:, [2, 0]])
         self.assertEqual(batch.n_measurements, 7)
+
+    def test_the_oracle_s_own_sums_read_the_sample_by_the_engine_s_rule(self):
+        '''On a ragged frame ``y_block_sumsq`` alone (computed without the engine) refuses what ``f`` (the engine)
+        refuses, with the same exception and the same message: an entries index as one array, input jets as one packed
+        array, an index of ``d - 1`` members; and both take the ragged index.'''
+        x, fr, _ = _point()
+        idx = _index((7,))
+        ww = [np.ones((7, N)) for N in SHAPE]
+        cases = (('entries', 'one array (packed)', np.stack(idx), np.ones(7), TypeError,
+                  "sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, "
+                  "each of shape W (numpy's multi-index)"),
+                 ('probe', 'one packed array', np.ones((3, 7, 6)), ww, TypeError,
+                  'sampling_variables: on a ragged frame the input jets are a tuple or a list of 3 arrays, one per '
+                  'mode'),
+                 ('entries', 'd - 1 members', idx[:2], np.ones(7), ValueError,
+                  'sampling_variables: the entries index has one member per mode, d = 3'))
+        for kind, label, sample, y, exc, words in cases:
+            batch = LeastSquaresBatch(kind, (), sample, y)
+            messages = []
+            for want in (('y_block_sumsq',), ('f',)):
+                with self.subTest(kind=kind, case=label, want=want[0]):
+                    with self.assertRaises(exc) as caught:
+                        LeastSquaresOracle().query(fr.data, batch, want)
+                    self.assertEqual(str(caught.exception).split(';')[0], words)
+                    messages.append(str(caught.exception))
+            with self.subTest(kind=kind, case=label, want='both'):
+                self.assertEqual(len(messages), 2)
+                self.assertEqual(messages[0], messages[1])
+        batch = LeastSquaresBatch('entries', (), idx, np.arange(7.0))
+        (sums,), _ = LeastSquaresOracle().query(fr.data, batch, ('y_block_sumsq',))
+        self.assertTrue(np.isclose(float(sums), float(np.sum(np.arange(7.0) ** 2))))
 
     @unittest.skipUnless(jax_available, 'jax is not installed')
     def test_take_under_jit(self):

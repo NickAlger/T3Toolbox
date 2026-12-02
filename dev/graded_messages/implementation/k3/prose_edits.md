@@ -26,6 +26,13 @@ the refusal of a held indexed variable given as one array on a ragged frame stat
 per mode" and `unpack_vectors` only for a per-mode variable of the type of `z`; a site variable "one per core", a bond
 variable `d + 1` arrays "one per bond (the two ends included)", the pair of `g` two tuples.
 
+**Revision 6 (part A's closer, 2026-12-02; decisions 110 (b) and 111).** §5.9: `_sample_shape` returns `None` for
+what is not a sequence, so that row C1 on the frontend ambient transposes states no count ("d arrays") where it said
+"0 arrays". §5.7 (h): the oracle's own sums on a ragged frame read the sample by the engine's entry rule (rows E1,
+E2, E3, the engine's words, through one private helper both call), so that one batch is refused by `'f'` and by
+`'y_block_sumsq'` alike. §5.4 (c): `_require_index_members`' docstring says that a member's dtype is numpy's
+reading of it (a list mixing bools and integers reads as integers; row R1). §8: the open grid made by `np.ix_`.
+
 **Status (revision 2).** Everything is in full: §0 (every refusal: revision 2 adds R0, A5, A6, A7, A8, D3, B0 and
 corrects E3 and A4, decision 100 and §8 of the note), §1 to §4 and §6 as revision 1 had them (§7 lists their
 corrections), and §5, part A's texts, in full (revision 1's list replaced). Rows A7, A8 and B0 are designed but wait
@@ -47,7 +54,7 @@ function knows (`d` where it does not). A regex in a test matches the words befo
 | E4 | `sampling_variables._data_space_arrays` | ragged frame, a probe `y` / full weight as one array | `TypeError` | `sampling_variables: on a ragged frame <what> of the probe kind is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` |
 | E4b | the same | an apply / entries `y` or full weight given as a tuple or a list (both layouts) | `TypeError` (was `ValueError`) | unchanged words: `sampling_variables: <what> of the <kind> kind is one array, of the type of z; got a <type>` |
 | E5 | `sampling_variables._check_form` (held variables) | ragged frame, a held indexed variable given as one array (revision 5, decision 107: the words by what its tuple runs over) | `TypeError` | a per-mode variable of the type of `z` (`Jp`, the `c` of a probe transpose, `r`, `z`, `w_tilde`): `sampling_variables: on a ragged frame the held <name> (the c of a transpose, the r of a Hessian) is a tuple or a list of <d> arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)`; any other: `sampling_variables: on a ragged frame the held <name> is a tuple or a list of <n> <per>; got one array (packed)`, `<n>` its count and `<per>` `arrays, one per core` (a site variable, `xi`, `eta`, ...: `d`), `arrays, one per bond (the two ends included)` (a bond variable, `mu`, `nu`, ...: `d + 1`), `tuples (the blocks of the Tucker cores, those of the TT cores)` (the pair `g`, `JtJp`, `Kp`: 2; each of its two members a site variable) |
-| R1 | `packing._require_index_members`, called with the prefixes `sampling_variables: `, `index_to_one_hot: `, `dense_entries: `, `t3_entries_ambient_transpose: `, `LeastSquaresBatch: ` | a member of a dtype that is not integer (bool, float, a string) | `ValueError` | K2's: `<prefix>index[<i>] must be an integer array; got dtype <dtype>` |
+| R1 | `packing._require_index_members`, called with the prefixes `sampling_variables: `, `index_to_one_hot: `, `dense_entries: `, `t3_entries_ambient_transpose: `, `LeastSquaresBatch: ` | a member of a dtype that is not integer (bool, float, a string); the dtype is numpy's reading of the member, so a list mixing bools and integers, `[True, 0]`, reads as integers and passes, as in 2026.5.0 (revision 6, the build review's preparation; for P19) | `ValueError` | K2's: `<prefix>index[<i>] must be an integer array; got dtype <dtype>` |
 | R2 | the same | members of different shapes (`(7,)` and `(1,)`, either order) | `ValueError` | K2's: `<prefix>index[<i>] has shape <s>, where index[0] has <s0>: the d arrays of an index have one shape W, exactly (they are not broadcast)` |
 | R3 | the same (`_index_member`; revision 3: reachable on every path, since the reader runs before anything converts a member, S2) | a member numpy (or jax, for traced leaves, B3) cannot read as one array | `ValueError` | K2's: `<prefix>index[<i>] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array` |
 | L1 | `sampling_variables._require_layout` (the 18 ragged faces) | a uniform point or frame | `TypeError` | `<face> is the ragged layer's function: its point or frame is tuples of cores (a TuckerTensorTrain's .data, a T3Frame's); got a uniform one (supercores); for a uniform object call <module>.<twin>` (e.g. `ut3_sampling.ut3_probe`, `utv_sampling.utv_entries`) |
@@ -927,10 +934,11 @@ signatures: §3. The docstrings after:
 ```text
     '''The one reader of the members of a ragged index, for every function that takes one: at least one member,
     each of an integer dtype that is not bool (a ``True`` would be read by numpy as a mask), all of one shape ``W``
-    exactly (numpy's fancy indexing would broadcast members of two shapes); a ``ValueError`` otherwise. Returns the
-    members as arrays (:py:func:`_index_member`), so that a caller converts nothing before or after it. Reads shapes
-    and dtypes only, so it runs under ``jax.jit``. The caller has checked the container and, where it knows ``d``, the
-    count.'''
+    exactly (numpy's fancy indexing would broadcast members of two shapes); a ``ValueError`` otherwise. A member's
+    dtype is numpy's reading of it: a list mixing bools and integers, ``[True, 0]``, reads as integers, its bools as 1
+    and 0, as numpy's own indexing reads it. Returns the members as arrays (:py:func:`_index_member`), so that a caller
+    converts nothing before or after it. Reads shapes and dtypes only, so it runs under ``jax.jit``. The caller has
+    checked the container and, where it knows ``d``, the count.'''
 ```
 
 **(d) `_check_against_z`'s docstring (`:828-847`).** The paragraph on `expected` after:
@@ -1183,6 +1191,55 @@ array)`.
 (packed or not)" becomes "probe a tuple or a list of d arrays (ragged), or one packed array"; the docstring's "at
 ``1 + m`` in a mode-leading probe array" becomes "at ``1 + m`` in a packed probe array".
 
+**(h) The oracle's own sums read the sample by the engine's rule (revision 6, decision 111).** Measured on the build
+of revisions 1 to 5: on a ragged frame `query(frame, batch, ('y_block_sumsq',))` accepted what `('f',)` refuses (an
+entries index as one array, input jets as one packed array, an index of `d - 1` members), since only `W` is read for
+the sums. The engine's entry rule for the sample is moved, word for word, into a private helper of
+`backend/sampling_variables.py`, after `_require_layout`; the engine calls it where the rule stood (the containers,
+E1 and E2, then an index's count, E3; then E4 and the members, as before: E3 and E4 are of different kinds, so no
+order changes), and `query` calls it on a ragged frame before it reads `W` for its own sums:
+
+```python
+def _require_ragged_sample(
+        kind:    str,                                    # 'probe' | 'apply' | 'entries'
+        sample:  typ.Union[                              # ww: the input jets, len=d, elm_shape=F_in_i+W+(Ni,);
+                     typ.Sequence[typ.Union[             #   entries: index^d, len=d, elm_shape=W; a member an array,
+                         NDArray,                        #   an integer or a (nested) list (its members are not read
+                         numbers.Integral,               #   here); one array: refused
+                         typ.Sequence]],
+                     NDArray,
+                 ],
+        d:       int,                                    # the frame's number of modes
+) -> None:
+    '''The sample on a ragged frame, as the engine reads it on entry: a tuple or a list (one array, packed, is a
+    ``TypeError`` naming the fix), and an entries index of ``d`` members (a ``ValueError``); its members are read
+    after. Also called by :py:meth:`~t3toolbox.backend.fitting.LeastSquaresOracle.query` for the sums of the data it
+    computes without the engine, so that a batch is refused alike whatever is asked of it.'''
+    if packing._form(sample) != 'ragged':
+        if kind == 'entries':
+            raise TypeError('sampling_variables: on a ragged frame the entries index is a tuple or a list of %d '
+                            "integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, "
+                            'pass tuple(index); got %s' % (d, packing._given(sample)))
+        raise TypeError('sampling_variables: on a ragged frame the input jets are a tuple or a list of %d arrays, one '
+                        'per mode%s; got %s' % (d, packing._UNPACK, packing._given(sample)))
+    if kind == 'entries' and len(sample) != d:
+        raise ValueError('sampling_variables: the entries index has one member per mode, d = %d; got %d'
+                         % (d, len(sample)))
+```
+
+In `query`, the first lines under `if 'y_block_sumsq' in want or 'f_resolution' in want:`:
+
+```python
+            if sampling_variables.frame_form(frame)[0] == 'ragged':     # the sample by the engine's rule, as for f
+                sampling_variables._require_ragged_sample(batch.kind, batch.sample, len(frame[0]))
+```
+
+The class docstring's paragraph "**The block sums** ..." gains, after "... the engine masks, by a product.": "On a
+ragged frame these sums read the sample by the engine's rule, also when the engine is not asked (``y_block_sumsq``
+alone): one array, an entries index or packed input jets, is the engine's ``TypeError``, and an index of another
+count its ``ValueError``." The words are the engine's (`sampling_variables: ` included): one rule, one message.
+Rows E1, E2 and E3 of §0 gain the function `LeastSquaresOracle.query` (any `want`, on a ragged frame).
+
 ### 5.8 `backend/uniform_fitting.py`
 
 **(a) The comment block (`:31-37`)**: "apply/entries data, the block weight + the entries integer index need no
@@ -1249,6 +1306,20 @@ corewise transposes, tangents and Hessians say "as" a forward method and point t
         ValueError
             If ``index`` has not ``len(shape)`` members, a member is not of an integer dtype, or the members' shapes
             differ.
+```
+
+- `_sample_shape` (`:72-77`; revision 6, decision 110 (b): row C1 on the frontend ambient transposes said "a tuple or
+  a list of 0 arrays" for one array, since this reader returned `()` for what is not a sequence and C1's `<d>` is
+  `len(shape)`; it now returns `None`, and C1's `<d>` is then the letter `d`) after:
+
+```python
+def _sample_shape(
+        ww,                                # input jets, len=d, elm_shape=F_in_i+W+(Ni,)
+) -> typ.Optional[Tuple[int, ...]]:        # (N0, ..., N(d-1)) read off the vectors' last axes; None if no sequence
+    '''The mode sizes a frame-free sample implies (the ambient transposes have no object to read them from); ``None``
+    for what is not a tuple or a list, whose count is not known: its refusal (``packing.check_vectors``, which reads the
+    form first) then states no count.'''
+    return tuple(np.shape(w)[-1] for w in ww) if isinstance(ww, (tuple, list)) else None
 ```
 
 ### 5.10 `manifold.py` (`T3Tangent`)
@@ -1449,13 +1520,14 @@ True
 >>> grid = (rows, cols, np.full((2, 3), 5))
 >>> print(x.entries(grid).shape, bool(np.allclose(x.entries(grid), X[grid])))
 (2, 3) True
->>> i, j = np.array([[0], [2]]), np.array([[1, 3, 4]])                 # the same grid, as np.ix_ makes it
->>> x.entries((i, j, np.array([[5]])))                                 # doctest: +IGNORE_EXCEPTION_DETAIL
+>>> open_grid = np.ix_([0, 2], [1, 3, 4], [5])                         # the same grid, as numpy's np.ix_ makes it
+>>> x.entries(open_grid)                                               # doctest: +IGNORE_EXCEPTION_DETAIL
 Traceback (most recent call last):
     ...
-ValueError: index[1] has shape (1, 3), where index[0] has (2, 1): the d arrays of an index have one shape W, ...
->>> print(bool(np.allclose(x.entries(np.broadcast_arrays(i, j, np.array([[5]]))), X[grid])))
-True
+ValueError: index[1] has shape (1, 3, 1), where index[0] has (2, 1, 1): the d arrays of an index have one shape W, ...
+>>> full = np.broadcast_arrays(*open_grid)              # a list (numpy 1.x) or a tuple (numpy 2): either is taken
+>>> print(x.entries(full).shape, bool(np.allclose(x.entries(full), X[open_grid])))
+(2, 3, 1) True
 >>> flat = np.array([7, 30, 119])                                      # positions in X.ravel()
 >>> idx = np.unravel_index(flat, x.shape)
 >>> print(bool(np.allclose(x.entries(idx), X.ravel()[flat])))

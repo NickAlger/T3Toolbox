@@ -197,6 +197,8 @@ def sampling_variables(""", """    return ('uniform' if uniform else 'ragged'), 
                     'object call %s' % (function, twin))
 
 
+""" + fence("**(h) The oracle's own sums read the sample by the engine's rule") + """
+
 def sampling_variables(""")
 # (h) sampling_variables: the signature line of sample (§3), the texts
 t = sub(t, """        sample:            typ.Any,                          # ww: P_in_i⊗V_i, the input jets, len=d,
@@ -250,21 +252,12 @@ t = sub(t, """    if kind == 'entries':                               # the inde
         if np.ndim(sample) < 1 or np.shape(sample)[0] != d:
             raise ValueError""", """    d = len(frame[0])
     if not uniform:                                     # the ragged layout takes sequences only, refused on entry
-        if packing._form(sample) != 'ragged':
-            if kind == 'entries':
-                raise TypeError('sampling_variables: on a ragged frame the entries index is a tuple or a list of %d '
-                                "integer arrays, each of shape W (numpy's multi-index); for one array of shape "
-                                '(d,)+W, pass tuple(index); got %s' % (d, packing._given(sample)))
-            raise TypeError('sampling_variables: on a ragged frame the input jets are a tuple or a list of %d arrays, '
-                            'one per mode%s; got %s' % (d, packing._UNPACK, packing._given(sample)))
+        _require_ragged_sample(kind, sample, d)         # the container, then an index's count
         for what, given in (('y', y), ('the full weight', full_weight)):
             if kind == 'probe' and given is not None and packing._form(given) != 'ragged':
                 raise TypeError('sampling_variables: on a ragged frame %s of the probe kind is a tuple or a list of d '
                                 'arrays, one per mode%s; got %s' % (what, packing._UNPACK, packing._given(given)))
-        if kind == 'entries':                           # the count, then the members: read once, kept as a tuple
-            if len(sample) != d:
-                raise ValueError('sampling_variables: the entries index has one member per mode, d = %d; got %d'
-                                 % (d, len(sample)))
+        if kind == 'entries':                           # then the members: read once, kept as a tuple
             sample = packing._require_index_members(sample, 'sampling_variables: ')
     elif kind == 'entries':                             # the index's length d: what the engine reads the sample by
         if np.ndim(sample) < 1 or np.shape(sample)[0] != d:
@@ -405,6 +398,16 @@ t = sub(t, """        value:    typ.Any,                  # y or the full weight
                                             #   arrays (ragged), or one packed array; else one array; None
 """)
 t = refill(t, 'at ``1 + m`` in a mode-leading probe array', 'at ``1 + m`` in a packed probe array')
+# (h) decision 111: the oracle's own sums read the sample by the engine's rule (prose §5.7 (h), revision 6)
+H7 = '**(h) The oracle\'s own sums read the sample by the engine\'s rule'
+t = sub(t, """        if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
+""", """        if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
+""" + fence(H7, 1))
+t = refill(t, 'what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product.',
+           'what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product. On a ragged frame '
+           'these sums read the sample by the engine\'s rule, also when the engine is not asked (``y_block_sumsq`` '
+           'alone): one array, an entries index or packed input jets, is the engine\'s ``TypeError``, and an index of '
+           'another count its ``ValueError``.')
 F[P] = t
 
 # =============================================================== backend/entries.py (§5.5, §5.6 (a'), §3, §7)

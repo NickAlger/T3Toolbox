@@ -96,6 +96,11 @@ for name in ('probe_ambient_transpose', 'apply_ambient_transpose'):
     t = before_see_also(t, 'TuckerTensorTrain', name, fence('### 5.9 `tucker_tensor_train.py`', 1))
 t = before_see_also(t, 'TuckerTensorTrain', 'entries_ambient_transpose',
                     refill(fence('### 5.9 `tucker_tensor_train.py`', 2), *BOOL))
+# decision 110 (b), prose §5.9 (revision 6): the frame-free reader of the mode sizes returns None, not (), for what is
+# not a sequence, so that check_vectors' refusal of the form says "d arrays", not "0 arrays"
+t = sub(t, header(t, '_sample_shape') + """    '''The mode sizes a frame-free sample implies (the ambient transposes have no object to read them from).'''
+    return tuple(np.shape(w)[-1] for w in ww) if isinstance(ww, (tuple, list)) else ()
+""", fence('### 5.9 `tucker_tensor_train.py`', 3))
 F[P] = t
 
 # =============================================================== manifold.py (§3, §5.10)
