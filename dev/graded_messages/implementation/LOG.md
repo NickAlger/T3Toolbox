@@ -1734,7 +1734,7 @@ K2's CI (`8771fe33`, read on the commit after it): green on both legs (py3.11 / 
 0.4.30), the examples and the docs. K3 started (2026-12-01, 17:20): a fresh implementer orients, measures what breaks
 and writes `K3_DESIGN_NOTE.md`; a fresh reviewer writes its own first look (`k3/REVIEWER_PRENOTES.md`).
 
-### K3 complete (2026-12-02, 08:00 CT): the ragged layer takes sequences only
+### K3 complete (2026-12-02, 07:55 CT): the ragged layer takes sequences only
 
 Commit `13439805` (the squash of the side branch `k3-wip`, which is kept, local and on the remote, as the record of
 the parts: `c63e7886` part T, `b72ca84e` part A). Design in two rounds (`K3_DESIGN_NOTE.md`, revision 3), read before
@@ -1769,6 +1769,6 @@ the dead nested copy in `sampling_steps.py`; K7, an index at `W = (0,)`; P19, th
 integer; the old call form now taking a tuple or a nested list; `jets.check_sample`, `check_data` gone), the pages
 that still describe the old index (`docs/fitting_and_optimization.md:125`), the old argument orders in
 `docs/entries_apply_probe.md` §4. Decisions: `K_ARC_DECISIONS.md` 95 to 115.
-**How it went:** 20 agents (K3 was built overnight; no agent lasted more than a phase, and three builders ran out of
+**How it went:** 15 agents (K3 was built overnight; no agent lasted more than a phase, and three builders ran out of
 context before building anything until their orientation was bounded and the build was made as scripts on a scratch
 copy while a reviewer held the machine).

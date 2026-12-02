@@ -4,49 +4,47 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-01, 23:50 CT, in the middle of K3's build)
+## 0. RESUME HERE (written 2026-12-02, 07:58 CT, when K3 was squashed and pushed)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
 
-- **K0 is done** (`282b46a9`), **K1 is done** (`6229d101`; side branch `k1-wip` kept as the record), **K2 is done**
-  (`8771fe33`, "K2: backend/packing.py"; CI green on both legs). `graded-messages` on the remote holds all three.
-- **K3 is being built on the side branch `k3-wip`** (checked out; pushed). Its design is signed off (`K3_DESIGN_NOTE.md`,
-  revision 3; `K_ARC_DECISIONS.md` 95 to 107). Two parts:
-  - **Part T, the tests converted to the tuple form on the unchanged library: DONE, committed on `k3-wip`**
-    (`c63e7886`; `K3_partT_HANDOVER.md`, `K3_partT_REVIEW_r1.md`).
-  - **Part A, the library: BUILT AND CLOSED ON THE WORKING TREE, IN REVIEW, NOT COMMITTED** (written 2026-12-02,
-    05:20 CT). It is the uncommitted diff of `t3toolbox/`, `tests/`, `docs/`, `examples/`, `README.md` (backed up on
-    the remote as the branch `k3-partA-unreviewed-backup`), equal to the step scripts in `k3/steps/` applied to
-    `c63e7886` (`remake.sh`). Handover `K3_partA_HANDOVER.md`: suite 1,946 passed, slow tier 52 passed, the gate's
-    other steps green. The fifth K3 reviewer reviews it (`K3_partA_REVIEW_r1.md` when written; its plan
-    `k3/REVIEWER5_PLAN.md`). Two points wait for its view and my ruling (`K_ARC_DECISIONS.md` 113: the numpy-1.22
-    rows of the refusal table; one page line). **When it signs off: fixes by a builder with a bounded orientation,
-    the suite again if a library or test file changes, then commit on `k3-wip` ("K3 part A") and delete the backup
-    branch.**
-  - **Then:** squash `k3-wip`'s code onto `graded-messages` with `git merge --squash` (as K1), push, read CI on both
-    legs, write the log entry, start K4.
+- **K0** (`282b46a9`), **K1** (`6229d101`), **K2** (`8771fe33`) and **K3** (`13439805`, "K3: the ragged layer takes
+  sequences only") **are done** and on `graded-messages` on the remote. The side branches `k1-wip` and `k3-wip` are
+  kept (local and remote) as the record of the parts; nothing is built on them. **Read K3's CI on both legs if
+  `LOG.md` does not record it** (the push was at 07:56 CT), and delete the remote branch
+  `k3-partA-unreviewed-backup` once it is green.
+- **The next slice is K4, the frontend** (the plan's §7 "K4": `PackedVectors`, §4.1; the sampling methods of
+  `UniformTuckerTensorTrain` and `UT3Tangent`; the frontend `LocalModel`; the frontend batch, §4.3; `prepare_batch`;
+  the removal of `_is_packed`, `_check_sample`, `_as_index`; `unscale_coordinates`; the translation, §4.4). What K3
+  leaves for it: `K3_partA_HANDOVER.md` §6 and §7, and `LOG.md`'s entry "K3 complete" ("Left to later slices"):
+  the uniform entries examples; a bool beside integers in a uniform index; `PackedVectors.pack` reading the widths
+  after `pack_vectors` has checked; a backend function for a uniform frame's padded width.
 - **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
-  lasts about one phase, and a full orientation costs half its context**: give a builder or a closer a bounded
-  orientation (the brief, the paths it changes, the predecessor's carry-over) and ask for its context at every
-  report; each hands over in `K_IMPLEMENTER_CARRYOVER.md` or `K_REVIEWER_CARRYOVER.md`. The reviewer orients while
-  the implementer works and writes its own checks before it sees the work; every fresh reader of a design has found
-  something the others had not, so a builder reads the design before building and a second reviewer prepares before
-  the build. Public docstrings and the table of refusals are written in full and reviewed before the code. Lists of
-  sites are scans. A library change is built as scripts that take the tree's root and assert each replacement
-  exactly once, so that it can be proven on a copy and rerun on the tree. One heavy run at a time (13 GB): while a
-  reviewer or a closer has the machine, builders work on a scratch copy with light runs. The unreviewed tree is
-  backed up on the remote through a temporary index and `git commit-tree`. `.gitignore` ignores folders named
-  `build/`.
-- **Read first:** `LOG.md` from "The packing sub-arc (K0 to K7) starts" to the end; `K_ARC_DECISIONS.md` whole; then
-  this page's sections 3 to 6.
+  lasts about one phase, and a full orientation costs half its context**: the designer and the first reviewer orient
+  fully; a builder, a closer or a fixer gets a bounded orientation (the brief, the paths it changes, the
+  predecessor's carry-over) and reports its context every time; each hands over in `K_IMPLEMENTER_CARRYOVER.md` or
+  `K_REVIEWER_CARRYOVER.md`. The reviewer orients while the implementer works and writes its own checks before it
+  sees the work; every fresh reader of a design has found something the others had not, so a builder reads the
+  design before building and a second reviewer prepares before the build. Public docstrings and the table of every
+  refusal (exception and exact message) are written in full and reviewed before the code. Lists of sites are scans.
+  **A library change is built as step scripts** that take the tree's root and assert each replacement exactly once
+  (`k3/steps/` is the model), so that it is proven on a scratch copy while a reviewer has the machine and rerun on
+  the tree, and so that a part is reproducible from its base commit. **Where tests must change with a call form,
+  convert them first, alone, on the unchanged library** (K3's part T), reviewed by the values each test computes
+  node by node and by mutants on the identical library. One heavy run at a time (13 GB). The unreviewed tree is
+  backed up on the remote through a temporary index and `git commit-tree`. A squash goes through
+  `git merge --squash` on `graded-messages`, the code committed first and the records after. `.gitignore` ignores
+  folders named `build/`. **Read `date` before writing a time.**
+- **Read first:** `LOG.md` from "The packing sub-arc (K0 to K7) starts" to the end; `K_ARC_DECISIONS.md` whole (115
+  entries and the maintainer's instructions during the arc); then this page's sections 3 to 6.
 - **Ruled by the maintainer during the arc:** the name `RaggedOrPacked`; no alias for the plain union (the exact
-  type written out: entries 92, 103). **Put to him, not answered (annotation only, K3 goes ahead):** the ragged
-  entries index is annotated `typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]]` on about 20
-  signatures; the short `typ.Sequence[NDArray]` is the alternative. After the arc: the discussion of the decision
-  log, and the audit of `typ.Any` (`backend/sampling_definitions.py` exempt).
-- **The working tree** is on `k3-wip`; the untracked files at the repository root (`release_notes_2026.*.md`,
-  `dev/check_t3svd_retraction_second_order.py`) are the maintainer's and are left alone.
+  type written out: entries 92, 103, 109: the long annotation of the ragged entries index stays); examples of every
+  main way of asking for entries (entry 109: done for the ragged layer in K3; K4 owes the uniform ones). Nothing
+  waits for him now. After the arc: the discussion of the decision log, and the audit of `typ.Any` in the sampling
+  layer and downstream (`backend/sampling_definitions.py` exempt).
+- **The working tree** is on `graded-messages`; the untracked files at the repository root
+  (`release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`) are the maintainer's and are left alone.
 
 ## 1. Where things stand (at the arc's start, 2026-11-25)
 
