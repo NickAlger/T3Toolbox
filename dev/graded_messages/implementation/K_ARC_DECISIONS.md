@@ -747,7 +747,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
      orientation finishes the evidence (the tally by node and subtest count against K2's log; the audit's
      unnormalized lines read by hand and the whole diff read once; the shim run against the list left to part A;
      the floor) and writes the handover.
-105. **Part A's texts signed off** (round 2, 2026-12-01, about 21:10 CT; revision 3) **and approved**: the build
+105. **Part A's texts signed off** (round 2, 2026-12-01, 20:58 CT; revision 3) **and approved**: the build
      follows the note, the prose and the plan, with two minor points taken into it: the sentence "Sphinx `-W`
      resolves each name" is false (`docs/conf.py` has no `nitpicky`, so a wrong `See Also` name renders silently:
      the test of the faces and a reading of the built HTML are the check); and **step 3's expected red is written as
