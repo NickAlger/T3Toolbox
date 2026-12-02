@@ -114,8 +114,9 @@ def _tiers_of(path):
 
 
 def _batch_tier():
-    '''Where the batch being constructed was made: the user line's spelling, or the library function.'''
-    f = sys._getframe(3)
+    '''Where the batch being constructed was made: the user line's spelling, or the library function. (Frame 2:
+    _batch_tier <- batch_init <- the constructor's caller; R0's first run read frame 3 and missed the test's frame.)'''
+    f = sys._getframe(2)
     first_lib = None
     while f is not None:
         fn = f.f_code.co_filename

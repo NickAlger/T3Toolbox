@@ -777,3 +777,21 @@ to `REVIEWER4_PLAN.md`, which stands; findings 1 to 5 of my preparation).
   - `r5_compare.py`: part T's values against part A's.
 - **Records:** in `scratchpad/k3_reviewer5/`: `runs/RA.*` (part A's witness values, the `-v` log), `out/`, `gate/`,
   `slow/`, `floor/`.
+
+## K4 (reviewer of K4's design, 2026-12-02)
+
+- `k4/REVIEWER_PRENOTES.md` (my first look, before the note); `K4_DESIGN_REVIEW_r1.md`: **NOT YET**, F1 blocking (the
+  translation refuses an old packed sample / `(ww, pp)` / `val_sample` on a uniform start, which 2026.5.0 ran), F2 to F7
+  and F14 should-fix, F8 to F13 minor. Round 2 checks F1 first (rerun `k4_released_rows.py` on the revised prototype:
+  the four "old newton_cg ... packed" rows OK, and the pins), then F5, F6 (`proto_scripts/proto_late.py`,
+  `proto_eval_shape.py`), F4 (`proto_checks.py`).
+- **Tools** (`k4/reviewer_tools/`, run with `PYTHONPATH=<tree> .../t3toolbox/bin/python -B`): `k4_scan.py`,
+  `k4_witness.py` (pytest plugin and doctest runner; **its batch-tier reader was a frame off in R0, fixed after**: the
+  tiers in R0's records are unreliable, the other classes are right), `k4_released_rows.py` (73 + 16 rows; records on
+  `v2026.5.0`, today and the prototype), `k4_refusals.py` (219 rows), `k4_frontend_check.py --mode k4 --junk ...`,
+  `k4_jit_cache.py --mode k4`, `k4_values_record.py` (105 arrays; `--form bare` vs `today` bitwise on `2b4965ae`: the
+  base for part T's values, normalized to real modes, F7). Records: `records_2b4965ae/`.
+- **Scratch** `scratchpad/k4_reviewer/`: `proto/` (rebuild: `git archive 2b4965ae t3toolbox tests examples docs
+  pyproject.toml README.md | tar -x -C proto; python3 k4/proto_edit.py proto`), `v265/` (`git archive v2026.5.0
+  t3toolbox`), `wit/R0/` (R0's per-node records: `r0.gw0`, `r0.gw1`), `out/`.
+- Context after round 1: about 80% used. A fresh reviewer should take round 2 from this section and the review.

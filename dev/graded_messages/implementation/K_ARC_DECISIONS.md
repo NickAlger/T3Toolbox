@@ -890,3 +890,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      multi-index into the array `ux.entries` takes: the backend's `pack_index`, `np.stack`, or a frontend name):
      "Wait for reviewer's view": open with the maintainer, to be put to him with the reviewer's options and a
      recommendation.
+118. **K4's design, round 1 (NOT YET, one blocking finding), ruled:** (a) **blocking: the translation would have
+     refused released call forms on a uniform start** (the old form with an already packed sample, a packed
+     `(ww, pp)`, a packed validation sample: all ran in 2026.5.0 and run today; the note's table rested on fits that
+     never use a packed sample): the translation unpacks them with the start's mode sizes, with pins of the 2026.5.0
+     numbers. (b) Until K5 the texts promise only finite junk in the padding of a packed operand (`inf` or `nan`
+     there gives non-finite results in 14 of 20 methods). (c) What the frontend batch's `data_metric` returns is
+     selected by its mode sizes, so that "every `PackedVectors` the library returns has zero padding" is true. (d)
+     `prepare_batch` checks a packed batch at entry too, before the setup work. (e) The class's validation follows a
+     stated precedent under jax's rebuilds and passes `jax.eval_shape`. (f) The tests' backend harness is converted
+     by flow, not by import line; tests that stay green without testing their subject are scanned for. (g) Part T's
+     values are compared on the real modes, not on the container's bytes. **Open with the maintainer:** O3 (entry
+     117), with the reviewer's three options (as designed, the plan's test read as about fits; a frontend name,
+     which reverses the notes' §3c; only `np.stack`); and **whether the frontend batch gets an `unpack()`** (a
+     public name the plan does not have; without it a refusal names no way back from a packed batch). The session
+     pauses for the maintainer at 11:00 CT on 2026-12-02; the implementer revises what fits before then.
