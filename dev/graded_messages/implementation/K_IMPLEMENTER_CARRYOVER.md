@@ -838,3 +838,9 @@ doctests `k3/doc_*_draft.txt`.
   fancy indexing broadcasts index members of two shapes and reads a bool as a mask (B1, B2); `check_vectors` reads
   `shape` before the container (B5); today's library accepts a tuple index everywhere but the batch's `check` and
   `take`, which is what makes "the converted tests pass on the old library" a usable witness.
+- **Revision 1 (after round 1):** note and prose revised (`K3_DESIGN_RESPONSE_r1.md` answers every finding);
+  `k3/proto_edit_r1.py` (run after `proto_edit.py`) adds B1's member reader, B3, D7, D8, S1, S4, M3, M4; the suite on it
+  `k3/proto_r1_suite_v.log.gz`, red list `k3/red_proto_r1.txt` (note §2.4). `k3/released_rows.py` (run with
+  `PYTHONPATH=<git archive v2026.5.0>`) gives §3.12's 2026.5.0 column. **Left to the builder:** the texts of prose §5
+  in full (B7's list included), outputs pasted; `k3/convert_tests.py` and `k3/conversion_audit.py` (note §5.2) do not
+  exist yet; the recording shim for S2's item 3.
