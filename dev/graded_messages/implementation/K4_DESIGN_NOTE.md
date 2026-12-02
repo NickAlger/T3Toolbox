@@ -1,10 +1,21 @@
 # K4 design note: the frontend
 
-> **Status of this revision (2026-12-02).** Complete: §0, §1, §2 (the scan, the run, the plan's numbers, the outside
-> runs, Sphinx), §3 (the design function by function, the released-behaviour table §3.12), §5.1 to §5.3, §6, §7.1,
-> §7.2, §8, §9. Drafts: §7.3 and §10 (the `typ.Any` list is the build's `k1/any_table.py` record). In
-> `k4/prose_edits.md`: §0, §1, §2, §3, §5 in full; §4 listed only (a successor writes it before the build). Nothing is
-> left running; the measurement's tree is rebuilt by `k4/proto_edit.py`.
+> **Status: revision 1 (2026-12-02, after `K4_DESIGN_REVIEW_r1.md`, NOT YET, and decision 117).** Every finding of
+> round 1 is answered in `K4_DESIGN_RESPONSE_r1.md`; all are done in this revision (F1 to F14, the minors) but the scan
+> of F14, which is owed at the start of part T (§5.2 states the rule and the one node found). Complete: §0 to §9.
+> Drafts: §7.3 and §10 (the `typ.Any` record is the build's `k1/any_table.py`). `k4/prose_edits.md`: §0, §1, §2, §3, §5
+> in full; §4 (a) to (k) listed, written before the build. Measured in revision 1 (light runs only, no suite): the old
+> form with packed samples on three trees (`k4/released_fits_records_r1.txt`); `jax.eval_shape` through the class and
+> the batch; the uniform entries passage (32 examples). The prototype is `k4/proto_edit.py` then `k4/proto_edit_r1.py`.
+> Nothing is left running.
+
+**Revision 1, what changed:** the translation unpacks an old packed sample (F1, §3.10, §3.12, §5.1 item 9); the texts
+promise finite junk only until K5 (F3, §3.1, §3.11); the batch's `data_metric` selects the padding with its mode sizes
+(F4, §3.5); a packed batch is checked whole at entry (F5, §3.6); the class reads `array` by its structure, so jax's
+abstract values pass (F6, §3.1); conversions by flow (F2) and the masked-subject rule (F14) (§5.2); part T's values
+compared on the real modes (F7, §7.1); O1 and O2 ruled (decision 117), O3's options for the maintainer, O9 new (M),
+O5 extended to `c` (F9); refusal rows U7 (F8), T1 (F1), P8, P9 (O2); E5's words (F10); the entries passage (F11);
+annotations (F12); "unread" (F13).
 
 **Revision 0** (the K4 implementer, plan phase, 2026-12-02, on `graded-messages` at `2b4965ae`; the library is K3's
 `13439805`, the tree clean). Nothing under `t3toolbox/`, `tests/`, `docs/`, `examples/` is changed. Texts:
@@ -58,8 +69,9 @@ K4 gives the uniform frontend its per-mode object and its batch, and stops the f
 - **The frontend `LocalModel`**: its `batch` is the frontend batch rebuilt from the backend model's; its `residual` and
   `jacobian` of the probe kind on a uniform point are `PackedVectors`.
 - **The translation of the 2026.5.0 call form** builds the frontend batch and, for a uniform `x0`, packs it at `x0.N`
-  (the validation batch and each old draw's batch too): the old form keeps running, with the numbers of the tree
-  before K4 (§3.12).
+  (the validation batch and each old draw's batch too); an old **packed** sample (one array, either array of `(ww,
+  pp)`, a packed `val_sample` or old draw) is unpacked with `x0.shape` first, its width compared with `x0.N`: the old
+  form keeps running, with the numbers of 2026.5.0 (§3.12).
 
 **It breaks things on purpose**, measured by a prototype of the central change and the suite on it (§2): **117 test nodes** (49 a ragged sample to a uniform method, 47 a backend batch at a frontend entry, 10 a ragged batch on a uniform point, 3 a tuple index to a uniform method, 3 oracle sweeps through the shared harness, 2 `test_jax_absent` scripts, 2 the class identity and a hand-built packed batch, 1 a prototype error the design corrects), **10 module doctests, no page, no example**; no node red for a numerical reason. The old call form of the optimizers on a uniform start gives the fitted tensors of the tree before K4 to 10 digits, and the two uniform examples print identical lines.
 
@@ -200,8 +212,11 @@ class should not pretend to be a vector space).
 **The surface** (the plan's §4.1, fixed): `PackedVectors(array, mode_sizes)`; `PackedVectors.pack(vectors, N=None,
 order=())`; `unpack()`; the fields `array` (a leaf) and `mode_sizes` (static, normalized to a tuple of Python ints);
 `validate()` run at construction (the library's other classes' practice); `common.ExplicitEquality` (`==` a
-`TypeError`, unhashable); a structural `__repr__` (never the values). **Open, with recommendations (§9):** the
-read-only properties `d` and `N` (O1); `allclose` and `corewise_equal` (O2).
+`TypeError`, unhashable); a structural `__repr__` (never the values). **Ruled by the maintainer (decision 117):** the
+read-only properties `d` and `N`; `allclose(other, rtol=None, atol=None)` (what the objects represent: the real parts,
+norm-relative as the library's other `allclose`, the padding and `N` not read; different mode sizes, or arrays of other
+shapes but in `N`, **raise**, structural, as `UniformTuckerTensorTrain.allclose` does for shapes) and
+`corewise_equal(other)` (bitwise, padding included, `False` on any mismatch, never raises). Rows P8, P9.
 
 **Static and data; the compilation key.** Registered with `jax.tree_util.register_pytree_node`: children `(array,)`,
 aux `mode_sizes` (a tuple of Python ints, hashed by value). Two `PackedVectors` of the same mode sizes and array
@@ -210,11 +225,24 @@ shapes and dtypes are one compilation key; of other mode sizes, another (measure
 mode sizes being static is what lets the frontend compare them under `jit` (two tuples).
 
 **Validation** (prose §0, rows P1 to P7): `mode_sizes` a tuple or a list of integers (not `bool`; an array refused:
-static structure), then `array` an array with `ndim >= 2`, `d >= 1`, `len(mode_sizes) == d`, each `0 <= N_i <= N`.
+static structure), then `array` read by its structure, an object with `shape`, `ndim` and `dtype` that is not a tuple or
+a list (numpy, jax, a tracer and a `jax.ShapeDtypeStruct` pass: F6), with `ndim >= 2`, `d >= 1`, `len(mode_sizes) == d`, each `0 <= N_i <= N`.
 Not validated: the padding (liberal in), the dtype (a `PackedVectors` of integers is not refused: nothing in the
-library makes one, and refusing a dtype would be a check no use needs). It runs when jax rebuilds the object, so
-`jax.vmap` over a `PackedVectors` is not supported (its first axis is the modes), as for a stacked uniform T3; the
-sample stack `W` is the batch axis.
+library makes one, and refusing a dtype would be a check no use needs). **Which precedent (F6):** the uniform T3's,
+shapes checked when jax rebuilds the object, not K1's backend batch (static fields only), because the class's whole
+reason is its structure, and a structure check on shapes runs on every abstract value jax builds (tracers,
+`ShapeDtypeStruct`: `jax.eval_shape(lambda u, q: u.probe(q), ux, pv)` and the same through a packed batch and
+`local_model` run on the revised prototype). What still fails is what fails for a uniform T3: `tree_map` to `None` and
+an unflatten with sentinels (refused by P1). `jax.vmap` over the mode axis is not supported, **and not always refused**:
+when `W == d` the mapped tracer passes the validation and the engine reads `W` as the modes (the reviewer's
+measurement); the sample stack `W` is the batch axis.
+
+**Junk in the padding, until K5 (F3).** The engine masks the sample and a held `c` by a product until K5, so K4's texts
+promise **finite** junk only: with `inf` or `nan` in a packed operand's padding, 14 of the 20 methods give non-finite
+real values (the reviewer's run); a relative misfit `(z - y) / y**2` writes `0/0` into the padding of a custom loss's
+`c`; `unscale_coordinates` with `inf` in the scales' padding writes `nan` into the core padding. The stronger promise
+("anything, `inf` and `nan` included") is written in K5 with the masking by selection that makes it true. The
+mathematics above (the padding a complement on which the uniform functions are constant) holds for finite values.
 
 **`pack`** (decision 91): refuses anything but a tuple or a list in its own words (K1 to K3), reads `order` with
 `contractions._read_order` (K4), calls `packing.pack_vectors(vectors, N, len(order))` (every member check is there; its
@@ -322,9 +350,13 @@ entries batch, whose index has no edge: there is nothing to compare, and the eng
   N)` (B8: its refusals in the method's words); the packed per-mode members wrapped with the widths of the ragged
   members `pack_batch` has accepted. An entries batch's index becomes one array.
 - `take(indices)`: the backend `take` on `.data`, the result wrapped with this batch's mode sizes; the scale and the
-  drawn indices as the backend makes them. Traceable.
+  drawn indices as the backend makes them. Traceable. The drawn members' padding is the batch's own, as given (a
+  gather; a batch from `pack` has zeros there): said in its docstring.
 - `data_metric(r)`: a packed probe batch takes and returns a `PackedVectors` of its mode sizes and `N` (B9, B10: the
-  same `_require_packed`, noun "the batch"); a ragged batch a tuple or a list; apply and entries one array; a
+  same `_require_packed`, noun "the batch"), **its padding selected to zero with the mode sizes** (`where`, the zero of
+  the array's dtype; F4: the backend metric states zero padding in and multiplies, so a junk-padded `r` gave a
+  non-canonical result; the frontend has the widths, so "every `PackedVectors` the library returns has zero padding"
+  holds, and `x.probe_corewise_transpose(ww, batch.data_metric(r))` is canonical end to end); a ragged batch a tuple or a list; apply and entries one array; a
   `PackedVectors` given to a ragged or apply/entries batch is refused (B11). The plan's §4.3 example
   (`batch.data_metric(dataclasses.replace(z, array=z.array - batch.y.array))`) runs on the prototype.
 - `check(shape, stack_shape=())`: on a ragged batch the backend `check` on `.data`; on a packed batch, the mode sizes
@@ -356,8 +388,12 @@ oracle) passes through with its own `check(x.shape, stack_shape=x.stack_shape)` 
 true, as today on both layers (the `Oracle` protocol's O-29: "which the frontend calls, always with the model's
 `stack_shape`, where a batch enters"; the plan's "passes through unread" is about its arrays); the frontend batch: on a uniform point, ragged raises E2, packed of other
 mode sizes or `N` raises E3, E4 (skipped for a packed entries batch, which has none); on a ragged point, packed raises
-E5, ragged is checked with `batch.check(x.shape, stack_shape=x.stack_shape)` unless `check=False`. It returns
-`batch.data`. The engine checks the rest on the packed form (the plan). `_is_packed` goes (a batch's form is now read by
+E5; then **on both layers** the batch is checked whole, `batch.check(x.shape, stack_shape=x.stack_shape)` (on a
+packed batch D5's unpacked check, numpy views), unless `check=False` (the draws). It returns `batch.data`. F5: without
+the check on a packed batch, a structural error (a `y` of `W = (9,)` against a sample of `W = (10,)`) surfaced only from
+the engine, after `_setup`'s reduction and geometry; with it, "structural, before any work" holds on the uniform layer
+as on the ragged (`test_a_bad_batch_raises_before_any_work`). The engine's checks remain, the backend user's. (A
+deliberate second check on the uniform path, of the same kind as D2's: cheap, and it is what the entry promises.) `_is_packed` goes (a batch's form is now read by
 its class). `who` and `what` come from the entry, so a message says which call and which batch.
 
 ### 3.7 `_frontend_draw`
@@ -400,11 +436,25 @@ form on a uniform `x0` gives the fitted tensor of the tree before K4 to 10 digit
 three trees side by side). The old probe data given as one packed array (2026.5.0's uniform layer took it) is unpacked
 by `_old_fit` as today.
 
+**An old packed sample (F1, the review's blocking finding).** 2026.5.0 and the tree before K4 also take a **packed
+sample** in the old form on a uniform start (one input-jet array; either array of `(ww, pp)` for a derivative kind; a
+packed `val_sample`; an old draw returning packed arrays); revision 0's prototype refused them with B1. `_old_fit` now
+reads them first (`_old_sample_ragged(kind, sample, shape, N)`, private): an array whose last axis is the point's `N` is
+unpacked with `x0.shape` (`unpack_vectors`), then everything proceeds as for a ragged sample; **an array of another
+width is refused** (row T1, a `ValueError`), as 2026.5.0 and today refuse it through the engine (D15: the old form is
+kept exactly, not made more liberal; an array narrower than a mode size is the same row). The draw and the validation
+sample go through the same function. Measured on the three trees (`k4/released_fits_records_r1.txt`, the revised
+prototype `proto_edit.py` + `proto_edit_r1.py`): probe with a packed sample and ragged data, both packed, apply packed
+with a packed `val_sample`, `probe_derivatives` with a packed `(ww, pp)`, `mc_sgd` with an old draw returning packed
+arrays: the same fitted tensor on all three to 10 digits; a sample packed to `N + 2`: refused on all three (the
+engine's broadcast error in 2026.5.0, the engine's `ValueError` before K4, T1 after).
+
 ### 3.11 The custom-loss walk; a uniform fit that names no backend module
 
 The plan's §4.1 walk runs on the prototype as written (`ww_p = PackedVectors.pack(ww)`, `y_p = PackedVectors.pack(y)`,
 `z = ux.probe(ww_p)`, `c = dataclasses.replace(z, array=loss_gradient(z.array, y_p.array))`, `g =
-ux.probe_corewise_transpose(ww_p, c)`), and its `g` equals the ragged `x.probe_corewise_transpose(ww, c.unpack())`
+ux.probe_corewise_transpose(ww_p, c)`; `loss_gradient` must leave the padding finite until K5, F3: a relative misfit
+that divides by `y` is written with `np.where` on the real slots, and the test and the docs say so), and its `g` equals the ragged `x.probe_corewise_transpose(ww, c.unpack())`
 (§5.1's test). A uniform fit with only top-level names: `t3t.LeastSquaresBatch('probe', (), ww, y).pack()`,
 `t3t.newton_cg(t3t.UNIFORM_MANIFOLD, t3t.LeastSquaresOracle(), batch, ux0)`, `t3t.PackedVectors` for the model's
 residual: no `t3toolbox.backend` import (the test reads its own source for the word `backend`). The entries kind
@@ -431,12 +481,15 @@ orders changed on this branch before K4 (the P arc: `c` first in 2026.5.0); the 
 | `v.entries(rows)`, `v.entries((3, 1, 2))` | runs / runs | runs / runs | runs / I1 |
 | `UT3Tangent.probe_transpose`, `apply_transpose`, `entries_transpose` | `(c, ww, frame)` | `(frame, ww, c)`, ragged or packed | `PackedVectors` (U), an index array |
 | the optimizers' old form on a uniform `x0` (`newton_cg` probe with ragged or packed data, apply with `val_sample`, entries with a `(d,)+W` index, `probe_derivatives`; `gradient_descent`; `mc_sgd` with an old draw; `adam`) | runs | runs, **the same fitted tensor** (10 digits) | runs, **the same fitted tensor** (the translation packs at `x0.N`) |
+| the same with a **packed sample** (probe, with ragged or packed data; apply with a packed `val_sample`; `probe_derivatives` with a packed `(ww, pp)`; `mc_sgd` with an old draw returning packed arrays) | runs | runs, the same | revision 0: `TypeError` B1 (F1); **revision 1: runs, the same fitted tensor (10 digits)** |
+| the same with a sample packed wider than `x0.N` | engine's broadcast `ValueError` | engine's `ValueError` | `ValueError` T1 |
 
 **No silent reinterpretation found.** Every released form that changes meaning is refused loudly; every one that
 keeps running gives the same numbers. Looked for and not found: a packed array read as a ragged one (a bare array is
 refused by its container, whatever its shape, so a `(d,)+W` sample cannot be read as `d` vectors of width `W`); an
 index array of `d = W` (the index is one array on both sides of K4, read the same way); the old form's packed probe data
-(unpacked by the translation as before). Not released, so no user: `PackedVectors`, `LeastSquaresBatch` (both tiers),
+(unpacked by the translation as before); an old packed sample (F1:
+revision 0 refused it; it was not silent, but it dropped a released form; revision 1 runs it). Not released, so no user: `PackedVectors`, `LeastSquaresBatch` (both tiers),
 `local_model`'s batch form, `ux.unscale_coordinates`.
 
 ### 3.13 User-written oracles; the `Oracle` protocol
@@ -474,7 +527,10 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    `unpack(pack(v))` equal to `v` member by member; `mode_sizes` given as numpy integers normalized to Python ints;
    `dataclasses.replace(v, array=...)` keeps the sizes; `==` and `hash` refused; the `repr`; jax: a jitted identity
    returns a `PackedVectors` of the same sizes, a second object of the same sizes does not recompile
-   (`jitted._cache_size()` unchanged), another size does.
+   (`jitted._cache_size()` unchanged), another size does; **`jax.eval_shape`** of `ux.probe(pv)` and of a
+   `local_model` objective on a packed batch returns the abstract result (F6); `d`, `N`, and `allclose` /
+   `corewise_equal` (P8, P9: `allclose` against `np.allclose` of the unpacked modes written out, true with different
+   padding and different `N`, raising on other mode sizes; `corewise_equal` false for padding that differs).
 2. **`TestEveryUniformMethod`**: the 18 methods and `unscale_coordinates`, each given `PackedVectors` (made by
    `PackedVectors.pack` from ragged operands, then **junk written in the padding**, finite `1e3`; `inf` and `nan` are
    K5's, the engine masks by a product until then), against **the ragged layer on the unpacked operands**
@@ -484,10 +540,12 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    with `PackedVectors.pack(..., N=8)`. Every returned `PackedVectors`: `mode_sizes == shape`, padding exactly zero.
 3. **`TestTheRefusals`**: every row of prose §0 by function, with each wrong form (tuple, list, bare array, a dict, a
    `PackedVectors` of other sizes, of another `N`; for the index a tuple, a list, `(True, 0, 1)`, a `PackedVectors`),
-   exception type and words; the bool array's `ValueError` (the engine's).
+   exception type and words; the bool array's `ValueError` (the engine's); U7 (a `PackedVectors` where an object of no
+   edge is due: the apply and entries `c`, F8).
 4. **`TestTheFrontendBatch`**: B0 to B13; `pack` against hand-packed members and the widths; `take` against the ragged
    batch's `take` on the same indices, unpacked (and the scale `n / b` written out); `n_measurements` against
    `prod(W)`; `data_metric` against `gamma * block**2 * full**2 * r` written out with `np.einsum` on the ragged members;
+   `data_metric` of an `r` with junk in its padding returns zero padding (F4);
    `check`: the backend's rejection table (`tests/test_least_squares_oracle.py`'s rows) run on a batch and on its
    packed form, the same verdict (type and words) for each; the pytree: `jax.jit` of a function of a packed batch, a
    second batch of the same sizes not recompiling; both `repr`s.
@@ -502,9 +560,13 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
 8. **`TestAUniformFitNamesNoBackendModule`**: the probe and entries fits with top-level names only; its own source has
    no `backend`; the fit's loss decreases and the result is a `UniformTuckerTensorTrain` (what the fit promises, not a
    gauge).
-9. The translation (existing `TestTheTranslation`, its pre-P16 numbers) gains one row: an old form on a uniform `x0`
+9. **The translation** (existing `TestTheTranslation`, its pre-P16 numbers) gains: an old form on a uniform `x0`
    padded wider than its largest mode (`from_t3(x, N=8)`), against the ragged fit's fitted tensor (the mutant "pack at
-   `N=None`" fails it).
+   `N=None`" fails it); and **the old packed-sample forms of F1, pinned to the 2026.5.0 numbers** (the fitted tensor's
+   relative error and norm on `v2026.5.0`, `k4/released_fits_records_r1.txt` and the reviewer's `released_v265.txt`):
+   probe with a packed sample and ragged data, both packed, apply packed, `probe_derivatives` with a packed `(ww, pp)`,
+   a packed `val_sample` with packed `val_data`, `mc_sgd` with an old draw returning packed arrays; and T1 (a sample
+   packed to `N + 2`) refused.
 
 ### 5.2 The tests that break, and how each is converted
 
@@ -521,9 +583,12 @@ a mechanical rewrite breaks wherever the same object also serves another use):
   that pass ragged scales and assert their refusals' words) become tests of the new behaviour: the packed form agrees
   with the ragged layer, and the ragged form is refused (U1, I1), in part R (they assert that today's forms run, which
   part A keeps true).
-- **CALL-B (47 nodes):** a backend batch at a frontend entry. `tests/_fits.py` (the shared harness, 22 of
-  `test_fitting` and the three sweeps) imports the batch from `t3toolbox.fitting` instead and wraps packed members
-  where it packs; `test_dispatch` (10), `test_optimizers_frontend` (13), `test_ragged_sequences` (2) likewise at their
+- **CALL-B (47 nodes):** a backend batch at a frontend entry. **Converted by flow, not by import (F2): the batch's
+  class follows the entry it reaches.** `tests/_fits.py` is a backend harness (`Fit` calls `backend.optimizers` with its
+  batch; `uniform()` packs with `pack_batch`): it keeps the backend class, and only `old_model` (`:239`), which hands its
+  batch to `fitting.local_model`, builds the frontend batch from the same members (packed for a uniform `x` with
+  `pack()`), which covers the 22 of `test_fitting` and the three sweeps; the backend's own batch tests
+  (`test_least_squares_oracle`, `test_oracle_data_space`, `test_block_sums`) stay on the backend class; `test_dispatch` (10), `test_optimizers_frontend` (13), `test_ragged_sequences` (2) likewise at their
   construction sites. Where the same batch also goes to a backend function (`pack_batch`, `oracle.query`,
   `bopt.local_model`), that call takes `batch.data` (the plan's first measurement: on the ragged layer the frontend
   batch works there by duck typing, on the packed one it does not).
@@ -534,6 +599,14 @@ a mechanical rewrite breaks wherever the same object also serves another use):
   packed batch built by hand from bare arrays: built from `PackedVectors`, and the refusal of bare arrays a row of B1),
   `test_jax_absent`'s two scripts (their uniform calls and batches converted in the script strings), and the user-batch
   test, which passes once the design's §3.6 (the user batch's own `check`) is built.
+
+- **MASKED (F14):** a test that stays green after K4 while no longer reaching its subject, because K4's container
+  refusal raises the same exception type first: `test_frontend_sampling.py:193`,
+  `test_an_integer_order_raises_a_type_error` (`self.xu.probe(ww, 2)` with a ragged `ww` and `assertRaises(TypeError)`:
+  U1 answers before the order is read). Converted to a `PackedVectors` so the subject is reached. **The scan for the
+  others is owed at part T's start** (every `assertRaises` around a uniform method given a ragged or bare per-mode
+  argument, or a tuple index; the reviewer's witness found this one among the suite's nodes); each found node is listed
+  in part T's handover with its conversion.
 
 **Which part converts which** (§7.1): with part A's library (both forms accepted), CALL-U, CALL-B and PACK are
 converted in part T and stay green before and after; the EXPECT nodes and the mirroring tests named above change with
@@ -580,8 +653,13 @@ reviewed and committed there, squashed at the end:
   `pack_batch`/`dc.replace`), measured by a run and converted in part A (on the full prototype two such nodes show, §5.2 EXPECT: the class identity and the hand-built packed batch; others may hide behind part R's refusals, so part A's own run is the list).
 - **Part T (the tests, on part A's library).** Every test, doctest, page and example whose call form changes is
   converted to the new form, which part A's library accepts, so the suite is green before and after each file's
-  conversion; reviewed by the values each test computes, node by node (`k3/reviewer_tools/r2_witness.py`'s value
-  hashing at the sampling chokepoints), and by mutants on the identical library. Left to part R: the refusal rows that
+  conversion; reviewed by the values each test computes, node by node, **on the real modes** (F7): K3's
+  `r2_witness.py` hashes per-mode objects as given, so a converted node (a tuple before, a `PackedVectors` after)
+  would always show "differ"; part T's witness hashes a uniform frame's sample and probe-type outputs unpacked with the
+  frame's `shape` (and an index as one `(d,)+W` array, as `r2_witness` does), so a converted node and its base compare.
+  The reviewer's `k4/reviewer_tools/k4_witness.py` (its chokepoints) with that normalization, or
+  `k4_values_record.py` (105 of 105 arrays bitwise between the caller packing and the engine packing, on today's
+  tree); the nodes whose call is refused only in part R compare as unchanged. And by mutants on the identical library. Left to part R: the refusal rows that
   today assert an old form runs, the `LocalModel` residual/jacobian readers (their type changes in R), measured by a run.
 - **Part R (the removals).** The refusals (U, I, E rows), `_check_sample`, `_as_index`, `_is_packed` deleted, the
   `LocalModel` wrapping, the translation's packing, `_frontend_draw` the hand-over, the texts of prose §4, the page
@@ -605,7 +683,9 @@ silently); the examples printing the lines of the tree before K4; `k1/any_table.
 ### 7.3 The `typ.Any`s
 
 K4 writes none. **Removed** with the signatures it rewrites: [list from `k1/any_table.py` at the build: the frontend
-`prepare_batch`'s, `LocalModel.jacobian`'s return, `_canonical_weight`'s are untouched]. **Left** in what it touches:
+`prepare_batch`'s, `LocalModel.jacobian`'s return, `_canonical_weight`'s are untouched]. `typ.Union[LeastSquaresBatch, object]` (`prepare_batch`'s `batch` and return, `LocalModel.batch`) is `object`, a
+`typ.Any` in all but name (F12): listed for the audit after K7 (the alternative, a `Protocol` of what a batch must have,
+is the audit's question). **Left** in what it touches:
 `LocalModel.geometry` (`typ.Any`: a frontend geometry of four types and a wrapper; not a form question), `local_model`'s
 `regularizer` and `frame` (unchanged signatures, not rewritten: the scope rule of decision 92).
 
@@ -621,7 +701,7 @@ K4 writes none. **Removed** with the signatures it rewrites: [list from `k1/any_
 - **D4. Refusals of a backend function called by a frontend method are re-raised in the method's words**:
   `PackedVectors.pack` (from `pack_vectors`) and `LeastSquaresBatch.pack` (from `pack_batch`) replace the leading
   `pack_vectors: ` / `pack_batch: ` with their own name; the exception type and the rest of the words are kept (the
-  parameters have the same names). A guard: a message that does not start with the expected prefix is re-raised as it
+  parameters have the same names). Re-raised `from e`, so the backend frame stays in the traceback (the reviewer's point). A guard: a message that does not start with the expected prefix is re-raised as it
   is (and a test pins that every refusal of the two backend functions has the prefix).
 - **D5. `check` on a packed frontend batch unpacks with its mode sizes and runs the backend `check`**, after comparing
   the mode sizes with `shape`: one verdict for a batch and its packed form.
@@ -640,35 +720,52 @@ K4 writes none. **Removed** with the signatures it rewrites: [list from `k1/any_
 - **D14. A batch of a user's own type keeps its own `check` called at entry** (today's behaviour and the `Oracle`
   protocol's O-29), on both layers; only its arrays pass unread. The prototype first skipped it and turned one test red
   (§2.2); the design follows the protocol.
+- **D15. An old packed sample of another width than `x0.N` is refused** (T1), as 2026.5.0 and today refuse it
+  through the engine: the old form is kept, not widened, until P17 removes it (F1).
+- **D16. The class's validation follows the uniform T3's precedent** (shapes, read by structure, so jax's abstract
+  values pass), not K1's backend batch's (static fields only): F6.
+- **D17. The frontend `data_metric` selects the padding to zero with its mode sizes** (F4), so every `PackedVectors`
+  the library returns is canonical; `take` returns the batch's own padding, as given, and says so.
 - **D13. A packed entries batch has no mode sizes**: nothing to compare at entry; the engine checks the index's `d`,
   dtype and range (an index has no edge).
 
 ## 9. Open points (each with a recommendation; **M** marks the maintainer's: a public name or behaviour the plan does not settle)
 
-- **O1 (M). `PackedVectors.d` and `PackedVectors.N`**, read-only properties (`array.shape[0]`, `array.shape[-1]`).
-  The plan's surface does not have them. For: `ux.N` is how a user reads a tensor's width, and the refusal U5 and the
-  docs say "pack with `N=x.N`"; comparing `v.N` with `x.N` reads better than `v.array.shape[-1]`; the frontend's own
-  checks use it. Against: two more public names. **Recommend both** (they mirror `UniformTuckerTensorTrain.d` and `.N`).
-- **O2 (M). `PackedVectors.allclose(other, rtol=None, atol=None)` and `corewise_equal(other)`.** The library's equality
-  rule (ruled 2026-08-24, `common.ExplicitEquality`) gives every runtime class both, and the mixin's message, which a
-  `PackedVectors` raises on `==`, names them. Without them the message points at methods that do not exist. With them:
-  `allclose` true when the mode sizes are equal and the real parts close (norm-relative, as the library's other
-  `allclose`; the padding and `N` not read); `corewise_equal` true when the mode sizes and the arrays are equal, padding
-  included. **Recommend both.** (Alternative: neither, and a message of the class's own.)
-- **O3. `pack_index` and the uniform `ux.entries` with numpy's multi-index** (§3.3): a frontend user calls the
-  backend's `pack_index` or `np.stack`. Recommend as designed (notes §3c); the page shows both.
+- **O1 (M), ruled yes (decision 117):** `PackedVectors.d` and `N`.
+- **O2 (M), ruled yes (decision 117):** `allclose` and `corewise_equal`; `allclose` on different mode sizes raises (the
+  reviewer's detail, accepted).
+- **O3 (M), open with the maintainer: the uniform `ux.entries` given numpy's multi-index.** The design is (a); the
+  options as the reviewer states them: **(a)** as designed: the refusal I1 names `t3toolbox.backend.packing.pack_index`,
+  the page shows `np.stack` beside it; every *fit* names no backend module (the batch packs its own index), and the plan's
+  test "a uniform fit names no backend module" is read as being about fits; only a direct `ux.entries` with numpy's
+  multi-index needs the backend function or `np.stack`. **(b)** a frontend name for `pack_index` (a re-export beside
+  `index_to_one_hot`), which reverses the notes' §3c ("no free packing functions in the frontend"). **(c)** name only
+  `np.stack`, which leaves the bool-beside-integers case to the user (`pack_index` refuses a bool member; `np.stack`
+  does not, though the engine then refuses a bool array). **Recommend (a)**; (b) only if the maintainer wants the
+  direct call backend-free.
 - **O4. Whether to accept the plan's measurement guess list as corrected** (§2.1: `test_least_squares_oracle.py` and
   the sweeps do not use the frontend name): informational.
 - **O5. The ragged frontend given a `PackedVectors`** says "use `packing.unpack_vectors(packed, mode_sizes)`" (K3's
   words, from the backend). Recommend: `packing._given` names `.unpack()` for an object whose type is named
   `PackedVectors` (a text the backend can write without importing the frontend), so the ragged methods' refusal says
-  "got a PackedVectors: its .unpack() is the ragged form". Small; in part R. (Alternative: leave it.)
+  "got a PackedVectors: its .unpack() is the ragged form". Small; in part R. (Alternative: leave it.) **Extended to the ragged `c` (F9):** `x.probe_corewise_transpose(ww,
+c=pv)` raises a raw `TypeError: 'PackedVectors' object is not subscriptable`; the ragged methods taking a probe `c`
+(and `T3Tangent.probe_transpose`'s) get the same refusal through the reader of `c`, worded like the sample's.
 - **O6. A backend function for a uniform frame's padded width** (decision 91's leftover, "for K4 or K5"): K4 does not
   touch the backend; recommend **K5**, where the backend's packed-only refusals name the packer and its `N`.
 - **O7. `check_coordinate_scales` raises a `ValueError` for a wrong container** (`x.unscale_coordinates(pv)` on the
   ragged layer), against the exception rule of decision 85(c). Not K4's function; recommend **K6** (it goes with the
   helpers of `data_preparation`).
-- **O8. The parts** (§7.1): three, A (additive), T (tests), R (removals). Recommend as designed.
+- **O8. The parts** (§7.1): three, A (additive), T (tests), R (removals). Recommend as designed (the reviewer
+  agrees; its caution taken: part A's texts say what part A's tree does, its accepting a `PackedVectors` beside today's
+  forms, and part R's review checks that no mirroring sentence survives).
+- **O9 (M), new (F10): `LeastSquaresBatch.unpack()` on the frontend batch**, the way back from a packed batch (for a
+  ragged point; E5 now names the per-member route, each `PackedVectors` member's `.unpack()` and an index's
+  `tuple(index)`). For: symmetry with `pack()`, and the batch is the one place that holds the mode sizes of all its
+  members at once (a user unpacking by hand rebuilds the batch from five fields). Against: a public name the plan does
+  not have; the uses are rare (a fit's data are prepared ragged and packed once; going back is for inspection, which
+  `.sample.unpack()` covers); the plan's §4.3 lists `pack` and not its inverse. **Recommend not adding it now** (E5's
+  per-member route), and adding it later if a need shows, as the maintainer said of the probe helpers' packed branches.
 
 ## 10. The `typ.Any`s on the signatures K4 touches
 

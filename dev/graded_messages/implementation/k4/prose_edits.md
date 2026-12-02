@@ -1,6 +1,6 @@
 # K4's texts: the refusals, the signatures, the public docstrings
 
-Revision 0 (the K4 implementer, plan phase, 2026-12-02, on `2b4965ae`; the library is K3's `13439805`). Companion of
+Revision 1 (after `../K4_DESIGN_REVIEW_r1.md` and decision 117: O1 and O2 ruled yes; the answers in `../K4_DESIGN_RESPONSE_r1.md`). Revision 0: the K4 implementer, plan phase, 2026-12-02, on `2b4965ae`; the library is K3's `13439805`. Companion of
 `../K4_DESIGN_NOTE.md`. **Written in full:** §0 (every refusal K4 adds or changes, with its exact words), §1 (every
 signature K4 writes or changes, as it will stand), §2 (`PackedVectors`), §3 (the frontend `LeastSquaresBatch`), §5 (the
 uniform passage of the ways of asking for entries). **Listed precisely, to be written in full before the build** (a
@@ -25,13 +25,16 @@ size or dtype a `ValueError`. A test's regex matches the words before the first 
 
 | row | condition | exception | words |
 |---|---|---|---|
-| P1 | `array` not a numpy or jax array | `TypeError` | `PackedVectors: array is one array (numpy or jax), (d,)+lead+(N,); got <given>` and, for a tuple or a list, `; to pack a tuple or a list of d arrays use PackedVectors.pack(vectors)` |
+| P1 | `array` not an object with `shape`, `ndim` and `dtype` (numpy, jax, a tracer, a `jax.ShapeDtypeStruct` pass), or a tuple or a list | `TypeError` | `PackedVectors: array is one array (numpy or jax), (d,)+lead+(N,); got <given>` and, for a tuple or a list, `; to pack a tuple or a list of d arrays use PackedVectors.pack(vectors)` |
 | P2 | `array.ndim < 2` | `ValueError` | `PackedVectors: array has shape (3,); it has at least the mode axis and the edge, (d,)+lead+(N,)` |
 | P3 | `array.shape[0] == 0` | `ValueError` | `PackedVectors: array has shape (0, 6): no mode (d >= 1)` |
 | P4 | `mode_sizes` not a tuple or a list (an array included: the sizes are static) | `TypeError` | `PackedVectors: mode_sizes is a tuple or a list of integers, (N_0, ..., N_(d-1)); got a ndarray` |
 | P5 | an entry of `mode_sizes` not an integer, or a `bool` | `TypeError` | `PackedVectors: each entry of mode_sizes is an integer; got 4.0` |
 | P6 | `len(mode_sizes) != d` | `ValueError` | `PackedVectors: mode_sizes has 2 sizes, where the array has d = 3 modes (shape (3, 7, 6))` |
 | P7 | a size outside `[0, N]` | `ValueError` | `PackedVectors: mode size 2 is 7, outside [0, N] with N = 6 the width of the array` |
+
+| P8 | `allclose(other)` / `corewise_equal(other)` with `other` not a `PackedVectors` | `TypeError` | `PackedVectors.allclose: other is a PackedVectors; got a tuple (ragged)` |
+| P9 | `allclose(other)` of other mode sizes, or of arrays whose shapes differ but in `N` | `ValueError` | `PackedVectors.allclose: other has the mode sizes (4, 5, 5), where this has (4, 5, 6)` / `... other's array has shape (3, 8, 6) but its width, where this has (3, 7, 6)` (`corewise_equal` returns `False` on any mismatch, never raises) |
 
 The order of the checks: P4, P5 (the sizes, read first so that they are normalized), P1, P2, P3, P6, P7.
 
@@ -58,6 +61,7 @@ For every parameter of the form of a per-mode object: `ww` of the twelve methods
 | U3 | anything else | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got a <type>; make it with PackedVectors.pack(<name>, N=<N>)` |
 | U4 | `mode_sizes != shape` | `ValueError` | `<who>: <name> has the mode sizes (4, 5, 5), where <noun> has the shape (4, 5, 6); data of other widths are not data of <noun>` |
 | U5 | `N` (the array's last axis) `!=` the object's `N` | `ValueError` | `<who>: <name> is packed to N = 8, where <noun> is padded to N = 6; repack it with PackedVectors.pack(<name>.unpack(), N=6)` |
+| U7 | an object with no edge (`c` of `apply_corewise_transpose`, `entries_corewise_transpose`, the apply and entries Hessians, `UT3Tangent.apply_transpose`, `entries_transpose`) given as a `PackedVectors` | `TypeError` | `<who>: c is one array (it has no mode axis); got a PackedVectors; its .array is the packed array` |
 | U6 | `scales` (`unscale_coordinates`) of a `PackedVectors` whose array is not `(d, N)` | `ValueError` | `UniformTuckerTensorTrain.unscale_coordinates: scales has shape (3, 7, 6); one scale per coordinate, packed (d, N)` |
 
 The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_tangent`, `entries_corewise_hessian`,
@@ -101,8 +105,16 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 | E2 | a uniform point, a ragged batch | `TypeError` | `<who>: a UniformTuckerTensorTrain takes a packed batch; <what> is ragged: pack it once with batch.pack(N=<N>)` |
 | E3 | a uniform point, a packed batch of other mode sizes | `ValueError` | `<who>: <what> has the mode sizes (4, 5, 5), where the point has the shape (4, 5, 6)` |
 | E4 | a uniform point, a packed batch of another `N` | `ValueError` | `<who>: <what> is packed to N = 8, where the point is padded to N = 6; pack its ragged form with batch.pack(N=6)` |
-| E5 | a ragged point, a packed batch | `TypeError` | `<who>: a TuckerTensorTrain takes a ragged batch; <what> is packed (for a UniformTuckerTensorTrain): make it from the ragged members` |
+| E5 | a ragged point, a packed batch | `TypeError` | `<who>: a TuckerTensorTrain takes a ragged batch; <what> is packed (for a UniformTuckerTensorTrain): make it from the ragged members (each PackedVectors member's .unpack(), an index's tuple(index))` |
 | -- | a ragged point, a ragged batch | unchanged | the batch's `check` (as today); a validation or drawn batch of another kind or order: `_same_kind_and_order`'s `ValueError`, as today |
+
+### The translation of the 2026.5.0 call form (an old packed sample on a uniform start)
+
+| row | condition | exception | words |
+|---|---|---|---|
+| T1 | an old packed sample (input jets one array; either array of `(ww, pp)`; a packed `val_sample`; a packed array an old draw returns) whose last axis is not the uniform point's `N` | `ValueError` | `<who>: the old call form's packed sample has the width 8, where the uniform point is padded to N = 6` |
+
+An old packed sample of the point's `N` is unpacked with the point's `shape` and runs, with the numbers of 2026.5.0 (the engine refused another width in 2026.5.0 and before K4, with its own words; T1 keeps the refusal, in the translation's words, before any work).
 
 ### Unchanged, measured (for the record of what a user meets)
 
@@ -133,9 +145,9 @@ class PackedVectors(common.ExplicitEquality):
     def __post_init__(self) -> None:
     def validate(self) -> None:
     @property
-    def d(self) -> int:                            # (open point O1)
+    def d(self) -> int:                            # the number of modes (ruled, decision 117)
     @property
-    def N(self) -> int:                            # (open point O1)
+    def N(self) -> int:                            # the packed width (ruled, decision 117)
     def __repr__(self) -> str:
 
     @classmethod
@@ -149,13 +161,14 @@ class PackedVectors(common.ExplicitEquality):
 
     def unpack(self) -> Tuple[NDArray, ...]:      # len=d, elm_shape=lead+(Ni,): the padding cut off
 
-    def allclose(                                  # (open point O2)
+    def allclose(                                  # (ruled, decision 117)
             self,
             other:  'PackedVectors',
             rtol:   Optional[float] = None,        # None: the ambient jax-aware default (safety.comparison_rtol)
             atol:   Optional[float] = None,        # None: 0.0
-    ) -> bool:                                     # the real parts close, mode by mode; the padding not read
-    def corewise_equal(                            # (open point O2)
+    ) -> bool:                                     # the real parts close (one norm-relative test over all modes);
+                                                   #   the padding and N not read; other mode sizes raise
+    def corewise_equal(                            # (ruled, decision 117)
             self,
             other:  'PackedVectors',
     ) -> bool:                                     # the same mode sizes and bitwise-equal arrays (padding included)
@@ -330,7 +343,7 @@ class LeastSquaresBatch:
     ) -> None:
 
     @property
-    def data(self) -> fb.LeastSquaresBatch:              # the backend batch: the same fields, a PackedVectors as .array
+    def data(self) -> 't3toolbox.backend.fitting.LeastSquaresBatch':              # the backend batch: the same fields, a PackedVectors as .array
 
     def pack(
             self,
@@ -367,7 +380,7 @@ def prepare_batch(
         who:    str,                         # the entry, for the messages: 'local_model', 'newton_cg', ...
         what:   str = 'the batch',           # 'the validation batch' | 'the batch a draw returned'
         check:  bool = True,                 # False: a ragged batch is not checked (a draw's, every step)
-) -> typ.Optional[typ.Union[fb.LeastSquaresBatch, object]]:          # what the backend takes: the batch's .data
+) -> typ.Optional[typ.Union['t3toolbox.backend.fitting.LeastSquaresBatch', object]]:          # what the backend takes: the batch's .data
 ```
 
 `LocalModel`: `batch` (returns `typ.Union[LeastSquaresBatch, object]`: the frontend batch, or a user's batch as the
@@ -409,11 +422,14 @@ class PackedVectors(common.ExplicitEquality):
     Make one from the ragged form with :py:meth:`pack`, read it back with :py:meth:`unpack`. Every uniform method
     compares ``mode_sizes`` with its tensor's ``shape`` and the width ``N`` with its tensor's ``N``, so data of other
     widths are refused where they enter. There is no arithmetic on the class: compute on ``.array`` and wrap the result
-    with ``dataclasses.replace(v, array=new)``, which keeps the mode sizes. The padding is not checked (whatever it
-    holds, the uniform functions do not read it); every ``PackedVectors`` the library returns has zeros there.
+    with ``dataclasses.replace(v, array=new)``, which keeps the mode sizes. The padding is not checked: it may hold
+    any finite value, which the uniform functions do not let reach a real entry (a non-finite value there is not
+    guarded against); every ``PackedVectors`` the library returns has zeros there.
 
-    The structure is checked when the object is made (also when jax rebuilds it), so ``jax.vmap`` over a
-    ``PackedVectors`` is not supported (its first axis is the modes); stack samples on ``W`` instead.
+    The structure is checked when the object is made, and when jax rebuilds it: ``array`` is read by its ``shape``, so
+    jax's abstract values pass (``jax.eval_shape``, lowering with ``jax.ShapeDtypeStruct`` arguments). ``jax.vmap``
+    over the mode axis is not supported, and not always refused (its first axis is the modes); stack samples on ``W``
+    instead.
 
     Examples
     --------
@@ -458,7 +474,7 @@ class PackedVectors(common.ExplicitEquality):
         for a wrong count or size. Run when the object is made, and when jax rebuilds it."""
 ```
 
-`d`, `N` (if ruled, O1): `"""The number of modes, the array's first axis."""`; `"""The packed width, the array's last
+`d`, `N` (ruled, decision 117): `"""The number of modes, the array's first axis."""`; `"""The packed width, the array's last
 axis (N >= max(mode_sizes)); a uniform method takes a PackedVectors of its own N."""`
 
 `__repr__` (structure, never the values; it never raises): `PackedVectors(mode_sizes=(4, 5, 6), N=6, array of shape
@@ -514,7 +530,23 @@ axis (N >= max(mode_sizes)); a uniform method takes a PackedVectors of its own N
         """
 ```
 
-`allclose`, `corewise_equal` (if ruled, O2): written with the ruling.
+`allclose`, `corewise_equal` (ruled, decision 117; the reviewer's detail: different mode sizes raise):
+
+```python
+        """Whether what the two objects REPRESENT is numerically equal: the real parts of all modes,
+        ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other
+        ``allclose``); the padding and the packed width ``N`` are not read. Structural mismatches raise, as for a
+        ``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors`` (``TypeError``), other mode sizes or arrays of
+        other shapes but in ``N`` (``ValueError``). ``rtol=None`` is the ambient jax-aware default
+        (:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise check is
+        :py:meth:`corewise_equal`; ``==`` is not defined."""
+
+        """Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding
+        included. ``False`` on any mismatch (another type among them), never raises. For what the objects represent use
+        :py:meth:`allclose`."""
+```
+
+(Their doctests are written with the other listed texts, before the build.)
 
 The module's `__all__` gains `'PackedVectors'` (first); the module docstring gains one sentence after its first
 paragraph: "Its per-mode objects (the samples and the outputs of sampling, a fit's probe data) are
@@ -565,7 +597,8 @@ class LeastSquaresBatch:
 
     Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes this
     class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed batch of its mode sizes
-    and its ``N``. A batch of a user's own type passes unread. ``==`` is not defined (compare the fields you mean).
+    and its ``N``. A batch of a user's own type passes with its arrays unread; its ``check``, if it has one, is called
+    where it enters. ``==`` is not defined (compare the fields you mean).
 
     Examples
     --------
@@ -622,7 +655,8 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
         """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with ``minibatch_scale = n / b``
         and ``drawn_indices = indices``: :py:meth:`t3toolbox.backend.fitting.LeastSquaresBatch.take` on :py:attr:`data`,
         its packed members wrapped again with this batch's mode sizes. Traceable, ``b`` static; what a draw for the
-        stochastic optimizers returns (``draw=lambda rng: batch.take(rng.choice(n, b, replace=False))``)."""
+        stochastic optimizers returns (``draw=lambda rng: batch.take(rng.choice(n, b, replace=False))``). The drawn
+        members' padding is the batch's own, as given (a batch made by :py:meth:`pack` has zeros there)."""
 ```
 
 `data_metric`:
@@ -632,10 +666,10 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
         (:py:meth:`t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
         form: for the probe kind a tuple or a list of ``d`` arrays on a ragged batch, a
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the batch's mode sizes on a packed one
-        (the result a ``PackedVectors`` of the same sizes); for apply and entries one array. The padding of a packed
-        ``r`` is multiplied like the rest, as the backend metric's (it states zero padding in: zero stays zero, and a
-        ``PackedVectors`` the library returns has zeros there). ``r`` of the other form raises a ``TypeError``; a
-        ``PackedVectors`` of other mode sizes or width a ``ValueError``."""
+        (the result a ``PackedVectors`` of the same sizes, its padding exactly zero whatever ``r``'s held: the padding
+        is selected away with the mode sizes, which the backend metric does not have); for apply and entries one array.
+        ``r`` of the other form raises a ``TypeError``; a ``PackedVectors`` of other mode sizes or width a
+        ``ValueError``."""
 ```
 
 `check`:
@@ -661,11 +695,12 @@ entries batch packed: `packed` with no mode sizes; no per-mode member: `no per-m
     '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
     optimizers, a validation batch and each batch a user's draw returns share it): a frontend
     :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
-    width (two static tuples); on the ragged layer it is checked (``batch.check(x.shape, stack_shape=x.stack_shape)``,
-    unless ``check=False``: a draw's batch, every step). It returns the batch's :py:attr:`~LeastSquaresBatch.data`, the
+    width (two static tuples); then, on both layers, it is checked whole (``batch.check(x.shape,
+    stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes: structural, before any work),
+    unless ``check=False`` (a draw's batch, every step). It returns the batch's :py:attr:`~LeastSquaresBatch.data`, the
     backend batch. A backend ``LeastSquaresBatch`` is refused (its packed members carry no widths, so nothing could
-    compare them); a batch of any other type, a user's own, passes unread. What survives packing (``d``, the ranks,
-    ``W``, the jets, ``C``) the engine checks on the packed form.'''
+    compare them); a batch of any other type, a user's own, passes with its arrays unread, its ``check`` called if it
+    has one. The engine checks the packed form again on every call (the backend user's checks).'''
 ```
 
 ---
@@ -750,7 +785,7 @@ shape `W`). The result is the ragged method's at `tuple(index)`: shape `W` (`W +
 `x.to_dense()[tuple(index)]`. A tuple or a list is refused there, naming `pack_index` (the multi-index is the ragged
 layer's form; a per-mode argument of the uniform layer is one array), and so is a bool array. An index has no edge, so
 nothing is padded and it is a bare array, not a `PackedVectors`; a negative coordinate counts from its mode's own size,
-not from the padded `N`. In a fit, the batch packs its index once: `LeastSquaresBatch('entries', (), index, y).pack()`.
+not from the padded `N`. A list of `d` integers is refused like a tuple (the ragged layer takes it; here it is the commonest slip); `np.array((True, 0, 1))` is numpy's own conversion to `int64`, made before the library sees it, so its bool is read as 1. In a fit, the batch packs its index once: `LeastSquaresBatch('entries', (), index, y).pack()`.
 
 ```python
 >>> import numpy as np
@@ -774,6 +809,9 @@ True
 >>> grid = np.stack([rows, cols, np.full((2, 3), 5)])                  # (d,) + W = (3, 2, 3)
 >>> print(ux.entries(grid).shape, bool(np.allclose(ux.entries(grid), X[tuple(grid)])))
 (2, 3) True
+>>> flat = np.array([7, 30, 119])                                       # positions in X.ravel()
+>>> print(bool(np.allclose(ux.entries(np.stack(np.unravel_index(flat, x.shape))), X.ravel()[flat])))
+True
 >>> above = pack_index(np.nonzero(X > 1.0))                            # numpy's makers give the ragged form: pack it
 >>> print(bool(np.allclose(ux.entries(above), X[X > 1.0])))
 True
@@ -783,6 +821,12 @@ True
 Traceback (most recent call last):
     ...
 TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); ...
+>>> ux.entries([3, 1, 2])                                               # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list (ragged); ...
+>>> print(np.array((True, 0, 1)).dtype, bool(np.isclose(ux.entries(np.array((True, 0, 1))), X[1, 0, 1])))   # numpy's int64
+int64 True
 >>> ux.entries(packed.astype(bool))                                    # doctest: +IGNORE_EXCEPTION_DETAIL
 Traceback (most recent call last):
     ...
@@ -800,5 +844,5 @@ ndarray (3, 4)
 ```
 ````
 
-Run on the prototype (`drafts/doc_uniform_entries.txt`, 27 examples, all pass). `UniformTuckerTensorTrain.entries`'
+Run on the prototype (`drafts/doc_uniform_entries.txt`, 32 examples, all pass; revision 1 adds the list, `np.unravel_index` and numpy's bool conversion: review r1 F11). `UniformTuckerTensorTrain.entries`'
 docstring keeps the one-entry example and the refusal of the tuple, with a pointer here (§4 (a)).

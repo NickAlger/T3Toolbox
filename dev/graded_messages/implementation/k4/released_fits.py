@@ -85,3 +85,33 @@ report("mc_sgd(G, 'apply', ww, y, ux0, rng, 20, draw=old)",
        lambda: opt.mc_sgd(G, 'apply', ww, ya, x0, np.random.default_rng(0), 20, draw=old_draw, max_iter=10))
 report("adam(UNIFORM_COREWISE, 'apply', ww, y, ux0, rng, 20)",
        lambda: opt.adam(ut3m.UNIFORM_COREWISE, 'apply', ww, ya, x0, np.random.default_rng(0), 20, max_iter=10))
+
+
+# F1 (review r1): the old form with a PACKED sample on a uniform x0 (2026.5.0's uniform layer took it)
+def packed(vs, N=6):
+    out = np.zeros((len(vs),) + vs[0].shape[:-1] + (N,))
+    for i, v in enumerate(vs):
+        out[i, ..., :v.shape[-1]] = v
+    return out
+
+
+report("newton_cg(G, 'probe', packed ww, y list, ux0)", lambda: opt.newton_cg(G, 'probe', packed(ww), yp, x0,
+                                                                              max_newton=4))
+report("newton_cg(G, 'probe', packed ww, packed y, ux0)", lambda: opt.newton_cg(G, 'probe', packed(ww), yp_packed, x0,
+                                                                                max_newton=4))
+report("newton_cg(G, 'apply', packed ww, y, ux0, packed val_sample)",
+       lambda: opt.newton_cg(G, 'apply', packed(ww), ya, x0, max_newton=4, val_sample=packed(ww), val_data=ya))
+report("newton_cg(G, 'probe_derivatives', packed (ww, pp), order=1)",
+       lambda: opt.newton_cg(G, 'probe_derivatives', (packed(ww), packed(pp)), yd, x0, order=1, max_newton=4))
+
+
+def old_draw_packed(rng):
+    i = rng.choice(n, 20, replace=False)
+    return packed([w[i] for w in ww]), ya[i]
+
+
+report("mc_sgd(G, 'apply', packed ww, y, ux0, draw=old packed)",
+       lambda: opt.mc_sgd(G, 'apply', packed(ww), ya, x0, np.random.default_rng(0), 20, draw=old_draw_packed,
+                          max_iter=10))
+report("newton_cg(G, 'apply', ww packed to N + 2 = 8, y, ux0)", lambda: opt.newton_cg(G, 'apply', packed(ww, 8), ya,
+                                                                                      x0, max_newton=4))

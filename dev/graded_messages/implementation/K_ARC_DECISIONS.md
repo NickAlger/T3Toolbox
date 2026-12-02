@@ -905,3 +905,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
      which reverses the notes' §3c; only `np.stack`); and **whether the frontend batch gets an `unpack()`** (a
      public name the plan does not have; without it a refusal names no way back from a packed batch). The session
      pauses for the maintainer at 11:00 CT on 2026-12-02; the implementer revises what fits before then.
+119. **The session paused at the maintainer's request with K4's design at revision 1** (2026-12-02, 09:50 CT; he
+     needed his machine at 11:00 and asked for an opportune stopping point). The implementer's revision answers
+     every finding of round 1 (the translation accepts an old packed sample of the start's width and refuses another
+     width, as 2026.5.0 and today do: the same fitted tensors to 10 digits on three trees, by its records); one
+     scan is owed. A new open point for the maintainer: whether the frontend batch gets a public `unpack()` (O9).
+     Round 2 is a fresh reviewer's on resume. Nothing is running; the working tree holds no library change.

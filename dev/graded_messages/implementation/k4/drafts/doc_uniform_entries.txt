@@ -19,6 +19,9 @@ True
 >>> grid = np.stack([rows, cols, np.full((2, 3), 5)])                  # (d,) + W = (3, 2, 3)
 >>> print(ux.entries(grid).shape, bool(np.allclose(ux.entries(grid), X[tuple(grid)])))
 (2, 3) True
+>>> flat = np.array([7, 30, 119])                                       # positions in X.ravel()
+>>> print(bool(np.allclose(ux.entries(np.stack(np.unravel_index(flat, x.shape))), X.ravel()[flat])))
+True
 >>> above = pack_index(np.nonzero(X > 1.0))                            # numpy's makers give the ragged form: pack it
 >>> print(bool(np.allclose(ux.entries(above), X[X > 1.0])))
 True
@@ -28,6 +31,12 @@ True
 Traceback (most recent call last):
     ...
 TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); ...
+>>> ux.entries([3, 1, 2])                                               # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list (ragged); ...
+>>> print(np.array((True, 0, 1)).dtype, bool(np.isclose(ux.entries(np.array((True, 0, 1))), X[1, 0, 1])))   # numpy's int64
+int64 True
 >>> ux.entries(packed.astype(bool))                                    # doctest: +IGNORE_EXCEPTION_DETAIL
 Traceback (most recent call last):
     ...

@@ -1201,3 +1201,18 @@ resolve. Scratch trees deleted; nothing running. **Not yet written:** prose §4'
 docstrings and the rest, listed (a) to (k)); the step scripts; part A's own red-list run (only the full prototype was
 measured). **Waiting on rulings:** O1 (`d`, `N`) and O2 (`allclose`, `corewise_equal`) are the maintainer's; O5 to O8 the
 orchestrator's.
+
+**After round 1 (2026-12-02, 09:40 to 09:50 CT; revision 1 of the note and the prose; `K4_DESIGN_RESPONSE_r1.md`).**
+Every finding answered and done but **F14's scan**, owed at the start of part T (the rule and the one node,
+`test_frontend_sampling.py:193`, are in note §5.2 MASKED). Decision 117 ruled O1 and O2 yes (`d`, `N`, `allclose`
+raising on other mode sizes, `corewise_equal`). **O3 is open with the maintainer** (options a/b/c in note §9; design
+kept as (a)); **O9 (M) is new**: a frontend batch `unpack()` (recommend no for now; E5 names the per-member route).
+The prototype is now `k4/proto_edit.py` **then** `k4/proto_edit_r1.py` (F1: `_old_sample_ragged` in the translation; F6:
+`array` read by its structure). Records of the round: `k4/released_fits_records_r1.txt` (the old form with packed
+samples on 2026.5.0, the base and the prototype: equal to 10 digits; `N + 2` refused on all three).
+**Round 2 will read:** the note's banner and "Revision 1, what changed", §3.1, §3.5, §3.6, §3.10, §3.12, §5.1, §5.2,
+§7.1, D15 to D17, §9; prose §0 (P1, P8, P9, U7, E5, T1), §1, §2 (padding sentence, `allclose`/`corewise_equal` texts),
+§3 (class, `data_metric`, `take`, `prepare_batch`), §5. **Still owed before the build:** prose §4 (a) to (k) in full
+(with the doctests of `allclose`/`corewise_equal` and of the translation's docstring on the packed sample); F14's scan;
+part A's own red-list run. Pitfall: none of revision 1's design changes (U7, F4's selection, F5's packed check, D15's
+words) is in the prototype except F1 and F6; the build implements them from the note and the prose.
