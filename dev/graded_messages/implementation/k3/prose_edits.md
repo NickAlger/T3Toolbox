@@ -1,4 +1,4 @@
-# K3: the texts (revision 2)
+# K3: the texts (revision 3)
 
 Revision 0 and 1: the designer, 2026-12-01, against `569baaa6`. **Revision 2: part A's implementer, 2026-12-01 night,
 against `f5ba7b30` (library, tests, pages and examples identical to `569baaa6`).** The design is `K3_DESIGN_NOTE.md`
@@ -6,6 +6,15 @@ against `f5ba7b30` (library, tests, pages and examples identical to `569baaa6`).
 prototype (`k3/proto_edit.py`, `k3/proto_edit_r1.py`, then `k3/protoA.py`, applied to a `git archive` of the tree;
 the drafted blocks in `k3/partA_doctests_draft.txt`, run by `k3/partA_rundocs.py`: 10 blocks, 132 examples, 0
 failed). A docstring describes the tree it is in and names no slice or part. `file:line` refer to `f5ba7b30`.
+
+**Revision 3 (part A's implementer, after `K3_partA_TEXTS_REVIEW_r1.md` and the orchestrator's rulings; every
+finding answered in `K3_partA_TEXTS_RESPONSE_r1.md`).** The prototype `k3/protoA.py` extended to it (S2, S4, P1 to
+P3, M1, M2, M10, M13), the drafted doctests rerun on it (10 blocks, 133 examples, 0 failed), its attack recorded
+(`k3/attackA_records.txt`), the battery rerun (315 records, 0 differ). What changed: §0 (R3 reachable on every path,
+S2; R1u for the uniform index, S4; D2b; E1, E2, A4, A7, A8, E5's words); §3 rewritten, every index signature written
+out as it will stand (S3, S5); §5.1 (M6, M7, M8, S4's `_uniform_index`), §5.3 (e) (M3, M5), §5.4 (c) (S2, S5, S7),
+§5.5 (a) (M3, M4), §5.6 (S6: a `See Also` per face), §5.7 (S5, S7, S2's `take`), §5.14 (D2b, P1 ruled), §6 (S1, the
+README). P1 to P3 are ruled yes (decision 102): rows A7, A8 and B0 are the design.
 
 **Status (revision 2).** Everything is in full: §0 (every refusal: revision 2 adds R0, A5, A6, A7, A8, D3, B0 and
 corrects E3 and A4, decision 100 and §8 of the note), §1 to §4 and §6 as revision 1 had them (§7 lists their
@@ -22,20 +31,20 @@ function knows (`d` where it does not). A regex in a test matches the words befo
 | C1 | `packing.check_vectors` (and so every frontend probe / apply method, the batch's `check`) | `vectors` not a tuple or a list (read before `shape`, S1) | `TypeError` | `vectors must be a tuple or a list of <d> arrays, one per mode, the i-th of shape <form> (the ragged form: check before packing, since a packed array has lost the widths N_i); for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` (K2's message with the clause added, M2) |
 | C2 | `packing.check_probe_data`, `check_probe_full_weight` (and the batch's `check`) | `y` / the full weight not a tuple or a list | `TypeError` | K2's message, the clause `; for one packed array use packing.unpack_vectors(packed, mode_sizes)` inserted before `; got <given>` |
 | C3 | `packing.check_index` (every frontend entries method, the batch's `check`) | `index` not a tuple or a list | `TypeError` | K2's, unchanged: `index must be a tuple or a list of <d> integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got <given>` |
-| E1 | `sampling_variables` on a ragged frame (so every ragged entries face) | the index not a tuple or a list | `TypeError` | `sampling_variables: on a ragged frame the entries index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got <given>` |
-| E2 | `sampling_variables` on a ragged frame (every ragged probe / apply face) | the input jets not a tuple or a list | `TypeError` | `sampling_variables: on a ragged frame the input jets are a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` |
+| E1 | `sampling_variables` on a ragged frame (so every ragged entries face) | the index not a tuple or a list | `TypeError` | `sampling_variables: on a ragged frame the entries index is a tuple or a list of <d> integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got <given>` (revision 3: `<d>`, the number, M2) |
+| E2 | `sampling_variables` on a ragged frame (every ragged probe / apply face) | the input jets not a tuple or a list | `TypeError` | `sampling_variables: on a ragged frame the input jets are a tuple or a list of <d> arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` (revision 3: `<d>`) |
 | E3 | `sampling_variables` on a ragged frame | an index of `len != d` | `ValueError` | `sampling_variables: the entries index has one member per mode, d = <d>; got <n>` |
 | E4 | `sampling_variables._data_space_arrays` | ragged frame, a probe `y` / full weight as one array | `TypeError` | `sampling_variables: on a ragged frame <what> of the probe kind is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` |
 | E4b | the same | an apply / entries `y` or full weight given as a tuple or a list (both layouts) | `TypeError` (was `ValueError`) | unchanged words: `sampling_variables: <what> of the <kind> kind is one array, of the type of z; got a <type>` |
-| E5 | `sampling_variables._check_form` (held variables) | ragged frame, a held indexed variable (`Jp`, `c` of probe, `r`) given as one array | `TypeError` | `sampling_variables: on a ragged frame the held <name> is a tuple or a list of <d> arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)` |
+| E5 | `sampling_variables._check_form` (held variables) | ragged frame, a held indexed variable (`Jp`, `c` of probe, `r`) given as one array | `TypeError` | `sampling_variables: on a ragged frame the held <name> (the c of a transpose, the r of a Hessian) is a tuple or a list of <d> arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)` |
 | R1 | `packing._require_index_members`, called with the prefixes `sampling_variables: `, `index_to_one_hot: `, `dense_entries: `, `t3_entries_ambient_transpose: `, `LeastSquaresBatch: ` | a member of a dtype that is not integer (bool, float, a string) | `ValueError` | K2's: `<prefix>index[<i>] must be an integer array; got dtype <dtype>` |
 | R2 | the same | members of different shapes (`(7,)` and `(1,)`, either order) | `ValueError` | K2's: `<prefix>index[<i>] has shape <s>, where index[0] has <s0>: the d arrays of an index have one shape W, exactly (they are not broadcast)` |
-| R3 | the same (`_index_member`) | a member numpy (or jax, for traced leaves, B3) cannot read as one array | `ValueError` | K2's: `<prefix>index[<i>] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array` |
+| R3 | the same (`_index_member`; revision 3: reachable on every path, since the reader runs before anything converts a member, S2) | a member numpy (or jax, for traced leaves, B3) cannot read as one array | `ValueError` | K2's: `<prefix>index[<i>] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array` |
 | L1 | `sampling_variables._require_layout` (the 18 ragged faces) | a uniform point or frame | `TypeError` | `<face> is the ragged layer's function: its point or frame is tuples of cores (a TuckerTensorTrain's .data, a T3Frame's); got a uniform one (supercores); for a uniform object call <module>.<twin>` (e.g. `ut3_sampling.ut3_probe`, `utv_sampling.utv_entries`) |
 | A1 | `index_to_one_hot`, `dense_entries`, `t3_entries_ambient_transpose`, the dense reference's `_setting` | the index not a tuple or a list | `TypeError` | `<function>: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got <given>` |
 | A2 | `t3_probe_ambient_transpose`, `t3_apply_ambient_transpose`, `dense_probe`, `dense_apply`, the reference's `_setting` | `ww` not a tuple or a list | `TypeError` | `<function>: the input jets ww are a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` |
 | A3 | `t3_probe_ambient_transpose` | the probe `c` not a tuple or a list | `TypeError` | `t3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` |
-| A4 | `index_to_one_hot` | `len(index) != len(shape)` | `ValueError` | `index_to_one_hot: the index has one member per mode, <d>; got <n>` |
+| A4 | `index_to_one_hot` | `len(index) != len(shape)` | `ValueError` | superseded by revision 2's A4, below |
 | D2 | the dense reference's `_setting` (its own statement: it imports nothing of the library) | a member of a dtype not integer, or bool; members of two shapes | `ValueError` | `the dense reference: index[<i>] is an integer array (not bool); got dtype <dtype>`; `the dense reference: index[<i>] has shape <s>, where index[0] has <s0>: one shape W, not broadcast` |
 | D1 | the dense reference's `_setting` | a stacked frame (`np.ndim(D[0]) != 2`) | `ValueError` | `the dense reference has no stack C (D[0] has shape <s>): apply it to each element of the stack` |
 | K1 | `packing._check_against_z`, a probe object read mode by mode (the oracle's own sums on a ragged frame) | one array | `TypeError` | `<what> of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form); for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)` |
@@ -48,14 +57,16 @@ changed and added:
 | row | function | condition | exception | message |
 |---|---|---|---|---|
 | E3 (changed: before the members) | `sampling_variables` on a ragged frame | an index of `len != d`, `()` and `[]` included; checked after E1, before R1 to R3 | `ValueError` | `sampling_variables: the entries index has one member per mode, d = <d>; got <n>` |
-| A4 (changed: before the members) | `index_to_one_hot` | `len(index) != len(shape)`, the empty index included; after A1, before R1 to R3 | `ValueError` | `index_to_one_hot: the index has one member per mode, <d>; got <n>` |
+| A4 (changed: before the members) | `index_to_one_hot` | `len(index) != len(shape)`, the empty index included; after A1, before R1 to R3 | `ValueError` | `index_to_one_hot: the index has one member per mode, len(shape) = <d>; got <n>` (revision 3: A6's words, M1) |
 | A5 (new; replaces `dense_entries`' `an index with <d> rows for a tensor with <n> axes`) | `dense_entries` | no member, or more members than `T` has axes; after A1, before R1 to R3 | `ValueError` | `dense_entries: the index has one member per mode, 1 <= d <= T.ndim = <n>; got <d>` |
 | A6 (new, F2) | `t3_entries_ambient_transpose` | `len(index) != len(shape)` (a (d+1)-th member was dropped silently, a (d-1)-th one leaked an `IndexError`); after A1, before R1 to R3 | `ValueError` | `t3_entries_ambient_transpose: the index has one member per mode, len(shape) = <d>; got <n>` |
 | D3 (new) | the dense reference's `_setting` | `len(index) != d`; after A1, before D2 | `ValueError` | `the dense reference: the index has one member per mode, d = <d>; got <n>` |
 | R0 (new) | `packing._require_index_members`, every caller (its own guard, for a caller that does not know `d`: the batch's `_W`, under `n_measurements` and `take`) | no member | `ValueError` | `<prefix>the index has no member: one integer array per mode, d >= 1` |
-| A7 (new; for a ruling, note §9 P1) | the dense reference (`_modes_of_data`: `y`, the full weight and `w_tilde` of the probe kind) | one array | `TypeError` | `the dense reference: <what> of the probe kind is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <type>` |
-| A8 (new; for a ruling, P1) | the same, apply and entries | a tuple or a list | `TypeError` (was `ValueError`) | unchanged words: `<what> of the <kind> kind is one array, got a <type>` |
-| B0 (new; for a ruling, P2) | `LeastSquaresBatch._W` (so `n_measurements`, `take`) | a sample of neither form (`None`, a generator, a dict) | `TypeError` | `LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array whose first axis is the mode (packed); got <given>` |
+| A7 (new; P1, ruled yes) | the dense reference (`_modes_of_data`: `y` and the full weight of the probe kind; `w_tilde` is not read through it) | one array | `TypeError` | `the dense reference: <what> of the probe kind is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array` |
+| A8 (new; P1, ruled yes) | the same, apply and entries | a tuple or a list | `TypeError` (was `ValueError`) | `the dense reference: <what> of the <kind> kind is one array, got a <type>` (the prefix added, M13) |
+| D2b (new, revision 3: S2) | the dense reference's `_setting` (its own lines) | a member numpy cannot read as one array (an uneven nested list) | `ValueError` | `the dense reference: index[<i>] is not one array of integers (numpy cannot read it)` |
+| R1u (new, revision 3: S4, ruled) | `sampling_variables._uniform_index` (every uniform entries call: `ut3_entries` and its twins, a uniform entries fit, `ux.entries`) | an index (packed, or a sequence read as one array) not of an integer dtype, or bool | `ValueError` | `sampling_variables: the entries index must be an integer array; got dtype <dtype>` (R1's words for one array; only the dtype is read, so it holds under `jit`) |
+| B0 (new; P2, ruled yes) | `LeastSquaresBatch._W` (so `n_measurements`, `take`) | a sample of neither form (`None`, a generator, a dict) | `TypeError` | `LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array whose first axis is the mode (packed); got <given>` |
 
 **C1, made exact.** `check_vectors` reads the form before `shape` (S1); its `<d>` is `len(shape)` when `shape` is a
 tuple or a list, else `d`. **The order on each path** (what a test of two faults meets first): the container, then the
@@ -79,7 +90,10 @@ After:
 ```text
     def entries(
             self,
-            index:  Sequence[NDArray],          # index^d: len=d, elm_shape=W, int; a member may be an int or a list
+            index:  typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                        NDArray,                #   exactly (not broadcast); a member is an array, an integer or a
+                        numbers.Integral,       #   (nested) list of integers
+                        typ.Sequence]],
     ) -> NDArray:                               # z: ℝ, shape=W+C
 ```
 
@@ -191,9 +205,12 @@ Signature after (§3.5 of the note):
 
 ```text
 def index_to_one_hot(
-        index:  typ.Sequence[NDArray],  # index^d: len=d, elm_shape=W, int; a member may be an int or a list
-        shape:  typ.Sequence[int],      # the mode sizes N_i, len=d
-) -> typ.Tuple[NDArray, ...]:           # e_index: V_i, len=d, elm_shape=W+(Ni,), in the default float dtype
+        index:  typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly (not
+                    NDArray,             #   broadcast); a member is an array, an integer or a (nested) list of integers
+                    numbers.Integral,
+                    typ.Sequence]],
+        shape:  typ.Sequence[int],       # the mode sizes N_i, len=d
+) -> typ.Tuple[NDArray, ...]:            # e_index: V_i, len=d, elm_shape=W+(Ni,), in the default float dtype
 ```
 
 The second paragraph gains, after "Index semantics are numpy's indexing, ...": nothing; `Parameters` and `Raises`,
@@ -248,29 +265,337 @@ Examples, after (run on the prototype, passed):
     IndexError: index_to_one_hot: mode 0 has the index or indices [3], outside [-3, 3)
 ```
 
-## 3. The signature comment of every ragged index argument
+## 3. The signature of every ragged index argument (revision 3: S3, S5; replaces revision 1's)
 
-Before, in each of `entries.py:38`, `:91`, `:117`, `:159`, `:198`, `:240` (`index: NDArray, # index^d, shape=(d,)+W,
-int: the grid points`), `entries.py:64`, `:289` (`# index^d, shape=(d,)+W, int`), `tucker_tensor_train.py:3934`,
-`:4043`, `:4124`, `:4199` and `manifold.py:878`, `:959` (`# index^d, shape=(d,)+W, int (a nested list is converted)`).
-After, the annotation `typ.Sequence[NDArray]` (`Sequence[NDArray]` in the frontend modules, as their other arguments)
-and the comment `# index^d: len=d, elm_shape=W, int; a member may be an int or a list` (with `: the grid points` kept
-where it was). Each line checked within 120 columns in the build; the six of `entries.py` keep their column.
+**One type, written out, everywhere K3 writes a ragged index** (decision 92 as ruled on S5):
+`typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]]`, a member being an array, an integer or a (nested)
+list. `numbers.Integral` holds for numpy's integer scalars on both generations (measured: `int8`, `int32`, `int64`,
+`uint16`, `intp` on numpy 2.4.6 / Python 3.11 and numpy 1.22.4 / Python 3.9). A Python `bool` is an `Integral` too,
+and is refused at run time (R1); `np.bool_` is not one, and is refused likewise; the comment says "not bool", what the
+type cannot. The type is longer than any column it sits in, so it is wrapped, one name a line, under its bracket, and
+the comment keeps its group's column, continued under its own first line (`signature_style.md`, "Pathologically long
+types"). Where the column is too close for the bracket line, the whole signature's comment column moves right (said
+at each). The modules that did not import it import `numbers` (`entries`, `jets`, `tucker_tensor_train`, `manifold`;
+`packing` has it; `fitting` gains it with D9). Where the index's members are already arrays (inside the engine, after
+the reader; `w_one_hot_step`), the exact type is `typ.Union[typ.Sequence[NDArray], NDArray]`. Every block of the
+public functions below is generated from the tree's signature with only the index lines changed (`k3/partA_sigs.py`);
+every line within 120 columns.
 
-The engine's `sample` (`sampling_variables.py:1782-1784`), before:
-
+#### `backend/entries.py:35` `t3_entries`
 ```text
-        sample:            typ.Any,                          # ww: P_in_i⊗V_i, the input jets, len=d,
-                                                             #   elm_shape=F_in_i+W+(Ni,);
-                                                             #   entries: index^d, shape=(d,)+W, int
+def t3_entries(
+        x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores), elm_shapes
+                                                         #   C+(nDi,Ni), C+(ri,nDi,r(i+1))
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
+) -> NDArray:                               # z: ℝ, shape=W+C
+```
+#### `backend/entries.py:63` `t3_entries_ambient_transpose` (the comment column moved 1 to the right for the whole signature)
+```text
+def t3_entries_ambient_transpose(
+        index:              typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                                NDArray,             #   exactly (not broadcast); a member is an array, an integer or a
+                                numbers.Integral,    #   (nested) list of integers
+                                typ.Sequence]],
+        shape:              typ.Sequence[int],       # ambient dims (N0,...,N(d-1)) -- to size the one-hots
+        c:                  NDArray,                 # ℝ, shape=W+C
+        sum_over_samples:   bool = False,            # True: W becomes the CP rank (scatter-adds collisions)
+) -> typ.Sequence[NDArray]:  # canonical (CP) factors: E*, len=d, ith elm_shape=stack_shape+(R, Ni)
+```
+#### `backend/entries.py:88` `tv_entries`
+```text
+def tv_entries(
+        frame:             typ.Tuple,                    # the base point: (D, U, L, R)
+        variations:        typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
+) -> NDArray:                               # Jp: ℝ, shape=W+K+C
+```
+#### `backend/entries.py:115` `tv_entries_transpose`
+```text
+def tv_entries_transpose(
+        frame:             typ.Tuple,                    # the base point: (D, U, L, R)
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
+        c:                 NDArray,                      # ℝ, shape=W+[K]+C
+        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],                         # V blocks: X*, len=d, elm_shape=[W]+[K]+C+(nUi,Ni)
+        typ.Tuple[NDArray, ...],                         # H blocks: X*, len=d, elm_shape=[W]+[K]+C+(rLi,nDi,rR(i+1))
+]:
+```
+#### `backend/entries.py:157` `t3_entries_corewise_tangent`
+```text
+def t3_entries_corewise_tangent(
+        x:                 typ.Tuple,                    # the point: X, (B, G), whose cores the directions vary
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
+        core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
+) -> NDArray:                               # J x_dot: ℝ, shape=W+K+C
+```
+#### `backend/entries.py:196` `t3_entries_corewise_transpose`
+```text
+def t3_entries_corewise_transpose(
+        x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores)
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
+        c:                 NDArray,                      # ℝ, shape=W+[K]+C
+        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],                         # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
+        typ.Tuple[NDArray, ...],                         # TT-core blocks:     X*, len=d,
+                                                         #   elm_shape=[W]+[K]+C+(ri,nDi,r(i+1))
+]:
+```
+#### `backend/entries.py:238` `t3_entries_corewise_hessian`
+```text
+def t3_entries_corewise_hessian(
+        x:                 typ.Tuple,                    # the point: X, (B, G), whose cores the directions vary
+        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
+                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
+                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
+                               typ.Sequence]],
+        c:                 NDArray,                      # ℝ, shape=W+C
+        core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
+        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],                         # Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
+        typ.Tuple[NDArray, ...],                         # TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
+]:
+```
+#### `backend/entries.py:287` `dense_entries` (the comment column moved 1 to the right for the whole signature)
+```text
+def dense_entries(
+        T:      NDArray,                 # E, shape=C+(N0,...,N(d-1))
+        index:  typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly (not
+                    NDArray,             #   broadcast); a member is an array, an integer or a (nested) list of integers
+                    numbers.Integral,
+                    typ.Sequence]],
+) -> NDArray:                            # z: ℝ, shape=W+C
+```
+#### `backend/jets.py:1596` `index_to_one_hot` (the comment column moved 1 to the right for the whole signature)
+```text
+def index_to_one_hot(
+        index:  typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly (not
+                    NDArray,             #   broadcast); a member is an array, an integer or a (nested) list of integers
+                    numbers.Integral,
+                    typ.Sequence]],
+        shape:  typ.Sequence[int],       # the mode sizes N_i, len=d
+) -> typ.Tuple[NDArray, ...]:            # e_index: V_i, len=d, elm_shape=W+(Ni,), in the default float dtype
+```
+#### `backend/packing.py:390` `pack_index`
+```text
+def pack_index(
+        index:  typ.Sequence[typ.Union[            # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                    NDArray,                       #   exactly (not broadcast); a member is an array, an integer or a
+                    numbers.Integral,              #   (nested) list of integers
+                    typ.Sequence]],
+) -> NDArray:                                      # index^d: shape=(d,)+W, int
+```
+#### `backend/packing.py:535` `check_index`
+```text
+def check_index(
+        index:  typ.Sequence[typ.Union[       # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly
+                    NDArray,                  #   (not broadcast); a member is an array, an integer or a (nested) list
+                    numbers.Integral,         #   of integers
+                    typ.Sequence]],
+        shape:  typ.Sequence[int],            # the mode sizes (N_0, ..., N_(d-1))
+) -> None:
+```
+#### `backend/packing.py:713` `check_entries_data`
+```text
+def check_entries_data(
+        y:            typ.Union[NDArray, numbers.Number],   # Y*: shape=W+C or a number; each C axis C's size or 1
+
+        index:        typ.Sequence[typ.Union[     # index^d, good: len=d, elm_shape=W, an integer dtype (not bool), one
+                          NDArray,                #   W exactly (not broadcast); a member is an array, an integer or a
+                          numbers.Integral,       #   (nested) list of integers
+                          typ.Sequence]],
+        stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
+) -> None:
+```
+#### `backend/packing.py:792` `check_entries_full_weight`
+```text
+def check_entries_full_weight(
+        full_weight:  typ.Union[NDArray, numbers.Number],   # shape=W+C or a number; each W and C axis its size or 1
+
+        index:        typ.Sequence[typ.Union[     # index^d, good: len=d, elm_shape=W, an integer dtype (not bool), one
+                          NDArray,                #   W exactly (not broadcast); a member is an array, an integer or a
+                          numbers.Integral,       #   (nested) list of integers
+                          typ.Sequence]],
+        stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
+) -> None:
+```
+#### `tucker_tensor_train.py:3458` `entries`
+```text
+    def entries(
+            self,
+            index:  typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                        NDArray,                #   exactly (not broadcast); a member is an array, an integer or a
+                        numbers.Integral,       #   (nested) list of integers
+                        typ.Sequence]],
+    ) -> NDArray:                               # z: ℝ, shape=W+C
+```
+#### `tucker_tensor_train.py:3933` `entries_ambient_transpose`
+```text
+    def entries_ambient_transpose(
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            shape:             Sequence[int],              # the mode sizes (N0, ..., N(d-1))
+            c:                 NDArray,                    # ℝ, shape=W+C
+            sum_over_samples:  bool = False,               # True: W becomes the CP rank (collisions scatter-add)
+    ) -> Sequence[NDArray]:                                # CP factors: E*, len=d, elm_shape=stack+(R,Ni)
+```
+#### `tucker_tensor_train.py:4041` `entries_corewise_transpose`
+```text
+    def entries_corewise_transpose(
+            self,
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            c:                 NDArray,                    # ℝ, shape=W+[K]+C
+            sum_over_samples:  bool = True,                # False: W joins the stack
+    ) -> Tuple[
+            Tuple[NDArray, ...],                  # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
+            Tuple[NDArray, ...],                  # TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
+    ]:
+```
+#### `tucker_tensor_train.py:4122` `entries_corewise_tangent`
+```text
+    def entries_corewise_tangent(
+            self,
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+    ) -> NDArray:                                          # J x_dot: ℝ, shape=W+K+C
+```
+#### `tucker_tensor_train.py:4197` `entries_corewise_hessian`
+```text
+    def entries_corewise_hessian(
+            self,
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            c:                 NDArray,                    # ℝ, shape=W+C
+            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+    ) -> Tuple[
+            Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
+            Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
+    ]:
+```
+#### `manifold.py:876` `entries`
+```text
+    def entries(
+            self,
+            index:  typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                        NDArray,                #   exactly (not broadcast); a member is an array, an integer or a
+                        numbers.Integral,       #   (nested) list of integers
+                        typ.Sequence]],
+    ) -> NDArray:                               # Jp: ℝ, shape=W+K+C
+```
+#### `manifold.py:957` `entries_transpose`
+```text
+    def entries_transpose(
+            frame:             bvf.T3Frame,
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            c:                 NDArray,                    # ℝ, shape=W+[K]+C
+            sum_over_samples:  bool = True,                # False: keep the sample stack W (W+K tangents)
+    ) -> 'T3Tangent':                                      # X*, in a T3Tangent at frame (before the projection);
+                                                           #   tangent stack [W]+[K], frame stack C
 ```
 
-after (the engine holds both layers until K5; the exact type written out, decision 92):
-
+#### `backend/sampling_variables.py:1778` `sampling_variables`: `sample` (the other arguments unchanged)
 ```text
-        sample:            typ.Union[typ.Sequence[NDArray], NDArray],   # ww: P_in_i⊗V_i, the input jets, len=d,
-                                                             #   elm_shape=F_in_i+W+(Ni,); entries: index^d, len=d,
-                                                             #   elm_shape=W, int; uniform: packed, (d,)+...
+        sample:            typ.Union[                        # ww: P_in_i⊗V_i, the input jets, len=d,
+                               typ.Sequence[typ.Union[       #   elm_shape=F_in_i+W+(Ni,); entries: index^d, len=d,
+                                   NDArray,                  #   elm_shape=W, an integer dtype (not bool), one W
+                                   numbers.Integral,         #   exactly, a member an array, an integer or a
+                                   typ.Sequence]],           #   (nested) list; on the uniform layout packed,
+                               NDArray,                      #   (d,)+F_in+W+(N,) or (d,)+W
+                           ],
+```
+#### `backend/sampling_variables.py:1061` `_read_setting`: `sample` (a group of its own; the members are arrays here)
+```text
+        stores:           typ.Dict[str, typ.Sequence[NDArray]],   # D, U, L, R; or on a corewise point D, L only
+
+        sample:           typ.Union[typ.Sequence[NDArray], NDArray],   # the input jets; or the entries kind's index,
+                                                                       #   its members arrays: ragged len=d,
+                                                                       #   elm_shape=W; uniform (d,)+W
+
+        order:            typ.Tuple[int, ...],
+```
+#### `backend/sampling_variables.py:1100` `_check_stacks`: `sample` (a group of its own)
+```text
+        stores:   typ.Dict[str, typ.Sequence[NDArray]],     # D, U, L, R; or on a corewise point D, L
+
+        sample:   typ.Union[typ.Sequence[NDArray], NDArray],   # the input jets; or the entries kind's index, its
+                                                               #   members arrays: ragged len=d, uniform (d,)+W
+
+        Vc:       typ.Optional[typ.Sequence[NDArray]],
+```
+#### `backend/sampling_steps.py:847` `w_one_hot_step`: `index` (a group of its own)
+```text
+        index:  typ.Union[typ.Sequence[NDArray], NDArray],   # index^d, int: ragged len=d, elm_shape=W; uniform (d,)+W
+
+        D:      typ.Sequence[NDArray],      # the Tucker cores, read for the mode sizes N_i and the dtype
+```
+#### `backend/packing.py:358` `_index_member` and `:373` `_require_index_members`
+```text
+def _index_member(
+        member:  typ.Union[NDArray, numbers.Integral, typ.Sequence],   # one mode's member of an index: an array, an
+                                                                      #   integer or a (nested) list of integers
+        where:   str,                                                 # 'pack_index: index[1]', for the message
+) -> NDArray:                                                         # the member as one array: itself if an array,
+                                                                      #   else read by the array module of its leaves
+
+
+def _require_index_members(
+        index:  typ.Sequence[typ.Union[       # index^d: len=d, the members as given (an array, an integer or a
+                    NDArray,                  #   (nested) list of integers)
+                    numbers.Integral,
+                    typ.Sequence]],
+        name:   str,                          # the caller's prefix for the messages, 'sampling_variables: '
+) -> typ.Tuple[NDArray, ...]:                 # the members as arrays: len=d, elm_shape=W, an integer dtype (not bool)
+```
+#### `backend/fitting.py:120` the batch's fields (`__init__` takes the same three types, written out on one line each, with no comment, as today)
+```text
+    kind:             str                                         # 'probe' | 'apply' | 'entries'; static (aux_data)
+    order:            typ.Tuple[int, ...]                         # the jet shape, Python ints; entries (); static
+    sample:           typ.Union[                                  # P_in_i⊗V_i (the input jets ww) | index^d
+                          typ.Sequence[typ.Union[                 #   (entries): ragged len=d (a member of an index
+                              NDArray,                            #   an array, an integer or a nested list), or
+                              numbers.Integral,                   #   packed (d,)+...
+                              typ.Sequence]],
+                          NDArray,
+                      ]
+    y:                typ.Optional[typ.Union[                     # Y*: probe len=d, F+W+C+(Ni,), or packed
+                          typ.Sequence[NDArray], NDArray,         #   (d,)+F+W+C+(N,); apply F+W+C; entries W+C (a
+                          numbers.Number]] = None                 #   number: 0-d)
+
+    block_weight:     typ.Optional[typ.Union[NDArray, float]] = None   # probe (d,)+F, apply F, entries (); None = ones
+    full_weight:      typ.Optional[typ.Union[                          # z's shape, W and C axes 1 or full, in y's
+                          typ.Sequence[NDArray], NDArray,              #   form; None = ones
+                          numbers.Number]] = None
 ```
 
 ## 4. The batch (`backend/fitting.py`)
@@ -334,7 +659,8 @@ After:
 ```text
 **The entries kind** is the apply kind at the unit vectors ``e_index``, with no jets (``order = ()`` only). Its sample
 is the integer ``index``, numpy's multi-index: on the ragged layout ``d`` integer arrays of one shape ``W`` (a member
-may be a Python integer or a list; each is converted once, on entry), on the uniform layout one array ``(d,) + W``. It
+may be a Python integer or a list, read once, on entry), on the uniform layout one array ``(d,) + W`` (a sequence given
+there is read as one array). It
 is neither counted for the dtype nor cast. Its rows are derived from the apply kind's by one declared table of steps:
 ```
 
@@ -346,12 +672,15 @@ The paragraph added:
 ```text
 **The ragged layout takes sequences only.** On a ragged frame every per-mode argument is a tuple or a list of ``d``
 arrays: the sample (the input jets, or the index), a probe ``y`` and full weight, and a held per-mode variable. One
-array there is refused with a ``TypeError`` naming the fix (``tuple(index)`` for an index; for vectors
-:py:func:`~t3toolbox.backend.packing.unpack_vectors`), since a packed array has lost the mode sizes. An index's count
-is checked first (a ``ValueError``, the empty index included), then its members by the one reader of an index
-(``packing._require_index_members``): each of an integer dtype that is not bool, all of one shape ``W`` exactly
-(members of two shapes would broadcast silently in the gathers), a ``ValueError`` otherwise. The members stay a tuple
-through the run: the site rows read ``index[i]``, and nothing stacks them.
+array there is refused with a ``TypeError`` naming the fix: for vectors
+:py:func:`~t3toolbox.backend.packing.unpack_vectors`, since a packed array has lost the mode sizes; for an index
+``tuple(index)``, since one array is not numpy's multi-index and its first axis is not read as the mode by guess. An
+index's count is checked first (a ``ValueError``, the empty index included), then its members by the one reader of
+an index (``packing._require_index_members``, which returns them as arrays: nothing converts a member before it or
+again after it): each of an integer dtype that is not bool, all of one shape ``W`` exactly (members of two shapes
+would broadcast silently in the gathers), a ``ValueError`` otherwise. The members stay a tuple through the run: the
+site rows read ``index[i]``, and nothing stacks them. On the uniform layout the index's dtype is read (an integer,
+not bool), its values against the real mode sizes.
 ```
 
 **(c) `_read_setting`'s signature (`:1064`).** `sample: typ.Any, # the input jets; or the entries kind's index, (d,)+W`
@@ -362,11 +691,22 @@ becomes
                                                                        #   ragged len=d, elm_shape=W; uniform (d,)+W
 ```
 
-(its two neighbours keep their column; the line is in a group of its own, as `held_Jp`'s comment is). The code reads
-`W` off `sample[0]` for a ragged index (`np.shape(sample[0])`), off `np.shape(sample)[1:]` for a packed one.
+(written out in §3). The code reads `W` off `sample[0]` for a ragged index (`np.shape(sample[0])`), off
+`np.shape(sample)[1:]` for a packed one; the comment at `:1077`, `# the grid points, (d,) + W: no jets`, becomes
+`# the grid points, len=d (ragged) or (d,)+W (uniform): no jets` (M8).
 
-**(d) `_check_stacks` (`:1103`, `:1116-1119`).** The signature comment `# the input jets; or the entries kind's index`
-is kept, with the annotation `typ.Union[typ.Sequence[NDArray], NDArray]` (its type was `typ.Any`). In the docstring,
+**(c') `_uniform_index`** (`:1557-1564`, S4, ruled): the dtype read first (`index.dtype` of an array, of
+`np.asarray(index)` otherwise), R1u's `ValueError` for a dtype not integer or bool. The docstring after:
+
+```text
+    """The entries kind's index on a padded ``D``: of an integer dtype, not bool (a bool would be read as 0 and 1;
+    only the dtype is read, so this holds under ``jax.jit``); as on the ragged layout, a numpy index outside
+    ``[-N_i, N_i)`` raises an ``IndexError`` (on the padded layout it would read a masked column, a silent zero), and
+    a negative one counts from ``N_i``, not from the padded ``N``. A jax index (maybe traced) cannot be checked for
+    its range: one out of range reads a zero column."""
+```
+
+**(d) `_check_stacks` (`:1103`, `:1116-1119`).** The signature: §3 (its type was `typ.Any`). In the docstring,
 "``y`` and the two weights are checked by ``_check_y``, ``_check_full_weight`` and ``_check_block_weight`` (where they
 allow a size of 1, it is meant), the jet sizes by the checkers of :py:mod:`t3toolbox.backend.jets`. Its cost is ..."
 becomes:
@@ -446,7 +786,8 @@ The `sample` parameter (`:1837-1841`) after:
         ``'entries'``, the grid points ``index``, numpy's multi-index: ``d`` integer arrays of one shape ``W`` (a
         member may be a Python integer or a list), never cast and not counted for the dtype. On the ragged layout a
         tuple or a list, never one array. On the uniform layout the input jets may come packed,
-        ``(d,)+F_in+W+(N,)``, or ragged (the engine packs them), and the index is one array ``(d,)+W``.
+        ``(d,)+F_in+W+(N,)``, or ragged (the engine packs them), and the index packed, ``(d,)+W``, or ragged (read
+        as one array here).
 ```
 
 The `y` parameter (`:1848-1853`): "probe ``len=d`` (a tuple, a list, or one array whose first axis is the mode),"
@@ -532,9 +873,9 @@ and the four functions under it deleted (to the end of the file).
 **(e) `index_to_one_hot`.** Signature, `Parameters`, `Raises` and the examples: §2 (unchanged; rerun, passed). Its
 third paragraph (`:1607`), "The vectors are numpy for a numpy index and jax for a jax index (a traced one
 included), ..." becomes "The vectors are numpy when every member is numpy (or a Python integer or list), and jax when
-a member is a jax array (a traced one included), ..." (the rest unchanged). A sentence added at the end of the first
-paragraph: "The index is numpy's multi-index, a tuple or a list of ``d`` members: one array of shape ``(d,) + W`` is
-refused, ``tuple(index)`` makes it one."
+a member is or holds a jax array (a traced one, or a list of traced scalars, included), ..." (the rest unchanged). A
+sentence added at the end of the first paragraph: "The index is a tuple or a list of ``d`` members (a tuple of them is
+numpy's multi-index): one array of shape ``(d,) + W`` is refused, ``tuple(index)`` makes it one."
 
 ### 5.4 `backend/packing.py`
 
@@ -553,26 +894,32 @@ changed line to its end, no further.
 tuple or a list, read before ``shape`` (a packed array: check before packing, its widths are lost; the message names
 :py:func:`unpack_vectors`), ...". The message: row C1.
 
-**(c) `_require_index_members` (`:373-387`), its signature and a docstring (it has none; it is now the one reader of
-an index on every backend path).** Its `index` was `typ.Sequence[typ.Any]`; the members' exact type, as
-`_index_member`'s annotation has it, is written out (a group of its own: the type is longer than `name`'s).
+**(c) `_index_member` (`:358-370`) and `_require_index_members` (`:373-387`): the reader runs first and returns the
+members as arrays (S2).** `_index_member` returns the member as one array (itself if an array; else read by the
+array module of its leaves, numpy or, for traced leaves, jax: B3), where it returned its shape and dtype;
+`_require_index_members` returns the tuple of those arrays, where it returned `W` (its callers read
+`np.shape(members[0])`). So every path checks the container and the count, calls the reader, and uses what it returns:
+no member is converted before the reader (which made R3 unreachable on four paths: numpy's own message came first)
+or a second time after it. The callers: `check_index` (ignores the return), `_check_data` (`W` off `members[0]`),
+`pack_index` (stacks the returned members), the engine, `index_to_one_hot`, `dense_entries`, the ambient transpose,
+the batch's `_W` and `take` (it gathers the returned members: `take` needs no array module of its own). The
+signatures: §3. The docstrings after:
 
 ```text
-def _require_index_members(
-        index:  typ.Sequence[typ.Union[NDArray, int, typ.Sequence]],   # index^d: len=d, the members as given
-
-        name:   str,                        # the caller's prefix for the messages, 'sampling_variables: '
-) -> typ.Tuple[int, ...]:                   # W
-    '''The one reader of the members of a ragged index, for every function that takes one: at least one member
-    (row R0), each of an integer dtype that is not bool (a ``True`` would be read by numpy as a mask), all of one shape
-    ``W`` exactly (numpy's fancy indexing would broadcast members of two shapes). A ``ValueError`` otherwise. Reads
-    shapes and dtypes only, so it runs under ``jax.jit``; a member that is not an array is read with the array module
-    of its leaves (a list of traced scalars). The caller has checked the container and, where it knows ``d``, the
-    count.'''
+    '''One member of a ragged index as one array: the member itself if it is an array (numpy or jax, a tracer
+    included); otherwise an integer or a (nested) list read by the array module of its leaves (jax when a leaf is a
+    jax array, a list of traced scalars under ``jax.jit`` included; numpy otherwise). A ``ValueError`` naming
+    ``where`` if it cannot be read as one array.'''
 ```
 
-`_index_member`'s comment on the `try` line: `# numpy 2: a nested list of uneven lengths` stays; the line above it
-gains `# a list of traced scalars: read with jnp` (B3).
+```text
+    '''The one reader of the members of a ragged index, for every function that takes one: at least one member,
+    each of an integer dtype that is not bool (a ``True`` would be read by numpy as a mask), all of one shape ``W``
+    exactly (numpy's fancy indexing would broadcast members of two shapes); a ``ValueError`` otherwise. Returns the
+    members as arrays (:py:func:`_index_member`), so that a caller converts nothing before or after it. Reads shapes
+    and dtypes only, so it runs under ``jax.jit``. The caller has checked the container and, where it knows ``d``, the
+    count.'''
+```
 
 **(d) `_check_against_z`'s docstring (`:828-847`).** The paragraph on `expected` after:
 
@@ -593,7 +940,8 @@ whole); else one array`.
 
 **(e) `pack_index` (P3, for a ruling).** "A new array, numpy, or jax if any member is a jax array." becomes "A new
 array, numpy, or jax if any member is or holds a jax array (a list of traced scalars under ``jax.jit`` included)."
-The code reads the array module off `tree_contains_jax(index)`.
+The code stacks the members the reader returns, with the array module of those (`tree_contains_jax(members)`). Its
+signature: §3.
 
 ### 5.5 `backend/entries.py`
 
@@ -601,12 +949,14 @@ The code reads the array module off `tree_contains_jax(index)`.
 
 ```text
 **The index** is numpy's multi-index: a tuple or a list of ``d`` integer arrays of one shape ``W`` (``index[i]`` the
-coordinates in mode ``i``; a member may be a Python integer or a list), the object ``np.nonzero`` returns and
-``dense[index]`` reads, so ``t3_entries(x, idx)`` and ``dense_entries(T, idx)`` take one object. One array of shape
+coordinates in mode ``i``; a member may be a Python integer or a list); a tuple of integer arrays is the object
+``np.nonzero`` returns and ``dense[index]`` reads, so ``t3_entries(x, idx)`` and ``dense_entries(T, idx)`` take one
+object. One array of shape
 ``(d,) + W`` is refused (a ``TypeError``: ``tuple(index)`` makes it one); so are a count other than ``d``, a member that
-is not of an integer dtype (a bool included) and members of two shapes (a ``ValueError``). Every ``t3_*`` and ``tv_*``
-function here is the ragged layer's: given a uniform point or frame it raises a ``TypeError`` naming its twin in
-:py:mod:`~t3toolbox.backend.ut3_sampling` or :py:mod:`~t3toolbox.backend.utv_sampling`.
+is not of an integer dtype (a bool included) and members of two shapes (a ``ValueError``). Every function here that
+takes a point or a frame is the ragged layer's: given a uniform one it raises a ``TypeError`` naming its twin in
+:py:mod:`~t3toolbox.backend.ut3_sampling` or :py:mod:`~t3toolbox.backend.utv_sampling` (each names it in its
+``See Also``).
 ```
 
 **(b) The signature comments**: §3. **(c) The six doctests** (`:54`, `:106`, `:144`, `:183`, `:226`, `:270`): the line
@@ -727,12 +1077,36 @@ array, every other line and output unchanged (run, passed).
 
 ### 5.6 `backend/probing.py`, `backend/apply.py`
 
-**(a) Each module docstring** gains, after its first paragraph: "Every ``t3_*`` and ``tv_*`` function here is the
-ragged layer's: it takes the sample, ``c`` and the data as tuples or lists of arrays, one per mode (one array is a
-``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`), and given a uniform point or frame it
-raises a ``TypeError`` naming its twin in :py:mod:`~t3toolbox.backend.ut3_sampling` or
-:py:mod:`~t3toolbox.backend.utv_sampling`." (For `apply.py`: "takes the sample as a tuple or a list of arrays, one per
-mode"; its `c` and data are one array.)
+**(a) Each module docstring** gains, after its first paragraph: "Every function here is the ragged layer's: it takes
+the sample, ``c`` and the data as tuples or lists of arrays, one per mode (one array is a ``TypeError`` naming
+:py:func:`~t3toolbox.backend.packing.unpack_vectors`); and every one that takes a point or a frame, given a uniform
+one, raises a ``TypeError`` naming its twin in :py:mod:`~t3toolbox.backend.ut3_sampling` or
+:py:mod:`~t3toolbox.backend.utv_sampling` (each names it in its ``See Also``)." (For `apply.py`: "takes the sample as
+a tuple or a list of arrays, one per mode"; its `c` and data are one array.)
+
+**(a') S6, ruled: a `See Also` naming the twin in each of the 18 faces** (the ambient transposes and the dense
+functions have no twin and get none). In a face with no `See Also` the section is added before `Examples`; in one
+that has it, the entry is added first. The entry is the twin's full name and one description, the same words in
+all 18:
+
+```text
+    See Also
+    --------
+    t3toolbox.backend.ut3_sampling.ut3_probe : the uniform layer's twin (a uniform point given here is refused).
+```
+
+| face (`probing`, `apply`, `entries`) | twin named |
+|---|---|
+| `t3_probe`, `t3_apply`, `t3_entries` | `t3toolbox.backend.ut3_sampling.ut3_probe`, `.ut3_apply`, `.ut3_entries` |
+| `t3_{probe,apply,entries}_corewise_tangent` | `t3toolbox.backend.ut3_sampling.ut3_..._corewise_tangent` |
+| `t3_{probe,apply,entries}_corewise_transpose` | `t3toolbox.backend.ut3_sampling.ut3_..._corewise_transpose` |
+| `t3_{probe,apply,entries}_corewise_hessian` | `t3toolbox.backend.ut3_sampling.ut3_..._corewise_hessian` |
+| `tv_probe`, `tv_apply`, `tv_entries` | `t3toolbox.backend.utv_sampling.utv_probe`, `.utv_apply`, `.utv_entries` |
+| `tv_{probe,apply,entries}_transpose` | `t3toolbox.backend.utv_sampling.utv_..._transpose` |
+
+The faces test (`TestRaggedFacesRefuseAUniformObject`) derives each twin (`'u' + face`, looked up in the two modules'
+`__all__`) and checks that the face's docstring names it under `See Also` (the parsed section, not a substring of the
+whole text). Sphinx `-W` resolves each name (a wrong one warns).
 
 **(b) The ambient transposes** `t3_probe_ambient_transpose`, `t3_apply_ambient_transpose` gain a `Raises` before their
 `Examples` (`apply`'s has none: before the closing quotes):
@@ -751,26 +1125,8 @@ packed array: use :py:func:`~t3toolbox.backend.packing.unpack_vectors`)."
 
 ### 5.7 `backend/fitting.py`
 
-**(a) The class docstring**: §4's two bullets. **(b) D9, the fields** (`:121-124`) after:
-
-```text
-    kind:             str                                         # 'probe' | 'apply' | 'entries'; static (aux_data)
-    order:            typ.Tuple[int, ...]                         # the jet shape, Python ints; entries (); static
-    sample:           typ.Union[typ.Sequence[NDArray], NDArray]   # P_in_i⊗V_i (the input jets ww) | index^d (entries):
-                                                                  #   ragged len=d (an index's members may be ints or
-                                                                  #   lists), or packed (d,)+...
-    y:                typ.Optional[typ.Union[                     # Y*: probe len=d, F+W+C+(Ni,), or packed
-                          typ.Sequence[NDArray], NDArray,         #   (d,)+F+W+C+(N,); apply F+W+C; entries W+C (a
-                          numbers.Number]] = None                 #   number: 0-d)
-
-    block_weight:     typ.Optional[typ.Union[NDArray, float]] = None   # probe (d,)+F, apply F, entries (); None = ones
-    full_weight:      typ.Optional[typ.Union[                          # z's shape, W and C axes 1 or full, in y's
-                          typ.Sequence[NDArray], NDArray,              #   form; None = ones
-                          numbers.Number]] = None
-```
-
-`minibatch_scale` and `drawn_indices` unchanged. The `__init__`'s `sample`, `y` and `full_weight` take the same three
-types (written out, no comment, as today), the module imports `numbers`.
+**(a) The class docstring**: §4's two bullets. **(b) D9, the fields** (`:121-124`): written out in §3 (the exact types: S5); the `__init__`'s `sample`, `y` and
+`full_weight` take the same three types, one line each, no comment, as today; the module imports `numbers`.
 
 **(c) `check`'s docstring**: §4. **(d) `_w_axes` and `_W`** after:
 
@@ -782,13 +1138,14 @@ types (written out, no comment, as today), the module imports `numbers`.
 
     def _W(self) -> typ.Tuple[int, ...]:
         '''The sample stack ``W``, read off the sample in its form (the container): off ``sample[0]`` for ragged input
-        jets; for a ragged index by :py:func:`~t3toolbox.backend.packing._require_index_members` (every member read,
-        an int or a list too, and one ``W`` required); off the axes after the first for a packed one. A sample of
-        neither form is a ``TypeError`` (row B0).'''
+        jets; for a ragged index off the first of the members the index reader returns (every member read, an int
+        or a list too, and one ``W`` required); off the axes after the first for a packed one. A sample of
+        neither form is a ``TypeError``.'''
 ```
 
-**(e) `take`**: §4's sentence, made "A ragged entries index is drawn member by member, each with the array module of
-its leaves, and returned as a tuple (numpy's multi-index; a ragged sample of input jets keeps its container)." and an
+**(e) `take`**: §4's sentence, made "A ragged entries index is read by the index reader (each member one array, of
+the array module of its leaves), drawn member by member and returned as a tuple (numpy's multi-index; a ragged sample
+of input jets keeps its container)." and an
 example block after the full-weight block (run, passed: block 8):
 
 ```text
@@ -930,7 +1287,7 @@ old entries index, ``(d,) + W`` (an array or a nested list; its first axis the m
 **(a) The module docstring**, `:99-101`: "or for ``'entries'`` the grid points ``index`` (int, ``shape=(d,)+W``)."
 becomes "or for ``'entries'`` the grid points ``index``, numpy's multi-index: a tuple or a list of ``d`` integer arrays
 of one shape ``W``." and a sentence added at the end of that bullet: "The sample is a tuple or a list on every kind;
-one array is refused (a ``TypeError``)." If P1 is ruled yes, `:116-117` "for probe exactly ``d`` arrays (a tuple, a
+one array is refused (a ``TypeError``)." P1 is ruled yes: `:116-117` "for probe exactly ``d`` arrays (a tuple, a
 list, or one array whose first axis is the mode)" becomes "for probe exactly ``d`` arrays, a tuple or a list (one
 array is a ``TypeError``)", and "the reference has no stack ``C``" (D1) is said where the frame is: the `frame` bullet
 (`:97-98`) gains "Unstacked: a stacked frame (``D[0]`` of more than two axes) is refused."
@@ -939,8 +1296,10 @@ array is a ``TypeError``)", and "the reference has no stack ``C``" (D1) is said 
 unknown kind, an entries call with jets, a frame that is not four stores, more sites than the einsum letters allow."
 becomes "Raises only on what cannot be run: a jet shape that is not one, an unknown kind, an entries call with jets, a
 frame that is not four stores or that is stacked, more sites than the einsum letters allow, a sample that is not a
-tuple or a list, an index whose count is not ``d`` or whose members are not of an integer dtype (not bool) and one
-shape (stated here in the reference's own lines: it uses nothing of the library but the ``dense_*`` functions)."
+tuple or a list, an index whose count is not ``d`` or whose members are not each one array (numpy cannot read an
+uneven nested list) of an integer dtype (not bool) and of one shape, a probe ``y`` or full weight that is not a tuple
+or a list, an apply or entries one that is (stated here in the reference's own lines: it uses nothing of the library
+but the ``dense_*`` functions)."
 
 **(c) The doctests** `:992` and `:2646` (run, passed: block 7):
 
@@ -996,6 +1355,23 @@ multi-index, ``d`` arrays of shape ``(n,)``"); `y_clean = A[index_all]`; the spl
 `idx_tr = tuple(i[:N_TRAIN] for i in index_all)`, `idx_va = tuple(i[N_TRAIN:] for i in index_all)`; the comment
 `# (d, N_TRAIN+N_VAL)` becomes `# d arrays of (N_TRAIN+N_VAL,)`. Its printed numbers must equal the tree before K3's.
 
+**`README.md:74`** (revision 3, S1; the README is the PyPI page, `pyproject.toml:29`, and no CI step runs it), before:
+
+```text
+e  = x.entries(np.array([3, 1, 2]))    # one entry
+```
+
+after (the comment column of its block kept):
+
+```text
+e  = x.entries((3, 1, 2))              # one entry, at numpy's multi-index
+```
+
+The scan for the array form outside `docs/` (`grep -rn "entries(" --include=*.md --include=*.rst --include=*.toml
+--include=*.cfg --include=*.txt`, the package metadata's long description being `README.md`; no `examples/README`
+exists): `README.md:74` only (`CHANGELOG.md` is the record of released versions and is not changed). The build's
+scan of array indices covers `README.md` (plan §4).
+
 ## 7. Corrections to §1 to §4 and §6 (revision 2)
 
 - §1 (`TuckerTensorTrain.entries`): its `Raises` `ValueError` line gains "(a bool included)" after "a member is not of
@@ -1008,3 +1384,6 @@ multi-index, ``d`` arrays of shape ``(n,)``"); `y_clean = A[index_all]`; the spl
 - §4: `take`'s sentence is §5.7 (e)'s; the class docstring's `y` bullet as written.
 - §6: the glossary line's stray fragment of revision 1 removed (decision 100, F6); the example's lines cited. The two
   definitional page lines stay as written: `docs/entries_apply_probe.md:61` and `docs/glossary.md:419`.
+- Revision 3: `dense_entries`' `T` parameter gains "With fewer members than ``T`` has modes, the leading modes are read
+  as a stack, and ``dense_entries(x.to_dense(), idx)`` differs from ``x.entries(idx)``, which requires ``d``
+  members." (D21; the reviewer's reading).

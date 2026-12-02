@@ -215,4 +215,138 @@ sub(SD, """        if not isinstance(sample, (tuple, list)):
         if np.ndim(D[0]) != 2:
             raise ValueError('the dense reference has no stack C (D[0] has shape %s): apply it to each element of the '
                              'stack' % (np.shape(D[0]),))""")
+
+# =================== revision 2 (the texts review, round 1) ===================
+# S2: the reader returns the members as arrays; it runs first, nothing converts before it or twice
+sub(PK, """def _index_member(
+        member:  typ.Union[NDArray, int, typ.Sequence],     # one mode's row of an index: an array, an int, or a
+                                                            #   nested list of ints
+        where:   str,                                       # 'pack_index: index[1]', for the message
+) -> typ.Tuple[typ.Tuple[int, ...], np.dtype]:             # its shape W and its dtype
+    if is_ndarray(member):
+        return tuple(int(n) for n in member.shape), np.dtype(member.dtype)
+    try:""", """def _index_member(
+        member:  typ.Union[NDArray, numbers.Integral, typ.Sequence],
+        where:   str,
+) -> NDArray:
+    if is_ndarray(member):
+        return member
+    try:""")
+sub(PK, """                 else np.asarray(member))
+    except (TypeError, ValueError):                         # numpy 2: a nested list of uneven lengths
+        raise ValueError('%s is neither an integer array nor an integer or a (nested) list of integers of one shape: '
+                         'numpy cannot read it as one array' % where) from None
+    return tuple(array.shape), array.dtype""", """                 else np.asarray(member))
+    except (TypeError, ValueError):                         # numpy 2: a nested list of uneven lengths
+        raise ValueError('%s is neither an integer array nor an integer or a (nested) list of integers of one shape: '
+                         'numpy cannot read it as one array' % where) from None
+    return array""")
+sub(PK, """    shapes = []
+    for i, member in enumerate(index):
+        shape, dtype = _index_member(member, '%sindex[%d]' % (name, i))
+        if not np.issubdtype(dtype, np.integer):
+            raise ValueError('%sindex[%d] must be an integer array; got dtype %s' % (name, i, dtype))
+        shapes.append(shape)
+    for i, shape in enumerate(shapes):
+        if shape != shapes[0]:
+            raise ValueError('%sindex[%d] has shape %s, where index[0] has %s: the d arrays of an index have one shape '
+                             'W, exactly (they are not broadcast)' % (name, i, shape, shapes[0]))
+    return shapes[0]""", """    members = tuple(_index_member(member, '%sindex[%d]' % (name, i)) for i, member in enumerate(index))
+    for i, member in enumerate(members):
+        dtype = np.dtype(member.dtype)
+        if not np.issubdtype(dtype, np.integer):
+            raise ValueError('%sindex[%d] must be an integer array; got dtype %s' % (name, i, dtype))
+    shapes = [tuple(int(n) for n in member.shape) for member in members]
+    for i, shape in enumerate(shapes):
+        if shape != shapes[0]:
+            raise ValueError('%sindex[%d] has shape %s, where index[0] has %s: the d arrays of an index have one shape '
+                             'W, exactly (they are not broadcast)' % (name, i, shape, shapes[0]))
+    return members""")
+sub(PK, """            W = _require_index_members(sample, '')""", """            W = tuple(np.shape(_require_index_members(sample, '')[0]))""")
+sub(PK, """    _require_index_members(index, name)
+    xnp, _, _ = get_backend(False, tree_contains_jax(tuple(m for m in index if is_ndarray(m))))
+    return xnp.stack([xnp.asarray(m) for m in index])""", """    members = _require_index_members(index, name)
+    xnp, _, _ = get_backend(False, tree_contains_jax(members))
+    return xnp.stack([xnp.asarray(m) for m in members])""")
+# the engine: E1, E2 with d (M2); the reader first, then nothing converted again (S2); E5's words (M10)
+sub(SV, """                raise TypeError('sampling_variables: on a ragged frame the entries index is a tuple or a list of d '
+                                "integer arrays, each of shape W (numpy's multi-index); for one array of shape "
+                                '(d,)+W, pass tuple(index); got %s' % packing._given(sample))
+            raise TypeError('sampling_variables: on a ragged frame the input jets are a tuple or a list of d arrays, '""",
+    """                raise TypeError('sampling_variables: on a ragged frame the entries index is a tuple or a list of %d '
+                                "integer arrays, each of shape W (numpy's multi-index); for one array of shape "
+                                '(d,)+W, pass tuple(index); got %s' % (len(frame[0]), packing._given(sample)))
+            raise TypeError('sampling_variables: on a ragged frame the input jets are a tuple or a list of %d arrays, '""")
+sub(SV, """'one per mode""" + UNPACK + """; got %s' % packing._given(sample))""",
+    """'one per mode""" + UNPACK + """; got %s' % (len(frame[0]), packing._given(sample)))""")
+sub(SV, """        _xnp = get_backend(False, tree_contains_jax(sample))[0]
+        sample = tuple(_xnp.asarray(member) for member in sample)
+        packing._require_index_members(sample, 'sampling_variables: ')""",
+    """        sample = packing._require_index_members(sample, 'sampling_variables: ')""")
+sub(SV, """        raise TypeError('sampling_variables: on a ragged frame the held %s is a tuple or a list of %d arrays, one '
+                        'per mode""" + UNPACK + """; got one array (packed)' % (where, len(expected)))""",
+    """        raise TypeError('sampling_variables: on a ragged frame the held %s (the c of a transpose, the r of a Hessian) '
+                        'is a tuple or a list of %d arrays, one per mode""" + UNPACK + """; got one array (packed)'
+                        % (where, len(expected)))""")
+# S4: the uniform index's dtype
+sub(SV, """    sizes = np.asarray(shape).reshape((len(shape),) + (1,) * (np.ndim(index) - 1))
+    if not is_jax_ndarray(index):""", """    dtype = np.dtype(index.dtype) if is_ndarray(index) else np.asarray(index).dtype
+    if not np.issubdtype(dtype, np.integer):
+        raise ValueError('sampling_variables: the entries index must be an integer array; got dtype %s' % dtype)
+    sizes = np.asarray(shape).reshape((len(shape),) + (1,) * (np.ndim(index) - 1))
+    if not is_jax_ndarray(index):""")
+# index_to_one_hot: A4's words (M1); the reader converts (S2)
+sub(JE, """        raise ValueError('index_to_one_hot: the index has one member per mode, %d; got %d' % (len(shape), len(index)))
+    use_jax = tree_contains_jax(index)
+    xnp, _, _ = get_backend(True, use_jax)
+    index = tuple(xnp.asarray(member) for member in index)
+    packing._require_index_members(index, 'index_to_one_hot: ')""",
+    """        raise ValueError('index_to_one_hot: the index has one member per mode, len(shape) = %d; got %d'
+                         % (len(shape), len(index)))
+    index = packing._require_index_members(index, 'index_to_one_hot: ')
+    use_jax = tree_contains_jax(index)
+    xnp, _, _ = get_backend(True, use_jax)""")
+# entries.py: the reader first (S2)
+sub(EN, """    use_jax = tree_contains_jax((c, index))
+    xnp, _, _ = get_backend(False, use_jax)
+    index = tuple(xnp.asarray(m) for m in index)
+    packing._require_index_members(index, 't3_entries_ambient_transpose: ')""",
+    """    index = packing._require_index_members(index, 't3_entries_ambient_transpose: ')
+    use_jax = tree_contains_jax((c, index))
+    xnp, _, _ = get_backend(False, use_jax)""")
+sub(EN, """    index = tuple(xnp.asarray(member) for member in index)
+    packing._require_index_members(index, 'dense_entries: ')""", """    index = packing._require_index_members(index, 'dense_entries: ')""")
+# the batch: _W and take through the reader (S2, minor 1); B0 (P2)
+sub(FI, """        if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):
+            return packing._require_index_members(self.sample, 'LeastSquaresBatch: ')""",
+    """        if packing._form(self.sample) is None:
+            raise TypeError('LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array whose '
+                            'first axis is the mode (packed); got %s' % packing._given(self.sample))
+        if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):
+            return tuple(np.shape(packing._require_index_members(self.sample, 'LeastSquaresBatch: ')[0]))""")
+sub(FI, """            xnp, _, _ = get_backend(False, tree_contains_jax(self.sample))
+            sample = tuple(_flat_gather(xnp.asarray(member), 0, n_w, indices) for member in self.sample)""",
+    """            members = packing._require_index_members(self.sample, 'LeastSquaresBatch: ')
+            sample = tuple(_flat_gather(member, 0, n_w, indices) for member in members)""")
+# the reference: its own reading of a member numpy cannot read (D2b); P1 (A7, A8)
+sub(SD, """        index = [xnp.asarray(m) for m in sample]
+        for i, member in enumerate(index):""", """        index = []
+        for i, given in enumerate(sample):
+            try:
+                index.append(xnp.asarray(given))
+            except (TypeError, ValueError):
+                raise ValueError('the dense reference: index[%d] is not one array of integers (numpy cannot read it)'
+                                 % i) from None
+        for i, member in enumerate(index):""")
+sub(SD, """        if isinstance(value, (tuple, list)):
+            raise ValueError('%s of the %s kind is one array, got a %s' % (what, S.kind, type(value).__name__))
+        return value
+    count = len(value)""", """        if isinstance(value, (tuple, list)):
+            raise TypeError('the dense reference: %s of the %s kind is one array, got a %s'
+                            % (what, S.kind, type(value).__name__))
+        return value
+    if not isinstance(value, (tuple, list)):
+        raise TypeError('the dense reference: %s of the probe kind is a tuple or a list of d arrays, one per mode%s; '
+                        'got one array' % (what, '""" + UNPACK + """'))
+    count = len(value)""")
 print('protoA: all edits applied to %s' % T)

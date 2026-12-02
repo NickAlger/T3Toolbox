@@ -81,3 +81,20 @@ from t3toolbox.optimizers import gradient_descent
 for label, s in (('array', np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4]])), ('nested list', [[0, 1, 2], [1, 2, 3], [2, 3, 4]]),
                  ('tuple', (np.array([0, 1, 2]), np.array([1, 2, 3]), np.array([2, 3, 4]))), ('(d,) array W=()', np.array([0, 1, 2]))):
     run('old form entries %s' % label, lambda: gradient_descent(t3.MANIFOLD, 'entries', s, np.zeros(np.shape(s[0])), x, n_iter=1)[0].shape)
+
+print('--- revision 2: R3 through every path (S2); a bool packed index in a uniform entries fit (S4); P1 to P3')
+uneven = ([[1, 2], [3]], [0, 0], [0, 0])
+for pname, p in paths.items():
+    run('uneven member | %s' % pname, lambda: p(uneven))
+from t3toolbox import fitting as tfit
+from t3toolbox.backend.fitting import LeastSquaresOracle
+bool_index = np.array([[True, False], [False, True], [True, True]])
+b = tfit.prepare_batch(LeastSquaresBatch('entries', (), bool_index, np.zeros(2)), ux)
+run('uniform entries fit, bool (d,)+W index (S4)', lambda: LeastSquaresOracle().query(ux.data[:2] + ux.data[2:], b, ('f',)))
+from t3toolbox.backend import ut3_sampling
+run('ut3_entries, bool index (S4)', lambda: ut3_sampling.ut3_entries(ux.data, bool_index))
+run('ut3_entries, float index (S4)', lambda: ut3_sampling.ut3_entries(ux.data, bool_index.astype(float)))
+run('ut3_entries, a tuple index (M6)', lambda: ut3_sampling.ut3_entries(ux.data, ([3, 0], [1, 4], [2, 5])))
+run('sdef.r apply y tuple (A8)', lambda: sdef.r('apply', frame, ww, y=(np.zeros(3),)))
+run('batch None n_measurements (B0)', lambda: LeastSquaresBatch('apply', (), None, None).n_measurements)
+run('jit pack_index list members (P3)', lambda: jax.jit(packing.pack_index)([[0, 1], [1, 2], [2, 3]]))
