@@ -127,15 +127,57 @@ t = sub(t, """        if isinstance(value, (tuple, list)):
 # (f) _check_form: the docstring; E5, a held per-mode variable given as one array on a ragged frame
 t = sub(t, """    '''``value`` has the form of ``expected``: one array of the shape ``expected`` (a tuple of ints), or a
     sequence of the length of ``expected`` (a tuple of such), entry by entry.'''
-""", fence('**(f) `_check_form` (`:1344-1346`).**'))
+""", fence('**(f) `_check_form` (`:1344-1346`'))
+# E5's words (decision 107): the count the variable has; "one per mode" and unpack_vectors only for the per-mode
+# objects of the type of z, for which they are true (a bond variable has d + 1 arrays, a site variable one per core)
+t = sub(t, "def _check_form(where: str, value: typ.Any, expected: typ.Any) -> None:\n",
+        "def _check_form(where: str, value: typ.Any, expected: typ.Any, per: typ.Optional[str] = None) -> None:\n")
 t = sub(t, """    if not isinstance(value, (tuple, list)) or len(value) != len(expected):
         raise ValueError('sampling_variables: the held %s must be a tuple of %d; got %s'""",
-        """    if is_ndarray(value):                               # a per-mode variable, held on a ragged frame: the container
-        raise TypeError('sampling_variables: on a ragged frame the held %s (the c of a transpose, the r of a Hessian) '
-                        'is a tuple or a list of %d arrays, one per mode%s; got one array (packed)'
-                        % (where, len(expected), packing._UNPACK))
+        """    if is_ndarray(value):                               # an indexed variable, held on a ragged frame: the container
+        if per == 'mode':                               # of the type of z: the per-mode form unpack_vectors gives
+            raise TypeError('sampling_variables: on a ragged frame the held %s (the c of a transpose, the r of a '
+                            'Hessian) is a tuple or a list of %d arrays, one per mode%s; got one array (packed)'
+                            % (where, len(expected), packing._UNPACK))
+        raise TypeError('sampling_variables: on a ragged frame the held %s is a tuple or a list of %d %s; got one '
+                        'array (packed)' % (where, len(expected), _PER[per]))
     if not isinstance(value, (tuple, list)) or len(value) != len(expected):
         raise ValueError('sampling_variables: the held %s must be a tuple of %d; got %s'""")
+t = sub(t, """    for i, (item, shape) in enumerate(zip(value, expected)):
+        _check_form('%s[%d]' % (where, i), item, shape)
+
+
+def _check_held(held: 'HeldVariables', setting: _Setting) -> None:
+    '''Every filled slot has the form and the shapes of the table. Structural: raises a ``ValueError``.'''
+    for name in held.keys():
+        _check_form(name, held[name], _expected(name, setting))
+""", """    for i, (item, shape) in enumerate(zip(value, expected)):
+        _check_form('%s[%d]' % (where, i), item, shape, 'site' if per == 'blocks' else None)
+
+
+# What a held variable's tuple runs over, in the words of E5's message (a per-mode variable has its own message).
+_PER = {'site': 'arrays, one per core',
+        'bond': 'arrays, one per bond (the two ends included)',
+        'blocks': 'tuples (the blocks of the Tucker cores, those of the TT cores)'}
+
+
+def _per(name: str, kind: str) -> typ.Optional[str]:
+    '''What a held variable's tuple runs over: its index in the shape table (``'mode'``, ``'site'``, ``'bond'``),
+    ``'blocks'`` for the pair of ``g``, ``JtJp`` and ``Kp``; None for a variable held as one array.'''
+    if name in ('g', 'JtJp', 'Kp'):
+        return 'blocks'
+    if name in ('f', 'r_block_sumsq', 'Jp_norm_sq'):
+        return None
+    index = _entry(name, kind)[0]
+    return None if index == 'one' else index
+
+
+def _check_held(held: 'HeldVariables', setting: _Setting) -> None:
+    '''Every filled slot has the form and the shapes of the table. Structural: raises a ``ValueError`` (a ``TypeError``
+    for an indexed variable given as one array on a ragged frame).'''
+    for name in held.keys():
+        _check_form(name, held[name], _expected(name, setting), _per(name, setting.kind))
+""")
 # (g) _require_layout, after frame_form
 REQ = fence('**(g) `_require_layout` (new, after `frame_form`; private).**')
 t = sub(t, """    return ('uniform' if uniform else 'ragged'), counts[uniform, len(frame)]

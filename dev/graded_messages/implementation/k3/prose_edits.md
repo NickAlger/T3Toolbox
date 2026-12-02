@@ -21,6 +21,11 @@ README). P1 to P3 are ruled yes (decision 102): rows A7, A8 and B0 are the desig
 as one array, so a sequence mixing bools and integers passes (numpy promotes it), as in 2026.5.0. §3's
 `_index_member`: the first comment moved one column left, to its group's column.
 
+**Revision 5 (part A's third builder, 2026-12-02; decision 107).** Row E5 and `_check_form`'s docstring (§5.1 (f)):
+the refusal of a held indexed variable given as one array on a ragged frame states the count the variable has; "one
+per mode" and `unpack_vectors` only for a per-mode variable of the type of `z`; a site variable "one per core", a bond
+variable `d + 1` arrays "one per bond (the two ends included)", the pair of `g` two tuples.
+
 **Status (revision 2).** Everything is in full: §0 (every refusal: revision 2 adds R0, A5, A6, A7, A8, D3, B0 and
 corrects E3 and A4, decision 100 and §8 of the note), §1 to §4 and §6 as revision 1 had them (§7 lists their
 corrections), and §5, part A's texts, in full (revision 1's list replaced). Rows A7, A8 and B0 are designed but wait
@@ -41,7 +46,7 @@ function knows (`d` where it does not). A regex in a test matches the words befo
 | E3 | `sampling_variables` on a ragged frame | an index of `len != d` | `ValueError` | `sampling_variables: the entries index has one member per mode, d = <d>; got <n>` |
 | E4 | `sampling_variables._data_space_arrays` | ragged frame, a probe `y` / full weight as one array | `TypeError` | `sampling_variables: on a ragged frame <what> of the probe kind is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got <given>` |
 | E4b | the same | an apply / entries `y` or full weight given as a tuple or a list (both layouts) | `TypeError` (was `ValueError`) | unchanged words: `sampling_variables: <what> of the <kind> kind is one array, of the type of z; got a <type>` |
-| E5 | `sampling_variables._check_form` (held variables) | ragged frame, a held indexed variable (`Jp`, `c` of probe, `r`) given as one array | `TypeError` | `sampling_variables: on a ragged frame the held <name> (the c of a transpose, the r of a Hessian) is a tuple or a list of <d> arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)` |
+| E5 | `sampling_variables._check_form` (held variables) | ragged frame, a held indexed variable given as one array (revision 5, decision 107: the words by what its tuple runs over) | `TypeError` | a per-mode variable of the type of `z` (`Jp`, the `c` of a probe transpose, `r`, `z`, `w_tilde`): `sampling_variables: on a ragged frame the held <name> (the c of a transpose, the r of a Hessian) is a tuple or a list of <d> arrays, one per mode; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)`; any other: `sampling_variables: on a ragged frame the held <name> is a tuple or a list of <n> <per>; got one array (packed)`, `<n>` its count and `<per>` `arrays, one per core` (a site variable, `xi`, `eta`, ...: `d`), `arrays, one per bond (the two ends included)` (a bond variable, `mu`, `nu`, ...: `d + 1`), `tuples (the blocks of the Tucker cores, those of the TT cores)` (the pair `g`, `JtJp`, `Kp`: 2; each of its two members a site variable) |
 | R1 | `packing._require_index_members`, called with the prefixes `sampling_variables: `, `index_to_one_hot: `, `dense_entries: `, `t3_entries_ambient_transpose: `, `LeastSquaresBatch: ` | a member of a dtype that is not integer (bool, float, a string) | `ValueError` | K2's: `<prefix>index[<i>] must be an integer array; got dtype <dtype>` |
 | R2 | the same | members of different shapes (`(7,)` and `(1,)`, either order) | `ValueError` | K2's: `<prefix>index[<i>] has shape <s>, where index[0] has <s0>: the d arrays of an index have one shape W, exactly (they are not broadcast)` |
 | R3 | the same (`_index_member`; revision 3: reachable on every path, since the reader runs before anything converts a member, S2) | a member numpy (or jax, for traced leaves, B3) cannot read as one array | `ValueError` | K2's: `<prefix>index[<i>] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array` |
@@ -737,13 +742,15 @@ array); else one array` becomes `# of the type of z: probe len=d (ragged) or (d,
     a ``TypeError``. Structural, static.'''
 ```
 
-**(f) `_check_form` (`:1344-1346`).** After:
+**(f) `_check_form` (`:1344-1346`; revision 5, decision 107: the words of E5 by what the tuple runs over; the code in `k3/steps/step4.py`, with `_PER`, `_per` and `_check_held`'s docstring).** After:
 
 ```text
     '''``value`` has the form of ``expected``: one array of the shape ``expected`` (a tuple of ints), or a
-    sequence of the length of ``expected`` (a tuple of such), entry by entry. A held per-mode variable on a ragged
-    frame (``expected`` a tuple of ``d`` shapes) given as one array is a ``TypeError`` naming
-    :py:func:`~t3toolbox.backend.packing.unpack_vectors`; a wrong length or shape a ``ValueError``.'''
+    sequence of the length of ``expected`` (a tuple of such), entry by entry. A held indexed variable on a ragged
+    frame (``expected`` a tuple) given as one array is a ``TypeError`` stating its count and what its tuple runs over
+    (``per``: ``'mode'``, ``'site'``, ``'bond'``, or ``'blocks'`` for the pair of ``g``, ``JtJp`` and ``Kp``); only a
+    per-mode variable, of the type of ``z``, is pointed to :py:func:`~t3toolbox.backend.packing.unpack_vectors`, the
+    one form that function gives. A wrong length or shape is a ``ValueError``.'''
 ```
 
 **(g) `_require_layout` (new, after `frame_form`; private).**
@@ -1392,3 +1399,124 @@ scan of array indices covers `README.md` (plan §4).
 - Revision 3: `dense_entries`' `T` parameter gains "With fewer members than ``T`` has modes, the leading modes are read
   as a stack, and ``dense_entries(x.to_dense(), idx)`` differs from ``x.entries(idx)``, which requires ``d``
   members." (D21; the reviewer's reading).
+
+## 8. The ways of asking for entries (revision 5, decision 109)
+
+The maintainer (decision 109): "Long is fine. Let's make sure we have examples that illustrate all the main ways of
+asking for entries." The annotation stays as signed off; part A adds the examples. **One place shows them all:** the
+user page `docs/entries_apply_probe.md`, a passage added at the end of §1's `entries` entry (after "Dense check:
+`result == X.to_dense()[index]`."), every example a doctest (CI runs every page); the others point to it.
+`TuckerTensorTrain.entries`' docstring keeps the four a first reader needs (one entry; many entries written out, added
+here; `np.nonzero` against `to_dense()[idx]`; the refused array with `tuple`) besides its stack and `jit` examples, and
+points to the page; the quickstart's one-entry example gains one sentence pointing to the page. The uniform class's
+form is not shown (it changes in K4: K4 owes the uniform examples). Outputs pasted from a run on the scratch copy
+(steps 2 to 5), numpy 2.4.
+
+**(a) `docs/entries_apply_probe.md`, the passage added** (its text, then its block, then its closing text):
+
+```text
+#### The ways of asking for entries
+
+The index is numpy's multi-index: a tuple (or a list) of `d` integer arrays of one shape `W`, `index[m]` the
+coordinates in mode `m`, and the result has shape `W` (`W + C` for a stack `C` of tensors). One entry is `d`
+integers; many are `d` arrays written out, entry `w` at `(idx[0][w], …, idx[d-1][w])`; a sample stack of several
+axes, such as a grid from `np.meshgrid(..., indexing='ij')`, gives a result of its shape. The members are **not
+broadcast** against each other (numpy's own indexing would broadcast them; here members of two shapes are an error,
+so that a slip in the shapes cannot silently become a grid): the open grid `np.ix_` makes is broadcast first, by
+`np.broadcast_arrays`. numpy's own makers give the form directly: `np.unravel_index` for flat positions, `np.nonzero`
+for the entries a mask selects, a tuple of random integer arrays for `n` random entries (the samples of a fit). A
+member may be a list, and so may the container; but a list is not what `X[...]` reads as a multi-index (to numpy a
+list is a fancy index along axis 0), so compare against the tuple. One array of shape `(d,) + W`, the form 2026.5.0
+took, is refused: `tuple(index)` gives its rows. On a stack `C` of tensors the result is `W + C` (the stack inner),
+while `x.to_dense()` puts `C` first.
+```
+
+```python
+>>> import numpy as np
+>>> import t3toolbox as t3t
+>>> np.random.seed(0)
+>>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+>>> X = x.to_dense()                                        # dense ground truth, for checking only
+>>> print(bool(np.isclose(x.entries((3, 1, 2)), X[3, 1, 2])))      # one entry: d integers
+True
+>>> idx = (np.array([3, 0, 2, 3]), np.array([1, 4, 4, 0]), np.array([2, 5, 0, 1]))   # 4 entries: W = (4,)
+>>> print(x.entries(idx).shape, bool(np.allclose(x.entries(idx), X[idx])))
+(4,) True
+>>> loop = [X[idx[0][w], idx[1][w], idx[2][w]] for w in range(4)]     # entry w at (idx[0][w], idx[1][w], idx[2][w])
+>>> print(bool(np.allclose(x.entries(idx), loop)))
+True
+>>> rows, cols = np.meshgrid([0, 2], [1, 3, 4], indexing='ij')         # a 2 x 3 grid in modes 0 and 1, W = (2, 3)
+>>> grid = (rows, cols, np.full((2, 3), 5))
+>>> print(x.entries(grid).shape, bool(np.allclose(x.entries(grid), X[grid])))
+(2, 3) True
+>>> i, j = np.array([[0], [2]]), np.array([[1, 3, 4]])                 # the same grid, as np.ix_ makes it
+>>> x.entries((i, j, np.array([[5]])))                                 # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+ValueError: index[1] has shape (1, 3), where index[0] has (2, 1): the d arrays of an index have one shape W, ...
+>>> print(bool(np.allclose(x.entries(np.broadcast_arrays(i, j, np.array([[5]]))), X[grid])))
+True
+>>> flat = np.array([7, 30, 119])                                      # positions in X.ravel()
+>>> idx = np.unravel_index(flat, x.shape)
+>>> print(bool(np.allclose(x.entries(idx), X.ravel()[flat])))
+True
+>>> rng = np.random.default_rng(0)
+>>> idx = tuple(rng.integers(0, N, size=100) for N in x.shape)          # 100 random entries, for a fit
+>>> print(x.entries(idx).shape)
+(100,)
+>>> idx = np.nonzero(X > 1.0)                                           # every entry above 1
+>>> print(bool(np.allclose(x.entries(idx), X[idx])))
+True
+>>> e = x.entries([[3, 0], [1, 2], [2, 1]])                             # a list of lists: d members, W = (2,)
+>>> print(bool(np.allclose(e, [X[3, 1, 2], X[0, 2, 1]])))
+True
+>>> print(X[[[3, 0], [1, 2], [2, 1]]].shape)                            # to numpy a list is an index on axis 0
+(3, 2, 5, 6)
+>>> old = np.array([[3, 0], [1, 4], [2, 5]])                            # one array (d,) + W, the form of 2026.5.0
+>>> x.entries(old)                                                      # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, ... pass tuple(index) ...
+>>> print(bool(np.allclose(x.entries(tuple(old)), X[tuple(old)])))
+True
+>>> xs = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))   # a stack C = (2,)
+>>> idx = (np.array([3, 0, 2]), np.array([1, 4, 4]), np.array([2, 5, 0]))                 # W = (3,)
+>>> print(xs.entries(idx).shape)                                                          # W + C
+(3, 2)
+>>> Xs = xs.to_dense()                                                  # C + shape: its leading axis is the stack
+>>> print(bool(np.allclose(xs.entries(idx), np.moveaxis(Xs[(slice(None),) + idx], 0, -1))))
+True
+
+```
+
+```text
+The same index goes to `T3Tangent.entries` and to the transposes (`entries_corewise_transpose`,
+`entries_ambient_transpose`, `T3Tangent.entries_transpose`), and it is the `sample` of an entries fit
+(`examples/fit_hilbert_from_entries_lbfgs.py` draws its training and validation samples as tuples).
+`UniformTuckerTensorTrain.entries` describes the form the uniform class takes on its own method.
+```
+
+**(b) `TuckerTensorTrain.entries`' docstring.** In the parameter `index`, after "A member may be a Python integer or a
+(nested) list of integers.", the sentence added: "Every way of writing one (a grid, flat positions, random samples,
+lists, a stack) is shown on the user guide's page on entries, applies and probes." After the one-entry example
+(`print(np.allclose(result, result2))` / `True`), the example added:
+
+```text
+
+        Many entries at once: ``d`` integer arrays of one shape ``W``, entry ``w`` at ``(idx[0][w], idx[1][w],
+        idx[2][w])``; the result has shape ``W``:
+
+        >>> idx = (np.array([9, 0, 13]), np.array([4, 14, 2]), np.array([7, 15, 0]))     # W = (3,)
+        >>> print(x.entries(idx).shape)
+        (3,)
+        >>> print(np.allclose(x.entries(idx), [x.to_dense()[idx[0][w], idx[1][w], idx[2][w]] for w in range(3)]))
+        True
+```
+
+**(c) `docs/getting_started.rst`**, after the code block that ends with the one-entry example (before "Tangents and
+retraction"), the paragraph added:
+
+```text
+Many entries at once take ``d`` integer arrays of one shape (numpy's multi-index, as ``np.nonzero`` returns);
+:doc:`entries_apply_probe` shows every way of asking for entries.
+```

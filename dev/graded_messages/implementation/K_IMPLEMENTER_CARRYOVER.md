@@ -1103,3 +1103,50 @@ r of a Hessian)"), a prose change for the reviewer; the test row is converted on
 `test_optimizers_frontend::TestTheTranslation`, and whatever else each run shows); the E5 row after the ruling;
 steps 6 (the new tests, plan §2), 7 (the evidence), the handover. `check4.py` is the seed of step 6's refusal table
 (`k3/partA_refusals.py` in plan §4) and of its `jit` rows.
+
+## K3 part A: the third builder (2026-12-02; scripts on the scratch copy, nothing on the working tree)
+
+**Order to remake:** `./remake.sh 2 3 3_tests 4 4_tests 5 5x 6` (never while a run uses the scratch tree: remake deletes
+it). **Done on the copy:**
+- **Decision 107 (E5's words)**, in `step4.py` (`_check_form` takes `per`; `_PER`, `_per`; `_check_held`'s docstring),
+  prose revision 5 (§0 row E5, §5.1 (f)); `step4_tests.py` converts `test_sampling_graph`'s row ('one array, not a
+  tuple': a subTest of its own, `TypeError`, "4 arrays, one per bond (the two ends included)"). Per-mode variables of the
+  type of z keep the signed-off words; site "one per core"; bond `d + 1` "one per bond (the two ends included)"; the pair
+  of g/JtJp/Kp "2 tuples (the blocks of the Tucker cores, those of the TT cores)".
+- **Decision 109 (the ways of asking for entries)**: prose §8 (the page passage with a 35-example doctest block, the
+  docstring's "many entries" example and pointer, the quickstart's pointer); `step5x.py` applies it. Page, quickstart and
+  module doctests pass (numpy 2.4). K4 owes the uniform examples (say so in the handover).
+- **Step 6**: `new_tests/test_ragged_sequences.py`, placed by `step6.py` (one new file, not the note's five homes:
+  a departure to report, reason: one table read whole; no existing class touched). 19 tests, 905 subtests, ~60 s;
+  green on the copy. `mutants6.py TREE COPY [WORD]`: 12 mutants of part A's checks, each KILLED by the new file's class
+  (E1, R0, R1, R2, B3, take's packed gather, B0, R1u, a wrong twin, E5's bond words, the translation's two
+  `tuple`s; the first translation mutant had hit a docstring only and was replaced). Classes: TestEveryIndexPath (19 paths x forms x W, eager + jit traced arrays / lists of traced
+  scalars / a list of traced arrays; oracles numpy indexing, an index loop, adjoint identities against dense tensors
+  built from replaced cores), TestTheRefusals (the table; order rows), TestRaggedFacesRefuseAUniformObject (twin
+  derived, See Also parsed, the twin's parameters equal), TestTheBatchReadsAnIndexInItsForm (the packed-read-ragged
+  mutant row: d = 3 >= b = 2), TestAFitOfAnIndexWithListMembers (use_jit), TestTheUniformLayer (R1u incl. newton_cg
+  with a packed bool batch), TestTheReleasedCallForm (array vs nested list / tuple / list of arrays / list of d ints,
+  ragged and uniform, at 1e-8).
+- **Conversions added to `step4_tests.py`** (from reading; NOT yet run): test_dispatch's nine class-G nodes (MADE /
+  CALL; one EXPECT: `test_the_checkers_run_under_jit`'s regex alternative `index must have shape` -> `one integer array
+  per mode`, check_index's count words), `test_fitting::test_mismatches_are_named_value_errors` (CALL).
+**A finding (minor), not built:** row C1 on the frontend ambient transposes given one array says "a tuple or a list of
+0 arrays" (`_sample_shape(ww)` returns `()` for a non-sequence, and C1's `<d>` is `len(shape)`, as the prose says).
+Recommendation: `_sample_shape` returns `None` for a non-sequence, so that C1 says "d arrays". The new test pins only
+the words up to "a tuple or a list of" + `unpack_vectors`.
+**Outside the slice:** `docs/entries_apply_probe.md` §4's table gives the transposes' old argument orders
+(`entries_transpose(c, index, frame, …)`; the code is `(frame, index, c)`).
+
+**Light runs after `./remake.sh 2 3 3_tests 4 4_tests 5 5x 6`** (logs `scratchpad/k3_partA_build/logs/`, one file at a
+time): green: test_sampling_{functions,stacks,entries,apply,corewise,variables,identities,graph,definitions,typed,
+uniform}, test_tucker_tensor_train, test_manifold, test_transposes_typed, test_block_sums, test_least_squares_oracle,
+test_data_preparation, test_type_laws, backend/test_optimizer_display, test_jets, test_packing, test_engine_data_space,
+test_oracle_data_space, test_frontend_sampling, test_uniform_probing, test_ragged_sequences. Converted after their run
+(in `step4_tests.py`): test_block_sums' `sample_of` (MADE), test_sampling_typed's `full_sample` (MADE) and drawn index
+(IDIOM): 559 subtests = 557 + the 2 red. **Wait for the machine** (a selected-node run of test_dispatch was refused by
+the permission system): test_dispatch (the nine class-G nodes, converted from reading, not run), test_fitting (its
+row converted, not run; the class-B nodes of TestLocalModel 11, TestExactLocalModel 2, TestUniformLayerLocalModel 2
+NOT converted: `_problem`'s `sample = np.stack(...)` feeds both `entries_dense` (an array helper) and the model; the
+run must show each use), backend/test_curvature (C; F `test_uniform_supercores`), backend/test_optimizers (C),
+test_optimizers_frontend (`test_entries`, B; TestTheTranslation, H: checked, no change), the oracle sweeps
+(`sweep_models.make_sample`'s plain-entries index, B). Then step 7 and the handover.

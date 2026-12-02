@@ -117,4 +117,94 @@ F[P] = sub(F[P], """                    with self.assertRaisesRegex(ValueError, 
                                                 words if want == ('y_block_sumsq',) else ''):
                         oracle.query(frame, batch, want)
 """)
+
+# EXPECT (E5, decision 107): a held bond variable given as one array on a ragged frame is the wrong container, a
+# TypeError stating its count (d + 1 = 4 bonds; "one per mode" and unpack_vectors are not its words). The row keeps its
+# label and leaves the ValueError table for a subTest of its own.
+P = 'tests/test_sampling_graph.py'
+F[P] = sub(F[P], """            'one array, not a tuple': (sv.HeldVariables(mu=mu[0]), r"the held mu must be a tuple of 4; got ndarray"),
+""", "")
+F[P] = sub(F[P], """                with self.assertRaisesRegex(ValueError, pattern):
+                    sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=held)     # checked though unread
+""", """                with self.assertRaisesRegex(ValueError, pattern):
+                    sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=held)     # checked though unread
+        with self.subTest(case='one array, not a tuple'):           # the wrong container: a TypeError, its count
+            with self.assertRaisesRegex(TypeError, r'on a ragged frame the held mu is a tuple or a list of 4 arrays, '
+                                                   r'one per bond \\(the two ends included\\); got one array'):
+                sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=sv.HeldVariables(mu=mu[0]))
+""")
+# test_dispatch.py, the jit nodes part T reverted (class G): the index traced as d members (the reader reads a traced
+# member with jnp), possible from this step; the uniform calls keep their array
+P = 'tests/test_dispatch.py'
+F[P] = sub(F[P], """        idx = jnp.array([1, 2, 3])
+        self.assert_jit_jax(lambda a: a.to_dense(), self.x)
+""", """        idx = tuple(jnp.array([1, 2, 3]))
+        self.assert_jit_jax(lambda a: a.to_dense(), self.x)
+""")                                                                                                     # MADE
+F[P] = sub(F[P], """jnp.array([[1, 2], [2, 3], [3, 0]]))  # (d,) + W, W=(2,)""",
+           """tuple(jnp.array([[1, 2], [2, 3], [3, 0]])))  # d members, W=(2,)""", count=2)            # MADE
+F[P] = sub(F[P], """        self.assert_jit_jax(lambda a, i: a.entries(i), self.v_vstack, jnp.array([1, 2, 3]))  # tangent entries
+""", """        self.assert_jit_jax(lambda a, i: a.entries(i), self.v_vstack, tuple(jnp.array([1, 2, 3])))  # tangent entries
+""")                                                                                                     # MADE
+F[P] = sub(F[P], """            jnp.ones(()), jnp.array([1, 2, 3]))
+""", """            jnp.ones(()), tuple(jnp.array([1, 2, 3])))
+""")                                                                                                     # MADE
+# test_jit_the_sampling_functions: the ragged rows take tuple(s) (a tuple of jets for probe and apply, the members for
+# entries); the uniform rows keep s                                                                    # CALL
+for old, new in (("x_, s_, **kw), x, s),", "x_, s_, **kw), x, tuple(s)),"),
+                 ("(f_, v_, s_, **kw), frame, var, s),", "(f_, v_, s_, **kw), frame, var, tuple(s)),"),
+                 ("                                 frame, s, Jp),", "                                 frame, tuple(s), Jp),"),
+                 ("x_, s_, d_, **kw), x, s, dirs),", "x_, s_, d_, **kw), x, tuple(s), dirs),"),
+                 ("x_, s_, c_, **kw), x, s, z),", "x_, s_, c_, **kw), x, tuple(s), z),"),
+                 ("sum_over_samples=False, **kw), x, s, z, dirs),", "sum_over_samples=False, **kw), x, tuple(s), z, dirs),")):
+    F[P] = sub(F[P], old, new)
+# test_jit_sampling_variables_the_entries_kind: the index made as its members (to_jax maps each)        # MADE
+F[P] = sub(F[P], "        index = np.array([[0, 3, 3, 1], [4, 4, 0, 2], [2, 0, 2, 2]])\n",
+           "        index = tuple(np.array([[0, 3, 3, 1], [4, 4, 0, 2], [2, 0, 2, 2]]))\n")
+# test_jit_input_jet_helpers: index_to_one_hot of the traced members                                     # CALL
+F[P] = sub(F[P], """        self.assert_jit_jax(one_hot, jnp.asarray(index))
+        self.assert_eager_jax(one_hot, jnp.asarray(index))
+        for a, b in zip(jax.jit(one_hot)(jnp.asarray(index)), on_numpy):
+""", """        self.assert_jit_jax(one_hot, tuple(jnp.asarray(index)))
+        self.assert_eager_jax(one_hot, tuple(jnp.asarray(index)))
+        for a, b in zip(jax.jit(one_hot)(tuple(jnp.asarray(index))), on_numpy):
+""")
+# test_jit_plain_kind_two_holes: the ragged calls and the ragged fit take tuple(s); the uniform ones keep s  # CALL
+for old, new in (("self.assert_jit_jax(lambda zz, th, dd: hess(th, s, zz, dd), z, theta, dirs)",
+                  "self.assert_jit_jax(lambda zz, th, dd: hess(th, tuple(s), zz, dd), z, theta, dirs)"),
+                 ("data = forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data, s)",
+                  "data = forward(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data, tuple(s))"),
+                 ("fit = F.fit(bgeo.ManifoldGeometryOps(), name, s, data,",
+                  "fit = F.fit(bgeo.ManifoldGeometryOps(), name, tuple(s), data,")):
+    F[P] = sub(F[P], old, new)
+# test_jit_fitting: the entries model's index made as its members                                        # MADE
+F[P] = sub(F[P], "        index = jnp.array([[1, 2], [2, 3], [3, 0]])              # (d,)+W, W=(2,)\n",
+           "        index = tuple(jnp.array([[1, 2], [2, 3], [3, 0]]))       # d members, W=(2,)\n")
+# test_the_checkers_run_under_jit: the batch's index as its members (MADE); d - 1 of them meet check_index's count,
+# whose words are packing's (EXPECT: the alternative of the old checker's words replaced by packing's)
+F[P] = sub(F[P], "        index = jnp.asarray(np.stack([rng.integers(0, n, size=W) for n in shape]))\n        y_probe",
+           "        index = tuple(jnp.asarray(np.stack([rng.integers(0, n, size=W) for n in shape])))\n        y_probe")
+F[P] = sub(F[P], "with self.assertRaisesRegex(ValueError, 'one array per mode|index must have shape'):",
+           "with self.assertRaisesRegex(ValueError, 'one array per mode|one integer array per mode'):")
+# test_fitting.py::TestFactoryValidation::test_mismatches_are_named_value_errors (class D): the index-rows row keeps its
+# subject (d - 1 members: the count, a ValueError) given as members; the data from the full index's members   # CALL
+P = 'tests/test_fitting.py'
+F[P] = sub(F[P], "            model('entries', idx[:2], x.entries(idx))                                  # index rows\n",
+           "            model('entries', tuple(idx[:2]), x.entries(tuple(idx)))                    # index rows\n")
+# test_block_sums.py (class B: the batch, its oracle on a ragged frame and the engine): the index made as its members
+# where it is made (the same draws)                                                                      # MADE
+P = 'tests/test_block_sums.py'
+F[P] = sub(F[P], '''    """Input jets of 2 slots on every jet axis, or an index (d,)+W."""
+    if kind == 'entries':
+        return np.stack([rng.integers(0, N, size=W) for N in SHAPE])
+''', '''    """Input jets of 2 slots on every jet axis, or an index: d integer arrays of shape W."""
+    if kind == 'entries':
+        return tuple(rng.integers(0, N, size=W) for N in SHAPE)
+''')
+# test_sampling_typed.py::TestTheOracle (class B): the batch's index made as its members                 # MADE
+P = 'tests/test_sampling_typed.py'
+F[P] = sub(F[P], "            return np.stack([self.rng.integers(0, n, size=(6,)) for n in SHAPE])\n",
+           "            return tuple(self.rng.integers(0, n, size=(6,)) for n in SHAPE)\n")
+F[P] = sub(F[P], "            drawn_index = None if kind != 'entries' else sample[:, self.INDICES]\n",
+           "            drawn_index = None if kind != 'entries' else tuple(m[self.INDICES] for m in sample)\n")   # IDIOM
 F.write()

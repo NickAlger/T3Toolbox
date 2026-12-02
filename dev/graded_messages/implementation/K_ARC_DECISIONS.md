@@ -794,3 +794,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      replaces; the equality with `x.to_dense()[idx]`; a stacked tensor; the uniform frontend's form), one distinct
      behaviour per example, by the project's doctest style. New text: written by part A's builder, reviewed with the
      build.
+110. **Part A's third builder: the held-variable message, the examples of entry 109 and the new tests stand on the
+     scratch copy.** The entries examples: one passage in `docs/entries_apply_probe.md` showing every form (35
+     examples as one doctest), the docstring keeping the four a first reader needs with a pointer to the page, the
+     quickstart one sentence; K4 owes the uniform examples. The new tests: one new file, `tests/
+     test_ragged_sequences.py` (19 tests, 905 subtests: every index path for three stack shapes and every member
+     form, eagerly and under `jit`; the whole refusal table with exact words; the 18 faces and their twins; the
+     batch on both forms; the released call forms), 12 mutants of part A's checks all killed by it. **Ruled:** (a)
+     one new file instead of the design's five homes: accepted (the table reads in one place and no existing class
+     is touched); (b) the frontend ambient transposes, given one array, said "a tuple or a list of 0 arrays" (the
+     reader of the sample's shape returns `()` for what is not a sequence): the message must state the true count
+     or none; the reader returns nothing for a non-sequence and the refusal is worded without a count of 0. **For
+     P19:** the table in `docs/entries_apply_probe.md` §4 shows the transposes' old argument orders (found in
+     passing; outside K3).
