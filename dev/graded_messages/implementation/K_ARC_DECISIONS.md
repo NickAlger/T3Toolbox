@@ -881,3 +881,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      public name the plan does not have, for the design review and then perhaps the maintainer:** the uniform
      entries refusal is ruled to name `pack_index`, a backend function, against the plan's test "a uniform fit names
      no backend module".
+117. **K4's design note is written (revision 0) and in its first review round**; its measurement on a prototype: 117
+     red test nodes (the plan said 135), 10 module doctests, no page and no example; the 2026.5.0 call form on a
+     uniform start gives the same fitted tensor to 10 digits on `v2026.5.0`, today's tree and the prototype. **Ruled
+     by the maintainer (2026-12-02, 09:30 CT), on the note's open points O1 and O2:** `PackedVectors` has the
+     read-only properties `d` and `N` ("Yes"), and `allclose` and `corewise_equal` ("Yes"), as the library's
+     equality rule gives every runtime class. **O3** (what the uniform entries refusal names for turning numpy's
+     multi-index into the array `ux.entries` takes: the backend's `pack_index`, `np.stack`, or a frontend name):
+     "Wait for reviewer's view": open with the maintainer, to be put to him with the reviewer's options and a
+     recommendation.
