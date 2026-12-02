@@ -844,3 +844,83 @@ doctests `k3/doc_*_draft.txt`.
   `PYTHONPATH=<git archive v2026.5.0>`) gives §3.12's 2026.5.0 column. **Left to the builder:** the texts of prose §5
   in full (B7's list included), outputs pasted; `k3/convert_tests.py` and `k3/conversion_audit.py` (note §5.2) do not
   exist yet; the recording shim for S2's item 3.
+
+## K3 part T: where it stands (the first builder, 2026-12-01 night; context near its end, a successor continues)
+
+The branch is `k3-wip`; **nothing in `tests/` (or anywhere in the library) is changed yet.** Rulings: decisions 96 to
+99; note revision 1 §5.2 (S2) and §7.1; `K3_DESIGN_REVIEW_r2.md` §2 (five minors) and §3 (what part T's review checks).
+
+**Tools written (in `k3/`):**
+- `index_shim.py TREE` instruments a scratch copy's library (inserted code, so xdist and reloads cannot lose it; the
+  node from `PYTEST_CURRENT_TEST`); run the suite there with `K3_SHIM_LOG=FILE`; `index_shim.py --report FILE VLOG`
+  gives the nodes by tag and the coverage (TOUCH = nodes that reached the engine at all, against the `-v` log).
+  Tags in its docstring; `UNIFORM-TUPLE` (added after the first run started) flags a shared fixture converted at its
+  making: compare its node list before and after the conversion. The engine record skips calls from the ragged
+  frontend (the frontend's own FRONTEND record covers them), by a stack walk: it makes the suite ~2x slower.
+- `conversion_audit.py BASE [--repo R] [--out F]`: S2 items 1 and 2 (per function: assertions, subTests, literal loop
+  cases, assertRaises types/regexes before and after; changed lines under the container normalization; the rest
+  listed UNNORMALIZED). Not yet run on a conversion.
+- `convert_tests.py REPO [--check]`: the pasted-pairs applier (each pair exactly once; tags MADE/CALL/IDIOM/STRING).
+  Its pairs are a DRAFT (its header says what is right and what is not).
+
+**Running when I stopped, or finished (see below):** the shim run of the UNCONVERTED suite,
+`scratchpad/k3_builder/shim/` (log `shim_before.log`, `-v` log `shim_before_v.log`, `shim_before.done` when over).
+
+**What the first targeted run of the generated MADE pairs on the old library showed** (5 files): the generated
+`np.stack` → `tuple` is wrong wherever the index is also used as an array, so the conversion is file by file, by hand:
+- `tests/oracle_sweeps/oracle.py:37` (the dense oracle) reads `index.shape`: the oracle may read the tuple
+  (`np.asarray`) or the callers keep the array for it (IDIOM; `test_dense_oracle.py` is not on the red list: leave it
+  unconverted);
+- `test_block_sums.py`: one `sample` serves the engine, the dense reference, the batch (`take`: fails on a tuple on
+  the old library) and the uniform layer; `np.asarray(sample)[:, indices]` (`:334`) builds the drawn index as an array.
+  Keep `sample_of` an array and wrap the ragged calls (`sv.sampling_variables(..., tuple(sample) ...)`,
+  `sdef.z(..., tuple(sub_sample))`); `test_a_drawn_batch`'s batch line stays (part A);
+- `test_sampling_stacks.py:124, :279, :451`: `.reshape`, `[:, i]`, `.astype` on the index (IDIOM);
+- `test_frontend_sampling.py`: `sample_of` is shared by the ragged and uniform tests: the CALL pairs in the draft are
+  right; `test_a_malformed_sample_raises` (array refusal rows through ragged and uniform methods) is part A's (EXPECT).
+
+**The method I would follow:** (1) take the shim's before-list (nodes and tags) as the list to convert, with
+`k3/red_proto_r1.txt`'s 220 as the cross-check (every one must be in the shim's list: that is its coverage claim);
+(2) per file, read the index's makings and uses; MADE only when every use is ragged and array-free, else CALL at the
+ragged calls, IDIOM for array operations; leave batch-path, refusal and EXPECT nodes for part A; (3) run each converted
+file on the old library (`git archive HEAD t3toolbox tests pyproject.toml` + `convert_tests.py`), then the shim run on
+the converted tree (its before/after diff: no ENGINE/DENSE/ONE-HOT/SDEF/FRONTEND node left but part A's list, no new
+UNIFORM-TUPLE node); (4) the `-v` suite on the repo tree, the tally against `k2/k2_suite_v.log.gz` with every converted
+node's subtest count equal; `conversion_audit.py 569baaa6`; the floor (`tttt`) on the converted files; the scan.
+Mind minor 4 of the review: "passes on both libraries" is not the claim; the counts, the audit and the reviewer's
+mutants are.
+
+**For part A (the orchestrator's message, from the second reviewer's preparation; all accepted; to go into the note,
+the prose's §0 table, the texts and the build of part A):**
+- F1: an empty index (`()`, `[]`) leaks an `IndexError` on 12 backend paths (the member reader runs before the count);
+  today the engine says `ValueError` and `dense_entries(T, ())` returns `T`. The count is checked first wherever an
+  index is read (engine, `dense_entries`, `index_to_one_hot`, the ambient transpose, the reference's own statement):
+  a `ValueError`. Rows in the refusal table and the tests.
+- F2: `t3_entries_ambient_transpose` drops a (d+1)-th member silently (today too) and leaks an `IndexError` with d-1:
+  a count check against `len(shape)`, a `ValueError`; a test row each way.
+- F4: stale texts `sampling_variables.py:1118` and `:1816` ("the checkers of jets"); scan for every sentence naming a
+  function part A deletes (Sphinx `-W` does not catch them).
+- F6: delete the dangling table fragments in the note (§0, about lines 100-106; after §3.12's table) and the stray
+  fragment at the end of the prose §6's glossary line.
+- F3 (§3.12): the old call form with a nested-list entries sample failed in 2026.5.0 (`AttributeError`; only the array
+  ran); add the row `x.entries((True, 0, 1))`: ran in 2026.5.0 (read as 1), refused after K3 (for P19's list).
+
+**The shim run of the unconverted suite is done** (`k3/shim_before.log.gz`, `-v` log `k3/shim_before_v.log.gz`, report
+`k3/shim_before_report.txt`; 35 min at `-n 2`). 1,937 passed; the 2 failures are the instrumentation's own artefacts
+(`test_import_graph...import_downward`, `test_sampling_definitions...calls_nothing_of_the_library...`: they scan the
+library source, which the shim edits). Coverage: every one of the 1,945 nodes in the `-v` log was run with the shim
+in place (inserted code cannot be lost); 619 reached the engine; **222 nodes hand one array to the ragged layer**
+(tags: ENGINE-INDEX 108, ONE-HOT 55, FRONTEND 50, DENSE-ENTRIES 45, SDEF 40, BATCH-CHECK 29, AMBIENT-ENTRIES 7,
+ENGINE-Y 2, BATCH-Y 2, ORACLE-Y 1, FACE-UNIFORM 1). Against `k3/red_proto_r1.txt` (220): all 215 index-caused red
+nodes are in the shim's list; the 5 others are red for other causes (the two checker scans, K2's placeholder message,
+the reference's import pin, S4's held variable). **7 shim nodes are green on the prototype**: the reviewer's two
+(`test_sampling_entries::TestTheIndex::test_a_zero_name_raises`, `test_sampling_definitions::TestStructure::
+test_what_cannot_be_run_raises`), two more of the same kind (an array index reaching a refusal that raises first:
+`test_sampling_functions::TestTheHeldJpRoute::test_a_call_with_neither_names_the_missing_direction`,
+`test_sampling_graph::TestChecks::test_the_jet_shape`), and three where the array is the LIBRARY's own (the
+translation's `index_to_one_hot(main, shape)`, fixed by part A, not by a test conversion:
+`test_optimizers_frontend::TestTheTranslation::test_newton_cg_weight_forms_and_kinds`, `::test_stochastic_draws_...`,
+`test_oracle_sweep::TestO2OptimizerOracleSweep::test_pairwise_subset`). Note that ONE-HOT and BATCH-CHECK nodes may
+come from library code (the translation), not from a test's own array: read the node before converting it.
+Scratch trees deleted; to redo: `git archive HEAD t3toolbox tests pyproject.toml | tar -x -C DIR`,
+`python3 k3/index_shim.py DIR`, run with `K3_SHIM_LOG=...` (about 2x slower than the plain suite).

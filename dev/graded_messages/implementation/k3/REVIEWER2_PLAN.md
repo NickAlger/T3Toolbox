@@ -143,6 +143,13 @@ Agreed after checking: the batch's readers dispatch on the container (C passes o
 mutant fails 10 checks); W = (0,) runs on every path; on the prototype the old call form with a nested list or a tuple
 gives the hash base gives for the array (base refuses those two), ragged and uniform; the uniform rows do not move; the import graph is unchanged.
 
+**Rulings (the orchestrator, after my report):** F1 and F2 accepted for part A, the count checked before the members,
+an empty index a `ValueError` on every path, the ambient transpose's count against `len(shape)`, with rows in the
+table and the tests. F4 and F6 passed on. F3: §3.12's two rows corrected in part A's revision, and
+`x.entries((True, 0, 1))` goes on P19's list of released changes. `_as_index` stays until K4. I check that it is kept
+and that the ragged frontend's `entries` methods no longer call it. R0 waits for part T's handover. Then it runs on
+the base first and part T's run after it, detached, one after the other.
+
 ## 6. Order and cost of each review
 
 - **Before part T's handover, when the machine is free (ask the orchestrator): R0**, the suite on base with
