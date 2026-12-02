@@ -778,3 +778,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
      refusal is right, the words are not. **The message states the count the variable has and says "one per mode",
      and names `unpack_vectors` as the fix, only for the per-mode objects of the type of `z` for which that is
      true;** the test row waits for the corrected words and is not converted to pin false ones.
+108. **Part T is closed and sent to review** (2026-12-01, 23:41 CT). Its closer, a third agent with a narrow
+     orientation, found by the shim run two real errors of the conversion (two fixtures made tuples although one
+     table of ragged and uniform functions runs on them) and four nodes the conversion had missed, fixed them, and
+     ran the suite again after the last change: 1,939 passed, the tally against K2's log 0 nodes differ; 222 nodes
+     handed one array to the ragged layer before, 81 after, each classed for part A. A third builder for part A
+     writes the new tests and the remaining conversions on the scratch copy meanwhile.
