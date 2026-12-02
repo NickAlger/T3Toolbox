@@ -1,0 +1,225 @@
+k4_scan on /home/nick/repos/T3Toolbox
+====================================================================================================
+A. references to the names K4 removes, reduces or re-types (code; and doctest code in strings and pages)
+  _is_packed                    2  {'t3toolbox': 2}
+        t3toolbox/fitting.py:585  _is_packed  DEF
+        t3toolbox/fitting.py:606  prepare_batch  ref
+  _check_sample                19  {'t3toolbox': 19}
+        t3toolbox/uniform_manifold.py:581  UT3Tangent.probe  ref
+        t3toolbox/uniform_manifold.py:607  UT3Tangent.apply  ref
+        t3toolbox/uniform_manifold.py:630  UT3Tangent.entries  ref
+        t3toolbox/uniform_manifold.py:677  UT3Tangent.probe_transpose  ref
+        t3toolbox/uniform_manifold.py:695  UT3Tangent.apply_transpose  ref
+        t3toolbox/uniform_manifold.py:712  UT3Tangent.entries_transpose  ref
+        t3toolbox/uniform_tucker_tensor_train.py:52  _check_sample  DEF
+        t3toolbox/uniform_tucker_tensor_train.py:426  UniformTuckerTensorTrain.entries  ref
+        t3toolbox/uniform_tucker_tensor_train.py:452  UniformTuckerTensorTrain.apply  ref
+        t3toolbox/uniform_tucker_tensor_train.py:489  UniformTuckerTensorTrain.probe  ref
+        t3toolbox/uniform_tucker_tensor_train.py:533  UniformTuckerTensorTrain.apply_corewise_transpose  ref
+        t3toolbox/uniform_tucker_tensor_train.py:547  UniformTuckerTensorTrain.entries_corewise_transpose  ref
+        t3toolbox/uniform_tucker_tensor_train.py:562  UniformTuckerTensorTrain.probe_corewise_transpose  ref
+        t3toolbox/uniform_tucker_tensor_train.py:580  UniformTuckerTensorTrain.probe_corewise_tangent  ref
+        t3toolbox/uniform_tucker_tensor_train.py:598  UniformTuckerTensorTrain.probe_corewise_hessian  ref
+        t3toolbox/uniform_tucker_tensor_train.py:615  UniformTuckerTensorTrain.apply_corewise_tangent  ref
+        t3toolbox/uniform_tucker_tensor_train.py:633  UniformTuckerTensorTrain.apply_corewise_hessian  ref
+        t3toolbox/uniform_tucker_tensor_train.py:649  UniformTuckerTensorTrain.entries_corewise_tangent  ref
+        t3toolbox/uniform_tucker_tensor_train.py:666  UniformTuckerTensorTrain.entries_corewise_hessian  ref
+  _as_index                     7  {'t3toolbox': 7}
+        t3toolbox/tucker_tensor_train.py:64  _as_index  DEF
+        t3toolbox/uniform_manifold.py:629  UT3Tangent.entries  ref
+        t3toolbox/uniform_manifold.py:711  UT3Tangent.entries_transpose  ref
+        t3toolbox/uniform_tucker_tensor_train.py:425  UniformTuckerTensorTrain.entries  ref
+        t3toolbox/uniform_tucker_tensor_train.py:546  UniformTuckerTensorTrain.entries_corewise_transpose  ref
+        t3toolbox/uniform_tucker_tensor_train.py:648  UniformTuckerTensorTrain.entries_corewise_tangent  ref
+        t3toolbox/uniform_tucker_tensor_train.py:665  UniformTuckerTensorTrain.entries_corewise_hessian  ref
+  prepare_batch                 7  {'t3toolbox': 5, 'tests': 2}
+        t3toolbox/fitting.py:592  prepare_batch  DEF
+        t3toolbox/fitting.py:702  local_model  ref
+        t3toolbox/optimizers.py:109  _setup  ref
+        t3toolbox/optimizers.py:877  newton_cg  ref
+        t3toolbox/optimizers.py:143  _frontend_draw.checked  ref
+        tests: 2 refs in 1 files: test_optimizers_frontend.py(2)
+  _frontend_draw                3  {'t3toolbox': 3}
+        t3toolbox/optimizers.py:132  _frontend_draw  DEF
+        t3toolbox/optimizers.py:381  mc_sgd  ref
+        t3toolbox/optimizers.py:409  adam  ref
+  unscale_coordinates          14  {'t3toolbox': 5, 'tests': 9}
+        t3toolbox/tucker_tensor_train.py:1189  TuckerTensorTrain.unscale_coordinates  DEF
+        t3toolbox/tucker_tensor_train.py:1193  TuckerTensorTrain.unscale_coordinates  DOCTEST
+        t3toolbox/uniform_tucker_tensor_train.py:269  UniformTuckerTensorTrain.unscale_coordinates  DEF
+        t3toolbox/uniform_tucker_tensor_train.py:273  UniformTuckerTensorTrain.unscale_coordinates  DOCTEST
+        t3toolbox/uniform_tucker_tensor_train.py:273  UniformTuckerTensorTrain.unscale_coordinates  DOCTEST
+        tests: 9 refs in 2 files: test_data_preparation.py(6), test_dispatch.py(3)
+  ut3_unscale_coordinates      10  {'t3toolbox': 3, 'tests': 7}
+  pack_batch                   37  {'t3toolbox': 5, 'tests': 32}
+  pack_sample                   7  {'t3toolbox': 4, 'tests': 3}
+  pack_if_ragged               18  {'t3toolbox': 13, 'tests': 5}
+        t3toolbox/backend/data_preparation.py:641  ut3_unscale_coordinates  ref
+        t3toolbox/backend/fitting.py:458  _y_metric_y_terms  ref
+        t3toolbox/backend/fitting.py:459  _y_metric_y_terms  ref
+        t3toolbox/backend/sampling_variables.py:2116  sampling_variables  ref
+        t3toolbox/backend/sampling_variables.py:2134  sampling_variables  ref
+        t3toolbox/backend/sampling_variables.py:2135  sampling_variables  ref
+        t3toolbox/backend/uniform_fitting.py:62  pack_sample  ref
+        t3toolbox/backend/uniform_fitting.py:147  pack_batch  ref
+        t3toolbox/backend/uniform_fitting.py:148  pack_batch  ref
+        t3toolbox/backend/ut3_operations.py:139  pack_if_ragged  DEF
+        t3toolbox/backend/ut3_sampling.py:208  ut3_probe_corewise_transpose  ref
+        t3toolbox/backend/ut3_sampling.py:265  ut3_probe_corewise_hessian  ref
+        t3toolbox/backend/utv_sampling.py:128  utv_probe_transpose  ref
+        tests: 5 refs in 2 files: test_uniform_curvature.py(1), test_sampling_uniform.py(4)
+  is_packed                     9  {'t3toolbox': 6, 'tests': 3}
+        t3toolbox/uniform_tucker_tensor_train.py:65  _check_sample  ref
+        t3toolbox/backend/ut3_operations.py:130  is_packed  DEF
+        t3toolbox/backend/ut3_operations.py:147  pack_if_ragged  ref
+        t3toolbox/backend/ut3_sampling.py:77  ut3_probe  ref
+        t3toolbox/backend/ut3_sampling.py:187  ut3_probe_corewise_tangent  ref
+        t3toolbox/backend/utv_sampling.py:50  utv_probe  ref
+        tests: 3 refs in 3 files: _derivative_data.py(1), test_frontend_sampling.py(1), test_least_squares_oracle.py(1)
+  _old_fit                     12  {'t3toolbox': 4, 'tests': 8}
+        t3toolbox/optimizers.py:193  _old_fit  DEF
+        t3toolbox/optimizers.py:274  _translate  ref
+        t3toolbox/optimizers.py:260  _old_draw.new_draw  ref
+        t3toolbox/optimizers.py:292  _translate  ref
+        tests: 8 refs in 1 files: test_optimizers_frontend.py(8)
+  _old_draw                     2  {'t3toolbox': 2}
+        t3toolbox/optimizers.py:254  _old_draw  DEF
+        t3toolbox/optimizers.py:283  _translate  ref
+  _translate                    3  {'t3toolbox': 2, 'tests': 1}
+  _setup                       32  {'t3toolbox': 5, 'tests': 27}
+  check_coordinate_scales      16  {'t3toolbox': 7, 'tests': 9}
+  PackedVectors                 0  {}
+====================================================================================================
+B. form readers and converters in the frontend modules, by function
+  t3toolbox/uniform_tucker_tensor_train.py: 13
+         65  _check_sample                                 ut3_operations.is_packed(sample)
+        255  UniformTuckerTensorTrain.to_t3._wrap          common.is_ndarray(res[0][0])
+        425  UniformTuckerTensorTrain.entries              t3._as_index(index)
+        546  UniformTuckerTensorTrain.entries_corewise_transpose t3._as_index(index)
+        648  UniformTuckerTensorTrain.entries_corewise_tangent t3._as_index(index)
+        665  UniformTuckerTensorTrain.entries_corewise_hessian t3._as_index(index)
+        740  UniformTuckerTensorTrain.oversampled_ranks    np.asarray(self.tt_ranks)
+        740  UniformTuckerTensorTrain.oversampled_ranks    np.asarray(self.tucker_ranks)
+        747  UniformTuckerTensorTrain.has_minimal_ranks    np.asarray(mn[0])
+        747  UniformTuckerTensorTrain.has_minimal_ranks    np.asarray(self.tucker_ranks)
+        748  UniformTuckerTensorTrain.has_minimal_ranks    np.asarray(mn[1])
+        748  UniformTuckerTensorTrain.has_minimal_ranks    np.asarray(self.tt_ranks)
+       1362  UT3Weights.to_t3weights._wrap                 common.is_ndarray(res[0][0])
+  t3toolbox/uniform_manifold.py: 4
+        416  UT3Tangent.tangent_space_dimension            np.asarray(self.frame.down_ranks)
+        417  UT3Tangent.tangent_space_dimension            np.asarray(self.frame.left_ranks)
+        629  UT3Tangent.entries                            t3._as_index(index)
+        711  UT3Tangent.entries_transpose                  t3._as_index(index)
+  t3toolbox/fitting.py: 8
+        216  _require_at_frame                             isinstance(fam, (list, tuple))
+        217  _require_at_frame                             isinstance(fam, (list, tuple))
+        262  _canonical_weight                             np.asarray(weight, dtype=float)
+        510  _frontend_frame                               isinstance(frame_data[0], (tuple, list))
+        589  _is_packed                                    isinstance(batch.sample, (tuple, list))
+        606  prepare_batch                                 _is_packed(batch)
+        610  prepare_batch                                 ufit.pack_batch(batch, x.N)
+        639  check_given_frame                             np.asarray(frame.consistency_residual)
+  t3toolbox/optimizers.py: 6
+        223  _old_fit                                      isinstance(data, (tuple, list))
+        224  _old_fit                                      ut3_operations.unpack_vectors(data, shape)
+        246  _old_fit                                      isinstance(data, (tuple, list))
+        247  _old_fit                                      ut3_operations.unpack_vectors(data, shape)
+        460  _old_point_data                               np.asarray(x_old.tt_ranks)
+        460  _old_point_data                               np.asarray(x_old.tucker_ranks)
+  t3toolbox/tucker_tensor_train.py: 10
+         69  _as_index                                     common.is_ndarray(index)
+         69  _as_index                                     np.asarray(index)
+         78  _sample_shape                                 isinstance(ww, (tuple, list))
+         88  _check_core_directions                        isinstance(core_directions, (tuple, list))
+         90  _check_core_directions                        common.is_ndarray(part)
+         94  _check_core_directions                        isinstance(part, (tuple, list))
+       1411  TuckerTensorTrain.unstack._dfs                common.is_ndarray(xx[0][0])
+       2054  TuckerTensorTrain.__add__                     common.is_ndarray(other)
+       2153  TuckerTensorTrain.__mul__                     common.is_ndarray(other)
+       2533  TuckerTensorTrain.inner                       common.is_ndarray(other)
+  t3toolbox/manifold.py: 0
+  t3toolbox/__init__.py: 0
+  t3toolbox/shared_geometry.py: 0
+====================================================================================================
+C. LeastSquaresBatch: imports, constructions by tier, and the entries each function calls
+  tests/_fits.py                                             import LeastSquaresBatch:back {'made_back': 2}
+  tests/test_aligned_padded_frame_frontend.py                import LeastSquaresBatch:front {'made_front': 1}
+  tests/test_block_sums.py                                   import LeastSquaresBatch:back {'made_back': 6}
+  tests/test_data_metric.py                                  import LeastSquaresBatch:back {'made_back': 4}
+  tests/test_data_preparation.py                             import LeastSquaresBatch:back {'made_back': 1}
+  tests/test_dispatch.py                                     import LeastSquaresBatch:back {'made_back': 3}
+  tests/test_fitting.py                                      import LeastSquaresBatch:front {'made_front': 11}
+  tests/test_jets.py                                         import LeastSquaresBatch:back {'made_back': 1}
+  tests/test_least_squares_oracle.py                         import LeastSquaresBatch:back {'made_back': 21}
+  tests/test_manifold.py                                     import -                      {'made_front': 1}
+  tests/test_optimizers_frontend.py                          import LeastSquaresBatch:front {'made_front': 14}
+  tests/test_oracle_data_space.py                            import LeastSquaresBatch:back {'made_back': 33}
+  tests/test_ragged_sequences.py                             import LeastSquaresBatch:back {'made_back': 11}
+  tests/test_sampling_typed.py                               import LeastSquaresBatch:back {'made_back': 1}
+  tests/test_sharing.py                                      import -                      {'made_front': 1}
+  tests/test_transposes_typed.py                             import LeastSquaresBatch:back {'made_back': 1}
+  tests/test_type_laws.py                                    import LeastSquaresBatch:back {'made_back': 1}
+  tests/backend/test_curvature.py                            import LeastSquaresBatch:back {'made_back': 2}
+  tests/backend/test_optimizer_display.py                    import LeastSquaresBatch:back {'made_back': 3}
+  tests/backend/test_optimizers.py                           import LeastSquaresBatch:back {'made_back': 1}
+  tests/backend/test_uniform_fitting.py                      import -                      {'made_back': 2}
+  examples/fit_hilbert_from_entries_lbfgs.py                 import -                      {'made_front': 1}
+  examples/fit_hilbert_from_probes_adam.py                   import -                      {'made_front': 1}
+  examples/fit_hilbert_from_probes_optax.py                  import -                      {'made_front': 2}
+  examples/fit_hilbert_tensor_newton_cg.py                   import -                      {'made_front': 1}
+  examples/fit_varied_rank_tensor_newton_cg.py               import -                      {'made_front': 1}
+  constructions in tests/examples by tier (function bodies; nested defs counted in each enclosing function too): {'made_back': 93, 'made_front': 34}
+  MIX-A (frontend-name batch + backend entry in one function): 3
+      tests/test_aligned_padded_frame_frontend.py:139 test_newton_cg_padded_from  made={'front': 1} back={'bopt.newton_cg': 1, 'pack_batch': 1}
+      tests/test_optimizers_frontend.py:514 test_a_bad_batch_raises_before_any_work  made={'front': 1} back={'bopt.newton_cg': 1}
+      tests/test_optimizers_frontend.py:1225 test_the_batch_is_checked_unless_packed_for_a_uniform_point  made={'front': 1} back={'pack_batch': 1}
+  MIX-B (backend-name batch + frontend entry in one function): 3
+      tests/test_ragged_sequences.py:660 test_newton_cg  made={'back': 1} front={'newton_cg': 1}
+      tests/test_ragged_sequences.py:698 test_a_dtype_that_is_not_an_integer_one_is_refused  made={'back': 1} front={'newton_cg': 1}
+      tests/backend/test_curvature.py:1906 test_an_oracle_without_Kp_works_for_gauss_newton_and_is_rejected_for_exact  made={'back': 1} front={'?prob.newton_cg': 3, '?prob.local_model': 3, '?ref.local_model': 1}
+  doctests / pages constructing LeastSquaresBatch, and the import they use:
+      t3toolbox/fitting.py                                         4 constructions; imports: ['t3toolbox.backend.fitting']
+      t3toolbox/optimizers.py                                      9 constructions; imports: ['t3toolbox.backend.fitting', 't3toolbox.fitting']
+      t3toolbox/backend/fitting.py                                20 constructions; imports: ['t3toolbox.backend.fitting']
+      t3toolbox/backend/optimizer_display.py                       2 constructions; imports: ['t3toolbox.backend.fitting']
+      t3toolbox/backend/optimizers.py                              4 constructions; imports: ['t3toolbox.backend.fitting']
+      t3toolbox/backend/uniform_fitting.py                         3 constructions; imports: ['t3toolbox.backend.fitting']
+      docs/fitting_and_optimization.md                             3 constructions; imports: -
+      docs/numerical_contracts.md                                  1 constructions; imports: -
+====================================================================================================
+D. uniform frontend sampling calls in tests/examples/pages on a receiver named uniform (hint list)
+  t3toolbox  probe_transpose                2
+  tests      apply                          3
+  tests      apply_corewise_transpose       2
+  tests      apply_transpose                5
+  tests      entries                        7
+  tests      entries_corewise_transpose     2
+  tests      entries_transpose              7
+  tests      probe                          3
+  tests      probe_corewise_transpose       2
+  tests      probe_transpose                9
+  tests      unscale_coordinates            4
+====================================================================================================
+E. Sphinx references to LeastSquaresBatch / PackedVectors, and bare annotations outside the defining module
+  t3toolbox/fitting.py                               bare(current module)   LeastSquaresBatch
+  t3toolbox/optimizers.py                            qualified              ~t3toolbox.fitting.LeastSquaresBatch
+  t3toolbox/backend/fitting.py                       bare(current module)   LeastSquaresBatch
+  t3toolbox/backend/fitting.py                       bare(current module)   LeastSquaresBatch.take
+  t3toolbox/backend/fitting.py                       bare(current module)   LeastSquaresBatch.data_metric
+  t3toolbox/backend/fitting.py                       bare(current module)   LeastSquaresBatch
+  t3toolbox/backend/jets.py                          qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch.check
+  t3toolbox/backend/optimizers.py                    qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch
+  t3toolbox/backend/optimizers.py                    qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch
+  t3toolbox/backend/optimizers.py                    qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch
+  t3toolbox/backend/packing.py                       qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch.check
+  t3toolbox/backend/packing.py                       qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch.check
+  t3toolbox/backend/packing.py                       qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch.check
+  t3toolbox/backend/packing.py                       qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch.check
+  t3toolbox/backend/packing.py                       qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch.check
+  t3toolbox/backend/packing.py                       qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch.check
+  t3toolbox/backend/packing.py                       qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch.check
+  t3toolbox/backend/uniform_fitting.py               qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch
+  t3toolbox/backend/uniform_fitting.py               qualified              ~t3toolbox.backend.fitting.LeastSquaresBatch
+  ANNOTATION t3toolbox/optimizers.py:193 _old_fit (private): typ.Tuple[LeastSquaresOracle, LeastSquaresBatch]
+  ANNOTATION t3toolbox/backend/uniform_fitting.py:65 pack_batch: 'bfit.LeastSquaresBatch'
+  ANNOTATION t3toolbox/backend/uniform_fitting.py:65 pack_batch: 'bfit.LeastSquaresBatch'

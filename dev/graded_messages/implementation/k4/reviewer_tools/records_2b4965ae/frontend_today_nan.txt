@@ -1,0 +1,23 @@
+mode today, junk nan (nan) in the data padding, finite junk (1e3) in the cores' padding; N = 7
+FAIL  UT3.probe                          vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply                          vs ragged nan  vs dense n/a  padding zero/finite True
+ok    UT3.entries                        vs ragged 9.2e-17  vs dense 3.7e-16  padding zero/finite True
+FAIL  UT3.probe_corewise_tangent         vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply_corewise_tangent         vs ragged nan  vs dense n/a  padding zero/finite True
+ok    UT3.entries_corewise_tangent       vs ragged 1.5e-16  vs dense 1.5e-16  padding zero/finite True
+FAIL  UT3.probe_corewise_transpose       vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply_corewise_transpose       vs ragged nan  vs dense n/a  padding zero/finite False
+ok    UT3.entries_corewise_transpose     vs ragged 1.3e-16  vs dense n/a  padding zero/finite True
+FAIL  UT3.probe_corewise_hessian         vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply_corewise_hessian         vs ragged nan  vs dense n/a  padding zero/finite False
+ok    UT3.entries_corewise_hessian       vs ragged 6.8e-17  vs dense n/a  padding zero/finite True
+FAIL  UT3.probe C=(2,)                   vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply C=(2,)                   vs ragged nan  vs dense n/a  padding zero/finite True
+FAIL  UT3Tangent.probe                   vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3Tangent.apply                   vs ragged nan  vs dense n/a  padding zero/finite True
+ok    UT3Tangent.entries                 vs ragged 2.2e-16  vs dense 2.2e-16  padding zero/finite True
+FAIL  UT3Tangent.probe_transpose         vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3Tangent.apply_transpose         vs ragged nan  vs dense n/a  padding zero/finite False
+ok    UT3Tangent.entries_transpose       vs ragged 5.6e-17  vs dense n/a  padding zero/finite True
+RAISE UT3.unscale_coordinates            ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+rows 21, failing 15

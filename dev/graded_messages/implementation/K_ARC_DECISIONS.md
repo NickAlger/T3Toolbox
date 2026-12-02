@@ -864,3 +864,20 @@ Disk: 19 GB free now (8 GB when the session stopped).
      orchestrator finished the step: the run (1,946 passed, none failed), its tally against the reviewed run (1,952
      nodes, none differing), the handover's section, and a reading of the fixes' diff against the reviewed tree (six
      files, as ruled, nothing else), in place of a second review round. K3 is then squashed onto `graded-messages`.
+
+## K4, the plan phase (2026-12-02)
+
+116. **K4's reviewer wrote its first look before the design exists** (`k4/REVIEWER_PRENOTES.md`, seven tools with
+     records of today's tree), kept from the implementer until its note is written. Kept for the design review:
+     (a) **a part T as in K3 is not possible** (today's library accepts none of K4's call forms): the smallest
+     additive first part is the class and the frontend batch accepting the new forms beside the old, then the tests
+     converted and compared node by node, then the refusals; (b) the translation must unpack the old form's packed
+     samples on a uniform start (they ran in 2026.5.0; no pin covers them: entry 73), or a released call form is
+     lost; (c) between K4 and K5 junk in the padding gives `nan` loudly in three measured places, so K4's texts
+     promise only finite junk; (d) the plan's first measurement for K4 is wrong for today's tree (only 3 tests hand a
+     frontend-name batch to backend calls) and the second is the large one, most of it through one helper of the
+     tests' harness. **Known and released, closed by K4:** a packed array built for other mode sizes at the same
+     `N` is accepted silently by every uniform probe, apply, transpose and tangent map (the plan's G1 case). **A
+     public name the plan does not have, for the design review and then perhaps the maintainer:** the uniform
+     entries refusal is ruled to name `pack_index`, a backend function, against the plan's test "a uniform fit names
+     no backend module".

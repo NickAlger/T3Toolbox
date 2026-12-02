@@ -1,0 +1,75 @@
+head: 73 rows
+UT3.probe                                     tuple                        OK     tuple
+UT3.apply                                     tuple                        OK     array(3,)
+UT3.probe                                     list                         OK     tuple
+UT3.apply                                     list                         OK     array(3,)
+UT3.probe                                     packed                       OK     array(3, 3, 6)
+UT3.apply                                     packed                       OK     array(3,)
+UT3.probe                                     packedN+2                    RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 8), where d = 3 and N
+UT3.apply                                     packedN+2                    RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 8), where d = 3 and N
+UT3.probe                                     packed-widths                WRONG  array(3, 3, 6)
+UT3.apply                                     packed-widths                WRONG  array(3,)
+UT3.entries                                   tuple                        OK     array(3,)
+UT3.entries                                   ints                         OK     array()
+UT3.entries                                   list                         OK     array()
+UT3.entries                                   lists                        OK     array(3,)
+UT3.entries                                   array                        OK     array(3,)
+UT3.entries                                   bool-mix                     OK     array() (the bool read as 1)
+UT3.probe_corewise_transpose                  tuple / c tuple              OK     blocks
+UT3.probe_corewise_transpose                  list / c list                OK     blocks
+UT3.probe_corewise_transpose                  packed / c packed            OK     blocks
+UT3.probe_corewise_transpose                  packedN+2 / c packedN+2      RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 8), where d = 3 and N
+UT3.probe_corewise_transpose                  packed-widths / c packed-widths WRONG  blocks
+UT3.probe_corewise_transpose                  tuple / c packed             OK     blocks
+UT3.probe_corewise_transpose                  packed / c tuple             OK     blocks
+UT3.apply_corewise_transpose                  tuple                        OK     blocks
+UT3.apply_corewise_transpose                  list                         OK     blocks
+UT3.apply_corewise_transpose                  packed                       OK     blocks
+UT3.apply_corewise_transpose                  packedN+2                    RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 8), where d = 3 and N
+UT3.apply_corewise_transpose                  packed-widths                WRONG  blocks
+UT3.entries_corewise_transpose                tuple                        OK     blocks
+UT3.entries_corewise_transpose                array                        OK     blocks
+UT3.entries_corewise_transpose                lists                        OK     blocks
+UT3Tangent.probe                              tuple                        OK     tuple
+UT3Tangent.apply                              tuple                        OK     array(3,)
+UT3Tangent.probe                              list                         OK     tuple
+UT3Tangent.apply                              list                         OK     array(3,)
+UT3Tangent.probe                              packed                       OK     array(3, 3, 6)
+UT3Tangent.apply                              packed                       OK     array(3,)
+UT3Tangent.probe                              packedN+2                    RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 8), where d = 3 and N
+UT3Tangent.apply                              packedN+2                    RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 8), where d = 3 and N
+UT3Tangent.probe                              packed-widths                WRONG  array(3, 3, 6)
+UT3Tangent.apply                              packed-widths                WRONG  array(3,)
+UT3Tangent.entries                            tuple                        OK     array(3,)
+UT3Tangent.entries                            ints                         OK     array()
+UT3Tangent.entries                            list                         OK     array()
+UT3Tangent.entries                            lists                        OK     array(3,)
+UT3Tangent.entries                            array                        OK     array(3,)
+UT3Tangent.entries                            bool-mix                     OK     array() (the bool read as 1)
+UT3Tangent.probe_transpose                    tuple / c tuple              OK     UT3Tangent
+UT3Tangent.probe_transpose                    list / c list                OK     UT3Tangent
+UT3Tangent.probe_transpose                    packed / c packed            OK     UT3Tangent
+UT3Tangent.probe_transpose                    packedN+2 / c packedN+2      RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 8), where d = 3 and N
+UT3Tangent.probe_transpose                    packed-widths / c packed-widths WRONG  UT3Tangent
+UT3Tangent.apply_transpose                    tuple                        OK     UT3Tangent
+UT3Tangent.apply_transpose                    list                         OK     UT3Tangent
+UT3Tangent.apply_transpose                    packed                       OK     UT3Tangent
+UT3Tangent.apply_transpose                    packedN+2                    RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 8), where d = 3 and N
+UT3Tangent.apply_transpose                    packed-widths                WRONG  UT3Tangent
+UT3Tangent.entries_transpose                  tuple                        OK     UT3Tangent
+UT3Tangent.entries_transpose                  array                        OK     UT3Tangent
+UT3Tangent.entries_transpose                  lists                        OK     UT3Tangent
+old newton_cg probe (uniform x0)              tuple / y tuple              OK     array(3,)
+old newton_cg probe (uniform x0)              packed / y tuple             OK     array(3,)
+old newton_cg probe (uniform x0)              tuple / y packed             OK     array(3,)
+old newton_cg probe (uniform x0)              packed / y packed            OK     array(3,)
+old newton_cg probe (uniform x0)              packedN+2 / y packedN+2      RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 40, 8), where d = 3 and 
+old newton_cg apply (uniform x0)              tuple                        OK     array(3,)
+old newton_cg apply (uniform x0)              packed                       OK     array(3,)
+old newton_cg apply (uniform x0)              packedN+2                    RAISE  ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 40, 8), where d = 3 and 
+old newton_cg entries (uniform x0)            array                        OK     array(3,)
+old newton_cg entries (uniform x0)            tuple                        OK     array(3,)
+old newton_cg entries (uniform x0)            lists                        OK     array(3,)
+old newton_cg probe_derivatives (uniform x0)  packed (ww, pp) / y packed   OK     array(3,) ran
+old newton_cg probe_derivatives (uniform x0)  tuple (ww, pp) / y tuple     OK     array(3,) ran
+WRONG rows (silent): 8
