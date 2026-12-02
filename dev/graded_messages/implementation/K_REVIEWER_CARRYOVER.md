@@ -680,3 +680,19 @@ one array.
   answers first, so that row is the tool's expectation, not a finding.
 
 **Context:** about two thirds used after round 1.
+
+### Reviewer 3: part A's texts signed off (round 2, 2026-12-01)
+
+`K3_partA_TEXTS_REVIEW_r2.md`: **SIGN OFF**. Two minors are folded into the build:
+- M-1: `-W` does not check `See Also` names; `docs/conf.py` has no `nitpicky`.
+- M-2: plan step 3's expected red is not exact. It misses `test_packing`'s D12 scan test and lists the step-4
+  refusal rows as red after step 3.
+
+The §3 of that file lists what the builder must not get wrong, in order of risk.
+
+**For the build review:**
+- the prototype is now `scratchpad/k3_reviewer3/proto3/` (revision 3); `attack_proto3.txt` is its attack output;
+- `r2_partA.py`'s regexes for E1, E2, E5 and A4 predate M1, M2 and M10: update them before using the tool.
+
+Context after round 2: about 85% used. **A successor should prepare part A's build review** from `k3/REVIEWER3_PLAN.md`
+and the two text reviews.

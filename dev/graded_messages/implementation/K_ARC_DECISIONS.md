@@ -747,3 +747,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      orientation finishes the evidence (the tally by node and subtest count against K2's log; the audit's
      unnormalized lines read by hand and the whole diff read once; the shim run against the list left to part A;
      the floor) and writes the handover.
+105. **Part A's texts signed off** (round 2, 2026-12-01, about 21:10 CT; revision 3) **and approved**: the build
+     follows the note, the prose and the plan, with two minor points taken into it: the sentence "Sphinx `-W`
+     resolves each name" is false (`docs/conf.py` has no `nitpicky`, so a wrong `See Also` name renders silently:
+     the test of the faces and a reading of the built HTML are the check); and **step 3's expected red is written as
+     a list of nodes from part T's handover and compared with the run node by node** (as worded it could not be
+     told from a mistake). The uniform index's refusal of a non-integer dtype is signed on a scan (a float index
+     already fails loudly in numpy's gather today, so a node it turned red would be loud), on condition that the
+     four uniform entries test files are run as soon as the check lands. The texts' reviewer is at the end of its
+     context; a fourth reviewer prepares part A's build review from its plan.
