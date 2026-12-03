@@ -815,3 +815,18 @@ preparation).
 - **Scratch:** `scratchpad/k4_reviewer2/` (`proto/` = `git archive HEAD` + `proto_edit.py`, `_r1.py`, `_r2.py`; `base/`,
   `v265/`, `out/`).
 - Round 1's tools still hold (`k4_refusals.py` 213 / 219 on the prototype, the 6 explained in my plan's §1).
+
+### K4, second reviewer: round 2 (2026-12-02 night)
+
+`K4_DESIGN_REVIEW_r2.md`: **NOT YET**, on two small should-fix findings:
+- S1: `pack()` with `N=None` on a probe batch of `y` or a full weight only still reaches `pack_batch`'s raw
+  `IndexError`;
+- S2: `PackedVectors.allclose` returns a Python `bool` and is not traceable, and its test's oracle `np.allclose` is
+  another criterion.
+
+Five minors (M1 to M5). Round 1's findings and my P-1 to P-6 are resolved, apart from S1's remainder of P-1.
+- **Round 3 is quick:** S1's row, S2's return type and oracle, the minors' sentences. Rebuild the prototype with every
+  `proto_edit*.py` plus `prose4_apply.py TREE --proto`, then rerun `r2_old_pins.py` (diff against `r2_pins_v265.npz`)
+  and `r2_fresh.py` (record `r2_fresh_proto_r3.txt`).
+- **Part A's build review:** the order is in the review's §6. Part A's own `-v` red-list run comes first.
+- Context after round 2: about 85% used. A fresh reviewer should take part A's build.

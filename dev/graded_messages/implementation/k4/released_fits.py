@@ -7,6 +7,11 @@ tensor's relative error against the target and its norm, or the exception.
 Rows: newton_cg on 'probe' (ragged data; data given as one packed array, as the 2026.5.0 uniform layer took it),
 'apply', 'entries' (the index one (d,)+W array), 'probe_derivatives' (order 1), with val_sample/val_data; mc_sgd and
 adam with an old custom draw; gradient_descent. Seeded; a few iterations each.
+
+Reading the records (decision 123): every row is compared across the trees to 10 digits but `adam` on a manifold
+geometry, whose iterates depend on the frame's gauge (chosen by rounding at repeated singular values) and are compared
+for running, type and descent only; the `adam` row here is corewise (`UNIFORM_COREWISE`), reproducible: 2026.5.0 and the
+later trees agree to a relative 4e-10 after its 10 steps.
 """
 import warnings
 

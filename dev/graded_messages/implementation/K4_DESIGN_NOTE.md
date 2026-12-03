@@ -511,7 +511,8 @@ orders changed on this branch before K4 (the P arc: `c` first in 2026.5.0); the 
 | `v.probe(ww)`, `v.probe(packed)` (`UT3Tangent`) | ragged out / packed out | the same | U1 / U2 |
 | `v.entries(rows)`, `v.entries((3, 1, 2))` | runs / runs | runs / runs | runs / I1 |
 | `UT3Tangent.probe_transpose`, `apply_transpose`, `entries_transpose` | `(c, ww, frame)` | `(frame, ww, c)`, ragged or packed | `PackedVectors` (U), an index array |
-| the optimizers' old form on a uniform `x0` (`newton_cg` probe with ragged or packed data, apply with `val_sample`, entries with a `(d,)+W` index, `probe_derivatives`; `gradient_descent`; `mc_sgd` with an old draw; `adam`) | runs | runs, **the same fitted tensor** (10 digits) | runs, **the same fitted tensor** (the translation packs at `x0.N`) |
+| the optimizers' old form on a uniform `x0` (`newton_cg` probe with ragged or packed data, apply with `val_sample`, entries with a `(d,)+W` index, `probe_derivatives`; `gradient_descent`; `mc_sgd` with an old draw; `adam` corewise) | runs | runs, **the same fitted tensor** (10 digits; the corewise `adam` row to a relative 4e-10 after 10 steps) | runs, **the same fitted tensor** (the translation packs at `x0.N`) |
+| `adam` on a manifold geometry, old form | runs | runs; 3e-4 to 8e-4 from 2026.5.0 after 2 to 4 steps (the second reviewer) | runs, as the base. Not a regression (decision 123): 2026.5.0's own iterate moves by 3.5e-4 under a 1e-14 change of the data (the frame's gauge, chosen by rounding at repeated singular values, enters adam's elementwise moments); checked for descent, not pinned |
 | the same with a **packed sample** (probe, with ragged or packed data; apply with a packed `val_sample`; `probe_derivatives` with a packed `(ww, pp)`; `mc_sgd` with an old draw returning packed arrays) | runs | runs, the same | revision 0: `TypeError` B1 (F1); **revision 1: runs, the same fitted tensor (10 digits)** |
 | the same with a sample packed wider than `x0.N` | engine's broadcast `ValueError` | engine's `ValueError` | `ValueError` T1 |
 | `probe_derivatives` with a packed `ww` and a ragged `pp` (P-2, the second reviewer's rows) | runs | refused (`affine_jet` refuses mixed forms since it became parametric) | runs, 2026.5.0's fitted tensor (each array of `(ww, pp)` read on its own) |
@@ -609,7 +610,14 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    probe with a packed sample and ragged data, both packed, apply packed, `probe_derivatives` with a packed `(ww, pp)`,
    a packed `val_sample` with packed `val_data`, `mc_sgd` with an old draw returning packed arrays, `probe_derivatives`
    with a packed `ww` and a ragged `pp` (P-2: it ran in 2026.5.0, the branch refused it before K4, the translation runs it
-   again); and T1 (a sample packed to `N + 2`) refused with its words.
+   again); and T1 (a sample packed to `N + 2`) refused with its words. **Not pinned to 2026.5.0's numbers (decision
+   123): `adam` on a manifold geometry.** Its rows are checked for running, for the returned type and for descent (the
+   loss after the steps below the loss at the start), the test saying why in the mathematics: "adam's iterates on a
+   manifold geometry depend on the frame's gauge, which rounding chooses at repeated singular values; the corewise
+   geometry is the reproducible one". The corewise `adam` rows and every other optimizer's rows stay pinned. (This
+   note's own record, `k4/released_fits_records*.txt`, has one `adam` row, on `UNIFORM_COREWISE`, 10 steps: its norm
+   1.6116830379 on `v2026.5.0` and 1.6116830372 on the base and the prototype, a relative 4e-10, so a corewise pin
+   after 10 steps is set at 1e-9, or taken after fewer steps, as the reviewer's 2e-11 rows are.)
 
 ### 5.2 The tests that break, and how each is converted
 
