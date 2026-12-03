@@ -1235,3 +1235,7 @@ The second reviewer's P-1 to P-6 are in the note and the prose (B7n; P-2's row a
 indent (112 columns in a method, 3 fewer on the first line for the quotes); `prose4_apply.py` skips on the prototype the
 one PAIR the prototype already changed (the import line of `fitting.py`). Owed: nothing in the texts; part A's own
 red-list run at the build.
+
+**Revision 4 (2026-12-02 night, after round 2).** S1, S2, M1 to M5 done (`K4_DESIGN_RESPONSE_r2.md`). The prototype is
+now five scripts: `proto_edit.py`, `_r1`, `_r2`, `_r3`, `_r4` (r4: `pack` at `N=None` from the ragged widths, B7n,
+`allclose` as a traceable 0-d boolean, T2). With prose §4 pasted the whole package's module doctests pass (338).

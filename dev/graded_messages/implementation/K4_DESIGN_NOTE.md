@@ -1,12 +1,15 @@
 # K4 design note: the frontend
 
-> **Status: revision 3 (2026-12-02 night).** Round 1's findings are all done (`K4_DESIGN_RESPONSE_r1.md`); the
-> maintainer's rulings O1, O2 (decision 117), O3, O9 (decision 120) are designed in; the second reviewer's preparation
-> points P-1 to P-6 are taken. Complete: §0 to §9. Drafts: §7.3 and §10 (the `typ.Any` record is the build's
-> `k1/any_table.py`). **`k4/prose_edits.md` is written in full, §0 to §5**: §4's texts are `DOC` / `PAIR` blocks applied by
-> `k4/prose4_apply.py` (on the prototype the module doctests of the six touched modules pass), so the build needs no
-> separate text round. The prototype is `k4/proto_edit.py`, `_r1`, `_r2`, `_r3`. Light runs only since revision 0's suite
-> run. Nothing is left running.
+> **Status: revision 4 (2026-12-02 night, after `K4_DESIGN_REVIEW_r2.md`, NOT YET on S1 and S2; answered in
+> `K4_DESIGN_RESPONSE_r2.md`).** Complete: §0 to §9; drafts §7.3 and §10 (the build's `k1/any_table.py` record).
+> `k4/prose_edits.md` written in full (§0 to §5). The prototype is `k4/proto_edit.py`, `_r1`, `_r2`, `_r3`, `_r4`; with
+> §4 pasted (`prose4_apply.py --proto`) the whole package's module doctests pass (338). Light runs only. Nothing running.
+
+**Revision 4, what changed:** S1 (`pack` at `N=None` reads the ragged members' widths: §3.5, §5.1 item 4); S2
+(`allclose` a 0-d boolean with `xnp`, traceable, one verdict for the whole object; its test's oracle the documented norm
+test with junk in the padding: §3.1's ruling text, §5.1 item 1, prose §1, §4.7; `corewise_equal` stays a `bool`, as the
+tensor's); M1 (part A's interim sentence by kind of method: prose §4's preamble); M2 (B7n in `pack`'s and `unpack`'s
+docstrings: prose §3); M3 (the `ValueError` masking rule for part T: §5.2); M4 (T2: §3.10, prose §0); M5 (§5.1 item 9).
 
 **Revision 3, what changed:** the prose's §4 in full (with the text scan `k4/text_scan.py`, record
 `k4/text_scan_2b4965ae.txt`); a batch with no per-mode member: `pack` and `unpack` raise B7n (P-1, §3.5); the old
@@ -224,8 +227,12 @@ order=())`; `unpack()`; the fields `array` (a leaf) and `mode_sizes` (static, no
 `TypeError`, unhashable); a structural `__repr__` (never the values). **Ruled by the maintainer (decision 117):** the
 read-only properties `d` and `N`; `allclose(other, rtol=None, atol=None)` (what the objects represent: the real parts,
 norm-relative as the library's other `allclose`, the padding and `N` not read; different mode sizes, or arrays of other
-shapes but in `N`, **raise**, structural, as `UniformTuckerTensorTrain.allclose` does for shapes) and
-`corewise_equal(other)` (bitwise, padding included, `False` on any mismatch, never raises). Rows P8, P9.
+shapes but in `N`, **raise**, structural, as `UniformTuckerTensorTrain.allclose` does for shapes; **a boolean of
+shape `()` computed with `xnp`, numpy or jax as the arrays are, running under `jax.jit`**, as the tensor's (ruled on
+round 2's S2); one verdict for the whole object, its stacks included, since the class cannot tell its stack axes from
+its sample or jet axes) and `corewise_equal(other)` (bitwise, padding included, a Python `bool`, `False` on any
+mismatch, never raises, as `UniformTuckerTensorTrain.corewise_equal`, which also returns a `bool` and reads values).
+Rows P8, P9.
 
 **Static and data; the compilation key.** Registered with `jax.tree_util.register_pytree_node`: children `(array,)`,
 aux `mode_sizes` (a tuple of Python ints, hashed by value). Two `PackedVectors` of the same mode sizes and array
@@ -379,7 +386,11 @@ entries batch, whose index has no edge: there is nothing to compare, and the eng
   member (no sample): there is nothing to pack / unpack"), checked before anything is called (on the prototype `pack`
   leaked the backend's raw `IndexError` from `pack_batch` with `N=None`, and `unpack` said "ragged already", untrue: the
   second reviewer's P-1). The backend `pack_batch`'s own `IndexError` on such a batch is **K5's** (the uniform backend's
-  refusals), listed there; the frontend never reaches it.
+  refusals), listed there. **The frontend never reaches it** (S1, round 2): a legal probe batch of a `y` or a full weight
+  only, with no sample, reached it too with `N=None` (`pack_batch` reads `N` off the sample); the frontend `pack`
+  already reads the ragged members' widths, so with `N=None` it passes `N = max` of them (the sample's, or `y`'s or the
+  full weight's), and `pack_batch` always receives an `N`. Measured on the prototype (`proto_edit_r4.py`): both batches
+  pack at `N=None` and `unpack()` gives them back.
 - `take(indices)`: the backend `take` on `.data`, the result wrapped with this batch's mode sizes; the scale and the
   drawn indices as the backend makes them. Traceable. The drawn members' padding is the batch's own, as given (a
   gather; a batch from `pack` has zeros there): said in its docstring.
@@ -466,6 +477,11 @@ for the user (the old form had no packed batch). It calls none of K6's renamed h
 form on a uniform `x0` gives the fitted tensor of the tree before K4 to 10 digits (`k4/released_fits_records.txt`, the
 three trees side by side). The old probe data given as one packed array (2026.5.0's uniform layer took it) is unpacked
 by `_old_fit` as today.
+
+**On a ragged start (M4, round 2)** an old packed sample is refused by the translation itself (row T2, a `TypeError`:
+"the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of d arrays; got one array
+(packed)"), in place of the frontend batch's B1, which named a batch the user never built (2026.5.0 raised a raw
+broadcast error there). Measured on the prototype.
 
 **An old packed sample (F1, the review's blocking finding).** 2026.5.0 and the tree before K4 also take a **packed
 sample** in the old form on a uniform start (one input-jet array; either array of `(ww, pp)` for a derivative kind; a
@@ -562,8 +578,12 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    returns a `PackedVectors` of the same sizes, a second object of the same sizes does not recompile
    (`jitted._cache_size()` unchanged), another size does; **`jax.eval_shape`** of `ux.probe(pv)` and of a
    `local_model` objective on a packed batch returns the abstract result (F6); `d`, `N`, and `allclose` /
-   `corewise_equal` (P8, P9: `allclose` against `np.allclose` of the unpacked modes written out, true with different
-   padding and different `N`, raising on other mode sizes; `corewise_equal` false for padding that differs); `jax.vmap` with `in_axes=1` for the whole object maps the sample axis, and a per-leaf
+   `corewise_equal` (P8, P9; S2 of round 2: `allclose`'s oracle is its own documented test written out, one
+   norm-relative check over the real modes of all modes together, `sqrt(sum ||a_i - b_i||^2) <= atol + rtol *
+   max(||a||, ||b||)` with `np.linalg.norm` on the unpacked modes, not `np.allclose`, which is elementwise; true for the
+   same vectors with **junk written into one object's padding** and for another `N`; one verdict for a stacked object;
+   a 0-d boolean, numpy for numpy and jax for jax, and `jax.jit(lambda a, b: a.allclose(b))` running; raising on other
+   mode sizes; `corewise_equal` a Python `bool`, `False` for padding that differs, as `UniformTuckerTensorTrain`'s); `jax.vmap` with `in_axes=1` for the whole object maps the sample axis, and a per-leaf
    `in_axes=(PackedVectors(1, sizes),)` is refused by P1 (P-4).
 2. **`TestEveryUniformMethod`**: the 18 methods and `unscale_coordinates`, each given `PackedVectors` (made by
    `PackedVectors.pack` from ragged operands, then **junk written in the padding**, finite `1e3`; `inf` and `nan` are
@@ -587,7 +607,8 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    written out) and a stack `C`; `p.unpack().pack(N)` equals `p` on the real slots and has zero padding where `p`'s
    held junk; `minibatch_scale` and `drawn_indices` passed through (a drawn batch `p.take(i).unpack()` against
    `b.take(i)`); a new object, its non-edge members the same objects; B7u's refusal of a ragged batch; under
-   `jax.jit` (`jax.jit(lambda b: b.unpack())(p)`); B7n for `pack` and `unpack` on a batch with no per-mode member (P-1); E5's words at `local_model` and `newton_cg` with a packed batch on a
+   `jax.jit` (`jax.jit(lambda b: b.unpack())(p)`); B7n for `pack` and `unpack` on a batch with no per-mode member (P-1); a probe batch of `y` only, and of a full weight
+   only, packed at `N=None` and round-tripped (S1); E5's words at `local_model` and `newton_cg` with a packed batch on a
    ragged point;
    `check`: the backend's rejection table (`tests/test_least_squares_oracle.py`'s rows) run on a batch and on its
    packed form, the same verdict (type and words) for each; the pytree: `jax.jit` of a function of a packed batch, a
@@ -614,7 +635,9 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    123): `adam` on a manifold geometry.** Its rows are checked for running, for the returned type and for descent (the
    loss after the steps below the loss at the start), the test saying why in the mathematics: "adam's iterates on a
    manifold geometry depend on the frame's gauge, which rounding chooses at repeated singular values; the corewise
-   geometry is the reproducible one". The corewise `adam` rows and every other optimizer's rows stay pinned. (This
+   geometry is the reproducible one". **K4 pins no number of 2026.5.0 for `adam` on a manifold geometry** (M5; the
+   suite's existing `adam` pins are on `UNIFORM_COREWISE`, where the branch agrees with 2026.5.0 to 2e-11, the second
+   reviewer's measurement). The corewise `adam` rows and every other optimizer's rows stay pinned. (This
    note's own record, `k4/released_fits_records*.txt`, has one `adam` row, on `UNIFORM_COREWISE`, 10 steps: its norm
    1.6116830379 on `v2026.5.0` and 1.6116830372 on the base and the prototype, a relative 4e-10, so a corewise pin
    after 10 steps is set at 1e-9, or taken after fewer steps, as the reviewer's 2e-11 rows are.)
@@ -651,6 +674,12 @@ a mechanical rewrite breaks wherever the same object also serves another use):
   `test_jax_absent`'s two scripts (their uniform calls and batches converted in the script strings), and the user-batch
   test, which passes once the design's §3.6 (the user batch's own `check`) is built.
 
+- **MASKED by a `ValueError` (M3, round 2): a rule for part T.** A converted test whose subject is the **engine's**
+  structural check of a packed operand (its `d`, its `N`) meets the frontend's U4 or U5 first, a `ValueError` too, so
+  the F14 scan (`TypeError` only) cannot see it. Such a test keeps its subject by matching the engine's words (an
+  `assertRaisesRegex` on `sampling_variables: ...`), or by calling the backend twin on `.array`, where the engine's check
+  is the only one. Part T's review checks every `assertRaises(ValueError)` site it converts (the reviewer's
+  `r2_masked_scan.py --all` lists them), and part T's handover lists them.
 - **MASKED (F14):** a test that stays green after K4 while no longer reaching its subject, because K4's container
   refusal raises the same exception type first: `test_frontend_sampling.py:193`,
   `test_an_integer_order_raises_a_type_error` (`self.xu.probe(ww, 2)` with a ragged `ww` and `assertRaises(TypeError)`:

@@ -1,5 +1,6 @@
 # K4's texts: the refusals, the signatures, the public docstrings
 
+**Revision 4** (after `../K4_DESIGN_REVIEW_r2.md`: S1, S2, M1 to M5; answered in `../K4_DESIGN_RESPONSE_r2.md`).
 **Revision 3** (2026-12-02 night): §4 written in full, its blocks applied by `k4/prose4_apply.py` on the prototype
 and on a pristine `git archive HEAD` copy, the module doctests of the six touched modules passing; the second reviewer's
 P-1 to P-6 taken. Revision 2: decision 120 (O3 closed as designed; the frontend batch's `unpack()`). Revision 1: after
@@ -38,7 +39,7 @@ size or dtype a `ValueError`. A test's regex matches the words before the first 
 | P7 | a size outside `[0, N]` | `ValueError` | `PackedVectors: mode size 2 is 7, outside [0, N] with N = 6 the width of the array` |
 
 | P8 | `allclose(other)` / `corewise_equal(other)` with `other` not a `PackedVectors` | `TypeError` | `PackedVectors.allclose: other is a PackedVectors; got a tuple (ragged)` |
-| P9 | `allclose(other)` of other mode sizes, or of arrays whose shapes differ but in `N` | `ValueError` | `PackedVectors.allclose: other has the mode sizes (4, 5, 5), where this has (4, 5, 6)` / `... other's array has shape (3, 8, 6) but its width, where this has (3, 7, 6)` (`corewise_equal` returns `False` on any mismatch, never raises) |
+| P9 | `allclose(other)` of other mode sizes, or of arrays whose shapes differ but in `N` | `ValueError` | `PackedVectors.allclose: other has the mode sizes (4, 5, 5), where this has (4, 5, 6)` / `... other's array has shape (3, 8, 6) but its width, where this has (3, 7, 6)` (`corewise_equal` returns a Python `bool`, `False` on any mismatch, never raises: as `UniformTuckerTensorTrain.corewise_equal`) |
 
 The order of the checks: P4, P5 (the sizes, read first so that they are normalized), P1, P2, P3, P6, P7.
 
@@ -119,6 +120,7 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 | row | condition | exception | words |
 |---|---|---|---|
 | T1 | an old packed sample (input jets one array; either array of `(ww, pp)`; a packed `val_sample`; a packed array an old draw returns) whose last axis is not the uniform point's `N` | `ValueError` | `<who>: the old call form's packed sample has the width 8, where the uniform point is padded to N = 6` (`<who>` the optimizer: `newton_cg`, ...; measured on the prototype) |
+| T2 | the old call form on a ragged start (`TuckerTensorTrain`) given a packed sample | `TypeError` | `<who>: the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of d arrays; got one array (packed)` (measured on the prototype; it replaces the frontend batch's B1, which named a batch the user never built) |
 
 An old packed sample of the point's `N` is unpacked with the point's `shape` and runs, with the numbers of 2026.5.0 (the engine refused another width in 2026.5.0 and before K4, with its own words; T1 keeps the refusal, in the translation's words, before any work).
 
@@ -172,8 +174,9 @@ class PackedVectors(common.ExplicitEquality):
             other:  'PackedVectors',
             rtol:   Optional[float] = None,        # None: the ambient jax-aware default (safety.comparison_rtol)
             atol:   Optional[float] = None,        # None: 0.0
-    ) -> bool:                                     # the real parts close (one norm-relative test over all modes);
-                                                   #   the padding and N not read; other mode sizes raise
+    ) -> NDArray:                                  # bool, shape=(): one verdict for the whole object, its stacks
+                                                   #   included (a norm-relative test over the real slots); numpy or
+                                                   #   jax, traceable; the padding and N not read; other sizes raise
     def corewise_equal(                            # (ruled, decision 117)
             self,
             other:  'PackedVectors',
@@ -654,9 +657,10 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
 ```python
         """This batch packed for the uniform layer: the sample of probe and apply and a probe ``y`` and full weight as
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the mode sizes they were given with, the
-        entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, the largest mode size by
-        default; a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is
-        needed. The packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its
+        entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, by default the largest mode
+        size of the ragged per-mode members (the sample's, or a probe ``y``'s or full weight's when there is no sample);
+        a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is needed. A
+        batch with no per-mode member (made for ``data_metric`` alone) has nothing to pack: a ``ValueError``. The packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its
         own words: ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by
         mode, whose widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a
         mode size: each a ``ValueError``. A batch packed already raises a ``TypeError``."""
@@ -677,7 +681,8 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
         back with the largest, the extra coefficients zero: the same polynomial. Traceable (static slices).
 
         For a ragged point, which takes a ragged batch. A batch that is ragged already raises a ``TypeError``, as
-        :py:meth:`pack` does on a packed one: one operation, one form in and the other out.
+        :py:meth:`pack` does on a packed one: one operation, one form in and the other out; a batch with no per-mode
+        member has nothing to unpack: a ``ValueError``.
 
         >>> import numpy as np
         >>> from t3toolbox.fitting import LeastSquaresBatch
@@ -768,10 +773,23 @@ current docstring of every `DOC` target (record: `k4/prose4_before.md`, from `2b
 on the prototype (`proto_edit.py`, `_r1`, `_r2`, `_r3`, then `prose4_apply.py`; the module doctests of the six touched
 modules pass: §4.13). **Which part applies what:** the texts of the uniform methods (§4.1, §4.2), the fitting and
 optimizers texts (§4.3 to §4.6) and the pages (§4.9) are part R's (they describe the refusals). Part A's tree accepts
-the new forms beside today's: for part A each uniform method's docstring gains, in place of its `Raises` section, one
-sentence, "``ww`` may also be a :py:class:`PackedVectors` (of this tensor's mode sizes and ``N``); a probe-type result
-is then a ``PackedVectors``.", and keeps today's text otherwise (the mirror sentence stays true of part A's tree); part R
-replaces it by the text below. `PackedVectors`, the frontend batch (§2, §3), `allclose` / `corewise_equal` (§4.7) and
+the new forms beside today's. For part A each uniform method keeps today's docstring and gains **one sentence, by kind
+of method**, true of part A's tree (part R replaces the docstring by the text below):
+
+- `apply`, `apply_corewise_transpose`, `apply_corewise_tangent`, `apply_corewise_hessian`, `UT3Tangent.apply`,
+  `UT3Tangent.apply_transpose`: "``ww`` may also be a :py:class:`PackedVectors` of this tensor's mode sizes and ``N``
+  (its mode sizes and width are then checked)." (for `UT3Tangent.apply_transpose`, "of the frame's mode sizes").
+- `probe`, `probe_corewise_tangent`, `UT3Tangent.probe`: "``ww`` may also be a :py:class:`PackedVectors` of this
+  tensor's mode sizes and ``N`` (its mode sizes and width are then checked); the result is then a ``PackedVectors`` of
+  the same mode sizes." (`UT3Tangent.probe`: "this tangent's").
+- `probe_corewise_transpose`, `probe_corewise_hessian`, `UT3Tangent.probe_transpose`: "``ww`` and ``c`` may also be
+  :py:class:`PackedVectors` of this tensor's mode sizes and ``N`` (each then checked)." (`UT3Tangent.probe_transpose`:
+  "of the frame's mode sizes").
+- `unscale_coordinates`: "``scales`` may also be a :py:class:`PackedVectors` of shape ``(d, N)`` with this tensor's mode
+  sizes and ``N`` (then checked by its mode sizes; the ragged form by ``check_coordinate_scales`` as before)."
+- The entries methods (`entries`, `entries_corewise_transpose`, `entries_corewise_tangent`, `entries_corewise_hessian`,
+  `UT3Tangent.entries`, `UT3Tangent.entries_transpose`): **unchanged in part A** (they still take a tuple, a list or an
+  array; the refusal of a tuple is part R's). `PackedVectors`, the frontend batch (§2, §3), `allclose` / `corewise_equal` (§4.7) and
 the backend batch's sentence and `__repr__` (§4.8) are part A's and true of every later tree.
 
 **One wording, everywhere** (the finite-junk promise until K5): "Its padding may hold any finite value; it does not reach
@@ -1374,8 +1392,9 @@ The translation (`_old_fit`'s docstring: the sentence on old packed data extende
     layer took one) is first unpacked to its modes.
 === NEW
     derivatives' coordinates), and a plain kind's is ``None``. An old probe dataset given as one array (the uniform
-    layer took one) is first unpacked to its modes, and so is an old packed sample (one input-jet array, either array
-    of ``(ww, pp)``; :py:func:`_old_sample_ragged`), whose width must be the uniform point's ``N``, as in 2026.5.0. The
+    layer took one) is first unpacked to its modes, and so is an old packed sample on a uniform point (one input-jet
+    array, either array of ``(ww, pp)``; :py:func:`_old_sample_ragged`), whose width must be the uniform point's
+    ``N``, as in 2026.5.0; on a ragged point a packed sample is refused in the old form's words. The
     batch is the frontend's; :py:func:`_translate` packs it at ``x0.N`` for a uniform ``x0``, the validation batch and
     each old draw's batch too.
 ```
@@ -1412,19 +1431,21 @@ the optimizers.
 
 <!-- DOC t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose -->
 ```text
-Whether what the two objects REPRESENT is numerically equal: their real parts, all modes together, ``||self -
-other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other ``allclose``); the
-padding and the packed width ``N`` are not read. Structural mismatches raise, as for a
-``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors`` (``TypeError``), other mode sizes, or arrays
-whose shapes differ but in ``N`` (``ValueError``). ``rtol=None`` is the ambient jax-aware default
-(:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise check is
-:py:meth:`corewise_equal`; ``==`` is not defined.
+Whether what the two objects REPRESENT is numerically equal: their real parts, all modes together,
+``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other ``allclose``),
+**one verdict for the whole object, its stacks included** (the class cannot tell a stack of base points from the sample
+or jet axes, so it gives no verdict per stack element, as a ``UniformTuckerTensorTrain``'s does). The padding and the
+packed width ``N`` are not read. It returns a boolean of shape ``()``, numpy or jax as the arrays are, and runs under
+``jax.jit``; reduce it with ``bool(...)``. Structural mismatches raise, as for a ``UniformTuckerTensorTrain``:
+``other`` not a ``PackedVectors`` (``TypeError``), other mode sizes, or arrays whose shapes differ but in ``N``
+(``ValueError``). ``rtol=None`` is the ambient jax-aware default (:py:func:`t3toolbox.safety.comparison_rtol`),
+``atol=None`` zero. The bitwise check is :py:meth:`corewise_equal`; ``==`` is not defined.
 
 >>> import numpy as np
 >>> from t3toolbox import PackedVectors
 >>> y = [np.ones((3, 4)), np.ones((3, 5))]
 >>> a, b = PackedVectors.pack(y), PackedVectors.pack(y, N=8)      # the same vectors, padded to 5 and to 8
->>> print(a.allclose(b), a.corewise_equal(b))
+>>> print(bool(a.allclose(b)), a.corewise_equal(b))
 True False
 >>> a.allclose(PackedVectors.pack([np.ones((3, 4)), np.ones((3, 6))]))   # doctest: +IGNORE_EXCEPTION_DETAIL
 Traceback (most recent call last):
@@ -1434,8 +1455,9 @@ ValueError: PackedVectors.allclose: other has the mode sizes (4, 6), where this 
 
 <!-- DOC t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.corewise_equal -->
 ```text
-Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included.
-``False`` on any mismatch (another type among them), never raises. For what the objects represent use
+Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included. A Python
+``bool``, ``False`` on any mismatch (another type among them), never raises, as
+``UniformTuckerTensorTrain.corewise_equal`` (eager: it reads the values). For what the objects represent use
 :py:meth:`allclose`.
 ```
 
