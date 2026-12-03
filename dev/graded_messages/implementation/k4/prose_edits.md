@@ -1,12 +1,16 @@
 # K4's texts: the refusals, the signatures, the public docstrings
 
-Revision 2 (decision 120: O3 closed as designed; the frontend batch's `unpack()` added, O9). Revision 1 (after `../K4_DESIGN_REVIEW_r1.md` and decision 117: O1 and O2 ruled yes; the answers in `../K4_DESIGN_RESPONSE_r1.md`). Revision 0: the K4 implementer, plan phase, 2026-12-02, on `2b4965ae`; the library is K3's `13439805`. Companion of
-`../K4_DESIGN_NOTE.md`. **Written in full:** §0 (every refusal K4 adds or changes, with its exact words), §1 (every
-signature K4 writes or changes, as it will stand), §2 (`PackedVectors`), §3 (the frontend `LeastSquaresBatch`), §5 (the
-uniform passage of the ways of asking for entries). **Listed precisely, to be written in full before the build** (a
-successor's first task, reviewed before any library line changes, K1's and K3's practice): §4 (the uniform methods'
-docstrings and the other texts that change). The doctests of §2, §3 and §5 were run on the measuring prototype
-(`proto_edit.py`; `drafts/`); outputs pasted, not written by hand. No text names a slice, a part or a design row.
+**Revision 3** (2026-12-02 night): §4 written in full, its blocks applied by `k4/prose4_apply.py` on the prototype
+and on a pristine `git archive HEAD` copy, the module doctests of the six touched modules passing; the second reviewer's
+P-1 to P-6 taken. Revision 2: decision 120 (O3 closed as designed; the frontend batch's `unpack()`). Revision 1: after
+`../K4_DESIGN_REVIEW_r1.md` and decision 117 (O1, O2 yes). Revision 0: the K4 implementer, plan phase, 2026-12-02, on
+`2b4965ae` (the library K3's `13439805`). Companion of `../K4_DESIGN_NOTE.md`.
+
+**Everything is written in full:** §0 (every refusal, with its exact words), §1 (every signature as it will stand), §2
+(`PackedVectors`), §3 (the frontend `LeastSquaresBatch`), §4 (every other text that changes, as `DOC` and `PAIR` blocks a
+script reads; the texts before generated in `k4/prose4_before.md`), §5 (the uniform passage of the ways of asking for
+entries). Every doctest was run on the prototype (`proto_edit.py`, `_r1`, `_r2`, `_r3`; `drafts/`); outputs pasted, not
+written by hand. No text names a slice, a part or a design row.
 
 The rule of exceptions (the sampling layer's, decision 85(c)): a wrong container is a `TypeError`; a wrong count, shape,
 size or dtype a `ValueError`. A test's regex matches the words before the first `;`.
@@ -86,7 +90,8 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 | B5 | packed members of different mode sizes | `ValueError` | `t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample has (4, 5, 6)` |
 | B6 | packed members of different `N` | `ValueError` | `t3toolbox.fitting.LeastSquaresBatch: the data y is packed to N = 8, where the sample is packed to N = 6` |
 | B7 | `pack` on a packed batch | `TypeError` | `t3toolbox.fitting.LeastSquaresBatch.pack: this batch is packed already` |
-| B7u | `unpack` on a ragged batch (or one with no per-mode member) | `TypeError` | `t3toolbox.fitting.LeastSquaresBatch.unpack: this batch is ragged already` |
+| B7u | `unpack` on a ragged batch | `TypeError` | `t3toolbox.fitting.LeastSquaresBatch.unpack: this batch is ragged already` |
+| B7n | `pack` or `unpack` on a batch with no per-mode member (no sample; for probe no `y` or full weight either: a batch made for `data_metric` alone) | `ValueError` | `t3toolbox.fitting.LeastSquaresBatch.pack: this batch has no per-mode member (no sample): there is nothing to pack` (`unpack`: `... nothing to unpack`) |
 | B8 | `pack`: every refusal of `uniform_fitting.pack_batch` (ragged members of different mode sizes or counts; a probe object whose modes differ before the edge; `N` below a mode size) and of the packers it calls | as `pack_batch` | `pack_batch`'s words with `pack_batch: ` replaced by `t3toolbox.fitting.LeastSquaresBatch.pack: `, e.g. `t3toolbox.fitting.LeastSquaresBatch.pack: y (mode 1) has the mode size 6, where the sample has 5; packed, the widths could not be told apart from valid data` |
 | B9 | `data_metric(r)` on a packed probe batch, `r` not a `PackedVectors` | `TypeError` | U1 to U3 with `<who>` `t3toolbox.fitting.LeastSquaresBatch.data_metric`, `<name>` `r`, `<noun>` `the batch` |
 | B10 | `data_metric(r)` on a packed probe batch, `r` of other mode sizes or `N` | `ValueError` | U4, U5 likewise |
@@ -113,7 +118,7 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 
 | row | condition | exception | words |
 |---|---|---|---|
-| T1 | an old packed sample (input jets one array; either array of `(ww, pp)`; a packed `val_sample`; a packed array an old draw returns) whose last axis is not the uniform point's `N` | `ValueError` | `<who>: the old call form's packed sample has the width 8, where the uniform point is padded to N = 6` |
+| T1 | an old packed sample (input jets one array; either array of `(ww, pp)`; a packed `val_sample`; a packed array an old draw returns) whose last axis is not the uniform point's `N` | `ValueError` | `<who>: the old call form's packed sample has the width 8, where the uniform point is padded to N = 6` (`<who>` the optimizer: `newton_cg`, ...; measured on the prototype) |
 
 An old packed sample of the point's `N` is unpacked with the point's `shape` and runs, with the numbers of 2026.5.0 (the engine refused another width in 2026.5.0 and before K4, with its own words; T1 keeps the refusal, in the translation's words, before any work).
 
@@ -435,7 +440,8 @@ class PackedVectors(common.ExplicitEquality):
     The structure is checked when the object is made, and when jax rebuilds it: ``array`` is read by its ``shape``, so
     jax's abstract values pass (``jax.eval_shape``, lowering with ``jax.ShapeDtypeStruct`` arguments). ``jax.vmap``
     over the mode axis is not supported, and not always refused (its first axis is the modes); stack samples on ``W``
-    instead.
+    instead. A per-leaf ``in_axes`` (``in_axes=(PackedVectors(1, sizes),)``) is refused by the structure check (an
+    integer is not an array); ``in_axes=1`` for the whole object maps the same axis.
 
     Examples
     --------
@@ -751,67 +757,737 @@ entries batch packed: `packed` with no mode sizes; no per-mode member: `no per-m
 
 ---
 
-## 4. The other texts that change (listed; each to be written in full before the build)
+## 4. The other texts that change, in full (revision 3)
 
-Each with what changes; a docstring describes the tree it is in.
+Every text below is written for the **end state** (after part R) and read by `k4/prose4_apply.py TREE`, which pastes it
+into a tree: a block `<!-- DOC file::Qualname -->` replaces the whole docstring of that object (`<module>` for the
+module docstring; the text as it reads, dedented; the script indents it and closes it); a block `<!-- PAIR file -->`
+holds `OLD` and `NEW` texts split by a line `=== NEW`, each `OLD` occurring exactly once in the file. **The texts before**
+are generated from the tree, not retyped: `python3 k4/prose4_apply.py --before REPO > k4/prose4_before.md` writes the
+current docstring of every `DOC` target (record: `k4/prose4_before.md`, from `2b4965ae`). Every doctest below was run
+on the prototype (`proto_edit.py`, `_r1`, `_r2`, `_r3`, then `prose4_apply.py`; the module doctests of the six touched
+modules pass: §4.13). **Which part applies what:** the texts of the uniform methods (§4.1, §4.2), the fitting and
+optimizers texts (§4.3 to §4.6) and the pages (§4.9) are part R's (they describe the refusals). Part A's tree accepts
+the new forms beside today's: for part A each uniform method's docstring gains, in place of its `Raises` section, one
+sentence, "``ww`` may also be a :py:class:`PackedVectors` (of this tensor's mode sizes and ``N``); a probe-type result
+is then a ``PackedVectors``.", and keeps today's text otherwise (the mirror sentence stays true of part A's tree); part R
+replaces it by the text below. `PackedVectors`, the frontend batch (§2, §3), `allclose` / `corewise_equal` (§4.7) and
+the backend batch's sentence and `__repr__` (§4.8) are part A's and true of every later tree.
 
-(a) **`UniformTuckerTensorTrain.entries`** (`uniform_tucker_tensor_train.py:405-427`): the index one integer array
-`(d,)+W`; a tuple refused (naming `pack_index`); keep the one-entry example as `x.entries(np.array([3, 5, 7]))`; add
-the many-entries example through `pack_index(idx)` and the refusal of the tuple; a pointer to
-`docs/entries_apply_probe.md`, "The ways of asking for entries" (its uniform passage, §5). "(a nested list is
-converted)" goes from the signature comment.
+**One wording, everywhere** (the finite-junk promise until K5): "Its padding may hold any finite value; it does not reach
+a real entry." A refusal's words are §0's.
 
-(b) **`apply`, `probe`** (`:429-490`): `ww` a `PackedVectors` of the tensor's mode sizes and `N`; `probe` returns a
-`PackedVectors` (the sentence "**Mirrors** the sample's form..." replaced by "returns a PackedVectors of this tensor's
-mode sizes, its padding zero"); examples pack `ww` once with `PackedVectors.pack(ww)` and compare `z.unpack()` with the
-dense einsum; a `Raises` section (U1 to U5).
+### 4.1 `UniformTuckerTensorTrain` (`t3toolbox/uniform_tucker_tensor_train.py`)
 
-(c) **The corewise methods** (`:493-669`): `apply_corewise_transpose` (its example packs `ww`), `entries_corewise_transpose`,
-`probe_corewise_transpose` (`c` a `PackedVectors`), `probe_corewise_tangent` ("Mirrors the sample's form, as
-:py:meth:`probe`" becomes "returns a PackedVectors, as :py:meth:`probe`"), `probe_corewise_hessian`,
-`apply_corewise_tangent`, `apply_corewise_hessian`, `entries_corewise_tangent`, `entries_corewise_hessian`: the
-parameter comments of §1; one sentence each naming the forms ("``ww`` and ``c`` are PackedVectors of this tensor's mode
-sizes; the index one array"); the transposes' `Raises` by reference to `probe`'s.
+The module docstring gains one paragraph after its first (§2 had the sentence; here in place):
 
-(d) **`unscale_coordinates`** (`:269-299`): `scales` a `PackedVectors` `(d, N)` of the tensor's mode sizes
-(`PackedVectors.pack(scales, N=ux.N)` from the ragged scales given to `rescale_coordinates`); the sentence on
-`check_coordinate_scales` replaced by the mode-size comparison and U6; the example packs the scales.
+<!-- PAIR t3toolbox/uniform_tucker_tensor_train.py -->
+```text
+ragged layer* -- see ``docs/uniform_equivalence_contract.md`` and the other ``docs/uniform_*.md`` notes.
 
-(e) **`UT3Tangent.probe`, `apply`, `entries`, `probe_transpose`, `apply_transpose`, `entries_transpose`**
-(`uniform_manifold.py:551-714`): as (a) to (c); `probe`'s "**mirrors** the sample's form" sentence replaced; the
-examples pack `ww` (and `c` in `probe_transpose`, whose adjoint identity is computed on `.unpack()` or on `.array`
-against `.array`, the padding of both zero).
+"""
+=== NEW
+ragged layer* -- see ``docs/uniform_equivalence_contract.md`` and the other ``docs/uniform_*.md`` notes.
 
-(f) **`t3toolbox/fitting.py`**: the module docstring's first paragraph (the batch: "a :py:class:`LeastSquaresBatch`,
-ragged or packed with :py:meth:`LeastSquaresBatch.pack`"); `LocalModel`'s docstring, its uniform example
-(`fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, batch.pack(), ux)`; the residual a `PackedVectors`), the `batch`
-property's text ("the frontend batch, rebuilt from the backend model's: packed on the uniform layer, with the frame's
-mode sizes"), `residual` and `jacobian` (a `PackedVectors` for the probe kind on a uniform point); `local_model`'s
-paragraph ("It checks the batch ..., packs it for a uniform x" becomes "takes a frontend batch in the point's form:
-`prepare_batch`"); the import line's comment ("one class each, both tiers" goes: the oracle is one class for both
-tiers, the batch one per tier).
+Its per-mode objects (the input jets of ``probe`` and ``apply``, what ``probe`` returns, a fit's probe data) are
+:py:class:`PackedVectors`: one packed array with the mode sizes it was packed from. The entries index is one integer
+array ``(d,) + W``.
+"""
+```
 
-(g) **`t3toolbox/optimizers.py`**: the module docstring's steps (1) to (5) ("(3) packs the batch for a uniform x0"
-becomes "(1) takes the frontend batch in x0's form, checked where it enters, and hands the backend its .data"); `mc_sgd`
-and `adam`'s paragraph on the draw ("a draw returns batches in x0's form: packed for a uniform x0,
-`batch.take(...)`"), their parameter comments; `newton_cg`'s "(`batch` and `val_batch` are packed for a uniform x0)";
-the doctest of `newton_cg` that fits a uniform `x0` (`LeastSquaresBatch('apply', (), ww, b).pack()`); `_frontend_draw`'s
-docstring (a hand-over); `_old_fit`/`_translate`'s docstring ("for a uniform x0 the batch is packed at x0's N, the
-validation batch and each old draw's batch too").
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.entries -->
+```text
+Entry/entries of the represented dense tensor at ``index``, evaluated without forming it: the uniform twin of
+:py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries` (one call of
+:py:func:`~t3toolbox.backend.ut3_sampling.ut3_entries`).
 
-(h) **`t3toolbox/backend/fitting.py`**: the batch's class docstring gains one sentence ("The frontend has its own class
-of this name, :py:class:`t3toolbox.fitting.LeastSquaresBatch`, of PackedVectors when packed; it hands this class its
-.data"); the `Oracle` protocol's text in `backend/optimizers.py` (`:181-231`), if it says the frontend packs (to be read
-at the build).
+``index`` is one integer array of shape ``(d,) + W``, row ``m`` the coordinates in mode ``m``: numpy's
+multi-index stacked, ``np.stack(idx)``, or :py:func:`t3toolbox.backend.packing.pack_index` of it, which checks
+the members first. (A fit names no backend module: its batch packs its own index. A direct call on numpy's
+multi-index is the one place a frontend user names ``packing``.) The result is the ragged method's at
+``tuple(index)``, of shape ``W + C``. An index has no edge: nothing is padded, and a negative coordinate counts
+from its mode's own size, not from the padded ``N``. Every way of asking for entries, ragged and uniform:
+``docs/entries_apply_probe.md``, "The ways of asking for entries". Precondition-free (exact for any cores).
 
-(i) **`t3toolbox/__init__.py`**: the module docstring's list of what the top level exports (the uniform classes, and the
-batch now the frontend's).
+Raises
+------
+TypeError
+    If ``index`` is a tuple or a list (numpy's multi-index is the ragged layer's form: pack it with
+    ``packing.pack_index(index)``), a :py:class:`PackedVectors`, or anything but one array.
+ValueError
+    If ``index`` does not have ``d`` rows, or its dtype is not an integer one (a bool array included).
+IndexError
+    If a coordinate of a numpy index is out of range for its mode (a jax index is not checked).
 
-(j) **The uniform frontend module docstring** (`uniform_tucker_tensor_train.py:5-14`): §2's sentence.
+Examples
+--------
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> from t3toolbox.backend.packing import pack_index
+>>> np.random.seed(0)
+>>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+>>> print(bool(abs(float(x.entries(np.array([3, 5, 7]))) - float(x.to_dense()[3, 5, 7])) < 1e-9))
+True
+>>> idx = (np.array([3, 0, 9]), np.array([5, 1, 10]), np.array([7, 2, 11]))      # numpy's multi-index, W = (3,)
+>>> print(bool(np.allclose(x.entries(pack_index(idx)), x.to_dense()[idx])))
+True
+>>> x.entries(idx)                                          # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W ...
+```
 
-(k) **Pages** (§6 of the note): `docs/entries_apply_probe.md` (§5 below), `docs/sharing.md` (its uniform doctest),
-`docs/fitting_and_optimization.md` (its uniform examples and the sentences on packing), and whatever else the
-prototype's page run shows (the note's §2.4).
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.apply -->
+```text
+Contract the represented tensor with vectors in **all** modes, without forming it: the uniform twin of
+:py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply` (one call of
+:py:func:`~t3toolbox.backend.ut3_sampling.ut3_apply` on ``ww.array``; a scalar per sample and stack element).
+
+``ww`` is a :py:class:`PackedVectors` of this tensor's mode sizes and width ``N``: ``PackedVectors.pack(ww,
+N=x.N)`` from the ragged input jets (with ``order=order`` when their jet sizes differ by mode). Its padding may
+hold any finite value; it does not reach a real entry. Precondition-free (exact for any cores).
+
+Raises
+------
+TypeError
+    If ``ww`` is not a :py:class:`PackedVectors` (a tuple or a list: pack it once, ``PackedVectors.pack(ww,
+    N=x.N)``; one bare array: wrap it with its mode sizes, ``PackedVectors(array, x.shape)``).
+ValueError
+    If ``ww``'s mode sizes are not this tensor's ``shape``, or its width is not this tensor's ``N``.
+
+Examples
+--------
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> np.random.seed(0)
+>>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+>>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
+>>> print(bool(np.allclose(x.apply(ut3.PackedVectors.pack(ww)), np.einsum('ijk,i,j,k->', x.to_dense(), *ww))))
+True
+>>> x.apply(ww)                                             # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes ...
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.probe -->
+```text
+Probe: contract all-but-one mode, for each mode (leaving mode ``i`` free), without forming the dense tensor:
+the uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe` (one call of
+:py:func:`~t3toolbox.backend.ut3_sampling.ut3_probe` on ``ww.array``).
+
+``ww`` is a :py:class:`PackedVectors` of this tensor's mode sizes and width ``N`` (``PackedVectors.pack(ww,
+N=x.N)`` from the ragged input jets); its padding may hold any finite value; it does not reach a real entry. The
+result is a ``PackedVectors`` of this tensor's mode sizes, ``(d,) + F + W + C + (N,)``, its padding exactly
+zero; ``.unpack()`` gives the ``d`` arrays of the ragged method, ``F + W + C + (Ni,)``. The probe stack ``W``
+(on ``ww``) is frame-inner with the T3 stack ``C``. Precondition-free.
+
+Raises
+------
+TypeError
+    If ``ww`` is not a :py:class:`PackedVectors` (a tuple or a list: pack it once, ``PackedVectors.pack(ww,
+    N=x.N)``; one bare array: wrap it with its mode sizes, ``PackedVectors(array, x.shape)``).
+ValueError
+    If ``ww``'s mode sizes are not this tensor's ``shape``, or its width is not this tensor's ``N``.
+
+See Also
+--------
+apply entries probe_corewise_tangent
+
+Examples
+--------
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> np.random.seed(0)
+>>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+>>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
+>>> zz = x.probe(ut3.PackedVectors.pack(ww))                # a PackedVectors, the mode sizes x.shape
+>>> print(zz.mode_sizes, [z.shape for z in zz.unpack()])    # one free mode each: (Ni,)
+(10, 11, 12) [(10,), (11,), (12,)]
+>>> print(bool(np.allclose(zz.unpack()[0], np.einsum('ijk,j,k->i', x.to_dense(), ww[1], ww[2]))))
+True
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.apply_corewise_transpose -->
+```text
+Corewise (non-manifold) transpose of :py:meth:`apply`: gradient of ``apply(X(cores), ww)`` w.r.t. the
+supercores (treated as free variables) -- for a core-wise optimizer (Adam, L-BFGS).
+
+Returns the raw gradient supercores ``(tucker_grad, tt_grad)`` (a gradient, NOT a tensor). The Section 6.3
+``(U,L,R)->G`` substitution; no orthogonality required. ``ww`` is a :py:class:`PackedVectors` of this tensor's
+mode sizes and ``N``, as for :py:meth:`apply`; ``c`` is an element of ``Y`` (``P*`` per sample), one array, with
+no metric, as in the ragged method. ``sum_over_samples=True`` (default) sums the apply stack ``W`` (``Jᵀc``; the
+Gauss-Newton gradient when ``c = M r``), so the grads are shaped exactly like the supercores; ``False`` keeps
+``W`` as a leading grad stack. Uniform twin of
+:py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_transpose`. ``ww`` is refused as in
+:py:meth:`apply`; ``c`` given as a ``PackedVectors`` raises a ``TypeError`` (it has no mode axis: its ``.array``
+is meant).
+
+See Also
+--------
+apply probe_corewise_transpose apply_corewise_hessian
+
+Examples
+--------
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> np.random.seed(0)
+>>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+>>> ww = ut3.PackedVectors.pack([np.random.randn(2, N) for N in (10, 11, 12)])   # apply stack W=(2,)
+>>> c = np.random.randn(2)                                 # c, shape=W
+>>> gB, gG = x.apply_corewise_transpose(ww, c=c)
+>>> print(gB.shape == x.tucker_supercore.shape, gG.shape == x.tt_supercore.shape)   # sum W -> core shapes
+True True
+>>> kB, kG = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False)
+>>> print(kB.shape, kG.shape)                              # keep W: a leading (2,) grad stack
+(3, 2, 6, 12) (3, 2, 3, 6, 3)
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.entries_corewise_transpose -->
+```text
+Corewise transpose of :py:meth:`entries`: gradient w.r.t. the supercores (= the one-hot
+:py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). ``index`` is one integer array ``(d,) +
+W``, as for :py:meth:`entries` (a tuple or a list is refused, naming ``packing.pack_index``); ``c`` one array.
+See :py:meth:`apply_corewise_transpose` for the return contract and ``sum_over_samples``.
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.probe_corewise_transpose -->
+```text
+Corewise transpose of :py:meth:`probe`: gradient w.r.t. the supercores. Like
+:py:meth:`apply_corewise_transpose` but ``c`` carries one free mode per probe: ``ww`` and ``c`` are
+:py:class:`PackedVectors` of this tensor's mode sizes and ``N`` (``c`` as :py:meth:`probe` returns it, or
+``dataclasses.replace(z, array=...)`` of it), each refused as in :py:meth:`probe`; their padding may hold any
+finite value; it does not reach a real entry. See :py:meth:`apply_corewise_transpose` for the return contract
+and ``sum_over_samples``.
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.probe_corewise_tangent -->
+```text
+The corewise forward derivative of :py:meth:`probe` on supercores: ``J x_dot`` along ``core_directions``, the
+pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
+:py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_tangent`; the directions' padding is
+never read. ``ww`` is a :py:class:`PackedVectors`, as for :py:meth:`probe`, and the result is one: this tensor's
+mode sizes, ``(d,) + F + W + K + C + (N,)``, its padding exactly zero.
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.probe_corewise_hessian -->
+```text
+The corewise Hessian of :py:meth:`probe` on supercores: the second derivative of ``<c, z>`` in the
+supercores, applied to ``core_directions`` (as :py:meth:`probe_corewise_tangent` takes them). The uniform mirror
+of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_hessian`; the output's padding is
+exactly zero. ``ww`` and ``c`` are :py:class:`PackedVectors` of this tensor's mode sizes and ``N``, each refused
+as in :py:meth:`probe`.
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.apply_corewise_tangent -->
+```text
+The corewise forward derivative of :py:meth:`apply` on supercores: ``J x_dot`` along ``core_directions``, the
+pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
+:py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_tangent`; the directions' padding is
+never read. ``ww`` is a :py:class:`PackedVectors`, as for :py:meth:`apply`.
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.apply_corewise_hessian -->
+```text
+The corewise Hessian of :py:meth:`apply` on supercores: the second derivative of ``<c, z>`` in the
+supercores, applied to ``core_directions`` (as :py:meth:`apply_corewise_tangent` takes them). The uniform mirror
+of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_hessian`; the output's padding is
+exactly zero. ``ww`` is a :py:class:`PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a
+``PackedVectors`` there raises a ``TypeError``: it has no mode axis).
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.entries_corewise_tangent -->
+```text
+The corewise forward derivative of :py:meth:`entries` on supercores: ``J x_dot`` along ``core_directions``,
+the pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
+:py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_tangent`; the directions' padding is
+never read. ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`.
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.entries_corewise_hessian -->
+```text
+The corewise Hessian of :py:meth:`entries` on supercores: the second derivative of ``<c, z>`` in the
+supercores, applied to ``core_directions`` (as :py:meth:`entries_corewise_tangent` takes them). The uniform
+mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`; the output's
+padding is exactly zero. ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`; ``c`` one
+array.
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::UniformTuckerTensorTrain.unscale_coordinates -->
+```text
+This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
+
+The uniform twin of :py:meth:`t3toolbox.tucker_tensor_train.TuckerTensorTrain.unscale_coordinates`: if the
+sample of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``
+(:py:func:`t3toolbox.fitting.rescale_coordinates`), this returns the fitted tensor in the original coordinates.
+``scales`` is the ragged sequence that was given there, packed: a :py:class:`PackedVectors` of shape ``(d, N)``
+with this tensor's mode sizes and ``N`` (``PackedVectors.pack(scales, N=x.N)``); its padding may hold any finite
+value; it does not reach a real entry. The ranks and the masks stay. It calls
+:py:func:`t3toolbox.backend.data_preparation.ut3_unscale_coordinates` on ``scales.array``.
+
+Raises
+------
+TypeError
+    If ``scales`` is not a :py:class:`PackedVectors` (a tuple or a list: ``PackedVectors.pack(scales, N=x.N)``).
+ValueError
+    If its mode sizes are not this tensor's ``shape``, its width not this tensor's ``N``, or its array not ``(d,
+    N)`` (one scale per coordinate).
+
+Examples
+--------
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> np.random.seed(0)
+>>> x_fitted = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+>>> scales = [10.0 ** np.random.randn(N) for N in x_fitted.shape]   # one scale per coordinate
+>>> ux = ut3.UniformTuckerTensorTrain.from_t3(x_fitted)
+>>> ux_original = ux.unscale_coordinates(ut3.PackedVectors.pack(scales, N=ux.N))
+>>> print(ux_original.tucker_supercore.shape, ux_original.shape)
+(3, 3, 6) (4, 5, 6)
+>>> print(np.allclose(ux_original.to_dense(), x_fitted.unscale_coordinates(scales).to_dense()))   # as on ragged
+True
+```
+
+The signature comments of the twelve methods and of `unscale_coordinates` are §1's. The private helpers (`_require_packed`,
+`_require_index_array`, `_given_where_packed`) carry the one-line docstrings of `k4/proto_packed_vectors.py.txt`, with
+`_require_packed`'s `noun` parameter (§1) and U7's reader of an object of no edge (`_require_no_edge(value, name, who)`,
+"A ``c`` of no mode axis: one array; a ``PackedVectors`` refused (U7).").
+
+### 4.2 `UT3Tangent` (`t3toolbox/uniform_manifold.py`)
+
+<!-- DOC t3toolbox/uniform_manifold.py::UT3Tangent.probe -->
+```text
+Probe this tangent vector: the single-sample bare Jacobian ``𝒥`` (contract all-but-one mode, for each mode).
+Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe`. ``ww`` is a
+:py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
+``N`` (its padding may hold any finite value; it does not reach a real entry); the result is a ``PackedVectors``
+of the same mode sizes, ``(d,) + F + W + K + C + (N,)``, its padding exactly zero. The bare ``𝒥`` (no gauge
+projector ``Π``). ``ww`` is refused as in
+:py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`.
+
+Examples
+--------
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> import t3toolbox.uniform_manifold as ut3m
+>>> import t3toolbox.backend.probing as t3p
+>>> np.random.seed(0)
+>>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+>>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
+>>> ww = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))   # probe stack W=(2,)
+>>> zz = v.probe(ut3.PackedVectors.pack(ww))
+>>> print(zz.array.shape, zz.unpack()[0].shape)            # (d,) + W + (N,); mode 0: W + K + C + (N0,)
+(3, 2, 12) (2, 10)
+>>> print(bool(max(float(np.linalg.norm(a - b))
+...                for a, b in zip(zz.unpack(), t3p.dense_probe(v.to_dense(), ww))) < 1e-9))   # dense reference
+True
+```
+
+<!-- DOC t3toolbox/uniform_manifold.py::UT3Tangent.apply -->
+```text
+Apply this tangent vector in all modes (the all-modes special case of :py:meth:`probe`; a scalar per stack
+element, stacked ``W+K+C``). The bare ``𝒥``. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.apply`;
+``ww`` a :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, as for :py:meth:`probe`.
+
+Examples
+--------
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> import t3toolbox.uniform_manifold as ut3m
+>>> np.random.seed(0)
+>>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+>>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
+>>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
+>>> Jv = v.apply(ut3.PackedVectors.pack(ww))
+>>> print(bool(abs(float(Jv) - float(np.einsum('ijk,i,j,k->', v.to_dense(), *ww))) < 1e-9))
+True
+```
+
+<!-- DOC t3toolbox/uniform_manifold.py::UT3Tangent.entries -->
+```text
+Entries of the dense tangent at ``index`` (= :py:meth:`apply` with unit vectors, by fiber slicing). The bare
+``𝒥``. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.entries`. ``index`` is one integer array ``(d,) +
+W``, as for :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries` (a tuple or a
+list is refused, naming ``packing.pack_index``).
+
+Examples
+--------
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> import t3toolbox.uniform_manifold as ut3m
+>>> np.random.seed(0)
+>>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+>>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
+>>> print(bool(abs(float(v.entries(np.array([3, 5, 7]))) - float(v.to_dense()[3, 5, 7])) < 1e-9))
+True
+```
+
+<!-- DOC t3toolbox/uniform_manifold.py::UT3Tangent.probe_transpose -->
+```text
+Apply the transpose ``𝒥ᵀ`` of the probe map to ``c``; returns a :py:class:`UT3Tangent` at ``frame``. The
+adjoint of :py:meth:`probe`. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe_transpose`: ``ww``
+and ``c`` are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and
+``N``, ``c`` (an element of ``Y``, with no metric, as there) of the forward probe shape (``W+K+C``); their
+padding may hold any finite value; it does not reach a real entry. ``sum_over_samples=True`` (default) sums the
+probe stack ``W`` (``K``; ``𝒥ᵀc``, the Gauss-Newton gradient when ``c = M r``), ``False`` keeps it as the
+result's tangent stack (``W+K``). The bare ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in a ``UT3Tangent``, before
+the projection. Each of ``ww`` and ``c`` is refused as in
+:py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`, against the frame.
+
+See Also
+--------
+probe apply_transpose
+
+Examples
+--------
+The defining property -- the adjoint identity ``<c, 𝒥v> = <𝒥ᵀc, v>`` (summed over probes):
+
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> import t3toolbox.uniform_manifold as ut3m
+>>> np.random.seed(0)
+>>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
+>>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
+>>> ww = ut3.PackedVectors.pack([np.random.randn(2, N) for N in (10, 11, 12)])   # probe stack W=(2,)
+>>> zz = v.probe(ww)
+>>> r = ut3.PackedVectors.pack([np.random.randn(*z.shape) for z in zz.unpack()])
+>>> JTr = ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=r)
+>>> lhs = sum(float(np.sum(ri * zi)) for ri, zi in zip(r.unpack(), zz.unpack()))
+>>> print(bool(abs(lhs - float(JTr.corewise_inner(v))) < 1e-9))
+True
+>>> keep = ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=r, sum_over_samples=False)
+>>> print(keep.tangent_stack_shape, JTr.tangent_stack_shape)        # keep W (=W+K) vs sum W (=K)
+(2,) ()
+```
+
+<!-- DOC t3toolbox/uniform_manifold.py::UT3Tangent.apply_transpose -->
+```text
+Apply the transpose ``𝒥ᵀ`` of :py:meth:`apply` -- back-project ``c`` into a tangent at ``frame``. The adjoint
+of :py:meth:`apply`. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.apply_transpose` (``c`` an element
+of ``Y``, one array, with no metric, as there); ``ww`` a
+:py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and ``N``, as in
+:py:meth:`probe_transpose`; ``sum_over_samples`` as there. The bare ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in
+a ``UT3Tangent``, before the projection.
+```
+
+<!-- DOC t3toolbox/uniform_manifold.py::UT3Tangent.entries_transpose -->
+```text
+Apply the transpose ``𝒥ᵀ`` of :py:meth:`entries` -- scatter ``c`` at ``index`` into a tangent at ``frame``.
+The adjoint of :py:meth:`entries` (= :py:meth:`apply_transpose` with one-hot vectors). Uniform twin of
+:py:meth:`~t3toolbox.manifold.T3Tangent.entries_transpose`; ``index`` one integer array ``(d,) + W``, as for
+:py:meth:`entries`. The bare ``𝒥ᵀ``: ``X*`` in a ``UT3Tangent``, before the projection.
+```
+
+### 4.3 `t3toolbox/fitting.py`
+
+The module docstring's first paragraph and its import line:
+
+<!-- PAIR t3toolbox/fitting.py -->
+```text
+:py:func:`local_model` builds the local model of an **oracle** (the objective's description, e.g.
+:py:class:`LeastSquaresOracle` for ``½‖ω⊙(S(X) − y)‖²``) on a **batch** of data (e.g.
+:py:class:`LeastSquaresBatch`) at a point ``X``, linearized through a **geometry**: a :py:class:`LocalModel`
+=== NEW
+:py:func:`local_model` builds the local model of an **oracle** (the objective's description, e.g.
+:py:class:`LeastSquaresOracle` for ``½‖ω⊙(S(X) − y)‖²``) on a **batch** of data (e.g. :py:class:`LeastSquaresBatch`,
+ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch.pack` for a
+``UniformTuckerTensorTrain``) at a point ``X``, linearized through a **geometry**: a :py:class:`LocalModel`
+```
+
+<!-- PAIR t3toolbox/fitting.py -->
+```text
+from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch   # one class each, both tiers
+=== NEW
+from t3toolbox.backend.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
+```
+
+`LocalModel`'s docstring, its uniform example and the paragraph on the batch:
+
+<!-- PAIR t3toolbox/fitting.py -->
+```text
+    The **uniform** layer is the same call with a uniform ``x`` (and a uniform geometry); the batch is packed for it:
+
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform_manifold as ut3m
+    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+    >>> umodel = fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux)
+    >>> type(umodel).__name__, type(umodel.gradient).__name__
+    ('LocalModel', 'UT3Tangent')
+=== NEW
+    The **uniform** layer is the same call with a uniform ``x`` (and a uniform geometry) and the batch packed once for
+    it; a probe-type residual or Jacobian product is then a ``PackedVectors`` (an apply one, as here, one array):
+
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform_manifold as ut3m
+    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+    >>> umodel = fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, batch.pack(), ux)
+    >>> type(umodel).__name__, type(umodel.gradient).__name__
+    ('LocalModel', 'UT3Tangent')
+    >>> print(umodel.batch)                                  # the frontend batch, packed
+    t3toolbox.fitting.LeastSquaresBatch(kind='apply', order=(), packed, mode_sizes=(6, 7, 8), N=8)
+```
+
+<!-- PAIR t3toolbox/fitting.py -->
+```text
+    @property
+    def batch(self):
+        '''The batch (read-only; packed on the uniform layer).'''
+=== NEW
+    @property
+    def batch(self):
+        '''The batch (read-only): the frontend :py:class:`LeastSquaresBatch`, rebuilt from the backend model's,
+        packed on the uniform layer with the frame's mode sizes; a batch of a user's own type as the backend model holds
+        it.'''
+```
+
+<!-- PAIR t3toolbox/fitting.py -->
+```text
+    @property
+    def residual(self):                          # r = z(X) - y: Y*, of the type of z (the oracle's optional output)
+=== NEW
+    @property
+    def residual(self):                          # r = z(X) - y: Y*, of the type of z (the oracle's optional output):
+                                                 #   for the probe kind on a uniform point a PackedVectors of the
+                                                 #   frame's mode sizes, its padding zero; else as the backend gives it
+```
+
+<!-- PAIR t3toolbox/fitting.py -->
+```text
+    ) -> typ.Any:   # J p = J(Π p): Y*, of the type of z with p's stack K
+=== NEW
+    ) -> typ.Any:   # J p = J(Π p): Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a
+                    #   uniform point
+```
+
+`local_model`'s paragraph:
+
+<!-- PAIR t3toolbox/fitting.py -->
+```text
+    It checks the batch (``batch.check``, when the batch has it), packs it for a uniform ``x``, and in safe
+    mode checks a ``frame`` the caller gives
+=== NEW
+    It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
+    with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``; a batch of a user's own type
+    passes with its arrays unread), checks it structurally before any work (``batch.check``), and in safe
+    mode checks a ``frame`` the caller gives
+```
+
+`prepare_batch`'s docstring is §3's.
+
+### 4.4 `t3toolbox/optimizers.py`
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+of data (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresBatch`) and the start. This layer (1) checks the batch
+(``batch.check`` on a ragged batch, when the batch has it; structural, before any work), (2) maps the
+geometry to the backend one and reduces ``x0`` to minimal ranks (a manifold geometry; always on the uniform layer),
+(3) packs the batch for a uniform ``x0``, (4) calls the backend optimizer on the raw cores, and (5) re-wraps the
+result.
+=== NEW
+of data (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresBatch`) and the start. This layer (1) takes the batch in
+``x0``'s form (ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack`
+for a ``UniformTuckerTensorTrain``, of its mode sizes and ``N``) and checks it (``batch.check``, structural, before any
+work), (2) maps the geometry to the backend one and reduces ``x0`` to minimal ranks (a manifold geometry; always on the
+uniform layer), (3) hands the backend the batch's ``.data``, (4) calls the backend optimizer on the raw cores, and (5)
+re-wraps the result.
+```
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    batch:     typ.Any       # the batch the backend takes (packed on the uniform layer)
+=== NEW
+    batch:     typ.Any       # the batch the backend takes: the frontend batch's .data (packed on the uniform layer)
+```
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    """The frontend's work before a backend optimizer: the layer check, the batch check (structural, before any
+    work), x0's reduction to minimal ranks, the backend geometry, the batch packed for a uniform x0 (the reduction
+    keeps the packed width N, so packing at the given x0 is packing at the reduced one)."""
+=== NEW
+    """The frontend's work before a backend optimizer: the layer check, the batch's form, mode sizes and ``N`` against
+    x0 and its check (structural, before any work: :py:func:`~t3toolbox.fitting.prepare_batch`), x0's reduction to
+    minimal ranks (which keeps the padded width N), the backend geometry, and the batch's ``.data``."""
+```
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    """Each batch a user's draw returns is compared with the full batch, its kind and its jet shape (structural, two
+    tuples per draw: a draw of another kind or order would fit another objective), and for a uniform x0 packed (not
+    re-checked each step)."""
+=== NEW
+    """Each batch a user's draw returns is handed over as its ``.data``, after its form, mode sizes and ``N`` against
+    x0 (:py:func:`~t3toolbox.fitting.prepare_batch` with ``check=False``: two tuples per draw, no check of its arrays
+    each step) and its kind and jet shape against the full batch's (a draw of another kind or order would fit another
+    objective). Nothing is packed: a draw returns batches in x0's form (``batch.take(...)`` of a packed batch is
+    one)."""
+```
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    batch's kind and jet shape, checked on each draw (another raises a ``ValueError``); ragged, it is packed for a
+    uniform ``x0``. See :py:func:`t3toolbox.backend.optimizers.mc_sgd`."""
+=== NEW
+    batch's kind and jet shape and in ``x0``'s form (packed for a uniform ``x0``: ``batch.take(...)`` of the packed
+    batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
+    :py:func:`t3toolbox.backend.optimizers.mc_sgd`."""
+```
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` are packed for a
+    uniform ``x0``).
+=== NEW
+    overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` in ``x0``'s form:
+    packed with ``LeastSquaresBatch.pack`` for a uniform ``x0``).
+```
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    ...                                     LeastSquaresBatch('apply', (), ww, b), x0, max_newton=30)
+=== NEW
+    ...                                     LeastSquaresBatch('apply', (), ww, b).pack(), x0, max_newton=30)
+```
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    if val_batch is not None:                        # checked (structural, before any work) and packed for a uniform x0
+=== NEW
+    if val_batch is not None:                        # in x0's form and checked (structural, before any work)
+```
+
+The translation (`_old_fit`'s docstring: the sentence on old packed data extended to the sample; the new
+`_old_sample_ragged`'s docstring is `k4/proto_edit_r1.py`'s):
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    derivatives' coordinates), and a plain kind's is ``None``. An old probe dataset given as one array (the uniform
+    layer took one) is first unpacked to its modes.
+=== NEW
+    derivatives' coordinates), and a plain kind's is ``None``. An old probe dataset given as one array (the uniform
+    layer took one) is first unpacked to its modes, and so is an old packed sample (one input-jet array, either array
+    of ``(ww, pp)``; :py:func:`_old_sample_ragged`), whose width must be the uniform point's ``N``, as in 2026.5.0. The
+    batch is the frontend's; :py:func:`_translate` packs it at ``x0.N`` for a uniform ``x0``, the validation batch and
+    each old draw's batch too.
+```
+
+### 4.5 `t3toolbox/backend/fitting.py`
+
+<!-- PAIR t3toolbox/backend/fitting.py -->
+```text
+    The arrays are checked against a model by :py:meth:`check`, which the frontend calls where a batch enters, never by
+=== NEW
+    The frontend has its own class of this name, :py:class:`t3toolbox.fitting.LeastSquaresBatch`, whose packed per-mode
+    members are ``PackedVectors``; it hands this class its ``.data``. This class's ``repr`` names its module.
+
+    The arrays are checked against a model by :py:meth:`check`, which the frontend calls where a batch enters, never by
+```
+
+`__repr__` (new): `'''The kind, the jet shape and the form, never the arrays: t3toolbox.backend.fitting.LeastSquaresBatch(kind='apply', order=(), ragged).'''`; the frontend's: `'''The kind, the jet shape, the form and, packed, the mode sizes and N, never the arrays.'''`.
+
+### 4.6 `t3toolbox/__init__.py`
+
+<!-- PAIR t3toolbox/__init__.py -->
+```text
+This package root re-exports the **frontend** surface: the tensor classes (ragged and uniform),
+the frame/variations/tangent classes, the geometry singletons, the local model (``local_model``, ``LocalModel``, the
+least-squares ``LeastSquaresOracle`` and ``LeastSquaresBatch``), and the optimizers.
+=== NEW
+This package root re-exports the **frontend** surface: the tensor classes (ragged and uniform) and the uniform layer's
+per-mode object ``PackedVectors``, the frame/variations/tangent classes, the geometry singletons, the local model
+(``local_model``, ``LocalModel``, the least-squares ``LeastSquaresOracle`` and the frontend ``LeastSquaresBatch``), and
+the optimizers.
+```
+
+### 4.7 `PackedVectors.allclose`, `corewise_equal` (part A; decision 117)
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose -->
+```text
+Whether what the two objects REPRESENT is numerically equal: their real parts, all modes together, ``||self -
+other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other ``allclose``); the
+padding and the packed width ``N`` are not read. Structural mismatches raise, as for a
+``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors`` (``TypeError``), other mode sizes, or arrays
+whose shapes differ but in ``N`` (``ValueError``). ``rtol=None`` is the ambient jax-aware default
+(:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise check is
+:py:meth:`corewise_equal`; ``==`` is not defined.
+
+>>> import numpy as np
+>>> from t3toolbox import PackedVectors
+>>> y = [np.ones((3, 4)), np.ones((3, 5))]
+>>> a, b = PackedVectors.pack(y), PackedVectors.pack(y, N=8)      # the same vectors, padded to 5 and to 8
+>>> print(a.allclose(b), a.corewise_equal(b))
+True False
+>>> a.allclose(PackedVectors.pack([np.ones((3, 4)), np.ones((3, 6))]))   # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+ValueError: PackedVectors.allclose: other has the mode sizes (4, 6), where this has (4, 5)
+```
+
+<!-- DOC t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.corewise_equal -->
+```text
+Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included.
+``False`` on any mismatch (another type among them), never raises. For what the objects represent use
+:py:meth:`allclose`.
+```
+
+### 4.8 Pages (the definitional lines K4 makes false; the narrative rewrite stays P19's)
+
+<!-- PAIR docs/uniform_equivalence_contract.md -->
+```text
+drop-in "faster ragged" for one-off/interactive use. The user-facing ops (frontend methods included, by
+delegation) mirror; the fitting **split-seam** `*_from_sweep` hooks are packed-only (the loop's natural
+mode). A backend user gets full parity via the mirroring ops plus the exposed `pack_vectors` /
+=== NEW
+drop-in "faster ragged" for one-off/interactive use. The backend's uniform functions mirror; the uniform
+**frontend** takes and returns the packed form only, as a `PackedVectors` that carries the mode sizes
+(`UniformTuckerTensorTrain.probe` takes and returns one; `.unpack()` is the ragged form); the fitting
+**split-seam** `*_from_sweep` hooks are packed-only (the loop's natural mode). A backend user gets full
+parity via the mirroring ops plus the exposed `pack_vectors` /
+```
+
+<!-- PAIR docs/glossary.md -->
+```text
+  `(d,) + … + (N,)` zero-padded array instead of a length-`d` list; uniform ops return the form they were given.
+=== NEW
+  `(d,) + … + (N,)` zero-padded array instead of a length-`d` list; the uniform backend's functions return the form
+  they were given, the uniform frontend takes and returns a `PackedVectors` (the array with its mode sizes).
+```
+
+`docs/entries_apply_probe.md`: §5.
+
+### 4.9 The text scan (`k4/text_scan.py`, record `k4/text_scan_2b4965ae.txt`: 104 lines)
+
+Every line that names what K4 removes or changes, by family, and what each becomes:
+
+| where | family | lines | becomes |
+|---|---|---|---|
+| `uniform_tucker_tensor_train.py` | REMOVED 18 (`_check_sample`, `_as_index` calls and the definition), EITHER 12 (the "or packed" signature comments), MIRROR 3, AUTOPACK 4 ("a nested list is converted") | 37 | §1's signatures; §4.1's docstrings; the calls replaced by `_require_packed` / `_require_index_array` (§3.2); the definition deleted |
+| `uniform_manifold.py` | REMOVED 8, EITHER 6, MIRROR 1, AUTOPACK 2 | 17 | §1, §4.2 |
+| `fitting.py` | REMOVED 2 (`_is_packed`), AUTOPACK 3, BATCHTIER 1 | 6 | §3 (`prepare_batch`), §4.3 |
+| `optimizers.py` | AUTOPACK 4 | 4 | §4.4 |
+| `tucker_tensor_train.py` | REMOVED 1 (`_as_index`'s definition) | 1 | deleted |
+| `docs/uniform_equivalence_contract.md`, `docs/glossary.md` | MIRROR 2 | 2 | §4.8 (the section's heading, "packedness mirror", stays: it describes the backend until K5; P19 rewrites it) |
+| `backend/ut3_sampling.py` (18), `utv_sampling.py` (9), `ut3_operations.py` (2), `packing.py` (1), `jets.py` (5), `common.py` (1), `data_preparation.py` (1) | EITHER, MIRROR, AUTOPACK | 37 | **unchanged in K4**: they describe the uniform backend, which still mirrors and packs until K5 (the twins, `pack_if_ragged`), or a function parametric over the forms by design (`RaggedOrPacked`: `affine_jet`, `probe_data_metric`, `common`'s `TypeVar`, `ut3_unscale_coordinates`' packed scales) |
+
+### 4.10 Run on the prototype
+
+`k4/proto_edit_r3.py` adds to the prototype what the texts' doctests need beyond `_r2`: `PackedVectors.allclose` and
+`corewise_equal`. `k4/prose4_apply.py TREE` pastes §4 (and §2's, §3's class docstrings are the prototype's own). With
+both, the module doctests of `uniform_tucker_tensor_train`, `uniform_manifold`, `fitting`, `optimizers`,
+`backend/fitting` and `__init__` pass (34 passed: `pytest --doctest-modules` on the six modules); the pages
+`uniform_equivalence_contract.md` and `glossary.md` pass with §4.8 applied, and §5's passage passes as its draft
+(`drafts/doc_uniform_entries.txt`, 35 examples; it is pasted into the page by the build). On a pristine `git archive
+HEAD` copy every `PAIR` applies once and every `DOC` target exists but §4.7's two new methods (pasted with their code),
+the files parse, and no new line passes 120 columns.
 
 ---
 
@@ -828,8 +1504,10 @@ A `UniformTuckerTensorTrain` and a `UT3Tangent` take the index packed: one integ
 the coordinates in mode `m`, the array `np.stack(index)` makes of numpy's multi-index. `pack_index` of
 `t3toolbox.backend.packing` makes the same array after checking the members (an integer dtype that is not bool, one
 shape `W`). The result is the ragged method's at `tuple(index)`: shape `W` (`W + C` on a stack), equal to
-`x.to_dense()[tuple(index)]`. A tuple or a list is refused there, naming `pack_index` (the multi-index is the ragged
-layer's form; a per-mode argument of the uniform layer is one array), and so is a bool array. An index has no edge, so
+`x.to_dense()[tuple(index)]`. A tuple or a list is refused there with a `TypeError` naming `pack_index` (the
+multi-index is the ragged layer's form; a per-mode argument of the uniform layer is one array); a bool array is refused
+by the sampling engine with a `ValueError` (its dtype). numpy's open grid (`np.ix_`) is broadcast first, then packed,
+as on the ragged layer. An index has no edge, so
 nothing is padded and it is a bare array, not a `PackedVectors`; a negative coordinate counts from its mode's own size,
 not from the padded `N`. A list of `d` integers is refused like a tuple (the ragged layer takes it; here it is the commonest slip); `np.array((True, 0, 1))` is numpy's own conversion to `int64`, made before the library sees it, so its bool is read as 1. In a fit, the batch packs its index once: `LeastSquaresBatch('entries', (), index, y).pack()`.
 
@@ -861,6 +1539,10 @@ True
 >>> above = pack_index(np.nonzero(X > 1.0))                            # numpy's makers give the ragged form: pack it
 >>> print(bool(np.allclose(ux.entries(above), X[X > 1.0])))
 True
+>>> open_grid = np.ix_([0, 2], [1, 3, 4], [5])                         # an open grid: broadcast, then packed
+>>> full = np.stack(np.broadcast_arrays(*open_grid))                   # (d,) + W = (3, 2, 3, 1)
+>>> print(ux.entries(full).shape, bool(np.allclose(ux.entries(full), X[open_grid])))
+(2, 3, 1) True
 >>> print(bool(np.isclose(ux.entries(np.array([-1, 0, 0])), X[3, 0, 0])))     # -1 counts from N_0 = 4, not the padded N
 True
 >>> ux.entries(idx)                                                    # doctest: +IGNORE_EXCEPTION_DETAIL
@@ -878,8 +1560,9 @@ Traceback (most recent call last):
     ...
 ValueError: sampling_variables: the entries index must be an integer array; got dtype bool
 >>> xs = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))   # a stack C = (2,)
->>> print(t3t.UniformTuckerTensorTrain.from_t3(xs).entries(packed).shape)                  # W + C
-(4, 2)
+>>> zs = t3t.UniformTuckerTensorTrain.from_t3(xs).entries(packed)
+>>> print(zs.shape, bool(np.allclose(zs, np.moveaxis(xs.to_dense()[(slice(None),) + idx], 0, -1))))     # W + C
+(4, 2) True
 >>> v = t3t.UNIFORM_COREWISE.randn(t3t.UNIFORM_MANIFOLD.frame(ux))    # a uniform tangent takes the same index
 >>> print(bool(np.allclose(v.entries(packed), v.to_dense()[idx])))
 True
@@ -890,5 +1573,5 @@ ndarray (3, 4)
 ```
 ````
 
-Run on the prototype (`drafts/doc_uniform_entries.txt`, 32 examples, all pass; revision 1 adds the list, `np.unravel_index` and numpy's bool conversion: review r1 F11). `UniformTuckerTensorTrain.entries`'
+Run on the prototype (`drafts/doc_uniform_entries.txt`, 35 examples, all pass; revision 1 adds the list, `np.unravel_index` and numpy's bool conversion: review r1 F11; revision 3 the open grid and the stack's values against the dense tensor: the second reviewer's P-6). `UniformTuckerTensorTrain.entries`'
 docstring keeps the one-entry example and the refusal of the tuple, with a pointer here (§4 (a)).

@@ -1,11 +1,18 @@
 # K4 design note: the frontend
 
-> **Status: revision 2 (2026-12-02 night, after decision 120).** Round 1's findings are all done (F10 and F14 in this
-> revision: `K4_DESIGN_RESPONSE_r1.md`). The maintainer's rulings: O1, O2 (decision 117) and O3, O9 (decision 120) are
-> designed in. Complete: §0 to §9. Drafts: §7.3 and §10 (the `typ.Any` record is the build's `k1/any_table.py`).
-> `k4/prose_edits.md`: §0, §1, §2, §3, §5 in full; §4 (a) to (k) listed, written before the build. The prototype is
-> `k4/proto_edit.py`, then `k4/proto_edit_r1.py`, then `k4/proto_edit_r2.py` (`--shim` for F14's scan). Light runs
-> only since revision 0's suite run. Nothing is left running.
+> **Status: revision 3 (2026-12-02 night).** Round 1's findings are all done (`K4_DESIGN_RESPONSE_r1.md`); the
+> maintainer's rulings O1, O2 (decision 117), O3, O9 (decision 120) are designed in; the second reviewer's preparation
+> points P-1 to P-6 are taken. Complete: §0 to §9. Drafts: §7.3 and §10 (the `typ.Any` record is the build's
+> `k1/any_table.py`). **`k4/prose_edits.md` is written in full, §0 to §5**: §4's texts are `DOC` / `PAIR` blocks applied by
+> `k4/prose4_apply.py` (on the prototype the module doctests of the six touched modules pass), so the build needs no
+> separate text round. The prototype is `k4/proto_edit.py`, `_r1`, `_r2`, `_r3`. Light runs only since revision 0's suite
+> run. Nothing is left running.
+
+**Revision 3, what changed:** the prose's §4 in full (with the text scan `k4/text_scan.py`, record
+`k4/text_scan_2b4965ae.txt`); a batch with no per-mode member: `pack` and `unpack` raise B7n (P-1, §3.5); the old
+`probe_derivatives` with a packed `ww` and a ragged `pp` recorded and pinned (P-2, §3.12, §5.1 item 9); T1's words carry
+the optimizer's name (P-3); the class docstring's per-leaf `vmap` sentence (P-4, prose §2); the uniform entries passage
+(P-6, prose §5).
 
 **Revision 2, what changed:** the frontend batch's `unpack()`, the inverse of `pack` (O9, decision 120: §3.5, §5.1
 item 4, §7.1 part A; prose §0 B7u and E5, §1, §3); O3 closed as designed (option (a), decision 120: §3.3, §3.11,
@@ -367,6 +374,12 @@ entries batch, whose index has no edge: there is nothing to compare, and the eng
   `lambda b: b.unpack()` returns the ragged batch, its scale and drawn indices unchanged). It is what E5 names: a
   ragged point given a packed batch is told "`batch.unpack()` is the ragged batch". Input jets packed with jet sizes
   that differed by mode come back with the largest, the extra coefficients zero.
+- **A batch with no per-mode member** (no sample; for probe no `y` or full weight either: one made for
+  `data_metric` alone) has no form: `pack` and `unpack` both raise a `ValueError` (B7n: "this batch has no per-mode
+  member (no sample): there is nothing to pack / unpack"), checked before anything is called (on the prototype `pack`
+  leaked the backend's raw `IndexError` from `pack_batch` with `N=None`, and `unpack` said "ragged already", untrue: the
+  second reviewer's P-1). The backend `pack_batch`'s own `IndexError` on such a batch is **K5's** (the uniform backend's
+  refusals), listed there; the frontend never reaches it.
 - `take(indices)`: the backend `take` on `.data`, the result wrapped with this batch's mode sizes; the scale and the
   drawn indices as the backend makes them. Traceable. The drawn members' padding is the batch's own, as given (a
   gather; a batch from `pack` has zeros there): said in its docstring.
@@ -501,6 +514,7 @@ orders changed on this branch before K4 (the P arc: `c` first in 2026.5.0); the 
 | the optimizers' old form on a uniform `x0` (`newton_cg` probe with ragged or packed data, apply with `val_sample`, entries with a `(d,)+W` index, `probe_derivatives`; `gradient_descent`; `mc_sgd` with an old draw; `adam`) | runs | runs, **the same fitted tensor** (10 digits) | runs, **the same fitted tensor** (the translation packs at `x0.N`) |
 | the same with a **packed sample** (probe, with ragged or packed data; apply with a packed `val_sample`; `probe_derivatives` with a packed `(ww, pp)`; `mc_sgd` with an old draw returning packed arrays) | runs | runs, the same | revision 0: `TypeError` B1 (F1); **revision 1: runs, the same fitted tensor (10 digits)** |
 | the same with a sample packed wider than `x0.N` | engine's broadcast `ValueError` | engine's `ValueError` | `ValueError` T1 |
+| `probe_derivatives` with a packed `ww` and a ragged `pp` (P-2, the second reviewer's rows) | runs | refused (`affine_jet` refuses mixed forms since it became parametric) | runs, 2026.5.0's fitted tensor (each array of `(ww, pp)` read on its own) |
 
 **No silent reinterpretation found.** Every released form that changes meaning is refused loudly; every one that
 keeps running gives the same numbers. Looked for and not found: a packed array read as a ragged one (a bare array is
@@ -548,7 +562,8 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    (`jitted._cache_size()` unchanged), another size does; **`jax.eval_shape`** of `ux.probe(pv)` and of a
    `local_model` objective on a packed batch returns the abstract result (F6); `d`, `N`, and `allclose` /
    `corewise_equal` (P8, P9: `allclose` against `np.allclose` of the unpacked modes written out, true with different
-   padding and different `N`, raising on other mode sizes; `corewise_equal` false for padding that differs).
+   padding and different `N`, raising on other mode sizes; `corewise_equal` false for padding that differs); `jax.vmap` with `in_axes=1` for the whole object maps the sample axis, and a per-leaf
+   `in_axes=(PackedVectors(1, sizes),)` is refused by P1 (P-4).
 2. **`TestEveryUniformMethod`**: the 18 methods and `unscale_coordinates`, each given `PackedVectors` (made by
    `PackedVectors.pack` from ragged operands, then **junk written in the padding**, finite `1e3`; `inf` and `nan` are
    K5's, the engine masks by a product until then), against **the ragged layer on the unpacked operands**
@@ -571,7 +586,7 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    written out) and a stack `C`; `p.unpack().pack(N)` equals `p` on the real slots and has zero padding where `p`'s
    held junk; `minibatch_scale` and `drawn_indices` passed through (a drawn batch `p.take(i).unpack()` against
    `b.take(i)`); a new object, its non-edge members the same objects; B7u's refusal of a ragged batch; under
-   `jax.jit` (`jax.jit(lambda b: b.unpack())(p)`); E5's words at `local_model` and `newton_cg` with a packed batch on a
+   `jax.jit` (`jax.jit(lambda b: b.unpack())(p)`); B7n for `pack` and `unpack` on a batch with no per-mode member (P-1); E5's words at `local_model` and `newton_cg` with a packed batch on a
    ragged point;
    `check`: the backend's rejection table (`tests/test_least_squares_oracle.py`'s rows) run on a batch and on its
    packed form, the same verdict (type and words) for each; the pytree: `jax.jit` of a function of a packed batch, a
@@ -592,8 +607,9 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    `N=None`" fails it); and **the old packed-sample forms of F1, pinned to the 2026.5.0 numbers** (the fitted tensor's
    relative error and norm on `v2026.5.0`, `k4/released_fits_records_r1.txt` and the reviewer's `released_v265.txt`):
    probe with a packed sample and ragged data, both packed, apply packed, `probe_derivatives` with a packed `(ww, pp)`,
-   a packed `val_sample` with packed `val_data`, `mc_sgd` with an old draw returning packed arrays; and T1 (a sample
-   packed to `N + 2`) refused.
+   a packed `val_sample` with packed `val_data`, `mc_sgd` with an old draw returning packed arrays, `probe_derivatives`
+   with a packed `ww` and a ragged `pp` (P-2: it ran in 2026.5.0, the branch refused it before K4, the translation runs it
+   again); and T1 (a sample packed to `N + 2`) refused with its words.
 
 ### 5.2 The tests that break, and how each is converted
 

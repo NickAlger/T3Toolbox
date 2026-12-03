@@ -21,15 +21,15 @@ def sub(text, old, new):
     return text.replace(old, new)
 
 
-HELPER = '''def _old_sample_ragged(kind, sample, shape, N):
+HELPER = '''def _old_sample_ragged(kind, sample, shape, N, who):
     """The old form's sample, ragged: a packed input-jet array (probe, apply; each array of (ww, pp) for a derivative
     kind) unpacked with the point's shape, after its width is compared with the uniform point's N."""
     def one(a):
         if N is None or isinstance(a, (tuple, list)):
             return a
         if int(np.shape(a)[-1]) != N:
-            raise ValueError('the old call form: the packed sample has the width %d, where the uniform point is '
-                             'padded to N = %d' % (int(np.shape(a)[-1]), N))
+            raise ValueError("%s: the old call form's packed sample has the width %d, where the uniform point is "
+                             'padded to N = %d' % (who, int(np.shape(a)[-1]), N))
         return list(ut3_operations.unpack_vectors(a, shape))
     kind = str(kind).lower()
     if kind in ('probe', 'apply'):
@@ -50,7 +50,7 @@ t = sub(t, "        stack_shape:  typ.Tuple[int, ...] = (),   # the point's stac
         "        N:            typ.Optional[int] = None,  # a uniform point's padded width (an old packed sample's)\n"
         ") -> typ.Tuple[LeastSquaresOracle, LeastSquaresBatch]:")
 t = sub(t, "    kind = str(kind).lower()\n    d = len(shape)\n",
-        "    sample = _old_sample_ragged(kind, sample, shape, N)\n    kind = str(kind).lower()\n    d = len(shape)\n")
+        "    sample = _old_sample_ragged(kind, sample, shape, N, who)\n    kind = str(kind).lower()\n    d = len(shape)\n")
 t = sub(t, "        _, b = _old_fit(kind, sample_b, data_b, shape, order, weight, who, stack_shape)\n",
         "        _, b = _old_fit(kind, sample_b, data_b, shape, order, weight, who, stack_shape, N)\n")
 # _translate: N before the first _old_fit, passed to both

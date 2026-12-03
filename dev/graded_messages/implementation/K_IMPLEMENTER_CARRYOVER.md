@@ -1225,3 +1225,13 @@ words) is in the prototype except F1 and F6; the build implements them from the 
 pyproject.toml README.md`; the released-fits rows on it are unchanged from revision 1. **Round 2 reads** what revision
 1 changed plus §3.5's `unpack`, §5.1 (4), §5.2 MASKED, §9 O3/O9. **Still owed before the build:** prose §4 (a) to (k) in
 full; part A's own red-list run. Scratch deleted; nothing running.
+
+**Revision 3 (2026-12-02 night).** `k4/prose_edits.md` is written in full (§4 as `DOC`/`PAIR` blocks; `k4/prose4_apply.py
+TREE [--proto]` pastes them, `--before REPO` regenerates `k4/prose4_before.md`); `k4/proto_edit_r3.py` adds `allclose` /
+`corewise_equal` to the prototype; with all four prototype scripts and the apply, the module doctests of the six touched
+modules pass (34). The text scan: `k4/text_scan.py`, record `k4/text_scan_2b4965ae.txt` (prose §4.9 classes every line).
+The second reviewer's P-1 to P-6 are in the note and the prose (B7n; P-2's row and pin; T1's `<who>`, now in
+`proto_edit_r1.py`; the per-leaf `vmap` sentence; the entries passage). Pitfalls: the DOC texts are wrapped for their
+indent (112 columns in a method, 3 fewer on the first line for the quotes); `prose4_apply.py` skips on the prototype the
+one PAIR the prototype already changed (the import line of `fitting.py`). Owed: nothing in the texts; part A's own
+red-list run at the build.
