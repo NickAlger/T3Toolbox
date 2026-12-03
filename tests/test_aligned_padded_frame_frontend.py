@@ -153,10 +153,10 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                 _, front = topt.newton_cg(geometry, oracle, batch, start, max_newton=3, padded_from=old,
                                           padded_max_passes=4)
                 if layer == 'ragged':                       # the backend twin, built here (start and old minimal)
-                    geom, cores, bbatch = bgeo.ManifoldGeometryOps(), start.data, batch
+                    geom, cores, bbatch = bgeo.ManifoldGeometryOps(), start.data, batch.data
                 else:
                     geom = bgeo.UniformManifoldGeometryOps.from_point(start.data)
-                    cores, bbatch = start.data[:2], uniform_fitting.pack_batch(batch, start.N)
+                    cores, bbatch = start.data[:2], uniform_fitting.pack_batch(batch.data, start.N)
                 _, back = bopt.newton_cg(geom, oracle, bbatch, cores, max_newton=3, padded_from=old.data,
                                          padded_max_passes=4)
                 self.assertEqual(front['losses'], back['losses'])

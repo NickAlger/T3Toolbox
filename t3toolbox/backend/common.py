@@ -574,6 +574,25 @@ class ExplicitEquality:
     __hash__ = None
 
 
+def _rebuilt(
+        cls:     type,                       # a pytree class whose constructor checks the structure
+        leaves:  typ.Sequence[object],       # the leaves jax rebuilds it from (tree_leaves of its children)
+        fields:  typ.Dict[str, object],      # the constructor's arguments, by name
+) -> object:                                 # an instance of cls
+    '''A pytree's unflatten that checks every real rebuild. jax rebuilds a pytree from placeholder leaves to read its
+    structure (older versions on every ``vmap``, newer ones when an ``in_axes`` does not match), which a checking
+    constructor would refuse; so the fields are set unchecked only when every leaf is one of jax's placeholders, a
+    bare ``object()`` or jax's own ``PytreeLeaf`` (read by its name, not imported). Any other rebuild, a ``tree_map``
+    among them, goes through the constructor.'''
+    if leaves and all(type(leaf) is object or (type(leaf).__name__ == 'PytreeLeaf'
+                                              and type(leaf).__module__.startswith('jax')) for leaf in leaves):
+        obj = object.__new__(cls)
+        for name, value in fields.items():
+            object.__setattr__(obj, name, value)
+        return obj
+    return cls(**fields)
+
+
 class ValueHashedMasks:
     """Mixin giving uniform-layer mask holders VALUE-based ``__hash__``/``__eq__`` over mask content.
 

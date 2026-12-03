@@ -560,6 +560,10 @@ class UT3Tangent(common.ExplicitEquality):
         the packed array.
         The bare ``𝒥`` (no gauge projector ``Π``).
 
+        ``ww`` may also be a :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode
+        sizes and ``N`` (its mode sizes and width are then checked); the result is then a ``PackedVectors`` of the same
+        mode sizes.
+
         Examples
         --------
         >>> import numpy as np
@@ -578,8 +582,11 @@ class UT3Tangent(common.ExplicitEquality):
         ...                for a, b in zip(zz, t3p.dense_probe(v.to_dense(), ww))) < 1e-9))   # dense reference
         True
         """
+        packed = isinstance(ww, ut3.PackedVectors)
+        ww = ut3._accept_packed(ww, 'ww', 'UT3Tangent.probe', 'this tangent', self.shape, self.frame.N, order)
         ut3._check_sample('probe', order, ww, self.shape)
-        return utv_sampling.utv_probe(self.frame.data, self.variations.data, ww, order=order)
+        z = utv_sampling.utv_probe(self.frame.data, self.variations.data, ww, order=order)
+        return ut3.PackedVectors(z, self.shape) if packed else z
 
     def apply(
             self,
@@ -590,6 +597,9 @@ class UT3Tangent(common.ExplicitEquality):
         """Apply this tangent vector in all modes (the all-modes special case of :py:meth:`probe`; a scalar
         per stack element, stacked ``W+K+C``). The bare ``𝒥``. Uniform mirror of
         :py:meth:`~t3toolbox.manifold.T3Tangent.apply`.
+
+        ``ww`` may also be a :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode
+        sizes and ``N`` (its mode sizes and width are then checked).
 
         Examples
         --------
@@ -604,6 +614,7 @@ class UT3Tangent(common.ExplicitEquality):
         >>> print(bool(abs(float(v.apply(ww)) - float(np.einsum('ijk,i,j,k->', v.to_dense(), *ww))) < 1e-9))
         True
         """
+        ww = ut3._accept_packed(ww, 'ww', 'UT3Tangent.apply', 'this tangent', self.shape, self.frame.N, order)
         ut3._check_sample('apply', order, ww, self.shape)
         return utv_sampling.utv_apply(self.frame.data, self.variations.data, ww, order=order)
 
@@ -647,6 +658,9 @@ class UT3Tangent(common.ExplicitEquality):
         ``c = M r``), ``False`` keeps it as the result's tangent stack (``W+K``). The bare ``𝒥ᵀ`` (no gauge projector
         ``Π``): ``X*`` in a ``UT3Tangent``, before the projection.
 
+        ``ww`` and ``c`` may also be :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's
+        mode sizes and ``N`` (each then checked).
+
         See Also
         --------
         probe
@@ -674,6 +688,8 @@ class UT3Tangent(common.ExplicitEquality):
         >>> print(keep.tangent_stack_shape, JTr.tangent_stack_shape)        # keep W (=W+K) vs sum W (=K)
         (2,) ()
         """
+        ww = ut3._accept_packed(ww, 'ww', 'UT3Tangent.probe_transpose', 'the frame', frame.shape, frame.N, order)
+        c = ut3._accept_packed(c, 'c', 'UT3Tangent.probe_transpose', 'the frame', frame.shape, frame.N)
         ut3._check_sample('probe', order, ww, frame.shape)
         vd = utv_sampling.utv_probe_transpose(frame.data, ww, c, order=order, sum_over_samples=sum_over_samples)
         return UT3Tangent(frame, _ut3variations_from_data(vd))
@@ -691,7 +707,11 @@ class UT3Tangent(common.ExplicitEquality):
         """Apply the transpose ``𝒥ᵀ`` of :py:meth:`apply` -- back-project ``c`` into a tangent at ``frame``. The adjoint
         of :py:meth:`apply`. Uniform mirror of :py:meth:`~t3toolbox.manifold.T3Tangent.apply_transpose` (``c`` an
         element of ``Y``, with no metric, as there); ``sum_over_samples`` as in :py:meth:`probe_transpose`. The bare
-        ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in a ``UT3Tangent``, before the projection."""
+        ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in a ``UT3Tangent``, before the projection.
+
+        ``ww`` may also be a :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes
+        and ``N`` (its mode sizes and width are then checked)."""
+        ww = ut3._accept_packed(ww, 'ww', 'UT3Tangent.apply_transpose', 'the frame', frame.shape, frame.N, order)
         ut3._check_sample('apply', order, ww, frame.shape)
         vd = utv_sampling.utv_apply_transpose(frame.data, ww, c, order=order, sum_over_samples=sum_over_samples)
         return UT3Tangent(frame, _ut3variations_from_data(vd))

@@ -5,9 +5,10 @@
 """T3Toolbox: Tucker tensor trains (T3) -- a Tucker decomposition whose central core is
 stored as a tensor train.
 
-This package root re-exports the **frontend** surface: the tensor classes (ragged and uniform),
-the frame/variations/tangent classes, the geometry singletons, the local model (``local_model``, ``LocalModel``, the
-least-squares ``LeastSquaresOracle`` and ``LeastSquaresBatch``), and the optimizers. **Backend users import submodules explicitly** (e.g.
+This package root re-exports the **frontend** surface: the tensor classes (ragged and uniform) and the uniform layer's
+per-mode object ``PackedVectors``, the frame/variations/tangent classes, the geometry singletons, the local model
+(``local_model``, ``LocalModel``, the least-squares ``LeastSquaresOracle`` and the frontend ``LeastSquaresBatch``), and
+the optimizers. **Backend users import submodules explicitly** (e.g.
 ``from t3toolbox.backend import probing``) -- the backend is namespaced by module and
 deliberately not re-exported here. Naming conventions: ``docs/naming_conventions.md``.
 """
@@ -20,6 +21,7 @@ from t3toolbox.tucker_tensor_train import (
 )
 from t3toolbox.uniform_tucker_tensor_train import (
     UniformTuckerTensorTrain,
+    PackedVectors,
     UT3Weights,
     ut3_absorb_weights,
     ut3_weighted_norm,
@@ -58,6 +60,7 @@ __all__ = [
     # tensors
     'TuckerTensorTrain',
     'UniformTuckerTensorTrain',
+    'PackedVectors',
     # frames / variations / tangents
     'T3Frame',
     'T3Variations',

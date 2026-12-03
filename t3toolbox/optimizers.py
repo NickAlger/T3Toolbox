@@ -101,12 +101,12 @@ class _Setup:
         return t3.TuckerTensorTrain(*cores)
 
 
-def _setup(geometry, batch, x0: Point) -> _Setup:
+def _setup(geometry, batch, x0: Point, who: str) -> _Setup:
     """The frontend's work before a backend optimizer: the layer check, the batch check (structural, before any
     work), x0's reduction to minimal ranks, the backend geometry, the batch packed for a uniform x0 (the reduction
     keeps the packed width N, so packing at the given x0 is packing at the reduced one)."""
     _fitting._require_layer(geometry, x0)
-    bbatch = _fitting.prepare_batch(batch, x0)
+    bbatch = _fitting.prepare_batch(batch, x0, who)
     sharing = _fitting._sharing_of(geometry)
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
         x0 = uf.uniform_minimal(x0, sharing=sharing)          # transparent SHARED-minimal reduction (no-op if minimal)
@@ -129,18 +129,18 @@ def _same_kind_and_order(
                          'jet shape' % ((who,) + given + full))
 
 
-def _frontend_draw(draw: typ.Optional[typ.Callable], batch, x0: Point) -> typ.Optional[typ.Callable]:
+def _frontend_draw(draw: typ.Optional[typ.Callable], batch, x0: Point,
+                   who: str) -> typ.Optional[typ.Callable]:
     """Each batch a user's draw returns is compared with the full batch, its kind and its jet shape (structural, two
     tuples per draw: a draw of another kind or order would fit another objective), and for a uniform x0 packed (not
     re-checked each step)."""
     if draw is None:
         return draw
-    uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
 
     def checked(rng):
         drawn = draw(rng)
         _same_kind_and_order(batch, drawn, 'the batch a draw returned')
-        return _fitting.prepare_batch(drawn, x0, check=False) if uniform else drawn
+        return _fitting.prepare_batch(drawn, x0, who, 'the batch a draw returned', check=False)
     return checked
 
 
@@ -352,7 +352,7 @@ def gradient_descent(
     >>> stats['losses'][-1] < 0.1 * stats['losses'][0]
     True
     """
-    s = _setup(geometry, batch, x0)
+    s = _setup(geometry, batch, x0, 'gradient_descent')
     x_cores, stats = bopt.gradient_descent(s.geom, oracle, s.batch, s.x0_cores, regularizer,
                                            g0_reference=g0_reference, **kwargs)
     return s.rewrap(x_cores), stats
@@ -376,9 +376,9 @@ def mc_sgd(
     estimate the full one, and the ``regularizer`` is not scaled. A custom ``draw(rng)`` returns a batch of the full
     batch's kind and jet shape, checked on each draw (another raises a ``ValueError``); ragged, it is packed for a
     uniform ``x0``. See :py:func:`t3toolbox.backend.optimizers.mc_sgd`."""
-    s = _setup(geometry, batch, x0)
+    s = _setup(geometry, batch, x0, 'mc_sgd')
     x_cores, stats = bopt.mc_sgd(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
-                                 draw=_frontend_draw(draw, batch, s.x0), use_jit=use_jit, **kwargs)
+                                 draw=_frontend_draw(draw, batch, s.x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
     return s.rewrap(x_cores), stats
 
 
@@ -404,9 +404,9 @@ def adam(
                       "representation (measured ~1e-2 between numpy, jax and uniform). It runs, but COREWISE "
                       "is the intended geometry for adam; mc_sgd / newton_cg are the gauge-invariant "
                       "manifold optimizers.", RuntimeWarning, stacklevel=3)
-    s = _setup(geometry, batch, x0)
+    s = _setup(geometry, batch, x0, 'adam')
     x_cores, stats = bopt.adam(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
-                               draw=_frontend_draw(draw, batch, s.x0), use_jit=use_jit, **kwargs)
+                               draw=_frontend_draw(draw, batch, s.x0, 'adam'), use_jit=use_jit, **kwargs)
     return s.rewrap(x_cores), stats
 
 
@@ -874,8 +874,8 @@ def newton_cg(
     if val_batch is not None:                        # checked (structural, before any work) and packed for a uniform x0
         _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')
         _fitting._require_layer(geometry, x0)
-        val_batch = _fitting.prepare_batch(val_batch, x0)
-    s = _setup(geometry, batch, x0)
+        val_batch = _fitting.prepare_batch(val_batch, x0, 'newton_cg', 'the validation batch')
+    s = _setup(geometry, batch, x0, 'newton_cg')
     x0_cores, run_batch = s.x0_cores, s.batch
     to_jax = bool(use_jit) and common.jax_available
     if to_jax:                                       # convert here, so the display holds the very batch the run uses

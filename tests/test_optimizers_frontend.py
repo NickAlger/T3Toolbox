@@ -456,19 +456,19 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         backend call; on corewise it is untouched."""
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 1, 1))
         self.assertFalse(x0.has_minimal_ranks)
-        sm = topt._setup(t3m.MANIFOLD, self.batch, x0)
+        sm = topt._setup(t3m.MANIFOLD, self.batch, x0, 'newton_cg')
         xm = sm.rewrap(sm.x0_cores)
         self.assertTrue(xm.has_minimal_ranks)
         self.assertLess(float(np.linalg.norm(xm.to_dense() - x0.to_dense())),
                         1e-12 * float(np.linalg.norm(x0.to_dense())))                # the same tensor
-        sc = topt._setup(t3m.COREWISE, self.batch, x0)
+        sc = topt._setup(t3m.COREWISE, self.batch, x0, 'newton_cg')
         self.assertTrue(sc.rewrap(sc.x0_cores).corewise_equal(x0))
 
     def test_gradient_matches_frontend_local_model(self):
         """The backend model at the setup's cores has the frontend local model's gradient (and the dense one)."""
         import t3toolbox.fitting as fitting
         import t3toolbox.backend.optimizers as bopt
-        s = topt._setup(t3m.MANIFOLD, self.batch, self.x0)
+        s = topt._setup(t3m.MANIFOLD, self.batch, self.x0, 'newton_cg')
         g_tucker, g_tt = bopt.local_model(s.geom, self.oracle, s.batch, s.x0_cores).gradient
         model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, self.x0)
         self.assertIsInstance(model, fitting.LocalModel)
@@ -1228,22 +1228,22 @@ class TestReview4aChecks(unittest.TestCase):
         from unittest import mock
         import t3toolbox.fitting as fitting
         import t3toolbox.backend.uniform_fitting as ufit
-        from t3toolbox.fitting import LeastSquaresBatch, LeastSquaresOracle
+        from t3toolbox.backend.fitting import LeastSquaresBatch                 # the checker a batch reaches
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
         ww4 = [np.random.randn(20, 4) for _ in range(3)]
         x4 = t3.TuckerTensorTrain.randn((4, 4, 4), (2, 2, 2), (1, 2, 2, 1))
         array_sample = LeastSquaresBatch('apply', (), np.stack(ww4), np.zeros(20))   # an ndarray sample, ragged point
-        packed = ufit.pack_batch(self.batch, ux.N)
+        packed = ufit.pack_batch(self.batch.data, ux.N)
         for x, batch, checked in ((self.x, self.batch, True), (x4, array_sample, True), (ux, self.batch, True),
                                   (ux, packed, False)):
             with self.subTest(layer=type(x).__name__, sample=type(batch.sample).__name__):
                 with mock.patch.object(LeastSquaresBatch, 'check') as check:
-                    out = fitting.prepare_batch(batch, x)
+                    out = fitting.prepare_batch(batch, x, 'newton_cg')
                 self.assertEqual(check.called, checked)
                 if isinstance(x, ut3.UniformTuckerTensorTrain):
                     self.assertFalse(isinstance(out.sample, (tuple, list)))   # packed
         with mock.patch.object(LeastSquaresBatch, 'check') as check:
-            fitting.prepare_batch(self.batch, ux, check=False)      # a draw's batch: packed only
+            fitting.prepare_batch(self.batch, ux, 'newton_cg', check=False)      # a draw's batch: packed only
         check.assert_not_called()
 
     def test_the_old_plain_probe_weight_of_length_one_broadcasts(self):
@@ -1750,7 +1750,7 @@ def _ls_subclass(name, **fields):
 
 def _batch_subclass(name, **fields):
     import dataclasses as dc_
-    from t3toolbox.fitting import LeastSquaresBatch
+    from t3toolbox.backend.fitting import LeastSquaresBatch                     # a user's own batch type
     return dc_.dataclass(frozen=True, eq=False, init=False)(type(name, (LeastSquaresBatch,), fields))
 
 

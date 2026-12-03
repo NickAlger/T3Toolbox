@@ -68,6 +68,30 @@ _SCALED = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Kp', 'r_block_sumsq')   # the miniba
                                                                       #   oracle's own y_block_sumsq and f_resolution
 
 
+def _read_kind_and_order(
+        kind:   str,                        # 'probe' | 'apply' | 'entries'
+        order:  typ.Tuple[int, ...],        # a tuple of nonnegative ints; entries: ()
+        who:    str,                        # the class the words name: 'LeastSquaresBatch', or the frontend's
+) -> typ.Tuple[
+        str,                                # the kind
+        typ.Tuple[int, ...],                # the order, Python ints
+]:
+    '''The kind and the order of a least-squares batch, checked (structural, always): the kind one of ``_KINDS``, the
+    order a tuple of nonnegative integers, ``()`` for entries. The one reader of the two batch classes, the backend's
+    and the frontend's (:py:class:`t3toolbox.fitting.LeastSquaresBatch`), each message naming the caller's class.'''
+    if not isinstance(kind, str):
+        raise TypeError('%s: the kind is a string, one of %s, the first argument: '
+                        '%s(kind, order, sample, y, *, block_weight=..., full_weight=..., '
+                        'minibatch_scale=..., drawn_indices=...); got a %s' % (who, _KINDS, who, type(kind).__name__))
+    if kind not in _KINDS:
+        raise ValueError('%s: unknown kind %r; expected one of %s' % (who, kind, _KINDS))
+    order = contractions._read_order(order, who)
+    if kind == 'entries' and order != ():
+        raise ValueError("%s: the entries kind has no jets: its order is (), got %r "
+                         "(a derivative of entries is the apply kind at the one-hot jet)" % (who, order))
+    return kind, order
+
+
 @dataclass(frozen=True, eq=False, init=False)
 class LeastSquaresBatch:
     """The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights.
@@ -93,6 +117,9 @@ class LeastSquaresBatch:
       metric is ``M = gamma * block_weight**2 * full_weight**2`` (:py:meth:`data_metric`). - ``minibatch_scale``:
       ``gamma``, ``n / b`` on a batch drawn by :py:meth:`take`, ``None`` (one) on a full batch; ``drawn_indices``: the
       flat sample indices a draw took, relative to the batch it was taken from.
+
+    The frontend has its own class of this name, :py:class:`t3toolbox.fitting.LeastSquaresBatch`, whose packed per-mode
+    members are ``PackedVectors``; it hands this class its ``.data``. This class's ``repr`` names its module.
 
     The arrays are checked against a model by :py:meth:`check`, which the frontend calls where a batch enters, never by
     the oracle's ``query`` (the engine, and the oracle's own sums of the data, check the rule of ``y`` and the
@@ -147,16 +174,7 @@ class LeastSquaresBatch:
             minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None,
             drawn_indices:    typ.Optional[NDArray] = None,
     ) -> None:
-        if not isinstance(kind, str):
-            raise TypeError('LeastSquaresBatch: the kind is a string, one of %s, the first argument: '
-                            'LeastSquaresBatch(kind, order, sample, y, *, block_weight=..., full_weight=..., '
-                            'minibatch_scale=..., drawn_indices=...); got a %s' % (_KINDS, type(kind).__name__))
-        if kind not in _KINDS:
-            raise ValueError('LeastSquaresBatch: unknown kind %r; expected one of %s' % (kind, _KINDS))
-        order = contractions._read_order(order, 'LeastSquaresBatch')
-        if kind == 'entries' and order != ():
-            raise ValueError("LeastSquaresBatch: the entries kind has no jets: its order is (), got %r "
-                             "(a derivative of entries is the apply kind at the one-hot jet)" % (order,))
+        kind, order = _read_kind_and_order(kind, order, 'LeastSquaresBatch')
         for name, value in (('kind', kind), ('order', order), ('sample', sample), ('y', y),
                             ('block_weight', block_weight), ('full_weight', full_weight),
                             ('minibatch_scale', minibatch_scale), ('drawn_indices', drawn_indices)):
@@ -166,6 +184,14 @@ class LeastSquaresBatch:
         raise TypeError('LeastSquaresBatch: == is not defined on array-carrying records; compare the fields you mean')
 
     __hash__ = None
+
+    def __repr__(self) -> str:
+        '''The kind, the jet shape and the form, never the arrays:
+        ``t3toolbox.backend.fitting.LeastSquaresBatch(kind='apply', order=(), ragged)``.'''
+        members = (self.sample, self.y, self.full_weight) if self.kind == 'probe' else (self.sample,)
+        forms = [packing._form(m) for m in members if m is not None]
+        form = next((f for f in forms if f is not None), None) or 'no per-mode member'
+        return 't3toolbox.backend.fitting.LeastSquaresBatch(kind=%r, order=%r, %s)' % (self.kind, self.order, form)
 
     def data_metric(
             self,
