@@ -1104,3 +1104,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      about 80 short references on the touched modules' pages render unlinked and predate K4. **Done at the
      maintainer's word during the closing:** the stray untracked file `t3toolbox/backend/.claude/
      settings.local.json` (an old permissions file from June, entry 135) and its empty folder deleted.
+137. **Part R's review stopped unfinished, and a sixth K4 reviewer finishes it** (2026-12-03, 12:05 CT). The fifth
+     reviewer did the static half on the final tree with no finding against the build (the remade tree equal to
+     the working tree; 295 refusal rows passing, each message's named fix run; no silent wrong answer in the
+     released rows; 25 old-form rows giving 2026.5.0's fitted tensors to below 1e-14, the others expected; the
+     scope of the diff; the texts; its five points taken) and ran out of context with its suite run at 40%; it did
+     not sign off, as asked. **The lesson, again:** a reviewer whose preparation used two thirds of its context
+     cannot also make five long runs; the successor's brief starts its first long run before it reads, and bounds
+     its reading to what the runs are judged against. The runs owed: the suite with the value witness against
+     part T's reviewed run; the gate and the built pages; 41 and 28 mutants; the slow tier; the floor.
