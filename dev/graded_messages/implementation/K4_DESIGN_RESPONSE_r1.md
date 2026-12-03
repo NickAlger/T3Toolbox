@@ -1,6 +1,6 @@
 # K4 design, response to round 1
 
-The K4 implementer, 2026-12-02 (09:40 to 09:50 CT), to `K4_DESIGN_REVIEW_r1.md` (NOT YET) with the orchestrator's
+The K4 implementer, 2026-12-02 (09:40 to 09:50 CT; F10, F14 and O3 updated at revision 2, 22:45 to 23:10 CT, after decision 120), to `K4_DESIGN_REVIEW_r1.md` (NOT YET) with the orchestrator's
 rulings and decision 117 (O1, O2 ruled yes). `K4_DESIGN_NOTE.md` and `k4/prose_edits.md` are revised in place to
 revision 1 (each has a banner). Runs this round: light only, on the revised prototype (`k4/proto_edit.py` then
 `k4/proto_edit_r1.py`): the old form with packed samples on `v2026.5.0`, the base and the prototype
@@ -18,12 +18,12 @@ suite run. Nothing left running; the scratch trees deleted.
 | **F7**: part T's witness cannot see through a change of form | **Accepted, done.** Part T compares the real modes; the reviewer's `k4_witness.py` / `k4_values_record.py` named; nodes refused only in part R compare as unchanged | note §7.1 |
 | **F8**: a `PackedVectors` where a bare array is due | **Accepted, done**: row U7 (`TypeError` naming `.array`), a test row | prose §0 U7; note §5.1 (3) |
 | **F9**: the ragged `c` given a `PackedVectors` | **Accepted, done**: O5 extended to the ragged `c` (and `T3Tangent.probe_transpose`'s) | note §9 O5 |
-| **F10**: no way back from a packed batch | **Done as ruled:** E5 names the per-member route; `LeastSquaresBatch.unpack()` is open point **O9 (M)**, both sides, recommendation: not now | prose §0 E5; note §9 O9 |
+| **F10**: no way back from a packed batch | **Done (revision 2, decision 120):** the frontend batch has `unpack()`, the inverse of `pack` (no argument; a ragged batch refused, B7u, as `pack` refuses a packed one; a new batch, non-edge members and the scale and drawn indices shared; traceable); E5 names it; its round-trip tests in §5.1 (4); its doctest run on the prototype (`k4/proto_edit_r2.py`, `drafts/doc_batch_unpack.txt`). (Revision 1 had E5's per-member route and O9 open.) | note §3.5, §5.1 (4), §7.1, §9 O9; prose §0 B7u, E5, §1, §3 |
 | **F11**: the uniform entries passage | **Accepted, done**: a list refused, `np.unravel_index`, `np.array((True, 0, 1))` read as `int64` by numpy; 32 examples, run | prose §5; `k4/drafts/doc_uniform_entries.txt` |
 | **F12**: annotations | **Accepted, done**: `'t3toolbox.backend.fitting.LeastSquaresBatch'` written out in prose §1; `typ.Union[..., object]` listed as a `typ.Any` in all but name for the audit | prose §1; note §7.3 |
 | **F13**: "passes unread" | **Accepted, done**: "its arrays pass unread; its `check`, if it has one, is called where it enters" | prose §3 (class, `prepare_batch`) |
-| **F14**: a test green for the wrong reason | **Accepted; the rule and the one node are in §5.2 (MASKED); the scan for others is not yet done**: owed at the start of part T (no suite or witness run this round) | note §5.2 |
+| **F14**: a test green for the wrong reason | **Done (revision 2):** the scan (`k4/f14_select.py --all`, 69 nodes with an `assertRaises` that may expect a `TypeError`, run on the prototype with a shim recording each container refusal by node; record `k4/f14_scan_record.txt`): four nodes meet a K4 container refusal, three are red (already listed), **one is green: `test_an_integer_order_raises_a_type_error`, the only masked test**; converted in part T | note §5.2 MASKED |
 | D4 (`from e`) | **Accepted, done** | note D4 |
 | O1, O2 | **Ruled yes (decision 117)**; `allclose` raises on other mode sizes; texts in full (doctests with the other listed texts, before the build) | note §3.1, §9; prose §0 P8, P9, §1, §2 |
-| O3 | **Open with the maintainer**: the design kept as (a); the three options written as the reviewer states them, recommendation (a) | note §9 O3 |
+| O3 | **Ruled (decision 120): option (a)**, as designed; the note says once that the plan's test is about fits and that a direct `ux.entries` on numpy's multi-index is the one place a frontend user names `packing` | note §3.3, §3.11, §9 O3 |
 | O8's caution (part A's texts) | **Accepted** | note §9 O8 |

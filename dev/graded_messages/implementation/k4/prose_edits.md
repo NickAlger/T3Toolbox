@@ -1,6 +1,6 @@
 # K4's texts: the refusals, the signatures, the public docstrings
 
-Revision 1 (after `../K4_DESIGN_REVIEW_r1.md` and decision 117: O1 and O2 ruled yes; the answers in `../K4_DESIGN_RESPONSE_r1.md`). Revision 0: the K4 implementer, plan phase, 2026-12-02, on `2b4965ae`; the library is K3's `13439805`. Companion of
+Revision 2 (decision 120: O3 closed as designed; the frontend batch's `unpack()` added, O9). Revision 1 (after `../K4_DESIGN_REVIEW_r1.md` and decision 117: O1 and O2 ruled yes; the answers in `../K4_DESIGN_RESPONSE_r1.md`). Revision 0: the K4 implementer, plan phase, 2026-12-02, on `2b4965ae`; the library is K3's `13439805`. Companion of
 `../K4_DESIGN_NOTE.md`. **Written in full:** §0 (every refusal K4 adds or changes, with its exact words), §1 (every
 signature K4 writes or changes, as it will stand), §2 (`PackedVectors`), §3 (the frontend `LeastSquaresBatch`), §5 (the
 uniform passage of the ways of asking for entries). **Listed precisely, to be written in full before the build** (a
@@ -86,6 +86,7 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 | B5 | packed members of different mode sizes | `ValueError` | `t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample has (4, 5, 6)` |
 | B6 | packed members of different `N` | `ValueError` | `t3toolbox.fitting.LeastSquaresBatch: the data y is packed to N = 8, where the sample is packed to N = 6` |
 | B7 | `pack` on a packed batch | `TypeError` | `t3toolbox.fitting.LeastSquaresBatch.pack: this batch is packed already` |
+| B7u | `unpack` on a ragged batch (or one with no per-mode member) | `TypeError` | `t3toolbox.fitting.LeastSquaresBatch.unpack: this batch is ragged already` |
 | B8 | `pack`: every refusal of `uniform_fitting.pack_batch` (ragged members of different mode sizes or counts; a probe object whose modes differ before the edge; `N` below a mode size) and of the packers it calls | as `pack_batch` | `pack_batch`'s words with `pack_batch: ` replaced by `t3toolbox.fitting.LeastSquaresBatch.pack: `, e.g. `t3toolbox.fitting.LeastSquaresBatch.pack: y (mode 1) has the mode size 6, where the sample has 5; packed, the widths could not be told apart from valid data` |
 | B9 | `data_metric(r)` on a packed probe batch, `r` not a `PackedVectors` | `TypeError` | U1 to U3 with `<who>` `t3toolbox.fitting.LeastSquaresBatch.data_metric`, `<name>` `r`, `<noun>` `the batch` |
 | B10 | `data_metric(r)` on a packed probe batch, `r` of other mode sizes or `N` | `ValueError` | U4, U5 likewise |
@@ -105,7 +106,7 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 | E2 | a uniform point, a ragged batch | `TypeError` | `<who>: a UniformTuckerTensorTrain takes a packed batch; <what> is ragged: pack it once with batch.pack(N=<N>)` |
 | E3 | a uniform point, a packed batch of other mode sizes | `ValueError` | `<who>: <what> has the mode sizes (4, 5, 5), where the point has the shape (4, 5, 6)` |
 | E4 | a uniform point, a packed batch of another `N` | `ValueError` | `<who>: <what> is packed to N = 8, where the point is padded to N = 6; pack its ragged form with batch.pack(N=6)` |
-| E5 | a ragged point, a packed batch | `TypeError` | `<who>: a TuckerTensorTrain takes a ragged batch; <what> is packed (for a UniformTuckerTensorTrain): make it from the ragged members (each PackedVectors member's .unpack(), an index's tuple(index))` |
+| E5 | a ragged point, a packed batch | `TypeError` | `<who>: a TuckerTensorTrain takes a ragged batch; <what> is packed (for a UniformTuckerTensorTrain): batch.unpack() is the ragged batch` |
 | -- | a ragged point, a ragged batch | unchanged | the batch's `check` (as today); a validation or drawn batch of another kind or order: `_same_kind_and_order`'s `ValueError`, as today |
 
 ### The translation of the 2026.5.0 call form (an old packed sample on a uniform start)
@@ -343,12 +344,17 @@ class LeastSquaresBatch:
     ) -> None:
 
     @property
-    def data(self) -> 't3toolbox.backend.fitting.LeastSquaresBatch':              # the backend batch: the same fields, a PackedVectors as .array
+    def data(self) -> 't3toolbox.backend.fitting.LeastSquaresBatch':   # the same fields, a PackedVectors as .array
 
     def pack(
             self,
             N:  typ.Optional[int] = None,                # the packed width; None = the largest mode size
     ) -> 'LeastSquaresBatch':                            # the same batch packed: PackedVectors, an index (d,)+W
+
+    def unpack(
+            self,
+    ) -> 'LeastSquaresBatch':                            # the same batch ragged: tuples of d arrays of the real widths,
+                                                         #   an index numpy's multi-index (a tuple of d arrays)
 
     def take(
             self,
@@ -589,7 +595,8 @@ class LeastSquaresBatch:
     edge and are bare arrays. :py:attr:`data` is the backend batch of the same fields, what the frontend hands the
     backend (a ``PackedVectors`` as its ``.array``).
 
-    Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with :py:meth:`pack` for a uniform point.
+    Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with :py:meth:`pack` for a uniform point;
+    :py:meth:`unpack` is the way back.
     Made with packed members (``PackedVectors(y_array, (4, 5, 6))``), it checks that they agree in their mode sizes and
     their width. Checked when it is made, always (structural): the kind and the order; each member in a form its field
     has; the per-mode members in one form. A registered jax pytree: the members are its children (a ``PackedVectors``
@@ -647,6 +654,45 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
         own words: ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by
         mode, whose widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a
         mode size: each a ``ValueError``. A batch packed already raises a ``TypeError``."""
+```
+
+`unpack` (decision 120; its doctest run on the prototype, `drafts/doc_batch_unpack.txt`):
+
+```python
+        """This batch ragged, the inverse of :py:meth:`pack`: each
+        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` member (the sample of probe and apply, a probe
+        ``y`` and full weight) as its :py:meth:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack`, a tuple of
+        ``d`` arrays of the real widths (it carries its mode sizes, so no argument is needed); the entries index, one
+        array ``(d,) + W``, as :py:func:`t3toolbox.backend.packing.unpack_index` gives it, a tuple of ``d`` integer
+        arrays, numpy's multi-index (``dense[tuple(index)]``). Every other member is the same object (apply's and
+        entries' ``y`` and full weight, which have no edge, the block weight, ``minibatch_scale`` and
+        ``drawn_indices``: a drawn batch stays a draw). A new batch; on numpy its unpacked members are views of the
+        packed arrays (copy one before writing into it). Input jets packed with jet sizes that differed by mode come
+        back with the largest, the extra coefficients zero: the same polynomial. Traceable (static slices).
+
+        For a ragged point, which takes a ragged batch. A batch that is ragged already raises a ``TypeError``, as
+        :py:meth:`pack` does on a packed one: one operation, one form in and the other out.
+
+        >>> import numpy as np
+        >>> from t3toolbox.fitting import LeastSquaresBatch
+        >>> np.random.seed(0)
+        >>> ww = [np.random.randn(5, N) for N in (4, 5, 6)]                  # W = (5,)
+        >>> y = [np.random.randn(5, N) for N in (4, 5, 6)]
+        >>> packed = LeastSquaresBatch('probe', (), ww, y).pack(N=8)
+        >>> ragged = packed.unpack()                                       # the ragged batch: the widths from the mode sizes
+        >>> print(ragged)
+        t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
+        >>> print([a.shape for a in ragged.sample], all(bool(np.array_equal(a, b)) for a, b in zip(ragged.y, y)))
+        [(5, 4), (5, 5), (5, 6)] True
+        >>> index = (np.array([3, 0]), np.array([1, 4]), np.array([2, 5]))   # an entries batch: the index comes back as
+        >>> back = LeastSquaresBatch('entries', (), index, np.zeros(2)).pack().unpack()   # numpy's multi-index, a tuple
+        >>> print(type(back.sample).__name__, [i.tolist() for i in back.sample])
+        tuple [[3, 0], [1, 4], [2, 5]]
+        >>> ragged.unpack()                                                # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        TypeError: t3toolbox.fitting.LeastSquaresBatch.unpack: this batch is ragged already
+        """
 ```
 
 `take`:

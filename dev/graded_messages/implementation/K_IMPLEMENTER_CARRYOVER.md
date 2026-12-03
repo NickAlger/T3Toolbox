@@ -1216,3 +1216,12 @@ samples on 2026.5.0, the base and the prototype: equal to 10 digits; `N + 2` ref
 (with the doctests of `allclose`/`corewise_equal` and of the translation's docstring on the packed sample); F14's scan;
 part A's own red-list run. Pitfall: none of revision 1's design changes (U7, F4's selection, F5's packed check, D15's
 words) is in the prototype except F1 and F6; the build implements them from the note and the prose.
+
+**Revision 2 (2026-12-02 night, after decision 120).** O3 closed as (a); O9 designed as added: the frontend batch's
+`unpack()` (note §3.5; prose §0 B7u and E5, §1, §3 with its doctest, run). F14's scan made (`k4/f14_select.py --all`
++ `k4/proto_edit_r2.py --shim`; record `k4/f14_scan_record.txt`): the only masked test is
+`test_frontend_sampling::TestTheChecks::test_an_integer_order_raises_a_type_error`. The prototype is now
+`proto_edit.py`, `proto_edit_r1.py`, `proto_edit_r2.py` in that order on `git archive HEAD t3toolbox tests examples docs
+pyproject.toml README.md`; the released-fits rows on it are unchanged from revision 1. **Round 2 reads** what revision
+1 changed plus §3.5's `unpack`, §5.1 (4), §5.2 MASKED, §9 O3/O9. **Still owed before the build:** prose §4 (a) to (k) in
+full; part A's own red-list run. Scratch deleted; nothing running.

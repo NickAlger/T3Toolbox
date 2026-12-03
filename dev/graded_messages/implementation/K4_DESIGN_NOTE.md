@@ -1,13 +1,15 @@
 # K4 design note: the frontend
 
-> **Status: revision 1 (2026-12-02, after `K4_DESIGN_REVIEW_r1.md`, NOT YET, and decision 117).** Every finding of
-> round 1 is answered in `K4_DESIGN_RESPONSE_r1.md`; all are done in this revision (F1 to F14, the minors) but the scan
-> of F14, which is owed at the start of part T (§5.2 states the rule and the one node found). Complete: §0 to §9.
-> Drafts: §7.3 and §10 (the `typ.Any` record is the build's `k1/any_table.py`). `k4/prose_edits.md`: §0, §1, §2, §3, §5
-> in full; §4 (a) to (k) listed, written before the build. Measured in revision 1 (light runs only, no suite): the old
-> form with packed samples on three trees (`k4/released_fits_records_r1.txt`); `jax.eval_shape` through the class and
-> the batch; the uniform entries passage (32 examples). The prototype is `k4/proto_edit.py` then `k4/proto_edit_r1.py`.
-> Nothing is left running.
+> **Status: revision 2 (2026-12-02 night, after decision 120).** Round 1's findings are all done (F10 and F14 in this
+> revision: `K4_DESIGN_RESPONSE_r1.md`). The maintainer's rulings: O1, O2 (decision 117) and O3, O9 (decision 120) are
+> designed in. Complete: §0 to §9. Drafts: §7.3 and §10 (the `typ.Any` record is the build's `k1/any_table.py`).
+> `k4/prose_edits.md`: §0, §1, §2, §3, §5 in full; §4 (a) to (k) listed, written before the build. The prototype is
+> `k4/proto_edit.py`, then `k4/proto_edit_r1.py`, then `k4/proto_edit_r2.py` (`--shim` for F14's scan). Light runs
+> only since revision 0's suite run. Nothing is left running.
+
+**Revision 2, what changed:** the frontend batch's `unpack()`, the inverse of `pack` (O9, decision 120: §3.5, §5.1
+item 4, §7.1 part A; prose §0 B7u and E5, §1, §3); O3 closed as designed (option (a), decision 120: §3.3, §3.11,
+§9); F14's scan made (§5.2 MASKED; record `k4/f14_scan_record.txt`).
 
 **Revision 1, what changed:** the translation unpacks an old packed sample (F1, §3.10, §3.12, §5.1 item 9); the texts
 promise finite junk only until K5 (F3, §3.1, §3.11); the batch's `data_metric` selects the padding with its mode sizes
@@ -303,9 +305,11 @@ index is unchecked, as today on the uniform layer). **What replaces `_as_index`*
 ### 3.3 The entries index on the uniform frontend; the bool (decisions 106, 112)
 
 One integer array `(d,)+W` (notes §4, the plan's §4.2): `ux.entries(np.array([9, 4, 7]))`; `ux.entries((9, 4, 7))`
-and every tuple or list raise I1, naming `t3toolbox.backend.packing.pack_index` (the plan's ruled word; `np.stack`
-gives the same array and the page says so; notes §3c rules no free packing function in the frontend, so the fix is the
-backend's function by its full path). **The bool beside integers is closed at the frontend by construction:** `(True,
+and every tuple or list raise I1, naming `t3toolbox.backend.packing.pack_index` (the plan's ruled word and the maintainer's,
+decision 120: "Backend packing function"; `np.stack` gives the same array and the page says so; notes §3c rules no free
+packing function in the frontend, so the fix is the backend's function by its full path). **The plan's "a uniform fit
+names no backend module" is about fits**: a fit's batch packs its own index (`batch.pack()`); a direct `ux.entries`
+call on numpy's multi-index is the one place a frontend user names `packing` (or uses `np.stack`). **The bool beside integers is closed at the frontend by construction:** `(True,
 0, 1)` is a tuple, refused by its container; a numpy array cannot mix a bool with integers (numpy's `np.array([True, 0,
 1])` is `int64`: the user's own conversion, read as 1, documented as numpy's reading), and an array of dtype bool is
 refused by the engine's dtype check (`ValueError`, measured: page passage). The backend twins (`ut3_entries(ux.data,
@@ -349,6 +353,20 @@ entries batch, whose index has no edge: there is nothing to compare, and the eng
 - `pack(N=None)`: refuses a packed batch (B7, `TypeError`: a wrong container); `uniform_fitting.pack_batch(self.data,
   N)` (B8: its refusals in the method's words); the packed per-mode members wrapped with the widths of the ragged
   members `pack_batch` has accepted. An entries batch's index becomes one array.
+- `unpack()` (decision 120): the inverse of `pack`, with no argument (each packed probe-type member is a
+  `PackedVectors` and carries its mode sizes; the entries index carries none and needs none). Each `PackedVectors`
+  member becomes its `.unpack()`, a tuple of `d` arrays of the real widths; the entries index, one array `(d,) + W`,
+  becomes `packing.unpack_index(index)`, a tuple of `d` integer arrays, numpy's multi-index; every member with no edge
+  (apply's and entries' `y` and full weight, the block weight) and `minibatch_scale`, `drawn_indices` is the same
+  object (a drawn batch stays a draw, its scale and indices as they were). **On a ragged batch it raises a
+  `TypeError`** (B7u), as `pack` does on a packed one (B7): by G3 one operation, one form in and the other out, and a
+  function that returned its argument for one form and converted the other would make the form of its result depend
+  on its input's, the mirror the arc removes. A new batch object; the dataclass is frozen, and on numpy its unpacked
+  members are views of the packed arrays (shared memory, as `PackedVectors.unpack` and `unpack_vectors` say: copy one
+  before writing into it); the members passed through are shared. Traceable (static slices; measured: a jitted
+  `lambda b: b.unpack()` returns the ragged batch, its scale and drawn indices unchanged). It is what E5 names: a
+  ragged point given a packed batch is told "`batch.unpack()` is the ragged batch". Input jets packed with jet sizes
+  that differed by mode come back with the largest, the extra coefficients zero.
 - `take(indices)`: the backend `take` on `.data`, the result wrapped with this batch's mode sizes; the scale and the
   drawn indices as the backend makes them. Traceable. The drawn members' padding is the batch's own, as given (a
   gather; a batch from `pack` has zeros there): said in its docstring.
@@ -458,8 +476,8 @@ that divides by `y` is written with `np.where` on the real slots, and the test a
 (§5.1's test). A uniform fit with only top-level names: `t3t.LeastSquaresBatch('probe', (), ww, y).pack()`,
 `t3t.newton_cg(t3t.UNIFORM_MANIFOLD, t3t.LeastSquaresOracle(), batch, ux0)`, `t3t.PackedVectors` for the model's
 residual: no `t3toolbox.backend` import (the test reads its own source for the word `backend`). The entries kind
-too (the batch packs the index); a direct `ux.entries` with numpy's multi-index needs `np.stack` or the backend's
-`pack_index` (§3.3).
+too (the batch packs the index). The test is about fits, as the plan's words are (decision 120): a direct `ux.entries`
+call on numpy's multi-index is the one place a frontend user names `packing` (`pack_index`), or uses `np.stack` (§3.3).
 
 ### 3.12 What a user of 2026.5.0 meets
 
@@ -546,6 +564,15 @@ One new file, `tests/test_packed_frontend.py` (K3's practice: one table read in 
    batch's `take` on the same indices, unpacked (and the scale `n / b` written out); `n_measurements` against
    `prod(W)`; `data_metric` against `gamma * block**2 * full**2 * r` written out with `np.einsum` on the ragged members;
    `data_metric` of an `r` with junk in its padding returns zero padding (F4);
+   **`unpack`** (decision 120): the round-trip laws, each against written-out members, not against `pack` alone:
+   `b.pack(N).unpack()` equals `b` member by member on the real modes (the ragged members as given; an entries index as
+   the tuple of its rows), for every kind, with and without `y`, a block weight, a full weight (with `W` axes of 1),
+   jets (`order=(1,)`, jet sizes differing by mode: the unpacked sample has the largest jet sizes, the extra slot zero,
+   written out) and a stack `C`; `p.unpack().pack(N)` equals `p` on the real slots and has zero padding where `p`'s
+   held junk; `minibatch_scale` and `drawn_indices` passed through (a drawn batch `p.take(i).unpack()` against
+   `b.take(i)`); a new object, its non-edge members the same objects; B7u's refusal of a ragged batch; under
+   `jax.jit` (`jax.jit(lambda b: b.unpack())(p)`); E5's words at `local_model` and `newton_cg` with a packed batch on a
+   ragged point;
    `check`: the backend's rejection table (`tests/test_least_squares_oracle.py`'s rows) run on a batch and on its
    packed form, the same verdict (type and words) for each; the pytree: `jax.jit` of a function of a packed batch, a
    second batch of the same sizes not recompiling; both `repr`s.
@@ -603,10 +630,18 @@ a mechanical rewrite breaks wherever the same object also serves another use):
 - **MASKED (F14):** a test that stays green after K4 while no longer reaching its subject, because K4's container
   refusal raises the same exception type first: `test_frontend_sampling.py:193`,
   `test_an_integer_order_raises_a_type_error` (`self.xu.probe(ww, 2)` with a ragged `ww` and `assertRaises(TypeError)`:
-  U1 answers before the order is read). Converted to a `PackedVectors` so the subject is reached. **The scan for the
-  others is owed at part T's start** (every `assertRaises` around a uniform method given a ragged or bare per-mode
-  argument, or a tuple index; the reviewer's witness found this one among the suite's nodes); each found node is listed
-  in part T's handover with its conversion.
+  U1 answers before the order is read). Converted to a `PackedVectors` so the subject is reached. **The scan, made
+  (revision 2; record `k4/f14_scan_record.txt`):** `k4/f14_select.py --all` selects every test method with an
+  `assertRaises`/`assertRaisesRegex`/`pytest.raises` that may expect a `TypeError` (`TypeError`, `Exception`, or a
+  tuple naming them): 69 nodes; they were run on the prototype with a shim (`proto_edit_r2.py --shim`) recording, by
+  node, every `TypeError` the uniform refusers (`_require_packed`, `_require_index_array`), `prepare_batch` and the
+  batch's member reader raise. Four nodes meet a K4 container refusal: `test_frontend_sampling::TestTheChecks::
+  test_a_malformed_sample_raises` (12 times) and `::test_a_direction_is_a_pair_of_core_sequences` (5) and
+  `test_ragged_sequences::TestTheUniformLayer::test_the_frontend_takes_either_form` (3) are **red** on the prototype
+  (already in §2.2's list: their expectation is another exception, or none); **`test_an_integer_order_raises_a_type_error`
+  is the one green node: the only masked test.** Its uniform calls get a `PackedVectors` `ww` in part T. (Not
+  covered by the scan: a test that catches a `TypeError` with `try`/`except`; a grep finds none around a uniform
+  call.)
 
 **Which part converts which** (§7.1): with part A's library (both forms accepted), CALL-U, CALL-B and PACK are
 converted in part T and stay green before and after; the EXPECT nodes and the mirroring tests named above change with
@@ -645,7 +680,7 @@ smallest additive first part makes them exist beside the old ones.** So three pa
 reviewed and committed there, squashed at the end:
 
 - **Part A (additive library).** `PackedVectors` complete with its texts; the frontend `LeastSquaresBatch` complete
-  with its texts, exported under its final names; the uniform methods **accepting** a `PackedVectors` (and returning one
+  with its texts (`pack` and `unpack` among its methods), exported under its final names; the uniform methods **accepting** a `PackedVectors` (and returning one
   for a `PackedVectors` given) beside today's forms; `prepare_batch` **accepting** the frontend batch (to `.data`) beside
   the backend one; the backend batch's `repr` and `_read_kind_and_order`; the new tests of §5.1 items 1, 2, 4, 7 (what
   the additive library already supports). Expected red: the tests that break by the export switch alone (a test that
@@ -734,15 +769,9 @@ is the audit's question). **Left** in what it touches:
 - **O1 (M), ruled yes (decision 117):** `PackedVectors.d` and `N`.
 - **O2 (M), ruled yes (decision 117):** `allclose` and `corewise_equal`; `allclose` on different mode sizes raises (the
   reviewer's detail, accepted).
-- **O3 (M), open with the maintainer: the uniform `ux.entries` given numpy's multi-index.** The design is (a); the
-  options as the reviewer states them: **(a)** as designed: the refusal I1 names `t3toolbox.backend.packing.pack_index`,
-  the page shows `np.stack` beside it; every *fit* names no backend module (the batch packs its own index), and the plan's
-  test "a uniform fit names no backend module" is read as being about fits; only a direct `ux.entries` with numpy's
-  multi-index needs the backend function or `np.stack`. **(b)** a frontend name for `pack_index` (a re-export beside
-  `index_to_one_hot`), which reverses the notes' §3c ("no free packing functions in the frontend"). **(c)** name only
-  `np.stack`, which leaves the bool-beside-integers case to the user (`pack_index` refuses a bool member; `np.stack`
-  does not, though the engine then refuses a bool array). **Recommend (a)**; (b) only if the maintainer wants the
-  direct call backend-free.
+- **O3 (M), ruled (decision 120): option (a)**, "Backend packing function": the refusal I1 names
+  `packing.pack_index`, the page shows `np.stack` beside it; the plan's "a uniform fit names no backend module" is about
+  fits (§3.3, §3.11). Closed.
 - **O4. Whether to accept the plan's measurement guess list as corrected** (§2.1: `test_least_squares_oracle.py` and
   the sweeps do not use the frontend name): informational.
 - **O5. The ragged frontend given a `PackedVectors`** says "use `packing.unpack_vectors(packed, mode_sizes)`" (K3's
@@ -759,13 +788,9 @@ c=pv)` raises a raw `TypeError: 'PackedVectors' object is not subscriptable`; th
 - **O8. The parts** (§7.1): three, A (additive), T (tests), R (removals). Recommend as designed (the reviewer
   agrees; its caution taken: part A's texts say what part A's tree does, its accepting a `PackedVectors` beside today's
   forms, and part R's review checks that no mirroring sentence survives).
-- **O9 (M), new (F10): `LeastSquaresBatch.unpack()` on the frontend batch**, the way back from a packed batch (for a
-  ragged point; E5 now names the per-member route, each `PackedVectors` member's `.unpack()` and an index's
-  `tuple(index)`). For: symmetry with `pack()`, and the batch is the one place that holds the mode sizes of all its
-  members at once (a user unpacking by hand rebuilds the batch from five fields). Against: a public name the plan does
-  not have; the uses are rare (a fit's data are prepared ragged and packed once; going back is for inspection, which
-  `.sample.unpack()` covers); the plan's §4.3 lists `pack` and not its inverse. **Recommend not adding it now** (E5's
-  per-member route), and adding it later if a need shows, as the maintainer said of the probe helpers' packed branches.
+- **O9 (M), ruled toward adding (decision 120; the maintainer leans to it, the orchestrator recommends it): designed
+  as added**, `LeastSquaresBatch.unpack()` on the frontend batch (§3.5; prose §0 B7u, §1, §3; E5 names it). If the
+  maintainer changes his mind it comes out as one method, one row (B7u) and E5's words (back to the per-member route).
 
 ## 10. The `typ.Any`s on the signatures K4 touches
 
