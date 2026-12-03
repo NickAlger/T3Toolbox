@@ -989,3 +989,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      drafted as part R's** (the warning says ill-advised and unsupported, the reason in the mathematics, no figure;
      the backend's `adam` gets a docstring sentence and no warning, since the backend optimizer cannot tell a
      manifold geometry without a T3-specific import: accepted).
+127. **Part A, a finding on the floor's jax, ruled.** On jax 0.4.30 every `jax.vmap` over a `PackedVectors` argument
+     failed: that jax rebuilds an argument's pytree with placeholder leaves (`object()`) to read its structure on
+     every `vmap` (jax 0.10 does so only on its error path), and the class's unflatten validated what it was given
+     (entry 118 (e)). The frontend batch likewise. **Ruled: each unflatten validates when the rebuilt leaves are
+     real values (arrays, tracers, abstract shapes) and otherwise builds the object unchecked**, through one
+     private helper; a real but wrong rebuild is still refused, and a test pins that an object built from
+     placeholders never reaches a user. **Found by the orchestrator while checking the precedent, outside the arc,
+     for the maintainer:** on the floor's jax, `jax.vmap(lambda y: y.norm())(x)` over a stacked `TuckerTensorTrain`
+     fails with `AttributeError: 'object' object has no attribute 'shape'`: the library's existing pytree classes
+     validate in `__post_init__` and have the same weakness on the older jax; it predates this arc and K4 does not
+     touch them. The first full suite run of part A on the working tree: 1,969 passed, every node of the base
+     present and green with its subtest count, the 23 new ones added.
