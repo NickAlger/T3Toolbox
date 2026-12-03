@@ -1091,3 +1091,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      global random generator unseeded (the suite is described as seeded per test). **For the maintainer, noticed by
      two agents:** an untracked, git-ignored file `t3toolbox/backend/.claude/settings.local.json` from June sits
      inside the package directory; left alone.
+136. **Part R is built and closed on the working tree and sent to review** (2026-12-03, 11:50 CT; three implementers in
+     turn; nine step scripts on part T's commit). The first whole suite run showed only what the lists named; the
+     final one: 1,991 passed, none failed; against part T's log 20 new nodes and 3 converted nodes with more
+     subtests, the five renamed nodes mapped; the gate, the slow tier and the floor green; the two uniform examples
+     byte for byte their output before K4; 28 of 28 mutants killed. Taken in during the closing, from the reviewers'
+     preparations: the old call form on a uniform start checks its batch before packing it (its refusals had come
+     back in the words of things the user never called); a fit, an old draw and a validation batch at a padded
+     width, a case no frontend fit covered before K4; the Hessians' one order of checks; a stale opening on the
+     uniform-equivalence page; and, from the closer's reading of the built pages, three references K4 wrote that
+     rendered unlinked (Sphinx is not nitpicky, so nothing warned). **For P19 or a docs pass, found in passing:**
+     about 80 short references on the touched modules' pages render unlinked and predate K4. **Done at the
+     maintainer's word during the closing:** the stray untracked file `t3toolbox/backend/.claude/
+     settings.local.json` (an old permissions file from June, entry 135) and its empty folder deleted.
