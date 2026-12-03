@@ -1309,3 +1309,14 @@ both unflattens; prose §2's fence 5; `stepA2.py`/`stepA3.py`; the new test `tes
 rebuild_is_checked`). On the working tree: part A whole = `remake.sh A1 A2 A3 A3_tests A4` from `git archive HEAD`
 (checked identical). Final suite 1,970 passed / 92,034 subtests; gate steps green; mutants 30/30; floor 122 passed.
 Handover `K4_partA_HANDOVER.md`; records `k4/partA/records/`. Nothing running.
+
+## K4 part T: the implementer (2026-12-03, from ~02:00 CT; scripts on a scratch copy, nothing on the working tree)
+
+State: `k4/partT_progress.md` (the file table, kept current; findings), `k4/partT_LEFT_FOR_PART_R.txt`, the steps
+`k4/steps/stepT_*.py` (+ `_editT.py`: `write(long_lines=n)` for converted lines that were already over 120 columns),
+the measuring shim `k4/partT_shim.py` (part R's refusals approximated; the left-for-R list is recorded by runs on
+`T` + shim). Scratch `scratchpad/k4_partT/` (`A`, `T`, `TS`; `buildT.sh STEP...`, `mkTS.sh`, `run.sh TREE LOG FILES`,
+`reds.py LOG`). Pitfalls met: the `_derivative_data` harness must NOT wrap a bare packed array (it would turn
+`test_uniform_fitting`'s mirroring test into a test of the harness); `_fits.frontend_batch` must not `pack()` an
+entries batch whose index is already one array; a packed frontend batch is checked at entry, so a test reaching the
+engine's check through the frontend with a packed batch meets `unpack_index`'s words first (M3).
