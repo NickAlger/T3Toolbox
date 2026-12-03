@@ -1369,3 +1369,7 @@ DOC/PAIR texts against a built tree; `o5_probe.py`, `o5_fits.py` what the ragged
 where the build re-wrapped (R-D5), §0's U3 its order clause. The reading and the findings: `K4_partR_BUILD_NOTES.md`
 §4 (C1 to C5). **Job 2 not started** (the orchestrator's word): apply `T_*` is already the tree; apply `R1 R2 R3 R4
 R_tests R_new_tests R5` with the root, in that order.
+**Ruled (decision 134):** job 1 accepted; C3 and C4 accepted as built (the handover's departures say C4 with its rows;
+its mutant is `mutants_R.py`'s "O5: the held c not read on entry", killed); C5 left to K5/K6 (the handover's "left to
+later slices", by name, each with what it raises today: build notes §4 C5). Job 2 waits for the orchestrator's word
+(part T's review has the machine).
