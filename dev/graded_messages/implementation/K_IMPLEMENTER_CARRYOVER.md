@@ -1394,3 +1394,24 @@ running (`job2/slow.log`, pid in the shell); then the floor; then the handover's
 (checked). Records moved to `k4/partR_records/` (suite logs and tallies, floor, mutants 28/28, slow tier 52 / 13,076,
 released rows and fits, surface, import graph, scans, any tables). Gate with R7: module doctests 342, Sphinx -W 0, pages
 read; Sphinx output deleted. Handover `K4_partR_HANDOVER.md` written. Nothing running.
+
+## K5: the plan phase (the K5 implementer, 2026-12-03, on `b7f54141`)
+
+**Written:** `K5_DESIGN_NOTE.md` (revision 0), `k5/prose_edits.md` (§0 refusals, §1 signatures, §2 the twins, §3 the
+engine in full; §4, §5 as exact replacements; §6 the text scan classed). **Tools** (`k5/`): `k5_sites.py` (+ record
+`sites_b7f54141.txt`), `proto_edit.py` then `proto_edit_r1.py` (the prototype; `remake_proto.sh DIR [r1]` from
+`git archive HEAD`), `red.py` (K4's with K5's causes), `battery.py save|compare|junk` (values before/after; the junk
+matrix with real slots from the ragged objects), `gate_program_size.py [--jaxpr] [--d ...]` (+ record),
+`released_rows.py` (+ record: run with PYTHONPATH = `git archive v2026.5.0`, the base, the prototype),
+`text_scan.py` (+ record), `doctests_run.txt` (the prose's doctests, run on proto r1). Scratch:
+`scratchpad/k5_implementer/` (`proto` = proto_edit.py only, the suite ran there; `proto_r1` = + r1 and the `_read_K`
+fix; `rel` = v2026.5.0; `kp_slack.py`, `cast.py`, `smoke.py`).
+**Pitfalls met:** `proto_edit.py`'s first version dropped the ragged branch's `K =` line in `_read_K` (fixed in the
+script after the suite started: ragged-with-directions nodes in that run are red for this prototype bug, class
+`proto-bug-ragged-K` in `red.py`; rerun them on the fixed prototype); the released transposes took `c` first and
+`ut3_probe(ww, data)` (released_rows switches on `REL`); `describe()` of a tuple holding the masks tuple crashed
+`np.shape` (fixed).
+**State at hand-back (revision 0 complete).** The record run is `k5/protoT_suite_v.log.gz` (prototype + r1 + the part-T
+shim): 48 red test nodes, no library path; classed in the note §2.2 and §5.2. Outside the suite: 2 module doctests red
+(both rewritten in prose), pages and examples green, the three uniform examples identical to the base. Scratch trees
+deleted; `remake_proto.sh DIR r1` then `partT_shim.py DIR` rebuilds the record's prototype. Nothing running.
