@@ -1050,3 +1050,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      record:** on the floor's jax a wrong `in_axes` over a `PackedVectors` surfaces as an `AttributeError` from the
      object's `repr` (that jax prints the placeholder-built object in its own error message); not repaired, by
      entry 128's rule that `vmap` on the older jax is nice to have.
+133. **K4's part R is written as step scripts on a scratch copy while part T is closed** (the translation; where a
+     batch enters, `LocalModel`, the texts; the uniform methods' refusals and the removals; the pages; the tests
+     converted and the new ones), every light run green, 12 of 12 mutants killed, the released-fits rows equal to
+     the base's, each step's red nodes predicted and then confirmed. From its builder, accepted: a draw and
+     `newton_cg`'s validation batch check a batch's type before its kind (part A's tree checked the kind first, so a
+     backend batch of another kind got a `ValueError` where the table says the container's `TypeError`; a new test
+     row found it); padding selection on `LocalModel`'s results removed as dead code (the engine already returns
+     zero padding, and the mutant survived); the pins of the released call form in a class of the new test file;
+     `ux.entries(np.array(3))`, never a working call, now meets the engine's `ValueError`. **Not accepted:** it did
+     not build the design's O5 (the ragged frontend given a `PackedVectors` names its `.unpack()`), "in no part's
+     list": the design recommended it for part R and both design reviewers agreed; it is built in part R. From part
+     T's reviewer, before the review: the list left for part R missed an oracle sweep's reader of a uniform model's
+     Jacobian as a bare array (the implementer's shim does not model the wrapping), and one conversion had turned a
+     test of the old form's acceptance into a duplicate, losing an assertion: restored and left for part R.
