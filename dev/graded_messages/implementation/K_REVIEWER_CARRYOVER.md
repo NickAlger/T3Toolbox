@@ -868,3 +868,13 @@ long runs, my checks of the new code, the texts, N-1 to N-3 of my preparation).
   `val_base_today.npz`, `rel_base.json`, `pins_base.npz`, `surf_base.json`).
 - Part A reached the working tree while I prepared (decision 126: a closer applies the scripts and makes the long
   runs). Nothing of mine is running. Context after the preparation: about 55% used.
+
+### K4, third reviewer: part A's build reviewed, round 1 (2026-12-03)
+
+`K4_partA_REVIEW_r1.md`: **NOT YET** on two small should-fix findings: (1) `_rebuilt`'s broad rule returns malformed
+objects from a user's `tree_map` (shapes, lists, strings): the narrow rule (`type(leaf) is object` plus jax 0.10's
+`PytreeLeaf`) recommended, measured on both jax generations; (2) no test pins F5 (a packed batch checked at entry):
+mutant `E-PACKED-UNCHECKED` survives. Minors 3 to 6, 8. Everything else holds: my `-v` suite 1,970 passed, tally SAME
+1,952 + NEW 24; values 105 bitwise both forms; released rows changed 0; pins equal; scope 0 UNNAMED; gate green.
+Round 2 is short (the review's §4); my `-v` log is `k4/reviewer_tools/r3_partA_suite_v.log.gz`. Context: about 90%
+used: **a fresh reviewer should take round 2** from the review's §4.

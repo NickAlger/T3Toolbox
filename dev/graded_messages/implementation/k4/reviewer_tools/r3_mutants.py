@@ -21,6 +21,8 @@ import r5_mutants  # noqa: E402
 UT, UM, FIT, OPT, BF = ('t3toolbox/uniform_tucker_tensor_train.py', 't3toolbox/uniform_manifold.py',
                         't3toolbox/fitting.py', 't3toolbox/optimizers.py', 't3toolbox/backend/fitting.py')
 NEW = 'tests/test_packed_frontend.py'
+REG = ('        lambda v: ((v.array,), v.mode_sizes),\n'
+       '        lambda aux, children: _rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),')
 T = [NEW]
 
 # (id, file, old, new, targets, killer: the class of the new tests expected to kill it)
@@ -49,20 +51,22 @@ MUTANTS = [
      '        a = self.array[..., :width]\n        b = other.array[..., :width]', T, 'TestPackedVectors'),
     # the mode sizes dropped from the compilation key (aux carries only d; the sizes rebuilt as (N, ..., N))
     ('A-SIZES-NOT-IN-KEY', UT,
-     '        lambda v: ((v.array,), v.mode_sizes),\n        lambda aux, children: PackedVectors(children[0], aux),',
+     REG,
      '        lambda v: ((v.array,), len(v.mode_sizes)),\n'
-     '        lambda aux, children: PackedVectors(children[0], (int(children[0].shape[-1]),) * aux),',
+     '        lambda aux, children: _rebuilt(PackedVectors, children, dict(array=children[0], '
+     'mode_sizes=(int(children[0].shape[-1]),) * aux)),',
      T, 'TestPackedVectors'),
     # the object's identity in the key: every new object a new compilation (§5.3)
     ('A-ID-IN-KEY', UT,
-     '        lambda v: ((v.array,), v.mode_sizes),\n        lambda aux, children: PackedVectors(children[0], aux),',
+     REG,
      '        lambda v: ((v.array,), (id(v),) + v.mode_sizes),\n'
-     '        lambda aux, children: PackedVectors(children[0], aux[1:]),', T, 'TestPackedVectors'),
+     '        lambda aux, children: _rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux[1:])),', T, 'TestPackedVectors'),
     # the mode sizes a child, not aux (traced under jit: the static comparison fails) (§5.3)
     ('A-SIZES-A-CHILD', UT,
-     '        lambda v: ((v.array,), v.mode_sizes),\n        lambda aux, children: PackedVectors(children[0], aux),',
+     REG,
      '        lambda v: ((v.array, v.mode_sizes), None),\n'
-     '        lambda aux, children: PackedVectors(children[0], tuple(children[1])),', T, 'TestPackedVectors'),
+     '        lambda aux, children: _rebuilt(PackedVectors, children[:1], dict(array=children[0], '
+     'mode_sizes=tuple(int(n) for n in children[1]))),', T, 'TestPackedVectors'),
     # U4 / U5 removed (§5.3)
     ('A-NO-U4', UT, '    if value.mode_sizes != tuple(shape):', '    if False:', T, 'TestEveryUniformMethod'),
     ('A-NO-U5', UT, '    if value.N != N:', '    if False:', T, 'TestEveryUniformMethod'),
@@ -87,24 +91,30 @@ MUTANTS = [
      "        c = ut3._accept_packed(c, 'c', 'UT3Tangent.probe_transpose', 'the frame', frame.shape, frame.N)",
      "        c = ww if isinstance(c, ut3.PackedVectors) else ut3._accept_packed(c, 'c', 'UT3Tangent.probe_transpose', "
      "'the frame', frame.shape, frame.N)", T, 'TestEveryUniformMethod'),
-    # ---- REFIT on the build (the frontend batch, prepare_batch): the old strings are placeholders until then
-    ('B-DATA-METRIC-JUNK', FIT, 'REFIT: the where that selects data_metric\'s padding', 'drop it', T,
+    # ---- the frontend batch and prepare_batch, fitted to the built text (2026-12-03)
+    ('B-DATA-METRIC-JUNK', FIT,
+     "            m = xnp.where(ut3._real_slots(sizes, N, m.ndim), m, xnp.zeros((), dtype=m.dtype))   # zero padding",
+     "            m = m", T, 'TestTheFrontendBatch'),
+    ('B-DATA-METRIC-NO-SIZES', FIT,
+     "            m = self.data.data_metric(ut3._require_packed(r, 'r', who, 'the batch', sizes, N))    # B9, B10",
+     "            m = self.data.data_metric(r.array)", T, 'TestTheFrontendBatch'),
+    ('B-NO-B5', FIT, "            if value.mode_sizes != ref.mode_sizes:", "            if False:", T,
      'TestTheFrontendBatch'),
-    ('B-DATA-METRIC-NO-SIZES', FIT, 'REFIT: data_metric\'s _require_packed of r', 'r.array', T, 'TestTheFrontendBatch'),
-    ('B-NO-B5', FIT, 'REFIT: the construction\'s mode-size agreement', 'if False', T, 'TestTheFrontendBatch'),
-    ('B-PACK-IGNORES-N', FIT, 'REFIT: pack_batch(self.data, N)', 'pack_batch(self.data, None)', T,
+    ('B-PACK-IGNORES-N', FIT, "            b = ufit.pack_batch(self.data, N)",
+     "            b = ufit.pack_batch(self.data, None if N is None else None)", T, 'TestTheFrontendBatch'),
+    ('B-TAKE-NO-SIZES', FIT,
+     "        return LeastSquaresBatch._from_data(self.data.take(indices), None if sizes is None else sizes[0])",
+     "        return LeastSquaresBatch._from_data(self.data.take(indices), None if sizes is None else "
+     "(sizes[1],) * len(sizes[0]))", T, 'TestTheFrontendBatch'),
+    ('B-CHECK-PACKED-SKIPPED', FIT,
+     "        return self.unpack().data.check(shape, stack_shape)       # one verdict for a batch and its packed form (D5)",
+     "        return None", T, 'TestTheFrontendBatch'),
+    ('B-UNPACK-INDEX', FIT, "                return packing.unpack_index(value)", "                return value", T,
      'TestTheFrontendBatch'),
-    ('B-TAKE-NO-SIZES', FIT, 'REFIT: take\'s rewrap with the batch\'s sizes', '(N,) * d', T, 'TestTheFrontendBatch'),
-    ('B-CHECK-PACKED-SKIPPED', FIT, 'REFIT: check on a packed batch: the backend check on the unpacked members',
-     'return', T, 'TestTheFrontendBatch'),
-    ('B-UNPACK-INDEX', FIT, 'REFIT: unpack of the entries index', 'the array itself', T, 'TestTheFrontendBatch'),
-    ('E-NO-E3', FIT, 'REFIT: prepare_batch\'s mode-size comparison', 'if False', T, 'TestTheFrontendBatch'),
-    ('E-PACKED-UNCHECKED', FIT, 'REFIT: prepare_batch\'s whole check of a packed batch (F5)', 'skip', T,
-     'TestTheFrontendBatch'),
-    ('E-DRAW-NOT-PREPARED', OPT, 'REFIT: _frontend_draw\'s prepare_batch on the ragged layer', 'drawn', T,
-     'TestTheFrontendBatch'),
-    ('R-READER-WORDS', BF, 'REFIT: _read_kind_and_order\'s who in the words', "'LeastSquaresBatch'", T,
-     'TestTheFrontendBatch'),
+    ('E-NO-E3', FIT, "            if sizes is not None and sizes[0] != tuple(x.shape):                                # E3",
+     "            if False:", T, 'TestTheFrontendBatch'),
+    ('E-PACKED-UNCHECKED', FIT, "            if check:\n                batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))\n            return batch.data",
+     "            return batch.data", T, 'TestTheFrontendBatch'),
 ]
 
 KILLER = {m[0]: m[5] for m in MUTANTS}

@@ -1028,3 +1028,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      members (the design's "`old_model` alone" was too narrow: the fitting tests and the sweeps reach the frontend
      entry through their own call sites). A finding about part A, passed to its reviewer: a refusal crashed while
      building its message when `order` is an integer.
+131. **Part A's build review: NOT YET on two small should-fix findings, nothing moved that part A promised not to
+     move** (`K4_partA_REVIEW_r1.md`: the reviewer's own suite run equal to the closer's; the tally by label; 105
+     values bitwise in both call forms; the released rows and old-form pins unchanged; the surface showing only the
+     new names; no unnamed unit in the scope check; 24 of 25 mutants killed). **Ruled:** (a) **the rebuild rule is
+     narrow** (the reviewer measured the broad rule handing a malformed object back to a user:
+     `tree_map(lambda a: a.shape, pv)` returned a `PackedVectors` whose array was a tuple): a leaf skips the
+     constructor only if it is one of jax's structural placeholders: a bare `object()` (jax 0.4.30, on every
+     `vmap`), or jax's class named `PytreeLeaf` (current jax, on its `in_axes` error path), recognised by its type's
+     name and module and not by importing a private jax name; everything else is a real rebuild and is validated.
+     (b) The helper lives in `backend/common.py`, where the library's other pytree classes could share it (entry
+     129). (c) A test pins that a packed batch is checked at entry, before any work (the surviving mutant). (d) A
+     refusal that crashed while building its message for an integer `order` is fixed in part A, its final home.
+     The fixes are one more step script by an implementer with a narrow orientation, the suite run again; the
+     orchestrator reads that diff and commits; the same implementer then brings part T onto the tree.
