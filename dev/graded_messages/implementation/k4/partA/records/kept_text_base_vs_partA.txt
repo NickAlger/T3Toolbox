@@ -1,0 +1,97 @@
+== t3toolbox/__init__.py: 11 unchanged, 2 changed, 1 added, 1 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   added   import:from t3toolbox.uniform_tucker_tensor_train import UniformTuckerTensorTrain, PackedVectors, UT3Weights, ut3_absorb_weights, ut3_weighted_norm, ut3_weighted_inner
+   removed import:from t3toolbox.uniform_tucker_tensor_train import UniformTuckerTensorTrain, UT3Weights, ut3_absorb_weights, ut3_weighted_norm, ut3_weighted_inner
+== t3toolbox/backend/fitting.py: 47 unchanged, 3 changed, 2 added, 0 removed
+   changed LeastSquaresBatch                                  header CHANGED
+   changed LeastSquaresBatch.<docstring>                      header CHANGED
+   changed LeastSquaresBatch.__init__                         header same
+   added   LeastSquaresBatch.__repr__
+   added   _read_kind_and_order
+== t3toolbox/fitting.py: 66 unchanged, 4 changed, 33 added, 1 removed
+   changed _is_packed                                         header same
+   changed prepare_batch                                      header CHANGED
+   changed local_model                                        header same
+   changed If#1                                               header CHANGED
+   added   LeastSquaresBatch
+   added   LeastSquaresBatch.<docstring>
+   added   LeastSquaresBatch.__eq__
+   added   LeastSquaresBatch.__hash__
+   added   LeastSquaresBatch.__init__
+   added   LeastSquaresBatch.__repr__
+   added   LeastSquaresBatch._form
+   added   LeastSquaresBatch._from_data
+   added   LeastSquaresBatch._mode_sizes
+   added   LeastSquaresBatch.block_weight
+   added   LeastSquaresBatch.check
+   added   LeastSquaresBatch.data
+   added   LeastSquaresBatch.data_metric
+   added   LeastSquaresBatch.drawn_indices
+   added   LeastSquaresBatch.full_weight
+   added   LeastSquaresBatch.kind
+   added   LeastSquaresBatch.minibatch_scale
+   added   LeastSquaresBatch.n_measurements
+   added   LeastSquaresBatch.order
+   added   LeastSquaresBatch.pack
+   added   LeastSquaresBatch.sample
+   added   LeastSquaresBatch.take
+   added   LeastSquaresBatch.unpack
+   added   LeastSquaresBatch.y
+   added   _BATCH_FIELDS
+   added   _FIELD_WORDS
+   added   _PER_MODE_OF
+   added   _WHO
+   added   _member_form
+   added   _unwrapped
+   added   import:from t3toolbox.backend.fitting import LeastSquaresOracle
+   added   import:import numbers
+   added   import:import t3toolbox.backend.packing as packing
+   removed import:from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
+== t3toolbox/optimizers.py: 42 unchanged, 6 changed, 0 added, 0 removed
+   changed _setup                                             header CHANGED
+   changed _frontend_draw                                     header CHANGED
+   changed gradient_descent                                   header same
+   changed mc_sgd                                             header same
+   changed adam                                               header same
+   changed newton_cg                                          header same
+== t3toolbox/uniform_manifold.py: 110 unchanged, 5 changed, 0 added, 0 removed
+   changed UT3Tangent                                         header CHANGED
+   changed UT3Tangent.probe                                   header same
+   changed UT3Tangent.apply                                   header same
+   changed UT3Tangent.probe_transpose                         header same
+   changed UT3Tangent.apply_transpose                         header same
+== t3toolbox/uniform_tucker_tensor_train.py: 128 unchanged, 13 changed, 20 added, 0 removed
+   changed <docstring>                                        header CHANGED
+   changed __all__                                            header CHANGED
+   changed UniformTuckerTensorTrain                           header CHANGED
+   changed UniformTuckerTensorTrain.unscale_coordinates       header same
+   changed UniformTuckerTensorTrain.apply                     header same
+   changed UniformTuckerTensorTrain.probe                     header same
+   changed UniformTuckerTensorTrain.apply_corewise_transpose  header same
+   changed UniformTuckerTensorTrain.probe_corewise_transpose  header same
+   changed UniformTuckerTensorTrain.probe_corewise_tangent    header same
+   changed UniformTuckerTensorTrain.probe_corewise_hessian    header same
+   changed UniformTuckerTensorTrain.apply_corewise_tangent    header same
+   changed UniformTuckerTensorTrain.apply_corewise_hessian    header same
+   changed If#2                                               header CHANGED
+   added   PackedVectors
+   added   PackedVectors.<docstring>
+   added   PackedVectors.N
+   added   PackedVectors.__post_init__
+   added   PackedVectors.__repr__
+   added   PackedVectors.allclose
+   added   PackedVectors.array
+   added   PackedVectors.corewise_equal
+   added   PackedVectors.d
+   added   PackedVectors.mode_sizes
+   added   PackedVectors.pack
+   added   PackedVectors.unpack
+   added   PackedVectors.validate
+   added   _accept_packed
+   added   _given_where_packed
+   added   _real_slots
+   added   _rebuilt
+   added   _require_packed
+   added   import:import numbers
+   added   import:import t3toolbox.backend.contractions as contractions

@@ -848,3 +848,118 @@ Five minors (M1 to M5). Round 1's findings and my P-1 to P-6 are resolved, apart
   `drafts/doc_packed_vectors.txt` fails 2 examples only because of its closing `"""` (a draft artifact).
 - **Scratch:** `scratchpad/k4_reviewer2/` (`p4/` the prototype, `base/`, `v265/`, `out/`). It may be cleared.
 - Context: about 90% used. **A fresh reviewer takes part A's build.**
+
+## K4, third reviewer: prepared for part A's build (2026-12-03)
+
+Reviewer 3 of K4 (Claude) takes part A's build review. **My plan: `k4/REVIEWER3_PLAN.md`** (the bar, the order of the
+long runs, my checks of the new code, the texts, N-1 to N-3 of my preparation).
+- **My tools (`k4/reviewer_tools/r3_*`), each run on base, the prototype and a snapshot of steps A1 + A2:**
+  - `r3_partA.py [-v] [--only P,J,Q,B,U,E]`: my own checks of part A's code, written from the design; catches each of
+    the 16 A-mutants. A row written `cond or 'detail'` FAILs with the detail; INFO only for `('INFO', text)`.
+  - `r3_scope.py BASE BUILD`: K3's `r4_scope` with part A's allowlist.
+  - `r3_texts.py BASE BUILD [-v]`: prose blocks against part A's expectation; the 13 interim sentences; the docstrings
+    part A must not touch; the end-state sentences to read.
+  - `r3_surface.py record|diff|imports`: the public surface and privates; the import edges (new violations only).
+  - `r3_reldiff.py`: two `k4_released_rows.py --json` records row by row (base vs A: same 73, changed 0 expected).
+  - `r3_mutants.py list|run`: 16 mutants of the class and the methods, and 11 of the batch and `prepare_batch` marked
+    REFIT, run by K3's `r5_mutants.py` (counts `SUBFAILED`), each with its expected killer class.
+- **The base `-v` log for the tally:** `k3/partA_after_review_suite_v.log.gz` (13439805's run, committed with it).
+- **Scratch:** `scratchpad/k4_reviewer3/` (`base/`, `proto/`, `v265/`, `snap/`, `out/` with the base's records:
+  `val_base_today.npz`, `rel_base.json`, `pins_base.npz`, `surf_base.json`).
+- Part A reached the working tree while I prepared (decision 126: a closer applies the scripts and makes the long
+  runs). Nothing of mine is running. Context after the preparation: about 55% used.
+
+### K4, third reviewer: part A's build reviewed, round 1 (2026-12-03)
+
+`K4_partA_REVIEW_r1.md`: **NOT YET** on two small should-fix findings: (1) `_rebuilt`'s broad rule returns malformed
+objects from a user's `tree_map` (shapes, lists, strings): the narrow rule (`type(leaf) is object` plus jax 0.10's
+`PytreeLeaf`) recommended, measured on both jax generations; (2) no test pins F5 (a packed batch checked at entry):
+mutant `E-PACKED-UNCHECKED` survives. Minors 3 to 6, 8. Everything else holds: my `-v` suite 1,970 passed, tally SAME
+1,952 + NEW 24; values 105 bitwise both forms; released rows changed 0; pins equal; scope 0 UNNAMED; gate green.
+Round 2 is short (the review's §4); my `-v` log is `k4/reviewer_tools/r3_partA_suite_v.log.gz`. Context: about 90%
+used: **a fresh reviewer should take round 2** from the review's §4.
+
+## K4, fourth reviewer: prepared for part T (2026-12-03)
+
+Reviewer 4 of K4 (Claude) takes part T's review (and part R's, if context allows). **My plan: `k4/REVIEWER4_PLAN.md`**
+(the bar (a) to (g) and the tool for each; the runs in order; the witness's rule and its validation; the mutants;
+six questions from reading the scripts; part R's first look).
+- **My tools (`k4/reviewer_tools/r4_*`):**
+  - `r4_witness.py` (pytest plugin, `R4W=<prefix>`; `compare A B`; `forms R --left LIST`): values normalized to the
+    real modes (a per-mode object read as the packed array the engine works on, padding zeroed by the mode sizes, the
+    raw array hashed beside: SAME / PADDING-ONLY / DIFFER), at the engine, the 19 uniform methods, `prepare_batch`'s
+    return, the unscale function, `query`, the reference; the forms reaching the uniform frontend (`via` test /
+    translation / lib); the exceptions the engine, `prepare_batch`, `_require_packed` raise. **It seeds the global RNGs
+    by node id** (some tests draw unseeded: measured on `test_same_frame_guard`); both runs of a comparison need it.
+    Validated: 11 nodes base vs T SAME; four wrong conversions that still pass: DIFFER x3, PADDING-ONLY x1.
+  - `r4_astdiff.py OLD NEW`: K3's `r2_astdiff` with K4's containers normalized (`PackedVectors.pack/(...)`, `.unpack()`,
+    `batch.pack(...)`, `frontend_batch`, `pack_index`, the harness wrappers). On the scratch build: 1,261 EQUAL, 32
+    MECHANICAL, 29 OTHER (mostly a new local `pw = ...`), 10 NEW (helpers, imports), 0 GONE; one FEWER (question 4).
+  - `r4_mutants.py list|run A T SCR [--reach PA,PT]|compare SCR`: 15 mutants (7 common, 6 new, 2 removed), each run on
+    the nodes the witness saw reach its site, on A's and T's tests over the same library; `compare` flags a lost kill
+    on a kept path. All FOUND on `HEAD`; the runner validated on 2 nodes.
+- **Scratch:** `scratchpad/k4_reviewer4/` (`base/` = `git archive HEAD`; `T/` = the 15 T steps from `HEAD` via
+  `remake.sh`; `out/partT.diff`, `out/astdiff_T.txt`; `rec/` the validation records; `run_nodes.sh TREE PREFIX NODES`).
+- **Found while preparing:** the O2 sweep (`sweep_models.py:161`) reads a uniform probe model's `jacobian` as a bare
+  array; part R's wrapping turns `TestO2ModelOracleSweep::test_full_sweep` red; not on the left list (the shim does not
+  model the wrapping). The left list was made on the changed files only, not the suite.
+- **Not run yet (waiting for the handover):** R0, R1 (full suite `-v -n 2` with the witness, A and T), the mutants,
+  the slow node. Nothing of mine is running.
+
+### K4, fourth reviewer: part T reviewed (2026-12-03)
+
+`K4_partT_REVIEW_r1.md`: **SIGN OFF**, four minors.
+- **What it rests on:**
+  - R0 (part A's tests) and R1 (part T's), full `-v -n 2` with `r4_witness.py`: 1,971 passed and 92,043 subtests each.
+  - The tally by label: 1,977 SAME.
+  - The values: 1,976 SAME, 0 PADDING-ONLY, 1 DIFFER (the masked node, by design).
+  - Forms on R1: 11 nodes, all listed; the other 2 of the 13 explained, and the O2 sweep confirmed by a patched run.
+  - 15 mutants: no lost kill on a kept path.
+  - The slow node: SAME.
+- **Logs:** `k4/reviewer_tools/r4_R0_partA_suite_v.log.gz`, `r4_R1_partT_suite_v.log.gz`.
+- **Records:** in `scratchpad/k4_reviewer4/`: `runs/R0.gw*`, `R1.gw*`, `S0.main`, `S1.main`; `mut/`.
+- **R1 is the reference for part R's values:** compare R's run with the witness against `runs/R1`, after mapping the
+  renamed nodes (review §8).
+- **Part R's first checks** are the review's §8.
+
+## K4, fifth reviewer: prepared for part R (2026-12-03)
+
+Reviewer 5 of K4 (Claude) takes part R's review and K4's as a whole. **My plan: `k4/REVIEWER5_PLAN.md`** (what each
+tool shows on my copy of part R; the order of the runs; the bar; Q1 to Q6 of my preparation; K4 as a whole).
+- **My tools (`k4/reviewer_tools/r5_*`):**
+  - `r5_refusals.py`: prose §0 as the contract, 295 rows (every U/I/U7 site, E1 to E5 at each entry, B7n, T1 to T4,
+    O5a to O5d, the order rows, FIX rows that run the fix each message names). Part R copy 295 PASS (also on `tttt`);
+    part T's tree 104 PASS / 191 FAIL.
+  - `r5_scope.py BASE BUILD`: K3's `r4_scope` with part R's allowlist (written from the note and the prose).
+  - `r5_witness.py` (pytest plugin `-p r5_witness`, `R4W=<prefix>`): reviewer 4's witness plus the raises of
+    `_require_index_array`, `_require_no_edge`, `_old_sample_ragged`; `compare A B --map r5_node_map.txt` (values, then
+    the RAISED sets node by node); `refused B`. Validated against reviewer 4's R1 records (part T, 28 nodes SAME).
+  - `r5_node_map.txt`: the R-D9 renames (part T's node → part R's).
+  - `r5_mutants.py list|run TREE SCRATCH [-n N]`: 41 mutants (28 refusals dropped one site at a time, generated from
+    the tree; 13 of order, the translation's `N`, the LocalModel, E4 on a padded point, adam's words), K3's runner.
+  - `r5_q1_repro.py`: Q1's reproduction (the old call form's error words on a uniform start).
+- **Scratch:** `scratchpad/k4_reviewer5/` (`R/` my copy of part R by `remake.sh`; `T/` = `git archive HEAD`; `v265/`;
+  `out/` the records: `rel_*.json`, `pins_R.npz`, `surf_*.json`, `refusals_R.txt`, `fresh_R.txt`; `wit/` the
+  validation records; `mut/` the runner's copy). Reviewer 4's records `scratchpad/k4_reviewer4/runs/R1.gw*` are the
+  reference for values.
+- Nothing of mine is running. Context after the preparation: about 65% used.
+
+### K4, fifth reviewer: part R's review stopped unfinished (2026-12-03)
+
+`K4_partR_REVIEW_r1.md`: **NOT YET, because unfinished**; no finding against the build. Done: the reproduction, the
+295 refusal rows, the released rows, the old-form pins, Q1 to Q5 (R6), the scope, the texts (normalized for R7), the
+adam texts, the entries passage. Not done: the suite with the witness (killed at about 40%; rerun it), the gate's
+other steps with the HTML, the 41 + 28 mutants, the slow tier, the floor. The review's §3 gives the order. My remade
+final tree is `scratchpad/k4_reviewer5/R/`; the mapped R1 log is `runs/R1_mapped_v.log`. Nothing is running.
+
+### K4, sixth reviewer: part R's review, round 2, stopped before the slow tier and the floor (2026-12-03)
+
+`K4_partR_REVIEW_r2.md`: **NOT YET.** Done on a fresh remake of part R: the suite with `r5_witness` (1,991 passed,
+92,293 subtests, the handover's numbers; log `k4/reviewer_tools/r6_partR_suite_v.log.gz`); the tally against R1
+mapped (4 CASES-DIFFER, all explained); the values (1,965 SAME, 0 PADDING-ONLY, 12 DIFFER: 10 converted nodes, 2 from
+R-D6); the raised sets; the forms (14 nodes, all refusal tests); the gate's other steps (all green) and the built
+HTML (new tool `k4/reviewer_tools/r6_links.py`: R7's references all link to the right class); 41 + 28 mutants (one
+survivor, `ORDER-VAL-KIND-FIRST`: finding 1, a missing test row); `r5_refusals.py` 295 PASS and the entries page's
+doctest on the final tree. **Owed:** the slow tier (stopped at about 10 minutes when I had to hand back) and the
+floor (`scratchpad/k4_reviewer6/floor.sh`, not run); the fix's mutant rerun. My records: `scratchpad/k4_reviewer6/`
+(`runs/R6.gw*` the witness's records, `out/` the reports); my copy `R/` deleted (remake it). Nothing is running.

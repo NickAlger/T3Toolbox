@@ -1,5 +1,9 @@
 # K4's texts: the refusals, the signatures, the public docstrings
 
+**After part A's build review** (`../K4_partA_REVIEW_r1.md`, the orchestrator's rulings; `k4/steps/stepA5.py`): §2
+gains the narrow rebuild rule and the helper's move to `backend/common.py` (after the `_rebuilt` fence, which stays as
+`stepA2.py` builds it); §1's `prepare_batch` signature in blank-line groups of similar types, and `_require_packed`'s
+continuation `#` under its comment.
 **Revision 4** (after `../K4_DESIGN_REVIEW_r2.md`: S1, S2, M1 to M5; answered in `../K4_DESIGN_RESPONSE_r2.md`).
 **Revision 3** (2026-12-02 night): §4 written in full, its blocks applied by `k4/prose4_apply.py` on the prototype
 and on a pristine `git archive HEAD` copy, the module doctests of the six touched modules passing; the second reviewer's
@@ -63,11 +67,13 @@ For every parameter of the form of a per-mode object: `ww` of the twelve methods
 |---|---|---|---|
 | U1 | a tuple or a list | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVectors.pack(<name>, N=<N>)`, with `, order=<order>` before the `)` when `<name>` is `ww` and the jet shape is not `()` |
 | U2 | one bare array | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a packed array with its mode sizes, PackedVectors(array, <shape>)` |
-| U3 | anything else | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got a <type>; make it with PackedVectors.pack(<name>, N=<N>)` |
+| U3 | anything else | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got a <type>; make it with PackedVectors.pack(<name>, N=<N>)` (as built since part A: with `, order=<order>` as in U1; noted by part R's closer) |
 | U4 | `mode_sizes != shape` | `ValueError` | `<who>: <name> has the mode sizes (4, 5, 5), where <noun> has the shape (4, 5, 6); data of other widths are not data of <noun>` |
 | U5 | `N` (the array's last axis) `!=` the object's `N` | `ValueError` | `<who>: <name> is packed to N = 8, where <noun> is padded to N = 6; repack it with PackedVectors.pack(<name>.unpack(), N=6)` |
 | U7 | an object with no edge (`c` of `apply_corewise_transpose`, `entries_corewise_transpose`, the apply and entries Hessians, `UT3Tangent.apply_transpose`, `entries_transpose`) given as a `PackedVectors` | `TypeError` | `<who>: c is one array (it has no mode axis); got a PackedVectors; its .array is the packed array` |
 | U6 | `scales` (`unscale_coordinates`) of a `PackedVectors` whose array is not `(d, N)` | `ValueError` | `UniformTuckerTensorTrain.unscale_coordinates: scales has shape (3, 7, 6); one scale per coordinate, packed (d, N)` |
+
+The order of the checks in a method: its arguments' order (the sample, `c`, the directions of a Hessian; the fifth reviewer's Q2, step R6: the apply and entries Hessians read `c` before the directions, as the probe Hessian does).
 
 The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_tangent`, `entries_corewise_hessian`,
 `UT3Tangent.entries`, `UT3Tangent.entries_transpose`):
@@ -120,17 +126,39 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 | row | condition | exception | words |
 |---|---|---|---|
 | T1 | an old packed sample (input jets one array; either array of `(ww, pp)`; a packed `val_sample`; a packed array an old draw returns) whose last axis is not the uniform point's `N` | `ValueError` | `<who>: the old call form's packed sample has the width 8, where the uniform point is padded to N = 6` (`<who>` the optimizer: `newton_cg`, ...; measured on the prototype) |
-| T2 | the old call form on a ragged start (`TuckerTensorTrain`) given a packed sample | `TypeError` | `<who>: the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of d arrays; got one array (packed)` (measured on the prototype; it replaces the frontend batch's B1, which named a batch the user never built) |
+| T2 | the old call form on a ragged start (`TuckerTensorTrain`) given a packed sample | `TypeError` | `<who>: the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of d arrays; got one array (packed)` (measured on the prototype; it replaces the frontend batch's B1, which named a batch the user never built). **O5:** the ending says what was given: `got a PackedVectors (its .unpack() is the ragged form)`, `got a dict` (before part R's closer: `got one array (packed)` for anything not a tuple or a list) |
+| T3 (O5) | the old call form on a uniform start given a sample array (input jets; either array of `(ww, pp)`) that is neither a tuple, a list nor an array | `TypeError` | `<who>: the old call form takes a sample on a UniformTuckerTensorTrain as a tuple or a list of d arrays, or one packed array; got a PackedVectors (its .unpack() is the ragged form)` (before: `IndexError: tuple index out of range`, part R's T1 reading the width of a 0-d shape) |
+| T4 (O5) | the old call form's probe data (plain or derivative kinds, either start; `val_data`; an old draw's) neither a tuple, a list nor an array | `TypeError` | `<who>: the old call form takes the probe data as a tuple or a list of d arrays, or one packed array; got a PackedVectors (its .unpack() is the ragged form)` (before: `unpack_vectors: packed is one array whose first axis is the mode; got a PackedVectors`) |
 
-An old packed sample of the point's `N` is unpacked with the point's `shape` and runs, with the numbers of 2026.5.0 (the engine refused another width in 2026.5.0 and before K4, with its own words; T1 keeps the refusal, in the translation's words, before any work).
+**The order (the fifth reviewer's Q1, step R6):** on a uniform start the old form's batch and validation batch are checked with the batch's checker (its words, as before part R) before they are packed at `x0.N`, so a malformed old-form call never meets `pack`'s or E3's words. An old packed sample of the point's `N` is unpacked with the point's `shape` and runs, with the numbers of 2026.5.0 (the engine refused another width in 2026.5.0 and before K4, with its own words; T1 keeps the refusal, in the translation's words, before any work).
+
+### The ragged layer given a PackedVectors (O5)
+
+Part R's closer, 2026-12-03 (the note's O5, extended to the ragged `c` by F9; decision 133; `k4/steps/stepR5.py`).
+Where the ragged layer wants a per-mode object in its ragged form, a tuple or a list of `d` arrays, a `PackedVectors`
+is told its own `.unpack()` in place of `packing.unpack_vectors(packed, mode_sizes)`, in B11's words for the same
+case. The backend writes it from the type's name (`packing._ragged_refusal_end`; the backend does not import the
+frontend). Every other form (one bare array, a dict, a generator, `None`) keeps its words: the `unpack_vectors`
+clause, then `got <given>`. The rows' exception is the layer's rule (a wrong container: `TypeError`).
+
+| row | condition | exception | words |
+|---|---|---|---|
+| O5a | the sample `ww` of a ragged method (`TuckerTensorTrain`'s probe and apply methods, the transposes, tangents and Hessians included; `T3Tangent.probe`, `apply`, their transposes; `packing.check_vectors`) given as a `PackedVectors` | `TypeError` | `vectors must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,) (the ragged form: check before packing, since a packed array has lost the widths N_i); got a PackedVectors (its .unpack() is the ragged form)` (`d` for the count where no tensor gives it: the ambient transposes) |
+| O5b | the probe `c` of the ragged ambient transpose (`TuckerTensorTrain.probe_ambient_transpose`; `probing.t3_probe_ambient_transpose`), and the `ww` of the backend's dense functions | `TypeError` | `t3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode; got a PackedVectors (its .unpack() is the ragged form)` |
+| O5c | the probe `c` of a ragged corewise transpose or Hessian (`TuckerTensorTrain.probe_corewise_transpose`, `probe_corewise_hessian`, `T3Tangent.probe_transpose`; the engine's held `Jp`, `r`, or any held variable of the type of `z`) | `TypeError` | `sampling_variables: on a ragged frame the held Jp (the c of a transpose, the r of a Hessian) is a tuple or a list of 3 arrays, one per mode; got a PackedVectors (its .unpack() is the ragged form)` (`r` for a Hessian). Before: the corewise transpose raised `'PackedVectors' object is not subscriptable`, the Hessian `ValueError: sampling_variables: the held r must be a tuple of 3; got PackedVectors`. A dict held there is now the same `TypeError` (`...; for one packed array use packing.unpack_vectors(packed, mode_sizes); got a dict`; before: `KeyError: 0` for the transpose, the `ValueError` above for the Hessian) |
+| O5d | a probe object of a ragged fit's batch, read by the backend batch's `check` or the data checkers (`y`, the full weight), and the engine's input jets, `y` and full weight on a ragged frame | `TypeError` | `the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before packing, since a packed array has lost the widths N_i); got a PackedVectors (its .unpack() is the ragged form)`; the engine's: `sampling_variables: on a ragged frame y of the probe kind is a tuple or a list of d arrays, one per mode; got a PackedVectors (its .unpack() is the ragged form)` |
+
+The order of the checks: unchanged but for the engine's held per-mode variables, whose container is now read on entry
+on a ragged frame, after the sample, `y` and the full weight (before: after the stacks and the data, in `_check_held`).
+A held one array keeps its words; it meets them before a shape error of another argument where it met that error
+first before. On the frontend a `PackedVectors` reaches the ragged layer's rows only through a ragged method or the
+backend: a frontend batch with a `PackedVectors` member is packed (B4 for mixed forms, E5 on a ragged point), and the
+old call form on a ragged start refuses a packed sample with T2.
 
 ### Unchanged, measured (for the record of what a user meets)
 
-- The ragged frontend given a `PackedVectors` (`x.probe(pv)`, `x.apply(pv)`, `T3Tangent.probe(pv)`, ...): K3's
-  refusal, a `TypeError` from `packing.check_vectors`: `vectors must be a tuple or a list of 3 arrays, one per mode,
-  ...; for one packed array use packing.unpack_vectors(packed, mode_sizes); got a PackedVectors`. `x.entries(pv)`:
-  `TypeError` naming `tuple(index)`, `got a PackedVectors`. (Open point O5 of the note: name `.unpack()` for a
-  `PackedVectors`.)
+- `x.entries(pv)` on the ragged layer: `TypeError` naming `tuple(index)`, `got a PackedVectors` (an index has no
+  edge; `.unpack()` is not its fix; O5 leaves it).
 - `x.unscale_coordinates(pv)` (ragged): `ValueError: scales must be a tuple or a list with one array per mode ...; got
   a PackedVectors` (a wrong container as a `ValueError`: `check_coordinate_scales`, K6's helper; note §9).
 
@@ -141,6 +169,11 @@ An old packed sample of the point's `N` is unpacked with the point's `shape` and
 No alias; the exact type written out; `typ.Any` nowhere K4 writes. `uniform_manifold.py` has
 `from __future__ import annotations`, so `ut3.PackedVectors` is written there; `uniform_tucker_tensor_train.py`
 writes `PackedVectors` (defined above its first user) and `'PackedVectors'` in its own methods.
+
+**As built (part R, the builder's R-D5; noted by part R's closer):** the three entries-index lines below that pass 120
+columns (`index: NDArray, # index^d, shape=(d,)+W, ...: one array`) are built with the comment continued on a
+`#   one array` line; `probe_corewise_tangent`'s return comment is likewise continued (`mode_sizes =` / `#   self.shape`);
+`prepare_batch`'s return line stays as part A built it (the line here would pass 120 columns). The words are these.
 
 ### `t3toolbox/uniform_tucker_tensor_train.py`
 
@@ -185,7 +218,8 @@ class PackedVectors(common.ExplicitEquality):
 
 def _require_packed(
         value:  typ.Union[PackedVectors, typ.Sequence[NDArray], NDArray],   # what was given; anything is refused but
-                                                                           #   a PackedVectors
+                                                                            #   a PackedVectors
+
         name:   str,                        # its parameter: 'ww', 'c', 'scales', 'r'
         who:    str,                        # the method: 'UniformTuckerTensorTrain.probe'
         noun:   str,                        # 'this tensor' | 'this tangent' | 'the frame' | 'the batch'
@@ -390,7 +424,9 @@ class LeastSquaresBatch:
 def prepare_batch(
         batch:  typ.Optional[typ.Union[LeastSquaresBatch, object]],   # the frontend batch, or a batch of a user's
                                                                       #   own type (passed through unread); None
+
         x:      typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # its shape; uniform: its width N
+
         who:    str,                         # the entry, for the messages: 'local_model', 'newton_cg', ...
         what:   str = 'the batch',           # 'the validation batch' | 'the batch a draw returned'
         check:  bool = True,                 # False: a ragged batch is not checked (a draw's, every step)
@@ -476,7 +512,7 @@ class PackedVectors(common.ExplicitEquality):
     >>> ux.probe(PackedVectors.pack([np.random.randn(7, N) for N in (4, 5, 5)]))   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor has the shape (4, 5, 6) ...
+    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor ...
     """
 ```
 
@@ -545,23 +581,8 @@ axis (N >= max(mode_sizes)); a uniform method takes a PackedVectors of its own N
         """
 ```
 
-`allclose`, `corewise_equal` (ruled, decision 117; the reviewer's detail: different mode sizes raise):
-
-```python
-        """Whether what the two objects REPRESENT is numerically equal: the real parts of all modes,
-        ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other
-        ``allclose``); the padding and the packed width ``N`` are not read. Structural mismatches raise, as for a
-        ``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors`` (``TypeError``), other mode sizes or arrays of
-        other shapes but in ``N`` (``ValueError``). ``rtol=None`` is the ambient jax-aware default
-        (:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise check is
-        :py:meth:`corewise_equal`; ``==`` is not defined."""
-
-        """Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding
-        included. ``False`` on any mismatch (another type among them), never raises. For what the objects represent use
-        :py:meth:`allclose`."""
-```
-
-(Their doctests are written with the other listed texts, before the build.)
+`allclose`, `corewise_equal` (ruled, decision 117; the reviewer's detail: different mode sizes raise): their texts in
+full, with their doctests, are §4.7's (revision 4; the build pastes them from there).
 
 The module's `__all__` gains `'PackedVectors'` (first); the module docstring gains one sentence after its first
 paragraph: "Its per-mode objects (the samples and the outputs of sampling, a fit's probe data) are
@@ -574,12 +595,89 @@ The pytree registration, beside the `UniformTuckerTensorTrain`'s, with its comme
 ```python
     # PackedVectors as a jax pytree: the array is the (traced) child; the mode sizes, a tuple of Python ints, are the
     # static aux_data (value-hashed: two objects of the same sizes are one compilation key, so a fit that draws a new
-    # sample of the same sizes each step does not recompile).
+    # sample of the same sizes each step does not recompile). Rebuilt through _rebuilt: checked, unless jax's leaves
+    # are placeholders.
     jax.tree_util.register_pytree_node(
         PackedVectors,
         lambda v: ((v.array,), v.mode_sizes),
-        lambda aux, children: PackedVectors(children[0], aux),
+        lambda aux, children: _rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),
     )
+```
+
+The private helper both classes' unflattens share (after `_accept_packed`; the orchestrator's ruling of 2026-12-03 on the
+close's floor finding):
+
+```python
+def _rebuilt(
+        cls:     type,                       # PackedVectors, or the frontend LeastSquaresBatch
+        leaves:  typ.Sequence[object],       # the leaves jax rebuilds it from (tree_leaves of its children)
+        fields:  typ.Dict[str, object],      # the constructor's arguments, by name
+) -> object:                                 # an instance of cls
+    '''A pytree's unflatten: the object made by its constructor, which checks it, when every leaf is a real value
+    (an array, a tracer, a ``jax.ShapeDtypeStruct``, a number, ``None``); otherwise its fields set as given, unchecked.
+    jax rebuilds a pytree with placeholder leaves to read its structure (older versions on every ``vmap``); such an
+    object stays inside jax and is never returned to a user, while a real rebuild is still checked.'''
+    if all(leaf is None or isinstance(leaf, numbers.Number) or all(hasattr(leaf, a) for a in ('shape', 'ndim', 'dtype'))
+           for leaf in leaves):
+        return cls(**fields)
+    obj = object.__new__(cls)
+    for name, value in fields.items():
+        object.__setattr__(obj, name, value)
+    return obj
+```
+
+**After part A's build review (`k4/steps/stepA5.py`; the orchestrator's rulings on `../K4_partA_REVIEW_r1.md`'s
+finding 1 and minor 3).** `stepA2.py` builds the two texts above; `stepA5.py` replaces them with the three below. The
+rule is narrowed: the object is built unchecked only when every leaf is one of jax's placeholders (a bare `object()`,
+what the floor's jax uses on every `vmap`; jax's own `PytreeLeaf`, what current jax uses on the error path of an
+`in_axes` that does not match, recognised by its name and module and not imported), so a `tree_map` to shapes, lists,
+strings or `None` is refused by the constructor; and the helper moves to `t3toolbox/backend/common.py` (after
+`ExplicitEquality`), where the ragged classes could share it later. The `PackedVectors` registration:
+
+```python
+    # PackedVectors as a jax pytree: the array is the (traced) child; the mode sizes, a tuple of Python ints, are the
+    # static aux_data (value-hashed: two objects of the same sizes are one compilation key, so a fit that draws a new
+    # sample of the same sizes each step does not recompile). Rebuilt through common._rebuilt: checked, unless jax's
+    # leaves are its placeholders.
+    jax.tree_util.register_pytree_node(
+        PackedVectors,
+        lambda v: ((v.array,), v.mode_sizes),
+        lambda aux, children: common._rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),
+    )
+```
+
+The helper, in `t3toolbox/backend/common.py`:
+
+```python
+def _rebuilt(
+        cls:     type,                       # a pytree class whose constructor checks the structure
+        leaves:  typ.Sequence[object],       # the leaves jax rebuilds it from (tree_leaves of its children)
+        fields:  typ.Dict[str, object],      # the constructor's arguments, by name
+) -> object:                                 # an instance of cls
+    '''A pytree's unflatten that checks every real rebuild. jax rebuilds a pytree from placeholder leaves to read its
+    structure (older versions on every ``vmap``, newer ones when an ``in_axes`` does not match), which a checking
+    constructor would refuse; so the fields are set unchecked only when every leaf is one of jax's placeholders, a
+    bare ``object()`` or jax's own ``PytreeLeaf`` (read by its name, not imported). Any other rebuild, a ``tree_map``
+    among them, goes through the constructor.'''
+    if leaves and all(type(leaf) is object or (type(leaf).__name__ == 'PytreeLeaf'
+                                              and type(leaf).__module__.startswith('jax')) for leaf in leaves):
+        obj = object.__new__(cls)
+        for name, value in fields.items():
+            object.__setattr__(obj, name, value)
+        return obj
+    return cls(**fields)
+```
+
+The frontend batch's registration in `t3toolbox/fitting.py` (which gains `import t3toolbox.backend.common as common`
+after `import t3toolbox.backend.ufv_conversions as ufv_conversions`), its last lines:
+
+```python
+    # Rebuilt through common._rebuilt: checked, unless jax's leaves are its placeholders.
+    jax.tree_util.register_pytree_node(
+        LeastSquaresBatch,
+        lambda b: (tuple(getattr(b, name) for name in _BATCH_FIELDS), (b.kind, b.order)),
+        lambda aux, children: common._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),
+                                              dict(zip(('kind', 'order') + _BATCH_FIELDS, aux + tuple(children)))))
 ```
 
 ---
@@ -598,11 +696,11 @@ class LeastSquaresBatch:
     The frontend twin of :py:class:`t3toolbox.backend.fitting.LeastSquaresBatch` (the same name, one level down), with
     the same fields and arguments: ``LeastSquaresBatch(kind, order, sample, y, *, block_weight=None, full_weight=None,
     minibatch_scale=None, drawn_indices=None)``. What it adds is the widths: packed, its per-mode members (the sample of
-    probe and apply, the probe kind's ``y`` and full weight) are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`,
-    which carry the mode sizes they were packed from, so a packed batch is checked against a point where it enters.
-    Apply's and entries' data, the entries index (one integer array ``(d,) + W`` when packed) and the block weight have no
-    edge and are bare arrays. :py:attr:`data` is the backend batch of the same fields, what the frontend hands the
-    backend (a ``PackedVectors`` as its ``.array``).
+    probe and apply, the probe kind's ``y`` and full weight) are
+    :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, which carry the mode sizes they were packed from,
+    so a packed batch is checked against a point where it enters. Apply's and entries' data, the entries index (one
+    integer array ``(d,) + W`` when packed) and the block weight have no edge and are bare arrays. :py:attr:`data` is
+    the backend batch of the same fields, what the frontend hands the backend (a ``PackedVectors`` as its ``.array``).
 
     Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with :py:meth:`pack` for a uniform point;
     :py:meth:`unpack` is the way back.
@@ -611,10 +709,10 @@ class LeastSquaresBatch:
     has; the per-mode members in one form. A registered jax pytree: the members are its children (a ``PackedVectors``
     with its mode sizes static), the kind and the order static; it is checked again when jax rebuilds it.
 
-    Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes this
-    class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed batch of its mode sizes
-    and its ``N``. A batch of a user's own type passes with its arrays unread; its ``check``, if it has one, is called
-    where it enters. ``==`` is not defined (compare the fields you mean).
+    Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes
+    this class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed batch of its mode
+    sizes and its ``N``. A batch of a user's own type passes with its arrays unread; its ``check``, if it has one, is
+    called where it enters. ``==`` is not defined (compare the fields you mean).
 
     Examples
     --------
@@ -645,7 +743,7 @@ class LeastSquaresBatch:
     >>> LeastSquaresBatch('probe', (), packed.sample, y_bad)          # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample has (4, 5, 6)
+    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample ...
     """
 ```
 
@@ -660,10 +758,11 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
         entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, by default the largest mode
         size of the ragged per-mode members (the sample's, or a probe ``y``'s or full weight's when there is no sample);
         a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is needed. A
-        batch with no per-mode member (made for ``data_metric`` alone) has nothing to pack: a ``ValueError``. The packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its
-        own words: ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by
-        mode, whose widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a
-        mode size: each a ``ValueError``. A batch packed already raises a ``TypeError``."""
+        batch with no per-mode member (made for ``data_metric`` alone) has nothing to pack: a ``ValueError``. The
+        packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its own words:
+        ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by mode, whose
+        widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a mode size:
+        each a ``ValueError``. A batch packed already raises a ``TypeError``."""
 ```
 
 `unpack` (decision 120; its doctest run on the prototype, `drafts/doc_batch_unpack.txt`):
@@ -690,7 +789,7 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
         >>> ww = [np.random.randn(5, N) for N in (4, 5, 6)]                  # W = (5,)
         >>> y = [np.random.randn(5, N) for N in (4, 5, 6)]
         >>> packed = LeastSquaresBatch('probe', (), ww, y).pack(N=8)
-        >>> ragged = packed.unpack()                                       # the ragged batch: the widths from the mode sizes
+        >>> ragged = packed.unpack()                               # the ragged batch: the widths from the mode sizes
         >>> print(ragged)
         t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
         >>> print([a.shape for a in ragged.sample], all(bool(np.array_equal(a, b)) for a, b in zip(ragged.y, y)))
@@ -752,12 +851,40 @@ entries batch packed: `packed` with no mode sizes; no per-mode member: `no per-m
     '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
     optimizers, a validation batch and each batch a user's draw returns share it): a frontend
     :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
-    width (two static tuples); then, on both layers, it is checked whole (``batch.check(x.shape,
-    stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes: structural, before any work),
-    unless ``check=False`` (a draw's batch, every step). It returns the batch's :py:attr:`~LeastSquaresBatch.data`, the
-    backend batch. A backend ``LeastSquaresBatch`` is refused (its packed members carry no widths, so nothing could
-    compare them); a batch of any other type, a user's own, passes with its arrays unread, its ``check`` called if it
-    has one. The engine checks the packed form again on every call (the backend user's checks).'''
+    width (two static tuples); then, on both layers, it is checked whole
+    (``batch.check(x.shape, stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes:
+    structural, before any work), unless ``check=False`` (a draw's batch, every step). It returns the batch's
+    :py:attr:`~LeastSquaresBatch.data`, the backend batch. A backend ``LeastSquaresBatch`` is refused (its packed
+    members carry no widths, so nothing could compare them); a batch of any other type, a user's own, passes with its
+    arrays unread, its ``check`` called if it has one. The engine checks the packed form again on every call (the
+    backend user's checks).'''
+```
+
+**Part A's interim texts** (part A's tree still takes the backend batch, and a ragged frontend batch on a uniform point, packing it; part R replaces each by the final text above). The class docstring's paragraph on the entries, in place of its paragraph "Every frontend entry ...":
+
+```text
+    Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes
+    this class: a ragged point a ragged batch, a uniform point a packed batch of its mode sizes and its ``N``; a packed
+    batch on a ragged point is refused (:py:meth:`unpack` is the way back). A ragged batch on a uniform point is packed
+    there to the point's ``N``, and a backend :py:class:`t3toolbox.backend.fitting.LeastSquaresBatch` is still taken as
+    before. A batch of a user's own type passes with its arrays unread; its ``check``, if it has one, is called where it
+    enters. ``==`` is not defined (compare the fields you mean).
+```
+
+`prepare_batch`'s docstring:
+
+```text
+    '''The frontend's batch handling, the one place for it (private to the frontend; the optimizers and
+    :py:func:`local_model` share it). A frontend :py:class:`LeastSquaresBatch` packed for a uniform ``x`` must have its
+    mode sizes and its ``N`` (two static tuples), and is checked whole (``batch.check(x.shape,
+    stack_shape=x.stack_shape)``, on its members unpacked with its mode sizes: structural, before any work) unless
+    ``check=False``; a packed one is refused for a ragged ``x``; the backend gets its
+    :py:attr:`~LeastSquaresBatch.data`.
+    A ragged frontend batch, and a backend ``LeastSquaresBatch``, are checked (``batch.check``, when the batch has it;
+    O-18: the data and the full weight of a stacked ``x`` carry its stack ``C``, of size 1 where they are shared) and,
+    for a uniform ``x``, packed with :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`. A backend batch already
+    packed for a uniform ``x`` is neither checked (the checker reads the ragged form) nor packed again; a batch of
+    another type passes unchanged, its ``check`` called if it has one.'''
 ```
 
 ---
@@ -789,8 +916,14 @@ of method**, true of part A's tree (part R replaces the docstring by the text be
   sizes and ``N`` (then checked by its mode sizes; the ragged form by ``check_coordinate_scales`` as before)."
 - The entries methods (`entries`, `entries_corewise_transpose`, `entries_corewise_tangent`, `entries_corewise_hessian`,
   `UT3Tangent.entries`, `UT3Tangent.entries_transpose`): **unchanged in part A** (they still take a tuple, a list or an
-  array; the refusal of a tuple is part R's). `PackedVectors`, the frontend batch (§2, §3), `allclose` / `corewise_equal` (§4.7) and
-the backend batch's sentence and `__repr__` (§4.8) are part A's and true of every later tree.
+  array; the refusal of a tuple is part R's).
+- `prepare_batch` (private): part A still takes the backend batch, so §3's docstring (which says it is refused) is part
+  R's; part A's tree has an interim docstring, written in `k4/steps/stepA3.py` (`NEW_PB`).
+
+`PackedVectors`, the frontend batch (§2, §3, but §3's `prepare_batch`), `allclose` / `corewise_equal` (§4.7) and
+the backend batch's sentence and `__repr__` (§4.5) are part A's and true of every later tree. Part A's blocks are as
+built: where a line passed 120 columns once indented, the block is re-wrapped and a doctest's exception line cut to
+`...` under `IGNORE_EXCEPTION_DETAIL`, the words unchanged (decision 126).
 
 **One wording, everywhere** (the finite-junk promise until K5): "Its padding may hold any finite value; it does not reach
 a real entry." A refusal's words are §0's.
@@ -1432,14 +1565,15 @@ the optimizers.
 <!-- DOC t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose -->
 ```text
 Whether what the two objects REPRESENT is numerically equal: their real parts, all modes together,
-``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other ``allclose``),
-**one verdict for the whole object, its stacks included** (the class cannot tell a stack of base points from the sample
-or jet axes, so it gives no verdict per stack element, as a ``UniformTuckerTensorTrain``'s does). The padding and the
-packed width ``N`` are not read. It returns a boolean of shape ``()``, numpy or jax as the arrays are, and runs under
-``jax.jit``; reduce it with ``bool(...)``. Structural mismatches raise, as for a ``UniformTuckerTensorTrain``:
-``other`` not a ``PackedVectors`` (``TypeError``), other mode sizes, or arrays whose shapes differ but in ``N``
-(``ValueError``). ``rtol=None`` is the ambient jax-aware default (:py:func:`t3toolbox.safety.comparison_rtol`),
-``atol=None`` zero. The bitwise check is :py:meth:`corewise_equal`; ``==`` is not defined.
+``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other
+``allclose``), **one verdict for the whole object, its stacks included** (the class cannot tell a stack of base
+points from the sample or jet axes, so it gives no verdict per stack element, as a
+``UniformTuckerTensorTrain``'s does). The padding and the packed width ``N`` are not read. It returns a boolean
+of shape ``()``, numpy or jax as the arrays are, and runs under ``jax.jit``; reduce it with ``bool(...)``.
+Structural mismatches raise, as for a ``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors``
+(``TypeError``), other mode sizes, or arrays whose shapes differ but in ``N`` (``ValueError``). ``rtol=None`` is
+the ambient jax-aware default (:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise
+check is :py:meth:`corewise_equal`; ``==`` is not defined.
 
 >>> import numpy as np
 >>> from t3toolbox import PackedVectors
@@ -1455,8 +1589,8 @@ ValueError: PackedVectors.allclose: other has the mode sizes (4, 6), where this 
 
 <!-- DOC t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.corewise_equal -->
 ```text
-Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included. A Python
-``bool``, ``False`` on any mismatch (another type among them), never raises, as
+Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included.
+A Python ``bool``, ``False`` on any mismatch (another type among them), never raises, as
 ``UniformTuckerTensorTrain.corewise_equal`` (eager: it reads the values). For what the objects represent use
 :py:meth:`allclose`.
 ```
@@ -1517,7 +1651,11 @@ the files parse, and no new line passes 120 columns.
 
 In `docs/entries_apply_probe.md`, the paragraph after the ragged doctest block (`:141-144`) keeps its first two
 sentences; its last sentence ("`UniformTuckerTensorTrain.entries` describes the form the uniform class takes on its own
-method.") is replaced by the passage below, a heading of its own level under "The ways of asking for entries":
+method.") is replaced by the passage below, a heading of its own level under "The ways of asking for entries".
+**As built (part R, R-D5; noted by part R's closer):** the four lines of the passage that pass 120 columns are re-wrapped
+by decision 126's rule (`k4/steps/stepR4.py`): the paragraph line "not from the padded `N`. A list of `d` integers ..."
+wrapped; the two exception lines cut to `...` after the form they name (`IGNORE_EXCEPTION_DETAIL`); the bool example's
+call continued on a `...` line. The words are these:
 
 ````markdown
 ##### On the uniform layer
@@ -1597,3 +1735,124 @@ ndarray (3, 4)
 
 Run on the prototype (`drafts/doc_uniform_entries.txt`, 35 examples, all pass; revision 1 adds the list, `np.unravel_index` and numpy's bool conversion: review r1 F11; revision 3 the open grid and the stack's values against the dense tensor: the second reviewer's P-6). `UniformTuckerTensorTrain.entries`'
 docstring keeps the one-entry example and the refusal of the tuple, with a pointer here (§4 (a)).
+
+---
+
+## 6. `adam` on a manifold geometry: allowed, ill-advised and unsupported (part R; decision 125)
+
+The maintainer (decision 125): "I don't think adam actually makes sense on the manifold because the entries of the
+representation have no meaning there. ... I recommend we allow the user to use adam on the manifold if they want to (for
+whatever reason, perhaps experimentation), but warn them that it is ill-advised and un-supported." The library already
+allows it with a `RuntimeWarning` (`t3toolbox/optimizers.py:402`, since 2026.2.0); these blocks give the warning, the
+docstring, the page and the glossary the maintainer's words. Run: the warning's new text and the test row below on a
+scratch copy of `HEAD` (the test passes; one `RuntimeWarning` per call, attributed to the caller's line by
+`stacklevel=3`, as today: `adam` → the `_translates` wrapper → the caller).
+
+The warning (`adam`'s body; `stacklevel=3` kept: the frame above `adam` is always the `_translates` wrapper):
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+        warnings.warn("adam on a MANIFOLD geometry: Adam's per-coordinate moments live in the core "
+                      "coordinates, which are gauge-dependent, so the iterates depend on the backend / "
+                      "representation (measured ~1e-2 between numpy, jax and uniform). It runs, but COREWISE "
+                      "is the intended geometry for adam; mc_sgd / newton_cg are the gauge-invariant "
+                      "manifold optimizers.", RuntimeWarning, stacklevel=3)
+=== NEW
+        warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
+                      "are taken over the entries of the core representation, which have no meaning on the "
+                      "manifold: they depend on the gauge, and the moments are carried from one tangent space to the "
+                      "next without transport. So its iterates depend on the backend, the representation and "
+                      "rounding, and are not reproducible (from the second step the frame is fixed only up to a "
+                      "rotation that rounding chooses). It runs, for experimentation; use COREWISE for adam, and "
+                      "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
+```
+
+`adam`'s docstring (its first sentence; the rest as today):
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    """Adam over the cores -- the dependency-free first-order method for the corewise geometry. Ragged or
+    uniform ``x0`` (see :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
+    :py:func:`t3toolbox.backend.optimizers.adam`."""
+=== NEW
+    """Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is
+    supported on. On a manifold geometry it runs with a ``RuntimeWarning``: ill-advised and unsupported (its moments
+    are taken over the core entries, which depend on the gauge). Ragged or uniform ``x0`` (see
+    :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
+    :py:func:`t3toolbox.backend.optimizers.adam`."""
+```
+
+The backend's `adam` (`backend/optimizers.py:1305`): **a sentence, no warning.** The backend cannot tell a manifold
+geometry from a corewise one without a T3-specific import (the module imports none, by design) or a new member of the
+geometry protocol; the protocol's members that differ (`zero_point_frame`, `cone_hint`: defined on the manifold
+geometries, `None` or absent on the corewise ones) mean something else, and reading the geometry's kind off them would
+be a guess. The backend has no safe mode either (it gives checkers, not guarantees). Recommended:
+
+<!-- PAIR t3toolbox/backend/optimizers.py -->
+```text
+    """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry. The
+=== NEW
+    """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry, the one it is
+    supported on (on a manifold geometry it runs, ill-advised and unsupported: its moments are taken over the core
+    entries, which depend on the gauge; the frontend warns, this function does not). The
+```
+
+The page (`docs/fitting_and_optimization.md`), the optimizers' list and, after the table of the two geometries, one
+sentence:
+
+<!-- PAIR docs/fitting_and_optimization.md -->
+```text
+  stochastic), `adam` (corewise first-order), `newton_cg` (inexact Riemannian, 2nd-order). All return
+=== NEW
+  stochastic), `adam` (corewise first-order; on a manifold geometry it runs with a warning, ill-advised and
+  unsupported), `newton_cg` (inexact Riemannian, 2nd-order). All return
+```
+
+<!-- PAIR docs/fitting_and_optimization.md -->
+```text
+| pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
+=== NEW
+| pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
+
+`adam` belongs to the corewise geometry. On a manifold geometry it runs, with a warning that it is ill-advised and
+unsupported: its per-coordinate moments are taken over the entries of the core representation, which depend on the
+gauge and have no meaning on the manifold.
+```
+
+The glossary (`docs/glossary.md:482`):
+
+<!-- PAIR docs/glossary.md -->
+```text
+- **`adam`**. Adam over the cores, for the corewise geometry; on `MANIFOLD` it runs but warns, since its moments are
+  gauge-dependent. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
+=== NEW
+- **`adam`**. Adam over the cores, for the corewise geometry; on a manifold geometry it runs with a warning, ill-advised
+  and unsupported, since its moments are taken over gauge-dependent core entries.
+  [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
+```
+
+**The scan** (`grep -rni adam` with `manifold`, `warn`, `gauge` over `docs/`, `docs/contributor/`, `examples/`, the
+README, the quickstart, the library): the three places above, the warning and the two docstrings are every sentence that
+speaks of adam and the geometries; `examples/fit_hilbert_from_probes_adam.py:17` and
+`examples/fit_hilbert_from_entries_lbfgs.py:14` speak of adam on the corewise geometry (true, unchanged). No sentence
+presents adam on a manifold geometry as a supported choice; the glossary's "it runs but warns" and the warning's "It
+runs, but COREWISE is the intended geometry" were the softest, and are replaced.
+
+**The test** (`tests/test_optimizers_frontend.py`, `TestReview20260822Frontend.test_adam_on_manifold_with_non_minimal_x0_runs_and_warns`;
+the stable phrase is "ill-advised and unsupported"):
+
+<!-- PAIR tests/test_optimizers_frontend.py -->
+```text
+        with self.assertWarns(RuntimeWarning):
+            x_opt, stats = topt.adam(t3m.MANIFOLD, 'apply', self.ww, self.b, x0, np.random.default_rng(0),
+=== NEW
+        with self.assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported'):
+            x_opt, stats = topt.adam(t3m.MANIFOLD, 'apply', self.ww, self.b, x0, np.random.default_rng(0),
+```
+
+(Its comment above, "adam-on-manifold warns (gauge-dependent moments)", becomes "adam on a manifold geometry warns that
+it is ill-advised and unsupported (gauge-dependent moments)". No test pins an adam-on-manifold number: note §5.1 item 9.)
+
+**For P19's upgrade notes:** `adam` on a manifold geometry is unsupported (it runs, with a warning that says so); its
+iterates differ from 2026.5.0's at about 1e-3 after a few steps, as its warning in 2026.5.0 allowed (the iterates were
+not reproducible there either).

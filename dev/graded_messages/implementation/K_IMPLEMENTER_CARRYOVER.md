@@ -1239,3 +1239,158 @@ red-list run at the build.
 **Revision 4 (2026-12-02 night, after round 2).** S1, S2, M1 to M5 done (`K4_DESIGN_RESPONSE_r2.md`). The prototype is
 now five scripts: `proto_edit.py`, `_r1`, `_r2`, `_r3`, `_r4` (r4: `pack` at `N=None` from the ragged widths, B7n,
 `allclose` as a traceable 0-d boolean, T2). With prose §4 pasted the whole package's module doctests pass (338).
+
+## K4 part A: the build (the part A implementer, 2026-12-02/03 night; scripts on the scratch copy, nothing on the working tree)
+
+**Read first:** `K4_partA_BUILD_NOTES.md` (my readings of the note and prose, rev. 4). **Scripts** `k4/steps/`: `_edit.py`
+(K3's helpers on `k4/prose_edits.md`, plus `block()` for §4's DOC/PAIR blocks, `docstring()`, `rewrap_for()`,
+`fit_long()`), `stepA1.py` (backend batch: `_read_kind_and_order`, `__repr__`, §4.5), `stepA2.py` (`PackedVectors` +
+`_given_where_packed`, `_real_slots`, `_require_packed`, interim `_accept_packed`; the 9 + 4 uniform methods accepting a
+`PackedVectors` with rev. 4's per-kind sentences; export), `stepA3.py` (frontend `LeastSquaresBatch`, `prepare_batch`
+with who/what + E3/E4/E5, optimizers pass who; §4.3 import PAIR, §4.6 PAIR), `stepA3_tests.py` (the 7 nodes A3 turned
+red in the three batch-name files: identity, two `_setup` calls, the hand-built packed batch, `_NoDrawBatch`'s base,
+`test_newton_cg_padded_from`'s `.data`). Remake: `./remake.sh A1 A2 A3 A3_tests [A4]` (copies `git archive HEAD` to
+`scratchpad/k4_partA_build/tree`). **Light runs:** module doctests of the six touched modules pass (38);
+`test_least_squares_oracle`, `test_optimizers_frontend`, `test_aligned_padded_frame_frontend` green after A3_tests.
+**Text fixes the build made** (prose lines over 120 when indented; words unchanged): §4.7's two DOC texts re-wrapped for
+an 8-space indent; §3's `pack` docstring paragraph re-wrapped; two doctest exception lines cut to `...`
+(IGNORE_EXCEPTION_DETAIL); one doctest comment moved left. **Finding:** `test_a_user_batch_without_a_draw` subclasses
+the batch *name* for "a user's type": with the frontend name it is a frontend batch, `.data`'d, and never reaches the
+backend's "has no take" (red under the final design too, not only the prototype's error the note's §2.2 says);
+converted by giving the stub the backend base. In part R (E1 refuses a backend batch, subclasses included) the stub
+must become a type of its own.
+**Later (same builder).** Revision 4 taken in (build notes §5). `stepA4.py` places `k4/steps/new_tests/test_packed_frontend.py`
+(23 tests, 219 subtests, ~4 s at `-n 2`: TestPackedVectors, TestEveryUniformMethod (13 methods with junk-padded
+operands vs the ragged layer; jets `()`/`(1,)` of differing sizes, W of 0/1/2 axes, C=(2,), N=8), TestTheFrontendBatch
+(B0 to B13 but B12 in `check`'s test, pack vs hand-packing, unpack round trips incl. `y`-only and entries, take,
+data_metric written out with junk, `check` one verdict, E3 to E5, repr, pytree/jit/eval_shape), TestTheCustomLossWalk).
+**Order to remake: `./remake.sh A1 A2 A3 A3_tests A4`.** Light runs on the copy, all green: the six modules' doctests
+(38); `test_least_squares_oracle`, `test_optimizers_frontend`, `test_aligned_padded_frame_frontend` (98 passed);
+`test_fitting`, `test_sharing`, `test_ragged_sequences`, `test_frontend_sampling`, `test_uniform_probing`,
+`test_data_preparation`, `test_uniform_tucker_tensor_train`, `test_import_graph`, `test_jax_absent`,
+`test_uniform_manifold` (395 passed); the new file. **Not run:** `test_dispatch`, the rest of the suite, pages,
+examples, Sphinx (the full run waits for the orchestrator). **Not done:** the mutation pass of §5.3 (part A's rows),
+the `typ.Any` table, the handover.
+
+## K4 part A: the closer (2026-12-03; part A applied to the WORKING TREE)
+
+**On the working tree:** `stepA1 A2 A3 A3_tests A4` applied with the root, in `remake.sh`'s order, after the rulings
+of decision 126 were carried into the scripts and records: finding 1 (the prose's part-A blocks brought to what is
+built: §2's class exception line cut, §2's stale `allclose`/`corewise_equal` fence replaced by a pointer to §4.7, §3's
+class / `pack` / `prepare_batch` fences re-wrapped and the class exception line cut, §3's `unpack` doctest comment
+moved left, §4.7's two DOC blocks re-wrapped for their indent; the scripts now paste the blocks as written, no
+transform; `stepA2.py` reads the registration as §2's fence 4; the tree they make is identical to the one before, by
+`diff -r`; every part-A block found verbatim in the tree); finding 2 (note §2.2's row and §5.2's EXPECT line
+corrected; part R must make `_NoDrawBatch` a type of its own); finding 3 (accepted, for the handover). Prose §4's
+preamble now says the interim `prepare_batch` docstring is `stepA3.py`'s (`NEW_PB`). `remake.sh` takes `TREE=DIR`.
+Scratch: `scratchpad/k4_partA_close/` (`tree1` = the scripts before, `tree2` = after; `prose_to_built.py` the prose
+edit). The six touched modules' doctests: 38 passed on the working tree. **Running:** the suite `-v -n 2`
+(`scratchpad/k4_partA_close/suite_v.log`).
+**Later (the closer).** In the scripts and records, NOT yet on the working tree (the first suite run was on the tree
+as applied above): `_unwrapped` annotated (`stepA3.py`; it had none); the reviewer's N-1 (prose §3 gains "Part A's
+interim texts": the class docstring's paragraph on the entries, which part A's tree still makes true, and the interim
+`prepare_batch` docstring, moved from the script into the prose; `stepA3.py` reads them as §3's fences 7 and 8), N-2
+(build notes at revision 4; §1.8 the 0-d boolean), N-3 (`_require_packed`'s and `_accept_packed`'s `value` its own
+blank-line group, prose §1 and `stepA2.py`). `tree4` = the scripts now; its diff from the working tree is exactly
+these. Next: re-apply (git checkout the 9 library/test files, rerun the five steps), then the final suite.
+Records so far: `k4/partA/records/` (surface, import graph, kept text, any table); tools `k4/partA/` (mutants_A.py,
+surface.py, import_graph.py).
+**State (the closer, after the final suite and the gate).** On the working tree: part A whole, = `remake.sh A1 A2 A3
+A3_tests A4` from `git archive HEAD` (checked identical), including N-1 to N-3, `_unwrapped`, and the strengthened
+`allclose` test (`k4/steps/new_tests/`, copied to the tree). Final suite 1,969 passed / 92,028 subtests (log
+`k4/partA/partA_final_suite_v.log.gz`); gate steps green; mutants 29/29; jit check 17/17; released fits identical;
+records `k4/partA/records/`. **Open, waiting on the orchestrator:** the floor finding (jax 0.4.30's `vmap` rebuilds a
+pytree with `object()` leaves; our unflattens validate and refuse them; `test_packed_frontend::TestPackedVectors::
+test_jax` red on `tttt`). Prototype of the fix (validate a real leaf, build unchecked otherwise) on
+`scratchpad/k4_partA_close/tree5` (NOT the scripts, NOT the tree). The handover `K4_partA_HANDOVER.md` is written
+but for the floor cell (`__FLOOR__`).
+**Closed (the closer, 2026-12-03).** The floor fix applied as ruled (`_rebuilt` in `uniform_tucker_tensor_train`,
+both unflattens; prose §2's fence 5; `stepA2.py`/`stepA3.py`; the new test `test_vmap_reads_the_structure_and_a_real_
+rebuild_is_checked`). On the working tree: part A whole = `remake.sh A1 A2 A3 A3_tests A4` from `git archive HEAD`
+(checked identical). Final suite 1,970 passed / 92,034 subtests; gate steps green; mutants 30/30; floor 122 passed.
+Handover `K4_partA_HANDOVER.md`; records `k4/partA/records/`. Nothing running.
+
+## K4 part T: the implementer (2026-12-03, from ~02:00 CT; scripts on a scratch copy, nothing on the working tree)
+
+State: `k4/partT_progress.md` (the file table, kept current; findings), `k4/partT_LEFT_FOR_PART_R.txt`, the steps
+`k4/steps/stepT_*.py` (+ `_editT.py`: `write(long_lines=n)` for converted lines that were already over 120 columns),
+the measuring shim `k4/partT_shim.py` (part R's refusals approximated; the left-for-R list is recorded by runs on
+`T` + shim). Scratch `scratchpad/k4_partT/` (`A`, `T`, `TS`; `buildT.sh STEP...`, `mkTS.sh`, `run.sh TREE LOG FILES`,
+`reds.py LOG`). Pitfalls met: the `_derivative_data` harness must NOT wrap a bare packed array (it would turn
+`test_uniform_fitting`'s mirroring test into a test of the harness); `_fits.frontend_batch` must not `pack()` an
+entries batch whose index is already one array; a packed frontend batch is checked at entry, so a test reaching the
+engine's check through the frontend with a packed batch meets `unpack_index`'s words first (M3).
+
+## K4 part A: after the review, and part T on the tree (the fix implementer, 2026-12-03)
+
+**On the working tree:** part A = `remake.sh A1 A2 A3 A3_tests A4 A5` (A5 = `k4/steps/stepA5.py`, the review's fixes:
+the narrow rebuild rule, `_rebuilt` in `backend/common.py`, `_require_packed`'s order, the signature columns, the
+test rows; its texts in prose §2 "After part A's build review"). Record: `K4_partA_HANDOVER.md` §8. Scratch:
+`scratchpad/k4_fix_and_T/` (`R` = the fresh remake through A5, `T` = through A5 + the 15 part-T steps, `TS` = `T` +
+the shim; `suite_v.log` the after-review suite). Pitfall met: a `skipTest` inside a `subTest` marks the whole node
+skipped on the floor's pytest (no subtests plugin), hiding its other rows: a version- or behaviour-dependent row goes
+in a node of its own. Part T's steps apply after A5 unchanged (checked on `T`). **Part T is NOT yet on the tree**
+(job 2 waits for the orchestrator's word, after part A's commit).
+
+## K4 part R: the build (the part R implementer, 2026-12-03; step scripts on a scratch copy, nothing on the working tree)
+
+**Read first:** `K4_partR_BUILD_NOTES.md` (readings of the note and prose, the step order, each step's red nodes) and
+`k4/partR_progress.md` (the table of steps and their light runs). **Steps** `k4/steps/`: `stepR1.py` (the translation:
+`_old_sample_ragged` T1/T2, the frontend batch, packed at `x0.N`), `stepR2.py` (`prepare_batch` final E1/E2, `_is_packed`
+gone, the class paragraph, `LocalModel.batch`/`residual`/`jacobian`, the draw's and the validation batch's type before
+their kind, §4.3/§4.4/§6 texts), `stepR3.py` (the uniform methods take `PackedVectors` only: `_require_index_array`,
+`_require_no_edge` (U7), §1's signatures, §4.1/§4.2's docstrings, `_accept_packed`/`_check_sample`/`_as_index`
+deleted), `stepR4.py` (pages: §5's passage, §4.8, §6), `stepR_tests.py` (the 10 left nodes and the coordinator's 3
+additions), `stepR_new_tests.py` (+ `new_tests/partR_*.py.txt`: note §5.1 items 2's entries half, 3, 5, 6, 8, 9 in
+`test_packed_frontend.py`). Remake: `TREE=<dir> ./remake.sh T_derivative_data ... T_jax_absent R1 R2 R3 R4 R_tests
+R_new_tests` (on `b5be7453`; `remake.sh`'s comment says so). Mutants: `k4/mutants_R.py ROOT SCRATCH PYTHON` (12 rows).
+Scratch `scratchpad/k4_partR_build/` (`tree2` = the full chain; `run.sh LOG ARGS` runs pytest there; `longlines.py
+STEP TREE`; logs in `logs/`). **Pitfalls met:** the prose's long lines (the passage, the index comment, a return
+comment) re-wrapped by decision 126's rule; `_require_packed` is one character longer than `_accept_packed`, so the
+continuation lines move right by one (`stepR3.require_calls`); a test that checks its own source for the word `backend`
+must not contain the word; an entries batch with the index as one array is packed already (`pack()` refuses it).
+Part T's step `stepT_frontend_sampling.py` was revised at 04:39 (its `ragged` case restored); `stepR_tests.py`
+converts the revised text, so part R needs part T's revised steps.
+**Later (same, after part A's commit `b5be7453`).** Part T is ON the working tree, uncommitted: the 15 `T_*` steps
+applied with the root (`remake.sh` now starts from `b5be7453`; `BASE=b5be7453^` for part A's steps), then
+`stepT_frontend_sampling.py` changed after part T's review (the `ragged` case of `test_the_uniform_classes` restored)
+and that file re-made from `HEAD` by the step. The left list has 13 nodes. Suite, shim (whole suite), slow tier and
+floor all run and recorded: `K4_partT_HANDOVER.md`. Nothing running.
+
+## K4 part R: the closer (2026-12-03; job 1 on a scratch copy, nothing on the working tree)
+
+**Job 1 done on `scratchpad/k4_partR_close/`** (`T` = `remake.sh T_*` from `b5be7453`, identical to the working tree's
+`t3toolbox/` and `tests/`; `tree` = the full chain `T_* R1 R2 R3 R4 R_tests R_new_tests R5`; `run.sh TREE LOG ARGS`,
+`files.sh` / `files2.sh TREE OUT` the light runs one file at a time, logs in `logs/`; `scan_after.py TREE` the prose's
+DOC/PAIR texts against a built tree; `o5_probe.py`, `o5_fits.py` what the ragged layer says to a `PackedVectors`).
+**New:** `k4/steps/stepR5.py` (O5, after `R_new_tests`; `remake.sh`'s comment says so) with
+`new_tests/partR_o5.py.txt`; prose §0 gains "The ragged layer given a PackedVectors (O5)" and rows T3, T4 (T2's ending);
+5 O5 rows in `k4/mutants_R.py`. **Changed:** `stepR3.py` (two blank lines before `UT3Masks`); prose §1 and §5 say
+where the build re-wrapped (R-D5), §0's U3 its order clause. The reading and the findings: `K4_partR_BUILD_NOTES.md`
+§4 (C1 to C5). **Job 2 not started** (the orchestrator's word): apply `T_*` is already the tree; apply `R1 R2 R3 R4
+R_tests R_new_tests R5` with the root, in that order.
+**Ruled (decision 134):** job 1 accepted; C3 and C4 accepted as built (the handover's departures say C4 with its rows;
+its mutant is `mutants_R.py`'s "O5: the held c not read on entry", killed); C5 left to K5/K6 (the handover's "left to
+later slices", by name, each with what it raises today: build notes §4 C5). Job 2 waits for the orchestrator's word
+(part T's review has the machine).
+**Job 2 (the closer, 2026-12-03), state.** `remake.sh`'s default base is `6af185e5` (part T's commit); part R =
+`R1 R2 R3 R4 R_tests R_new_tests R5 R6` (R6: the fifth reviewer's Q1 to Q5; `new_tests/partR_review5.py.txt`), and the
+padded-width fit `TestAFitAtAPaddedWidth` is in `new_tests/partR_classes.py.txt` (R_new_tests). **On the working tree:
+R1 to R6 applied** (identical to the remake from `6af185e5`). First suite (R1 to R5, before R6): 1,988 passed / 92,283
+subtests, tally vs part T 20 nodes differ, all accounted (`k4/partR_suite1_v.log.gz`, `k4/partR_tally_T_vs_R_suite1.txt`;
+`k1/tally.py --part=k4R`). Mutants on R1..R6 (copy `scratchpad/k4_partR_close/R6`): 28/28 killed. Done for the evidence
+(job2/): released rows = prototype record; released fits = base record but T1's row; surface and import graph vs
+`13439805`; text and site scans; any table. **Next:** the final suite (with R6), the gate (doctests, quickstart, pages,
+examples incl. the two uniform ones vs `job2/ex_base_*.log`, Sphinx -W and the pages read), the slow tier, the floor,
+the handover's placeholders (`K4_partR_HANDOVER.md`: __REPRO__, __TESTS__, __EVIDENCE__, __LATER__, __P19__, __ORCH__).
+**Job 2, later.** Final suite (R1..R6): 1,991 passed / 92,293 subtests; vs the first run only R6's 3 new nodes
+(`k4/partR_final_suite_v.log.gz`, `k4/partR_tally_suite1_vs_final.txt`, `k4/partR_tally_T_vs_final.txt`). Gate on
+R1..R6 (`scratchpad/k4_partR_close/gate/`): doctest-modules 342, quickstart, pages 47, examples 14 (the two uniform
+identical to the base's output, `job2/ex_base_*.log`), Sphinx 0 warnings. Reading the built pages found 3 short
+references K4 wrote that render unlinked: **R7** (`stepR7.py`, docstrings only) applied to the working tree; needs
+doctest-modules + Sphinx again and the pages re-read (then delete `gate*/sphinx_html`, `sphinx_doctrees`). Slow tier
+running (`job2/slow.log`, pid in the shell); then the floor; then the handover's __REPRO__, __EVIDENCE__, __ORCH__.
+**Job 2 done (the closer).** Working tree = `remake.sh R1 R2 R3 R4 R_tests R_new_tests R5 R6 R7` from `6af185e5`
+(checked). Records moved to `k4/partR_records/` (suite logs and tallies, floor, mutants 28/28, slow tier 52 / 13,076,
+released rows and fits, surface, import graph, scans, any tables). Gate with R7: module doctests 342, Sphinx -W 0, pages
+read; Sphinx output deleted. Handover `K4_partR_HANDOVER.md` written. Nothing running.

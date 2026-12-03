@@ -1,0 +1,67 @@
+# ==== TestTheReleasedFormOnAUniformStart
+    def test_a_malformed_old_form_is_refused_in_the_checker_s_words(self):
+        '''The old call form on a uniform start checks its batch and its validation batch with the batch's checker
+        before it packs them at the start's ``N``, so a malformed call is refused in the checker's words, as before
+        part R (the fifth reviewer's Q1): not in the words of ``pack``, nor of the entry's mode-size row, which name
+        calls the user never made.'''
+        G, x0, ww, ya = ut3m.UNIFORM_MANIFOLD, self.x0, self.ww, self.ya
+        narrow = ww[:2] + [ww[2][:, :5]]                                  # mode sizes (4, 5, 5)
+        wide = ww[:2] + [np.concatenate([ww[2], ww[2][:, :1]], axis=1)]   # (4, 5, 7): wider than N = 6
+        rows = [('other mode sizes', lambda: topt.newton_cg(G, 'apply', narrow, ya, x0, max_newton=1),
+                 'vectors[2] has the mode size 5; expected N_2 = 6'),
+                ('a sample wider than N', lambda: topt.newton_cg(G, 'apply', wide, ya, x0, max_newton=1),
+                 'vectors[2] has the mode size 7; expected N_2 = 6'),
+                ('one mode too few', lambda: topt.newton_cg(G, 'apply', ww[:2], ya, x0, max_newton=1),
+                 'vectors must have one array per mode: expected 3, got 2'),
+                ('probe data of other mode sizes',
+                 lambda: topt.newton_cg(G, 'probe', ww, self.yp[:2] + [self.yp[2][:, :5]], x0, max_newton=1),
+                 'the data y of the probe kind (mode 2) has shape (60, 5); it is of the type of z'),
+                ('a validation sample of other mode sizes',
+                 lambda: topt.newton_cg(G, 'apply', ww, ya, x0, max_newton=1, val_sample=narrow, val_data=ya),
+                 'vectors[2] has the mode size 5; expected N_2 = 6')]
+        for row, call, words in rows:
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(ValueError, '^' + re.escape(words)):
+                    call()
+
+    def test_an_old_draw_and_a_validation_batch_on_a_start_padded_wider(self):
+        '''The old call form on a start padded wider than its largest mode (``N = 9``, the mode sizes (4, 5, 6)): an
+        old draw's batches and the validation batch are packed to the start's ``N``, and the fit is the fit at the
+        tight width on the real modes (to rounding; the fifth reviewer's Q5).'''
+        G, ww, ya = ut3m.UNIFORM_MANIFOLD, self.ww, self.ya
+        wide = ut3.UniformTuckerTensorTrain.from_t3(self.x0.to_t3(), N=9)
+
+        def old_draw(rng):
+            i = rng.choice(60, 20, replace=False)
+            return [w[i] for w in ww], ya[i]
+
+        rows = [('mc_sgd, an old draw',
+                 lambda x0: topt.mc_sgd(G, 'apply', ww, ya, x0, np.random.default_rng(0), 20, draw=old_draw,
+                                        max_iter=6)),
+                ('newton_cg, a validation batch',
+                 lambda x0: topt.newton_cg(G, 'apply', ww, ya, x0, max_newton=4, val_sample=ww, val_data=ya))]
+        for row, fit in rows:
+            with self.subTest(row=row):
+                x, stats = fit(wide)
+                xt, stats_t = fit(self.x0)
+                self.assertEqual((x.N, xt.N), (9, 6))
+                X, Xt = x.to_dense(), xt.to_dense()
+                self.assertTrue(np.allclose(X, Xt, rtol=1e-9, atol=1e-9 * np.linalg.norm(Xt)))
+# ==== TestTheRefusals
+    def test_the_hessians_read_c_before_the_directions(self):
+        '''The three Hessians read their arguments in their order: the sample, ``c``, then the directions. Given a
+        ``c`` of the wrong form and malformed directions, each refuses ``c`` (the fifth reviewer's Q2).'''
+        ux, U = self.ux, 'UniformTuckerTensorTrain.'
+        bad_dirs = (1, 2)
+        ragged_c = list(self.pc.unpack())
+        rows = [('probe_corewise_hessian', lambda: ux.probe_corewise_hessian(self.pw, ragged_c, bad_dirs),
+                 U + 'probe_corewise_hessian: c is a PackedVectors, the packed array with the mode sizes it was packed '
+                     'from; got a list (ragged)'),
+                ('apply_corewise_hessian', lambda: ux.apply_corewise_hessian(self.pw, self.pc, bad_dirs),
+                 U + 'apply_corewise_hessian: c is one array (it has no mode axis); got a PackedVectors'),
+                ('entries_corewise_hessian', lambda: ux.entries_corewise_hessian(self.index, self.pc, bad_dirs),
+                 U + 'entries_corewise_hessian: c is one array (it has no mode axis); got a PackedVectors')]
+        for method, call, words in rows:
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(TypeError, '^' + re.escape(words) + ';'):
+                    call()

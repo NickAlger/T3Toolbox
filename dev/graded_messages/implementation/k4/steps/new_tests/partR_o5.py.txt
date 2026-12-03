@@ -1,0 +1,102 @@
+class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
+    '''The ragged layer given the frontend's ``PackedVectors`` where the ragged form of a per-mode object is due is told
+    its ``.unpack()`` (prose §0, O5a to O5d: the sample, an ambient and a corewise transpose's ``c``, a Hessian's, a
+    tangent's, a ragged fit's probe data), and so is the old call form (T2's ending, T3, T4); each a ``TypeError``, the
+    layer's exception for a wrong container, with its exact words. The same calls given one bare packed array or a dict
+    keep the words they had (the ``unpack_vectors`` clause, then what was given): only a ``PackedVectors`` changes.'''
+
+    PV = '; got a PackedVectors (its .unpack() is the ragged form)'
+    UNPACK = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'
+    VECTORS = ('vectors must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,) (the ragged '
+               'form: check before packing, since a packed array has lost the widths N_i)')
+    HELD = ('sampling_variables: on a ragged frame the held %s (the c of a transpose, the r of a Hessian) is a tuple '
+            'or a list of 3 arrays, one per mode')
+
+    def setUp(self):
+        self.x, self.ux, v = uniform_point()
+        self.vr = v.to_t3tangent()
+        rng = np.random.default_rng(13)
+        self.ww = [rng.standard_normal((3, n)) for n in SHAPE]
+        self.c = [rng.standard_normal((3, n)) for n in SHAPE]
+
+    def calls(self):
+        '''(row, the call, the per-mode object it is given in another form, a call taking that form, the words before
+        the ending).'''
+        x, vr, ww, c, T = self.x, self.vr, self.ww, self.c, t3m.T3Tangent
+        return [
+            ('O5a', 'TuckerTensorTrain.probe, ww', ww, lambda a: x.probe(a), self.VECTORS),
+            ('O5a', 'TuckerTensorTrain.apply, ww', ww, lambda a: x.apply(a), self.VECTORS),
+            ('O5a', 'TuckerTensorTrain.probe_corewise_transpose, ww', ww,
+             lambda a: x.probe_corewise_transpose(a, c), self.VECTORS),
+            ('O5a', 'T3Tangent.probe, ww', ww, lambda a: vr.probe(a), self.VECTORS),
+            ('O5b', 'TuckerTensorTrain.probe_ambient_transpose, c', c,
+             lambda a: t3.TuckerTensorTrain.probe_ambient_transpose(ww, a),
+             't3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode'),
+            ('O5c', 'TuckerTensorTrain.probe_corewise_transpose, c', c,
+             lambda a: x.probe_corewise_transpose(ww, a), self.HELD % 'Jp'),
+            ('O5c', 'TuckerTensorTrain.probe_corewise_hessian, c', c,
+             lambda a: x.probe_corewise_hessian(ww, a, x.data), self.HELD % 'r'),
+            ('O5c', 'T3Tangent.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), self.HELD % 'Jp'),
+            ('O5d', 'a ragged fit, the batch of the backend: check, y', c,
+             lambda a: fb.LeastSquaresBatch('probe', (), ww, a).check(SHAPE),
+             'the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check '
+             'before packing, since a packed array has lost the widths N_i)'),
+            ('O5d', 'a ragged fit, the engine: y', c,
+             lambda a: sv.sampling_variables('probe', vr.frame.data, ww, ('r',), y=a),
+             'sampling_variables: on a ragged frame y of the probe kind is a tuple or a list of d arrays, one per '
+             'mode')]
+
+    def test_a_packed_vectors_is_told_its_unpack(self):
+        for row, call, value, f, words in self.calls():
+            with self.subTest(row=row, call=call):
+                with self.assertRaisesRegex(TypeError, exactly(words + self.PV)):
+                    f(PackedVectors.pack(value))
+
+    def test_one_bare_array_and_a_dict_keep_their_words(self):
+        '''A bare packed array meets the words it met before O5; a dict, the same words with what it is. (A dict held as
+        the ``c`` of a corewise transpose or a Hessian was a ``KeyError`` or a ``ValueError`` before; its container is
+        now read on entry, as ``y``'s is.)'''
+        for row, call, value, f, words in self.calls():
+            for given, label, a in (('one array (packed)', 'one bare array', PackedVectors.pack(value).array),
+                                    ('a dict', 'a dict', {})):
+                with self.subTest(row=row, call=call, given=label):
+                    with self.assertRaisesRegex(TypeError, exactly(words + self.UNPACK + '; got ' + given)):
+                        f(a)
+
+    def test_the_old_call_form(self):
+        '''The 2026.5.0 call form is not widened (a ``PackedVectors`` is not one of its forms): T2 on a ragged start
+        says what it was given, T3 refuses a sample on a uniform start that is neither of its forms (it met an
+        ``IndexError``), T4 the probe data (it met ``unpack_vectors``' words). One bare packed array stays T2's on a
+        ragged start and runs on a uniform one, as in 2026.5.0.'''
+        x, ux, ww, P = self.x, self.ux, self.ww, PackedVectors.pack
+        G, U = t3m.MANIFOLD, ut3m.UNIFORM_MANIFOLD
+        y, ya = list(x.probe(ww)), x.apply(ww)
+        d = [np.stack([a, a]) for a in y]
+        T2 = 'newton_cg: the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of d arrays'
+        T3 = ('newton_cg: the old call form takes a sample on a UniformTuckerTensorTrain as a tuple or a list of d '
+              'arrays, or one packed array')
+        T4 = 'newton_cg: the old call form takes the probe data as a tuple or a list of d arrays, or one packed array'
+        rows = [('T2', 'a PackedVectors', lambda: topt.newton_cg(G, 'apply', P(ww), ya, x, max_newton=1), T2 + self.PV),
+                ('T2', 'one bare array', lambda: topt.newton_cg(G, 'apply', P(ww).array, ya, x, max_newton=1),
+                 T2 + '; got one array (packed)'),
+                ('T2', 'a dict', lambda: topt.newton_cg(G, 'apply', {}, ya, x, max_newton=1), T2 + '; got a dict'),
+                ('T3', 'a PackedVectors', lambda: topt.newton_cg(U, 'apply', P(ww), ya, ux, max_newton=1),
+                 T3 + self.PV),
+                ('T3', 'pp a PackedVectors',
+                 lambda: topt.newton_cg(U, 'probe_derivatives', (ww, P(ww)), d, ux, order=1, max_newton=1),
+                 T3 + self.PV),
+                ('T4', 'a PackedVectors, ragged start',
+                 lambda: topt.newton_cg(G, 'probe', ww, P(y), x, max_newton=1), T4 + self.PV),
+                ('T4', 'a PackedVectors, uniform start',
+                 lambda: topt.newton_cg(U, 'probe', ww, P(y), ux, max_newton=1), T4 + self.PV),
+                ('T4', 'derivative data, a PackedVectors',
+                 lambda: topt.newton_cg(G, 'probe_derivatives', (ww, ww), P(d), x, order=1, max_newton=1),
+                 T4 + self.PV),
+                ('T4', 'a dict', lambda: topt.newton_cg(G, 'probe', ww, {}, x, max_newton=1), T4 + '; got a dict')]
+        for row, label, f, words in rows:
+            with self.subTest(row=row, given=label):
+                with self.assertRaisesRegex(TypeError, exactly(words)):
+                    f()
+        with self.subTest(row='a released form', given='one bare array on a uniform start'):
+            out, _ = topt.newton_cg(U, 'apply', P(ww).array, ya, ux, max_newton=1)
+            self.assertIsInstance(out, ut3.UniformTuckerTensorTrain)

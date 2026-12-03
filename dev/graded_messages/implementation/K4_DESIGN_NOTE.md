@@ -166,7 +166,7 @@ Log `k4/proto_suite_v.log.gz`; red list by node with its cause read off its fail
 | `test_jax_absent`'s subprocess scripts (a uniform call or a backend batch at an entry) | 2 | |
 | the frontend batch refusing a bare packed sample (B1) | 1 | `test_optimizers_frontend::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point` |
 | `fitting.LeastSquaresBatch is backend.fitting.LeastSquaresBatch` asserted | 1 | `test_least_squares_oracle::TestTheOracle::test_reachable_from_the_frontend` |
-| a user's batch type no longer `check`ed at entry (the prototype's error, corrected in the design: §3.6) | 1 | `test_optimizers_frontend::TestFrontendOnlyAndUserOracles::test_a_user_batch_without_a_draw` |
+| a user's batch type no longer `check`ed at entry (read so at revision 0; **corrected by part A's build, decision 126**: the test makes "a user's own type" by subclassing the batch's *name*, so with the frontend name the stub is a frontend batch, handed over as `.data`, and never reaches the backend's "has no take"; red under the final design too, not only the prototype's error. Part A gives the stub the backend class as base, what it subclassed before; **part R** (E1 refuses a backend batch, subclasses included) must make it a type of its own) | 1 | `test_optimizers_frontend::TestFrontendOnlyAndUserOracles::test_a_user_batch_without_a_draw` |
 
 No node is red for a numerical reason; every one is a call form or a type the design changes on purpose, or the one
 prototype error. **The uniform frontend's sampling results are otherwise right**: the tests that already passed packed
@@ -672,7 +672,8 @@ a mechanical rewrite breaks wherever the same object also serves another use):
   `test_optimizers_frontend::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point` (a
   packed batch built by hand from bare arrays: built from `PackedVectors`, and the refusal of bare arrays a row of B1),
   `test_jax_absent`'s two scripts (their uniform calls and batches converted in the script strings), and the user-batch
-  test, which passes once the design's §3.6 (the user batch's own `check`) is built.
+  test (corrected by part A's build, §2.2's row: its stub subclasses the batch's name; part A bases it on the backend
+  class, part R makes it a type of its own, since E1 refuses backend batches and their subclasses).
 
 - **MASKED by a `ValueError` (M3, round 2): a rule for part T.** A converted test whose subject is the **engine's**
   structural check of a packed operand (its `d`, its `N`) meets the frontend's U4 or U5 first, a `ValueError` too, so
@@ -749,7 +750,7 @@ reviewed and committed there, squashed at the end:
   `k4_values_record.py` (105 of 105 arrays bitwise between the caller packing and the engine packing, on today's
   tree); the nodes whose call is refused only in part R compare as unchanged. And by mutants on the identical library. Left to part R: the refusal rows that
   today assert an old form runs, the `LocalModel` residual/jacobian readers (their type changes in R), measured by a run.
-- **Part R (the removals).** The refusals (U, I, E rows), `_check_sample`, `_as_index`, `_is_packed` deleted, the
+- **Part R (the removals).** The refusals (U, I, E rows), adam's warning and texts (D18, prose §6), `_check_sample`, `_as_index`, `_is_packed` deleted, the
   `LocalModel` wrapping, the translation's packing, `_frontend_draw` the hand-over, the texts of prose §4, the page
   passage, the remaining new tests (§5.1 items 3, 5, 6, 8, 9). Ends green.
 
@@ -814,6 +815,14 @@ is the audit's question). **Left** in what it touches:
   values pass), not K1's backend batch's (static fields only): F6.
 - **D17. The frontend `data_metric` selects the padding to zero with its mode sizes** (F4), so every `PackedVectors`
   the library returns is canonical; `take` returns the batch's own padding, as given, and says so.
+- **D18. `adam` on a manifold geometry: allowed, ill-advised and unsupported** (decision 125; the maintainer: "I
+  recommend we allow the user to use adam on the manifold if they want to (for whatever reason, perhaps
+  experimentation), but warn them that it is ill-advised and un-supported"). Part R: the frontend's `RuntimeWarning`
+  (one per call, `stacklevel=3` as today) says so with the reason in the mathematics and no figure that will go stale;
+  `adam`'s frontend and backend docstrings, the page and the glossary say it in brief; the test matches "ill-advised and
+  unsupported". The backend's `adam` gets a sentence, no warning (it cannot tell the geometry's kind without a
+  T3-specific import or a new protocol member). Texts: prose §6. **For P19:** adam on a manifold geometry is
+  unsupported; its iterates differ from 2026.5.0's at about 1e-3 after a few steps, as its 2026.5.0 warning allowed.
 - **D13. A packed entries batch has no mode sizes**: nothing to compare at entry; the engine checks the index's `d`,
   dtype and range (an index has no edge).
 

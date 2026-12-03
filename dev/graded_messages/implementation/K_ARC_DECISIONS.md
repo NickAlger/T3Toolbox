@@ -955,7 +955,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
      upgrade notes; and for the ledger of deferred items: a Riemannian adam with transported moments would be new
      design work. **A gap in the refactor's own evidence, noted:** no battery of P12a or P16 ran adam on a manifold
      geometry against the release (every adam row was corewise).
-124. **K4's design approved** (signed off in round 3, 2026-12-02, 23:10 CT; revision 4; three rounds, two reviewers).
+124. **K4's design approved** (signed off in round 3, 2026-12-02, 23:08 CT; revision 4; three rounds, two reviewers).
      Round 2's two findings, ruled: the frontend `pack()` with no `N` takes the largest width of its members (a
      probe batch of `y` only, or of a full weight only, is legal and reached the backend's raw `IndexError`);
      **`PackedVectors.allclose` returns a 0-d boolean array and runs under `jit`, as the uniform tensor train's**
@@ -965,3 +965,179 @@ Disk: 19 GB free now (8 GB when the session stopped).
      at 1e-9 (the `eps` change of P16). **Built in three parts on the side branch `k4-wip`: A (additive), T (the
      tests), R (the refusals and removals)**; part A's builder has been writing its step scripts on a scratch copy
      since round 2 began; a third reviewer, oriented fresh, takes part A's build review.
+125. **The maintainer on adam on a manifold geometry (2026-12-02, 23:10 CT, after entry 123):** "I don't think adam
+     actually makes sense on the manifold because the entries of the representation have no meaning there. ... I
+     recommend we allow the user to use adam on the manifold if they want to (for whatever reason, perhaps
+     experimentation), but warn them that it is ill-advised and un-supported." What the library does today (Claude's
+     answer to his question whether it was supported or merely not blocked): it has been allowed with a
+     `RuntimeWarning` since 2026.2.0, deliberately (a CHANGELOG entry; the same release fixed a crash of adam on a
+     ragged manifold at a non-minimal start, so the path was exercised), but the warning says only "It runs, but
+     COREWISE is the intended geometry", and quotes a figure the investigation supersedes. **So: no change of
+     behaviour; the words change.** K4's part R (which rewrites the optimizers' texts) makes the warning, `adam`'s
+     docstring and the fitting page say ill-advised and unsupported, with the reason in the mathematics and no
+     figure; the test matches the words; P19's upgrade notes carry a line. Entry 123's judgement stands confirmed.
+126. **K4's part A stands as step scripts on a scratch copy** (the backend batch's shared reader and `repr`;
+     `PackedVectors` complete, with the uniform methods accepting it beside today's forms through one interim
+     private branch; the frontend batch with `pack`, `unpack` and `prepare_batch`; 7 test nodes converted; a new
+     test file of 23 tests), all light runs green; its builder ran out of context and a closer with a bounded
+     orientation applies the scripts to the working tree, makes the long runs and writes the handover. **Ruled on
+     the builder's findings:** `prepare_batch` and the private `_setup` take a required `who` in part A already (the
+     final signature; `prepare_batch` was not in 2026.5.0, so no released signature changes); the note's claim
+     about one test was wrong (a test that makes "a user's own batch type" by subclassing the batch's name): part A
+     gives its stub the backend class as base, and part R must make it a type of its own; the prose's blocks are
+     brought to what is built where indentation pushed a line past 120 columns. **The adam texts of entry 125 are
+     drafted as part R's** (the warning says ill-advised and unsupported, the reason in the mathematics, no figure;
+     the backend's `adam` gets a docstring sentence and no warning, since the backend optimizer cannot tell a
+     manifold geometry without a T3-specific import: accepted).
+127. **Part A, a finding on the floor's jax, ruled.** On jax 0.4.30 every `jax.vmap` over a `PackedVectors` argument
+     failed: that jax rebuilds an argument's pytree with placeholder leaves (`object()`) to read its structure on
+     every `vmap` (jax 0.10 does so only on its error path), and the class's unflatten validated what it was given
+     (entry 118 (e)). The frontend batch likewise. **Ruled: each unflatten validates when the rebuilt leaves are
+     real values (arrays, tracers, abstract shapes) and otherwise builds the object unchecked**, through one
+     private helper; a real but wrong rebuild is still refused, and a test pins that an object built from
+     placeholders never reaches a user. **Found by the orchestrator while checking the precedent, outside the arc,
+     for the maintainer:** on the floor's jax, `jax.vmap(lambda y: y.norm())(x)` over a stacked `TuckerTensorTrain`
+     fails with `AttributeError: 'object' object has no attribute 'shape'`: the library's existing pytree classes
+     validate in `__post_init__` and have the same weakness on the older jax; it predates this arc and K4 does not
+     touch them. The first full suite run of part A on the working tree: 1,969 passed, every node of the base
+     present and green with its subtest count, the 23 new ones added.
+128. **Ruled by the maintainer on the `vmap` finding of entry 127 (2026-12-03, 01:25 CT):** "Restricting ragged vmap
+     to newer jax is fine. Using the built in batching and stacking mechanism is the recommended approach. Vmap is
+     nice-to-have if it works, but not worth bending over backwards to support." So: **the library's existing
+     pytree classes are not repaired** for `vmap` on the older jax; **for P19:** one sentence in
+     `docs/batching_and_stacking.md` §7, where it says "Ragged objects `vmap` fine with default axes": that this
+     needs a newer jax than the floor's 0.4.30, and that the library's own stacks are the recommended way to batch.
+     **Claude's reading for K4, told to him:** entry 127's ruling stands for the two new classes (their rebuild
+     tolerates jax's placeholder leaves and validates every real rebuild): it is about ten lines, it is what jax's
+     own documentation asks of a custom pytree's constructor, and without it a user's `in_axes` mistake on current
+     jax, whose error path makes the same placeholder rebuild, would surface as the library's validation error in
+     place of jax's message. If he prefers the new classes to behave as the old ones, the helper comes out and the
+     `vmap` rows are skipped on the older jax.
+129. **The maintainer (2026-12-03, 01:30 CT), after Claude's account of what a repair of the old classes would
+     take:** "Please make a note of this in the list of things to consider for Part 3." Done: a bullet in
+     `dev/HANDOFF.md`'s backlog, beside "Before the release, after Parts 1 and 2: consider this backlog" (the
+     finding, his ruling of entry 128, what the repair would be, the narrow rule to keep, the tests it needs).
+     **Put to part A's review as a consequence:** whether K4's helper should use the same narrow rule (only a bare
+     `object()` leaf skips validation) and not the broad one (anything that is not a real value).
+130. **K4's part T is written as step scripts on a scratch copy of part A while part A is reviewed** (15 scripts;
+     106 of the 117 nodes converted, each file with the same passed and subtest counts before and after on part A's
+     library; 10 left for part R with reasons: the tests that assert today's forms run, the refusal rows, two
+     expectation rows, and one test masked by a `ValueError`; 1 was part A's). Its implementer measured with a shim
+     that approximates part R's refusals: on the converted copy exactly the nodes left for R are red. The tests'
+     backend harness keeps the backend class and gains one function that builds the frontend batch from the same
+     members (the design's "`old_model` alone" was too narrow: the fitting tests and the sweeps reach the frontend
+     entry through their own call sites). A finding about part A, passed to its reviewer: a refusal crashed while
+     building its message when `order` is an integer.
+131. **Part A's build review: NOT YET on two small should-fix findings, nothing moved that part A promised not to
+     move** (`K4_partA_REVIEW_r1.md`: the reviewer's own suite run equal to the closer's; the tally by label; 105
+     values bitwise in both call forms; the released rows and old-form pins unchanged; the surface showing only the
+     new names; no unnamed unit in the scope check; 24 of 25 mutants killed). **Ruled:** (a) **the rebuild rule is
+     narrow** (the reviewer measured the broad rule handing a malformed object back to a user:
+     `tree_map(lambda a: a.shape, pv)` returned a `PackedVectors` whose array was a tuple): a leaf skips the
+     constructor only if it is one of jax's structural placeholders: a bare `object()` (jax 0.4.30, on every
+     `vmap`), or jax's class named `PytreeLeaf` (current jax, on its `in_axes` error path), recognised by its type's
+     name and module and not by importing a private jax name; everything else is a real rebuild and is validated.
+     (b) The helper lives in `backend/common.py`, where the library's other pytree classes could share it (entry
+     129). (c) A test pins that a packed batch is checked at entry, before any work (the surviving mutant). (d) A
+     refusal that crashed while building its message for an integer `order` is fixed in part A, its final home.
+     The fixes are one more step script by an implementer with a narrow orientation, the suite run again; the
+     orchestrator reads that diff and commits; the same implementer then brings part T onto the tree.
+132. **Part A approved and committed on `k4-wip`** (2026-12-03, 04:22 CT). The after-review fixes are step A5 (the
+     narrow rebuild rule in `backend/common.py`; the tests that tell it from the broad one; the check at entry
+     pinned; the integer `order`; a signature's columns); 33 of 33 mutants killed; the suite after the last change
+     1,971 passed, only the new rows differing from the reviewed run; the orchestrator read the diff against the
+     reviewed tree (three library files, as ruled) in place of a second review round. **Left as found, for the
+     record:** on the floor's jax a wrong `in_axes` over a `PackedVectors` surfaces as an `AttributeError` from the
+     object's `repr` (that jax prints the placeholder-built object in its own error message); not repaired, by
+     entry 128's rule that `vmap` on the older jax is nice to have.
+133. **K4's part R is written as step scripts on a scratch copy while part T is closed** (the translation; where a
+     batch enters, `LocalModel`, the texts; the uniform methods' refusals and the removals; the pages; the tests
+     converted and the new ones), every light run green, 12 of 12 mutants killed, the released-fits rows equal to
+     the base's, each step's red nodes predicted and then confirmed. From its builder, accepted: a draw and
+     `newton_cg`'s validation batch check a batch's type before its kind (part A's tree checked the kind first, so a
+     backend batch of another kind got a `ValueError` where the table says the container's `TypeError`; a new test
+     row found it); padding selection on `LocalModel`'s results removed as dead code (the engine already returns
+     zero padding, and the mutant survived); the pins of the released call form in a class of the new test file;
+     `ux.entries(np.array(3))`, never a working call, now meets the engine's `ValueError`. **Not accepted:** it did
+     not build the design's O5 (the ragged frontend given a `PackedVectors` names its `.unpack()`), "in no part's
+     list": the design recommended it for part R and both design reviewers agreed; it is built in part R. From part
+     T's reviewer, before the review: the list left for part R missed an oracle sweep's reader of a uniform model's
+     Jacobian as a bare array (the implementer's shim does not model the wrapping), and one conversion had turned a
+     test of the old form's acceptance into a duplicate, losing an assertion: restored and left for part R.
+134. **Part R's closer, on the scratch copy: the designed item O5 is built, and its reading of part R's diff is
+     ruled.** O5: a `PackedVectors` where the ragged form is due gets "...; got a PackedVectors (its .unpack() is
+     the ragged form)" from one private helper of `packing` that recognises the class by its type's name (the
+     backend imports nothing of the frontend); every other form keeps its words, so K3's exact-word tests pass
+     unchanged. **Accepted, more than slips:** (a) part R's translation crashed on a `PackedVectors` given in the old
+     call form (an `IndexError`; words naming a function the user never called): refused with rows of its own, not
+     accepted, since the old form is kept and not widened; (b) to reach the ragged `c` of a corewise transpose or a
+     Hessian, held per-mode variables have their container checked on the engine's entry on a ragged frame, beside
+     `y` and the full weight, with the words a bare array got; a dict held there becomes that `TypeError` (it was a
+     `KeyError` or a `ValueError`). **Left to K5 or K6, recorded:** the objects with no edge given as a
+     `PackedVectors` (the ragged apply and entries `c`; the old form's entries index), which get the engine's or
+     numpy's raw message; the raw-backend paths (the backend batch's reader of `W`; two probe-data refusals in
+     `jets`) that do not name `.unpack()`. The chain remade on part T's final scripts equals the builder's and the
+     working tree; 17 of 17 mutants killed.
+135. **Part T approved and committed on `k4-wip`** (2026-12-03, 09:20 CT; signed off in round 1 with no blocking or
+     should-fix finding). The reviewer's evidence: the suite twice with its witness, on part A's tests and on part
+     T's final ones (1,977 nodes the same by node and subtest label); the values on the real modes node by node
+     (about 758,000 hashes: 1,976 nodes the same, none differing only in padding, one differing by design: the
+     masked test that now reaches the check it is named for; the recorded exceptions changed on that node only);
+     the AST diff (no exception type, regex, assertion, `subTest` or case lost); the forms against the 13 nodes
+     left for part R (11 still hand the uniform frontend a form part R refuses, all listed, none unlisted; the two
+     the forms cannot show confirmed by a run and by reading); 15 mutants on one library with both sets of tests
+     (no lost kill on the common and new paths; three expected losses on the path part R removes). **For the
+     backlog, found in passing:** `test_fitting::TestUniformLayerLocalModel::test_same_frame_guard` draws from the
+     global random generator unseeded (the suite is described as seeded per test). **For the maintainer, noticed by
+     two agents:** an untracked, git-ignored file `t3toolbox/backend/.claude/settings.local.json` from June sits
+     inside the package directory; left alone.
+136. **Part R is built and closed on the working tree and sent to review** (2026-12-03, 11:50 CT; three implementers in
+     turn; nine step scripts on part T's commit). The first whole suite run showed only what the lists named; the
+     final one: 1,991 passed, none failed; against part T's log 20 new nodes and 3 converted nodes with more
+     subtests, the five renamed nodes mapped; the gate, the slow tier and the floor green; the two uniform examples
+     byte for byte their output before K4; 28 of 28 mutants killed. Taken in during the closing, from the reviewers'
+     preparations: the old call form on a uniform start checks its batch before packing it (its refusals had come
+     back in the words of things the user never called); a fit, an old draw and a validation batch at a padded
+     width, a case no frontend fit covered before K4; the Hessians' one order of checks; a stale opening on the
+     uniform-equivalence page; and, from the closer's reading of the built pages, three references K4 wrote that
+     rendered unlinked (Sphinx is not nitpicky, so nothing warned). **For P19 or a docs pass, found in passing:**
+     about 80 short references on the touched modules' pages render unlinked and predate K4. **Done at the
+     maintainer's word during the closing:** the stray untracked file `t3toolbox/backend/.claude/
+     settings.local.json` (an old permissions file from June, entry 135) and its empty folder deleted.
+137. **Part R's review stopped unfinished, and a sixth K4 reviewer finishes it** (2026-12-03, 12:05 CT). The fifth
+     reviewer did the static half on the final tree with no finding against the build (the remade tree equal to
+     the working tree; 295 refusal rows passing, each message's named fix run; no silent wrong answer in the
+     released rows; 25 old-form rows giving 2026.5.0's fitted tensors to below 1e-14, the others expected; the
+     scope of the diff; the texts; its five points taken) and ran out of context with its suite run at 40%; it did
+     not sign off, as asked. **The lesson, again:** a reviewer whose preparation used two thirds of its context
+     cannot also make five long runs; the successor's brief starts its first long run before it reads, and bounds
+     its reading to what the runs are judged against. The runs owed: the suite with the value witness against
+     part T's reviewed run; the gate and the built pages; 41 and 28 mutants; the slow tier; the floor.
+138. **The maintainer (2026-12-03, 13:18 CT): another session is starting, to plan future improvements; it reads the
+     library and may create new documents in `dev/`; the K arc continues as planned.** Consequences for the
+     orchestrator: commits go on staging files by name (never `git add -A` or a whole folder that the other session
+     may write in); an untracked file in `dev/` that no agent of this arc wrote is the other session's and is left
+     alone; branch switches (the squash onto `graded-messages`) are made only on a tree whose uncommitted files are
+     none of this arc's.
+139. **Part R's review, round 2 (the sixth reviewer's runs): NOT YET on one missing test and two runs it could not
+     finish; the code right.** Its own runs on the final tree: the suite with the value witness (1,991 passed, the
+     handover's count); the tally by node and subtest label against part T's reviewed run (20 new, 3 with more
+     subtests, none fewer, none gone; four nodes whose labels differ, each explained); the values on the real modes
+     (1,965 nodes the same; 12 differing, 10 the converted nodes and 2 through the changed order of two checks, each
+     explained); 14 nodes handing the uniform frontend a refused form, all refusal tests; the gate and the built
+     pages (the references part R re-linked all link; the two classes named `LeastSquaresBatch` never confused);
+     40 of 41 and 28 of 28 mutants. **The surviving mutant is the finding:** no test checked that `newton_cg` reads
+     the validation batch's type before its kind (entry 133's change): one row. Fixed with a cosmetic point as one
+     more step by an implementer with a narrow orientation, the suite run again. **The two runs the reviewer could
+     not finish (the slow tier; the floor) are made by the orchestrator on the final tree**, as in K1 (entry 81);
+     the closer's own runs of both were green.
+140. **Part R approved and committed on `k4-wip`** (2026-12-03, 16:15 CT). The after-review fix (step R8: the one test
+     row; a blank line grouping `_old_fit`'s signature) was made by an implementer whose session ended on an expired
+     login with its suite still running; the orchestrator finished the step: read the fix's diff against the
+     reviewed tree (four lines, as asked), repeated the remake (identical to the working tree), read the suite
+     (1,991 passed, 92,294 subtests; against the reviewer's run of the reviewed tree one node differs, the new
+     row), and made the two runs the second review round could not finish: the slow tier (52 passed, 13,076
+     subtests) and the floor (the seven changed test files and the four changed pages, all passing). **A mistake
+     of the orchestrator's, recorded:** it started those runs with `nohup` and ended its turn, so nothing told it
+     when they finished, and the arc stood idle for 35 minutes until the maintainer asked; a detached run is
+     started with the harness's background mode, which notifies.
