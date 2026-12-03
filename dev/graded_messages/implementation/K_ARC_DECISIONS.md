@@ -1019,3 +1019,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      finding, his ruling of entry 128, what the repair would be, the narrow rule to keep, the tests it needs).
      **Put to part A's review as a consequence:** whether K4's helper should use the same narrow rule (only a bare
      `object()` leaf skips validation) and not the broad one (anything that is not a real value).
+130. **K4's part T is written as step scripts on a scratch copy of part A while part A is reviewed** (15 scripts;
+     106 of the 117 nodes converted, each file with the same passed and subtest counts before and after on part A's
+     library; 10 left for part R with reasons: the tests that assert today's forms run, the refusal rows, two
+     expectation rows, and one test masked by a `ValueError`; 1 was part A's). Its implementer measured with a shim
+     that approximates part R's refusals: on the converted copy exactly the nodes left for R are red. The tests'
+     backend harness keeps the backend class and gains one function that builds the frontend batch from the same
+     members (the design's "`old_model` alone" was too narrow: the fitting tests and the sweeps reach the frontend
+     entry through their own call sites). A finding about part A, passed to its reviewer: a refusal crashed while
+     building its message when `order` is an integer.
