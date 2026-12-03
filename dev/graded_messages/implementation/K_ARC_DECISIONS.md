@@ -1001,3 +1001,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      validate in `__post_init__` and have the same weakness on the older jax; it predates this arc and K4 does not
      touch them. The first full suite run of part A on the working tree: 1,969 passed, every node of the base
      present and green with its subtest count, the 23 new ones added.
+128. **Ruled by the maintainer on the `vmap` finding of entry 127 (2026-12-03, 01:25 CT):** "Restricting ragged vmap
+     to newer jax is fine. Using the built in batching and stacking mechanism is the recommended approach. Vmap is
+     nice-to-have if it works, but not worth bending over backwards to support." So: **the library's existing
+     pytree classes are not repaired** for `vmap` on the older jax; **for P19:** one sentence in
+     `docs/batching_and_stacking.md` §7, where it says "Ragged objects `vmap` fine with default axes": that this
+     needs a newer jax than the floor's 0.4.30, and that the library's own stacks are the recommended way to batch.
+     **Claude's reading for K4, told to him:** entry 127's ruling stands for the two new classes (their rebuild
+     tolerates jax's placeholder leaves and validates every real rebuild): it is about ten lines, it is what jax's
+     own documentation asks of a custom pytree's constructor, and without it a user's `in_axes` mistake on current
+     jax, whose error path makes the same placeholder rebuild, would surface as the library's validation error in
+     place of jax's message. If he prefers the new classes to behave as the old ones, the helper comes out and the
+     `vmap` rows are skipped on the older jax.
