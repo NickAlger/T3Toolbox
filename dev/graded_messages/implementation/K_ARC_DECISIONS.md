@@ -1177,3 +1177,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      bare packed array built for other mode sizes at the same `N` is accepted and read wrongly. **Put to the
      maintainer:** the name `sampling_variables.frame_padded_width(frame)` for the new reader of a uniform frame's
      padded width (the implementer and the reviewer each chose it independently).
+143. **K5's design approved** (signed off in round 2, 2026-12-03, 18:10 CT; revision 1; no finding left). On the rebuilt
+     prototype, with the reviewer's own tools: only the listed keys move against today (530 of 550 arrays bitwise,
+     12 signed zeros, 8 by rounding, at most 2.2e-16); its junk matrix clean in every block, `ut3_unscale_coordinates`
+     included; 64 of 65 of its refusal rows (the last designed and not prototyped: checked first in part R's
+     review). **Built in three parts on the side branch `k5-wip`: T (the tests whose call form changes, on the
+     unchanged library), S (the selection masking, the single-operation data-space steps and the shape reads:
+     values the same), R (the refusals, the deletions, the texts).** Builders for T and S have been writing their
+     step scripts on scratch copies since round 1; a second reviewer, oriented fresh, prepares the build reviews.
+     Open with the maintainer: the name `frame_padded_width` (part R's).

@@ -963,3 +963,45 @@ survivor, `ORDER-VAL-KIND-FIRST`: finding 1, a missing test row); `r5_refusals.p
 doctest on the final tree. **Owed:** the slow tier (stopped at about 10 minutes when I had to hand back) and the
 floor (`scratchpad/k4_reviewer6/floor.sh`, not run); the fix's mutant rerun. My records: `scratchpad/k4_reviewer6/`
 (`runs/R6.gw*` the witness's records, `out/` the reports); my copy `R/` deleted (remake it). Nothing is running.
+
+## K5 (reviewer of K5's design, 2026-12-03)
+
+- **Where things stand:** `k5/REVIEWER_PRENOTES.md` is my first look, written before the design note.
+  `K5_DESIGN_REVIEW_r1.md`: NOT YET on four should-fix findings, F1 to F4. `K5_DESIGN_REVIEW_r2.md`: **SIGN OFF**.
+  Its last section says what each part's build review checks first (T, S, R).
+- **The lesson, again, for whoever takes the build reviews: start your first long run before you read.** At part T,
+  that run is the suite `-v -n 2` with `k5_ragged_witness` and K4's `r5_witness`. Wait on a run's records file or its
+  PID, never with `pgrep -f` from a shell whose command line holds the pattern (I nearly did).
+- **My tools** (`k5/reviewer_tools/`; run with `PYTHONPATH=<tree>[:<this dir>] .../t3toolbox/bin/python -B`). Every
+  tool passes packed arrays only, so it runs on both trees.
+  - `k5_common.py`: builds each uniform object from a ragged one by its own `np.pad`, so the real region is known
+    without the engine's masks.
+  - `k5_junk_matrix.py [--out F.json] [--only engine,held,cast,twins,oracle,unscale]`: 1,857 rows, about 60 s. Junk
+    (`1e3`, `inf`, `nan`) in every padding, input by input and axis by axis; each output judged real `ok`/`rnd`/`CHG`/`NF`
+    and padding `z`/`NZ`/`NF`. Today's tree: clean rows engine 150 / 444, held 148 / 444, twins 292 / 822, oracle
+    28 / 84, unscale 3 / 27, cast 0 / 8. The r2 prototype: every block clean, the cast block's four `'w'` rows apart
+    (D2's choice: the echo keeps its own dtype).
+  - `k5_values.py record OUT.npz` / `compare A B [-v]`: 550 arrays (the engine, the twins, `query`, unscale; two
+    seeds), classed bitwise / signed zeros only / rounding / differ. r2 against today: 530, 12, 8 (exactly `f`, and
+    `query`'s `f` and `f_resolution`), 0. Today's record is `records_b7f54141/values_b7f54141.npz`.
+  - `k5_refusals.py [-v]`: 58 expected refusals and 7 acceptances. Today 11 pass; r2 64 (only U10, the designed S1,
+    is not in the prototype). The rows' regexes are mine; the prose's §0 table is the contract for the exact words.
+  - `k5_released.py record OUT.json` / `diff A B`: the released rows. Records: `records_b7f54141/rel_v265.json` (made
+    on `git archive v2026.5.0 t3toolbox`) and `rel_head.json`. R24, B3 and B4 are the released silent case: a ragged
+    sample of the wrong widths, packed without a check. On r2 it is refused.
+  - `k5_program_size.py [--ds 3,5] [--Ws 5,11]`: compiled instruction counts. `W = 3` is a poor point. The traced count
+    must recurse into sub-jaxprs (the note's `gate_program_size.py --jaxpr` now does). The note's gate holds on the
+    floor's jax (0 of 16 grow).
+  - `k5_scan.py ROOT [--detail]`: A, references to the deleted names (`--detail` gives file:line); B to E, container
+    reads, packing inside the backend, masking and reductions, per-mode loops.
+  - `k5_ragged_witness.py`: a pytest plugin (`K5W=<prefix> PYTHONPATH=<tree>:<tools> ... -p k5_ragged_witness`;
+    `report <prefix>`), flushing per test. Run on 7 files: 47 nodes. Not yet run on the whole suite.
+- **The checks behind the sign-off.** `test_sampling_uniform.py`'s `TestEquivalence` and `TestHeld` were run with
+  `GARBAGE` set to `inf` and to `nan` (heterogeneous masks across `C`, `K`, tails, jet sizes by mode, `keep_W`): all
+  2,617 subtests pass on the r1 prototype, and 2,599 fail on today's tree. To reproduce, `sed` the line `GARBAGE = 1e3`
+  in a scratch copy. A jit / float32 / `grad` script with junk was clean on the r1 prototype; r2 changes no engine
+  value (all 550 arrays bitwise r1's).
+- **Records of today's tree:** `k5/reviewer_tools/records_b7f54141/`.
+- **Scratch:** `scratchpad/k5_reviewer/` (`proto/` r1, `proto2/` r2, `headc/` a copy of today's tree, `v265/`, `sel/`
+  my 15-line selection prototype, `out/` the records). All of it may be cleared.
+- **Context** after round 2: about 90% used. A fresh reviewer takes the build reviews.
