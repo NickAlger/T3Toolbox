@@ -1239,3 +1239,35 @@ red-list run at the build.
 **Revision 4 (2026-12-02 night, after round 2).** S1, S2, M1 to M5 done (`K4_DESIGN_RESPONSE_r2.md`). The prototype is
 now five scripts: `proto_edit.py`, `_r1`, `_r2`, `_r3`, `_r4` (r4: `pack` at `N=None` from the ragged widths, B7n,
 `allclose` as a traceable 0-d boolean, T2). With prose §4 pasted the whole package's module doctests pass (338).
+
+## K4 part A: the build (the part A implementer, 2026-12-02/03 night; scripts on the scratch copy, nothing on the working tree)
+
+**Read first:** `K4_partA_BUILD_NOTES.md` (my readings of the note and prose, rev. 4). **Scripts** `k4/steps/`: `_edit.py`
+(K3's helpers on `k4/prose_edits.md`, plus `block()` for §4's DOC/PAIR blocks, `docstring()`, `rewrap_for()`,
+`fit_long()`), `stepA1.py` (backend batch: `_read_kind_and_order`, `__repr__`, §4.5), `stepA2.py` (`PackedVectors` +
+`_given_where_packed`, `_real_slots`, `_require_packed`, interim `_accept_packed`; the 9 + 4 uniform methods accepting a
+`PackedVectors` with rev. 4's per-kind sentences; export), `stepA3.py` (frontend `LeastSquaresBatch`, `prepare_batch`
+with who/what + E3/E4/E5, optimizers pass who; §4.3 import PAIR, §4.6 PAIR), `stepA3_tests.py` (the 7 nodes A3 turned
+red in the three batch-name files: identity, two `_setup` calls, the hand-built packed batch, `_NoDrawBatch`'s base,
+`test_newton_cg_padded_from`'s `.data`). Remake: `./remake.sh A1 A2 A3 A3_tests [A4]` (copies `git archive HEAD` to
+`scratchpad/k4_partA_build/tree`). **Light runs:** module doctests of the six touched modules pass (38);
+`test_least_squares_oracle`, `test_optimizers_frontend`, `test_aligned_padded_frame_frontend` green after A3_tests.
+**Text fixes the build made** (prose lines over 120 when indented; words unchanged): §4.7's two DOC texts re-wrapped for
+an 8-space indent; §3's `pack` docstring paragraph re-wrapped; two doctest exception lines cut to `...`
+(IGNORE_EXCEPTION_DETAIL); one doctest comment moved left. **Finding:** `test_a_user_batch_without_a_draw` subclasses
+the batch *name* for "a user's type": with the frontend name it is a frontend batch, `.data`'d, and never reaches the
+backend's "has no take" (red under the final design too, not only the prototype's error the note's §2.2 says);
+converted by giving the stub the backend base. In part R (E1 refuses a backend batch, subclasses included) the stub
+must become a type of its own.
+**Later (same builder).** Revision 4 taken in (build notes §5). `stepA4.py` places `k4/steps/new_tests/test_packed_frontend.py`
+(23 tests, 219 subtests, ~4 s at `-n 2`: TestPackedVectors, TestEveryUniformMethod (13 methods with junk-padded
+operands vs the ragged layer; jets `()`/`(1,)` of differing sizes, W of 0/1/2 axes, C=(2,), N=8), TestTheFrontendBatch
+(B0 to B13 but B12 in `check`'s test, pack vs hand-packing, unpack round trips incl. `y`-only and entries, take,
+data_metric written out with junk, `check` one verdict, E3 to E5, repr, pytree/jit/eval_shape), TestTheCustomLossWalk).
+**Order to remake: `./remake.sh A1 A2 A3 A3_tests A4`.** Light runs on the copy, all green: the six modules' doctests
+(38); `test_least_squares_oracle`, `test_optimizers_frontend`, `test_aligned_padded_frame_frontend` (98 passed);
+`test_fitting`, `test_sharing`, `test_ragged_sequences`, `test_frontend_sampling`, `test_uniform_probing`,
+`test_data_preparation`, `test_uniform_tucker_tensor_train`, `test_import_graph`, `test_jax_absent`,
+`test_uniform_manifold` (395 passed); the new file. **Not run:** `test_dispatch`, the rest of the suite, pages,
+examples, Sphinx (the full run waits for the orchestrator). **Not done:** the mutation pass of §5.3 (part A's rows),
+the `typ.Any` table, the handover.

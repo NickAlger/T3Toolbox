@@ -143,3 +143,22 @@ def rewrap_for(text, width):
             lines = wrap(quotes + ' '.join(l.strip() for l in para.split('\n')), width, True)
             out.append('\n'.join(lines)[len(quotes):])
     return '\n\n'.join(out)
+
+
+def fit_long(fenced, width=120):
+    '''A fenced docstring text (indented, with its quotes) whose paragraphs keep their lines unless one passes
+    ``width``: such a paragraph alone is re-wrapped at its indentation (the opening quotes counted), words unchanged.'''
+    paras = fenced.rstrip('\n').split('\n\n')
+    out = []
+    for para in paras:
+        lines = para.split('\n')
+        if max(len(l) for l in lines) <= width or lines[0].lstrip().startswith('>>>'):
+            out.append(para)
+            continue
+        indent = re.match(r'^\s*', lines[0]).group(0)
+        joined = ' '.join(l.strip() for l in lines)
+        lines = wrap(joined, width - len(indent), True)
+        if max(len(l) for l in lines) > width - len(indent):     # a literal longer than a line: break inside it
+            lines = wrap(joined, width - len(indent))
+        out.append('\n'.join(indent + w for w in lines))
+    return '\n\n'.join(out) + '\n'
