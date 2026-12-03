@@ -83,3 +83,55 @@ How each left node is then converted or replaced (`R_tests`):
   `TypeError`, now the engine's `ValueError` (a wrong shape, decision 85(c)); not a released call that worked.
 - The `typ.Any` part R writes: `_old_sample_ragged`'s `sample` and return (the old call form's sample, any released
   form; the translation goes in P17).
+
+## 4. The closer's reading (part R's closer, 2026-12-03)
+
+Read as part R's first reader: `diff -ru` of part T's tree (`remake.sh T_*` from `b5be7453`) against the full chain,
+with prose §0 beside it. Scratch `scratchpad/k4_partR_close/` (`T`, `tree`; `partR.diff`, `partR_lib.diff`;
+`scan_after.py TREE`: every `DOC`/`PAIR` NEW text of the prose against a built tree, whitespace-normalized).
+
+**The chain re-proven on part T's final scripts.** `T_*` from `b5be7453` gives `t3toolbox/` and `tests/` identical to
+the working tree (`diff -r`; the only extra on the working tree is an ignored `t3toolbox/backend/.claude/`); the chain
+through `R_new_tests` is identical to the builder's `tree2` (`stepT_frontend_sampling.py`'s revision of 04:39 is the one
+`stepR_tests.py` converts: confirmed by the steps' assertions and the identity).
+
+**Against the table (prose §0).** Every U row at every parameter it lists (12 `ww`, 3 probe `c`, `scales`), U7 at its
+six `c`, I1 to I3 at the six index methods, E1 to E5 in `prepare_batch` (E1, then a user's type, then E5, E2, E3, E4,
+then `check`), T1 and T2 in the translation: words and exceptions as the table's. Removals complete: no
+`_accept_packed`, `_check_sample`, `_as_index`, `_is_packed` left in `t3toolbox/`, `tests/`, `docs/`, `examples/` (grep);
+no import left unused by them. Every NEW text of §4 and §6 is in the tree (`scan_after.py`: 49 blocks, every DOC equal,
+every PAIR's new text present); §3's `prepare_batch` docstring verbatim; §3's class paragraph with R-D2's full paths.
+§3.12's released rows: `k4/released_fits.py` on the chain equals the base's record but the `N + 2` row (now T1's words).
+
+**Slips, fixed in the scripts:**
+- C1. `stepR3.py` left one blank line between `_require_no_edge` and `class UT3Masks` (two elsewhere): two now.
+- C2. The prose did not say where the build re-wrapped its texts (R-D5): §1 and §5 now say so; §0's U3 says that the
+  built words carry `, order=<order>` as U1 does (part A's code since A5; the table's row omitted it).
+
+**More than a slip (for the orchestrator):**
+- C3. **Part R's translation crashed on a `PackedVectors` in the old call form** (found building O5): on a uniform
+  start `_old_sample_ragged` read any non-sequence as a packed array, so a `PackedVectors` sample met `IndexError: tuple
+  index out of range` (`np.shape` of it is `()`); on a ragged start T2 said "got one array (packed)" of a
+  `PackedVectors` or a dict; the old probe data given as a `PackedVectors` met `unpack_vectors`' words, a function the
+  user never called. Fixed in `stepR5.py` (rows T2's ending, T3, T4 of prose §0): refused, not accepted (D15: the old
+  form is kept, not widened).
+- C4. **O5 touches the engine**, beyond the note's "`packing._given`": the ragged `c` of a corewise transpose or
+  Hessian (F9) is read only by the engine (held `Jp`, `r`), where `_read_setting` subscripted it before any check. The
+  container of a held per-mode variable is now read on entry on a ragged frame, beside `y` and the full weight (the
+  engine's own rule, "the ragged layout takes sequences only, refused on entry"), with the words `_check_form` gave a
+  bare array, unchanged for it; `_check_form`'s per-mode branch, now unreachable, removed. A dict there is now that
+  `TypeError` (before `KeyError: 0` or a `ValueError`).
+- C5. **Not built, beside O5 (no edge, no `.unpack()`):** the ragged apply and entries `c` given a `PackedVectors`:
+  `x.apply_corewise_transpose(ww, pv)` is the engine's `ValueError: the held Jp has shape (); expected (7,)` (W = (7,)),
+  `apply_ambient_transpose(ww, pv)` numpy's `cannot reshape array of size 1 ...` (the ragged twin of U7); the old call
+  form's entries index as a `PackedVectors`: `'PackedVectors' object is not iterable`; the backend batch's `_W` and
+  `jets`' two probe-data refusals given a `PackedVectors` (raw-backend paths; their words do not name `.unpack()`).
+  Recommend K5 or K6 (the backend's refusals), or one more row now if the orchestrator prefers.
+
+**O5, built (R-D10, the closer):** `stepR5.py`; prose §0 "The ragged layer given a PackedVectors (O5)" (rows O5a to
+O5d, the order of the checks) and the translation's T2 to T4; the words B11's for the same case ("got a PackedVectors
+(its .unpack() is the ragged form)"), in place of the note's draft "...: its .unpack() is the ragged form" (one phrase
+for one case). The backend names the class by its type's name (`packing._ragged_refusal_end`), never importing the
+frontend. Every bare-array, dict, generator and `None` refusal keeps its words: K3's exact-word tests pass unchanged.
+Tests: `test_packed_frontend.py::TestARaggedMethodGivenAPackedVectors` (3 tests, 40 subtests: every row with a
+`PackedVectors`, with one bare array and a dict, the old call form); mutants: 5 rows added to `k4/mutants_R.py`.

@@ -112,7 +112,8 @@ def _require_no_edge(
                         'array' % (who, name))
     return value
 
-''' + t[b:]
+
+''' + t[b:]                                 # two blank lines before the class (the closer's reading: one was a slip)
 
 # ---- the calls
 t, n = require_calls(t, '_accept_packed', '_require_packed')

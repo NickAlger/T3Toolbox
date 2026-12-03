@@ -67,7 +67,7 @@ For every parameter of the form of a per-mode object: `ww` of the twelve methods
 |---|---|---|---|
 | U1 | a tuple or a list | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVectors.pack(<name>, N=<N>)`, with `, order=<order>` before the `)` when `<name>` is `ww` and the jet shape is not `()` |
 | U2 | one bare array | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a packed array with its mode sizes, PackedVectors(array, <shape>)` |
-| U3 | anything else | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got a <type>; make it with PackedVectors.pack(<name>, N=<N>)` |
+| U3 | anything else | `TypeError` | `<who>: <name> is a PackedVectors, the packed array with the mode sizes it was packed from; got a <type>; make it with PackedVectors.pack(<name>, N=<N>)` (as built since part A: with `, order=<order>` as in U1; noted by part R's closer) |
 | U4 | `mode_sizes != shape` | `ValueError` | `<who>: <name> has the mode sizes (4, 5, 5), where <noun> has the shape (4, 5, 6); data of other widths are not data of <noun>` |
 | U5 | `N` (the array's last axis) `!=` the object's `N` | `ValueError` | `<who>: <name> is packed to N = 8, where <noun> is padded to N = 6; repack it with PackedVectors.pack(<name>.unpack(), N=6)` |
 | U7 | an object with no edge (`c` of `apply_corewise_transpose`, `entries_corewise_transpose`, the apply and entries Hessians, `UT3Tangent.apply_transpose`, `entries_transpose`) given as a `PackedVectors` | `TypeError` | `<who>: c is one array (it has no mode axis); got a PackedVectors; its .array is the packed array` |
@@ -124,17 +124,39 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 | row | condition | exception | words |
 |---|---|---|---|
 | T1 | an old packed sample (input jets one array; either array of `(ww, pp)`; a packed `val_sample`; a packed array an old draw returns) whose last axis is not the uniform point's `N` | `ValueError` | `<who>: the old call form's packed sample has the width 8, where the uniform point is padded to N = 6` (`<who>` the optimizer: `newton_cg`, ...; measured on the prototype) |
-| T2 | the old call form on a ragged start (`TuckerTensorTrain`) given a packed sample | `TypeError` | `<who>: the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of d arrays; got one array (packed)` (measured on the prototype; it replaces the frontend batch's B1, which named a batch the user never built) |
+| T2 | the old call form on a ragged start (`TuckerTensorTrain`) given a packed sample | `TypeError` | `<who>: the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of d arrays; got one array (packed)` (measured on the prototype; it replaces the frontend batch's B1, which named a batch the user never built). **O5:** the ending says what was given: `got a PackedVectors (its .unpack() is the ragged form)`, `got a dict` (before part R's closer: `got one array (packed)` for anything not a tuple or a list) |
+| T3 (O5) | the old call form on a uniform start given a sample array (input jets; either array of `(ww, pp)`) that is neither a tuple, a list nor an array | `TypeError` | `<who>: the old call form takes a sample on a UniformTuckerTensorTrain as a tuple or a list of d arrays, or one packed array; got a PackedVectors (its .unpack() is the ragged form)` (before: `IndexError: tuple index out of range`, part R's T1 reading the width of a 0-d shape) |
+| T4 (O5) | the old call form's probe data (plain or derivative kinds, either start; `val_data`; an old draw's) neither a tuple, a list nor an array | `TypeError` | `<who>: the old call form takes the probe data as a tuple or a list of d arrays, or one packed array; got a PackedVectors (its .unpack() is the ragged form)` (before: `unpack_vectors: packed is one array whose first axis is the mode; got a PackedVectors`) |
 
 An old packed sample of the point's `N` is unpacked with the point's `shape` and runs, with the numbers of 2026.5.0 (the engine refused another width in 2026.5.0 and before K4, with its own words; T1 keeps the refusal, in the translation's words, before any work).
 
+### The ragged layer given a PackedVectors (O5)
+
+Part R's closer, 2026-12-03 (the note's O5, extended to the ragged `c` by F9; decision 133; `k4/steps/stepR5.py`).
+Where the ragged layer wants a per-mode object in its ragged form, a tuple or a list of `d` arrays, a `PackedVectors`
+is told its own `.unpack()` in place of `packing.unpack_vectors(packed, mode_sizes)`, in B11's words for the same
+case. The backend writes it from the type's name (`packing._ragged_refusal_end`; the backend does not import the
+frontend). Every other form (one bare array, a dict, a generator, `None`) keeps its words: the `unpack_vectors`
+clause, then `got <given>`. The rows' exception is the layer's rule (a wrong container: `TypeError`).
+
+| row | condition | exception | words |
+|---|---|---|---|
+| O5a | the sample `ww` of a ragged method (`TuckerTensorTrain`'s probe and apply methods, the transposes, tangents and Hessians included; `T3Tangent.probe`, `apply`, their transposes; `packing.check_vectors`) given as a `PackedVectors` | `TypeError` | `vectors must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,) (the ragged form: check before packing, since a packed array has lost the widths N_i); got a PackedVectors (its .unpack() is the ragged form)` (`d` for the count where no tensor gives it: the ambient transposes) |
+| O5b | the probe `c` of the ragged ambient transpose (`TuckerTensorTrain.probe_ambient_transpose`; `probing.t3_probe_ambient_transpose`), and the `ww` of the backend's dense functions | `TypeError` | `t3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode; got a PackedVectors (its .unpack() is the ragged form)` |
+| O5c | the probe `c` of a ragged corewise transpose or Hessian (`TuckerTensorTrain.probe_corewise_transpose`, `probe_corewise_hessian`, `T3Tangent.probe_transpose`; the engine's held `Jp`, `r`, or any held variable of the type of `z`) | `TypeError` | `sampling_variables: on a ragged frame the held Jp (the c of a transpose, the r of a Hessian) is a tuple or a list of 3 arrays, one per mode; got a PackedVectors (its .unpack() is the ragged form)` (`r` for a Hessian). Before: the corewise transpose raised `'PackedVectors' object is not subscriptable`, the Hessian `ValueError: sampling_variables: the held r must be a tuple of 3; got PackedVectors`. A dict held there is now the same `TypeError` (`...; for one packed array use packing.unpack_vectors(packed, mode_sizes); got a dict`; before: `KeyError: 0` for the transpose, the `ValueError` above for the Hessian) |
+| O5d | a probe object of a ragged fit's batch, read by the backend batch's `check` or the data checkers (`y`, the full weight), and the engine's input jets, `y` and full weight on a ragged frame | `TypeError` | `the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before packing, since a packed array has lost the widths N_i); got a PackedVectors (its .unpack() is the ragged form)`; the engine's: `sampling_variables: on a ragged frame y of the probe kind is a tuple or a list of d arrays, one per mode; got a PackedVectors (its .unpack() is the ragged form)` |
+
+The order of the checks: unchanged but for the engine's held per-mode variables, whose container is now read on entry
+on a ragged frame, after the sample, `y` and the full weight (before: after the stacks and the data, in `_check_held`).
+A held one array keeps its words; it meets them before a shape error of another argument where it met that error
+first before. On the frontend a `PackedVectors` reaches the ragged layer's rows only through a ragged method or the
+backend: a frontend batch with a `PackedVectors` member is packed (B4 for mixed forms, E5 on a ragged point), and the
+old call form on a ragged start refuses a packed sample with T2.
+
 ### Unchanged, measured (for the record of what a user meets)
 
-- The ragged frontend given a `PackedVectors` (`x.probe(pv)`, `x.apply(pv)`, `T3Tangent.probe(pv)`, ...): K3's
-  refusal, a `TypeError` from `packing.check_vectors`: `vectors must be a tuple or a list of 3 arrays, one per mode,
-  ...; for one packed array use packing.unpack_vectors(packed, mode_sizes); got a PackedVectors`. `x.entries(pv)`:
-  `TypeError` naming `tuple(index)`, `got a PackedVectors`. (Open point O5 of the note: name `.unpack()` for a
-  `PackedVectors`.)
+- `x.entries(pv)` on the ragged layer: `TypeError` naming `tuple(index)`, `got a PackedVectors` (an index has no
+  edge; `.unpack()` is not its fix; O5 leaves it).
 - `x.unscale_coordinates(pv)` (ragged): `ValueError: scales must be a tuple or a list with one array per mode ...; got
   a PackedVectors` (a wrong container as a `ValueError`: `check_coordinate_scales`, K6's helper; note §9).
 
@@ -145,6 +167,11 @@ An old packed sample of the point's `N` is unpacked with the point's `shape` and
 No alias; the exact type written out; `typ.Any` nowhere K4 writes. `uniform_manifold.py` has
 `from __future__ import annotations`, so `ut3.PackedVectors` is written there; `uniform_tucker_tensor_train.py`
 writes `PackedVectors` (defined above its first user) and `'PackedVectors'` in its own methods.
+
+**As built (part R, the builder's R-D5; noted by part R's closer):** the three entries-index lines below that pass 120
+columns (`index: NDArray, # index^d, shape=(d,)+W, ...: one array`) are built with the comment continued on a
+`#   one array` line; `probe_corewise_tangent`'s return comment is likewise continued (`mode_sizes =` / `#   self.shape`);
+`prepare_batch`'s return line stays as part A built it (the line here would pass 120 columns). The words are these.
 
 ### `t3toolbox/uniform_tucker_tensor_train.py`
 
@@ -1622,7 +1649,11 @@ the files parse, and no new line passes 120 columns.
 
 In `docs/entries_apply_probe.md`, the paragraph after the ragged doctest block (`:141-144`) keeps its first two
 sentences; its last sentence ("`UniformTuckerTensorTrain.entries` describes the form the uniform class takes on its own
-method.") is replaced by the passage below, a heading of its own level under "The ways of asking for entries":
+method.") is replaced by the passage below, a heading of its own level under "The ways of asking for entries".
+**As built (part R, R-D5; noted by part R's closer):** the four lines of the passage that pass 120 columns are re-wrapped
+by decision 126's rule (`k4/steps/stepR4.py`): the paragraph line "not from the padded `N`. A list of `d` integers ..."
+wrapped; the two exception lines cut to `...` after the form they name (`IGNORE_EXCEPTION_DETAIL`); the bool example's
+call continued on a `...` line. The words are these:
 
 ````markdown
 ##### On the uniform layer

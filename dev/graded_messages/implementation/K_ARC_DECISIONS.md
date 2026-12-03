@@ -1064,3 +1064,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      T's reviewer, before the review: the list left for part R missed an oracle sweep's reader of a uniform model's
      Jacobian as a bare array (the implementer's shim does not model the wrapping), and one conversion had turned a
      test of the old form's acceptance into a duplicate, losing an assertion: restored and left for part R.
+134. **Part R's closer, on the scratch copy: the designed item O5 is built, and its reading of part R's diff is
+     ruled.** O5: a `PackedVectors` where the ragged form is due gets "...; got a PackedVectors (its .unpack() is
+     the ragged form)" from one private helper of `packing` that recognises the class by its type's name (the
+     backend imports nothing of the frontend); every other form keeps its words, so K3's exact-word tests pass
+     unchanged. **Accepted, more than slips:** (a) part R's translation crashed on a `PackedVectors` given in the old
+     call form (an `IndexError`; words naming a function the user never called): refused with rows of its own, not
+     accepted, since the old form is kept and not widened; (b) to reach the ragged `c` of a corewise transpose or a
+     Hessian, held per-mode variables have their container checked on the engine's entry on a ragged frame, beside
+     `y` and the full weight, with the words a bare array got; a dict held there becomes that `TypeError` (it was a
+     `KeyError` or a `ValueError`). **Left to K5 or K6, recorded:** the objects with no edge given as a
+     `PackedVectors` (the ragged apply and entries `c`; the old form's entries index), which get the engine's or
+     numpy's raw message; the raw-backend paths (the backend batch's reader of `W`; two probe-data refusals in
+     `jets`) that do not name `.unpack()`. The chain remade on part T's final scripts equals the builder's and the
+     working tree; 17 of 17 mutants killed.

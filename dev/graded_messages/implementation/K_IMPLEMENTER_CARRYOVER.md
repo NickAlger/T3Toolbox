@@ -1356,3 +1356,16 @@ applied with the root (`remake.sh` now starts from `b5be7453`; `BASE=b5be7453^` 
 `stepT_frontend_sampling.py` changed after part T's review (the `ragged` case of `test_the_uniform_classes` restored)
 and that file re-made from `HEAD` by the step. The left list has 13 nodes. Suite, shim (whole suite), slow tier and
 floor all run and recorded: `K4_partT_HANDOVER.md`. Nothing running.
+
+## K4 part R: the closer (2026-12-03; job 1 on a scratch copy, nothing on the working tree)
+
+**Job 1 done on `scratchpad/k4_partR_close/`** (`T` = `remake.sh T_*` from `b5be7453`, identical to the working tree's
+`t3toolbox/` and `tests/`; `tree` = the full chain `T_* R1 R2 R3 R4 R_tests R_new_tests R5`; `run.sh TREE LOG ARGS`,
+`files.sh` / `files2.sh TREE OUT` the light runs one file at a time, logs in `logs/`; `scan_after.py TREE` the prose's
+DOC/PAIR texts against a built tree; `o5_probe.py`, `o5_fits.py` what the ragged layer says to a `PackedVectors`).
+**New:** `k4/steps/stepR5.py` (O5, after `R_new_tests`; `remake.sh`'s comment says so) with
+`new_tests/partR_o5.py.txt`; prose §0 gains "The ragged layer given a PackedVectors (O5)" and rows T3, T4 (T2's ending);
+5 O5 rows in `k4/mutants_R.py`. **Changed:** `stepR3.py` (two blank lines before `UT3Masks`); prose §1 and §5 say
+where the build re-wrapped (R-D5), §0's U3 its order clause. The reading and the findings: `K4_partR_BUILD_NOTES.md`
+§4 (C1 to C5). **Job 2 not started** (the orchestrator's word): apply `T_*` is already the tree; apply `R1 R2 R3 R4
+R_tests R_new_tests R5` with the root, in that order.

@@ -45,6 +45,23 @@ MUTANTS = [
     ('LocalModel.batch the backend batch', P,
      '        return LeastSquaresBatch._from_data(b, tuple(self.frame.shape) if _is_uniform_frame(self.frame) else None)',
      '        return b', T + 'TestTheLocalModel'),
+    # O5 (step R5, part R's closer)
+    ('O5: a PackedVectors told unpack_vectors', 't3toolbox/backend/packing.py',
+     "    if type(value).__name__ == 'PackedVectors':\n", '    if False:\n',
+     T + 'TestARaggedMethodGivenAPackedVectors'),
+    ('O5: the held c not read on entry', 't3toolbox/backend/sampling_variables.py',
+     "            if _per(name, kind) == 'mode' and packing._form(held[name]) != 'ragged':\n",
+     '            if False:\n', T + 'TestARaggedMethodGivenAPackedVectors'),
+    ('O5: the old form says one array of anything', O,
+     "    if isinstance(value, ut3.PackedVectors):\n        return 'a PackedVectors (its .unpack() is the ragged form)'\n"
+     "    return 'one array (packed)' if common.is_ndarray(value) else 'a %s' % type(value).__name__\n",
+     "    return 'one array (packed)'\n", T + 'TestARaggedMethodGivenAPackedVectors'),
+    ('O5: T3 removed', O, '        if not common.is_ndarray(a):\n', '        if False:\n',
+     T + 'TestARaggedMethodGivenAPackedVectors'),
+    ('O5: T4 removed (the plain kinds)', O,
+     "        if kind == 'probe' and not isinstance(data, (tuple, list)):\n            if not common.is_ndarray(data):\n",
+     "        if kind == 'probe' and not isinstance(data, (tuple, list)):\n            if False:\n",
+     T + 'TestARaggedMethodGivenAPackedVectors'),
 ]
 for name, rel, old, new, test in MUTANTS:
     d = os.path.join(SCRATCH, 'mut')

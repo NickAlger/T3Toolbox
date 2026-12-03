@@ -37,3 +37,19 @@ green. Mutants (`k4/mutants_R.py`): 12 of 12 killed (a 13th, a padding selection
 dead code; it was removed from R2, build notes R-D7). `k4/released_fits.py` after R1: the 14 rows equal the base's.
 **Not run (waiting for the orchestrator's word):** the full suite, `test_dispatch` (unchanged by part R; ~18 min), the
 slow tier, the floor, the examples, Sphinx `-W`, the whole package's module doctests.
+
+**The closer (2026-12-03), on `scratchpad/k4_partR_close/tree`** (`T_*` then `R1 R2 R3 R4 R_tests R_new_tests R5`;
+`R3` with the blank-line fix C1). Through `R_new_tests` the chain is identical to `tree2`, and the light runs repeat the
+builder's exactly (`logs/files1.txt`: the 18 files with the same passed and subtest counts; the 8 modules' doctests 131
+with `backend/packing.py`; the 4 pages pass; `released_fits.py` equals the base's record but the `N + 2` row, T1's
+words). `R5` (O5): see `logs/files2.txt` (the 11 modules' doctests; every test file R5 can reach) and the mutants.
+Results with `R5`: the 11 modules' doctests (the 8, `backend/packing`, `backend/sampling_variables`, `backend/probing`,
+`manifold`) 157 passed; `test_packed_frontend` 41 passed / 459 subtests (38 / 419 + the O5 class's 3 / 40); 23 more
+files one at a time, every one green with part T's suite counts where part R does not touch it (`test_packing` 40 / 533,
+`test_held_variables` 7, `test_sampling_variables` 15 / 2,349, `_graph` 26 / 737, `_stacks` 11 / 2,519, `_uniform`
+15 / 2,619, `_apply` 13 / 3,990, `_entries` 12 / 721, `_corewise` 8 / 2,160, `_functions` 22 / 318, `_identities`
+9 / 322, `_definitions` 72 / 5,841, `test_jets` 24 / 178, `test_least_squares_oracle` 19 / 293, `test_oracle_data_space`
+15 / 349, `test_transposes_typed` 5 / 150, `test_sampling_typed` 14 / 559, `backend/test_curvature` 76 / 668) and the
+builder's where it does (`test_ragged_sequences` 20 / 914, `test_frontend_sampling` 12 / 146, `test_data_preparation`
+29 / 147, `test_fitting` 43 / 238, `test_optimizers_frontend` 67 / 156): no existing expectation changed.
+`k4/mutants_R.py` (17 rows, the builder's 12 and O5's 5): 17 killed (`logs/mutants_R.txt`). Nothing running.
