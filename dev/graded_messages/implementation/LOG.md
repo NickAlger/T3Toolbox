@@ -1777,3 +1777,47 @@ numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs. (A firs
 orchestrator's own push of a records commit 25 minutes in: a push restarts CI; hold pushes while a run is read.) K4
 started (2026-12-02, 08:00): a fresh implementer orients, measures and writes `K4_DESIGN_NOTE.md`; a fresh reviewer
 has written its own first look (`k4/REVIEWER_PRENOTES.md`).
+
+### K4 complete (2026-12-03, 16:20 CT): the frontend takes one form per layer; `PackedVectors`
+
+Commit `614676f9` (the squash of the side branch `k4-wip`, kept local and on the remote as the record of the parts:
+`b5be7453` part A, `6af185e5` part T, `8b067b2e` part R). Design in three rounds, two reviewers, four revisions
+(`K4_DESIGN_NOTE.md`; `k4/prose_edits.md`, every text in full and run on a prototype before the sign-off).
+**Built in three parts.** *Part A, additive:* `PackedVectors` and the frontend `LeastSquaresBatch`, accepted beside
+the old forms (`K4_partA_HANDOVER.md`, `K4_partA_REVIEW_r1.md`; nothing that ran before refused or changed).
+*Part T:* the tests converted to the new forms on part A's library (`K4_partT_HANDOVER.md`, `K4_partT_REVIEW_r1.md`:
+1,977 nodes the same by node and subtest label; the values on the real modes the same on all but the one node that
+now reaches the check it is named for; no lost kill of 15 mutants). *Part R, the end state:* the refusals, the
+removals, the translation, `LocalModel`, the final texts (`K4_partR_HANDOVER.md`, `K4_partR_REVIEW_r1.md` and `_r2.md`).
+Each part as step scripts in `k4/steps/`, reproducible from the commit before it by `remake.sh`.
+**What K4 is:** the public class `PackedVectors` (a packed per-mode object carrying its mode sizes: `pack`,
+`unpack`, `array`, `mode_sizes`, `d`, `N`, `allclose`, `corewise_equal`; a jax pytree with static mode sizes); the
+frontend `LeastSquaresBatch` with `pack()` and `unpack()`; the uniform frontend's methods take and return
+`PackedVectors` and refuse a ragged sample, a bare packed array, a tuple index (naming `packing.pack_index`); the
+frontend entries refuse the backend's batch and a batch of the other layer's form; `LocalModel`'s probe-type results
+are `PackedVectors` on a uniform point; the 2026.5.0 call form keeps running on both layers; the ragged layer given a
+`PackedVectors` names its `.unpack()`; `_is_packed`, `_check_sample`, `_as_index` removed; the adam-on-manifold
+warning says ill-advised and unsupported; the uniform examples of the ways of asking for entries in
+`docs/entries_apply_probe.md`.
+**Evidence at the end:** suite 1,991 passed, 5 skipped, 1 xfailed, 92,294 subtests (the closer's run, the reviewer's
+own on the reviewed tree, and the run after the last fix); slow tier 52 passed; module doctests 342; quickstart; 47
+pages; 14 examples, the two uniform ones byte for byte their output before K4; Sphinx 0 warnings, the references K4
+wrote all linking; 295 refusal rows passing, each message's named fix run; no silent wrong answer in the released
+rows (the 8 of 2026.5.0, a packed array built for other mode sizes, closed); the old-form rows giving 2026.5.0's
+fitted tensors to below 1e-14, adam on a manifold aside; 40 of 41 and then 29 of 29 mutants; the changed files green
+on the local floor environment (numpy 1.22, jax 0.4.30).
+**Found on the way, outside K4** (`K_ARC_DECISIONS.md` 122 to 129): adam on a manifold geometry is unstable under
+rounding, in 2026.5.0 as today (`ADAM_MANIFOLD_INVESTIGATION.md`): allowed, ill-advised, unsupported, by the
+maintainer; the library's older pytree classes cannot be rebuilt from jax's placeholder leaves, so `jax.vmap` over a
+ragged object fails on the floor's jax: not repaired, on the backlog for a possible Part 3 (`dev/HANDOFF.md`).
+**Left to later slices** (`K4_partR_HANDOVER.md` §6, §7; `K_ARC_DECISIONS.md`): K5, the uniform backend takes packed
+only (its own automatic conversion; `pack_batch`'s raw `IndexError` on a batch with no per-mode member; a function
+for a uniform frame's padded width; the engine's remaining container refusals; the packers' re-export removed;
+`inf` and `nan` in the padding of the data); K5 or K6, the objects with no edge given as a `PackedVectors`, the
+raw-backend refusals that do not name `.unpack()`, `check_coordinate_scales`' exception type; P17, the translation
+deleted with its pins; P19, the released behaviour that changes on the uniform frontend, the adam line, the `vmap`
+sentence, the pages still describing old forms, about 80 short references that render unlinked. Decisions:
+`K_ARC_DECISIONS.md` 116 to 140.
+**How it went:** 21 agents; three reviews ran out of context before their long runs until the briefs started the
+first run before any reading; one implementer's session ended on an expired login and the orchestrator finished its
+step.

@@ -4,38 +4,23 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-03, 09:20 CT, in the middle of K4's build)
+## 0. RESUME HERE (written 2026-12-03, 16:25 CT, when K4 was squashed and pushed)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
 
-- **K0** (`282b46a9`), **K1** (`6229d101`), **K2** (`8771fe33`) and **K3** (`13439805`, "K3: the ragged layer takes
-  sequences only"; CI green on both legs, the examples and the docs) **are done** and on `graded-messages` on the
-  remote. The side branches `k1-wip` and `k3-wip` are kept as the record of the parts.
-- **K4, the frontend, is being built on the side branch `k4-wip`** (checked out; pushed). Its design is signed off
-  (`K4_DESIGN_NOTE.md`, revision 4 plus D18; `k4/prose_edits.md`, every text in full; `K_ARC_DECISIONS.md` 116 to
-  129). Three parts (the note's §7.1):
-  - **Part A, additive (`PackedVectors`; the frontend `LeastSquaresBatch` with `pack` and `unpack`; the uniform
-    methods and `prepare_batch` accepting the new forms beside today's): DONE, committed on `k4-wip`** (`b5be7453`;
-    `K4_partA_HANDOVER.md`, `K4_partA_REVIEW_r1.md`; step scripts `A1` to `A5`).
-  - **Part T, the tests converted to the new forms on part A's library: DONE, committed on `k4-wip`** (`6af185e5`;
-    `K4_partT_HANDOVER.md`, `K4_partT_REVIEW_r1.md`; 15 `T_*` steps; 13 nodes left for part R:
-    `k4/partT_LEFT_FOR_PART_R.txt`).
-  - **Part R, the end state (the refusals and removals, the translation, `LocalModel`, the final texts, the uniform
-    entries examples, the adam-on-manifold warning's new words, the ragged layer naming `.unpack()`): BEING BROUGHT
-    ONTO THE WORKING TREE** (written 2026-12-03, 09:20 CT). It exists as step scripts (`k4/steps/stepR1.py` to
-    `stepR5.py`, `stepR_tests.py`, `stepR_new_tests.py`; `K4_partR_BUILD_NOTES.md`, `k4/partR_progress.md`), proven on
-    a scratch copy by light runs; its closer is applying them to the tree, then the suite, the gate, the slow tier,
-    the floor, the slice's evidence and `K4_partR_HANDOVER.md`. A fifth reviewer is preparing its review
-    (`k4/REVIEWER5_PLAN.md` when written). **When the handover comes: back up the unreviewed tree on the remote
-    (a commit through a temporary index, pushed to `k4-partR-unreviewed-backup`), send it to the reviewer; on
-    sign-off, fixes if any, the suite again if a library or test file changes, commit on `k4-wip` ("K4 part R").**
-  - **Then:** squash `k4-wip` onto `graded-messages` (`git merge --squash`, the code first, the records after),
-    push, read CI on both legs (hold other pushes while it runs), the log entry, K5.
-- **For the maintainer, recorded during K4:** adam on a manifold geometry (entries 122, 123, 125:
-  `ADAM_MANIFOLD_INVESTIGATION.md`; allowed, ill-advised and unsupported; the warning's new words are part R's);
-  the pytree classes and jax's placeholder leaves (entries 127 to 129; on the backlog for a possible Part 3, in
-  `dev/HANDOFF.md`).
+- **K0** (`282b46a9`), **K1** (`6229d101`), **K2** (`8771fe33`), **K3** (`13439805`) and **K4** (`614676f9`, "K4: the
+  frontend takes one form per layer; PackedVectors") **are done** and on `graded-messages` on the remote. The side
+  branches `k1-wip`, `k3-wip` and `k4-wip` are kept (local and remote) as the record of the parts; nothing is built
+  on them. **Read K4's CI on both legs if `LOG.md` does not record it** (the push was at about 16:25 CT; hold other
+  pushes while it runs: a push restarts it).
+- **The next slice is K5: the uniform backend takes packed only** (the plan's §7 "K5": the uniform backend's own
+  automatic conversion removed (`pack_if_ragged`, the `ut3_*`/`utv_*` twins' mirroring); selection masking in the
+  engine, before the cast; `inf` and `nan` in the padding of the data; the packers' re-export from `ut3_operations`
+  removed; the program-size gate). What K1 to K4 leave for it: `LOG.md`'s entries "K1 complete" to "K4 complete"
+  ("Left to later slices"), `K4_partR_HANDOVER.md` §6, and `K_ARC_DECISIONS.md` (search "K5").
+- **Another session of the maintainer's** reads the library and writes its own documents under `dev/` (entry 138:
+  `dev/validator/` is its): stage files by name; leave its files alone.
 - **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
   lasts about one phase, and a full orientation costs half its context**: the designer and the first reviewer orient
   fully; a builder, a closer or a fixer gets a bounded orientation (the brief, the paths it changes, the
