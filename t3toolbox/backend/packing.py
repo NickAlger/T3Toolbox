@@ -181,6 +181,17 @@ def _is_member(
 _UNPACK = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'      # the fix a packed array is told
 
 
+def _ragged_refusal_end(
+        value:  typ.Any,                    # what a caller was given where the ragged form is due
+) -> str:                                   # how the refusal ends: the fix, then what was given
+    '''The end of a refusal where a per-mode object is due in the ragged form, a tuple or a list of ``d`` arrays, one
+    per mode: one packed array is told :py:func:`unpack_vectors`, and the frontend's ``PackedVectors`` its own
+    ``.unpack()``. The class is recognised by its type's name: the backend does not import the frontend.'''
+    if type(value).__name__ == 'PackedVectors':
+        return '; got a PackedVectors (its .unpack() is the ragged form)'
+    return '%s; got %s' % (_UNPACK, _given(value))
+
+
 def _read_int(
         n:     typ.Any,                     # an integer as given
         what:  str,                         # for the message
@@ -484,8 +495,8 @@ def _require_input_jets(
     form = 'F_in_i+W+(Ni,), with %d leading jet axes' % m if m else 'W+(Ni,)'
     if _form(vectors) != 'ragged':
         raise TypeError('%s must be a tuple or a list of %s arrays, one per mode, the i-th of shape %s (the ragged '
-                        'form: check before packing, since a packed array has lost the widths N_i)%s; got %s'
-                        % (name, 'd' if shape is None else len(shape), form, _UNPACK, _given(vectors)))
+                        'form: check before packing, since a packed array has lost the widths N_i)%s'
+                        % (name, 'd' if shape is None else len(shape), form, _ragged_refusal_end(vectors)))
     if shape is not None and len(vectors) != len(shape):
         raise ValueError('%s must have one array per mode: expected %d, got %d' % (name, len(shape), len(vectors)))
     for i, v in enumerate(vectors):
@@ -528,7 +539,8 @@ def check_vectors(
     axis. The jet shape is never inferred: say it.
 
     Raises a ``TypeError`` for anything but a tuple or a list, read before ``shape`` (a packed array: check before
-    packing, its widths are lost; the message names :py:func:`unpack_vectors`), a member that is neither an array nor a
+    packing, its widths are lost; the message names :py:func:`unpack_vectors`, and for the frontend's ``PackedVectors``
+    its ``.unpack()``), a member that is neither an array nor a
     number, or a ``shape`` that is not a tuple or a list of integers; a ``ValueError`` for a ``shape`` with no mode, the
     wrong number of arrays, too few axes (a number, a 0-d array, has none), a jet axis of no slot, modes whose ``W``
     disagree, or a mode size that is not ``N_i``; and, for the jet shape, what the library's one reader of it raises
@@ -646,8 +658,8 @@ def _check_data(
     if kind == 'probe':
         if _form(value) != 'ragged':
             raise TypeError('%s of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: '
-                            'check before packing, since a packed array has lost the widths N_i)%s; got %s'
-                            % (what, _UNPACK, _given(value)))
+                            'check before packing, since a packed array has lost the widths N_i)%s'
+                            % (what, _ragged_refusal_end(value)))
         d = len(sample)
         if len(value) != d:
             raise ValueError('%s of the probe kind has exactly d = %d arrays, one per mode (the sample\'s); got %d'
@@ -893,8 +905,8 @@ def _check_against_z(
     if per_mode:                                            # a probe object read mode by mode
         d = len(expected)
         if not isinstance(value, (tuple, list)):
-            raise TypeError('%s of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form)%s; '
-                            'got %s' % (what, _UNPACK, _given(value)))
+            raise TypeError('%s of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form)%s'
+                            % (what, _ragged_refusal_end(value)))
         if len(value) != d:
             raise ValueError('%s of the probe kind has exactly d = %d arrays, one per mode: a tuple or a list of '
                              'length d; got %d arrays' % (what, d, len(value)))

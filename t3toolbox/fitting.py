@@ -4,8 +4,9 @@
 '''Frontend for the least-squares fitting layer: one geometry-generic local model.
 
 :py:func:`local_model` builds the local model of an **oracle** (the objective's description, e.g.
-:py:class:`LeastSquaresOracle` for ``½‖ω⊙(S(X) − y)‖²``) on a **batch** of data (e.g.
-:py:class:`LeastSquaresBatch`) at a point ``X``, linearized through a **geometry**: a :py:class:`LocalModel`
+:py:class:`LeastSquaresOracle` for ``½‖ω⊙(S(X) − y)‖²``) on a **batch** of data (e.g. :py:class:`LeastSquaresBatch`,
+ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch.pack` for a
+``UniformTuckerTensorTrain``) at a point ``X``, linearized through a **geometry**: a :py:class:`LocalModel`
 exposing the objective value ``c``, the gradient ``g``, the Gauss-Newton Hessian action ``H p = JᵀJ p`` and the
 quadratic-model value ``m(p) = c + gᵀp + ½ pᵀ H p``. Built with ``hessian='exact'`` its
 :py:meth:`~LocalModel.hessian` is the **exact** Riemannian Hessian instead (the Gauss-Newton term plus the
@@ -173,19 +174,17 @@ class LeastSquaresBatch:
     integer array ``(d,) + W`` when packed) and the block weight have no edge and are bare arrays. :py:attr:`data` is
     the backend batch of the same fields, what the frontend hands the backend (a ``PackedVectors`` as its ``.array``).
 
-    Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with :py:meth:`pack` for a uniform point;
-    :py:meth:`unpack` is the way back.
+    Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with
+    :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack` for a uniform point; :py:meth:`unpack` is the way back.
     Made with packed members (``PackedVectors(y_array, (4, 5, 6))``), it checks that they agree in their mode sizes and
     their width. Checked when it is made, always (structural): the kind and the order; each member in a form its field
     has; the per-mode members in one form. A registered jax pytree: the members are its children (a ``PackedVectors``
     with its mode sizes static), the kind and the order static; it is checked again when jax rebuilds it.
 
-    Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes
-    this class: a ragged point a ragged batch, a uniform point a packed batch of its mode sizes and its ``N``; a packed
-    batch on a ragged point is refused (:py:meth:`unpack` is the way back). A ragged batch on a uniform point is packed
-    there to the point's ``N``, and a backend :py:class:`t3toolbox.backend.fitting.LeastSquaresBatch` is still taken as
-    before. A batch of a user's own type passes with its arrays unread; its ``check``, if it has one, is called where it
-    enters. ``==`` is not defined (compare the fields you mean).
+    Every frontend entry (:py:func:`~t3toolbox.fitting.local_model`, the optimizers, a validation batch, the batch a
+    draw returns) takes this class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed
+    batch of its mode sizes and its ``N``. A batch of a user's own type passes with its arrays unread; its ``check``, if
+    it has one, is called where it enters. ``==`` is not defined (compare the fields you mean).
 
     Examples
     --------
@@ -360,7 +359,7 @@ class LeastSquaresBatch:
             self,
     ) -> 'LeastSquaresBatch':                            # the same batch ragged: tuples of d arrays of the real widths,
                                                          #   an index numpy's multi-index (a tuple of d arrays)
-        """This batch ragged, the inverse of :py:meth:`pack`: each
+        """This batch ragged, the inverse of :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack`: each
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` member (the sample of probe and apply, a probe
         ``y`` and full weight) as its :py:meth:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack`, a tuple of
         ``d`` arrays of the real widths (it carries its mode sizes, so no argument is needed); the entries index, one
@@ -747,14 +746,17 @@ class LocalModel:
     ...                        + 0.5 * cp.corewise_inner(cmodel.gn_hessian(cp)))))
     True
 
-    The **uniform** layer is the same call with a uniform ``x`` (and a uniform geometry); the batch is packed for it:
+    The **uniform** layer is the same call with a uniform ``x`` (and a uniform geometry) and the batch packed once for
+    it; a probe-type residual or Jacobian product is then a ``PackedVectors`` (an apply one, as here, one array):
 
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> import t3toolbox.uniform_manifold as ut3m
     >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    >>> umodel = fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux)
+    >>> umodel = fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, batch.pack(), ux)
     >>> type(umodel).__name__, type(umodel.gradient).__name__
     ('LocalModel', 'UT3Tangent')
+    >>> print(umodel.batch)                                  # the frontend batch, packed
+    t3toolbox.fitting.LeastSquaresBatch(kind='apply', order=(), packed, mode_sizes=(6, 7, 8), N=8)
     >>> up = ut3m.UNIFORM_MANIFOLD.randn(umodel.frame)
     >>> bool(np.allclose(float(umodel.gn_quadratic(up)), float(up.corewise_inner(umodel.gn_hessian(up)))))
     True
@@ -778,8 +780,13 @@ class LocalModel:
 
     @property
     def batch(self):
-        '''The batch (read-only; packed on the uniform layer).'''
-        return self.backend.batch
+        '''The batch (read-only): the frontend :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, rebuilt from the
+        backend model's, packed on the uniform layer with the frame's mode sizes; a batch of a user's own type as the
+        backend model holds it.'''
+        b = self.backend.batch
+        if not isinstance(b, fb.LeastSquaresBatch):
+            return b
+        return LeastSquaresBatch._from_data(b, tuple(self.frame.shape) if _is_uniform_frame(self.frame) else None)
 
     @property
     def held(self):
@@ -806,6 +813,13 @@ class LocalModel:
         _require_at_frame(self.frame, p)
         return _coordinates_of(p)
 
+    def _per_mode(self, value):                  # a probe-type value on a uniform frame -> a PackedVectors
+        b = self.backend.batch
+        if not (_is_uniform_frame(self.frame) and isinstance(b, fb.LeastSquaresBatch) and b.kind == 'probe'
+                and is_ndarray(value)):
+            return value
+        return ut3.PackedVectors(value, tuple(self.frame.shape))   # the engine's output: its padding zero
+
     def _tangent(self, raw):                     # raw backend coordinates -> a tangent at frame
         return _tangent_at(self.frame, raw)
 
@@ -815,8 +829,10 @@ class LocalModel:
         return self.backend.objective
 
     @property
-    def residual(self):                          # r = z(X) - y: Y*, of the type of z (the oracle's optional output)
-        return self.backend.residual
+    def residual(self):                          # r = z(X) - y: Y*, of the type of z (the oracle's optional output):
+                                                 #   for the probe kind on a uniform point a PackedVectors of the
+                                                 #   frame's mode sizes, its padding zero; else as the backend gives it
+        return self._per_mode(self.backend.residual)
 
     @ft.cached_property
     def gradient(self):                          # g = Π Jᵀ(M r) (+ g_R), M = gamma * omega**2: a tangent at frame
@@ -825,8 +841,9 @@ class LocalModel:
     def jacobian(
             self,
             p,      # a trial tangent at this model's frame
-    ) -> typ.Any:   # J p = J(Π p): Y*, of the type of z with p's stack K
-        return self.backend.jacobian(self._coordinates(p))
+    ) -> typ.Any:   # J p = J(Π p): Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a
+                    #   uniform point
+        return self._per_mode(self.backend.jacobian(self._coordinates(p)))
 
     def gn_quadratic(
             self,
@@ -946,60 +963,55 @@ def _tied(geometry, x):
     return t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, sharing))
 
 
-def _is_packed(batch) -> bool:
-    '''Whether a least-squares batch is already packed for the uniform layer: its sample one array, not a tuple or a
-    list (the input jets of probe and apply, or the index of entries). Asked only for a uniform point: a ragged point's
-    batch is always checked.'''
-    return isinstance(batch, fb.LeastSquaresBatch) and not isinstance(batch.sample, (tuple, list))
-
-
 def prepare_batch(
-        batch:  typ.Optional[typ.Union[LeastSquaresBatch, object]],   # the frontend batch, the backend's, or a batch
-                                                                      #   of a user's own type; None
+        batch:  typ.Optional[typ.Union[LeastSquaresBatch, object]],   # the frontend batch, or a batch of a user's
+                                                                      #   own type (passed through unread); None
 
         x:      typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # its shape; uniform: its width N
 
         who:    str,                         # the entry, for the messages: 'local_model', 'newton_cg', ...
         what:   str = 'the batch',           # 'the validation batch' | 'the batch a draw returned'
-        check:  bool = True,                 # False: a ragged batch is not checked (a draw's, every step)
+        check:  bool = True,                 # False: the batch is not checked (a draw's, every step)
 ) -> typ.Optional[typ.Union['t3toolbox.backend.fitting.LeastSquaresBatch', object]]:   # what the backend takes
-    '''The frontend's batch handling, the one place for it (private to the frontend; the optimizers and
-    :py:func:`local_model` share it). A frontend :py:class:`LeastSquaresBatch` packed for a uniform ``x`` must have its
-    mode sizes and its ``N`` (two static tuples), and is checked whole (``batch.check(x.shape,
-    stack_shape=x.stack_shape)``, on its members unpacked with its mode sizes: structural, before any work) unless
-    ``check=False``; a packed one is refused for a ragged ``x``; the backend gets its
-    :py:attr:`~LeastSquaresBatch.data`.
-    A ragged frontend batch, and a backend ``LeastSquaresBatch``, are checked (``batch.check``, when the batch has it;
-    O-18: the data and the full weight of a stacked ``x`` carry its stack ``C``, of size 1 where they are shared) and,
-    for a uniform ``x``, packed with :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`. A backend batch already
-    packed for a uniform ``x`` is neither checked (the checker reads the ragged form) nor packed again; a batch of
-    another type passes unchanged, its ``check`` called if it has one.'''
+    '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
+    optimizers, a validation batch and each batch a user's draw returns share it): a frontend
+    :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
+    width (two static tuples); then, on both layers, it is checked whole
+    (``batch.check(x.shape, stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes:
+    structural, before any work), unless ``check=False`` (a draw's batch, every step). It returns the batch's
+    :py:attr:`~LeastSquaresBatch.data`, the backend batch. A backend ``LeastSquaresBatch`` is refused (its packed
+    members carry no widths, so nothing could compare them); a batch of any other type, a user's own, passes with its
+    arrays unread, its ``check`` called if it has one. The engine checks the packed form again on every call (the
+    backend user's checks).'''
     if batch is None:
         return None
+    if isinstance(batch, fb.LeastSquaresBatch):                                                 # E1
+        raise TypeError("%s: %s is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
+                        't3toolbox.fitting.LeastSquaresBatch, made with the same arguments (a packed per-mode member '
+                        'wrapped with its mode sizes, PackedVectors(array, mode_sizes)), and hands the backend its '
+                        '.data' % (who, what))
+    if not isinstance(batch, LeastSquaresBatch):     # a user's own type: its arrays unread, its check called
+        if check and callable(getattr(batch, 'check', None)):
+            batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))
+        return batch
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
-    if isinstance(batch, LeastSquaresBatch):
-        form = batch._form()
-        if form == 'packed' and not uniform:                                                    # E5
-            raise TypeError('%s: a TuckerTensorTrain takes a ragged batch; %s is packed (for a '
-                            'UniformTuckerTensorTrain): batch.unpack() is the ragged batch' % (who, what))
-        if form == 'packed':
-            sizes = batch._mode_sizes()
-            if sizes is not None and sizes[0] != tuple(x.shape):                                # E3
-                raise ValueError('%s: %s has the mode sizes %s, where the point has the shape %s'
-                                 % (who, what, sizes[0], tuple(x.shape)))
-            if sizes is not None and sizes[1] != x.N:                                           # E4
-                raise ValueError('%s: %s is packed to N = %d, where the point is padded to N = %d; pack its ragged '
-                                 'form with batch.pack(N=%d)' % (who, what, sizes[1], x.N, x.N))
-            if check:
-                batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))
-            return batch.data
-        batch = batch.data                           # ragged (or no per-mode member): handled as the backend's below
-    packed = uniform and _is_packed(batch)
-    if check and callable(getattr(batch, 'check', None)) and not packed:
-        batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))
-    if uniform and isinstance(batch, fb.LeastSquaresBatch) and not packed:
-        return ufit.pack_batch(batch, x.N)
-    return batch
+    form = batch._form()
+    if form == 'packed' and not uniform:                                                        # E5
+        raise TypeError('%s: a TuckerTensorTrain takes a ragged batch; %s is packed (for a '
+                        'UniformTuckerTensorTrain): batch.unpack() is the ragged batch' % (who, what))
+    if form == 'ragged' and uniform:                                                            # E2
+        raise TypeError('%s: a UniformTuckerTensorTrain takes a packed batch; %s is ragged: pack it once with '
+                        'batch.pack(N=%d)' % (who, what, x.N))
+    sizes = batch._mode_sizes() if form == 'packed' else None    # None: an entries index has no edge
+    if sizes is not None and sizes[0] != tuple(x.shape):                                        # E3
+        raise ValueError('%s: %s has the mode sizes %s, where the point has the shape %s'
+                         % (who, what, sizes[0], tuple(x.shape)))
+    if sizes is not None and sizes[1] != x.N:                                                   # E4
+        raise ValueError('%s: %s is packed to N = %d, where the point is padded to N = %d; pack its ragged '
+                         'form with batch.pack(N=%d)' % (who, what, sizes[1], x.N, x.N))
+    if check:                                        # structural, before any work; a packed batch on its members
+        batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))   # unpacked with its mode sizes
+    return batch.data
 
 
 def check_given_frame(
@@ -1050,7 +1062,9 @@ def local_model(
 ) -> LocalModel:                                   # tangents in and out, the same-frame guard
     '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
-    It checks the batch (``batch.check``, when the batch has it), packs it for a uniform ``x``, and in safe
+    It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
+    with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``; a batch of a user's own type
+    passes with its arrays unread), checks it structurally before any work (``batch.check``), and in safe
     mode checks a ``frame`` the caller gives (:py:func:`check_given_frame`: orthonormal, consistent, tied on a shared
     geometry, representing ``x``), then calls the
     backend :py:func:`~t3toolbox.backend.optimizers.local_model`. The model keeps the user's point: no reduction to

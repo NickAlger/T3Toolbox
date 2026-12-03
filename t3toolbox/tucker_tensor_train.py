@@ -61,14 +61,6 @@ __all__ = [
 # Inseparable from the classes (the razor's exception): the backend's checkers ``packing.check_vectors`` and
 # ``packing.check_index`` are called here, and the form of a direction is guarded here; everything else is the engine's.
 
-def _as_index(
-        index,              # an integer array (numpy or jax), or a nested sequence of ints, shape=(d,)+W
-) -> NDArray:               # index, as given if an array, else np.asarray(index)
-    '''A grid-point index as an array: a nested list or tuple is converted with ``np.asarray`` (today's behaviour);
-    a numpy or jax array is returned as it is.'''
-    return index if common.is_ndarray(index) else np.asarray(index)
-
-
 def _sample_shape(
         ww,                                # input jets, len=d, elm_shape=F_in_i+W+(Ni,)
 ) -> typ.Optional[Tuple[int, ...]]:        # (N0, ..., N(d-1)) read off the vectors' last axes; None if no sequence

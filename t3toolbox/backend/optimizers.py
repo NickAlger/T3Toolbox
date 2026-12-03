@@ -1302,7 +1302,9 @@ def adam(
         cosine:   bool  = True,   # cosine-decay the learning rate over max_iter (helps it settle)
         use_jit:  bool  = False,  # jit the per-step kernel (gradient + Adam update + retract) when jax
 ) -> typ.Tuple[Tangent, dict]:    # (x_cores, stats)
-    """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry. The
+    """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry, the one it is
+    supported on (on a manifold geometry it runs, ill-advised and unsupported: its moments are taken over the core
+    entries, which depend on the gauge; the frontend warns, this function does not). The
     moments ``m`` / ``v`` are trees matching the cores (a ``corewise_map`` per step); elementwise, so this
     is exactly per-core Adam. (``lr`` is a real hyperparameter -- Adam is not tuning-free, unlike the Cauchy
     step.) On corewise the step is additive (``lm.retract`` = ``cores += step``). Each step builds a model afresh at a

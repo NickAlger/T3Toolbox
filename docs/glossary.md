@@ -111,7 +111,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   then truncate once at the targets. Unrelated to the alignment's `oversampling`.
   [Oversampling](t3m_methods.md#oversampling-methodswap-only)
 - **packed vectors** (`pack_vectors`, `unpack_vectors`, `pack_if_ragged`; also: packedness mirror). Mode vectors as one
-  `(d,) + … + (N,)` zero-padded array instead of a length-`d` list; uniform ops return the form they were given.
+  `(d,) + … + (N,)` zero-padded array instead of a length-`d` list; the uniform backend's functions return the form
+  they were given, the uniform frontend takes and returns a `PackedVectors` (the array with its mode sizes).
   [The vector I/O boundary](uniform_equivalence_contract.md#the-vector-io-boundary--packedness-mirror)
 - **pad-safe SVD** (`linalg.pad_safe_svd`). An SVD of a zero-padded matrix whose leading triplets are exactly the
   economy SVD of the real block, bitwise zero on padding, with no rank tolerance. Uniform sweeps use it.
@@ -479,8 +480,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 
 ## Optimization
 
-- **`adam`**. Adam over the cores, for the corewise geometry; on `MANIFOLD` it runs but warns, since its moments are
-  gauge-dependent. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
+- **`adam`**. Adam over the cores, for the corewise geometry; on a manifold geometry it runs with a warning, ill-advised
+  and unsupported, since its moments are taken over gauge-dependent core entries.
+  [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
 - **Armijo line search** (`step_control='line_search'`, `c_armijo`, `on_line_search_failure`). Halve the step until
   `f(retract(αp)) ≤ f + c_armijo·α·⟨g, p⟩`, for up to 40 trials in `newton_cg` and 50 in `gradient_descent`. `'stop'`
   ends the run when all fail; `'accept'` takes the last trial.

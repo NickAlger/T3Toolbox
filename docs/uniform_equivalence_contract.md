@@ -95,22 +95,25 @@ cores entrywise across representations (`contributor/testing_strategy.md`).
 ## The vector I/O boundary — packedness mirror
 
 The sampling ops (`probe` / `apply` / `entries` and their derivatives) take mode-**vectors** across the
-ragged/uniform seam, and `probe` returns them too. These can be carried two ways, and the uniform ops
-**infer the input's packedness and mirror it in the output** (the same "infer, don't flag" rule as
-numpy/jax and ragged/uniform dispatch):
+ragged/uniform seam, and `probe` returns them too. These can be carried two ways. The **backend's** uniform
+functions **infer the input's packedness and mirror it in the output** (the same "infer, don't flag" rule as
+numpy/jax and ragged/uniform dispatch); the uniform **frontend** takes the packed form only:
 
-- **ragged in → ragged out** — a `len=d` sequence of real-width vectors. Here the contract holds as
-  written: `op_uniform(ragged) == op_ragged`.
-- **packed in → packed out** — one supercore-shaped `(d,)+…+(N,)` array (each mode zero-padded to the
-  common width `N`). Here the contract holds *after unpacking*: `unpack(op_uniform(packed)) == op_ragged`,
-  equivalently `op_uniform(packed) == pack(op_ragged)`.
+- **ragged in → ragged out** (the backend's uniform functions) — a `len=d` sequence of real-width vectors.
+  Here the contract holds as written: `op_uniform(ragged) == op_ragged`.
+- **packed in → packed out** (the backend's, and the frontend's as a `PackedVectors`, the array with its mode
+  sizes) — one supercore-shaped `(d,)+…+(N,)` array (each mode zero-padded to the common width `N`). Here the
+  contract holds *after unpacking*: `unpack(op_uniform(packed)) == op_ragged`, equivalently
+  `op_uniform(packed) == pack(op_ragged)`.
 
 So the contract is not weakened — it attaches to whichever form crossed the boundary. The packed form is
 the **inner-loop path** (the optimizer keeps probe residuals packed end-to-end — no per-matvec
 unpack/repack, and `d` stays a single scan-able axis rather than a Python list); the ragged form is the
-drop-in "faster ragged" for one-off/interactive use. The user-facing ops (frontend methods included, by
-delegation) mirror; the fitting **split-seam** `*_from_sweep` hooks are packed-only (the loop's natural
-mode). A backend user gets full parity via the mirroring ops plus the exposed `pack_vectors` /
+drop-in "faster ragged" for one-off/interactive use. The backend's uniform functions mirror; the uniform
+**frontend** takes and returns the packed form only, as a `PackedVectors` that carries the mode sizes
+(`UniformTuckerTensorTrain.probe` takes and returns one; `.unpack()` is the ragged form); the fitting
+**split-seam** `*_from_sweep` hooks are packed-only (the loop's natural mode). A backend user gets full
+parity via the mirroring ops plus the exposed `pack_vectors` /
 `unpack_vectors` / `pack_if_ragged` helpers.
 
 **The padding convention is a prefix**, and it is *not* obvious (internal rank edge-vectors scatter; only

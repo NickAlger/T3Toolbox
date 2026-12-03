@@ -6,11 +6,12 @@
 A thin wrapper over :py:mod:`t3toolbox.backend.optimizers` (where the algorithms live -- check-free, so a
 raw-``.data`` user can call them directly). Each optimizer takes ``(geometry, oracle, batch, x0, ...)``: the
 frontend geometry, the objective's **oracle** (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresOracle`), its **batch**
-of data (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresBatch`) and the start. This layer (1) checks the batch
-(``batch.check`` on a ragged batch, when the batch has it; structural, before any work), (2) maps the
-geometry to the backend one and reduces ``x0`` to minimal ranks (a manifold geometry; always on the uniform layer),
-(3) packs the batch for a uniform ``x0``, (4) calls the backend optimizer on the raw cores, and (5) re-wraps the
-result. Design: ``docs/contributor/fitting_internals.md`` §"Backend-first".
+of data (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresBatch`) and the start. This layer (1) takes the batch in
+``x0``'s form (ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack`
+for a ``UniformTuckerTensorTrain``, of its mode sizes and ``N``) and checks it (``batch.check``, structural, before any
+work), (2) maps the geometry to the backend one and reduces ``x0`` to minimal ranks (a manifold geometry; always on the
+uniform layer), (3) hands the backend the batch's ``.data``, (4) calls the backend optimizer on the raw cores, and (5)
+re-wraps the result. Design: ``docs/contributor/fitting_internals.md`` §"Backend-first".
 
 **Two representations, inferred from** ``x0`` (the library-wide ragged/uniform dispatch):
 
@@ -55,7 +56,8 @@ import t3toolbox.backend.jets as jets
 import t3toolbox.backend.ut3_operations as ut3_operations
 import t3toolbox.safety as safety
 import t3toolbox.backend.common as common
-from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.fitting import LeastSquaresOracle
+from t3toolbox.fitting import LeastSquaresBatch
 
 # Regularizers live in the backend (check-free; a raw-.data user constructs them directly) and are
 # re-exported here for frontend convenience -- neither user is privileged (``docs/contributor/fitting_internals.md`` §Regularization).
@@ -93,7 +95,7 @@ class _Setup:
     geom:      typ.Any       # the backend geometry
     x0:        Point         # x0 reduced (the same tensor), frontend
     x0_cores:  typ.Any       # its backend cores: .data (ragged) / the bare supercore pair (uniform)
-    batch:     typ.Any       # the batch the backend takes (packed on the uniform layer)
+    batch:     typ.Any       # the batch the backend takes: the frontend batch's .data (packed on the uniform layer)
 
     def rewrap(self, cores) -> Point:                # backend cores -> the frontend point, in x0's representation
         if isinstance(self.x0, ut3.UniformTuckerTensorTrain):
@@ -102,9 +104,9 @@ class _Setup:
 
 
 def _setup(geometry, batch, x0: Point, who: str) -> _Setup:
-    """The frontend's work before a backend optimizer: the layer check, the batch check (structural, before any
-    work), x0's reduction to minimal ranks, the backend geometry, the batch packed for a uniform x0 (the reduction
-    keeps the packed width N, so packing at the given x0 is packing at the reduced one)."""
+    """The frontend's work before a backend optimizer: the layer check, the batch's form, mode sizes and ``N`` against
+    x0 and its check (structural, before any work: :py:func:`~t3toolbox.fitting.prepare_batch`), x0's reduction to
+    minimal ranks (which keeps the padded width N), the backend geometry, and the batch's ``.data``."""
     _fitting._require_layer(geometry, x0)
     bbatch = _fitting.prepare_batch(batch, x0, who)
     sharing = _fitting._sharing_of(geometry)
@@ -131,16 +133,19 @@ def _same_kind_and_order(
 
 def _frontend_draw(draw: typ.Optional[typ.Callable], batch, x0: Point,
                    who: str) -> typ.Optional[typ.Callable]:
-    """Each batch a user's draw returns is compared with the full batch, its kind and its jet shape (structural, two
-    tuples per draw: a draw of another kind or order would fit another objective), and for a uniform x0 packed (not
-    re-checked each step)."""
+    """Each batch a user's draw returns is handed over as its ``.data``, after its form, mode sizes and ``N`` against
+    x0 (:py:func:`~t3toolbox.fitting.prepare_batch` with ``check=False``: two tuples per draw, no check of its arrays
+    each step) and its kind and jet shape against the full batch's (a draw of another kind or order would fit another
+    objective). Nothing is packed: a draw returns batches in x0's form (``batch.take(...)`` of a packed batch is
+    one)."""
     if draw is None:
         return draw
 
     def checked(rng):
         drawn = draw(rng)
-        _same_kind_and_order(batch, drawn, 'the batch a draw returned')
-        return _fitting.prepare_batch(drawn, x0, who, 'the batch a draw returned', check=False)
+        handed = _fitting.prepare_batch(drawn, x0, who, 'the batch a draw returned', check=False)   # the type first
+        _same_kind_and_order(batch, drawn, 'the batch a draw returned')                             # then the kind
+        return handed
     return checked
 
 
@@ -190,6 +195,49 @@ def _shared_by_the_stack(
     return np.reshape(data, np.shape(data) + ones)
 
 
+def _old_given(
+        value:  typ.Any,                    # an old sample's array or old probe data: not a tuple or a list
+) -> str:                                   # how the refusal ends: 'one array (packed)', 'a dict', ...
+    '''What the old call form was given where it takes a tuple or a list of ``d`` arrays (or, where it took one, a
+    packed array): the frontend's ``PackedVectors``, a form the old call never took, is told its ``.unpack()``.'''
+    if isinstance(value, ut3.PackedVectors):
+        return 'a PackedVectors (its .unpack() is the ragged form)'
+    return 'one array (packed)' if common.is_ndarray(value) else 'a %s' % type(value).__name__
+
+
+def _old_sample_ragged(
+        kind:    str,                       # the old kind name ('probe', 'apply_derivatives', ...), case-insensitive
+        sample:  typ.Any,                   # ww / index, or (ww, pp) / (index, pp): an input-jet array may be
+                                            #   packed, (d,)+F_in+W+(N,)
+        shape:   typ.Tuple[int, ...],       # the point's mode sizes
+        N:       typ.Optional[int],         # a uniform point's padded width; None: a ragged point
+        who:     str,                       # the optimizer, for the messages
+) -> typ.Any:                               # the sample, each packed input-jet array as its d modes
+    """The old form's sample, ragged: a packed input-jet array (probe, apply; each array of (ww, pp) for a derivative
+    kind) unpacked with the point's shape, after its width is compared with the uniform point's N."""
+    def one(a):
+        if isinstance(a, (tuple, list)):
+            return a
+        if N is None:
+            raise TypeError('%s: the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of '
+                            'd arrays; got %s' % (who, _old_given(a)))
+        if not common.is_ndarray(a):
+            raise TypeError('%s: the old call form takes a sample on a UniformTuckerTensorTrain as a tuple or a '
+                            'list of d arrays, or one packed array; got %s' % (who, _old_given(a)))
+        if int(np.shape(a)[-1]) != N:
+            raise ValueError("%s: the old call form's packed sample has the width %d, where the uniform point is "
+                             'padded to N = %d' % (who, int(np.shape(a)[-1]), N))
+        return list(ut3_operations.unpack_vectors(a, shape))
+    kind = str(kind).lower()
+    if kind in ('probe', 'apply'):
+        return one(sample)
+    if kind in ('probe_derivatives', 'apply_derivatives'):
+        return (one(sample[0]), one(sample[1]))
+    if kind == 'entries_derivatives':
+        return (sample[0], one(sample[1]))
+    return sample
+
+
 def _old_fit(
         kind:         str,                 # the old kind name ('probe', 'apply_derivatives', ...), case-insensitive
         sample:       typ.Any,             # ww / index, or (ww, pp) / (index, pp)
@@ -198,7 +246,9 @@ def _old_fit(
         order:        typ.Optional[int],   # derivative kinds: the highest order
         weight:       typ.Any,             # the old residual weight, or None
         who:          str,
+
         stack_shape:  typ.Tuple[int, ...] = (),   # the point's stack C (the old data are shared by it)
+        N:            typ.Optional[int] = None,   # a uniform point's padded width (an old packed sample's)
 ) -> typ.Tuple[LeastSquaresOracle, LeastSquaresBatch]:
     """The oracle and the batch of an old-form fit. Plain kinds: jet shape ``()``; the derivative kinds at order
     ``n``: ``(n,)`` (``(0,)`` at order 0: the old data carry an order axis of length 1), the sample ``(ww, pp)`` the
@@ -209,10 +259,15 @@ def _old_fit(
     else ``(n+1,)``): the batch's block weight, chosen for the derivatives of a derivative kind, which the conversion
     multiplies by ``k!``; with no weight a derivative kind's block weight is the ``k!`` table itself (ones in the
     derivatives' coordinates), and a plain kind's is ``None``. An old probe dataset given as one array (the uniform
-    layer took one) is first unpacked to its modes. An old entries index, ``(d,) + W`` (an array or a nested list; its
+    layer took one) is first unpacked to its modes, and so is an old packed sample on a uniform point (one input-jet
+    array, either array of ``(ww, pp)``; :py:func:`_old_sample_ragged`), whose width must be the uniform point's
+    ``N``, as in 2026.5.0; on a ragged point a packed sample is refused in the old form's words. The
+    batch is the frontend's; :py:func:`_translate` packs it at ``x0.N`` for a uniform ``x0``, the validation batch and
+    each old draw's batch too. An old entries index, ``(d,) + W`` (an array or a nested list; its
     first axis the mode), is made numpy's multi-index, ``tuple(index)``, before the batch and the one-hot vectors (a
     tuple given is itself). The old data, one dataset for a stacked point, gain size-1 ``C`` axes (shared by the
     stack)."""
+    sample = _old_sample_ragged(kind, sample, shape, N, who)
     kind = str(kind).lower()
     d = len(shape)
     if kind in _OLD_PLAIN:
@@ -221,6 +276,9 @@ def _old_fit(
                              "per-mode weighting is defined for probe, per-order for the derivative kinds.")
         wm = _fitting._canonical_weight(weight, kind, d, 0)       # (1, 1) or (m >= d, 1): one row broadcasts
         if kind == 'probe' and not isinstance(data, (tuple, list)):
+            if not common.is_ndarray(data):
+                raise TypeError('%s: the old call form takes the probe data as a tuple or a list of d arrays, or '
+                                'one packed array; got %s' % (who, _old_given(data)))
             data = ut3_operations.unpack_vectors(data, shape)     # an old packed dataset, to its modes
         data = _shared_by_the_stack(kind, data, stack_shape)
         if kind == 'entries':
@@ -244,6 +302,9 @@ def _old_fit(
     if base == 'entries':
         base, main = 'apply', jets.index_to_one_hot(tuple(main), shape)
     if base == 'probe' and not isinstance(data, (tuple, list)):
+        if not common.is_ndarray(data):
+            raise TypeError('%s: the old call form takes the probe data as a tuple or a list of d arrays, or '
+                            'one packed array; got %s' % (who, _old_given(data)))
         data = ut3_operations.unpack_vectors(data, shape)         # an old packed dataset, to its modes
     data = _shared_by_the_stack(base, data, stack_shape)
     prepare = jets.prepare_probe_derivative_data if base == 'probe' else jets.prepare_apply_derivative_data
@@ -251,14 +312,15 @@ def _old_fit(
     return LeastSquaresOracle(), LeastSquaresBatch(base, (n,), jets.affine_jet(main, pp), y, block_weight=block)
 
 
-def _old_draw(draw, kind, shape, order, weight, scale, who, stack_shape=()):
+def _old_draw(draw, kind, shape, order, weight, scale, who, stack_shape=(), N=None):
     """An old custom draw ``draw(rng) -> (sample_B, data_B)`` as a new one returning a batch: the full per-draw
     conversion (the jets, the data and the block weight), with ``minibatch_scale = n / min(batch, n)``, the
-    2026.5.0 nominal factor."""
+    2026.5.0 nominal factor; for a uniform point (``N`` its padded width) each batch packed to ``N``."""
     def new_draw(rng):
         sample_b, data_b = draw(rng)
-        _, b = _old_fit(kind, sample_b, data_b, shape, order, weight, who, stack_shape)
-        return dc.replace(b, minibatch_scale=scale)
+        _, b = _old_fit(kind, sample_b, data_b, shape, order, weight, who, stack_shape, N)
+        b = dc.replace(b, minibatch_scale=scale)
+        return b if N is None else b.pack(N=N)
     return new_draw
 
 
@@ -271,7 +333,11 @@ def _translate(name, args, kwargs):
     geometry, x0 = a['geometry'], a['x0']
     shape = tuple(x0.shape)
     stack = tuple(x0.stack_shape)
-    oracle, batch = _old_fit(a['kind'], a['sample'], a['data'], shape, a['order'], a['weight'], name, stack)
+    N = x0.N if isinstance(x0, ut3.UniformTuckerTensorTrain) else None   # a uniform start: the batches packed to its N
+    oracle, batch = _old_fit(a['kind'], a['sample'], a['data'], shape, a['order'], a['weight'], name, stack, N)
+    if N is not None:                                # checked in the checker's words before it is packed (a ragged
+        batch.check(shape, stack_shape=stack)        #   start's batch is checked where it enters)
+        batch = batch.pack(N=N)
     new_kw = dict(regularizer=a['regularizer'])
     if name == 'gradient_descent':
         new_kw.update(g0_reference=a['g0_reference'])
@@ -281,7 +347,7 @@ def _translate(name, args, kwargs):
         if draw is not None:
             n = batch.n_measurements
             draw = _old_draw(draw, a['kind'], shape, a['order'], a['weight'], n / min(int(a['batch']), n), name,
-                             stack)
+                             stack, N)
         new_kw.update(draw=draw, use_jit=a['use_jit'])
         return (geometry, oracle, batch, x0, a['rng'], a['batch']), {**new_kw, **extra}
     if (a['val_sample'] is None) != (a['val_data'] is None):
@@ -289,7 +355,10 @@ def _translate(name, args, kwargs):
                          % ('None' if a['val_sample'] is None else 'given', 'None' if a['val_data'] is None else 'given'))
     val_batch = None
     if a['val_sample'] is not None:
-        _, val_batch = _old_fit(a['kind'], a['val_sample'], a['val_data'], shape, a['order'], None, name, stack)
+        _, val_batch = _old_fit(a['kind'], a['val_sample'], a['val_data'], shape, a['order'], None, name, stack, N)
+        if N is not None:
+            val_batch.check(shape, stack_shape=stack)
+            val_batch = val_batch.pack(N=N)
     for key in ('verbose', 'callback', 'use_jit', 'g0_reference', 'g0norm_newton', 'g0norm_cg', 'cg_forcing_power',
                 'max_newton', 'gtol_rel', 'cg_maxiter', 'c_armijo', 'on_line_search_failure', 'hessian',
                 'curvature_damping', 'step_control', 'tr_radius0'):
@@ -374,8 +443,9 @@ def mc_sgd(
     """Manifold Cauchy SGD -- minibatched, tuning-free Cauchy step. Ragged or uniform ``x0`` (see
     :py:func:`gradient_descent`). Each step builds a model afresh on a drawn batch: the oracle scales the misfit to
     estimate the full one, and the ``regularizer`` is not scaled. A custom ``draw(rng)`` returns a batch of the full
-    batch's kind and jet shape, checked on each draw (another raises a ``ValueError``); ragged, it is packed for a
-    uniform ``x0``. See :py:func:`t3toolbox.backend.optimizers.mc_sgd`."""
+    batch's kind and jet shape and in ``x0``'s form (packed for a uniform ``x0``: ``batch.take(...)`` of the packed
+    batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
+    :py:func:`t3toolbox.backend.optimizers.mc_sgd`."""
     s = _setup(geometry, batch, x0, 'mc_sgd')
     x_cores, stats = bopt.mc_sgd(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
                                  draw=_frontend_draw(draw, batch, s.x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
@@ -395,15 +465,19 @@ def adam(
         use_jit:  bool = False,         # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result; warns + runs eager if jax absent
         **kwargs,                       # forwarded to backend.optimizers.adam (lr, max_iter, ...)
 ) -> typ.Tuple[Point, dict]:
-    """Adam over the cores -- the dependency-free first-order method for the corewise geometry. Ragged or
-    uniform ``x0`` (see :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
+    """Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is
+    supported on. On a manifold geometry it runs with a ``RuntimeWarning``: ill-advised and unsupported (its moments
+    are taken over the core entries, which depend on the gauge). Ragged or uniform ``x0`` (see
+    :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
     :py:func:`t3toolbox.backend.optimizers.adam`."""
     if _fitting._is_manifold(geometry):
-        warnings.warn("adam on a MANIFOLD geometry: Adam's per-coordinate moments live in the core "
-                      "coordinates, which are gauge-dependent, so the iterates depend on the backend / "
-                      "representation (measured ~1e-2 between numpy, jax and uniform). It runs, but COREWISE "
-                      "is the intended geometry for adam; mc_sgd / newton_cg are the gauge-invariant "
-                      "manifold optimizers.", RuntimeWarning, stacklevel=3)
+        warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
+                      "are taken over the entries of the core representation, which have no meaning on the "
+                      "manifold: they depend on the gauge, and the moments are carried from one tangent space to the "
+                      "next without transport. So its iterates depend on the backend, the representation and "
+                      "rounding, and are not reproducible (from the second step the frame is fixed only up to a "
+                      "rotation that rounding chooses). It runs, for experimentation; use COREWISE for adam, and "
+                      "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
     s = _setup(geometry, batch, x0, 'adam')
     x_cores, stats = bopt.adam(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
                                draw=_frontend_draw(draw, batch, s.x0, 'adam'), use_jit=use_jit, **kwargs)
@@ -572,8 +646,8 @@ def newton_cg(
     :py:func:`t3toolbox.backend.optimizer_display.make_newton_display` and passes it as ``callback=`` to
     :py:func:`t3toolbox.backend.optimizers.newton_cg`; this one hands the display the very batch the run uses (under
     ``use_jit`` the converted one), so each row reads the residual the model's build computed. A custom ``callback``
-    overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` are packed for a
-    uniform ``x0``).
+    overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` in ``x0``'s form:
+    packed with ``LeastSquaresBatch.pack`` for a uniform ``x0``).
 
     **After a rank increase** (``padded_from`` / ``start_frame`` / ``g0_reference='cone'``). Rank continuation
     restarts Newton from ``x0`` = the previous level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of
@@ -755,7 +829,7 @@ def newton_cg(
     >>> b = A.apply(ww)
     >>> x0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1)))
     >>> x_opt, stats = optimizers.newton_cg(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(),
-    ...                                     LeastSquaresBatch('apply', (), ww, b), x0, max_newton=30)
+    ...                                     LeastSquaresBatch('apply', (), ww, b).pack(), x0, max_newton=30)
     >>> type(x_opt).__name__                              # returned in the same (uniform) representation
     'UniformTuckerTensorTrain'
     >>> bool(np.linalg.norm(x_opt.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense()) < 1e-6)
@@ -871,10 +945,11 @@ def newton_cg(
     bopt._check_switch_options(mode, switch_tau, switch_k, switch_cg_forcing_power, switch_track)   # likewise
     if not isinstance(timing, (bool, np.bool_)):
         raise TypeError('newton_cg: timing must be a bool, got %r' % (timing,))
-    if val_batch is not None:                        # checked (structural, before any work) and packed for a uniform x0
-        _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')
+    if val_batch is not None:                        # in x0's form and checked (structural, before any work)
         _fitting._require_layer(geometry, x0)
-        val_batch = _fitting.prepare_batch(val_batch, x0, 'newton_cg', 'the validation batch')
+        handed = _fitting.prepare_batch(val_batch, x0, 'newton_cg', 'the validation batch')     # the type first
+        _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')               # then the kind
+        val_batch = handed
     s = _setup(geometry, batch, x0, 'newton_cg')
     x0_cores, run_batch = s.x0_cores, s.batch
     to_jax = bool(use_jit) and common.jax_available

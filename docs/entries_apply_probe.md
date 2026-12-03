@@ -141,7 +141,83 @@ True
 The same index goes to `T3Tangent.entries` and to the transposes (`entries_corewise_transpose`,
 `entries_ambient_transpose`, `T3Tangent.entries_transpose`), and it is the `sample` of an entries fit
 (`examples/fit_hilbert_from_entries_lbfgs.py` draws its training and validation samples as tuples).
-`UniformTuckerTensorTrain.entries` describes the form the uniform class takes on its own method.
+
+##### On the uniform layer
+
+A `UniformTuckerTensorTrain` and a `UT3Tangent` take the index packed: one integer array of shape `(d,) + W`, row `m`
+the coordinates in mode `m`, the array `np.stack(index)` makes of numpy's multi-index. `pack_index` of
+`t3toolbox.backend.packing` makes the same array after checking the members (an integer dtype that is not bool, one
+shape `W`). The result is the ragged method's at `tuple(index)`: shape `W` (`W + C` on a stack), equal to
+`x.to_dense()[tuple(index)]`. A tuple or a list is refused there with a `TypeError` naming `pack_index` (the
+multi-index is the ragged layer's form; a per-mode argument of the uniform layer is one array); a bool array is refused
+by the sampling engine with a `ValueError` (its dtype). numpy's open grid (`np.ix_`) is broadcast first, then packed,
+as on the ragged layer. An index has no edge, so
+nothing is padded and it is a bare array, not a `PackedVectors`; a negative coordinate counts from its mode's own size,
+not from the padded `N`. A list of `d` integers is refused like a tuple (the ragged layer takes it; here it is the
+commonest slip); `np.array((True, 0, 1))` is numpy's own conversion to `int64`, made before the library sees it, so its
+bool is read as 1. In a fit, the batch packs its index once: `LeastSquaresBatch('entries', (), index, y).pack()`.
+
+```python
+>>> import numpy as np
+>>> import t3toolbox as t3t
+>>> from t3toolbox.backend.packing import pack_index
+>>> np.random.seed(0)
+>>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+>>> ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+>>> X = x.to_dense()                                        # dense ground truth, for checking only
+>>> print(bool(np.isclose(ux.entries(np.array([3, 1, 2])), X[3, 1, 2])))     # one entry: one array of d integers
+True
+>>> idx = (np.array([3, 0, 2, 3]), np.array([1, 4, 4, 0]), np.array([2, 5, 0, 1]))   # numpy's multi-index, W = (4,)
+>>> packed = pack_index(idx)                                           # one array, (d,) + W
+>>> print(packed.shape, bool(np.allclose(ux.entries(packed), X[idx])))
+(3, 4) True
+>>> print(bool(np.array_equal(np.stack(idx), packed)))                 # what np.stack gives, the members checked
+True
+>>> print(bool(np.allclose(ux.entries(packed), x.entries(tuple(packed)))))   # the ragged method at tuple(index)
+True
+>>> rows, cols = np.meshgrid([0, 2], [1, 3, 4], indexing='ij')         # a 2 x 3 grid in modes 0 and 1, W = (2, 3)
+>>> grid = np.stack([rows, cols, np.full((2, 3), 5)])                  # (d,) + W = (3, 2, 3)
+>>> print(ux.entries(grid).shape, bool(np.allclose(ux.entries(grid), X[tuple(grid)])))
+(2, 3) True
+>>> flat = np.array([7, 30, 119])                                       # positions in X.ravel()
+>>> print(bool(np.allclose(ux.entries(np.stack(np.unravel_index(flat, x.shape))), X.ravel()[flat])))
+True
+>>> above = pack_index(np.nonzero(X > 1.0))                            # numpy's makers give the ragged form: pack it
+>>> print(bool(np.allclose(ux.entries(above), X[X > 1.0])))
+True
+>>> open_grid = np.ix_([0, 2], [1, 3, 4], [5])                         # an open grid: broadcast, then packed
+>>> full = np.stack(np.broadcast_arrays(*open_grid))                   # (d,) + W = (3, 2, 3, 1)
+>>> print(ux.entries(full).shape, bool(np.allclose(ux.entries(full), X[open_grid])))
+(2, 3, 1) True
+>>> print(bool(np.isclose(ux.entries(np.array([-1, 0, 0])), X[3, 0, 0])))     # -1 counts from N_0 = 4, not the padded N
+True
+>>> ux.entries(idx)                                                    # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: UniformTuckerTensorTrain.entries: index is one integer array ...; got a tuple (ragged); ...
+>>> ux.entries([3, 1, 2])                                               # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: UniformTuckerTensorTrain.entries: index is one integer array ...; got a list (ragged); ...
+>>> print(np.array((True, 0, 1)).dtype,                                # numpy's int64
+...       bool(np.isclose(ux.entries(np.array((True, 0, 1))), X[1, 0, 1])))
+int64 True
+>>> ux.entries(packed.astype(bool))                                    # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+ValueError: sampling_variables: the entries index must be an integer array; got dtype bool
+>>> xs = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))   # a stack C = (2,)
+>>> zs = t3t.UniformTuckerTensorTrain.from_t3(xs).entries(packed)
+>>> print(zs.shape, bool(np.allclose(zs, np.moveaxis(xs.to_dense()[(slice(None),) + idx], 0, -1))))     # W + C
+(4, 2) True
+>>> v = t3t.UNIFORM_COREWISE.randn(t3t.UNIFORM_MANIFOLD.frame(ux))    # a uniform tangent takes the same index
+>>> print(bool(np.allclose(v.entries(packed), v.to_dense()[idx])))
+True
+>>> batch = t3t.LeastSquaresBatch('entries', (), idx, X[idx]).pack()   # a fit: the batch packs its index once
+>>> print(type(batch.sample).__name__, batch.sample.shape)
+ndarray (3, 4)
+
+```
 
 ### `apply(ww) → scalar`
 ```

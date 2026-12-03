@@ -391,10 +391,10 @@ class TestReview20260822Frontend(unittest.TestCase):
     def test_adam_on_manifold_with_non_minimal_x0_runs_and_warns(self):
         # adam allocated its moments at x0's core shapes; the first retraction dropped the redundant rank
         # (n_1 = 3 > r_1 r_2 = 2 here) and step 2 crashed. x0 is now reduced to minimal ranks on entry,
-        # and adam-on-manifold warns (gauge-dependent moments).
+        # and adam on a manifold geometry warns that it is ill-advised and unsupported (gauge-dependent moments).
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 1, 1))
         self.assertFalse(x0.has_minimal_ranks)
-        with self.assertWarns(RuntimeWarning):
+        with self.assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported'):
             x_opt, stats = topt.adam(t3m.MANIFOLD, 'apply', self.ww, self.b, x0, np.random.default_rng(0),
                                      batch=6, max_iter=3, lr=1e-3)
         self.assertTrue(x_opt.has_minimal_ranks)
@@ -1197,13 +1197,14 @@ class TestReview4aChecks(unittest.TestCase):
                             (sg.shared_corewise((0, 1, 0)), self.x.share((0, 1, 0)))):
             with self.subTest(geometry=type(geometry).__name__, layer=type(x).__name__):
                 frame = geometry.frame(x)
+                batch = self.batch.pack(N=x.N) if x is ux else self.batch     # the batch in the point's form
                 for unsafe in (False, True):
                     with self.assertRaisesRegex(ValueError, 'frame= needs a manifold geometry'):
                         if unsafe:
                             with safety.unsafe():
-                                fitting.local_model(geometry, self.oracle, self.batch, x, frame=frame)
+                                fitting.local_model(geometry, self.oracle, batch, x, frame=frame)
                         else:
-                            fitting.local_model(geometry, self.oracle, self.batch, x, frame=frame)
+                            fitting.local_model(geometry, self.oracle, batch, x, frame=frame)
 
     def test_a_shared_geometrys_given_frame_must_be_tied(self):
         """On a shared geometry a given frame's down cores must be tied (safe mode; ``local_model(frame=)`` and
@@ -1230,29 +1231,33 @@ class TestReview4aChecks(unittest.TestCase):
                         call(untied, base.frame(untied))
                     call(good, base.frame(good))
 
-    def test_the_batch_is_checked_unless_packed_for_a_uniform_point(self):
-        """``prepare_batch`` checks every batch of a ragged point (an array sample included) and a ragged batch of a
-        uniform one; only a batch already packed for a uniform point skips the (ragged-form) checker."""
+    def test_the_batch_is_checked_where_it_enters(self):
+        """``prepare_batch`` takes the frontend batch in the point's form, compares a packed one with the point and
+        checks it whole before any work (a packed one on its members unpacked with its mode sizes), unless
+        ``check=False`` (a draw's batch); it hands the backend the batch's ``.data``. The backend batch is refused (E1),
+        and so is a ragged batch on a uniform point (E2)."""
         from unittest import mock
         import t3toolbox.fitting as fitting
-        import t3toolbox.backend.uniform_fitting as ufit
-        from t3toolbox.backend.fitting import LeastSquaresBatch                 # the checker a batch reaches
+        import t3toolbox.backend.fitting as bfit
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        ww4 = [np.random.randn(20, 4) for _ in range(3)]
-        x4 = t3.TuckerTensorTrain.randn((4, 4, 4), (2, 2, 2), (1, 2, 2, 1))
-        array_sample = LeastSquaresBatch('apply', (), np.stack(ww4), np.zeros(20))   # an ndarray sample, ragged point
-        packed = ufit.pack_batch(self.batch.data, ux.N)
-        for x, batch, checked in ((self.x, self.batch, True), (x4, array_sample, True), (ux, self.batch, True),
-                                  (ux, packed, False)):
-            with self.subTest(layer=type(x).__name__, sample=type(batch.sample).__name__):
-                with mock.patch.object(LeastSquaresBatch, 'check') as check:
-                    out = fitting.prepare_batch(batch, x, 'newton_cg')
-                self.assertEqual(check.called, checked)
-                if isinstance(x, ut3.UniformTuckerTensorTrain):
-                    self.assertFalse(isinstance(out.sample, (tuple, list)))   # packed
-        with mock.patch.object(LeastSquaresBatch, 'check') as check:
-            fitting.prepare_batch(self.batch, ux, 'newton_cg', check=False)      # a draw's batch: packed only
-        check.assert_not_called()
+        packed = self.batch.pack(N=ux.N)
+        for x, batch in ((self.x, self.batch), (ux, packed)):
+            for check in (True, False):
+                with self.subTest(layer=type(x).__name__, check=check):
+                    with mock.patch.object(fitting.LeastSquaresBatch, 'check') as checker:
+                        out = fitting.prepare_batch(batch, x, 'newton_cg', check=check)
+                    self.assertEqual(checker.called, check)
+                    self.assertIs(type(out), bfit.LeastSquaresBatch)
+                    self.assertEqual(isinstance(out.sample, (tuple, list)), x is self.x)
+        for x, backend_batch in ((self.x, self.batch.data), (ux, packed.data)):
+            with self.subTest(refused='E1', layer=type(x).__name__):
+                with self.assertRaisesRegex(TypeError, r"^newton_cg: the batch is a t3toolbox\.backend\.fitting\."
+                                                       r"LeastSquaresBatch, the backend's; the frontend takes"):
+                    fitting.prepare_batch(backend_batch, x, 'newton_cg')
+        with self.subTest(refused='E2'):
+            with self.assertRaisesRegex(TypeError, r'^newton_cg: a UniformTuckerTensorTrain takes a packed batch; the '
+                                                   r'batch is ragged: pack it once with batch\.pack\(N=%d\)$' % ux.N):
+                fitting.prepare_batch(self.batch, ux, 'newton_cg')
 
     def test_the_old_plain_probe_weight_of_length_one_broadcasts(self):
         """2026.5.0 read a plain-probe weight of length 1 as one weight for every mode; the translation does too."""
@@ -1759,13 +1764,19 @@ def _ls_subclass(name, **fields):
     return dc_.dataclass(frozen=True, eq=False)(type(name, (LeastSquaresOracle,), fields))
 
 
-def _batch_subclass(name, **fields):
-    import dataclasses as dc_
-    from t3toolbox.backend.fitting import LeastSquaresBatch                     # a user's own batch type
-    return dc_.dataclass(frozen=True, eq=False, init=False)(type(name, (LeastSquaresBatch,), fields))
+class _NoDrawBatch:
+    '''A user's own batch type, a subclass of neither library batch (the frontend refuses the backend's and its
+    subclasses): it holds a backend batch and reads its fields from it, and has no ``take`` or ``n_measurements``, so
+    the default draw cannot use it.'''
 
+    def __init__(self, kind, order, sample, y):
+        from t3toolbox.backend.fitting import LeastSquaresBatch
+        self._batch = LeastSquaresBatch(kind, order, sample, y)
 
-_NoDrawBatch = _batch_subclass('_NoDrawBatch', take=None, n_measurements=None)
+    def __getattr__(self, name):
+        if name in ('take', 'n_measurements', '_batch'):
+            raise AttributeError(name)
+        return getattr(self._batch, name)
 _NoResolutionOracle = _ls_subclass('_NoResolutionOracle',
                                    optional_outputs=('Kp', 'Jp', 'r', 'r_block_sumsq', 'y_block_sumsq'))
 

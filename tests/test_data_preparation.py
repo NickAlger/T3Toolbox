@@ -25,6 +25,7 @@ Numerical comparisons are to a tolerance, structural ones exact. numpy only, by 
 functions under jit are in ``test_dispatch.py``.
 """
 import math
+import re
 import unittest
 import unittest.mock
 import warnings
@@ -447,18 +448,42 @@ class TestRescaleCoordinates(unittest.TestCase):
                 fitting.rescale_coordinates('apply', (), ww, np.zeros(7), s)
 
     def test_the_methods_raise_on_scales_of_the_wrong_form(self):
-        """Structural, so always an error, on both classes, through the backend checker: one vector of ``Ni``
-        scales per mode (O-35)."""
+        """Structural, so always an error. The ragged method checks its ragged scales through the backend checker:
+        one vector of ``Ni`` scales per mode (O-35). The uniform method takes a ``PackedVectors`` of the tensor's
+        mode sizes and ``N``, of shape ``(d, N)``, and refuses anything else in its own words."""
         s = self.scales
-        for x in (self.x, ut3.UniformTuckerTensorTrain.from_t3(self.x)):
-            with self.subTest(layout=type(x).__name__):
-                for bad, pattern in self.wrong_scales():
-                    with self.assertRaisesRegex(ValueError, pattern):
-                        x.unscale_coordinates(bad)
-                self.assertIsNotNone(x.unscale_coordinates(tuple(s)))
-                with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
-                    with self.assertRaisesRegex(ValueError, 'the checker'):     # the method calls the backend checker
-                        x.unscale_coordinates(s)
+        x = self.x
+        with self.subTest(layout='TuckerTensorTrain'):
+            for bad, pattern in self.wrong_scales():
+                with self.assertRaisesRegex(ValueError, pattern):
+                    x.unscale_coordinates(bad)
+            self.assertIsNotNone(x.unscale_coordinates(tuple(s)))
+            with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
+                with self.assertRaisesRegex(ValueError, 'the checker'):     # the method calls the backend checker
+                    x.unscale_coordinates(s)
+        ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        who, N = 'UniformTuckerTensorTrain.unscale_coordinates', ux.N
+        head = who + ': scales is a PackedVectors, the packed array with the mode sizes it was packed from; got '
+        other = [np.ones(n) for n in x.shape[:-1]] + [np.ones(x.shape[-1] - 1)]
+        rows = [('U1', TypeError, head + 'a list (ragged); pack it once with PackedVectors.pack(scales, N=%d)' % N,
+                 list(s)),
+                ('U2', TypeError, head + 'one bare array; wrap a packed array with its mode sizes, '
+                 'PackedVectors(array, %s)' % (tuple(x.shape),), ut3.PackedVectors.pack(s).array),
+                ('U4', ValueError, '%s: scales has the mode sizes %s, where this tensor has the shape %s; data of '
+                 'other widths are not data of this tensor' % (who, tuple(x.shape[:-1]) + (x.shape[-1] - 1,),
+                                                               tuple(x.shape)),
+                 ut3.PackedVectors.pack(other, N=N)),
+                ('U5', ValueError, '%s: scales is packed to N = %d, where this tensor is padded to N = %d; repack it '
+                 'with PackedVectors.pack(scales.unpack(), N=%d)' % (who, N + 2, N, N),
+                 ut3.PackedVectors.pack(s, N=N + 2)),
+                ('U6', ValueError, '%s: scales has shape %s; one scale per coordinate, packed (d, N)'
+                 % (who, (len(x.shape), 2, N)), ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
+        for row, error, words, bad in rows:
+            with self.subTest(layout='UniformTuckerTensorTrain', row=row):
+                with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):
+                    ux.unscale_coordinates(bad)
+        self.assertTrue(np.allclose(ux.unscale_coordinates(ut3.PackedVectors.pack(s, N=N)).to_dense(),
+                                    x.unscale_coordinates(s).to_dense()))
 
     def test_entries_an_unknown_kind_and_an_integer_order_raise(self):
         index = np.zeros((D, 7), dtype=int)

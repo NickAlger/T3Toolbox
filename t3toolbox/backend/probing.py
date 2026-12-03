@@ -426,8 +426,8 @@ def _require_per_mode(
     '''A per-mode argument of a function with no point or frame (an ambient transpose, a dense function), which reads
     no layer off an object: a tuple or a list of ``d`` arrays, else a ``TypeError`` naming the fix.'''
     if packing._form(value) != 'ragged':
-        raise TypeError('%s: %s a tuple or a list of d arrays, one per mode%s; got %s'
-                        % (function, what, packing._UNPACK, packing._given(value)))
+        raise TypeError('%s: %s a tuple or a list of d arrays, one per mode%s'
+                        % (function, what, packing._ragged_refusal_end(value)))
 
 
 def _dense_contract_one_mode(
