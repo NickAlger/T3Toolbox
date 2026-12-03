@@ -1,0 +1,85 @@
+# K4 part R: build notes (the part R implementer, 2026-12-03)
+
+Read on `k4-wip` at `HEAD` `59bb7b11` (the library and tests are part A's `b5be7453`), with part T's 15 steps applied on
+a scratch copy (`scratchpad/k4_partR_build/tree`, = `remake.sh T_*`). Line numbers below are on that copy.
+
+## 1. Can part R be built as written? Yes, with these readings
+
+1. **§4.1's module PAIR** (`prose_edits.md:906`) does not match: part A gave the module docstring §2's sentence
+   (`uniform_tucker_tensor_train.py:14-15`), not the PAIR's "before". Part R's PAIR takes part A's two lines as its
+   "before" (from the tree) and §4.1's NEW paragraph as its "after".
+2. **§3's two final texts** (the class paragraph "Every frontend entry ...", `prose_edits.md:683-686`, and
+   `prepare_batch`'s docstring, `:817-827`) replace part A's interim texts (`fitting.py:183-188`, `:966-976`), whose
+   "before" is taken from the tree (prose §3, "Part A's interim texts", `:179-204`).
+3. **U7 has no helper in prose §1.** It is a private one-liner reader, `_require_no_edge(value, name, who)` beside
+   `_require_packed` (one `TypeError`, §0's words), called for `c` in the six methods U7 lists. A private name.
+4. **The four short references that render unlinked** (part A handover §8, minor 6): written with their full path and
+   `~` in part R's texts (`:py:func:\`~t3toolbox.fitting.local_model\``, ...), and the two in `PackedVectors`' docstring
+   by one PAIR. The rendered words do not change.
+5. **O5 (the ragged refusal naming `.unpack()`) is not built**: it is in no part's list (note §7.1), its words live in
+   the backend (`packing._given`), which K4 does not touch. Left as the note's open point.
+6. **`_old_sample_ragged`'s docstring** is `proto_edit_r1.py`'s (prose §4.4 says so), its signature in house style;
+   T2 (`proto_edit_r4.py`) is in its body.
+7. **The pins of §5.1 item 9** take their 2026.5.0 numbers from `k4/released_fits_records_r1.txt`; the P-2 row (packed
+   `ww`, ragged `pp`) is not in that record: I measure it on `git archive v2026.5.0` with `released_fits.py`'s setup.
+8. `_require_packed` stays as part A built it (its integer-`order` fix is in, A5); part R makes every non-`PackedVectors`
+   reach it, so `ux.probe(ragged, 2)` and a list order get rows.
+
+Nothing else found that the texts do not give. Every `PAIR` of §4.3, §4.4, §4.8 and §6 occurs once on the copy; every
+`DOC` target of §4.1, §4.2 exists; §4.3's import PAIR, §4.5, §4.6, §4.7 are part A's (applied).
+
+## 2. The steps, in order (each leaves the tree importable; `k4/steps/stepR*.py`, applied after part T's)
+
+| step | what | the 10 left nodes it turns red (to be confirmed by a run) |
+|---|---|---|
+| `R1` translation | `optimizers.py`: imports the frontend batch; `_old_sample_ragged` (T1, T2); `_old_fit(..., N)` builds the frontend batch; `_translate` packs at `x0.N` (the batch, the validation batch); `_old_draw(..., N)` packs each drawn batch; §4.4's `_old_fit` PAIR | none (on part A's `prepare_batch` a packed frontend batch is the final path) |
+| `R2` entries | `fitting.py`: `prepare_batch` final (E1, E2; the ragged-on-uniform and backend paths and `_is_packed` removed; §3's docstring); the class paragraph; `LocalModel.batch`, `residual`, `jacobian`; §4.3's PAIRs; `optimizers.py`: `_setup`, `_frontend_draw`, `mc_sgd`, `newton_cg` texts (§4.4), adam's warning and docstring (§6); `backend/optimizers.py`'s adam sentence | `test_the_batch_is_checked_unless_packed_for_a_uniform_point`, `test_a_user_batch_without_a_draw`, `test_a_dtype_that_is_not_an_integer_one_is_refused` (its frontend subtest) |
+| `R3` uniform methods | `uniform_tucker_tensor_train.py`, `uniform_manifold.py`: every `_accept_packed` + `_check_sample` call replaced by `_require_packed`, every `_as_index` + `_check_sample` by `_require_index_array`, U7 by `_require_no_edge`; probe-type results always wrapped; signatures (§1), docstrings (§4.1, §4.2), the module PAIR; `_accept_packed`, `_check_sample` deleted; `tucker_tensor_train._as_index` deleted | `test_a_malformed_sample_raises`, `test_entries_takes_no_order_and_converts_a_nested_list`, `test_the_methods_raise_on_scales_of_the_wrong_form`, the three `TestUniformSamplingMirror` tests, `test_the_frontend_takes_either_form` |
+| `R4` pages | §5's passage in `docs/entries_apply_probe.md`; §4.8's two PAIRs; §6's three page PAIRs | none |
+| `R_tests` | the 10 nodes and the adam test (below); `test_packed_frontend.py` gains §5.1 items 3, 5, 6, 8, 9 | turns them green |
+
+How each left node is then converted or replaced (`R_tests`):
+
+- `test_frontend_sampling::test_a_malformed_sample_raises`: the uniform rows become U1/U2/I1 rows (`TypeError`, §0's
+  words) for the ragged and bare forms, plus the malformation given in the uniform layer's own form reaching the
+  engine (`assertRaisesRegex(ValueError, 'sampling_variables')`, the M3 rule); the ragged rows stay.
+- `::test_entries_takes_no_order_and_converts_a_nested_list`: the uniform pairs become I1 rows for the list; the ragged
+  pairs stay (the name stays: it still tests that a nested list is converted, on the ragged layer).
+- `test_data_preparation::test_the_methods_raise_on_scales_of_the_wrong_form`: the uniform rows become U1 (ragged
+  scales), U2, U4, U5, U6; the ragged rows stay.
+- `backend/test_uniform_fitting::TestUniformSamplingMirror`'s three: rewritten to the new law (a `PackedVectors` in, a
+  `PackedVectors` of the tensor's sizes out, agreeing unpacked with the ragged layer); the old forms are U1/U2 rows.
+  The derivative test's packed half through `_derivative_data` passes one bare array on: it becomes a U2 row.
+- `test_ragged_sequences::test_the_frontend_takes_either_form`: the tuple and list rows become I1 rows; the array row
+  stays; `()` and a 0-d array: their words measured (I3 or the engine's) and asserted.
+- `::test_a_dtype_that_is_not_an_integer_one_is_refused`: the frontend subtest becomes a packed frontend batch refused
+  at entry in `unpack_index`'s words (label changed); the backend subtests stay.
+- `test_optimizers_frontend::test_the_batch_is_checked_unless_packed_for_a_uniform_point`: **replaced** by the new
+  contract (a ragged batch on a ragged point and a packed one on a uniform point checked before any work; `check=False`
+  skips; the backend batch E1, a ragged batch on a uniform point E2); renamed `test_the_batch_is_checked_where_it_enters`.
+- `::test_a_user_batch_without_a_draw`: `_NoDrawBatch` a type of its own (a frozen dataclass with `kind`, `order`,
+  `sample`, `y`, no `take`), not a subclass of either batch.
+- adam: `assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported')` (prose §6) and its comment.
+
+## 3. Decisions of mine (and what the build changed against the texts)
+
+- R-D1: `_require_no_edge` (item 3). R-D2: the full-path references (item 4). R-D3: O5 left (item 5).
+- R-D4: `test_the_batch_is_checked_unless_packed_for_a_uniform_point` is replaced (its subject is the paths part R
+  removes), not converted.
+- R-D5: the page passage's four lines over 120 columns re-wrapped by decision 126's rule (a paragraph line wrapped,
+  two exception lines cut to `...` after the form they name, the bool example continued on a `...` line); the index's
+  signature comment and `probe_corewise_tangent`'s return comment wrapped. `prepare_batch`'s return line kept as part
+  A built it (prose §1's would pass 120 columns).
+- R-D6: `_frontend_draw` and `newton_cg`'s validation batch read the batch's type and form before its kind and order
+  (note §3.7, D9: "the type first, then the kind"; part A's tree read the kind first). Found by a new row.
+- R-D7: `LocalModel.residual`/`jacobian` wrap the engine's output only (note §3.8); a selection of the padding I first
+  added was dead code (the engine's output has zero padding; the mutant survived) and is gone.
+- R-D8: note §5.1 item 9's rows are a class of their own in `test_packed_frontend.py`
+  (`TestTheReleasedFormOnAUniformStart`), not rows of `test_optimizers_frontend.TestTheTranslation` (one file, D11).
+- R-D9: the replaced or renamed nodes: `TestUniformSamplingMirror`'s three -> `TestUniformSamplingTakesPackedVectors`'s
+  three; `test_the_frontend_takes_either_form` -> `test_the_frontend_takes_one_array`;
+  `test_the_batch_is_checked_unless_packed_for_a_uniform_point` -> `test_the_batch_is_checked_where_it_enters`.
+- A behaviour that changes beside the design's rows: `ux.entries(np.array(3))` (a 0-d index) was the ragged checker's
+  `TypeError`, now the engine's `ValueError` (a wrong shape, decision 85(c)); not a released call that worked.
+- The `typ.Any` part R writes: `_old_sample_ragged`'s `sample` and return (the old call form's sample, any released
+  form; the translation goes in P17).
