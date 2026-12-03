@@ -1,0 +1,141 @@
+== t3toolbox
+  + ADDED   PackedVectors  (array: Union[numpy.ndarray, jax.jaxlib._jax.Array], mode_sizes: Tuple[int, ...]) -> None   [from t3toolbox.uniform_tucker_tensor_train]
+            "A per-mode object of the uniform layer: one packed array, and the mode sizes it was packed from."
+  ~ SIG     LeastSquaresBatch
+      before (kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  (kind: 'str', order: 'typ.Tuple[int, ...]', sample: 'typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]], ut3.PackedVectors, NDArray]', y: 'typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray, numbers.Number]]' = None, *, block_weight: 'typ.Optional[typ.Union[NDArray, float]]' = None, full_weight: 'typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray, numbers.Number]]' = None, minibatch_scale: 'typ.Optional[typ.Union[float, NDArray]]' = None, drawn_indices: 'typ.Optional[NDArray]' = None) -> 'None'
+  ~ HOME    LeastSquaresBatch: t3toolbox.backend.fitting -> t3toolbox.fitting
+  ~ DOC     LeastSquaresBatch
+      before "The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights."
+      after  "The measurements of a least-squares fit, for the frontend: their kind and jet shape, the sample, the data and the"
+  + MEMBER  LeastSquaresBatch.data (property) 
+  + MEMBER  LeastSquaresBatch.pack (function) (self, N: 'typ.Optional[int]' = None) -> "'LeastSquaresBatch'"
+  + MEMBER  LeastSquaresBatch.unpack (function) (self) -> "'LeastSquaresBatch'"
+  ~ MEMBER  LeastSquaresBatch.__init__
+      before function (self, kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  function (self, kind: 'str', order: 'typ.Tuple[int, ...]', sample: 'typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]], ut3.PackedVectors, NDArray]', y: 'typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray, numbers.Number]]' = None, *, block_weight: 'typ.Optional[typ.Union[NDArray, float]]' = None, full_weight: 'typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray, numbers.Number]]' = None, minibatch_scale: 'typ.Optional[typ.Union[float, NDArray]]' = None, drawn_indices: 'typ.Optional[NDArray]' = None) -> 'None'
+  ~ MEMBER  LeastSquaresBatch.check
+      before function (self, shape: Sequence[int], stack_shape: Tuple[int, ...] = ()) -> None
+      after  function (self, shape: 'typ.Sequence[int]', stack_shape: 'typ.Tuple[int, ...]' = ()) -> 'None'
+  ~ MEMBER  LeastSquaresBatch.data_metric
+      before function (self, r: Any) -> Any
+      after  function (self, r: 'typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray]') -> 'typ.Union[typ.Tuple[NDArray, ...], ut3.PackedVectors, NDArray]'
+  ~ MEMBER  LeastSquaresBatch.take
+      before function (self, indices: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> 'LeastSquaresBatch'
+      after  function (self, indices: 'NDArray') -> "'LeastSquaresBatch'"
+  ~ MEMBER  UT3Tangent.apply
+      before function (self, ww: 'typ.Sequence[NDArray]', order: 'typ.Tuple[int, ...]' = ()) -> 'NDArray'
+      after  function (self, ww: 'ut3.PackedVectors', order: 'typ.Tuple[int, ...]' = ()) -> 'NDArray'
+  ~ MEMBER  UT3Tangent.apply_transpose
+      before staticmethod (frame: 'ubv.UT3Frame', ww: 'typ.Sequence[NDArray]', c: 'NDArray', order: 'typ.Tuple[int, ...]' = (), sum_over_samples: 'bool' = True) -> "'UT3Tangent'"
+      after  staticmethod (frame: 'ubv.UT3Frame', ww: 'ut3.PackedVectors', c: 'NDArray', order: 'typ.Tuple[int, ...]' = (), sum_over_samples: 'bool' = True) -> "'UT3Tangent'"
+  ~ MEMBER  UT3Tangent.probe
+      before function (self, ww: 'typ.Sequence[NDArray]', order: 'typ.Tuple[int, ...]' = ()) -> 'typ.Sequence[NDArray]'
+      after  function (self, ww: 'ut3.PackedVectors', order: 'typ.Tuple[int, ...]' = ()) -> 'ut3.PackedVectors'
+  ~ MEMBER  UT3Tangent.probe_transpose
+      before staticmethod (frame: 'ubv.UT3Frame', ww: 'typ.Sequence[NDArray]', c: 'typ.Sequence[NDArray]', order: 'typ.Tuple[int, ...]' = (), sum_over_samples: 'bool' = True) -> "'UT3Tangent'"
+      after  staticmethod (frame: 'ubv.UT3Frame', ww: 'ut3.PackedVectors', c: 'ut3.PackedVectors', order: 'typ.Tuple[int, ...]' = (), sum_over_samples: 'bool' = True) -> "'UT3Tangent'"
+  ~ MEMBER  UniformTuckerTensorTrain.apply
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  function (self, ww: 'PackedVectors', order: Tuple[int, ...] = ()) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ MEMBER  UniformTuckerTensorTrain.apply_corewise_hessian
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', c: Union[numpy.ndarray, jax.jaxlib._jax.Array], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  UniformTuckerTensorTrain.apply_corewise_tangent
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  function (self, ww: 'PackedVectors', core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ MEMBER  UniformTuckerTensorTrain.apply_corewise_transpose
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', c: Union[numpy.ndarray, jax.jaxlib._jax.Array], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  UniformTuckerTensorTrain.probe
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', order: Tuple[int, ...] = ()) -> 'PackedVectors'
+  ~ MEMBER  UniformTuckerTensorTrain.probe_corewise_hessian
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], c: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', c: 'PackedVectors', core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  UniformTuckerTensorTrain.probe_corewise_tangent
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> 'PackedVectors'
+  ~ MEMBER  UniformTuckerTensorTrain.probe_corewise_transpose
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], c: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', c: 'PackedVectors', order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  UniformTuckerTensorTrain.unscale_coordinates
+      before function (self: 'UniformTuckerTensorTrain', scales: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]) -> 'UniformTuckerTensorTrain'
+      after  function (self: 'UniformTuckerTensorTrain', scales: 'PackedVectors') -> 'UniformTuckerTensorTrain'
+  ~ DOC     adam
+      before "Adam over the cores -- the dependency-free first-order method for the corewise geometry. Ragged or"
+      after  "Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is"
+== t3toolbox.fitting
+  ~ SIG     LeastSquaresBatch
+      before (kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  (kind: 'str', order: 'typ.Tuple[int, ...]', sample: 'typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]], ut3.PackedVectors, NDArray]', y: 'typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray, numbers.Number]]' = None, *, block_weight: 'typ.Optional[typ.Union[NDArray, float]]' = None, full_weight: 'typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray, numbers.Number]]' = None, minibatch_scale: 'typ.Optional[typ.Union[float, NDArray]]' = None, drawn_indices: 'typ.Optional[NDArray]' = None) -> 'None'
+  ~ HOME    LeastSquaresBatch: t3toolbox.backend.fitting -> t3toolbox.fitting
+  ~ DOC     LeastSquaresBatch
+      before "The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights."
+      after  "The measurements of a least-squares fit, for the frontend: their kind and jet shape, the sample, the data and the"
+  + MEMBER  LeastSquaresBatch.data (property) 
+  + MEMBER  LeastSquaresBatch.pack (function) (self, N: 'typ.Optional[int]' = None) -> "'LeastSquaresBatch'"
+  + MEMBER  LeastSquaresBatch.unpack (function) (self) -> "'LeastSquaresBatch'"
+  ~ MEMBER  LeastSquaresBatch.__init__
+      before function (self, kind: str, order: Tuple[int, ...], sample: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array, numbers.Integral, Sequence]], numpy.ndarray, jax.jaxlib._jax.Array], y: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array, numbers.Number, NoneType] = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  function (self, kind: 'str', order: 'typ.Tuple[int, ...]', sample: 'typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]], ut3.PackedVectors, NDArray]', y: 'typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray, numbers.Number]]' = None, *, block_weight: 'typ.Optional[typ.Union[NDArray, float]]' = None, full_weight: 'typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray, numbers.Number]]' = None, minibatch_scale: 'typ.Optional[typ.Union[float, NDArray]]' = None, drawn_indices: 'typ.Optional[NDArray]' = None) -> 'None'
+  ~ MEMBER  LeastSquaresBatch.check
+      before function (self, shape: Sequence[int], stack_shape: Tuple[int, ...] = ()) -> None
+      after  function (self, shape: 'typ.Sequence[int]', stack_shape: 'typ.Tuple[int, ...]' = ()) -> 'None'
+  ~ MEMBER  LeastSquaresBatch.data_metric
+      before function (self, r: Any) -> Any
+      after  function (self, r: 'typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray]') -> 'typ.Union[typ.Tuple[NDArray, ...], ut3.PackedVectors, NDArray]'
+  ~ MEMBER  LeastSquaresBatch.take
+      before function (self, indices: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> 'LeastSquaresBatch'
+      after  function (self, indices: 'NDArray') -> "'LeastSquaresBatch'"
+== t3toolbox.optimizers
+  ~ DOC     adam
+      before "Adam over the cores -- the dependency-free first-order method for the corewise geometry. Ragged or"
+      after  "Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is"
+== t3toolbox.backend.optimizers
+  ~ DOC     adam
+      before "Adam over the cores -- the dependency-free first-order method for the **corewise** geometry. The"
+      after  "Adam over the cores -- the dependency-free first-order method for the **corewise** geometry, the one it is"
+== t3toolbox.uniform_tucker_tensor_train
+  + ADDED   PackedVectors  (array: Union[numpy.ndarray, jax.jaxlib._jax.Array], mode_sizes: Tuple[int, ...]) -> None
+            "A per-mode object of the uniform layer: one packed array, and the mode sizes it was packed from."
+  ~ MEMBER  UniformTuckerTensorTrain.apply
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  function (self, ww: 'PackedVectors', order: Tuple[int, ...] = ()) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ MEMBER  UniformTuckerTensorTrain.apply_corewise_hessian
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', c: Union[numpy.ndarray, jax.jaxlib._jax.Array], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  UniformTuckerTensorTrain.apply_corewise_tangent
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  function (self, ww: 'PackedVectors', core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ MEMBER  UniformTuckerTensorTrain.apply_corewise_transpose
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], c: Union[numpy.ndarray, jax.jaxlib._jax.Array], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', c: Union[numpy.ndarray, jax.jaxlib._jax.Array], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  UniformTuckerTensorTrain.probe
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', order: Tuple[int, ...] = ()) -> 'PackedVectors'
+  ~ MEMBER  UniformTuckerTensorTrain.probe_corewise_hessian
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], c: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', c: 'PackedVectors', core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  UniformTuckerTensorTrain.probe_corewise_tangent
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', core_directions: Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = ()) -> 'PackedVectors'
+  ~ MEMBER  UniformTuckerTensorTrain.probe_corewise_transpose
+      before function (self, ww: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], c: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+      after  function (self, ww: 'PackedVectors', c: 'PackedVectors', order: Tuple[int, ...] = (), sum_over_samples: bool = True) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array]]
+  ~ MEMBER  UniformTuckerTensorTrain.unscale_coordinates
+      before function (self: 'UniformTuckerTensorTrain', scales: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]) -> 'UniformTuckerTensorTrain'
+      after  function (self: 'UniformTuckerTensorTrain', scales: 'PackedVectors') -> 'UniformTuckerTensorTrain'
+== t3toolbox.uniform_manifold
+  ~ MEMBER  UT3Tangent.apply
+      before function (self, ww: 'typ.Sequence[NDArray]', order: 'typ.Tuple[int, ...]' = ()) -> 'NDArray'
+      after  function (self, ww: 'ut3.PackedVectors', order: 'typ.Tuple[int, ...]' = ()) -> 'NDArray'
+  ~ MEMBER  UT3Tangent.apply_transpose
+      before staticmethod (frame: 'ubv.UT3Frame', ww: 'typ.Sequence[NDArray]', c: 'NDArray', order: 'typ.Tuple[int, ...]' = (), sum_over_samples: 'bool' = True) -> "'UT3Tangent'"
+      after  staticmethod (frame: 'ubv.UT3Frame', ww: 'ut3.PackedVectors', c: 'NDArray', order: 'typ.Tuple[int, ...]' = (), sum_over_samples: 'bool' = True) -> "'UT3Tangent'"
+  ~ MEMBER  UT3Tangent.probe
+      before function (self, ww: 'typ.Sequence[NDArray]', order: 'typ.Tuple[int, ...]' = ()) -> 'typ.Sequence[NDArray]'
+      after  function (self, ww: 'ut3.PackedVectors', order: 'typ.Tuple[int, ...]' = ()) -> 'ut3.PackedVectors'
+  ~ MEMBER  UT3Tangent.probe_transpose
+      before staticmethod (frame: 'ubv.UT3Frame', ww: 'typ.Sequence[NDArray]', c: 'typ.Sequence[NDArray]', order: 'typ.Tuple[int, ...]' = (), sum_over_samples: 'bool' = True) -> "'UT3Tangent'"
+      after  staticmethod (frame: 'ubv.UT3Frame', ww: 'ut3.PackedVectors', c: 'ut3.PackedVectors', order: 'typ.Tuple[int, ...]' = (), sum_over_samples: 'bool' = True) -> "'UT3Tangent'"

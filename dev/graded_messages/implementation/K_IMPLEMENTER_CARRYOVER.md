@@ -1373,3 +1373,24 @@ R_tests R_new_tests R5` with the root, in that order.
 its mutant is `mutants_R.py`'s "O5: the held c not read on entry", killed); C5 left to K5/K6 (the handover's "left to
 later slices", by name, each with what it raises today: build notes §4 C5). Job 2 waits for the orchestrator's word
 (part T's review has the machine).
+**Job 2 (the closer, 2026-12-03), state.** `remake.sh`'s default base is `6af185e5` (part T's commit); part R =
+`R1 R2 R3 R4 R_tests R_new_tests R5 R6` (R6: the fifth reviewer's Q1 to Q5; `new_tests/partR_review5.py.txt`), and the
+padded-width fit `TestAFitAtAPaddedWidth` is in `new_tests/partR_classes.py.txt` (R_new_tests). **On the working tree:
+R1 to R6 applied** (identical to the remake from `6af185e5`). First suite (R1 to R5, before R6): 1,988 passed / 92,283
+subtests, tally vs part T 20 nodes differ, all accounted (`k4/partR_suite1_v.log.gz`, `k4/partR_tally_T_vs_R_suite1.txt`;
+`k1/tally.py --part=k4R`). Mutants on R1..R6 (copy `scratchpad/k4_partR_close/R6`): 28/28 killed. Done for the evidence
+(job2/): released rows = prototype record; released fits = base record but T1's row; surface and import graph vs
+`13439805`; text and site scans; any table. **Next:** the final suite (with R6), the gate (doctests, quickstart, pages,
+examples incl. the two uniform ones vs `job2/ex_base_*.log`, Sphinx -W and the pages read), the slow tier, the floor,
+the handover's placeholders (`K4_partR_HANDOVER.md`: __REPRO__, __TESTS__, __EVIDENCE__, __LATER__, __P19__, __ORCH__).
+**Job 2, later.** Final suite (R1..R6): 1,991 passed / 92,293 subtests; vs the first run only R6's 3 new nodes
+(`k4/partR_final_suite_v.log.gz`, `k4/partR_tally_suite1_vs_final.txt`, `k4/partR_tally_T_vs_final.txt`). Gate on
+R1..R6 (`scratchpad/k4_partR_close/gate/`): doctest-modules 342, quickstart, pages 47, examples 14 (the two uniform
+identical to the base's output, `job2/ex_base_*.log`), Sphinx 0 warnings. Reading the built pages found 3 short
+references K4 wrote that render unlinked: **R7** (`stepR7.py`, docstrings only) applied to the working tree; needs
+doctest-modules + Sphinx again and the pages re-read (then delete `gate*/sphinx_html`, `sphinx_doctrees`). Slow tier
+running (`job2/slow.log`, pid in the shell); then the floor; then the handover's __REPRO__, __EVIDENCE__, __ORCH__.
+**Job 2 done (the closer).** Working tree = `remake.sh R1 R2 R3 R4 R_tests R_new_tests R5 R6 R7` from `6af185e5`
+(checked). Records moved to `k4/partR_records/` (suite logs and tallies, floor, mutants 28/28, slow tier 52 / 13,076,
+released rows and fits, surface, import graph, scans, any tables). Gate with R7: module doctests 342, Sphinx -W 0, pages
+read; Sphinx output deleted. Handover `K4_partR_HANDOVER.md` written. Nothing running.

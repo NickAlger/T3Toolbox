@@ -73,6 +73,8 @@ For every parameter of the form of a per-mode object: `ww` of the twelve methods
 | U7 | an object with no edge (`c` of `apply_corewise_transpose`, `entries_corewise_transpose`, the apply and entries Hessians, `UT3Tangent.apply_transpose`, `entries_transpose`) given as a `PackedVectors` | `TypeError` | `<who>: c is one array (it has no mode axis); got a PackedVectors; its .array is the packed array` |
 | U6 | `scales` (`unscale_coordinates`) of a `PackedVectors` whose array is not `(d, N)` | `ValueError` | `UniformTuckerTensorTrain.unscale_coordinates: scales has shape (3, 7, 6); one scale per coordinate, packed (d, N)` |
 
+The order of the checks in a method: its arguments' order (the sample, `c`, the directions of a Hessian; the fifth reviewer's Q2, step R6: the apply and entries Hessians read `c` before the directions, as the probe Hessian does).
+
 The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_tangent`, `entries_corewise_hessian`,
 `UT3Tangent.entries`, `UT3Tangent.entries_transpose`):
 
@@ -128,7 +130,7 @@ The entries index (`entries`, `entries_corewise_transpose`, `entries_corewise_ta
 | T3 (O5) | the old call form on a uniform start given a sample array (input jets; either array of `(ww, pp)`) that is neither a tuple, a list nor an array | `TypeError` | `<who>: the old call form takes a sample on a UniformTuckerTensorTrain as a tuple or a list of d arrays, or one packed array; got a PackedVectors (its .unpack() is the ragged form)` (before: `IndexError: tuple index out of range`, part R's T1 reading the width of a 0-d shape) |
 | T4 (O5) | the old call form's probe data (plain or derivative kinds, either start; `val_data`; an old draw's) neither a tuple, a list nor an array | `TypeError` | `<who>: the old call form takes the probe data as a tuple or a list of d arrays, or one packed array; got a PackedVectors (its .unpack() is the ragged form)` (before: `unpack_vectors: packed is one array whose first axis is the mode; got a PackedVectors`) |
 
-An old packed sample of the point's `N` is unpacked with the point's `shape` and runs, with the numbers of 2026.5.0 (the engine refused another width in 2026.5.0 and before K4, with its own words; T1 keeps the refusal, in the translation's words, before any work).
+**The order (the fifth reviewer's Q1, step R6):** on a uniform start the old form's batch and validation batch are checked with the batch's checker (its words, as before part R) before they are packed at `x0.N`, so a malformed old-form call never meets `pack`'s or E3's words. An old packed sample of the point's `N` is unpacked with the point's `shape` and runs, with the numbers of 2026.5.0 (the engine refused another width in 2026.5.0 and before K4, with its own words; T1 keeps the refusal, in the translation's words, before any work).
 
 ### The ragged layer given a PackedVectors (O5)
 

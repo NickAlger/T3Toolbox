@@ -9,6 +9,8 @@ file), from ``k4/steps/new_tests/partR_*.py.txt``.
   ``TestTheReleasedFormOnAUniformStart`` (item 9: the packed-sample forms pinned to 2026.5.0's numbers, a start padded
   wider, T1, T2, adam on a manifold geometry for running and descent). Item 9 is a class of its own in this file
   rather than rows of ``test_optimizers_frontend.TestTheTranslation``: the new tests stay in one file.
+- ``TestAFitAtAPaddedWidth`` (part T's review, minor 3; added by part R's closer): ``newton_cg`` and ``mc_sgd`` on a
+  uniform start padded to ``N = 9`` against the same fits at the tight width and on the ragged layer.
 
     python3 -B stepR_new_tests.py TREE
 """

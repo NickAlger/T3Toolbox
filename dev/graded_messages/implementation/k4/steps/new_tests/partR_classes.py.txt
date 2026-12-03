@@ -422,3 +422,37 @@ class TestTheReleasedFormOnAUniformStart(unittest.TestCase):
         self.assertLess(loss(x), loss(self.x0))
 
 
+class TestAFitAtAPaddedWidth(unittest.TestCase):
+    '''A fit through the frontend on a uniform start padded wider than its largest mode (``from_t3(x, N=9)``, the mode
+    sizes (4, 5, 6)), with the batch packed once to that ``N``: ``newton_cg`` and the minibatch ``mc_sgd``, of the probe
+    and the apply kinds. The padded slots are not part of the tensor, so the fitted tensor equals, on the real modes,
+    the same fit at the tight width (``N = 6``) and the ragged fit (to rounding). The part T review's minor 3.'''
+
+    @classmethod
+    def setUpClass(cls):
+        np.random.seed(3)
+        cls.A = t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
+        cls.x0 = t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
+        cls.ww = [np.random.randn(40, n) / np.sqrt(n) for n in SHAPE]
+
+    def fits(self, batch, start):
+        '''(name, the fitted tensor dense) of newton_cg and mc_sgd from ``start`` on ``batch``.'''
+        G = ut3m.UNIFORM_MANIFOLD if isinstance(start, ut3.UniformTuckerTensorTrain) else t3m.MANIFOLD
+        o = fitting.LeastSquaresOracle()
+        xn, _ = topt.newton_cg(G, o, batch, start, max_newton=4)
+        xs, _ = topt.mc_sgd(G, o, batch, start, np.random.default_rng(0), 20, max_iter=4)
+        return [('newton_cg', xn), ('mc_sgd', xs)]
+
+    def test_the_fit_at_a_padded_width_is_the_fit_on_the_real_modes(self):
+        for kind, y in (('probe', list(self.A.probe(self.ww))), ('apply', self.A.apply(self.ww))):
+            batch = fitting.LeastSquaresBatch(kind, (), self.ww, y)
+            wide = self.fits(batch.pack(N=9), ut3.UniformTuckerTensorTrain.from_t3(self.x0, N=9))
+            tight = self.fits(batch.pack(), ut3.UniformTuckerTensorTrain.from_t3(self.x0))
+            ragged = self.fits(batch, self.x0)
+            for (name, xw), (_, xt), (_, xr) in zip(wide, tight, ragged):
+                with self.subTest(kind=kind, optimizer=name):
+                    self.assertIsInstance(xw, ut3.UniformTuckerTensorTrain)
+                    self.assertEqual((xw.N, xw.shape), (9, SHAPE))
+                    Xw, Xt, Xr = xw.to_dense(), xt.to_dense(), xr.to_dense()
+                    self.assertTrue(np.allclose(Xw, Xt, rtol=1e-9, atol=1e-9 * np.linalg.norm(Xt)))
+                    self.assertTrue(np.allclose(Xw, Xr, rtol=1e-9, atol=1e-9 * np.linalg.norm(Xr)))

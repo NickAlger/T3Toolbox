@@ -45,6 +45,35 @@ MUTANTS = [
     ('LocalModel.batch the backend batch', P,
      '        return LeastSquaresBatch._from_data(b, tuple(self.frame.shape) if _is_uniform_frame(self.frame) else None)',
      '        return b', T + 'TestTheLocalModel'),
+    # note §5.3's rows whose part-A sites part R rewrote (mutants_A.py's E3, E4, E5, E-checked-at-entry, U6, wrap-wrong
+    # cannot find them on the final tree): the same mutations at the final sites (part R's closer)
+    ('E3 removed (final site)', P, '    if sizes is not None and sizes[0] != tuple(x.shape):', '    if False:',
+     T + 'TestWhereABatchEnters'),
+    ('E4 removed (final site)', P, '    if sizes is not None and sizes[1] != x.N:', '    if False:',
+     T + 'TestWhereABatchEnters'),
+    ('E5 removed (final site)', P, "    if form == 'packed' and not uniform:", '    if False:',
+     T + 'TestWhereABatchEnters'),
+    ('a packed batch not checked at entry', P, '    if check:                                        # structural',
+     '    if False:                                        # structural', T + 'TestTheFrontendBatch'),
+    ('U6 removed (final site)', U, '        if scales.ndim != 2:', '        if False:', T + 'TestEveryUniformMethod'),
+    ('probe wrapped with the wrong sizes', U,
+     '        return PackedVectors(ut3_sampling.ut3_probe(self.data, ww, order=order), self.shape)',
+     '        return PackedVectors(ut3_sampling.ut3_probe(self.data, ww, order=order), self.shape[::-1])',
+     T + 'TestEveryUniformMethod'),
+    # the fifth reviewer's Q1, Q2, Q5 (step R6, part R's closer)
+    ('Q5: an old draw packed at N=None', O, '        return b if N is None else b.pack(N=N)\n',
+     '        return b if N is None else b.pack()\n', T + 'TestTheReleasedFormOnAUniformStart'),
+    ('Q5: the validation batch packed at N=None', O, '            val_batch = val_batch.pack(N=N)\n',
+     '            val_batch = val_batch.pack()\n', T + 'TestTheReleasedFormOnAUniformStart'),
+    ('Q1: the old batch packed before it is checked', O,
+     '        batch.check(shape, stack_shape=stack)        #   start', '        pass                                         #   start',
+     T + 'TestTheReleasedFormOnAUniformStart'),
+    ('Q2: the apply Hessian reads the directions first', U,
+     "        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_hessian')\n"
+     "        t3._check_core_directions(core_directions, uniform=True)\n",
+     "        t3._check_core_directions(core_directions, uniform=True)\n"
+     "        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_hessian')\n",
+     T + 'TestTheRefusals'),
     # O5 (step R5, part R's closer)
     ('O5: a PackedVectors told unpack_vectors', 't3toolbox/backend/packing.py',
      "    if type(value).__name__ == 'PackedVectors':\n", '    if False:\n',
@@ -58,6 +87,9 @@ MUTANTS = [
      "    return 'one array (packed)'\n", T + 'TestARaggedMethodGivenAPackedVectors'),
     ('O5: T3 removed', O, '        if not common.is_ndarray(a):\n', '        if False:\n',
      T + 'TestARaggedMethodGivenAPackedVectors'),
+    # part T's review, minor 3 (part R's closer): a fit at a padded width
+    ('the batch packs at its widths, not N', P, '        if N is None and ragged:', '        if ragged:',
+     T + 'TestAFitAtAPaddedWidth'),
     ('O5: T4 removed (the plain kinds)', O,
      "        if kind == 'probe' and not isinstance(data, (tuple, list)):\n            if not common.is_ndarray(data):\n",
      "        if kind == 'probe' and not isinstance(data, (tuple, list)):\n            if False:\n",

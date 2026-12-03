@@ -135,3 +135,17 @@ for one case). The backend names the class by its type's name (`packing._ragged_
 frontend. Every bare-array, dict, generator and `None` refusal keeps its words: K3's exact-word tests pass unchanged.
 Tests: `test_packed_frontend.py::TestARaggedMethodGivenAPackedVectors` (3 tests, 40 subtests: every row with a
 `PackedVectors`, with one bare array and a dict, the old call form); mutants: 5 rows added to `k4/mutants_R.py`.
+
+## 5. Job 2 (the closer): R6 and R7
+
+- **R6** (`k4/steps/stepR6.py`, `new_tests/partR_review5.py.txt`): the fifth reviewer's Q1 to Q5, before the final
+  suite (Q1: the old form's batch checked before it is packed; Q2: the Hessians read `c` before the directions; Q3:
+  two signature columns; Q4: the contract page's vector I/O opening; rows for Q1, Q2, Q5). Prose §0 records the orders.
+- **R7** (`k4/steps/stepR7.py`): reading the gate's Sphinx build, three references K4 wrote render unlinked (no
+  warning: no `nitpicky`): `:py:class:`PackedVectors`` on the uniform methods' pages (17 places; written
+  `:py:class:`~.PackedVectors``, a suffix search: one class has the name), `LeastSquaresBatch.unpack`'s
+  `:py:meth:`pack`` (shown on the class's page) and `LocalModel.batch`'s `:py:class:`LeastSquaresBatch`` (shown on
+  `LocalModel`'s page), with their full paths. The rendered words do not change (R-D2's rule); four paragraphs
+  re-filled where a line passed 120 columns, one Raises line wrapped by hand. Docstrings only. The references on these
+  pages that render unlinked and that K4 did not write (about 80 names, e.g. `LeastSquaresOracle` and the re-exported
+  helpers on `fitting`'s module page, `T3Frame.*` on `T3Tangent`'s) are left, for P19 or a docs pass.
