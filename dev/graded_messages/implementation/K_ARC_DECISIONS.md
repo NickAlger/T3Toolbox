@@ -911,3 +911,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      width, as 2026.5.0 and today do: the same fitted tensors to 10 digits on three trees, by its records); one
      scan is owed. A new open point for the maintainer: whether the frontend batch gets a public `unpack()` (O9).
      Round 2 is a fresh reviewer's on resume. Nothing is running; the working tree holds no library change.
+
+## The session resumed (2026-12-02, 22:43 CT)
+
+120. **Ruled by the maintainer on resume:** O3: "Backend packing function": the uniform `ux.entries` refusal of a tuple
+     names the backend's `packing.pack_index` (option (a) of entry 118; the page shows `np.stack` beside it). O9, a
+     public `unpack()` on the frontend batch: "I lean towards adding a public unpack. But I could be convinced
+     otherwise", asking for the reasoning against. Claude's answer: the reasons against are that the plan's §4.3
+     lists `pack` and not its inverse, that the use is rare (data are prepared ragged and packed once), and that
+     the per-member route exists; none is a cost of the method itself, which needs no argument (the packed members
+     carry their mode sizes), makes the refusal of a packed batch on a ragged point name one fix, and gives the
+     tests a round-trip law. **Recommended and designed as added**, unless he says otherwise.
