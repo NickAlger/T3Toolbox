@@ -923,3 +923,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      carry their mode sizes), makes the refusal of a packed batch on a ragged point name one fix, and gives the
      tests a round-trip law. **Recommended and designed as added**, unless he says otherwise. **Ruled by the
      maintainer after reading it: "Ok sounds good. Agree to add it."** The frontend batch has a public `unpack()`.
+121. **K4's design is at revision 2** (the batch's `unpack()` designed in: no argument; a `TypeError` on a batch that
+     is ragged already, as `pack` on a packed one, by G3; a new batch, its members views on numpy; the refusal of a
+     packed batch on a ragged point names it; round-trip laws in both directions) and the implementer writes the
+     listed docstrings in full while a second reviewer, oriented fresh, prepares round 2. From that reviewer's
+     preparation, accepted: what `pack()` and `unpack()` do on a batch with no per-mode member (a raw `IndexError`;
+     a false "ragged already"); the old form with a packed `ww` and a ragged `pp`, which ran in 2026.5.0 and which
+     the branch has refused since `affine_jet` refused mixed forms: it stays running, pinned; three slips of texts.
+122. **A finding outside K4, being investigated before it is judged:** the second K4 reviewer measured that `adam`
+     on the manifold geometries differs from 2026.5.0 by a relative 3e-4 to 8e-4 after 2 to 4 steps, on both
+     layers, on today's tree, while on the corewise geometry it differs by 2e-11 and the other optimizers reproduce
+     2026.5.0 to about 1e-10. The refactor's log recorded only "Adam 9e-8 by its eps" at P16. An investigator
+     bisects the branch and explains the mechanism (`ADAM_MANIFOLD_INVESTIGATION.md`): a non-invariant optimizer
+     following an equivalent representation that a slice changed, a changed constant, or an error in the manifold
+     path that the invariant optimizers do not exercise. It goes to the maintainer with the result.

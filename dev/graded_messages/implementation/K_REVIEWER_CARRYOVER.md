@@ -795,3 +795,23 @@ to `REVIEWER4_PLAN.md`, which stands; findings 1 to 5 of my preparation).
   pyproject.toml README.md | tar -x -C proto; python3 k4/proto_edit.py proto`), `v265/` (`git archive v2026.5.0
   t3toolbox`), `wit/R0/` (R0's per-node records: `r0.gw0`, `r0.gw1`), `out/`.
 - Context after round 1: about 80% used. A fresh reviewer should take round 2 from this section and the review.
+
+## K4, second reviewer (2026-12-02, from about 23:00 CT)
+
+Reviewer 2 of K4 (Claude) takes round 2 of the design review, then the first built part. **My plan:
+`k4/REVIEWER2_PLAN.md`** (what each tool showed on the prototype, the order of round 2, findings P-1 to P-6 of my
+preparation).
+- **My tools (`k4/reviewer_tools/r2_*`):**
+  - `r2_old_pins.py record OUT.npz` / `diff A B`: 35 old-form rows (every sample form, `(ww, pp)` mixed, `val_sample`
+    packed, a start padded to `N = 8`, a ragged start, the four optimizers), the fitted dense tensor per row.
+    **`r2_pins_v265.npz` is 2026.5.0's record**: diff any K4 tree against it. Prototype: every row that ran in
+    2026.5.0 SAME (< 1e-10) but adam; base vs prototype bitwise.
+  - `r2_fresh.py [-v]`: `PackedVectors` as a value (numpy-int sizes, pickle, copy, repr, no array protocol), jax (grad,
+    vmap, `eval_shape` of every kind), numpy/jax mixed, result types, the batch's `unpack()` laws (20 rows), `LocalModel`.
+    Its record on the prototype: `r2_fresh_proto_r1.txt` (one FAIL, P-4, expected).
+  - `r2_masked_scan.py ROOT`: static candidates for F14 (58 on base), to hold against the implementer's shim list.
+  - `r2_adam_check.py OUT.npz`: P-5 (adam on the manifold differs from 2026.5.0 by about 5e-4 after 2 to 4 steps, on
+    base too; not K4's).
+- **Scratch:** `scratchpad/k4_reviewer2/` (`proto/` = `git archive HEAD` + `proto_edit.py`, `_r1.py`, `_r2.py`; `base/`,
+  `v265/`, `out/`).
+- Round 1's tools still hold (`k4_refusals.py` 213 / 219 on the prototype, the 6 explained in my plan's §1).
