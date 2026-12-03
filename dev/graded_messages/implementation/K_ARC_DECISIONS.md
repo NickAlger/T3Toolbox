@@ -965,3 +965,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      at 1e-9 (the `eps` change of P16). **Built in three parts on the side branch `k4-wip`: A (additive), T (the
      tests), R (the refusals and removals)**; part A's builder has been writing its step scripts on a scratch copy
      since round 2 began; a third reviewer, oriented fresh, takes part A's build review.
+125. **The maintainer on adam on a manifold geometry (2026-12-02, 23:10 CT, after entry 123):** "I don't think adam
+     actually makes sense on the manifold because the entries of the representation have no meaning there. ... I
+     recommend we allow the user to use adam on the manifold if they want to (for whatever reason, perhaps
+     experimentation), but warn them that it is ill-advised and un-supported." What the library does today (Claude's
+     answer to his question whether it was supported or merely not blocked): it has been allowed with a
+     `RuntimeWarning` since 2026.2.0, deliberately (a CHANGELOG entry; the same release fixed a crash of adam on a
+     ragged manifold at a non-minimal start, so the path was exercised), but the warning says only "It runs, but
+     COREWISE is the intended geometry", and quotes a figure the investigation supersedes. **So: no change of
+     behaviour; the words change.** K4's part R (which rewrites the optimizers' texts) makes the warning, `adam`'s
+     docstring and the fitting page say ill-advised and unsupported, with the reason in the mathematics and no
+     figure; the test matches the words; P19's upgrade notes carry a line. Entry 123's judgement stands confirmed.
