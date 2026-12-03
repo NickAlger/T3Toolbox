@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-02, 09:45 CT, at the maintainer's pause, in K4's plan phase)
+## 0. RESUME HERE (written 2026-12-03, 02:00 CT, in the middle of K4's build)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -12,34 +12,31 @@ happened since, and where to pick up:**
 - **K0** (`282b46a9`), **K1** (`6229d101`), **K2** (`8771fe33`) and **K3** (`13439805`, "K3: the ragged layer takes
   sequences only"; CI green on both legs, the examples and the docs) **are done** and on `graded-messages` on the
   remote. The side branches `k1-wip` and `k3-wip` are kept as the record of the parts.
-- **K4, the frontend, is in its plan phase; the session paused there for the maintainer** (he needed his machine at
-  11:00 CT on 2026-12-02; "we will take a break and pick up later today or tomorrow"). **Nothing is running; no
-  agent is mid-task; no file under `t3toolbox/`, `tests/`, `docs/`, `examples/` is changed.** State:
-  - `K4_DESIGN_NOTE.md` **revision 1** and `k4/prose_edits.md` revision 1 (the refusal table, every signature,
-    `PackedVectors`, the frontend batch and the uniform entries passage in full; the prose's §4 (a) to (k) only
-    listed, to be written before the build), `K4_DESIGN_REVIEW_r1.md` (NOT YET: one blocking finding, seven
-    should-fix), `K4_DESIGN_RESPONSE_r1.md` (every finding answered; done in revision 1 except the scan of F14, owed
-    at the start of part T). My rulings: `K_ARC_DECISIONS.md` 116 to 118.
-  - **Next step: the design's round 2, by a FRESH reviewer** (the first is at 80% of its context): orient it as K4's
-    first reviewer was oriented, with `K_REVIEWER_CARRYOVER.md`'s K4 section, `k4/REVIEWER_PRENOTES.md` and the
-    tools and records in `k4/reviewer_tools/` (the released rows on three trees, the 219 refusal rows, the frontend
-    check with junk in the padding, the `jit` cache check, the values record). The prototype is rebuilt by
-    `k4/proto_edit.py` then `k4/proto_edit_r1.py` (only F1 and F6 of revision 1 are in it). **The implementer had
-    plenty of context left** when it handed back and can make a further revision; a builder with a bounded
-    orientation then writes the prose's §4 texts and builds.
-  - **The parts, as designed** (the note's §7.1; a tests-first part as in K3 is not possible, since today's library
-    accepts none of K4's call forms): **A**, additive (both classes; the uniform methods and `prepare_batch`
-    accepting the new forms beside today's); **T**, the tests converted on part A's library, reviewed by the values
-    of the real modes node by node; **R**, the refusals and removals, the texts, the page passage, the remaining
-    new tests. Each as step scripts on a side branch `k4-wip`.
-  - **Two questions are with the maintainer** (put to him on 2026-12-02; answer expected on resume): **O3**, what
-    the uniform `ux.entries` refusal names for turning numpy's multi-index into the array it takes: (a) as designed,
-    the backend's `packing.pack_index`, with the page showing `np.stack` beside it, the plan's test "a uniform fit
-    names no backend module" read as about fits (recommended by the implementer, the reviewer and me); (b) a
-    frontend name, which reverses the notes' §3c; (c) only `np.stack`, leaving a bool beside integers to the user.
-    **O9**, whether the frontend batch gets a public `unpack()` (the implementer recommends not now; the refusal
-    then names the per-member route). **Ruled by him already for K4:** `PackedVectors.d` and `.N`, `allclose` and
-    `corewise_equal` (entry 117).
+- **K4, the frontend, is being built on the side branch `k4-wip`** (checked out; pushed). Its design is signed off
+  (`K4_DESIGN_NOTE.md`, revision 4 plus D18; `k4/prose_edits.md`, every text in full; `K_ARC_DECISIONS.md` 116 to
+  129). Three parts (the note's §7.1):
+  - **Part A, additive (`PackedVectors`; the frontend `LeastSquaresBatch` with `pack` and `unpack`; the uniform
+    methods and `prepare_batch` accepting the new forms beside today's): BUILT AND CLOSED ON THE WORKING TREE, IN
+    REVIEW, NOT COMMITTED** (written 2026-12-03, 02:00 CT). It is the uncommitted diff of `t3toolbox/` and `tests/`
+    (backed up on the remote as `k4-partA-unreviewed-backup`), equal to the step scripts `k4/steps/` `A1 A2 A3
+    A3_tests A4` applied to `HEAD` (`remake.sh`). Handover `K4_partA_HANDOVER.md`: suite 1,970 passed, every base node
+    green with its subtest count, the gate's other steps green. The third K4 reviewer reviews it
+    (`K4_partA_REVIEW_r1.md` when written), with one question put to it: whether the helper that lets the two new
+    classes be rebuilt from jax's placeholder leaves uses the narrow rule (only a bare `object()` leaf skips
+    validation) or the broad one as built (entries 127 to 129). **When it signs off: fixes if any, the suite again
+    if a library or test file changes, commit on `k4-wip` ("K4 part A"), delete the backup branch.**
+  - **Part T, the tests converted to the new forms on part A's library:** an implementer with a narrow orientation
+    is writing it as step scripts on a scratch copy (`k4/partT_progress.md`, its table per file; 117 nodes on the
+    work list, `k4/red_proto.txt`). After part A's commit: the scripts on the tree, the full suite, the tally
+    against part A's log, the handover; reviewed by the values of the real modes node by node.
+  - **Part R, the refusals and removals, the final texts, the uniform entries examples, the adam-on-manifold
+    warning's new words (entry 125):** not started. Its texts are in the prose already.
+  - **Then:** squash `k4-wip` onto `graded-messages` (`git merge --squash`, the code first, the records after),
+    push, read CI on both legs (hold other pushes while it runs), the log entry, K5.
+- **For the maintainer, recorded during K4:** adam on a manifold geometry (entries 122, 123, 125:
+  `ADAM_MANIFOLD_INVESTIGATION.md`; allowed, ill-advised and unsupported; the warning's new words are part R's);
+  the pytree classes and jax's placeholder leaves (entries 127 to 129; on the backlog for a possible Part 3, in
+  `dev/HANDOFF.md`).
 - **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
   lasts about one phase, and a full orientation costs half its context**: the designer and the first reviewer orient
   fully; a builder, a closer or a fixer gets a bounded orientation (the brief, the paths it changes, the
