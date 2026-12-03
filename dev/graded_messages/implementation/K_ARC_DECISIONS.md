@@ -1119,3 +1119,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      may write in); an untracked file in `dev/` that no agent of this arc wrote is the other session's and is left
      alone; branch switches (the squash onto `graded-messages`) are made only on a tree whose uncommitted files are
      none of this arc's.
+139. **Part R's review, round 2 (the sixth reviewer's runs): NOT YET on one missing test and two runs it could not
+     finish; the code right.** Its own runs on the final tree: the suite with the value witness (1,991 passed, the
+     handover's count); the tally by node and subtest label against part T's reviewed run (20 new, 3 with more
+     subtests, none fewer, none gone; four nodes whose labels differ, each explained); the values on the real modes
+     (1,965 nodes the same; 12 differing, 10 the converted nodes and 2 through the changed order of two checks, each
+     explained); 14 nodes handing the uniform frontend a refused form, all refusal tests; the gate and the built
+     pages (the references part R re-linked all link; the two classes named `LeastSquaresBatch` never confused);
+     40 of 41 and 28 of 28 mutants. **The surviving mutant is the finding:** no test checked that `newton_cg` reads
+     the validation batch's type before its kind (entry 133's change): one row. Fixed with a cosmetic point as one
+     more step by an implementer with a narrow orientation, the suite run again. **The two runs the reviewer could
+     not finish (the slow tier; the floor) are made by the orchestrator on the final tree**, as in K1 (entry 81);
+     the closer's own runs of both were green.

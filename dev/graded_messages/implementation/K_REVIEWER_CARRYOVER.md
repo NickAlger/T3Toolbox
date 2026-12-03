@@ -951,3 +951,15 @@ tool shows on my copy of part R; the order of the runs; the bar; Q1 to Q6 of my 
 adam texts, the entries passage. Not done: the suite with the witness (killed at about 40%; rerun it), the gate's
 other steps with the HTML, the 41 + 28 mutants, the slow tier, the floor. The review's §3 gives the order. My remade
 final tree is `scratchpad/k4_reviewer5/R/`; the mapped R1 log is `runs/R1_mapped_v.log`. Nothing is running.
+
+### K4, sixth reviewer: part R's review, round 2, stopped before the slow tier and the floor (2026-12-03)
+
+`K4_partR_REVIEW_r2.md`: **NOT YET.** Done on a fresh remake of part R: the suite with `r5_witness` (1,991 passed,
+92,293 subtests, the handover's numbers; log `k4/reviewer_tools/r6_partR_suite_v.log.gz`); the tally against R1
+mapped (4 CASES-DIFFER, all explained); the values (1,965 SAME, 0 PADDING-ONLY, 12 DIFFER: 10 converted nodes, 2 from
+R-D6); the raised sets; the forms (14 nodes, all refusal tests); the gate's other steps (all green) and the built
+HTML (new tool `k4/reviewer_tools/r6_links.py`: R7's references all link to the right class); 41 + 28 mutants (one
+survivor, `ORDER-VAL-KIND-FIRST`: finding 1, a missing test row); `r5_refusals.py` 295 PASS and the entries page's
+doctest on the final tree. **Owed:** the slow tier (stopped at about 10 minutes when I had to hand back) and the
+floor (`scratchpad/k4_reviewer6/floor.sh`, not run); the fix's mutant rerun. My records: `scratchpad/k4_reviewer6/`
+(`runs/R6.gw*` the witness's records, `out/` the reports); my copy `R/` deleted (remake it). Nothing is running.
