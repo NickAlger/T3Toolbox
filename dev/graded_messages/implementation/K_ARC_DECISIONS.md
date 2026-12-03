@@ -976,3 +976,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      behaviour; the words change.** K4's part R (which rewrites the optimizers' texts) makes the warning, `adam`'s
      docstring and the fitting page say ill-advised and unsupported, with the reason in the mathematics and no
      figure; the test matches the words; P19's upgrade notes carry a line. Entry 123's judgement stands confirmed.
+126. **K4's part A stands as step scripts on a scratch copy** (the backend batch's shared reader and `repr`;
+     `PackedVectors` complete, with the uniform methods accepting it beside today's forms through one interim
+     private branch; the frontend batch with `pack`, `unpack` and `prepare_batch`; 7 test nodes converted; a new
+     test file of 23 tests), all light runs green; its builder ran out of context and a closer with a bounded
+     orientation applies the scripts to the working tree, makes the long runs and writes the handover. **Ruled on
+     the builder's findings:** `prepare_batch` and the private `_setup` take a required `who` in part A already (the
+     final signature; `prepare_batch` was not in 2026.5.0, so no released signature changes); the note's claim
+     about one test was wrong (a test that makes "a user's own batch type" by subclassing the batch's name): part A
+     gives its stub the backend class as base, and part R must make it a type of its own; the prose's blocks are
+     brought to what is built where indentation pushed a line past 120 columns. **The adam texts of entry 125 are
+     drafted as part R's** (the warning says ill-advised and unsupported, the reason in the mathematics, no figure;
+     the backend's `adam` gets a docstring sentence and no warning, since the backend optimizer cannot tell a
+     manifold geometry without a T3-specific import: accepted).
