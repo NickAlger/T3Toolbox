@@ -1,0 +1,465 @@
+sanity rows (clean uniform against ragged, per element): 9, not ok/z: 0
+
+== engine: 444 rows, 150 clean (every output ok/z), 294 not
+  engine                         apply   corewise B                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot,xi; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         apply   corewise B                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot,xi; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         apply   corewise B_dot              inf  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot,xi_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_dot
+  engine                         apply   corewise B_dot              nan  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot,xi_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_dot
+  engine                         apply   corewise G                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         apply   corewise G                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         apply   corewise G_dot              inf  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq
+  engine                         apply   corewise G_dot              nan  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq
+  engine                         apply   corewise w                  1e3  | ok/NZ: w
+  engine                         apply   corewise w                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot,xi,xi_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: w
+  engine                         apply   corewise w                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot,xi,xi_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: w
+  engine                         apply   manifold D                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         apply   manifold D                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         apply   manifold D_dot              inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot,xi_dot; ok/NF: xi_dot
+  engine                         apply   manifold D_dot              nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot,xi_dot; ok/NF: xi_dot
+  engine                         apply   manifold H                  inf  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq
+  engine                         apply   manifold H                  nan  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq
+  engine                         apply   manifold L                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu_L,nu_L_dot,nu_L_tild; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         apply   manifold L                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu_L,nu_L_dot,nu_L_tild; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         apply   manifold L_dot              inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot
+  engine                         apply   manifold L_dot              nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot
+  engine                         apply   manifold R                  inf  | NF/NF: H_tilde,JtJp,V_tilde,eta,eta_tilde,g,mu_R_dot,nu,nu_tilde; NF/z: Jp,Jp_norm_sq
+  engine                         apply   manifold R                  nan  | NF/NF: H_tilde,JtJp,V_tilde,eta,eta_tilde,g,mu_R_dot,nu,nu_tilde; NF/z: Jp,Jp_norm_sq
+  engine                         apply   manifold U                  inf  | NF/NF: JtJp,V_tilde,eta,eta_tilde,g,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: V_tilde,eta,eta_tilde,g
+  engine                         apply   manifold U                  nan  | NF/NF: JtJp,V_tilde,eta,eta_tilde,g,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: V_tilde,eta,eta_tilde,g
+  engine                         apply   manifold V                  inf  | NF/NF: JtJp,mu_R_dot,xi_U_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         apply   manifold V                  nan  | NF/NF: JtJp,mu_R_dot,xi_U_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         apply   manifold w                  1e3  | ok/NZ: w
+  engine                         apply   manifold w                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: w
+  engine                         apply   manifold w                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: w
+  engine                         entries corewise B                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         entries corewise B                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         entries corewise B_dot              inf  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_dot
+  engine                         entries corewise B_dot              nan  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_dot
+  engine                         entries corewise G                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         entries corewise G                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         entries corewise G_dot              inf  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq
+  engine                         entries corewise G_dot              nan  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq
+  engine                         entries manifold D                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         entries manifold D                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         entries manifold D_dot              inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot; ok/NF: xi_dot
+  engine                         entries manifold D_dot              nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot; ok/NF: xi_dot
+  engine                         entries manifold H                  inf  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq
+  engine                         entries manifold H                  nan  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq
+  engine                         entries manifold L                  inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu_L,nu_L_dot,nu_L_tild; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         entries manifold L                  nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu_L,nu_L_dot,nu_L_tild; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         entries manifold L_dot              inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot
+  engine                         entries manifold L_dot              nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot
+  engine                         entries manifold R                  inf  | NF/NF: H_tilde,JtJp,V_tilde,eta,eta_tilde,g,mu_R_dot,nu,nu_tilde; NF/z: Jp,Jp_norm_sq
+  engine                         entries manifold R                  nan  | NF/NF: H_tilde,JtJp,V_tilde,eta,eta_tilde,g,mu_R_dot,nu,nu_tilde; NF/z: Jp,Jp_norm_sq
+  engine                         entries manifold U                  inf  | NF/NF: JtJp,V_tilde,eta,eta_tilde,g,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: V_tilde,eta,eta_tilde,g
+  engine                         entries manifold U                  nan  | NF/NF: JtJp,V_tilde,eta,eta_tilde,g,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: V_tilde,eta,eta_tilde,g
+  engine                         entries manifold V                  inf  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         entries manifold V                  nan  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         probe   corewise B                  inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: xi
+  engine                         probe   corewise B                  nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: xi
+  engine                         probe   corewise B_dot              inf  | NF/NF: H_tilde_dot,Jp,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,mu_tilde_dot,nu_dot,nu_tilde_dot,xi_dot,xi_tilde_dot; NF/z: Jp_norm_sq; ok/NF: xi_dot,xi_tilde_dot
+  engine                         probe   corewise B_dot              nan  | NF/NF: H_tilde_dot,Jp,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,mu_tilde_dot,nu_dot,nu_tilde_dot,xi_dot,xi_tilde_dot; NF/z: Jp_norm_sq; ok/NF: xi_dot,xi_tilde_dot
+  engine                         probe   corewise G                  inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq
+  engine                         probe   corewise G                  nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq
+  engine                         probe   corewise G_dot              inf  | NF/NF: H_tilde_dot,Jp,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,mu_tilde_dot,nu_dot,nu_tilde_dot; NF/z: Jp_norm_sq
+  engine                         probe   corewise G_dot              nan  | NF/NF: H_tilde_dot,Jp,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,mu_tilde_dot,nu_dot,nu_tilde_dot; NF/z: Jp_norm_sq
+  engine                         probe   corewise full_weight        inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w_tilde
+  engine                         probe   corewise full_weight        nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w_tilde
+  engine                         probe   corewise w                  1e3  | ok/NZ: w
+  engine                         probe   corewise w                  inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w
+  engine                         probe   corewise w                  nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w
+  engine                         probe   corewise y                  inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+  engine                         probe   corewise y                  nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+  engine                         probe   manifold D                  inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: xi
+  engine                         probe   manifold D                  nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: xi
+  engine                         probe   manifold D_dot              inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,mu_tilde_dot,nu_L_dot,nu_L_tilde_dot,xi_dot,xi_tilde_dot; ok/NF: xi_dot,xi_tilde_dot
+  engine                         probe   manifold D_dot              nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,mu_tilde_dot,nu_L_dot,nu_L_tilde_dot,xi_dot,xi_tilde_dot; ok/NF: xi_dot,xi_tilde_dot
+  engine                         probe   manifold H                  inf  | NF/NF: Jp,JtJp,mu_R_dot; NF/z: Jp_norm_sq
+  engine                         probe   manifold H                  nan  | NF/NF: Jp,JtJp,mu_R_dot; NF/z: Jp_norm_sq
+  engine                         probe   manifold L                  inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq
+  engine                         probe   manifold L                  nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq
+  engine                         probe   manifold L_dot              inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,mu_tilde_dot,nu_L_dot,nu_L_tilde_dot
+  engine                         probe   manifold L_dot              nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,mu_tilde_dot,nu_L_dot,nu_L_tilde_dot
+  engine                         probe   manifold R                  inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_tilde,mu_tilde_dot,nu,nu_L_tilde,nu_L_tilde; NF/z: Jp_norm_sq,f,r_block_sumsq
+  engine                         probe   manifold R                  nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_tilde,mu_tilde_dot,nu,nu_L_tilde,nu_L_tilde; NF/z: Jp_norm_sq,f,r_block_sumsq
+  engine                         probe   manifold U                  inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: eta
+  engine                         probe   manifold U                  nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: eta
+  engine                         probe   manifold V                  inf  | NF/NF: Jp,JtJp,mu_R_dot,xi_U_dot; NF/z: Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         probe   manifold V                  nan  | NF/NF: Jp,JtJp,mu_R_dot,xi_U_dot; NF/z: Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         probe   manifold Vc                 inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,r,w_tilde,; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde,z
+  engine                         probe   manifold Vc                 nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,r,w_tilde,; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde,z
+  engine                         probe   manifold full_weight        inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_ti; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w_tilde
+  engine                         probe   manifold full_weight        nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_ti; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w_tilde
+  engine                         probe   manifold w                  1e3  | ok/NZ: w
+  engine                         probe   manifold w                  inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w
+  engine                         probe   manifold w                  nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w
+  engine                         probe   manifold y                  inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+  engine                         probe   manifold y                  nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+
+== held: 444 rows, 148 clean (every output ok/z), 296 not
+  engine                         apply   corewise held:H_tilde       inf  | ok/NF: H_tilde,g
+  engine                         apply   corewise held:H_tilde       nan  | ok/NF: H_tilde,g
+  engine                         apply   corewise held:H_tilde_dot   inf  | ok/NF: H_tilde_dot,Kp
+  engine                         apply   corewise held:H_tilde_dot   nan  | ok/NF: H_tilde_dot,Kp
+  engine                         apply   corewise held:JtJp          inf  | ok/NF: JtJp
+  engine                         apply   corewise held:JtJp          nan  | ok/NF: JtJp
+  engine                         apply   corewise held:Kp            inf  | ok/NF: Kp
+  engine                         apply   corewise held:Kp            nan  | ok/NF: Kp
+  engine                         apply   corewise held:V_tilde       inf  | ok/NF: V_tilde,g
+  engine                         apply   corewise held:V_tilde       nan  | ok/NF: V_tilde,g
+  engine                         apply   corewise held:V_tilde_dot   inf  | ok/NF: Kp,V_tilde_dot
+  engine                         apply   corewise held:V_tilde_dot   nan  | ok/NF: Kp,V_tilde_dot
+  engine                         apply   corewise held:eta           inf  | ok/NF: eta
+  engine                         apply   corewise held:eta           nan  | ok/NF: eta
+  engine                         apply   corewise held:eta_dot       inf  | ok/NF: eta_dot
+  engine                         apply   corewise held:eta_dot       nan  | ok/NF: eta_dot
+  engine                         apply   corewise held:eta_tilde     inf  | ok/NF: eta_tilde
+  engine                         apply   corewise held:eta_tilde     nan  | ok/NF: eta_tilde
+  engine                         apply   corewise held:eta_tilde_dot inf  | ok/NF: eta_tilde_dot
+  engine                         apply   corewise held:eta_tilde_dot nan  | ok/NF: eta_tilde_dot
+  engine                         apply   corewise held:g             inf  | ok/NF: g
+  engine                         apply   corewise held:g             nan  | ok/NF: g
+  engine                         apply   corewise held:mu            inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: mu
+  engine                         apply   corewise held:mu            nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: mu
+  engine                         apply   corewise held:mu_dot        inf  | NF/NF: JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: H_tilde_dot,mu_dot
+  engine                         apply   corewise held:mu_dot        nan  | NF/NF: JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: H_tilde_dot,mu_dot
+  engine                         apply   corewise held:nu            inf  | NF/NF: eta,eta_dot,nu_dot; ok/NF: nu
+  engine                         apply   corewise held:nu            nan  | NF/NF: eta,eta_dot,nu_dot; ok/NF: nu
+  engine                         apply   corewise held:nu_dot        inf  | ok/NF: nu_dot
+  engine                         apply   corewise held:nu_dot        nan  | ok/NF: nu_dot
+  engine                         apply   corewise held:nu_tilde      inf  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,nu_tilde_dot; ok/NF: H_tilde,nu_tilde
+  engine                         apply   corewise held:nu_tilde      nan  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,nu_tilde_dot; ok/NF: H_tilde,nu_tilde
+  engine                         apply   corewise held:nu_tilde_dot  inf  | NF/NF: Kp,V_tilde_dot,eta_tilde_dot; ok/NF: H_tilde_dot,nu_tilde_dot
+  engine                         apply   corewise held:nu_tilde_dot  nan  | NF/NF: Kp,V_tilde_dot,eta_tilde_dot; ok/NF: H_tilde_dot,nu_tilde_dot
+  engine                         apply   corewise held:xi            inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         apply   corewise held:xi            nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         apply   corewise held:xi_dot        inf  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_dot
+  engine                         apply   corewise held:xi_dot        nan  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_dot
+  engine                         apply   manifold held:H_tilde       inf  | ok/NF: H_tilde,g
+  engine                         apply   manifold held:H_tilde       nan  | ok/NF: H_tilde,g
+  engine                         apply   manifold held:H_tilde_dot   inf  | ok/NF: H_tilde_dot,Kp
+  engine                         apply   manifold held:H_tilde_dot   nan  | ok/NF: H_tilde_dot,Kp
+  engine                         apply   manifold held:JtJp          inf  | ok/NF: JtJp
+  engine                         apply   manifold held:JtJp          nan  | ok/NF: JtJp
+  engine                         apply   manifold held:Kp            inf  | ok/NF: Kp
+  engine                         apply   manifold held:Kp            nan  | ok/NF: Kp
+  engine                         apply   manifold held:V_tilde       inf  | ok/NF: V_tilde,g
+  engine                         apply   manifold held:V_tilde       nan  | ok/NF: V_tilde,g
+  engine                         apply   manifold held:V_tilde_dot   inf  | ok/NF: Kp,V_tilde_dot
+  engine                         apply   manifold held:V_tilde_dot   nan  | ok/NF: Kp,V_tilde_dot
+  engine                         apply   manifold held:eta           inf  | ok/NF: eta
+  engine                         apply   manifold held:eta           nan  | ok/NF: eta
+  engine                         apply   manifold held:eta_D         inf  | ok/NF: eta_D
+  engine                         apply   manifold held:eta_D         nan  | ok/NF: eta_D
+  engine                         apply   manifold held:eta_D_dot     inf  | ok/NF: eta_D_dot
+  engine                         apply   manifold held:eta_D_dot     nan  | ok/NF: eta_D_dot
+  engine                         apply   manifold held:eta_D_tilde   inf  | ok/NF: eta_D_tilde
+  engine                         apply   manifold held:eta_D_tilde   nan  | ok/NF: eta_D_tilde
+  engine                         apply   manifold held:eta_D_tilde_dot inf  | ok/NF: eta_D_tilde_dot
+  engine                         apply   manifold held:eta_D_tilde_dot nan  | ok/NF: eta_D_tilde_dot
+  engine                         apply   manifold held:eta_tilde     inf  | ok/NF: eta_tilde
+  engine                         apply   manifold held:eta_tilde     nan  | ok/NF: eta_tilde
+  engine                         apply   manifold held:g             inf  | ok/NF: g
+  engine                         apply   manifold held:g             nan  | ok/NF: g
+  engine                         apply   manifold held:mu            inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_dot,nu_L_tilde,nu_L_tilde_dot,; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: mu
+  engine                         apply   manifold held:mu            nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_dot,nu_L_tilde,nu_L_tilde_dot,; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: mu
+  engine                         apply   manifold held:mu_R_dot      inf  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq; ok/NF: mu_R_dot
+  engine                         apply   manifold held:mu_R_dot      nan  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq; ok/NF: mu_R_dot
+  engine                         apply   manifold held:mu_dot        inf  | NF/NF: Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,mu_dot
+  engine                         apply   manifold held:mu_dot        nan  | NF/NF: Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,mu_dot
+  engine                         apply   manifold held:nu            inf  | NF/NF: eta; ok/NF: nu
+  engine                         apply   manifold held:nu            nan  | NF/NF: eta; ok/NF: nu
+  engine                         apply   manifold held:nu_L          inf  | NF/NF: eta_D,eta_D_dot,nu_L_dot; ok/NF: nu_L
+  engine                         apply   manifold held:nu_L          nan  | NF/NF: eta_D,eta_D_dot,nu_L_dot; ok/NF: nu_L
+  engine                         apply   manifold held:nu_L_dot      inf  | ok/NF: nu_L_dot
+  engine                         apply   manifold held:nu_L_dot      nan  | ok/NF: nu_L_dot
+  engine                         apply   manifold held:nu_L_tilde    inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,nu_L_tilde_dot; ok/NF: nu_L_tilde
+  engine                         apply   manifold held:nu_L_tilde    nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,nu_L_tilde_dot; ok/NF: nu_L_tilde
+  engine                         apply   manifold held:nu_L_tilde_dot inf  | NF/NF: Kp,V_tilde_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,nu_L_tilde_dot
+  engine                         apply   manifold held:nu_L_tilde_dot nan  | NF/NF: Kp,V_tilde_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,nu_L_tilde_dot
+  engine                         apply   manifold held:nu_tilde      inf  | NF/NF: V_tilde,eta_tilde,g; ok/NF: H_tilde,nu_tilde
+  engine                         apply   manifold held:nu_tilde      nan  | NF/NF: V_tilde,eta_tilde,g; ok/NF: H_tilde,nu_tilde
+  engine                         apply   manifold held:xi            inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         apply   manifold held:xi            nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         apply   manifold held:xi_U_dot      inf  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         apply   manifold held:xi_U_dot      nan  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         apply   manifold held:xi_dot        inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot; ok/NF: xi_dot
+  engine                         apply   manifold held:xi_dot        nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot; ok/NF: xi_dot
+  engine                         entries corewise held:H_tilde       inf  | ok/NF: H_tilde,g
+  engine                         entries corewise held:H_tilde       nan  | ok/NF: H_tilde,g
+  engine                         entries corewise held:H_tilde_dot   inf  | ok/NF: H_tilde_dot,Kp
+  engine                         entries corewise held:H_tilde_dot   nan  | ok/NF: H_tilde_dot,Kp
+  engine                         entries corewise held:JtJp          inf  | ok/NF: JtJp
+  engine                         entries corewise held:JtJp          nan  | ok/NF: JtJp
+  engine                         entries corewise held:Kp            inf  | ok/NF: Kp
+  engine                         entries corewise held:Kp            nan  | ok/NF: Kp
+  engine                         entries corewise held:V_tilde       inf  | ok/NF: V_tilde,g
+  engine                         entries corewise held:V_tilde       nan  | ok/NF: V_tilde,g
+  engine                         entries corewise held:V_tilde_dot   inf  | ok/NF: Kp,V_tilde_dot
+  engine                         entries corewise held:V_tilde_dot   nan  | ok/NF: Kp,V_tilde_dot
+  engine                         entries corewise held:eta           inf  | ok/NF: eta
+  engine                         entries corewise held:eta           nan  | ok/NF: eta
+  engine                         entries corewise held:eta_dot       inf  | ok/NF: eta_dot
+  engine                         entries corewise held:eta_dot       nan  | ok/NF: eta_dot
+  engine                         entries corewise held:eta_tilde     inf  | ok/NF: V_tilde,eta_tilde,g
+  engine                         entries corewise held:eta_tilde     nan  | ok/NF: V_tilde,eta_tilde,g
+  engine                         entries corewise held:eta_tilde_dot inf  | ok/NF: Kp,V_tilde_dot,eta_tilde_dot
+  engine                         entries corewise held:eta_tilde_dot nan  | ok/NF: Kp,V_tilde_dot,eta_tilde_dot
+  engine                         entries corewise held:g             inf  | ok/NF: g
+  engine                         entries corewise held:g             nan  | ok/NF: g
+  engine                         entries corewise held:mu            inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: mu
+  engine                         entries corewise held:mu            nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: mu
+  engine                         entries corewise held:mu_dot        inf  | NF/NF: JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: H_tilde_dot,mu_dot
+  engine                         entries corewise held:mu_dot        nan  | NF/NF: JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: H_tilde_dot,mu_dot
+  engine                         entries corewise held:nu            inf  | NF/NF: eta,eta_dot,nu_dot; ok/NF: nu
+  engine                         entries corewise held:nu            nan  | NF/NF: eta,eta_dot,nu_dot; ok/NF: nu
+  engine                         entries corewise held:nu_dot        inf  | ok/NF: nu_dot
+  engine                         entries corewise held:nu_dot        nan  | ok/NF: nu_dot
+  engine                         entries corewise held:nu_tilde      inf  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,nu_tilde_dot; ok/NF: H_tilde,nu_tilde
+  engine                         entries corewise held:nu_tilde      nan  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,nu_tilde_dot; ok/NF: H_tilde,nu_tilde
+  engine                         entries corewise held:nu_tilde_dot  inf  | NF/NF: Kp,V_tilde_dot,eta_tilde_dot; ok/NF: H_tilde_dot,nu_tilde_dot
+  engine                         entries corewise held:nu_tilde_dot  nan  | NF/NF: Kp,V_tilde_dot,eta_tilde_dot; ok/NF: H_tilde_dot,nu_tilde_dot
+  engine                         entries corewise held:xi            inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         entries corewise held:xi            nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         entries corewise held:xi_dot        inf  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_dot
+  engine                         entries corewise held:xi_dot        nan  | NF/NF: H_tilde_dot,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,nu_dot,nu_tilde_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_dot
+  engine                         entries manifold held:H_tilde       inf  | ok/NF: H_tilde,g
+  engine                         entries manifold held:H_tilde       nan  | ok/NF: H_tilde,g
+  engine                         entries manifold held:H_tilde_dot   inf  | ok/NF: H_tilde_dot,Kp
+  engine                         entries manifold held:H_tilde_dot   nan  | ok/NF: H_tilde_dot,Kp
+  engine                         entries manifold held:JtJp          inf  | ok/NF: JtJp
+  engine                         entries manifold held:JtJp          nan  | ok/NF: JtJp
+  engine                         entries manifold held:Kp            inf  | ok/NF: Kp
+  engine                         entries manifold held:Kp            nan  | ok/NF: Kp
+  engine                         entries manifold held:V_tilde       inf  | ok/NF: V_tilde,g
+  engine                         entries manifold held:V_tilde       nan  | ok/NF: V_tilde,g
+  engine                         entries manifold held:V_tilde_dot   inf  | ok/NF: Kp,V_tilde_dot
+  engine                         entries manifold held:V_tilde_dot   nan  | ok/NF: Kp,V_tilde_dot
+  engine                         entries manifold held:eta           inf  | ok/NF: eta
+  engine                         entries manifold held:eta           nan  | ok/NF: eta
+  engine                         entries manifold held:eta_D         inf  | ok/NF: eta_D
+  engine                         entries manifold held:eta_D         nan  | ok/NF: eta_D
+  engine                         entries manifold held:eta_D_dot     inf  | ok/NF: eta_D_dot
+  engine                         entries manifold held:eta_D_dot     nan  | ok/NF: eta_D_dot
+  engine                         entries manifold held:eta_D_tilde   inf  | ok/NF: eta_D_tilde
+  engine                         entries manifold held:eta_D_tilde   nan  | ok/NF: eta_D_tilde
+  engine                         entries manifold held:eta_D_tilde_dot inf  | ok/NF: Kp,V_tilde_dot,eta_D_tilde_dot
+  engine                         entries manifold held:eta_D_tilde_dot nan  | ok/NF: Kp,V_tilde_dot,eta_D_tilde_dot
+  engine                         entries manifold held:eta_tilde     inf  | ok/NF: V_tilde,eta_tilde,g
+  engine                         entries manifold held:eta_tilde     nan  | ok/NF: V_tilde,eta_tilde,g
+  engine                         entries manifold held:g             inf  | ok/NF: g
+  engine                         entries manifold held:g             nan  | ok/NF: g
+  engine                         entries manifold held:mu            inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_dot,nu_L_tilde,nu_L_tilde_dot,; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: mu
+  engine                         entries manifold held:mu            nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_dot,nu_L_tilde,nu_L_tilde_dot,; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: mu
+  engine                         entries manifold held:mu_R_dot      inf  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq; ok/NF: mu_R_dot
+  engine                         entries manifold held:mu_R_dot      nan  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq; ok/NF: mu_R_dot
+  engine                         entries manifold held:mu_dot        inf  | NF/NF: Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,mu_dot
+  engine                         entries manifold held:mu_dot        nan  | NF/NF: Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,mu_dot
+  engine                         entries manifold held:nu            inf  | NF/NF: eta; ok/NF: nu
+  engine                         entries manifold held:nu            nan  | NF/NF: eta; ok/NF: nu
+  engine                         entries manifold held:nu_L          inf  | NF/NF: eta_D,eta_D_dot,nu_L_dot; ok/NF: nu_L
+  engine                         entries manifold held:nu_L          nan  | NF/NF: eta_D,eta_D_dot,nu_L_dot; ok/NF: nu_L
+  engine                         entries manifold held:nu_L_dot      inf  | ok/NF: nu_L_dot
+  engine                         entries manifold held:nu_L_dot      nan  | ok/NF: nu_L_dot
+  engine                         entries manifold held:nu_L_tilde    inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,nu_L_tilde_dot; ok/NF: nu_L_tilde
+  engine                         entries manifold held:nu_L_tilde    nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,nu_L_tilde_dot; ok/NF: nu_L_tilde
+  engine                         entries manifold held:nu_L_tilde_dot inf  | NF/NF: Kp,V_tilde_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,nu_L_tilde_dot
+  engine                         entries manifold held:nu_L_tilde_dot nan  | NF/NF: Kp,V_tilde_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,nu_L_tilde_dot
+  engine                         entries manifold held:nu_tilde      inf  | NF/NF: V_tilde,eta_tilde,g; ok/NF: H_tilde,nu_tilde
+  engine                         entries manifold held:nu_tilde      nan  | NF/NF: V_tilde,eta_tilde,g; ok/NF: H_tilde,nu_tilde
+  engine                         entries manifold held:xi            inf  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         entries manifold held:xi            nan  | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z; ok/NF: xi
+  engine                         entries manifold held:xi_U_dot      inf  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         entries manifold held:xi_U_dot      nan  | NF/NF: JtJp,mu_R_dot; NF/z: Jp,Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         entries manifold held:xi_dot        inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot; ok/NF: xi_dot
+  engine                         entries manifold held:xi_dot        nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,nu_L_dot,nu_L_tilde_dot; ok/NF: xi_dot
+  engine                         probe   corewise held:H_tilde       inf  | ok/NF: H_tilde,g
+  engine                         probe   corewise held:H_tilde       nan  | ok/NF: H_tilde,g
+  engine                         probe   corewise held:H_tilde_dot   inf  | ok/NF: H_tilde_dot,Kp
+  engine                         probe   corewise held:H_tilde_dot   nan  | ok/NF: H_tilde_dot,Kp
+  engine                         probe   corewise held:Jp            inf  | NF/NF: JtJp; NF/z: Jp_norm_sq; ok/NF: Jp
+  engine                         probe   corewise held:Jp            nan  | NF/NF: JtJp; NF/z: Jp_norm_sq; ok/NF: Jp
+  engine                         probe   corewise held:JtJp          inf  | ok/NF: JtJp
+  engine                         probe   corewise held:JtJp          nan  | ok/NF: JtJp
+  engine                         probe   corewise held:Kp            inf  | ok/NF: Kp
+  engine                         probe   corewise held:Kp            nan  | ok/NF: Kp
+  engine                         probe   corewise held:V_tilde       inf  | ok/NF: V_tilde,g
+  engine                         probe   corewise held:V_tilde       nan  | ok/NF: V_tilde,g
+  engine                         probe   corewise held:V_tilde_dot   inf  | ok/NF: Kp,V_tilde_dot
+  engine                         probe   corewise held:V_tilde_dot   nan  | ok/NF: Kp,V_tilde_dot
+  engine                         probe   corewise held:eta           inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,r,w_tilde,xi_tilde,xi_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: eta
+  engine                         probe   corewise held:eta           nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,r,w_tilde,xi_tilde,xi_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: eta
+  engine                         probe   corewise held:eta_dot       inf  | ok/NF: eta_dot
+  engine                         probe   corewise held:eta_dot       nan  | ok/NF: eta_dot
+  engine                         probe   corewise held:eta_tilde     inf  | ok/NF: eta_tilde
+  engine                         probe   corewise held:eta_tilde     nan  | ok/NF: eta_tilde
+  engine                         probe   corewise held:eta_tilde_dot inf  | ok/NF: eta_tilde_dot
+  engine                         probe   corewise held:eta_tilde_dot nan  | ok/NF: eta_tilde_dot
+  engine                         probe   corewise held:g             inf  | ok/NF: g
+  engine                         probe   corewise held:g             nan  | ok/NF: g
+  engine                         probe   corewise held:mu            inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu_dot,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,r,w_tilde,; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: mu
+  engine                         probe   corewise held:mu            nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu_dot,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,r,w_tilde,; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: mu
+  engine                         probe   corewise held:mu_dot        inf  | NF/NF: H_tilde_dot,Jp,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_tilde_dot; NF/z: Jp_norm_sq; ok/NF: mu_dot
+  engine                         probe   corewise held:mu_dot        nan  | NF/NF: H_tilde_dot,Jp,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_tilde_dot; NF/z: Jp_norm_sq; ok/NF: mu_dot
+  engine                         probe   corewise held:mu_tilde      inf  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde_dot; ok/NF: H_tilde,mu_tilde
+  engine                         probe   corewise held:mu_tilde      nan  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde_dot; ok/NF: H_tilde,mu_tilde
+  engine                         probe   corewise held:mu_tilde_dot  inf  | NF/NF: Kp,V_tilde_dot,eta_tilde_dot; ok/NF: H_tilde_dot,mu_tilde_dot
+  engine                         probe   corewise held:mu_tilde_dot  nan  | NF/NF: Kp,V_tilde_dot,eta_tilde_dot; ok/NF: H_tilde_dot,mu_tilde_dot
+  engine                         probe   corewise held:nu            inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_dot,nu_tilde,nu_tilde_dot,r,w_tilde,; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: nu
+  engine                         probe   corewise held:nu            nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_dot,nu_tilde,nu_tilde_dot,r,w_tilde,; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: nu
+  engine                         probe   corewise held:nu_dot        inf  | ok/NF: nu_dot
+  engine                         probe   corewise held:nu_dot        nan  | ok/NF: nu_dot
+  engine                         probe   corewise held:nu_tilde      inf  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,nu_tilde_dot; ok/NF: H_tilde,nu_tilde
+  engine                         probe   corewise held:nu_tilde      nan  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,nu_tilde_dot; ok/NF: H_tilde,nu_tilde
+  engine                         probe   corewise held:nu_tilde_dot  inf  | NF/NF: Kp,V_tilde_dot,eta_tilde_dot; ok/NF: H_tilde_dot,nu_tilde_dot
+  engine                         probe   corewise held:nu_tilde_dot  nan  | NF/NF: Kp,V_tilde_dot,eta_tilde_dot; ok/NF: H_tilde_dot,nu_tilde_dot
+  engine                         probe   corewise held:r             inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+  engine                         probe   corewise held:r             nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+  engine                         probe   corewise held:w_tilde       inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; ok/NF: w_tilde
+  engine                         probe   corewise held:w_tilde       nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; ok/NF: w_tilde
+  engine                         probe   corewise held:xi            inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: xi
+  engine                         probe   corewise held:xi            nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: xi
+  engine                         probe   corewise held:xi_dot        inf  | NF/NF: H_tilde_dot,Jp,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,mu_tilde_dot,nu_dot,nu_tilde_dot; NF/z: Jp_norm_sq; ok/NF: xi_dot
+  engine                         probe   corewise held:xi_dot        nan  | NF/NF: H_tilde_dot,Jp,JtJp,Kp,V_tilde_dot,eta_dot,eta_tilde_dot,mu_dot,mu_tilde_dot,nu_dot,nu_tilde_dot; NF/z: Jp_norm_sq; ok/NF: xi_dot
+  engine                         probe   corewise held:xi_tilde      inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot; ok/NF: xi_tilde
+  engine                         probe   corewise held:xi_tilde      nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot; ok/NF: xi_tilde
+  engine                         probe   corewise held:xi_tilde_dot  inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_tilde_dot,mu_tilde_dot,nu_tilde_dot; ok/NF: xi_tilde_dot
+  engine                         probe   corewise held:xi_tilde_dot  nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_tilde_dot,mu_tilde_dot,nu_tilde_dot; ok/NF: xi_tilde_dot
+  engine                         probe   corewise held:z             inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde,z
+  engine                         probe   corewise held:z             nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde,z
+  engine                         probe   manifold held:H_tilde       inf  | ok/NF: H_tilde,g
+  engine                         probe   manifold held:H_tilde       nan  | ok/NF: H_tilde,g
+  engine                         probe   manifold held:H_tilde_dot   inf  | ok/NF: H_tilde_dot,Kp
+  engine                         probe   manifold held:H_tilde_dot   nan  | ok/NF: H_tilde_dot,Kp
+  engine                         probe   manifold held:Jp            inf  | NF/NF: JtJp; NF/z: Jp_norm_sq; ok/NF: Jp
+  engine                         probe   manifold held:Jp            nan  | NF/NF: JtJp; NF/z: Jp_norm_sq; ok/NF: Jp
+  engine                         probe   manifold held:JtJp          inf  | ok/NF: JtJp
+  engine                         probe   manifold held:JtJp          nan  | ok/NF: JtJp
+  engine                         probe   manifold held:Kp            inf  | ok/NF: Kp
+  engine                         probe   manifold held:Kp            nan  | ok/NF: Kp
+  engine                         probe   manifold held:V_tilde       inf  | ok/NF: V_tilde,g
+  engine                         probe   manifold held:V_tilde       nan  | ok/NF: V_tilde,g
+  engine                         probe   manifold held:V_tilde_dot   inf  | ok/NF: Kp,V_tilde_dot
+  engine                         probe   manifold held:V_tilde_dot   nan  | ok/NF: Kp,V_tilde_dot
+  engine                         probe   manifold held:eta           inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,r,; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: eta
+  engine                         probe   manifold held:eta           nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,r,; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: eta
+  engine                         probe   manifold held:eta_D         inf  | ok/NF: eta_D
+  engine                         probe   manifold held:eta_D         nan  | ok/NF: eta_D
+  engine                         probe   manifold held:eta_D_dot     inf  | ok/NF: eta_D_dot
+  engine                         probe   manifold held:eta_D_dot     nan  | ok/NF: eta_D_dot
+  engine                         probe   manifold held:eta_D_tilde   inf  | ok/NF: eta_D_tilde
+  engine                         probe   manifold held:eta_D_tilde   nan  | ok/NF: eta_D_tilde
+  engine                         probe   manifold held:eta_D_tilde_dot inf  | ok/NF: eta_D_tilde_dot
+  engine                         probe   manifold held:eta_D_tilde_dot nan  | ok/NF: eta_D_tilde_dot
+  engine                         probe   manifold held:eta_tilde     inf  | ok/NF: eta_tilde
+  engine                         probe   manifold held:eta_tilde     nan  | ok/NF: eta_tilde
+  engine                         probe   manifold held:g             inf  | ok/NF: g
+  engine                         probe   manifold held:g             nan  | ok/NF: g
+  engine                         probe   manifold held:mu            inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_dot,mu_tilde,mu_tilde_dot,n; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: mu
+  engine                         probe   manifold held:mu            nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_R_dot,mu_dot,mu_tilde,mu_tilde_dot,n; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: mu
+  engine                         probe   manifold held:mu_R_dot      inf  | NF/NF: Jp,JtJp; NF/z: Jp_norm_sq; ok/NF: mu_R_dot
+  engine                         probe   manifold held:mu_R_dot      nan  | NF/NF: Jp,JtJp; NF/z: Jp_norm_sq; ok/NF: mu_R_dot
+  engine                         probe   manifold held:mu_dot        inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_tilde_dot; ok/NF: mu_dot
+  engine                         probe   manifold held:mu_dot        nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_tilde_dot; ok/NF: mu_dot
+  engine                         probe   manifold held:mu_tilde      inf  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde_dot; ok/NF: H_tilde,mu_tilde
+  engine                         probe   manifold held:mu_tilde      nan  | NF/NF: H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde_dot; ok/NF: H_tilde,mu_tilde
+  engine                         probe   manifold held:mu_tilde_dot  inf  | NF/NF: Kp,V_tilde_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,mu_tilde_dot
+  engine                         probe   manifold held:mu_tilde_dot  nan  | NF/NF: Kp,V_tilde_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,mu_tilde_dot
+  engine                         probe   manifold held:nu            inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tild; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: nu
+  engine                         probe   manifold held:nu            nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tild; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: nu
+  engine                         probe   manifold held:nu_L          inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,nu_L_dot,nu_L_tilde,nu_L_tilde_dot; ok/NF: nu_L
+  engine                         probe   manifold held:nu_L          nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,nu_L_dot,nu_L_tilde,nu_L_tilde_dot; ok/NF: nu_L
+  engine                         probe   manifold held:nu_L_dot      inf  | ok/NF: nu_L_dot
+  engine                         probe   manifold held:nu_L_dot      nan  | ok/NF: nu_L_dot
+  engine                         probe   manifold held:nu_L_tilde    inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,nu_L_tilde_dot; ok/NF: nu_L_tilde
+  engine                         probe   manifold held:nu_L_tilde    nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,nu_L_tilde_dot; ok/NF: nu_L_tilde
+  engine                         probe   manifold held:nu_L_tilde_dot inf  | NF/NF: Kp,V_tilde_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,nu_L_tilde_dot
+  engine                         probe   manifold held:nu_L_tilde_dot nan  | NF/NF: Kp,V_tilde_dot,eta_D_tilde_dot; ok/NF: H_tilde_dot,nu_L_tilde_dot
+  engine                         probe   manifold held:nu_tilde      inf  | NF/NF: V_tilde,eta_tilde,g; ok/NF: H_tilde,nu_tilde
+  engine                         probe   manifold held:nu_tilde      nan  | NF/NF: V_tilde,eta_tilde,g; ok/NF: H_tilde,nu_tilde
+  engine                         probe   manifold held:r             inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+  engine                         probe   manifold held:r             nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+  engine                         probe   manifold held:w_tilde       inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; ok/NF: w_tilde
+  engine                         probe   manifold held:w_tilde       nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; ok/NF: w_tilde
+  engine                         probe   manifold held:xi            inf  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: xi
+  engine                         probe   manifold held:xi            nan  | NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: xi
+  engine                         probe   manifold held:xi_U_dot      inf  | NF/NF: Jp,JtJp,mu_R_dot; NF/z: Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         probe   manifold held:xi_U_dot      nan  | NF/NF: Jp,JtJp,mu_R_dot; NF/z: Jp_norm_sq; ok/NF: xi_U_dot
+  engine                         probe   manifold held:xi_dot        inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,mu_tilde_dot,nu_L_dot,nu_L_tilde_dot; ok/NF: xi_dot
+  engine                         probe   manifold held:xi_dot        nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_dot,eta_D_tilde_dot,mu_dot,mu_tilde_dot,nu_L_dot,nu_L_tilde_dot; ok/NF: xi_dot
+  engine                         probe   manifold held:xi_tilde      inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde; ok/NF: xi_tilde
+  engine                         probe   manifold held:xi_tilde      nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde; ok/NF: xi_tilde
+  engine                         probe   manifold held:xi_tilde_dot  inf  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_tilde_dot,mu_tilde_dot,nu_L_tilde_dot; ok/NF: xi_tilde_dot
+  engine                         probe   manifold held:xi_tilde_dot  nan  | NF/NF: H_tilde_dot,Kp,V_tilde_dot,eta_D_tilde_dot,mu_tilde_dot,nu_L_tilde_dot; ok/NF: xi_tilde_dot
+  engine                         probe   manifold held:z             inf  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde,z
+  engine                         probe   manifold held:z             nan  | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde,z
+
+== cast: 8 rows, 0 clean (every output ok/z), 8 not
+  engine                         apply   corewise w                  1e200(f64) | CHG/NZ: w; NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,nu,nu_dot,nu_tilde,nu_tilde_dot,xi,xi_dot; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         apply   manifold w                  1e200(f64) | CHG/NZ: w; NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,nu,nu_L,nu_L_dot,nu_L_t; NF/z: Jp,Jp_norm_sq,f,r,r_block_sumsq,w_tilde,z
+  engine                         probe   corewise full_weight        1e200(f64) | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w_tilde
+  engine                         probe   corewise w                  1e200(f64) | CHG/NZ: w; NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_dot,eta_tilde,eta_tilde_dot,g,mu,mu_dot,mu_tilde,mu_tilde_dot,nu,nu_dot,nu_tilde,nu_tilde_d; NF/z: Jp_norm_sq,f,r_block_sumsq
+  engine                         probe   corewise y                  1e200(f64) | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_tilde,eta_tilde_dot,g,mu_tilde,mu_tilde_dot,nu_tilde,nu_tilde_dot,xi_tilde,xi_tilde_dot; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+  engine                         probe   manifold full_weight        1e200(f64) | NF/NF: H_tilde,H_tilde_dot,JtJp,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_ti; NF/z: Jp_norm_sq,f,r_block_sumsq; ok/NF: w_tilde
+  engine                         probe   manifold w                  1e200(f64) | CHG/NZ: w; NF/NF: H_tilde,H_tilde_dot,Jp,JtJp,Kp,V_tilde,V_tilde_dot,eta,eta_D,eta_D_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu,mu_R_dot,mu_dot,mu_tilde,mu_tilde_do; NF/z: Jp_norm_sq,f,r_block_sumsq
+  engine                         probe   manifold y                  1e200(f64) | NF/NF: H_tilde,H_tilde_dot,Kp,V_tilde,V_tilde_dot,eta_D_tilde,eta_D_tilde_dot,eta_tilde,g,mu_tilde,mu_tilde_dot,nu_L_tilde,nu_L_tilde_dot,nu_tilde,xi_tilde,x; NF/z: f,r_block_sumsq; ok/NF: r,w_tilde
+
+== oracle: 84 rows, 28 clean (every output ok/z), 56 not
+  query                          apply   manifold D                  inf  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          apply   manifold D                  nan  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          apply   manifold L                  inf  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          apply   manifold L                  nan  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          apply   manifold R                  inf  | NF/NF: JtJp,g; NF/z: Jp,Jp_norm_sq
+  query                          apply   manifold R                  nan  | NF/NF: JtJp,g; NF/z: Jp,Jp_norm_sq
+  query                          apply   manifold U                  inf  | NF/NF: JtJp,g; NF/z: Jp,Jp_norm_sq
+  query                          apply   manifold U                  nan  | NF/NF: JtJp,g; NF/z: Jp,Jp_norm_sq
+  query                          apply   manifold dl0                inf  | NF/NF: Kp
+  query                          apply   manifold dl0                nan  | NF/NF: Kp
+  query                          apply   manifold dl1                inf  | NF/NF: Kp
+  query                          apply   manifold dl1                nan  | NF/NF: Kp
+  query                          apply   manifold sample             inf  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          apply   manifold sample             nan  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          apply   manifold vh0                inf  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq
+  query                          apply   manifold vh0                nan  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq
+  query                          apply   manifold vh1                inf  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq
+  query                          apply   manifold vh1                nan  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq
+  query                          entries manifold D                  inf  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          entries manifold D                  nan  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          entries manifold L                  inf  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          entries manifold L                  nan  | NF/NF: JtJp,Kp,g; NF/z: Jp,Jp_norm_sq,f,f_resolution,r,r_block_sumsq
+  query                          entries manifold R                  inf  | NF/NF: JtJp,g; NF/z: Jp,Jp_norm_sq
+  query                          entries manifold R                  nan  | NF/NF: JtJp,g; NF/z: Jp,Jp_norm_sq
+  query                          entries manifold U                  inf  | NF/NF: JtJp,g; NF/z: Jp,Jp_norm_sq
+  query                          entries manifold U                  nan  | NF/NF: JtJp,g; NF/z: Jp,Jp_norm_sq
+  query                          entries manifold dl0                inf  | NF/NF: Kp
+  query                          entries manifold dl0                nan  | NF/NF: Kp
+  query                          entries manifold dl1                inf  | NF/NF: Kp
+  query                          entries manifold dl1                nan  | NF/NF: Kp
+  query                          entries manifold vh0                inf  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq
+  query                          entries manifold vh0                nan  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq
+  query                          entries manifold vh1                inf  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq
+  query                          entries manifold vh1                nan  | NF/NF: JtJp; NF/z: Jp,Jp_norm_sq
+  query                          probe   manifold D                  inf  | NF/NF: Jp,JtJp,Kp,g,r; NF/z: Jp_norm_sq,f,f_resolution,r_block_sumsq
+  query                          probe   manifold D                  nan  | NF/NF: Jp,JtJp,Kp,g,r; NF/z: Jp_norm_sq,f,f_resolution,r_block_sumsq
+  query                          probe   manifold L                  inf  | NF/NF: Jp,JtJp,Kp,g,r; NF/z: Jp_norm_sq,f,f_resolution,r_block_sumsq
+  query                          probe   manifold L                  nan  | NF/NF: Jp,JtJp,Kp,g,r; NF/z: Jp_norm_sq,f,f_resolution,r_block_sumsq
+  query                          probe   manifold R                  inf  | NF/NF: Jp,JtJp,g; NF/z: Jp_norm_sq
+  query                          probe   manifold R                  nan  | NF/NF: Jp,JtJp,g; NF/z: Jp_norm_sq
+  query                          probe   manifold U                  inf  | NF/NF: Jp,JtJp,g; NF/z: Jp_norm_sq
+  query                          probe   manifold U                  nan  | NF/NF: Jp,JtJp,g; NF/z: Jp_norm_sq
+  query                          probe   manifold dl0                inf  | NF/NF: Kp
+  query                          probe   manifold dl0                nan  | NF/NF: Kp
+  query                          probe   manifold dl1                inf  | NF/NF: Kp
+  query                          probe   manifold dl1                nan  | NF/NF: Kp
+  query                          probe   manifold full_weight        inf  | NF/NF: JtJp,Kp,g; NF/z: Jp_norm_sq,f,f_resolution,r_block_sumsq
+  query                          probe   manifold full_weight        nan  | NF/NF: JtJp,Kp,g; NF/z: Jp_norm_sq,f,f_resolution,r_block_sumsq
+  query                          probe   manifold sample             inf  | NF/NF: Jp,JtJp,Kp,g,r; NF/z: Jp_norm_sq,f,f_resolution,r_block_sumsq
+  query                          probe   manifold sample             nan  | NF/NF: Jp,JtJp,Kp,g,r; NF/z: Jp_norm_sq,f,f_resolution,r_block_sumsq
+  query                          probe   manifold vh0                inf  | NF/NF: Jp,JtJp; NF/z: Jp_norm_sq
+  query                          probe   manifold vh0                nan  | NF/NF: Jp,JtJp; NF/z: Jp_norm_sq
+  query                          probe   manifold vh1                inf  | NF/NF: Jp,JtJp; NF/z: Jp_norm_sq
+  query                          probe   manifold vh1                nan  | NF/NF: Jp,JtJp; NF/z: Jp_norm_sq
+  query                          probe   manifold y                  inf  | NF/NF: Kp,g; NF/z: f,f_resolution,r_block_sumsq; ok/NF: r
+  query                          probe   manifold y                  nan  | NF/NF: Kp,g; NF/z: f,f_resolution,r_block_sumsq; ok/NF: r
+
+989 rows, 55 s

@@ -1141,3 +1141,24 @@ Disk: 19 GB free now (8 GB when the session stopped).
      of the orchestrator's, recorded:** it started those runs with `nohup` and ended its turn, so nothing told it
      when they finished, and the arc stood idle for 35 minutes until the maintainer asked; a detached run is
      started with the harness's background mode, which notifies.
+
+## K5, the plan phase (2026-12-03)
+
+141. **K5's reviewer wrote its first look before the design exists** (`k5/REVIEWER_PRENOTES.md`; seven tools with
+     records of today's tree), kept from the implementer until its note is written. **The junk matrix is built and
+     is the bar** (1,857 rows: finite junk, `inf`, `nan`, in every padded slot of every input of the engine, the
+     held variables, the 19 twins, the oracle and `ut3_unscale_coordinates`): today finite junk is clean but for
+     the `'w'` echo and `ut3_unscale_coordinates`; with `inf` or `nan` about two thirds of the rows fail. A
+     prototype of about 15 lines (selection in place of the multiply, before the cast) passes all of it but those
+     two, with 538 of 550 clean outputs bitwise equal and 12 differing only in signed zeros: selection on entry is
+     enough on the configurations built. Kept for the design review: the induction and its precondition; the
+     single-operation data-space steps against the dense reference; the keys allowed to move by rounding, listed;
+     the program-size gate's points (`W = 3` is a poor one; the compiled program cannot see the shape reads, which
+     show in the traced program); the parts in the order tests, masking, refusals and deletions, single operations.
+     **A released silent wrong answer, closed by K5, for the maintainer's record:** in 2026.5.0 and today the
+     uniform backend packs a ragged sample without checking its widths against the tensor's mode sizes
+     (`ut3_apply(data, ww)` with widths (7, 7, 7) on a tensor of shape (4, 5, 6) padded to 7 runs and silently
+     drops the extra coordinates). **Open by design (the plan's G1), to be said plainly in K5's texts:** a packed
+     array built for other mode sizes at the same `N` is still accepted by the backend, which holds no mode sizes
+     for it; the frontend's `PackedVectors` is what closes that. **A public name for the design review, then
+     perhaps the maintainer:** a function giving a uniform frame's padded width (entries 91, 136).
