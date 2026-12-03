@@ -1821,3 +1821,7 @@ sentence, the pages still describing old forms, about 80 short references that r
 **How it went:** 21 agents; three reviews ran out of context before their long runs until the briefs started the
 first run before any reading; one implementer's session ended on an expired login and the orchestrator finished its
 step.
+K4's CI (`614676f9`, read on the records commit `39d3c48c` after it, the same code): green on both legs (py3.11 /
+numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs. K5 started (2026-12-03, 16:20): a fresh
+implementer orients, measures and writes `K5_DESIGN_NOTE.md`; a fresh reviewer writes its own first look
+(`k5/REVIEWER_PRENOTES.md`), the junk matrix on today's tree first.
