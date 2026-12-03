@@ -98,7 +98,8 @@ True
 ```
 
 - **Optimizers:** `gradient_descent` (Cauchy + Armijo), `mc_sgd` (Manifold Cauchy SGD — tuning-free
-  stochastic), `adam` (corewise first-order), `newton_cg` (inexact Riemannian, 2nd-order). All return
+  stochastic), `adam` (corewise first-order; on a manifold geometry it runs with a warning, ill-advised and
+  unsupported), `newton_cg` (inexact Riemannian, 2nd-order). All return
   `(x_opt: TuckerTensorTrain, stats: dict)`. `newton_cg`'s `stats`:
 
   | key | meaning |
@@ -224,6 +225,10 @@ unconstrained Python/numpy — or write it in jax on device-resident data to kee
 | retraction | implicit truncated T3-SVD | additive (`cores += step`) |
 | start `x0` | the **zero** tensor (orthonormal frame completion makes `J≠0`) | **nonzero** small random (zero cores ⇒ `J=0`) |
 | pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
+
+`adam` belongs to the corewise geometry. On a manifold geometry it runs, with a warning that it is ill-advised and
+unsupported: its per-coordinate moments are taken over the entries of the core representation, which depend on the
+gauge and have no meaning on the manifold.
 
 The geometry is **structural, never a flag** — `MANIFOLD ⟺ Π`, `COREWISE ⟺ no Π` is bundled in the
 geometry object. Mixing them silently corrupts the result, so they cannot be mixed by accident.

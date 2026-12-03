@@ -304,7 +304,8 @@ and its core. Every other operand that carries a stack must have exactly it (``_
 **The ragged layout takes sequences only.** On a ragged frame every per-mode argument is a tuple or a list of ``d``
 arrays: the sample (the input jets, or the index), a probe ``y`` and full weight, and a held per-mode variable. One
 array there is refused with a ``TypeError`` naming the fix: for vectors
-:py:func:`~t3toolbox.backend.packing.unpack_vectors`, since a packed array has lost the mode sizes; for an index
+:py:func:`~t3toolbox.backend.packing.unpack_vectors`, since a packed array has lost the mode sizes (the frontend's
+``PackedVectors`` is told its ``.unpack()``); for an index
 ``tuple(index)``, since one array is not numpy's multi-index and its first axis is not read as the mode by guess. An
 index's count is checked first (a ``ValueError``, the empty index included), then its members by the one reader of
 an index (``packing._require_index_members``, which returns them as arrays: nothing converts a member before it or
@@ -1373,9 +1374,9 @@ def _check_form(where: str, value: typ.Any, expected: typ.Any, per: typ.Optional
     '''``value`` has the form of ``expected``: one array of the shape ``expected`` (a tuple of ints), or a
     sequence of the length of ``expected`` (a tuple of such), entry by entry. A held indexed variable on a ragged
     frame (``expected`` a tuple) given as one array is a ``TypeError`` stating its count and what its tuple runs over
-    (``per``: ``'mode'``, ``'site'``, ``'bond'``, or ``'blocks'`` for the pair of ``g``, ``JtJp`` and ``Kp``); only a
-    per-mode variable, of the type of ``z``, is pointed to :py:func:`~t3toolbox.backend.packing.unpack_vectors`, the
-    one form that function gives. A wrong length or shape is a ``ValueError``.'''
+    (``per``: ``'site'``, ``'bond'``, or ``'blocks'`` for the pair of ``g``, ``JtJp`` and ``Kp``); a per-mode variable,
+    of the type of ``z``, is refused on entry in any form but a tuple or a list (:py:func:`sampling_variables`, beside
+    ``y``), and never reaches here as one array. A wrong length or shape is a ``ValueError``.'''
     if all(isinstance(n, int) for n in expected):
         if isinstance(value, (tuple, list)) or tuple(np.shape(value)) != expected:
             raise ValueError('sampling_variables: the held %s has shape %s; expected %s'
@@ -1383,10 +1384,6 @@ def _check_form(where: str, value: typ.Any, expected: typ.Any, per: typ.Optional
                                 tuple(np.shape(value)), expected))
         return
     if is_ndarray(value):                               # an indexed variable, held on a ragged frame: the container
-        if per == 'mode':                               # of the type of z: the per-mode form unpack_vectors gives
-            raise TypeError('sampling_variables: on a ragged frame the held %s (the c of a transpose, the r of a '
-                            'Hessian) is a tuple or a list of %d arrays, one per mode%s; got one array (packed)'
-                            % (where, len(expected), packing._UNPACK))
         raise TypeError('sampling_variables: on a ragged frame the held %s is a tuple or a list of %d %s; got one '
                         'array (packed)' % (where, len(expected), _PER[per]))
     if not isinstance(value, (tuple, list)) or len(value) != len(expected):
@@ -1879,7 +1876,7 @@ def _require_ragged_engine_sample(
                             "integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, "
                             'pass tuple(index); got %s' % (d, packing._given(sample)))
         raise TypeError('sampling_variables: on a ragged frame the input jets are a tuple or a list of %d arrays, one '
-                        'per mode%s; got %s' % (d, packing._UNPACK, packing._given(sample)))
+                        'per mode%s' % (d, packing._ragged_refusal_end(sample)))
     if kind == 'entries' and len(sample) != d:
         raise ValueError('sampling_variables: the entries index has one member per mode, d = %d; got %d'
                          % (d, len(sample)))
@@ -2098,7 +2095,12 @@ def sampling_variables(
         for what, given in (('y', y), ('the full weight', full_weight)):
             if kind == 'probe' and given is not None and packing._form(given) != 'ragged':
                 raise TypeError('sampling_variables: on a ragged frame %s of the probe kind is a tuple or a list of d '
-                                'arrays, one per mode%s; got %s' % (what, packing._UNPACK, packing._given(given)))
+                                'arrays, one per mode%s' % (what, packing._ragged_refusal_end(given)))
+        for name in (() if held is None else held.keys()):     # a held variable of the type of z, likewise
+            if _per(name, kind) == 'mode' and packing._form(held[name]) != 'ragged':
+                raise TypeError('sampling_variables: on a ragged frame the held %s (the c of a transpose, the r of a '
+                                'Hessian) is a tuple or a list of %d arrays, one per mode%s'
+                                % (name, d, packing._ragged_refusal_end(held[name])))
         if kind == 'entries':                           # then the members: read once, kept as a tuple
             sample = packing._require_index_members(sample, 'sampling_variables: ')
     elif kind == 'entries':                             # the index's length d: what the engine reads the sample by

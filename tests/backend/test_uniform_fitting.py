@@ -6,6 +6,7 @@ geometry ``.data`` path exactly (same math through the same ``utv_operations`` p
 factory captures the loop-invariant masks at ``x0``'s fixed rank; a second test evaluates the ops at a
 DIFFERENT same-rank point to confirm the masks are correctly reused (the property the optimizer loop
 relies on). numpy-only (jit dispatch is covered in test_dispatch)."""
+import re
 import unittest
 
 import numpy as np
@@ -95,10 +96,10 @@ class TestUniformGeometryOps(unittest.TestCase):
                 self._compare_ops(geom_front, factory(x0.data), x)
 
 
-class TestUniformSamplingMirror(unittest.TestCase):
-    """U3.5: the user-facing uniform sampling ops MIRROR their vector input's packedness -- ragged in ->
-    ragged (len=d tuple) out, packed in -> packed (d,)+... out -- and the two agree via pack/unpack. The
-    frontend methods inherit this by delegation."""
+class TestUniformSamplingTakesPackedVectors(unittest.TestCase):
+    """The uniform frontend's sampling methods take a ``PackedVectors`` (the packed array with its mode sizes); probe
+    returns one of the tensor's mode sizes; each agrees, unpacked, with the ragged layer on the ragged operands. The two
+    forms 2026.5.0 took (a ragged sequence, one bare packed array) are refused with a ``TypeError`` naming the fix."""
     def setUp(self):
         np.random.seed(0)
         self.x = _uniform_x(0)
@@ -107,30 +108,37 @@ class TestUniformSamplingMirror(unittest.TestCase):
     def _ww(self, W=6):
         return [np.random.randn(W, n) for n in _STRUCT[0]]
 
-    def test_probe_mirrors_and_agrees(self):
-        ww_r = self._ww()
-        ww_p = uops.pack_vectors(ww_r, self.N)
-        out_r = self.x.probe(ww_r)
-        out_p = self.x.probe(ww_p)
-        self.assertIsInstance(out_r, tuple)             # ragged in -> ragged out
-        self.assertNotIsInstance(out_p, (list, tuple))  # packed in -> packed out (one array)
-        unpacked = uops.unpack_vectors(out_p, _STRUCT[0])
-        self.assertTrue(all(np.allclose(np.asarray(a), np.asarray(b)) for a, b in zip(unpacked, out_r)))
+    def _refused(self, call, ww_r, ww_p, who):
+        head = '^' + re.escape(who + ': ww is a PackedVectors, the packed array with the mode sizes it was packed '
+                                     'from; got ')
+        with self.assertRaisesRegex(TypeError, head + re.escape('a list (ragged); pack it once with '
+                                                                'PackedVectors.pack(ww, N=%d)' % self.N)):
+            call(ww_r)
+        bare = 'one bare array; wrap a packed array with its mode sizes, PackedVectors(array, %s)' % (
+            tuple(_STRUCT[0]),)
+        with self.assertRaisesRegex(TypeError, head + re.escape(bare)):
+            call(ww_p)
 
-    def test_apply_accepts_both(self):
+    def test_probe_takes_packed_vectors_and_agrees(self):
         ww_r = self._ww()
-        ww_p = uops.pack_vectors(ww_r, self.N)
-        self.assertTrue(np.allclose(np.asarray(self.x.apply(ww_r)), np.asarray(self.x.apply(ww_p))))
+        out = self.x.probe(ut3.PackedVectors.pack(ww_r, N=self.N))
+        self.assertIsInstance(out, ut3.PackedVectors)
+        self.assertEqual(out.mode_sizes, tuple(_STRUCT[0]))
+        self.assertTrue(all(np.allclose(a, b) for a, b in zip(out.unpack(), self.x.to_t3().probe(ww_r))))
+        self._refused(self.x.probe, ww_r, uops.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.probe')
 
-    def test_probe_derivatives_mirrors_and_agrees(self):
+    def test_apply_takes_packed_vectors(self):
+        ww_r = self._ww()
+        self.assertTrue(np.allclose(self.x.apply(ut3.PackedVectors.pack(ww_r, N=self.N)), self.x.to_t3().apply(ww_r)))
+        self._refused(self.x.apply, ww_r, uops.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.apply')
+
+    def test_probe_derivatives_take_packed_vectors_and_agree(self):
         ww_r, pp_r = self._ww(), self._ww()
-        ww_p, pp_p = uops.pack_vectors(ww_r, self.N), uops.pack_vectors(pp_r, self.N)
-        out_r = dd.forward(self.x, 'probe', ww_r, pp_r, 3)
-        out_p = dd.forward(self.x, 'probe', ww_p, pp_p, 3)
-        self.assertIsInstance(out_r, tuple)
-        self.assertNotIsInstance(out_p, (list, tuple))
-        unpacked = uops.unpack_vectors(out_p, _STRUCT[0])
-        self.assertTrue(all(np.allclose(np.asarray(a), np.asarray(b)) for a, b in zip(unpacked, out_r)))
+        out = dd.forward(self.x, 'probe', ww_r, pp_r, 3)              # the harness packs a ragged jet for a uniform x
+        ref = dd.forward(self.x.to_t3(), 'probe', ww_r, pp_r, 3)
+        self.assertTrue(all(np.allclose(np.asarray(a), np.asarray(b)) for a, b in zip(out, ref)))
+        with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got one bare array'):
+            dd.forward(self.x, 'probe', uops.pack_vectors(ww_r, self.N), uops.pack_vectors(pp_r, self.N), 3)
 
 
 class TestUniformProblem(unittest.TestCase):

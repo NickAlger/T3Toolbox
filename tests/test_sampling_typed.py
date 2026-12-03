@@ -76,6 +76,19 @@ def _o(kind, order):
     return {} if kind == 'entries' else {'order': order}
 
 
+def _pv(value, order=()):
+    """A ragged sample or probe residual as the uniform frontend takes it (K4): a PackedVectors of ``max(SHAPE)``,
+    the N of ``_uframe`` and ``_upoint``; one array (the entries index, an apply or entries ``c``) as given."""
+    if isinstance(value, (tuple, list)):
+        return ut3.PackedVectors.pack(value, N=max(SHAPE), order=order)
+    return value
+
+
+def _ragged(z):
+    """A probe-type result of the uniform frontend read back ragged (``.unpack()``); anything else as it is."""
+    return z.unpack() if isinstance(z, ut3.PackedVectors) else z
+
+
 def forwards_and_tangents(kind, order):
     """The 36 as ``(name, base, direction, f(base, sample, direction))``: ``base`` 'point' | 'frame', ``direction``
     None | 'core' | 'variations'; each returns plain arrays (``z`` or ``J x_dot``, ``Y*``)."""
@@ -85,7 +98,8 @@ def forwards_and_tangents(kind, order):
         ('t3_%s' % kind, 'point', None, lambda b, s, p: getattr(m, 't3_%s' % kind)(b, s, **o)),
         ('ut3_%s' % kind, 'point', None, lambda b, s, p: getattr(ut3s, 'ut3_%s' % kind)(_upoint(b).data, s, **o)),
         ('TuckerTensorTrain.%s' % kind, 'point', None, lambda b, s, p: getattr(T(*b), kind)(s, **o)),
-        ('UniformTuckerTensorTrain.%s' % kind, 'point', None, lambda b, s, p: getattr(_upoint(b), kind)(s, **o)),
+        ('UniformTuckerTensorTrain.%s' % kind, 'point', None,
+         lambda b, s, p: _ragged(getattr(_upoint(b), kind)(_pv(s, order), **o))),
         ('tv_%s' % kind, 'frame', 'variations', lambda b, s, p: getattr(m, 'tv_%s' % kind)(b, p, s, **o)),
         ('utv_%s' % kind, 'frame', 'variations',
          lambda b, s, p: getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _uvariations(p).data, s, **o)),
@@ -96,11 +110,12 @@ def forwards_and_tangents(kind, order):
         ('T3Tangent.%s' % kind, 'frame', 'variations',
          lambda b, s, p: getattr(t3m.T3Tangent(bvf.T3Frame(*b), bvf.T3Variations(*p)), kind)(s, **o)),
         ('UT3Tangent.%s' % kind, 'frame', 'variations',
-         lambda b, s, p: getattr(ut3m.UT3Tangent(_uframe(b), _uvariations(p)), kind)(s, **o)),
+         lambda b, s, p: _ragged(getattr(ut3m.UT3Tangent(_uframe(b), _uvariations(p)), kind)(_pv(s, order), **o))),
         ('TuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(T(*b), '%s_corewise_tangent' % kind)(s, p, **o)),
         ('UniformTuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
-         lambda b, s, p: getattr(_upoint(b), '%s_corewise_tangent' % kind)(s, _upoint(p).data[:2], **o)),
+         lambda b, s, p: _ragged(getattr(_upoint(b), '%s_corewise_tangent' % kind)(_pv(s, order), _upoint(p).data[:2],
+                                                                                   **o))),
     ]
 
 

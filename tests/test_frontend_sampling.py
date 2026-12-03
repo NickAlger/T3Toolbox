@@ -122,7 +122,8 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                     self.assertEqual(relerr(t.variations.data, getattr(m, 'tv_%s_transpose' % kind)(fd, s, c, **kw)), 0.0)
 
     def test_the_uniform_classes(self):
-        """Against the ragged methods on the real parts, with a ragged and a packed sample (probe mirrors)."""
+        """Against the ragged methods on the real parts: the packed sample as a ``PackedVectors`` (probe returns
+        one); the ragged sample of probe and apply refused by the uniform methods (U1, naming the fix)."""
         xu, yu, x, y = self.xu, self.yu, self.x, self.y
         for kind in KINDS:
             for order in ([(), (2,)] if kind != 'entries' else [()]):
@@ -130,15 +131,22 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                 forms = [('ragged', s)] + ([] if kind == 'entries' else
                                            [('packed', ut3o.pack_vectors(s, 6, len_P=len(order)))])
                 for form, su in forms:
+                    if form == 'packed':                     # the uniform frontend's form: a PackedVectors
+                        su = ut3.PackedVectors(su, x.shape)
                     with self.subTest(kind=kind, order=order, sample=form):
                         for name, args in (('', ()), ('_corewise_tangent', (None,))):
                             ref = getattr(x, kind + name)(tuple(s), *([y.data] if args else []), **kw)
-                            got = getattr(xu, kind + name)(su, *([yu.data[:2]] if args else []), **kw)
-                            if kind == 'probe' and form == 'packed':
-                                self.assertTrue(ut3o.is_packed(got))
-                                got = ut3o.unpack_vectors(got, x.shape)
-                            elif kind == 'probe':
-                                self.assertIsInstance(got, tuple)
+                            call = lambda: getattr(xu, kind + name)(su, *([yu.data[:2]] if args else []), **kw)
+                            if kind != 'entries' and form == 'ragged':        # the old form: refused (U1)
+                                with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got a (list|tuple) '
+                                                                       r'\(ragged\); pack it once with '
+                                                                       r'PackedVectors\.pack\(ww, N=6'):
+                                    call()
+                                continue
+                            got = call()
+                            if kind == 'probe':
+                                self.assertIsInstance(got, ut3.PackedVectors)
+                                got = got.unpack()
                             self.assertLess(relerr(got, ref), 1e-12)
 
 
@@ -164,6 +172,10 @@ class TestTheChecks(Fixture):
         return out
 
     def test_a_malformed_sample_raises(self):
+        """A malformed sample is refused by every method. The ragged methods refuse a malformed ragged sample with a
+        ``ValueError``. The uniform methods take one form (a ``PackedVectors``; an index, one array), so a ragged
+        sample meets its container first (a ``TypeError`` naming the fix), and a malformation that survives packing
+        reaches the engine (its words)."""
         for kind in ('probe', 'apply'):
             good = sample_of(kind, self.rng)
             bad = {
@@ -175,9 +187,23 @@ class TestTheChecks(Fixture):
                 order = (1, 1) if label.startswith('too few') else ()
                 for name, call in self.methods(kind, order).items():
                     with self.subTest(case=label, method=name):
-                        with self.assertRaises(ValueError):
-                            call(s)
+                        if name.startswith('UT3'):                  # the container first
+                            with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got a (list|tuple) '
+                                                                   r'\(ragged\); pack it once'):
+                                call(s)
+                        else:
+                            with self.assertRaises(ValueError):
+                                call(s)
+            packed = ut3.PackedVectors.pack(good, N=self.xu.N)       # survives packing: too few axes for (1, 1)
+            for name, call in self.methods(kind, (1, 1)).items():
+                if name.startswith('UT3'):
+                    with self.subTest(case='packed, too few axes for the jet shape', method=name):
+                        with self.assertRaisesRegex(ValueError, '^sampling_variables: every input must have the '
+                                                                'sample stack W'):
+                            call(packed)
         idx = sample_of('entries', self.rng)
+        engine = {'d - 1 rows': "^sampling_variables: the entries kind's index has one row per mode",
+                  'a float index': '^sampling_variables: the entries index must be an integer array; got dtype'}
         for label, s in {'d - 1 rows': idx[:2], 'a float index': idx.astype(float)}.items():
             for name, call in self.methods('entries').items():
                 with self.subTest(case=label, method=name):
@@ -186,14 +212,17 @@ class TestTheChecks(Fixture):
                             call(s)
                         with self.assertRaises(ValueError):
                             call(tuple(s))
-                    else:
-                        with self.assertRaises(ValueError):
+                    else:                                           # uniform: the tuple refused, the array the engine's
+                        with self.assertRaisesRegex(TypeError, r'index is one integer array of shape \(d,\)\+W on '
+                                                               r'the uniform layer; got a tuple \(ragged\)'):
+                            call(tuple(s))
+                        with self.assertRaisesRegex(ValueError, engine[label]):
                             call(s)
 
     def test_an_integer_order_raises_a_type_error(self):
         ww = sample_of('probe', self.rng)
         for call in (lambda: self.x.probe(ww, 2), lambda: self.x.apply(ww, 2), lambda: self.v.probe(ww, 2),
-                     lambda: self.xu.probe(ww, 2)):
+                     lambda: self.xu.probe(ut3.PackedVectors.pack(ww, N=self.xu.N), 2)):
             with self.assertRaises(TypeError):
                 call()
 
@@ -207,11 +236,22 @@ class TestTheChecks(Fixture):
         idx = sample_of('entries', self.rng)
         as_list = idx.tolist()
         c = self.rng.standard_normal(W)
+        uniform = {                                     # the uniform layer takes one array: a nested list is I1
+            'UT3.entries': lambda i: self.xu.entries(i),
+            'UT3Tangent.entries': lambda i: self.vu.entries(i),
+            'UT3Tangent.entries_transpose': lambda i: ut3m.UT3Tangent.entries_transpose(self.vu.frame, i, c=c),
+            'UT3.entries_corewise_transpose': lambda i: self.xu.entries_corewise_transpose(i, c=c),
+            'UT3.entries_corewise_tangent': lambda i: self.xu.entries_corewise_tangent(i, self.yu.data[:2]),
+            'UT3.entries_corewise_hessian': lambda i: self.xu.entries_corewise_hessian(i, c, self.yu.data[:2]),
+        }
+        for name, call in uniform.items():
+            with self.subTest(method=name, index='a nested list'):
+                with self.assertRaisesRegex(TypeError, r'index is one integer array of shape \(d,\)\+W on the uniform '
+                                                       r'layer; got a list \(ragged\)'):
+                    call(as_list)
         pairs = [
             (self.x.entries(as_list), self.x.entries(tuple(idx))),
-            (self.xu.entries(as_list), self.xu.entries(idx)),
             (self.v.entries(as_list), self.v.entries(tuple(idx))),
-            (self.vu.entries(as_list), self.vu.entries(idx)),
             (self.x.entries_corewise_transpose(as_list, c=c), self.x.entries_corewise_transpose(tuple(idx), c=c)),
             (self.x.entries_corewise_tangent(as_list, self.y.data), self.x.entries_corewise_tangent(tuple(idx), self.y.data)),
             (t3.TuckerTensorTrain.entries_ambient_transpose(as_list, self.x.shape, c=c),
@@ -220,13 +260,6 @@ class TestTheChecks(Fixture):
              t3m.T3Tangent.entries_transpose(self.frame, tuple(idx), c=c).variations.data),
             (self.x.entries_corewise_hessian(as_list, c, self.y.data),
              self.x.entries_corewise_hessian(tuple(idx), c, self.y.data)),
-            (ut3m.UT3Tangent.entries_transpose(self.vu.frame, as_list, c=c).variations.supercores,
-             ut3m.UT3Tangent.entries_transpose(self.vu.frame, idx, c=c).variations.supercores),
-            (self.xu.entries_corewise_transpose(as_list, c=c), self.xu.entries_corewise_transpose(idx, c=c)),
-            (self.xu.entries_corewise_tangent(as_list, self.yu.data[:2]),
-             self.xu.entries_corewise_tangent(idx, self.yu.data[:2])),
-            (self.xu.entries_corewise_hessian(as_list, c, self.yu.data[:2]),
-             self.xu.entries_corewise_hessian(idx, c, self.yu.data[:2])),
         ]
         for k, (a, b) in enumerate(pairs):
             with self.subTest(pair=k):
@@ -248,9 +281,9 @@ class TestTheChecks(Fixture):
         for label, d in uwrong.items():
             with self.subTest(case=label, method='uniform tangent'):
                 with self.assertRaisesRegex(TypeError, r'pass y\.data\[:2\]'):
-                    self.xu.probe_corewise_tangent(ww, d)
+                    self.xu.probe_corewise_tangent(ut3.PackedVectors.pack(ww, N=self.xu.N), d)
         self.x.probe_corewise_tangent(ww, list(self.y.data))                  # a list pair is fine
-        self.xu.probe_corewise_tangent(ww, self.yu.data[:2])
+        self.xu.probe_corewise_tangent(ut3.PackedVectors.pack(ww, N=self.xu.N), self.yu.data[:2])
 
 
 class TestTheCorewiseHessianMethods(Fixture):
@@ -296,13 +329,15 @@ class TestTheSumFlag(Fixture):
             with self.subTest(kind=kind):
                 s = sample_of(kind, self.rng)
                 c = residual_like(kind, self.rng, getattr(self.x, kind)(tuple(s)))
+                su = s if kind == 'entries' else ut3.PackedVectors.pack(s, N=self.xu.N)     # the uniform call's
+                cu = ut3.PackedVectors.pack(c, N=self.xu.N) if kind == 'probe' else c
                 calls = [          # (the call, the axis of W: 0 on core tuples, 1 on supercores, after d)
                     (lambda f: getattr(self.x, kind + '_corewise_transpose')(tuple(s), c=c, sum_over_samples=f), 0),
                     (lambda f: getattr(self.x, kind + '_corewise_hessian')(tuple(s), c=c, core_directions=self.y.data,
                                                                           sum_over_samples=f), 0),
                     (lambda f: getattr(t3m.T3Tangent, kind + '_transpose')(self.frame, tuple(s), c=c,
                                                                            sum_over_samples=f).variations.data, 0),
-                    (lambda f: getattr(self.xu, kind + '_corewise_transpose')(s, c=c, sum_over_samples=f), 1),
+                    (lambda f: getattr(self.xu, kind + '_corewise_transpose')(su, c=cu, sum_over_samples=f), 1),
                 ]
                 for k, (call, axis) in enumerate(calls):
                     kept, summed = leaves(call(False)), leaves(call(True))

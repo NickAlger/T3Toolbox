@@ -1453,9 +1453,12 @@ class TestSharedManifoldDimGroundTruth(unittest.TestCase):
 
 
 def _apply_model(geometry, x, ww, y, **kw):
-    '''The local model of the plain apply fit of the data ``y`` at ``x`` (``fitting.local_model``).'''
-    return fitting.local_model(geometry, fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, y), x,
-                               **kw)
+    '''The local model of the plain apply fit of the data ``y`` at ``x`` (``fitting.local_model``; the batch packed to
+    ``x.N`` for a uniform ``x``).'''
+    batch = fitting.LeastSquaresBatch('apply', (), ww, y)
+    if isinstance(x, ut3.UniformTuckerTensorTrain):
+        batch = batch.pack(N=x.N)
+    return fitting.local_model(geometry, fitting.LeastSquaresOracle(), batch, x, **kw)
 
 
 def _tied_t3(shape, tucker_ranks, tt_ranks, spec):

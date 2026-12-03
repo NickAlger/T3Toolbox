@@ -92,7 +92,7 @@ def build_model(geom, x, kind, sample, y, order, weight, reg):
     """The frontend local model of a fit stated in the 2026.5.0 vocabulary (the kind name, the data ``y``, a
     derivative-convention weight), through ``tests/_fits.old_vocabulary`` and ``fitting.local_model``."""
     oracle, batch = F.old_vocabulary(kind, sample, y, tuple(x.shape), order, weight)
-    return fitting.local_model(geom, oracle, batch, x, regularizer=reg)
+    return fitting.local_model(geom, oracle, F.frontend_batch(batch, x), x, regularizer=reg)
 
 
 def lib_S(x, kind, sample, order):
@@ -159,8 +159,8 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     Pq = geom.project(q) if geom_name == 'manifold' or shared else q
     # 2. jacobian vs S_lin(dense(Πp))
     Jp_lib = model.jacobian(p)
-    if kind.startswith('probe') and not isinstance(Jp_lib, (list, tuple)):   # uniform: packed (d,)+[o]+W+(N,)
-        Jp_lib = np.asarray(Jp_lib)
+    if kind.startswith('probe') and not isinstance(Jp_lib, (list, tuple)):   # uniform: a PackedVectors
+        Jp_lib = np.asarray(Jp_lib.array)                                         #   (d,)+[o]+W+(N,)
         res['packed_pad_zero'] = max(float(np.abs(Jp_lib[i][..., shape[i]:]).max()) if shape[i] < Jp_lib.shape[-1] else 0.0
                                      for i in range(d))
         Jp_lib = [Jp_lib[i][..., :shape[i]] for i in range(d)]

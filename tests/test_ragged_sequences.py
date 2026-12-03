@@ -23,6 +23,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.optimizers as topt
+import t3toolbox.fitting as fitting
 import t3toolbox.backend.entries as entries
 import t3toolbox.backend.probing as probing
 import t3toolbox.backend.apply as apply
@@ -665,8 +666,8 @@ class TestAFitOfAnIndexWithListMembers(unittest.TestCase):
             for form, sample in (('arrays', tuple(index)), ('lists', tuple(m.tolist() for m in index))):
                 with warnings_ignored():
                     fits[form] = topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(),
-                                                LeastSquaresBatch('entries', (), sample, data), x0, use_jit=use_jit,
-                                                max_newton=3)
+                                                fitting.LeastSquaresBatch('entries', (), sample, data), x0,
+                                                use_jit=use_jit, max_newton=3)
             with self.subTest(use_jit=use_jit):
                 (xa, sa), (xl, sl) = fits['arrays'], fits['lists']
                 self.assertEqual(len(sa['losses']), len(sl['losses']))
@@ -675,9 +676,9 @@ class TestAFitOfAnIndexWithListMembers(unittest.TestCase):
 
 
 class TestTheUniformLayer(unittest.TestCase):
-    '''The uniform frontend takes the index in either form until it takes the packed one only; the uniform engine
-    reads it as one array and refuses a dtype that is not an integer one (a bool included), eagerly and under jit,
-    and through a uniform entries fit whose packed batch the frontend does not check.'''
+    '''The uniform frontend takes the index packed, one array; the uniform engine reads it as one array and refuses a
+    dtype that is not an integer one (a bool included), eagerly and under jit; a uniform entries fit refuses it where
+    its packed batch enters, before any work.'''
 
     def setUp(self):
         self.x, _, _ = _point()
@@ -685,14 +686,16 @@ class TestTheUniformLayer(unittest.TestCase):
         self.idx = _index((7,))
         self.X = self.x.to_dense()
 
-    def test_the_frontend_takes_either_form(self):
-        for form, index in (('a tuple', self.idx), ('a list of lists', [m.tolist() for m in self.idx]),
-                            ('one array (d,)+W', np.stack(self.idx))):
+    def test_the_frontend_takes_one_array(self):
+        np.testing.assert_allclose(self.ux.entries(np.stack(self.idx)), self.X[self.idx], rtol=1e-10)
+        head = (r"^UniformTuckerTensorTrain\.entries: index is one integer array of shape \(d,\)\+W on the uniform "
+                r"layer; got ")
+        for form, index, given in (('a tuple', self.idx, 'a tuple'), ('a list of lists', [m.tolist() for m in self.idx],
+                                                                       'a list'), ('()', (), 'a tuple')):
             with self.subTest(form=form):
-                np.testing.assert_allclose(self.ux.entries(index), self.X[self.idx], rtol=1e-10)
-        with self.assertRaises(ValueError):
-            self.ux.entries(())
-        with self.assertRaises(TypeError):
+                with self.assertRaisesRegex(TypeError, head + given + r" \(ragged\); pack numpy's multi-index"):
+                    self.ux.entries(index)
+        with self.assertRaisesRegex(ValueError, "^sampling_variables: the entries kind's index has one row per mode"):
             self.ux.entries(np.array(3))
 
     def test_a_dtype_that_is_not_an_integer_one_is_refused(self):
@@ -710,9 +713,10 @@ class TestTheUniformLayer(unittest.TestCase):
             with self.subTest(dtype=label, path='the oracle, a packed batch'):
                 with self.assertRaisesRegex(ValueError, words):
                     LeastSquaresOracle().query(frame, batch, ('f',))
-            with self.subTest(dtype=label, path='newton_cg, a packed batch (not checked by the frontend)'):
-                with self.assertRaisesRegex(ValueError, words):
-                    topt.newton_cg(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(), batch, self.ux, max_newton=1)
+            with self.subTest(dtype=label, path='newton_cg, a packed batch (checked where it enters)'):
+                with self.assertRaisesRegex(ValueError, '^unpack_index: index must be an integer array; got dtype'):
+                    topt.newton_cg(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(),
+                                   fitting.LeastSquaresBatch('entries', (), index, np.zeros(7)), self.ux, max_newton=1)
             if jax_available:
                 with self.subTest(dtype=label, path='ut3_entries under jit'):
                     with self.assertRaisesRegex(ValueError, words):

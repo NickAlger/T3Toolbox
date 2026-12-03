@@ -523,7 +523,9 @@ class TestTheOracle(unittest.TestCase):
     def test_reachable_from_the_frontend(self):
         import t3toolbox.fitting as fitting
         self.assertIs(fitting.LeastSquaresOracle, LeastSquaresOracle)
-        self.assertIs(fitting.LeastSquaresBatch, LeastSquaresBatch)
+        self.assertIsNot(fitting.LeastSquaresBatch, LeastSquaresBatch)              # each tier has its batch class
+        front = fitting.LeastSquaresBatch('apply', (), [np.ones((2, 3)), np.ones((2, 4))], np.zeros(2))
+        self.assertIs(type(front.data), LeastSquaresBatch)                            # the frontend hands over .data
         self.assertIn('LeastSquaresOracle', fitting.__all__)
         self.assertIn('LeastSquaresBatch', fitting.__all__)
 
