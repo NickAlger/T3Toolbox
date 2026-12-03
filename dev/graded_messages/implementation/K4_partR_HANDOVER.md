@@ -254,3 +254,50 @@ through the old call form (the examples' packing, P17); `docs/glossary.md`'s "pa
   translation P17 deletes. The note's §7.3 said K4 writes no `typ.Any`: part R writes four (§5, each with its reason).
 - **Left, by name:** §6 (K5, K6, P17, the audit) and §7 (P19).
 - Nothing is running; the working tree is part R on part T's commit, uncommitted.
+
+## 9. After the review (step R8; the fix implementer, 2026-12-03)
+
+The review (`K4_partR_REVIEW_r1.md`, `K4_partR_REVIEW_r2.md`) found the build right, one test missing and one cosmetic
+point. Both are **`k4/steps/stepR8.py`**, applied after R7 (in `remake.sh`'s order), on the working tree with the root:
+
+- **Finding 1 (the missing test):** a row in `tests/test_packed_frontend.py`'s `TestWhereABatchEnters.test_the_rows`,
+  "E1 before the kind and order of the validation batch": `topt.newton_cg(t3m.MANIFOLD, o, rg, x,
+  val_batch=other_order, max_newton=1)` (`other_order` the test's backend batch of order `(1,)`) raises E1's
+  `TypeError` (`E1_WORDS % ('newton_cg', 'the validation batch')`), not the kind check's `ValueError`. Its mutant (in
+  `newton_cg`, the two lines `prepare_batch` / `_same_kind_and_order` swapped) is `k4/mutants_R.py`'s row "the
+  validation batch: the kind before the type": killed by the new row (1 failed, `TestWhereABatchEnters`); on the tree
+  without R8's row it survives (checked), and the class is green unmutated (2 passed, 16 subtests).
+- **The minor (round 1's Q3):** `_old_fit`'s signature had two comment columns in one group (43 for the seven plain
+  arguments, 50 for `stack_shape` and `N`; R6 had already put `N` under `stack_shape`, so round 2's wording, "`N` one
+  column right of `stack_shape`'s", describes the tree before R6). A blank line before `stack_shape` makes the two
+  defaulted arguments their own group (`docs/contributor/signature_style.md`, "Aligning the comment column"); no other
+  line of the function changes. No text of `k4/prose_edits.md` shows this signature, so the prose is unchanged.
+
+**Runs** (py3.11, numpy 2.x, jax 0.10; scratch `scratchpad/k4_partR_fix/`):
+
+| check | result |
+|---|---|
+| `TREE=<dir> ./remake.sh R1 R2 R3 R4 R_tests R_new_tests R5 R6 R7 R8`, `diff -r` of `t3toolbox/ tests/ docs/ examples/` against the working tree | identical, apart from `docs/make.bat` (line endings only; equal with `\r` stripped) and the untracked `docs/_build`, `docs/_static` |
+| `tests/test_packed_frontend.py` alone (`-n 2`) | 45 passed, 474 subtests |
+| `tests/test_optimizers_frontend.py` alone (`-n 2`) | 67 passed, 156 subtests |
+| module doctest of `t3toolbox/optimizers.py` | 2 passed |
+| `k4/mutants_R.py` whole, on the remade copy | **29 of 29 killed** |
+| the full suite `-v -n 2` (after the last change to the library and tests) | **1,991 passed, 5 skipped, 1 xfailed, 92,294 subtests, none failed** (34:44; `k4/partR_after_review_suite_v.log.gz`) | |
+| `k1/tally.py --part=k4R k4/reviewer_tools/r6_partR_suite_v.log.gz` (gunzipped) against it | 1,997 nodes each; **1 node differs**: `TestWhereABatchEnters::test_the_rows`, 15 subtests to 16 (the new row) | |
+
+The tree now: `git diff --stat HEAD -- t3toolbox tests docs examples`: 20 files, 1,472 insertions, 512 deletions (R8:
++4). The slow tier and the floor are the orchestrator's (not run here). Nothing is running.
+
+**The fix implementer's session ended on an expired login with its suite still running; the orchestrator finished the
+step** (2026-12-03): the two rows above are filled from that suite's log; the remake with R8 was repeated
+(`t3toolbox/`, `tests/`, `examples/`, `README.md` identical to the working tree; `docs/` identical apart from
+`make.bat`'s line endings and untracked local folders); the fix's diff against the reviewed tree was read (one blank
+line in `_old_fit`'s signature; the three-line test row; nothing else). **And the two runs the second review round
+could not finish, made by the orchestrator on the final tree**, one at a time:
+
+| run | result |
+|---|---|
+| the slow tier, serially (`T3TOOLBOX_SLOW_TESTS=1 ... tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py`) | 52 passed, 13,076 subtests (25:42) |
+| the floor (`tttt`: Python 3.9, numpy 1.22, jax 0.4.30), each file alone | `test_packed_frontend` 44 passed, 1 skipped (the designed row for the newer jax); `backend/test_uniform_fitting` 19; `test_data_preparation` 29; `test_frontend_sampling` 12; `test_optimizers_frontend` 67; `test_ragged_sequences` 20; `test_oracle_sweep` 5 passed, 2 skipped (the slow rows) |
+| the floor, the four changed pages (`python -m doctest`) | `entries_apply_probe.md`, `fitting_and_optimization.md`, `glossary.md`, `uniform_equivalence_contract.md`: all pass |
+

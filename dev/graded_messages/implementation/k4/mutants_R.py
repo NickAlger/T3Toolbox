@@ -94,6 +94,13 @@ MUTANTS = [
      "        if kind == 'probe' and not isinstance(data, (tuple, list)):\n            if not common.is_ndarray(data):\n",
      "        if kind == 'probe' and not isinstance(data, (tuple, list)):\n            if False:\n",
      T + 'TestARaggedMethodGivenAPackedVectors'),
+    # the second review round's finding 1 (step R8): newton_cg reads the validation batch's type before its kind
+    ('the validation batch: the kind before the type', O,
+     "        handed = _fitting.prepare_batch(val_batch, x0, 'newton_cg', 'the validation batch')     # the type first\n"
+     "        _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')               # then the kind\n",
+     "        _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')\n"
+     "        handed = _fitting.prepare_batch(val_batch, x0, 'newton_cg', 'the validation batch')\n",
+     T + 'TestWhereABatchEnters'),
 ]
 for name, rel, old, new, test in MUTANTS:
     d = os.path.join(SCRATCH, 'mut')

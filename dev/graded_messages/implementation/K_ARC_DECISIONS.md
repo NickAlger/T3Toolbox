@@ -1131,3 +1131,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      more step by an implementer with a narrow orientation, the suite run again. **The two runs the reviewer could
      not finish (the slow tier; the floor) are made by the orchestrator on the final tree**, as in K1 (entry 81);
      the closer's own runs of both were green.
+140. **Part R approved and committed on `k4-wip`** (2026-12-03, 16:15 CT). The after-review fix (step R8: the one test
+     row; a blank line grouping `_old_fit`'s signature) was made by an implementer whose session ended on an expired
+     login with its suite still running; the orchestrator finished the step: read the fix's diff against the
+     reviewed tree (four lines, as asked), repeated the remake (identical to the working tree), read the suite
+     (1,991 passed, 92,294 subtests; against the reviewer's run of the reviewed tree one node differs, the new
+     row), and made the two runs the second review round could not finish: the slow tier (52 passed, 13,076
+     subtests) and the floor (the seven changed test files and the four changed pages, all passing). **A mistake
+     of the orchestrator's, recorded:** it started those runs with `nohup` and ended its turn, so nothing told it
+     when they finished, and the arc stood idle for 35 minutes until the maintainer asked; a detached run is
+     started with the harness's background mode, which notifies.
