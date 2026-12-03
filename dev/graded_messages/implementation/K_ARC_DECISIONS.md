@@ -921,4 +921,5 @@ Disk: 19 GB free now (8 GB when the session stopped).
      lists `pack` and not its inverse, that the use is rare (data are prepared ragged and packed once), and that
      the per-member route exists; none is a cost of the method itself, which needs no argument (the packed members
      carry their mode sizes), makes the refusal of a packed batch on a ragged point name one fix, and gives the
-     tests a round-trip law. **Recommended and designed as added**, unless he says otherwise.
+     tests a round-trip law. **Recommended and designed as added**, unless he says otherwise. **Ruled by the
+     maintainer after reading it: "Ok sounds good. Agree to add it."** The frontend batch has a public `unpack()`.
