@@ -749,7 +749,7 @@ reviewed and committed there, squashed at the end:
   `k4_values_record.py` (105 of 105 arrays bitwise between the caller packing and the engine packing, on today's
   tree); the nodes whose call is refused only in part R compare as unchanged. And by mutants on the identical library. Left to part R: the refusal rows that
   today assert an old form runs, the `LocalModel` residual/jacobian readers (their type changes in R), measured by a run.
-- **Part R (the removals).** The refusals (U, I, E rows), `_check_sample`, `_as_index`, `_is_packed` deleted, the
+- **Part R (the removals).** The refusals (U, I, E rows), adam's warning and texts (D18, prose §6), `_check_sample`, `_as_index`, `_is_packed` deleted, the
   `LocalModel` wrapping, the translation's packing, `_frontend_draw` the hand-over, the texts of prose §4, the page
   passage, the remaining new tests (§5.1 items 3, 5, 6, 8, 9). Ends green.
 
@@ -814,6 +814,14 @@ is the audit's question). **Left** in what it touches:
   values pass), not K1's backend batch's (static fields only): F6.
 - **D17. The frontend `data_metric` selects the padding to zero with its mode sizes** (F4), so every `PackedVectors`
   the library returns is canonical; `take` returns the batch's own padding, as given, and says so.
+- **D18. `adam` on a manifold geometry: allowed, ill-advised and unsupported** (decision 125; the maintainer: "I
+  recommend we allow the user to use adam on the manifold if they want to (for whatever reason, perhaps
+  experimentation), but warn them that it is ill-advised and un-supported"). Part R: the frontend's `RuntimeWarning`
+  (one per call, `stacklevel=3` as today) says so with the reason in the mathematics and no figure that will go stale;
+  `adam`'s frontend and backend docstrings, the page and the glossary say it in brief; the test matches "ill-advised and
+  unsupported". The backend's `adam` gets a sentence, no warning (it cannot tell the geometry's kind without a
+  T3-specific import or a new protocol member). Texts: prose §6. **For P19:** adam on a manifold geometry is
+  unsupported; its iterates differ from 2026.5.0's at about 1e-3 after a few steps, as its 2026.5.0 warning allowed.
 - **D13. A packed entries batch has no mode sizes**: nothing to compare at entry; the engine checks the index's `d`,
   dtype and range (an index has no edge).
 

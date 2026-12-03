@@ -1597,3 +1597,124 @@ ndarray (3, 4)
 
 Run on the prototype (`drafts/doc_uniform_entries.txt`, 35 examples, all pass; revision 1 adds the list, `np.unravel_index` and numpy's bool conversion: review r1 F11; revision 3 the open grid and the stack's values against the dense tensor: the second reviewer's P-6). `UniformTuckerTensorTrain.entries`'
 docstring keeps the one-entry example and the refusal of the tuple, with a pointer here (§4 (a)).
+
+---
+
+## 6. `adam` on a manifold geometry: allowed, ill-advised and unsupported (part R; decision 125)
+
+The maintainer (decision 125): "I don't think adam actually makes sense on the manifold because the entries of the
+representation have no meaning there. ... I recommend we allow the user to use adam on the manifold if they want to (for
+whatever reason, perhaps experimentation), but warn them that it is ill-advised and un-supported." The library already
+allows it with a `RuntimeWarning` (`t3toolbox/optimizers.py:402`, since 2026.2.0); these blocks give the warning, the
+docstring, the page and the glossary the maintainer's words. Run: the warning's new text and the test row below on a
+scratch copy of `HEAD` (the test passes; one `RuntimeWarning` per call, attributed to the caller's line by
+`stacklevel=3`, as today: `adam` → the `_translates` wrapper → the caller).
+
+The warning (`adam`'s body; `stacklevel=3` kept: the frame above `adam` is always the `_translates` wrapper):
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+        warnings.warn("adam on a MANIFOLD geometry: Adam's per-coordinate moments live in the core "
+                      "coordinates, which are gauge-dependent, so the iterates depend on the backend / "
+                      "representation (measured ~1e-2 between numpy, jax and uniform). It runs, but COREWISE "
+                      "is the intended geometry for adam; mc_sgd / newton_cg are the gauge-invariant "
+                      "manifold optimizers.", RuntimeWarning, stacklevel=3)
+=== NEW
+        warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
+                      "are taken over the entries of the core representation, which have no meaning on the "
+                      "manifold: they depend on the gauge, and the moments are carried from one tangent space to the "
+                      "next without transport. So its iterates depend on the backend, the representation and "
+                      "rounding, and are not reproducible (from the second step the frame is fixed only up to a "
+                      "rotation that rounding chooses). It runs, for experimentation; use COREWISE for adam, and "
+                      "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
+```
+
+`adam`'s docstring (its first sentence; the rest as today):
+
+<!-- PAIR t3toolbox/optimizers.py -->
+```text
+    """Adam over the cores -- the dependency-free first-order method for the corewise geometry. Ragged or
+    uniform ``x0`` (see :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
+    :py:func:`t3toolbox.backend.optimizers.adam`."""
+=== NEW
+    """Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is
+    supported on. On a manifold geometry it runs with a ``RuntimeWarning``: ill-advised and unsupported (its moments
+    are taken over the core entries, which depend on the gauge). Ragged or uniform ``x0`` (see
+    :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
+    :py:func:`t3toolbox.backend.optimizers.adam`."""
+```
+
+The backend's `adam` (`backend/optimizers.py:1305`): **a sentence, no warning.** The backend cannot tell a manifold
+geometry from a corewise one without a T3-specific import (the module imports none, by design) or a new member of the
+geometry protocol; the protocol's members that differ (`zero_point_frame`, `cone_hint`: defined on the manifold
+geometries, `None` or absent on the corewise ones) mean something else, and reading the geometry's kind off them would
+be a guess. The backend has no safe mode either (it gives checkers, not guarantees). Recommended:
+
+<!-- PAIR t3toolbox/backend/optimizers.py -->
+```text
+    """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry. The
+=== NEW
+    """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry, the one it is
+    supported on (on a manifold geometry it runs, ill-advised and unsupported: its moments are taken over the core
+    entries, which depend on the gauge; the frontend warns, this function does not). The
+```
+
+The page (`docs/fitting_and_optimization.md`), the optimizers' list and, after the table of the two geometries, one
+sentence:
+
+<!-- PAIR docs/fitting_and_optimization.md -->
+```text
+  stochastic), `adam` (corewise first-order), `newton_cg` (inexact Riemannian, 2nd-order). All return
+=== NEW
+  stochastic), `adam` (corewise first-order; on a manifold geometry it runs with a warning, ill-advised and
+  unsupported), `newton_cg` (inexact Riemannian, 2nd-order). All return
+```
+
+<!-- PAIR docs/fitting_and_optimization.md -->
+```text
+| pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
+=== NEW
+| pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
+
+`adam` belongs to the corewise geometry. On a manifold geometry it runs, with a warning that it is ill-advised and
+unsupported: its per-coordinate moments are taken over the entries of the core representation, which depend on the
+gauge and have no meaning on the manifold.
+```
+
+The glossary (`docs/glossary.md:482`):
+
+<!-- PAIR docs/glossary.md -->
+```text
+- **`adam`**. Adam over the cores, for the corewise geometry; on `MANIFOLD` it runs but warns, since its moments are
+  gauge-dependent. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
+=== NEW
+- **`adam`**. Adam over the cores, for the corewise geometry; on a manifold geometry it runs with a warning, ill-advised
+  and unsupported, since its moments are taken over gauge-dependent core entries.
+  [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
+```
+
+**The scan** (`grep -rni adam` with `manifold`, `warn`, `gauge` over `docs/`, `docs/contributor/`, `examples/`, the
+README, the quickstart, the library): the three places above, the warning and the two docstrings are every sentence that
+speaks of adam and the geometries; `examples/fit_hilbert_from_probes_adam.py:17` and
+`examples/fit_hilbert_from_entries_lbfgs.py:14` speak of adam on the corewise geometry (true, unchanged). No sentence
+presents adam on a manifold geometry as a supported choice; the glossary's "it runs but warns" and the warning's "It
+runs, but COREWISE is the intended geometry" were the softest, and are replaced.
+
+**The test** (`tests/test_optimizers_frontend.py`, `TestReview20260822Frontend.test_adam_on_manifold_with_non_minimal_x0_runs_and_warns`;
+the stable phrase is "ill-advised and unsupported"):
+
+<!-- PAIR tests/test_optimizers_frontend.py -->
+```text
+        with self.assertWarns(RuntimeWarning):
+            x_opt, stats = topt.adam(t3m.MANIFOLD, 'apply', self.ww, self.b, x0, np.random.default_rng(0),
+=== NEW
+        with self.assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported'):
+            x_opt, stats = topt.adam(t3m.MANIFOLD, 'apply', self.ww, self.b, x0, np.random.default_rng(0),
+```
+
+(Its comment above, "adam-on-manifold warns (gauge-dependent moments)", becomes "adam on a manifold geometry warns that
+it is ill-advised and unsupported (gauge-dependent moments)". No test pins an adam-on-manifold number: note §5.1 item 9.)
+
+**For P19's upgrade notes:** `adam` on a manifold geometry is unsupported (it runs, with a warning that says so); its
+iterates differ from 2026.5.0's at about 1e-3 after a few steps, as its warning in 2026.5.0 allowed (the iterates were
+not reproducible there either).
