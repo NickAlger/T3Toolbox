@@ -943,3 +943,11 @@ tool shows on my copy of part R; the order of the runs; the bar; Q1 to Q6 of my 
   validation records; `mut/` the runner's copy). Reviewer 4's records `scratchpad/k4_reviewer4/runs/R1.gw*` are the
   reference for values.
 - Nothing of mine is running. Context after the preparation: about 65% used.
+
+### K4, fifth reviewer: part R's review stopped unfinished (2026-12-03)
+
+`K4_partR_REVIEW_r1.md`: **NOT YET, because unfinished**; no finding against the build. Done: the reproduction, the
+295 refusal rows, the released rows, the old-form pins, Q1 to Q5 (R6), the scope, the texts (normalized for R7), the
+adam texts, the entries passage. Not done: the suite with the witness (killed at about 40%; rerun it), the gate's
+other steps with the HTML, the 41 + 28 mutants, the slow tier, the floor. The review's §3 gives the order. My remade
+final tree is `scratchpad/k4_reviewer5/R/`; the mapped R1 log is `runs/R1_mapped_v.log`. Nothing is running.
