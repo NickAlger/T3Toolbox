@@ -937,3 +937,21 @@ Disk: 19 GB free now (8 GB when the session stopped).
      bisects the branch and explains the mechanism (`ADAM_MANIFOLD_INVESTIGATION.md`): a non-invariant optimizer
      following an equivalent representation that a slice changed, a changed constant, or an error in the manifold
      path that the invariant optimizers do not exercise. It goes to the maintainer with the result.
+123. **The adam finding of entry 122 is explained, and it is not an error** (`ADAM_MANIFOLD_INVESTIGATION.md`, with
+     its scripts; all 35 code commits bisected). **Adam on a manifold geometry was unstable under rounding in
+     2026.5.0 itself:** perturbing the data by a relative 1e-14 changes the release's own iterate by 3.5e-4 after
+     two steps, and its ragged and uniform runs differ from each other by 2.3e-4. The mechanism: the retraction
+     returns orthonormal cores, so from the second step the frame's SVDs see singular values that are all exactly
+     1, their singular vectors are fixed only up to a rotation, and rounding chooses it; every gauge-invariant
+     quantity is unmoved (the dense gradient agrees to 8e-12, and the three invariant optimizers reproduce the
+     release), but adam's elementwise second moment and its moments carried from frame to frame without transport
+     are not invariant. The branch's difference comes from two commits that changed rounding only: P12a (the
+     contraction order of the apply transpose: the gradients agree to 2.6e-16 as dense tangents at step 1) and P16
+     (the minibatch scale moved onto the misfit, which changes only `eps`'s relative weight, recorded and ruled
+     then). The release's own warning and CHANGELOG say that adam's manifold iterates depend on the representation
+     and that the corewise geometry is the intended one. **Judged by Claude, for the maintainer's confirmation:**
+     nothing to repair; K4's pins of the old call form do not pin adam on a manifold geometry at 1e-10 (those rows
+     are checked for running and descending; the corewise adam rows stay pinned, 2e-11); an optional line for P19's
+     upgrade notes; and for the ledger of deferred items: a Riemannian adam with transported moments would be new
+     design work. **A gap in the refactor's own evidence, noted:** no battery of P12a or P16 ran adam on a manifold
+     geometry against the release (every adam row was corewise).
