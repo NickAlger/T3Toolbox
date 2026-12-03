@@ -1113,3 +1113,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
      cannot also make five long runs; the successor's brief starts its first long run before it reads, and bounds
      its reading to what the runs are judged against. The runs owed: the suite with the value witness against
      part T's reviewed run; the gate and the built pages; 41 and 28 mutants; the slow tier; the floor.
+138. **The maintainer (2026-12-03, 13:18 CT): another session is starting, to plan future improvements; it reads the
+     library and may create new documents in `dev/`; the K arc continues as planned.** Consequences for the
+     orchestrator: commits go on staging files by name (never `git add -A` or a whole folder that the other session
+     may write in); an untracked file in `dev/` that no agent of this arc wrote is the other session's and is left
+     alone; branch switches (the squash onto `graded-messages`) are made only on a tree whose uncommitted files are
+     none of this arc's.
