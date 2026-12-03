@@ -955,3 +955,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      upgrade notes; and for the ledger of deferred items: a Riemannian adam with transported moments would be new
      design work. **A gap in the refactor's own evidence, noted:** no battery of P12a or P16 ran adam on a manifold
      geometry against the release (every adam row was corewise).
+124. **K4's design approved** (signed off in round 3, 2026-12-02, 23:10 CT; revision 4; three rounds, two reviewers).
+     Round 2's two findings, ruled: the frontend `pack()` with no `N` takes the largest width of its members (a
+     probe batch of `y` only, or of a full weight only, is legal and reached the backend's raw `IndexError`);
+     **`PackedVectors.allclose` returns a 0-d boolean array and runs under `jit`, as the uniform tensor train's**
+     (one behaviour for `allclose` in the library), `corewise_equal` a Python `bool`, as the uniform tensor train's.
+     Every changed text is in the prose in full and was run on the prototype (the package's module doctests, 338,
+     pass with them pasted), so there is no separate round for texts. The corewise adam pin of the old call form is
+     at 1e-9 (the `eps` change of P16). **Built in three parts on the side branch `k4-wip`: A (additive), T (the
+     tests), R (the refusals and removals)**; part A's builder has been writing its step scripts on a scratch copy
+     since round 2 began; a third reviewer, oriented fresh, takes part A's build review.

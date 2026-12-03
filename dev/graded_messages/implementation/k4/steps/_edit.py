@@ -129,3 +129,17 @@ def docstring(text, indent):
     else:
         out[-1] += '"""'
     return '\n'.join(out) + '\n'
+
+
+def rewrap_for(text, width):
+    '''A DOC block's prose paragraphs re-wrapped to ``width`` (its indent taken off 120); a paragraph that starts with
+    ``>>>`` (a doctest, with its output) is left as it is. The words are unchanged.'''
+    out = []
+    for k, para in enumerate(text.split('\n\n')):
+        if para.lstrip().startswith('>>>'):
+            out.append(para)
+        else:
+            quotes = '\x03' * 3 if k == 0 else ''            # the first line also holds the opening quotes
+            lines = wrap(quotes + ' '.join(l.strip() for l in para.split('\n')), width, True)
+            out.append('\n'.join(lines)[len(quotes):])
+    return '\n\n'.join(out)

@@ -830,3 +830,21 @@ Five minors (M1 to M5). Round 1's findings and my P-1 to P-6 are resolved, apart
   and `r2_fresh.py` (record `r2_fresh_proto_r3.txt`).
 - **Part A's build review:** the order is in the review's §6. Part A's own `-v` red-list run comes first.
 - Context after round 2: about 85% used. A fresh reviewer should take part A's build.
+
+### K4, second reviewer: design signed off (round 3, 2026-12-02 night); for the fresh reviewer of part A's build
+
+`K4_DESIGN_REVIEW_r3.md`: **SIGN OFF**, with no new finding. S1, S2 and M1 to M5 of round 2 are resolved.
+- **Adam:** P-5 is explained (decision 123, `ADAM_MANIFOLD_INVESTIGATION.md`), and K4 pins no adam-on-manifold number.
+  In `r2_old_pins.py` diffs the three adam rows always show `DIFF 6.7e-4` against 2026.5.0: expected, not a
+  regression.
+- **Part A's build review, in order** (the r3 review's §3):
+  1. A's `-v` red-list run against the base, node by node;
+  2. the batch's laws, B7 / B7u / B7n, S1's two batches, `allclose` (0-d, `jit`, junk);
+  3. the interim docstrings (M1) true of A's tree;
+  4. `r2_fresh.py` and `k4_frontend_check.py --mode k4`;
+  5. `k4_released_rows.py` on A's tree: 0 changes against the base (nothing of part R in A).
+- **The prototype to compare with:** `git archive HEAD` plus `k4/proto_edit.py`, `_r1`, `_r2`, `_r3`, `_r4`, then
+  `k4/prose4_apply.py TREE --proto`. Records on it: `reviewer_tools/r2_fresh_proto_r4.txt`; module doctests 338 passed.
+  `drafts/doc_packed_vectors.txt` fails 2 examples only because of its closing `"""` (a draft artifact).
+- **Scratch:** `scratchpad/k4_reviewer2/` (`p4/` the prototype, `base/`, `v265/`, `out/`). It may be cleared.
+- Context: about 90% used. **A fresh reviewer takes part A's build.**

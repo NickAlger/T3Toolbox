@@ -11,7 +11,7 @@ take ``ww`` / ``c`` and ``unscale_coordinates``. ``uniform_manifold.py``: ``UT3T
 import ast
 import sys
 
-from _edit import Files, block, docstring, fence, sub, wrap
+from _edit import Files, block, docstring, fence, rewrap_for, sub, wrap
 
 F = Files(sys.argv[1])
 U = 't3toolbox/uniform_tucker_tensor_train.py'
@@ -82,8 +82,12 @@ assert cls_head.startswith('@dataclass(frozen=True, eq=False)') and cls_head.rst
 assert 'def validate(self) -> None:' in validate_doc and pack_doc.lstrip().startswith('"""Pack a ragged')
 assert unpack_doc.lstrip().startswith('"""The ragged form') and 'register_pytree_node' in registration
 validate_doc = validate_doc.split('    def validate(self) -> None:\n')[1]
-allclose_doc = docstring(block('t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose'), 8)
-equal_doc = docstring(block('t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.corewise_equal'), 8)
+LONG = ('    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor has the shape '
+        '(4, 5, 6) ...\n')
+cls_head = sub(cls_head, LONG, '    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this '
+               'tensor ...\n', 'the class doctest line over 120 (IGNORE_EXCEPTION_DETAIL)')
+allclose_doc = docstring(rewrap_for(block('t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose'), 112), 8)
+equal_doc = docstring(rewrap_for(block('t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.corewise_equal'), 112), 8)
 
 CLASS = cls_head + '''    array:       NDArray            # (d,)+lead+(N,), ndim >= 2: the packed object; a jax pytree leaf
     mode_sizes:  Tuple[int, ...]    # len=d, (N_0, ..., N_(d-1)), each 0 <= N_i <= N: the real widths; static (aux)
@@ -168,8 +172,9 @@ CLASS = cls_head + '''    array:       NDArray            # (d,)+lead+(N,), ndim
             other:  'PackedVectors',
             rtol:   Optional[float] = None,        # None: the ambient jax-aware default (safety.comparison_rtol)
             atol:   Optional[float] = None,        # None: 0.0
-    ) -> bool:                                     # the real parts close (one norm-relative test over all modes);
-                                                   #   the padding and N not read; other mode sizes raise
+    ) -> NDArray:                                  # bool, shape=(): one verdict for the whole object, its stacks
+                                                   #   included (a norm-relative test over the real slots); numpy or
+                                                   #   jax, traceable; the padding and N not read; other sizes raise
 ''' + allclose_doc + '''        if not isinstance(other, PackedVectors):
             raise TypeError('PackedVectors.allclose: other is a PackedVectors; got %s' % _given_where_packed(other))
         if other.mode_sizes != self.mode_sizes:
@@ -189,7 +194,7 @@ CLASS = cls_head + '''    array:       NDArray            # (d,)+lead+(N,), ndim
         b = xnp.where(real, other.array[..., :width], xnp.zeros((), dtype=other.array.dtype))
         diff = xnp.sqrt(xnp.sum(xnp.abs(a - b) ** 2))
         ref = xnp.maximum(xnp.sqrt(xnp.sum(xnp.abs(a) ** 2)), xnp.sqrt(xnp.sum(xnp.abs(b) ** 2)))
-        return bool(diff <= atol + rtol * ref)
+        return diff <= atol + rtol * ref
 
     def corewise_equal(
             self,
@@ -283,10 +288,12 @@ t = sub(t, REG_AT, REG_AT + registration, 'the registration')
 
 # ---------------------------------------------------------------- the methods of UniformTuckerTensorTrain
 UT = 'UniformTuckerTensorTrain'
-SIZES = "(of this tensor's mode sizes and ``N``)"
-WW_PROBE = '``ww`` may also be a :py:class:`PackedVectors` %s; a probe-type result is then a ``PackedVectors``.'
-WW_APPLY = '``ww`` may also be a :py:class:`PackedVectors` %s.'
-WW_C = '``ww`` and ``c`` may also be :py:class:`PackedVectors` %s.'
+SIZES = "this tensor's"                                 # part A's sentences, by kind of method (prose §4's preamble)
+WW_PROBE = ("``ww`` may also be a %s of %s mode sizes and ``N`` (its mode sizes and width are then checked); the result "
+            "is then a ``PackedVectors`` of the same mode sizes.")
+WW_APPLY = "``ww`` may also be a %s of %s mode sizes and ``N`` (its mode sizes and width are then checked)."
+WW_C = "``ww`` and ``c`` may also be %s of %s mode sizes and ``N`` (each then checked)."
+PU = ':py:class:`PackedVectors`'
 
 
 def accept(name, who, noun, shape, N, order='order', indent=8):
@@ -306,44 +313,44 @@ def accept(name, who, noun, shape, N, order='order', indent=8):
 for name in ('apply', 'apply_corewise_transpose', 'apply_corewise_tangent', 'apply_corewise_hessian'):
     check = "        _check_sample('apply', order, ww, self.shape)\n"
     t = edit_method(t, UT, name, [(check, accept('ww', '%s.%s' % (UT, name), 'this tensor', 'self.shape', 'self.N')
-                                   + check)], WW_APPLY % SIZES)
+                                   + check)], WW_APPLY % (PU, SIZES))
 check = "        _check_sample('probe', order, ww, self.shape)\n"
 t = edit_method(t, UT, 'probe', [
     (check, "        packed = isinstance(ww, PackedVectors)\n"
             + accept('ww', UT + '.probe', 'this tensor', 'self.shape', 'self.N') + check),
     ('        return ut3_sampling.ut3_probe(self.data, ww, order=order)\n',
      '        z = ut3_sampling.ut3_probe(self.data, ww, order=order)\n'
-     '        return PackedVectors(z, self.shape) if packed else z\n')], WW_PROBE % SIZES)
+     '        return PackedVectors(z, self.shape) if packed else z\n')], WW_PROBE % (PU, SIZES))
 t = edit_method(t, UT, 'probe_corewise_tangent', [
     (check, "        packed = isinstance(ww, PackedVectors)\n"
             + accept('ww', UT + '.probe_corewise_tangent', 'this tensor', 'self.shape', 'self.N') + check),
     ('        return ut3_sampling.ut3_probe_corewise_tangent(self.data, ww, core_directions, order=order)\n',
      '        z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww, core_directions, order=order)\n'
-     '        return PackedVectors(z, self.shape) if packed else z\n')], WW_PROBE % SIZES)
+     '        return PackedVectors(z, self.shape) if packed else z\n')], WW_PROBE % (PU, SIZES))
 for name in ('probe_corewise_transpose', 'probe_corewise_hessian'):
     who = '%s.%s' % (UT, name)
     t = edit_method(t, UT, name, [(check, accept('ww', who, 'this tensor', 'self.shape', 'self.N')
                                    + accept('c', who, 'this tensor', 'self.shape', 'self.N', order='') + check)],
-                    WW_C % SIZES)
+                    WW_C % (PU, SIZES))
 t = edit_method(t, UT, 'unscale_coordinates', [(
     '        data_preparation.check_coordinate_scales(scales, self.shape)\n',
     "        if isinstance(scales, PackedVectors):\n"
-    "            scales = _require_packed(scales, 'scales', '%s.unscale_coordinates', 'this tensor', self.shape,\n"
-    "                                     self.N)\n"
+    "            who = '%s.unscale_coordinates'\n"
+    "            scales = _require_packed(scales, 'scales', who, 'this tensor', self.shape, self.N)\n"
     "            if scales.ndim != 2:\n"
-    "                raise ValueError('%s.unscale_coordinates: scales has shape %%s; one scale per coordinate, packed '\n"
-    "                                 '(d, N)' %% (tuple(scales.shape),))\n"
+    "                raise ValueError('%%s: scales has shape %%s; one scale per coordinate, packed (d, N)'\n"
+    "                                 %% (who, tuple(scales.shape)))\n"
     "        else:\n"
-    "            data_preparation.check_coordinate_scales(scales, self.shape)\n" % (UT, UT))],
-    "``scales`` may also be a :py:class:`PackedVectors` (of this tensor's mode sizes and ``N``, its array "
-    "``(d, N)``).")
+    "            data_preparation.check_coordinate_scales(scales, self.shape)\n" % UT)],
+    "``scales`` may also be a :py:class:`PackedVectors` of shape ``(d, N)`` with this tensor's mode sizes and ``N`` "
+    "(then checked by its mode sizes; the ragged form by ``check_coordinate_scales`` as before).")
 F[U] = t
 
 # ---------------------------------------------------------------- UT3Tangent
 m = F[M]
 PV = ':py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`'
-TS = "(of this tangent's mode sizes and ``N``)"
-FS = "(of the frame's mode sizes and ``N``)"
+TS = "this tangent's"
+FS = "the frame's"
 check = "        ut3._check_sample('probe', order, ww, self.shape)\n"
 m = edit_method(m, 'UT3Tangent', 'probe', [
     (check, "        packed = isinstance(ww, ut3.PackedVectors)\n"
@@ -351,20 +358,20 @@ m = edit_method(m, 'UT3Tangent', 'probe', [
     ('        return utv_sampling.utv_probe(self.frame.data, self.variations.data, ww, order=order)\n',
      '        z = utv_sampling.utv_probe(self.frame.data, self.variations.data, ww, order=order)\n'
      '        return ut3.PackedVectors(z, self.shape) if packed else z\n')],
-    '``ww`` may also be a %s %s; a probe-type result is then a ``PackedVectors``.' % (PV, TS))
+    WW_PROBE % (PV, TS))
 check = "        ut3._check_sample('apply', order, ww, self.shape)\n"
 m = edit_method(m, 'UT3Tangent', 'apply', [
     (check, accept('ww', 'UT3Tangent.apply', 'this tangent', 'self.shape', 'self.frame.N') + check)],
-    '``ww`` may also be a %s %s.' % (PV, TS))
+    WW_APPLY % (PV, TS))
 check = "        ut3._check_sample('probe', order, ww, frame.shape)\n"
 m = edit_method(m, 'UT3Tangent', 'probe_transpose', [
     (check, accept('ww', 'UT3Tangent.probe_transpose', 'the frame', 'frame.shape', 'frame.N')
      + accept('c', 'UT3Tangent.probe_transpose', 'the frame', 'frame.shape', 'frame.N', order='') + check)],
-    '``ww`` and ``c`` may also be %s %s.' % (PV, FS))
+    WW_C % (PV, FS))
 check = "        ut3._check_sample('apply', order, ww, frame.shape)\n"
 m = edit_method(m, 'UT3Tangent', 'apply_transpose', [
     (check, accept('ww', 'UT3Tangent.apply_transpose', 'the frame', 'frame.shape', 'frame.N') + check)],
-    '``ww`` may also be a %s %s.' % (PV, FS))
+    WW_APPLY % (PV, FS))
 F[M] = m
 
 # ---------------------------------------------------------------- the top level: the export
