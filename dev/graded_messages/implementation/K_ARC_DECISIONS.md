@@ -1162,3 +1162,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      array built for other mode sizes at the same `N` is still accepted by the backend, which holds no mode sizes
      for it; the frontend's `PackedVectors` is what closes that. **A public name for the design review, then
      perhaps the maintainer:** a function giving a uniform frame's padded width (entries 91, 136).
+142. **K5's design, round 1 (NOT YET, nothing blocking; "the design is right"), ruled.** The reviewer's independent
+     junk matrix is clean on the implementer's prototype, the library's own covering design passes with `inf` and
+     with `nan` in every padding (2,617 subtests each; 2,599 fail today), and the results under `jit`, in float32
+     and through `jax.grad` are finite and bitwise the zero-padded call. Ruled: (a) `ut3_unscale_coordinates`
+     selects its TT supercore's padding too ("exact zero in every output's padding" has no exception); (b) the
+     comparison with the tree before allows rounding only on the keys measured to move (`f`, `Jp_norm_sq`,
+     `f_resolution` of the probe kind), every other key held to equal values; with that the masking and the
+     single-operation steps are one part; (c) the always-on tests run the junk twice (finite; `+inf`, `-inf` and
+     `nan` mixed) and the slow tier runs the full matrix value by value; (d) the program-size gate is a permanent
+     test; (e) `pack_batch` refuses a batch already packed; the engine's refusals of `y` and the full weight lose
+     their module prefix with the shared rule; (f) a `PackedVectors` given where one bare array is due is told that
+     its `.array` is the packed array; (g) the texts say plainly, as a precondition a backend user keeps, that a
+     bare packed array built for other mode sizes at the same `N` is accepted and read wrongly. **Put to the
+     maintainer:** the name `sampling_variables.frame_padded_width(frame)` for the new reader of a uniform frame's
+     padded width (the implementer and the reviewer each chose it independently).
