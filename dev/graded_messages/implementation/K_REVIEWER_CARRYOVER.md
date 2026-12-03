@@ -848,3 +848,23 @@ Five minors (M1 to M5). Round 1's findings and my P-1 to P-6 are resolved, apart
   `drafts/doc_packed_vectors.txt` fails 2 examples only because of its closing `"""` (a draft artifact).
 - **Scratch:** `scratchpad/k4_reviewer2/` (`p4/` the prototype, `base/`, `v265/`, `out/`). It may be cleared.
 - Context: about 90% used. **A fresh reviewer takes part A's build.**
+
+## K4, third reviewer: prepared for part A's build (2026-12-03)
+
+Reviewer 3 of K4 (Claude) takes part A's build review. **My plan: `k4/REVIEWER3_PLAN.md`** (the bar, the order of the
+long runs, my checks of the new code, the texts, N-1 to N-3 of my preparation).
+- **My tools (`k4/reviewer_tools/r3_*`), each run on base, the prototype and a snapshot of steps A1 + A2:**
+  - `r3_partA.py [-v] [--only P,J,Q,B,U,E]`: my own checks of part A's code, written from the design; catches each of
+    the 16 A-mutants. A row written `cond or 'detail'` FAILs with the detail; INFO only for `('INFO', text)`.
+  - `r3_scope.py BASE BUILD`: K3's `r4_scope` with part A's allowlist.
+  - `r3_texts.py BASE BUILD [-v]`: prose blocks against part A's expectation; the 13 interim sentences; the docstrings
+    part A must not touch; the end-state sentences to read.
+  - `r3_surface.py record|diff|imports`: the public surface and privates; the import edges (new violations only).
+  - `r3_reldiff.py`: two `k4_released_rows.py --json` records row by row (base vs A: same 73, changed 0 expected).
+  - `r3_mutants.py list|run`: 16 mutants of the class and the methods, and 11 of the batch and `prepare_batch` marked
+    REFIT, run by K3's `r5_mutants.py` (counts `SUBFAILED`), each with its expected killer class.
+- **The base `-v` log for the tally:** `k3/partA_after_review_suite_v.log.gz` (13439805's run, committed with it).
+- **Scratch:** `scratchpad/k4_reviewer3/` (`base/`, `proto/`, `v265/`, `snap/`, `out/` with the base's records:
+  `val_base_today.npz`, `rel_base.json`, `pins_base.npz`, `surf_base.json`).
+- Part A reached the working tree while I prepared (decision 126: a closer applies the scripts and makes the long
+  runs). Nothing of mine is running. Context after the preparation: about 55% used.
