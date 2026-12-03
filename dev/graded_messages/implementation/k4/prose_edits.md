@@ -1,5 +1,9 @@
 # K4's texts: the refusals, the signatures, the public docstrings
 
+**After part A's build review** (`../K4_partA_REVIEW_r1.md`, the orchestrator's rulings; `k4/steps/stepA5.py`): §2
+gains the narrow rebuild rule and the helper's move to `backend/common.py` (after the `_rebuilt` fence, which stays as
+`stepA2.py` builds it); §1's `prepare_batch` signature in blank-line groups of similar types, and `_require_packed`'s
+continuation `#` under its comment.
 **Revision 4** (after `../K4_DESIGN_REVIEW_r2.md`: S1, S2, M1 to M5; answered in `../K4_DESIGN_RESPONSE_r2.md`).
 **Revision 3** (2026-12-02 night): §4 written in full, its blocks applied by `k4/prose4_apply.py` on the prototype
 and on a pristine `git archive HEAD` copy, the module doctests of the six touched modules passing; the second reviewer's
@@ -185,7 +189,7 @@ class PackedVectors(common.ExplicitEquality):
 
 def _require_packed(
         value:  typ.Union[PackedVectors, typ.Sequence[NDArray], NDArray],   # what was given; anything is refused but
-                                                                           #   a PackedVectors
+                                                                            #   a PackedVectors
 
         name:   str,                        # its parameter: 'ww', 'c', 'scales', 'r'
         who:    str,                        # the method: 'UniformTuckerTensorTrain.probe'
@@ -391,7 +395,9 @@ class LeastSquaresBatch:
 def prepare_batch(
         batch:  typ.Optional[typ.Union[LeastSquaresBatch, object]],   # the frontend batch, or a batch of a user's
                                                                       #   own type (passed through unread); None
+
         x:      typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # its shape; uniform: its width N
+
         who:    str,                         # the entry, for the messages: 'local_model', 'newton_cg', ...
         what:   str = 'the batch',           # 'the validation batch' | 'the batch a draw returned'
         check:  bool = True,                 # False: a ragged batch is not checked (a draw's, every step)
@@ -589,6 +595,60 @@ def _rebuilt(
     for name, value in fields.items():
         object.__setattr__(obj, name, value)
     return obj
+```
+
+**After part A's build review (`k4/steps/stepA5.py`; the orchestrator's rulings on `../K4_partA_REVIEW_r1.md`'s
+finding 1 and minor 3).** `stepA2.py` builds the two texts above; `stepA5.py` replaces them with the three below. The
+rule is narrowed: the object is built unchecked only when every leaf is one of jax's placeholders (a bare `object()`,
+what the floor's jax uses on every `vmap`; jax's own `PytreeLeaf`, what current jax uses on the error path of an
+`in_axes` that does not match, recognised by its name and module and not imported), so a `tree_map` to shapes, lists,
+strings or `None` is refused by the constructor; and the helper moves to `t3toolbox/backend/common.py` (after
+`ExplicitEquality`), where the ragged classes could share it later. The `PackedVectors` registration:
+
+```python
+    # PackedVectors as a jax pytree: the array is the (traced) child; the mode sizes, a tuple of Python ints, are the
+    # static aux_data (value-hashed: two objects of the same sizes are one compilation key, so a fit that draws a new
+    # sample of the same sizes each step does not recompile). Rebuilt through common._rebuilt: checked, unless jax's
+    # leaves are its placeholders.
+    jax.tree_util.register_pytree_node(
+        PackedVectors,
+        lambda v: ((v.array,), v.mode_sizes),
+        lambda aux, children: common._rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),
+    )
+```
+
+The helper, in `t3toolbox/backend/common.py`:
+
+```python
+def _rebuilt(
+        cls:     type,                       # a pytree class whose constructor checks the structure
+        leaves:  typ.Sequence[object],       # the leaves jax rebuilds it from (tree_leaves of its children)
+        fields:  typ.Dict[str, object],      # the constructor's arguments, by name
+) -> object:                                 # an instance of cls
+    '''A pytree's unflatten that checks every real rebuild. jax rebuilds a pytree from placeholder leaves to read its
+    structure (older versions on every ``vmap``, newer ones when an ``in_axes`` does not match), which a checking
+    constructor would refuse; so the fields are set unchecked only when every leaf is one of jax's placeholders, a
+    bare ``object()`` or jax's own ``PytreeLeaf`` (read by its name, not imported). Any other rebuild, a ``tree_map``
+    among them, goes through the constructor.'''
+    if leaves and all(type(leaf) is object or (type(leaf).__name__ == 'PytreeLeaf'
+                                              and type(leaf).__module__.startswith('jax')) for leaf in leaves):
+        obj = object.__new__(cls)
+        for name, value in fields.items():
+            object.__setattr__(obj, name, value)
+        return obj
+    return cls(**fields)
+```
+
+The frontend batch's registration in `t3toolbox/fitting.py` (which gains `import t3toolbox.backend.common as common`
+after `import t3toolbox.backend.ufv_conversions as ufv_conversions`), its last lines:
+
+```python
+    # Rebuilt through common._rebuilt: checked, unless jax's leaves are its placeholders.
+    jax.tree_util.register_pytree_node(
+        LeastSquaresBatch,
+        lambda b: (tuple(getattr(b, name) for name in _BATCH_FIELDS), (b.kind, b.order)),
+        lambda aux, children: common._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),
+                                              dict(zip(('kind', 'order') + _BATCH_FIELDS, aux + tuple(children)))))
 ```
 
 ---

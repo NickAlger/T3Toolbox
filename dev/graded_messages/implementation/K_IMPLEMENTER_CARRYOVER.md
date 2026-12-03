@@ -1320,3 +1320,14 @@ the measuring shim `k4/partT_shim.py` (part R's refusals approximated; the left-
 `test_uniform_fitting`'s mirroring test into a test of the harness); `_fits.frontend_batch` must not `pack()` an
 entries batch whose index is already one array; a packed frontend batch is checked at entry, so a test reaching the
 engine's check through the frontend with a packed batch meets `unpack_index`'s words first (M3).
+
+## K4 part A: after the review, and part T on the tree (the fix implementer, 2026-12-03)
+
+**On the working tree:** part A = `remake.sh A1 A2 A3 A3_tests A4 A5` (A5 = `k4/steps/stepA5.py`, the review's fixes:
+the narrow rebuild rule, `_rebuilt` in `backend/common.py`, `_require_packed`'s order, the signature columns, the
+test rows; its texts in prose §2 "After part A's build review"). Record: `K4_partA_HANDOVER.md` §8. Scratch:
+`scratchpad/k4_fix_and_T/` (`R` = the fresh remake through A5, `T` = through A5 + the 15 part-T steps, `TS` = `T` +
+the shim; `suite_v.log` the after-review suite). Pitfall met: a `skipTest` inside a `subTest` marks the whole node
+skipped on the floor's pytest (no subtests plugin), hiding its other rows: a version- or behaviour-dependent row goes
+in a node of its own. Part T's steps apply after A5 unchanged (checked on `T`). **Part T is NOT yet on the tree**
+(job 2 waits for the orchestrator's word, after part A's commit).

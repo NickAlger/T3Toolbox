@@ -1042,3 +1042,11 @@ Disk: 19 GB free now (8 GB when the session stopped).
      refusal that crashed while building its message for an integer `order` is fixed in part A, its final home.
      The fixes are one more step script by an implementer with a narrow orientation, the suite run again; the
      orchestrator reads that diff and commits; the same implementer then brings part T onto the tree.
+132. **Part A approved and committed on `k4-wip`** (2026-12-03, 04:22 CT). The after-review fixes are step A5 (the
+     narrow rebuild rule in `backend/common.py`; the tests that tell it from the broad one; the check at entry
+     pinned; the integer `order`; a signature's columns); 33 of 33 mutants killed; the suite after the last change
+     1,971 passed, only the new rows differing from the reviewed run; the orchestrator read the diff against the
+     reviewed tree (three library files, as ruled) in place of a second review round. **Left as found, for the
+     record:** on the floor's jax a wrong `in_axes` over a `PackedVectors` surfaces as an `AttributeError` from the
+     object's `repr` (that jax prints the placeholder-built object in its own error message); not repaired, by
+     entry 128's rule that `vmap` on the older jax is nice to have.

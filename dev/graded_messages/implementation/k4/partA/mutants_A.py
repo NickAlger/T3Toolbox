@@ -14,6 +14,7 @@ import sys
 UT = 't3toolbox/uniform_tucker_tensor_train.py'
 UM = 't3toolbox/uniform_manifold.py'
 FI = 't3toolbox/fitting.py'
+CO = 't3toolbox/backend/common.py'
 T = 'tests/test_packed_frontend.py::'
 PV, EV, BA = T + 'TestPackedVectors::', T + 'TestEveryUniformMethod::', T + 'TestTheFrontendBatch::'
 
@@ -42,14 +43,14 @@ MUTANTS = [
      "sizes, N) if not isinstance(r, ut3.PackedVectors) else r.array", [BA + 'test_the_refusals']),
     ('check-skip-unpacked', FI, '        return self.unpack().data.check(shape, stack_shape)', '        return None',
      [BA + 'test_check_gives_one_verdict_for_a_batch_and_its_packed_form']),
-    ('aux-identity', UT, '        lambda v: ((v.array,), v.mode_sizes),\n        lambda aux, children: _rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),\n',
-     '        lambda v: ((v.array,), (v.mode_sizes, id(v))),\n        lambda aux, children: _rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux[0])),\n',
+    ('aux-identity', UT, '        lambda v: ((v.array,), v.mode_sizes),\n        lambda aux, children: common._rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),\n',
+     '        lambda v: ((v.array,), (v.mode_sizes, id(v))),\n        lambda aux, children: common._rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux[0])),\n',
      [PV + 'test_jax']),
-    ('sizes-a-child', UT, '        lambda v: ((v.array,), v.mode_sizes),\n        lambda aux, children: _rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),\n',
-     '        lambda v: ((v.array, v.mode_sizes), None),\n        lambda aux, children: _rebuilt(PackedVectors, children[:1], dict(array=children[0], mode_sizes=children[1])),\n',
+    ('sizes-a-child', UT, '        lambda v: ((v.array,), v.mode_sizes),\n        lambda aux, children: common._rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),\n',
+     '        lambda v: ((v.array, v.mode_sizes), None),\n        lambda aux, children: common._rebuilt(PackedVectors, children[:1], dict(array=children[0], mode_sizes=children[1])),\n',
      [PV + 'test_jax', EV + 'test_mode_sizes_and_width_compared']),
-    ('batch-aux-identity', FI, "(b.kind, b.order)),\n        lambda aux, children: ut3._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),\n                                           dict(zip(('kind', 'order') + _BATCH_FIELDS, aux + tuple(children)))))",
-     "(b.kind, b.order, id(b))),\n        lambda aux, children: ut3._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),\n                                           dict(zip(('kind', 'order') + _BATCH_FIELDS, aux[:2] + tuple(children)))))",
+    ('batch-aux-identity', FI, "(b.kind, b.order)),\n        lambda aux, children: common._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),\n                                              dict(zip(('kind', 'order') + _BATCH_FIELDS, aux + tuple(children)))))",
+     "(b.kind, b.order, id(b))),\n        lambda aux, children: common._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),\n                                              dict(zip(('kind', 'order') + _BATCH_FIELDS, aux[:2] + tuple(children)))))",
      [BA + 'test_pytree']),
     # part A's own branches
     ('accept-unchecked', UT, '        return _require_packed(value, name, who, noun, shape, N, order)\n',
@@ -76,8 +77,18 @@ MUTANTS = [
     ('pack-sizes-from-N', FI, '        sizes = tuple(int(np.shape(a)[-1]) for a in ragged[0]) if ragged else None',
      '        sizes = tuple(N or 6 for a in ragged[0]) if ragged else None',
      [BA + 'test_pack_against_hand_packing_and_unpack_round_trips']),
-    ('rebuilt-never-checks', UT, '        return cls(**fields)\n', '        pass\n',
+    # after the review (stepA5.py): the rule in backend/common.py; the check at entry
+    ('rebuilt-never-checks', CO, '    if leaves and all(type(leaf) is object', '    if True or all(type(leaf) is object',
      [PV + 'test_vmap_reads_the_structure_and_a_real_rebuild_is_checked']),
+    ('rebuilt-broad', CO, '    if leaves and all(type(leaf) is object',          # the rule as part A first built it
+     "    if not all(leaf is None or isinstance(leaf, (int, float, complex)) or all(hasattr(leaf, a) for a in ('shape', "
+     "'ndim', 'dtype')) for leaf in leaves) or all(type(leaf) is object",
+     [PV + 'test_vmap_reads_the_structure_and_a_real_rebuild_is_checked']),
+    ('rebuilt-no-pytreeleaf', CO, "type(leaf) is object or (type(leaf).__name__ == 'PytreeLeaf'",
+     "type(leaf) is object or (type(leaf).__name__ == 'not PytreeLeaf'",
+     [PV + 'test_an_in_axes_that_does_not_match_meets_jax_s_own_error']),
+    ('E-checked-at-entry', FI, '            if check:\n                batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))\n',
+     '', [BA + 'test_where_it_enters_packed']),
     ('unpack-index', FI, '                return packing.unpack_index(value)\n', '                return value\n',
      [BA + 'test_entries_index']),
 ]
