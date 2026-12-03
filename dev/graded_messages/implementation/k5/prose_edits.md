@@ -1,17 +1,35 @@
 # K5's texts: the refusals, the signatures, the public docstrings
 
-Revision 0 (the K5 implementer, plan phase, 2026-12-03, on `b7f54141`; the library K4's `614676f9`). Companion of
+**Revision 1** (after `../K5_DESIGN_REVIEW_r1.md`: F1's ending `<end>` and `_packed_refusal_end`, §0; E8, E9 as built in `proto_edit_r2.py`; F3, §1 and §4; F4's sentence in §2 (both modules) and §3; the doctests rerun on `remake_proto.sh DIR r2`). Revision 0 (the K5 implementer, plan phase, 2026-12-03, on `b7f54141`; the library K4's `614676f9`). Companion of
 `../K5_DESIGN_NOTE.md`. **Written in full:** §0 (every refusal, with its exact words), §1 (every signature K5 writes or
 changes, as it will stand), §2 (the twins' modules: every docstring), §3 (the engine's texts). **§4 and §5 give each
 other changed text as an exact replacement** (the sentence or the paragraph, new words in full; the build's step
 scripts assert each old string once). The doctests marked *run* were run on the prototype (`remake_proto.sh DIR r1`),
-outputs pasted. No text names a slice, a part or a design row.
+outputs pasted (revision 1: rerun on `remake_proto.sh DIR r2`, all pass). No text names a slice, a part or a design row.
 
 The rule of exceptions (the sampling layer's, decision 85(c)): a wrong container is a `TypeError`; a wrong count, shape,
 size or dtype a `ValueError`. A test's regex matches the words before the first `;`, and a second assertion the fix.
-`<given>` is `packing._given`'s words, `a tuple (ragged)`, `a list (ragged)`, `one array (packed)`, `a <type name>`, and
-for the frontend's class (recognised by its type's name; the backend imports nothing of the frontend) `a PackedVectors
-(its .array is the packed array)`. `<N>` is the frame's padded width, `<m>` `len(order)`.
+`<given>` is `packing._given`'s words, `a tuple (ragged)`, `a list (ragged)`, `one array (packed)`, `a <type name>`.
+**Every packed-only refusal ends one way** (rows E1 to E5, E8 to E10, S2, O1), by one private helper of `packing` beside
+K4's `_ragged_refusal_end`: `<end>` is `; got a PackedVectors (its .array is the packed array)` for the frontend's
+class (recognised by its type's name, the one place the backend does so; the backend imports nothing of the
+frontend), with no fix after it (the object is packed: its `.array` is what is due), and `; got <given>; <fix>` for
+anything else. `<N>` is the frame's padded width, `<m>` `len(order)`.
+
+```python
+def _packed_refusal_end(
+        value:  typ.Any,                    # what a caller was given where one array, the packed form, is due
+        fix:    typ.Optional[str],          # the fix for anything else: the packer, with its arguments; None: none
+) -> str:                                   # how the refusal ends: what was given, then the fix
+    '''The end of a refusal where the packed form, one array, is due: the frontend's ``PackedVectors`` is told its
+    ``.array`` (recognised by its type's name, as in :py:func:`_ragged_refusal_end`: the backend does not import the
+    frontend); anything else is named, then the fix.'''
+    if type(value).__name__ == 'PackedVectors':
+        return '; got a PackedVectors (its .array is the packed array)'
+    return '; got %s%s' % (_given(value), '' if fix is None else '; ' + fix)
+```
+
+In the rows below `; got <given>; <fix>` stands for `<end>` with that fix.
 
 ---
 
@@ -30,8 +48,8 @@ Checked on entry, after `frame_form` and before any shape is read, by one privat
 | E5 | probe: a held variable of the type of `z` (`z`, `r`, `w_tilde`, `Jp`: the `c` of a transpose, the `r` of a Hessian) not one array | `TypeError` | `sampling_variables: on a uniform frame the held <name> is one packed array, (d,)+F+W+[K]+C+(N,); got <given>; pack it with packing.pack_vectors(c, N=<N>)` for a held `Jp` or `r` (what a transpose or a Hessian holds of the `c` its caller passed: the fix names the caller's word), `packing.pack_vectors(<name>, N=<N>)` for a held `z` or `w_tilde` |
 | E6 | any layout: a held variable whose table form is one array (`f`, `r_block_sumsq`, `Jp_norm_sq`; apply's and entries' `z`, `r`, `w_tilde`, `Jp`; on a uniform frame every indexed variable) given a tuple or a list | `TypeError` | `sampling_variables: the held <name> is one array of shape <expected>; got a <type> of length <n>` (was `ValueError: ... has shape tuple`) |
 | E7 | any layout: a `PackedVectors` held where one array is due | `TypeError` | `sampling_variables: the held <name> is one array of shape <expected>; got a PackedVectors (` + `its .array is the packed array)` for a variable with a mode axis, `an apply or entries c has no mode axis: its .array is not one either)` for one without (was `ValueError: ... has shape ()`) |
-| E8 | `variations` given and `V` or `H` not one supercore | `TypeError` | `sampling_variables: on a uniform frame each direction is one supercore, (d,)+K+C+(the core's axes): <name> is <given>; a UT3Variations' .data[:2] is (V, H), and ufv_conversions.t3variations_to_ut3variations converts ragged variations` |
-| E9 | `core_directions` given and `D_dot` or `L_dot` not one supercore | `TypeError` | `sampling_variables: on a uniform frame each direction is one supercore, (d,)+K+C+(the core's axes): <name> is <given>; a uniform tensor's .data[:2] is (D_dot, L_dot), and ut3_conversions.t3_to_ut3 converts a ragged one` |
+| E8 | `variations` given and `V` or `H` not one supercore | `TypeError` | `sampling_variables: on a uniform frame the direction <name> is one supercore, (d,)+K+C+<core>; got <given>; a UT3Variations' .data[:2] is (V, H), and ufv_conversions.t3variations_to_ut3variations converts ragged variations`, `<core>` `(nU,N)` for `V`, `(rL,nD,rR)` for `H`; checked before anything reads the directions (a tuple of cores of their ragged sizes meets it, not numpy's error) |
+| E9 | `core_directions` given and `D_dot` or `L_dot` not one supercore | `TypeError` | `sampling_variables: on a uniform frame the direction <name> is one supercore, (d,)+K+C+<core>; got <given>; a uniform tensor's .data[:2] is (D_dot, L_dot), and ut3_conversions.t3_to_ut3 converts a ragged one`, `<core>` `(nD,N)` for `D_dot`, `(rL,nD,rL)` for `L_dot` |
 | E10 | `Vc` given and not one supercore | `TypeError` | `sampling_variables: on a uniform frame Vc is one supercore, (d,)+C+(nU,N); got <given>` |
 | E11 | a store, `Vc` or a direction of another `d` or `C` (a size-1 `C` on one supercore included) | `ValueError` | `sampling_variables: every supercore must have the frame's d and its stack C, read off D: <name> has shape <shape>, where d = <d> and C = <C>, so (d,) + C + (the <k> axes of the core) is expected` (was `<name>[0] has shape ...`, one slice) |
 | E12 | a direction whose core axes are not the stores' | `ValueError` | `sampling_variables: every direction must have the frame's d and its core sizes: <name> has shape <shape>, where d = <d> and the stores give the core axes <axes>` |
@@ -251,7 +269,7 @@ def ut3_unscale_coordinates(
 ) -> typ.Tuple[
         NDArray,                                        # tucker_supercore, shape=(d,)+C+(n,N): the last axis scaled,
                                                         #   its padding zero
-        NDArray,                                        # tt_supercore, as given
+        NDArray,                                        # tt_supercore: its real slots as given, its padding zero
         typ.Tuple[int, ...],                            # shape, as given
         typ.Tuple[NDArray, NDArray],                    # masks, as given
 ]:
@@ -289,7 +307,12 @@ refused by the engine, naming the packer. The workflow of a backend user: check 
 (:py:mod:`~t3toolbox.backend.packing`'s checkers), pack once (:py:func:`~t3toolbox.backend.packing.pack_vectors`,
 :py:func:`~t3toolbox.backend.packing.pack_index`), sample here, unpack a probe result with
 :py:func:`~t3toolbox.backend.packing.unpack_vectors` and the mode sizes ``x[2]``. The padding of a per-mode argument
-may hold anything, ``inf`` and ``nan`` included: the engine selects it away on entry, before any arithmetic.
+may hold anything, ``inf`` and ``nan`` included: the engine selects it away on entry, before any arithmetic. **A
+packed array carries no mode sizes:** one packed for other mode sizes at the same ``N`` is accepted with no error and
+read wrongly (its slots beyond a mode's size are dropped, a missing one is read as zero). Keep that precondition:
+check the ragged data first (:py:mod:`~t3toolbox.backend.packing`'s checkers, against
+:py:func:`~t3toolbox.backend.sampling_variables.frame_shape`), or use the frontend's ``PackedVectors``, which carries
+them and is checked.
 ```
 
 The block comment above the transposes (`# ----- corewise (non-manifold) tangents and transposes`) keeps its text but
@@ -376,7 +399,9 @@ and are one call of the engine (:py:func:`~t3toolbox.backend.sampling_variables.
 six elements: the engine selects away the padding of the frame, of **the variations, with the frame's masks** (the
 variations' own masks are not read; a uniform tangent's variation masks are the frame's gauge masks) and of the
 sample, and of every output. A ragged frame is refused, naming the ragged twin; ``utv_probe`` returns the packed
-form.
+form. **A packed array carries no mode sizes:** one packed for other mode sizes at the same ``N`` is accepted with no
+error and read wrongly; check the ragged data first (:py:mod:`~t3toolbox.backend.packing`'s checkers), or use the
+frontend's ``PackedVectors``, which carries them and is checked.
 ```
 
 - `utv_probe`: ... one call of the engine on the frame wanting ``Jp``. Only ``variations[:2]`` is read, masked by the
@@ -424,7 +449,12 @@ mode sizes.", is deleted (the next paragraph says it).
 > (:py:func:`~t3toolbox.backend.packing.pack_vectors` ``(ww, N=...)``,
 > :py:func:`~t3toolbox.backend.packing.pack_index`): the engine never converts a form. The packer brings the modes'
 > jet axes to their largest size by zero coefficients, which are data; only the mode edge is padding. The sizes are
-> read off the supercores' own shapes and the packed sample's, not slice by slice.
+> read off the supercores' own shapes and the packed sample's, not slice by slice. **A packed array carries no mode
+> sizes, and the engine holds none for it:** the frame's ``shape`` says where each mode's real slots end, and a
+> per-mode argument packed for other mode sizes at the same ``N`` is accepted with no error and read against them
+> (slots beyond ``N_i`` dropped, missing ones read as zero). Keeping the widths right is the caller's precondition:
+> check the ragged form with the checkers of :py:mod:`~t3toolbox.backend.packing` before packing, or use the
+> frontend's ``PackedVectors``, which carries its mode sizes and is checked against the tensor's.
 >
 > **Junk in the padding is never read.** The engine selects every input's padding away on entry, ``where(mask, x,
 > 0)`` with the zero of ``x``'s own dtype and on ``x``'s own array module, before the dtype is chosen and anything is
@@ -556,7 +586,9 @@ one), zero beyond each mode's size. Made only when ``'w'`` is wanted: nothing el
 | `backend/fitting.py` | `LeastSquaresOracle`'s docstring, the sentence "what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product." | "what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by selection too: junk in either padding, ``inf`` and ``nan`` included, reaches no output. On a uniform frame the batch is packed (:py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`): a ragged sample, ``y`` or full weight is refused, whatever is asked." |
 | `backend/fitting.py` | `_y_metric_y_terms`' docstring, "on a uniform frame a ragged object mode by mode against ``N_i``, a packed one whole against ``(d,) + F + W + C + (N,)``" and "a ragged ``y`` or full weight, once checked, is packed (``pack_if_ragged``, as the engine does), then both are masked" | "on a uniform frame one packed array, whole against ``(d,) + F + W + C + (N,)`` (a tuple or a list: a ``TypeError`` naming ``pack_batch``)"; "``y`` and the full weight are masked" |
 | `backend/fitting.py` | `LeastSquaresBatch`'s docstring, "``(d,)+F_in+W+(N,)`` on the uniform layout, :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`" | unchanged (true) |
-| `backend/data_preparation.py` | `ut3_unscale_coordinates`' docstring | its second paragraph: "The uniform twin of :py:func:`t3_unscale_coordinates`: the last axis of the Tucker supercore is multiplied by the scales of its mode, at all modes at once. ``scales`` is the ragged sequence that was given to :py:func:`rescale_coordinates`, packed: one array ``(d, N)`` (:py:func:`~t3toolbox.backend.packing.pack_vectors` ``(scales, N)``, ``N`` the supercore's width)." Its paragraph "What holds in the padding." becomes: "**What holds in the padding.** The scales' padding (beyond each mode's size ``Ni``) and the Tucker supercore's (beyond its rank and its mode sizes, by the masks and the shape it holds) are selected away before anything is computed, so they may hold anything, ``inf`` and ``nan`` included, and the output's padding is exactly zero on both axes. The real entries depend on no padding." Its paragraph "``scales`` is not checked here." becomes: "**What is checked.** ``scales`` is one array of shape ``(d, N)`` (a tuple or a list: a ``TypeError``; another shape: a ``ValueError``); its widths cannot be checked once packed: :py:func:`check_coordinate_scales` checks the ragged form first." The parameter `scales`: "NDArray / Packed, shape ``(d, N)``: one scale per coordinate." Its `Raises` section (new): "TypeError: If ``x`` is ragged or ``scales`` is not one array. ValueError: If ``scales`` is not of shape ``(d, N)``." Its example's call becomes `prep.ut3_unscale_coordinates(ux, packing.pack_vectors(scales, N=6))` with `import t3toolbox.backend.packing as packing` (*run*: the output lines unchanged). |
+| `backend/data_preparation.py` | `ut3_unscale_coordinates`' docstring | its second paragraph: "The uniform twin of :py:func:`t3_unscale_coordinates`: the last axis of the Tucker supercore is multiplied by the scales of its mode, at all modes at once. ``scales`` is the ragged sequence that was given to :py:func:`rescale_coordinates`, packed: one array ``(d, N)`` (:py:func:`~t3toolbox.backend.packing.pack_vectors` ``(scales, N)``, ``N`` the supercore's width)." Its third, "The ranks do not change, so the masks, the shape and the TT supercore are returned as given.", becomes "The ranks do not change: the masks and the shape are returned as given." Its paragraph "What holds in the padding." becomes: "**What holds in the padding.** The scales' padding (beyond each mode's size ``Ni``) and the Tucker supercore's (beyond its rank and its mode sizes, by the masks and the shape it holds) are selected away before anything is computed, so they may hold anything, ``inf`` and ``nan`` included, and the output's padding is exactly zero on both axes. The TT supercore is returned with its real
+slots as given and its padding selected to zero (the left bonds and the down mask): every padded slot of the output is
+zero. The real entries depend on no padding." Its paragraph "``scales`` is not checked here." becomes: "**What is checked.** ``scales`` is one array of shape ``(d, N)`` (a tuple or a list: a ``TypeError``; another shape: a ``ValueError``); its widths cannot be checked once packed: :py:func:`check_coordinate_scales` checks the ragged form first." The parameter `scales`: "NDArray / Packed, shape ``(d, N)``: one scale per coordinate." Its `Raises` section (new): "TypeError: If ``x`` is ragged or ``scales`` is not one array. ValueError: If ``scales`` is not of shape ``(d, N)``." Its example's call becomes `prep.ut3_unscale_coordinates(ux, packing.pack_vectors(scales, N=6))` with `import t3toolbox.backend.packing as packing` (*run*: the output lines unchanged). |
 | `backend/data_preparation.py` | `check_coordinate_scales`' docstring, "``ut3_unscale_coordinates``" in its first paragraph's list of functions that take the ragged form | "the ragged form :py:func:`rescale_coordinates` and :py:func:`t3_unscale_coordinates` take (and, packed, :py:func:`ut3_unscale_coordinates`)" |
 | `backend/jets.py` | `_metric`'s docstring, "masking them is the caller's (the engine's, by a product; the oracle's, by selection)" | "masking them is the caller's (the engine's and the oracle's, by selection)" |
 | `uniform_tucker_tensor_train.py` | `apply`, `probe`, `probe_corewise_transpose`, `unscale_coordinates`: "its padding may hold any finite value; it does not reach a real entry" (4 places) | "its padding may hold anything, ``inf`` and ``nan`` included; it does not reach any entry of the result" |

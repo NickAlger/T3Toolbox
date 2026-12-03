@@ -1395,23 +1395,33 @@ running (`job2/slow.log`, pid in the shell); then the floor; then the handover's
 released rows and fits, surface, import graph, scans, any tables). Gate with R7: module doctests 342, Sphinx -W 0, pages
 read; Sphinx output deleted. Handover `K4_partR_HANDOVER.md` written. Nothing running.
 
-## K5: the plan phase (the K5 implementer, 2026-12-03, on `b7f54141`)
+## K5: the plan phase (the K5 implementer, 2026-12-03, on `b7f54141`), at design revision 1
 
-**Written:** `K5_DESIGN_NOTE.md` (revision 0), `k5/prose_edits.md` (§0 refusals, §1 signatures, §2 the twins, §3 the
-engine in full; §4, §5 as exact replacements; §6 the text scan classed). **Tools** (`k5/`): `k5_sites.py` (+ record
-`sites_b7f54141.txt`), `proto_edit.py` then `proto_edit_r1.py` (the prototype; `remake_proto.sh DIR [r1]` from
-`git archive HEAD`), `red.py` (K4's with K5's causes), `battery.py save|compare|junk` (values before/after; the junk
-matrix with real slots from the ragged objects), `gate_program_size.py [--jaxpr] [--d ...]` (+ record),
-`released_rows.py` (+ record: run with PYTHONPATH = `git archive v2026.5.0`, the base, the prototype),
-`text_scan.py` (+ record), `doctests_run.txt` (the prose's doctests, run on proto r1). Scratch:
-`scratchpad/k5_implementer/` (`proto` = proto_edit.py only, the suite ran there; `proto_r1` = + r1 and the `_read_K`
-fix; `rel` = v2026.5.0; `kp_slack.py`, `cast.py`, `smoke.py`).
-**Pitfalls met:** `proto_edit.py`'s first version dropped the ragged branch's `K =` line in `_read_K` (fixed in the
-script after the suite started: ragged-with-directions nodes in that run are red for this prototype bug, class
-`proto-bug-ragged-K` in `red.py`; rerun them on the fixed prototype); the released transposes took `c` first and
-`ut3_probe(ww, data)` (released_rows switches on `REL`); `describe()` of a tuple holding the masks tuple crashed
-`np.shape` (fixed).
-**State at hand-back (revision 0 complete).** The record run is `k5/protoT_suite_v.log.gz` (prototype + r1 + the part-T
-shim): 48 red test nodes, no library path; classed in the note §2.2 and §5.2. Outside the suite: 2 module doctests red
-(both rewritten in prose), pages and examples green, the three uniform examples identical to the base. Scratch trees
-deleted; `remake_proto.sh DIR r1` then `partT_shim.py DIR` rebuilds the record's prototype. Nothing running.
+**For a builder with a narrow orientation, read in this order:** `K5_DESIGN_NOTE.md` §0 (summary), §3 (the design;
+§3.1 the selection, §3.2 the refusals, §3.3 the single operations), §5.1 and §5.2 (the tests; what part T and part R
+convert, node by node), §7 (parts T, S, R; the evidence), §8 (decisions D1 to D15); `k5/prose_edits.md` §0 (every
+refusal's words, `<end>` = `packing._packed_refusal_end`, written in full there) and §1 (the signatures), then §2 to §5
+as you build R. Rulings: the note's §9 (all five open points ruled; O1 is with the maintainer, design with
+`frame_padded_width`). `K5_DESIGN_RESPONSE_r1.md` for what round 1 changed.
+
+**The prototype is the build's best draft, not the build:** `k5/remake_proto.sh DIR r2` (`git archive HEAD`, then
+`proto_edit.py`, `_r1`, `_r2`); `k5/partT_shim.py DIR` approximates part T's test conversions. Where the prototype and the
+note differ, the note wins: the prototype does not have `C` by `frame_stack_shape`, `ut3_full_sum`'s layer check, E14,
+E6/E7 for every layout's words, the texts, or the new tests. Its messages for E1 to E5, E8 to E10, S2, B1, B2 and F1
+are the prose's or close to them; take the prose's.
+
+**Tools** (`k5/`): `k5_sites.py ROOT` (the scan; rerun on the built tree: section A must find nothing),
+`text_scan.py ROOT` (prose §6 says which lines may remain), `red.py LOG [--nodes]`, `battery.py save|compare|junk`
+(values against `614676f9`, the rounding class exactly prose/note §2.5's keys; the junk matrix), `cast.py`,
+`kp_slack.py` (TestKpAtTTSlack per kind), `gate_program_size.py [--jaxpr] [--d ...]` (both counts, recursive jaxpr),
+`released_rows.py` (run on `git archive v2026.5.0`, the base, the built tree), `r2check.py` (the round-1 refusals),
+`doctests_run.txt` (`python -m doctest` with `PYTHONPATH` the tree). Records beside each.
+
+**Pitfalls met:** the first prototype dropped the ragged `K =` line in `_read_K` (fixed; the first run's 276 red nodes
+are that bug, `red_proto_run1.txt`); the released transposes took `c` first and `ut3_probe(ww, data)` (released_rows
+switches on `REL`); `np.shape` of a tuple holding the masks tuple crashes (describe safely); a `PackedVectors` built for
+an index needs real mode sizes (`r2check.py`'s E2 row did not build); waiting with `pgrep -f` matches its own shell (wait
+on the log's last line, or a PID); a foreground wait is moved to the background after 180 s.
+**The record:** `k5/protoT_suite_v.log.gz` (proto r1 + the shim): 48 red test nodes, no library path; the outside run
+(`proto_outside_status.txt`): 2 module doctests red (rewritten in prose), pages and examples green, the three uniform
+examples identical to the base. Scratch trees deleted; nothing running.

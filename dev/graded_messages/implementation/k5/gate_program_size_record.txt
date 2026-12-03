@@ -45,3 +45,11 @@ probe xi [4, 4]; z [38, 38]; f [48, 48]; f,g [116, 116]; r_block_sumsq [47, 47];
 probe Jp_norm_sq/variations [84, 84]; JtJp/variations [124, 124]; JtJp/heldJp [87, 87]; w [1, 1];
 apply f,g [58, 58]; apply Jp_norm_sq,JtJp/variations [70, 70]; entries w [9, 9]; entries f,g [52, 52];
 oracle probe [139, 139]; oracle apply [36, 36]: 0 of 16 grow
+# --jaxpr, RECURSIVE through every sub-jaxpr (design review r1, F7; the counter of gate_program_size.py from r1 on).
+# BASE b7f54141, d = 3, 5: xi [94,146]; z [175,227]; f [220,300]; f,g [490,594]; r_block_sumsq [218,296];
+# w_tilde [217,293]; Jp_norm_sq/var [431,527]; JtJp/var [607,699]; JtJp/held [392,464]; probe w [86,138];
+# apply f,g [197,241]; apply Jp_norm_sq,JtJp/var [287,347]; entries w [106,168]; entries f,g [142,178];
+# oracle probe [524,628]; oracle apply [131,175]: 16 of 16 GROW
+# PROTO r2 (proto_edit.py + _r1 + _r2), d = 3, 5, 8: xi 13; z 95; f 108; f,g 351; r_block_sumsq 107; w_tilde 110;
+# Jp_norm_sq/var 293; JtJp/var 474; JtJp/held 291; probe w 4; apply f,g 131; apply Jp_norm_sq,JtJp 195; entries w 12;
+# entries f,g 88; oracle probe 395; oracle apply 65: each the same at 3, 5 and 8 (0 of 16 grow)

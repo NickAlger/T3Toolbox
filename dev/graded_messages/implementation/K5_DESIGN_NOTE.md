@@ -1,5 +1,15 @@
 # K5 design note: the uniform backend takes packed only
 
+> **Revision 1 (2026-12-03, after `K5_DESIGN_REVIEW_r1.md`, NOT YET on four should-fix findings, "the design is
+> right"; answered in `K5_DESIGN_RESPONSE_r1.md`).** What changed: F1 (one ending for every packed-only refusal,
+> `packing._packed_refusal_end`: prose §0, §3.2, test item 10); F2 (the rounding class is the keys measured to move:
+> §2.5); F3 (`ut3_unscale_coordinates` selects the TT supercore too, ruled: §3.6, prose §1, §4, test item 8); F4 (the
+> precondition a backend user keeps, in the twins' and the engine's texts: prose §2, §3); F5 (the directions refused
+> before `K` is read, at their ragged sizes: §3.2, item 10); F6 (item 13); F7 (the recursive jaxpr count: §2.4, D11);
+> F8 (§5.1 "left for K7"); the orchestrator's rulings on O1 (put to the maintainer, designed with the name), O3 (two
+> always-on runs, the full matrix value by value in the slow tier), O2, O4, O5 accepted. The prototype is
+> `proto_edit.py`, `_r1`, `_r2` (`remake_proto.sh DIR r2`).
+>
 > **Status: revision 0 (2026-12-03, the K5 implementer, plan phase), on `graded-messages` at `b7f54141` (the library is
 > K4's `614676f9`; the tree clean of library changes).** Nothing under `t3toolbox/`, `tests/`, `docs/`, `examples/` is
 > changed. Texts: `k5/prose_edits.md`. Working files: `k5/` (below). Two suite runs on prototypes, the module doctests,
@@ -226,11 +236,15 @@ data-space program is smaller (`f`: 444 against 483 at `d = 3`). The controls an
 instructions at every `d`: the selections (`select` and a broadcast constant each) where the product was one
 `multiply`, and the echo's one select. **The shape reads** (`_read_setting`, `_read_K`, `_check_stacks` slicing the
 supercores per site) do not show in the optimized program (XLA removes them; the plan says so); they are a Python loop
-over the modes at trace time, which §1.6's rule forbids, and their removal is checked by the jaxpr: the gate script
-gains in the build a second count, `len(jax.make_jaxpr(f)(*args).jaxpr.eqns)`, same at `d = 3` and `5` for the
-engine on the uniform layout (D11; measured in the build, not here). **Where the gate lives:** a test in
-`tests/test_dispatch.py` (`TestTheProgramSizeIsTheSameInD`, the 16 cases at `d = 3` and `5`, skipped without jax;
-about 40 s), so the rule of §1.6 is pinned, not measured once.
+over the modes at trace time, which §1.6's rule forbids, and their removal is checked by the traced program: the
+gate's second count, the equations of `jax.make_jaxpr(f)(*args)` **counted recursively through every sub-jaxpr**
+(scan, cond, pjit; a per-mode loop nested in a sub-program must show), the same at `d = 3` and `5` (D11). Measured
+(`--jaxpr`, record): today all 16 cases grow (`xi` 94, 146; `f` 220, 300; the oracle's probe query 524, 628); on the
+prototype none (`xi` 13; `f` 108; the oracle 395, at `d = 3, 5, 8`). The reviewer measured the gate on the floor's jax
+too (round 1). **Where the gate lives:** a test in `tests/test_dispatch.py` (`TestTheProgramIsTheSameInD`, the 16
+cases at `d = 3` and `5`, both counts, skipped without jax; about 15 s), so the rule of §1.6 is pinned, not measured
+once (O4, accepted). The points all have `W = (3,)`: right for a bar in `d`; a comparison across `W`, if ever added,
+uses `W >= 5`.
 
 ### 2.5 The values against the tree before K5 (`k5/battery.py save` on each tree, `compare`; record `k5/battery_record.txt`)
 
@@ -248,10 +262,15 @@ weight given; 1,264 cases, none raising on either tree; 1,384 arrays:
 
 **How the build's battery compares** (K1's battery and the critic's E7 are the models): `tobytes` first; then
 `np.array_equal` (which takes `-0.0 == +0.0`): a pair equal so is "signed zeros", and the battery asserts that every
-differing byte is a zero (`np.signbit` differs only where both values are zero); then, for the names downstream of a
-data-space reduction (`f`, `r_block_sumsq`, `Jp_norm_sq`, `f_resolution`, `y_block_sumsq`, and what `w_tilde` seeds:
-`g`, `JtJp`, `V_tilde`, `H_tilde` and their twins, listed by name), a relative bound of `1e-13`; anything else is a
-difference and fails. The build extends the battery to the oracle's query (`f`, `g`, `JtJp`, `y_block_sumsq`,
+differing byte is a zero (`np.signbit` differs only where both values are zero); then **the rounding class, exactly
+the keys measured to move** (they read a reduction the packed operation regroups): the probe kind's `f` and
+`Jp_norm_sq` of the engine (this record), the oracle's `f` and `f_resolution` (the reviewer's record, round 1), and the
+optimizers' losses downstream of them, at a relative bound of `1e-13`. **Every other key is held to equal values**
+(bitwise, or differing only in signed zeros): `w_tilde` is elementwise and everything it seeds (`g`, `JtJp`,
+`V_tilde`, `H_tilde` and their twins), `r_block_sumsq` (one reduction per block, over the same contiguous axes),
+`y_block_sumsq`; a block weight misplaced in the packed `w_tilde` cannot hide under a tolerance. Anything else is a
+difference and fails. So the masking and the single operations stay in one part, S (§7.1): the classes by key
+attribute any rounding without a part of its own. The build extends the battery to the oracle's query (`f`, `g`, `JtJp`, `y_block_sumsq`,
 `f_resolution`, the batch's `data_metric`) and to the twins.
 
 ### 2.6 The junk matrix on the prototype (`k5/battery.py junk`)
@@ -330,9 +349,13 @@ read): the sample one array (a `TypeError` naming `packing.pack_vectors(ww, N=<N
 `packing.pack_index(index)`); a probe `y` and full weight one array (naming `pack_vectors(y, N=<N>)`); a held variable
 of the type of `z` (the `c` of a transpose, the `r` of a Hessian) one array (naming `pack_vectors`); every direction
 and `Vc` one supercore (naming the converters, `ufv_conversions.t3variations_to_ut3variations` and
-`ut3_conversions.t3_to_ut3`); a `PackedVectors` anywhere one array is due named as such (`its .array is the packed
-array`), by its type's name (the backend imports nothing of the frontend; K4's `_ragged_refusal_end` does the same).
-The words of what was given are `packing._given`'s. `N` in a message is read off the frame (`frame_padded_width`).
+`ut3_conversions.t3_to_ut3`). **Every packed-only refusal ends one way** (F1): `packing._packed_refusal_end(value,
+fix)`, the mirror of K4's `_ragged_refusal_end` beside it, the one place the backend recognises the frontend's class
+(by its type's name; the backend imports nothing of the frontend): a `PackedVectors` is told "got a PackedVectors (its
+.array is the packed array)", never to pack what is packed; anything else is named by `packing._given`'s words, then
+the fix. Rows E1 to E5, E8 to E10, S2 and O1 end so. `N` in a message is read off the frame (`frame_padded_width`).
+**The reader runs first** (F5): before `_read_setting`, so a direction given as a tuple of cores of their ragged sizes
+meets E8 or E9, not numpy's error from `np.shape` of an uneven tuple (the first prototype read `K` first).
 
 **A packed sample with too few axes** (E14, found by the run: `test_frontend_sampling`'s "too few axes for the jet shape"): `W` is read off the packed sample itself, between its jet axes and its edge, so only its rank can be wrong; the engine checks `ndim >= 2 + m` before reading `W` (today the per-mode check of `W` caught it). **The entries index on a uniform frame is one array:** a tuple or a list is refused before `_uniform_index`, which then
 reads only an array's dtype (`np.asarray(index)` of a sequence goes). **The bool mixed with integers (decision 106) is
@@ -420,7 +443,9 @@ container, naming `packing.pack_vectors(scales, N=<N>)`; `ValueError` for a shap
 `_require_layout`'s). The scales are selected with the mode mask (`np.arange(N) < shape[i]`) and the Tucker supercore
 with its own masks (the down mask on the rank axis and the mode mask), **before the cast**, then multiplied: the
 output's padding is `+0.0` on both axes (today the rank padding of the supercore passes through), and junk in either
-padding, `inf` and `nan` included, reaches nothing. The TT supercore, the shape and the masks are returned as given.
+padding, `inf` and `nan` included, reaches nothing. **The TT supercore is selected with its masks** (the left bonds
+and the down mask, ruled on F3: "exact zero in every output's padding" has no exception; it is the input's echo, as the
+`'w'` echo is the engine's); its real slots are returned as given. The shape and the masks are returned as given.
 The precondition for the frontend's `scales` is the data's: anything in the padding.
 
 ### 3.7 `pack_batch`, the oracle, the backend batch
@@ -522,11 +547,14 @@ describes the tree it is in and names no slice or part. **Written in full:** §0
 ### 5.1 New tests, and what each is checked against (never the engine against itself for a value)
 
 1. **The junk matrix, against ragged** (`tests/test_sampling_uniform.py`, `TestEquivalence` and `TestHeld` extended).
-   `UniformCase` gains `junk` (`'finite'`, today's `GARBAGE` times a normal draw; `'inf'`, `±inf` by the sign of the
-   draw; `'nan'`), written into **every padded slot of every input**: every store (or the point's two), `V`, `H`, `Vc`,
+   `UniformCase` gains `junk`: `'finite'` (today's `GARBAGE` times a normal draw) and `'hostile'` (`+inf`, `-inf` and
+   `nan` in different padded slots of the same call, by the sign and size of a normal draw: a selection that lets any
+   of the three through fails it; the reviewer's F9, ruled for O3), written into **every padded slot of every input**: every store (or the point's two), `V`, `H`, `Vc`,
    `D_dot`, `L_dot` (today's `packed`), the sample's mode padding, a probe `y` and full weight (`garbage_padded`), and
    every held variable (`TestHeld`'s `dirty`). The covering design (81 cases: the nine stack configurations, the four
-   jet cases, the three kinds, the two call types) runs once per junk value. **The oracle is the ragged engine on each
+   jet cases, the three kinds, the two call types) runs **twice in the always-on tests** (`'finite'`, `'hostile'`;
+   twice today's 32 s) and **four times in the slow tier**, value by value (`0.0`, `1e3`, `inf`, `nan` each alone, a
+   `junk` of one value), so that a failure at a release is told by value (O3, ruled). **The oracle is the ragged engine on each
    element's own ragged objects** (the case draws them first and pads them; nothing is derived from the uniform
    result), compared element by element with the real block read off the ragged result's shape and **every padded slot
    of every output exactly `0`** (`check_real_and_zero`; `relative_error` of a `nan` fails, so a non-finite real block
@@ -535,8 +563,8 @@ describes the tree it is in and names no slice or part. **Written in full:** §0
    sample's values in the real block (its jet sizes a prefix: a mode with fewer jet slots has zeros after them) and
    exactly `0` in the padding.
 2. **Junk is never read** (`TestJunkIsNeverRead`, new, same file): for a subset of the covering design (each
-   configuration once per kind), the call with `inf` and with `nan` in every padded slot of every input is **bitwise
-   the call with `0.0` there**, every output, each junk array written into a copy of the clean array's own layout (the
+   configuration once per kind), the `'hostile'` call (the slow tier: `inf` and `nan` each alone) is **bitwise the call
+   with `0.0` in every padded slot of every input**, every output, each junk array written into a copy of the clean array's own layout (the
    testing note's rule for a bitwise comparison). This is the selection's property (it never computes on a padded
    slot), stronger than item 1's tolerance; the value check stays item 1's.
 3. **The cast** (decision 43): a float32 frame, a float64 full weight and `y` with `1e200` in their padding: `f`, `g`,
@@ -564,8 +592,9 @@ describes the tree it is in and names no slice or part. **Written in full:** §0
    `frame_shape`: the values the ragged twins give on the ragged objects; the module imports no frontend name.
 8. **`ut3_unscale_coordinates`** (`tests/test_data_preparation.py`): against `t3_unscale_coordinates` on the ragged
    tensor (dense, per element of a stack), `inf` and `nan` in the scales' padding and in the Tucker supercore's
-   padding (rank and mode); the output's padding exactly `0` (the real block from the ragged result's core shapes);
-   S1 to S3.
+   padding (rank and mode) and in the TT supercore's; both outputs' padding exactly `0` (the real blocks from the
+   ragged result's core shapes), the TT supercore's real block bitwise the input's; S1 to S3 (S2 with a ragged
+   sequence and with a `PackedVectors`).
 9. **`pack_batch`** (`tests/backend/test_uniform_fitting.py`): each member packed alone (the sample; `y`; the full
    weight), everything else good: B1 for each (the isolation rule of the testing note); a batch with no member: B2; a
    probe batch of `y` only at `N=None`: packed to `y`'s largest width; the packed members against a hand-written pad
@@ -574,19 +603,31 @@ describes the tree it is in and names no slice or part. **Written in full:** §0
    row of prose §0 (E1 to E13, T1 for each of the 17 twins, S1 to S3, B1 and B2, O1, O2, W1, F1): the exception type,
    the words before the first `;` exactly, and **the named fix run** (the packer the message names, with the `N` it
    names, turns the refused call into the right answer: K4's practice). Each input good in every respect but the one;
-   for E8 and E9 each supercore alone.
+   for E8 and E9 each supercore alone, given as a tuple of cores **of their ragged sizes** and of the padded sizes (F5).
+   **A `PackedVectors` row for every argument of a packed-only row** (E1 to E5, E8 to E10, S2; the class imported
+   from the frontend in the test only): the words "got a PackedVectors (its .array is the packed array)", and its
+   fix run (`.array` passed) (F1).
 11. **The program-size gate** (`tests/test_dispatch.py`, `TestTheProgramIsTheSameInD`): the 16 cases of §2.4, at `d = 3`
    and `5`: the optimized program's instruction count the same, and the traced program's equation count the same
    (the shape reads, D11). A count, not a number: the counts differ by jax version, their sameness in `d` does not.
    Skipped without jax.
 12. **The values against the tree before K5**: evidence, not a permanent test (the battery, §2.5; rerun in the build
    on the built tree against `614676f9`). The permanent check of the values is item 1's.
+13. **The packed data-space steps against the dense reference** (`tests/test_sampling_uniform.py`, F6): item 1's oracle
+   shares `jets._metric` with what it checks (D12), so one uniform engine case is checked against
+   `sampling_definitions` (no shared code): `f`, `r_block_sumsq`, `g`, `Jp_norm_sq` of the probe kind, both weights,
+   `K` and `C` present, **sizes that coincide** so that a swap cannot pass (`d = n + 1` with `order = (n,)`, `W` of size
+   `d`, `K` of size `d`); and one where the sizes differ by mode and by axis (the frame's `N_i`, the jet sizes per mode),
+   so that a left-alignment error shows by shape.
 
 **What K5's tests leave for K7, and must not pre-empt.** K7 makes the hostile fixture the default of the tests'
 helpers (`UniformCase`, `garbage_padded`, the frontend's `_fits`) with an opt-out for the tests of canonical output, and
 adds the coverage meta-test over the public uniform sampling surface. K5 adds `junk` as a parameter with today's
 default (`'finite'`), and its new tests name their junk explicitly; it does not change the helpers' defaults and writes
-no registry of cases.
+no registry of cases. **One opt-out K7's hostile default will need** (F8): `TestKpAtTTSlack`'s negative controls
+keep finite junk (with `inf` or `nan` there, the control's "the padding is not zero" fails on the junk itself, not on
+the missing mask); the build says so in their docstrings, and K7's default must leave them an explicit finite
+`junk`.
 
 ### 5.2 The tests that break, and how each is converted
 
@@ -770,8 +811,8 @@ tool of K1).
 - **D10. `utv_sampling._remasked_transpose_output` keeps its multiply.** It attaches the result tangent's masks
   (the frame's gauge masks, a different table from the engine's exit masks) and multiplies the engine's output, which
   is finite and already zero there: no junk reaches it, and selection would change nothing but signed zeros.
-- **D11. The shape reads pinned by the traced program's size** (§2.4): the optimized program cannot see them (XLA
-  removes the slices), the jaxpr can; today every case grows with `d`, on the prototype none.
+- **D11. The shape reads pinned by the traced program's size** (§2.4), counted recursively through every sub-jaxpr
+  (F7): the optimized program cannot see them (XLA removes the slices), the jaxpr can; today every case grows with `d`, on the prototype none.
 - **D12. The data-space steps keep one code path for both layouts**, the form read off the operand (`_modes`'s two
   branches): the ragged loop and the packed operation share the metric (`jets._metric`, which already takes the whole
   table against a packed array), so the two layouts cannot drift.
@@ -788,23 +829,18 @@ tool of K1).
 
 ## 9. Open points (each with a recommendation; **M** marks the maintainer's)
 
-- **O1 (M). The name of the frame's padded-width reader:** `sampling_variables.frame_padded_width(frame) -> int`
-  (§3.5). Recommended: this name (it says what it returns in the library's own words; "padded width" is the phrase of
-  `PackedVectors.N`, `from_t3(N=)` and `pack_vectors(N=)`; it sits beside `frame_shape` and `frame_stack_shape` by the
-  same `frame_` stem). Alternatives: `frame_N` (mirrors `ux.N`, but the library's first capital in a function name),
-  `frame_width` (ambiguous beside the ranks' widths `nD`, `nU`), `frame_padded_N`. A ragged frame raises (G3); the
-  alternative, returning `max(N_i)` there, would give a ragged frame a width its objects never have.
-- **O2. The engine's data-rule refusals lose their `sampling_variables:` prefix** (D5): the core's words are the
-  checkers', with no function name. Recommended: accept (they say what is wrong and in which object; the batch's
-  `check` and the oracle already show these words). The alternative, an optional `who` argument on
-  `packing._check_against_z`, changes a function K2 moved verbatim, to restore four words.
-- **O3. The cost of the junk matrix.** The covering design (81 cases) run three times (`finite`, `inf`, `nan`)
-  triples `TestEquivalence`'s time (32 s: the covering design 23 s, the maximal cases 9 s, on this laptop today). Recommended: all three on the covering design (the plan asks for
-  "junk in every padded slot of every input: finite, and `inf` and `nan`"), the bitwise item 2 on a subset; if the
-  suite's time is a concern, `inf` and `nan` on every configuration once per kind (27 cases each).
-- **O4. The program-size gate as a permanent test** (§5.1 item 11, about 15 s of compilation on CPU).
-  Recommended: permanent (the plan: "the gate that pins it"; the rule of §1.6 is a rule about all future code), in
-  `test_dispatch.py` beside the other jit tests, skipped without jax.
-- **O5. `pack_batch` refusing a packed member** (D7) changes what a backend call that ran today does (a packed batch
-  passed through `pack_batch` again was returned as it was). It is not a released behaviour (`pack_batch` is P16's;
-  2026.5.0 had `pack_sample` and `pack_data`). Recommended: refuse, as decided; the orchestrator's to confirm.
+All five are ruled (the orchestrator, round 1); the note is designed with the rulings.
+
+- **O1 (M). The name of the frame's padded-width reader:** `sampling_variables.frame_padded_width(frame) -> int`, a
+  `TypeError` on a ragged frame (§3.5); it reads the Tucker supercore's last axis, the only store that carries `N`.
+  **Ruled: put to the maintainer with this name; designed with it** (a rename is mechanical). The reasons for the name:
+  it says what it returns in the library's own words ("padded width" is the phrase of `PackedVectors.N`, `from_t3(N=)`
+  and `pack_vectors(N=)`) and sits beside `frame_shape` and `frame_stack_shape` by the same stem; the alternatives were
+  `frame_N` (the library's first capital in a function name), `frame_width` (ambiguous beside the ranks' widths),
+  `frame_padded_N`. The reviewer confirmed it.
+- **O2. The engine's data-rule refusals lose their `sampling_variables:` prefix** (D5). **Accepted.**
+- **O3. The junk matrix: two always-on runs** (`'finite'` and `'hostile'`, `+inf`, `-inf` and `nan` mixed in the
+  padding of one call), **the full matrix value by value in the slow tier** (`0.0`, `1e3`, `inf`, `nan` each alone).
+  **Ruled** (§5.1 items 1, 2).
+- **O4. The program-size gate a permanent test** in `tests/test_dispatch.py` (§5.1 item 11). **Accepted.**
+- **O5. `pack_batch` refuses a packed member** (D7). **Accepted.**

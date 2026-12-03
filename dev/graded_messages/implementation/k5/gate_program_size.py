@@ -30,6 +30,19 @@ ARGS = parser.parse_args()
 N = 7
 
 
+def n_eqns(jaxpr):
+    '''The equations of a jaxpr, recursively through every sub-jaxpr (scan, cond, pjit, custom rules).'''
+    total = 0
+    for eqn in jaxpr.eqns:
+        total += 1
+        for value in eqn.params.values():
+            for v in (value if isinstance(value, (tuple, list)) else (value,)):
+                inner = getattr(v, 'jaxpr', v)
+                if hasattr(inner, 'eqns'):
+                    total += n_eqns(inner)
+    return total
+
+
 def n_instr(txt):
     return sum(1 for line in txt.splitlines() if re.match(r'\s+(ROOT\s+)?%?[\w.\-]+ = ', line))
 
@@ -96,7 +109,7 @@ def count(kind, want, extra, d):
                                                   None if full is None else jnp.asarray(full),
                                                   jnp.asarray(V), jnp.asarray(H)]
     if ARGS.jaxpr:
-        return len(jax.make_jaxpr(f)(*args).jaxpr.eqns)
+        return n_eqns(jax.make_jaxpr(f)(*args).jaxpr)
     return n_instr(jax.jit(f).lower(*args).compile().as_text())
 
 
