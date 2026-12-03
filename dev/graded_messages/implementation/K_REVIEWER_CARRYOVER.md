@@ -921,3 +921,25 @@ six questions from reading the scripts; part R's first look).
 - **R1 is the reference for part R's values:** compare R's run with the witness against `runs/R1`, after mapping the
   renamed nodes (review §8).
 - **Part R's first checks** are the review's §8.
+
+## K4, fifth reviewer: prepared for part R (2026-12-03)
+
+Reviewer 5 of K4 (Claude) takes part R's review and K4's as a whole. **My plan: `k4/REVIEWER5_PLAN.md`** (what each
+tool shows on my copy of part R; the order of the runs; the bar; Q1 to Q6 of my preparation; K4 as a whole).
+- **My tools (`k4/reviewer_tools/r5_*`):**
+  - `r5_refusals.py`: prose §0 as the contract, 295 rows (every U/I/U7 site, E1 to E5 at each entry, B7n, T1 to T4,
+    O5a to O5d, the order rows, FIX rows that run the fix each message names). Part R copy 295 PASS (also on `tttt`);
+    part T's tree 104 PASS / 191 FAIL.
+  - `r5_scope.py BASE BUILD`: K3's `r4_scope` with part R's allowlist (written from the note and the prose).
+  - `r5_witness.py` (pytest plugin `-p r5_witness`, `R4W=<prefix>`): reviewer 4's witness plus the raises of
+    `_require_index_array`, `_require_no_edge`, `_old_sample_ragged`; `compare A B --map r5_node_map.txt` (values, then
+    the RAISED sets node by node); `refused B`. Validated against reviewer 4's R1 records (part T, 28 nodes SAME).
+  - `r5_node_map.txt`: the R-D9 renames (part T's node → part R's).
+  - `r5_mutants.py list|run TREE SCRATCH [-n N]`: 41 mutants (28 refusals dropped one site at a time, generated from
+    the tree; 13 of order, the translation's `N`, the LocalModel, E4 on a padded point, adam's words), K3's runner.
+  - `r5_q1_repro.py`: Q1's reproduction (the old call form's error words on a uniform start).
+- **Scratch:** `scratchpad/k4_reviewer5/` (`R/` my copy of part R by `remake.sh`; `T/` = `git archive HEAD`; `v265/`;
+  `out/` the records: `rel_*.json`, `pins_R.npz`, `surf_*.json`, `refusals_R.txt`, `fresh_R.txt`; `wit/` the
+  validation records; `mut/` the runner's copy). Reviewer 4's records `scratchpad/k4_reviewer4/runs/R1.gw*` are the
+  reference for values.
+- Nothing of mine is running. Context after the preparation: about 65% used.
