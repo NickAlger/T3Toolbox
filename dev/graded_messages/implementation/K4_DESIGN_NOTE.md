@@ -166,7 +166,7 @@ Log `k4/proto_suite_v.log.gz`; red list by node with its cause read off its fail
 | `test_jax_absent`'s subprocess scripts (a uniform call or a backend batch at an entry) | 2 | |
 | the frontend batch refusing a bare packed sample (B1) | 1 | `test_optimizers_frontend::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point` |
 | `fitting.LeastSquaresBatch is backend.fitting.LeastSquaresBatch` asserted | 1 | `test_least_squares_oracle::TestTheOracle::test_reachable_from_the_frontend` |
-| a user's batch type no longer `check`ed at entry (the prototype's error, corrected in the design: §3.6) | 1 | `test_optimizers_frontend::TestFrontendOnlyAndUserOracles::test_a_user_batch_without_a_draw` |
+| a user's batch type no longer `check`ed at entry (read so at revision 0; **corrected by part A's build, decision 126**: the test makes "a user's own type" by subclassing the batch's *name*, so with the frontend name the stub is a frontend batch, handed over as `.data`, and never reaches the backend's "has no take"; red under the final design too, not only the prototype's error. Part A gives the stub the backend class as base, what it subclassed before; **part R** (E1 refuses a backend batch, subclasses included) must make it a type of its own) | 1 | `test_optimizers_frontend::TestFrontendOnlyAndUserOracles::test_a_user_batch_without_a_draw` |
 
 No node is red for a numerical reason; every one is a call form or a type the design changes on purpose, or the one
 prototype error. **The uniform frontend's sampling results are otherwise right**: the tests that already passed packed
@@ -672,7 +672,8 @@ a mechanical rewrite breaks wherever the same object also serves another use):
   `test_optimizers_frontend::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point` (a
   packed batch built by hand from bare arrays: built from `PackedVectors`, and the refusal of bare arrays a row of B1),
   `test_jax_absent`'s two scripts (their uniform calls and batches converted in the script strings), and the user-batch
-  test, which passes once the design's §3.6 (the user batch's own `check`) is built.
+  test (corrected by part A's build, §2.2's row: its stub subclasses the batch's name; part A bases it on the backend
+  class, part R makes it a type of its own, since E1 refuses backend batches and their subclasses).
 
 - **MASKED by a `ValueError` (M3, round 2): a rule for part T.** A converted test whose subject is the **engine's**
   structural check of a packed operand (its `d`, its `N`) meets the frontend's U4 or U5 first, a `ValueError` too, so

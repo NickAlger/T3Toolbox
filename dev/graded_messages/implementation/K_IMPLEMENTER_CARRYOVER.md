@@ -1271,3 +1271,41 @@ data_metric written out with junk, `check` one verdict, E3 to E5, repr, pytree/j
 `test_uniform_manifold` (395 passed); the new file. **Not run:** `test_dispatch`, the rest of the suite, pages,
 examples, Sphinx (the full run waits for the orchestrator). **Not done:** the mutation pass of §5.3 (part A's rows),
 the `typ.Any` table, the handover.
+
+## K4 part A: the closer (2026-12-03; part A applied to the WORKING TREE)
+
+**On the working tree:** `stepA1 A2 A3 A3_tests A4` applied with the root, in `remake.sh`'s order, after the rulings
+of decision 126 were carried into the scripts and records: finding 1 (the prose's part-A blocks brought to what is
+built: §2's class exception line cut, §2's stale `allclose`/`corewise_equal` fence replaced by a pointer to §4.7, §3's
+class / `pack` / `prepare_batch` fences re-wrapped and the class exception line cut, §3's `unpack` doctest comment
+moved left, §4.7's two DOC blocks re-wrapped for their indent; the scripts now paste the blocks as written, no
+transform; `stepA2.py` reads the registration as §2's fence 4; the tree they make is identical to the one before, by
+`diff -r`; every part-A block found verbatim in the tree); finding 2 (note §2.2's row and §5.2's EXPECT line
+corrected; part R must make `_NoDrawBatch` a type of its own); finding 3 (accepted, for the handover). Prose §4's
+preamble now says the interim `prepare_batch` docstring is `stepA3.py`'s (`NEW_PB`). `remake.sh` takes `TREE=DIR`.
+Scratch: `scratchpad/k4_partA_close/` (`tree1` = the scripts before, `tree2` = after; `prose_to_built.py` the prose
+edit). The six touched modules' doctests: 38 passed on the working tree. **Running:** the suite `-v -n 2`
+(`scratchpad/k4_partA_close/suite_v.log`).
+**Later (the closer).** In the scripts and records, NOT yet on the working tree (the first suite run was on the tree
+as applied above): `_unwrapped` annotated (`stepA3.py`; it had none); the reviewer's N-1 (prose §3 gains "Part A's
+interim texts": the class docstring's paragraph on the entries, which part A's tree still makes true, and the interim
+`prepare_batch` docstring, moved from the script into the prose; `stepA3.py` reads them as §3's fences 7 and 8), N-2
+(build notes at revision 4; §1.8 the 0-d boolean), N-3 (`_require_packed`'s and `_accept_packed`'s `value` its own
+blank-line group, prose §1 and `stepA2.py`). `tree4` = the scripts now; its diff from the working tree is exactly
+these. Next: re-apply (git checkout the 9 library/test files, rerun the five steps), then the final suite.
+Records so far: `k4/partA/records/` (surface, import graph, kept text, any table); tools `k4/partA/` (mutants_A.py,
+surface.py, import_graph.py).
+**State (the closer, after the final suite and the gate).** On the working tree: part A whole, = `remake.sh A1 A2 A3
+A3_tests A4` from `git archive HEAD` (checked identical), including N-1 to N-3, `_unwrapped`, and the strengthened
+`allclose` test (`k4/steps/new_tests/`, copied to the tree). Final suite 1,969 passed / 92,028 subtests (log
+`k4/partA/partA_final_suite_v.log.gz`); gate steps green; mutants 29/29; jit check 17/17; released fits identical;
+records `k4/partA/records/`. **Open, waiting on the orchestrator:** the floor finding (jax 0.4.30's `vmap` rebuilds a
+pytree with `object()` leaves; our unflattens validate and refuse them; `test_packed_frontend::TestPackedVectors::
+test_jax` red on `tttt`). Prototype of the fix (validate a real leaf, build unchecked otherwise) on
+`scratchpad/k4_partA_close/tree5` (NOT the scripts, NOT the tree). The handover `K4_partA_HANDOVER.md` is written
+but for the floor cell (`__FLOOR__`).
+**Closed (the closer, 2026-12-03).** The floor fix applied as ruled (`_rebuilt` in `uniform_tucker_tensor_train`,
+both unflattens; prose §2's fence 5; `stepA2.py`/`stepA3.py`; the new test `test_vmap_reads_the_structure_and_a_real_
+rebuild_is_checked`). On the working tree: part A whole = `remake.sh A1 A2 A3 A3_tests A4` from `git archive HEAD`
+(checked identical). Final suite 1,970 passed / 92,034 subtests; gate steps green; mutants 30/30; floor 122 passed.
+Handover `K4_partA_HANDOVER.md`; records `k4/partA/records/`. Nothing running.

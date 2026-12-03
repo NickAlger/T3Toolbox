@@ -156,6 +156,7 @@ class TestPackedVectors(unittest.TestCase):
         for rtol in (1e-12, 1e-6):
             with self.subTest(rtol=rtol):
                 self.assertEqual(bool(p.allclose(q, rtol=rtol)), bool(diff <= rtol * ref))
+                self.assertEqual(bool(junked(p).allclose(q, rtol=rtol)), bool(diff <= rtol * ref))   # junk in both
         self.assertEqual(np.shape(p.allclose(q)), ())
         self.assertTrue(p.corewise_equal(PackedVectors.pack(self.y)))
         self.assertFalse(p.corewise_equal(junked(PackedVectors.pack(self.y))))   # the padding differs
@@ -186,6 +187,34 @@ class TestPackedVectors(unittest.TestCase):
         self.assertTrue(np.allclose(np.asarray(mapped), p.array.sum(axis=(0, 2)), rtol=1e-5))     # float32 under jax
         with self.assertRaisesRegex(TypeError, 'PackedVectors: array is one array'):
             jax.vmap(lambda v: v.array.sum(), in_axes=(PackedVectors(1, (4, 5, 6)),))(p)
+
+    @unittest.skipUnless(jax_available, 'jax')
+    def test_vmap_reads_the_structure_and_a_real_rebuild_is_checked(self):
+        '''jax may rebuild a pytree with placeholder leaves to read its structure (on every ``vmap`` in older jax):
+        both classes' ``vmap`` runs, what comes out is a checked object of real arrays, and a real rebuild of a wrong
+        shape is still refused.'''
+        import jax
+        p = PackedVectors.pack(self.y)
+        batch = fitting.LeastSquaresBatch('probe', (), self.y, [2.0 * v for v in self.y]).pack()
+        s = np.arange(4.0)
+        for label, objects in (('PackedVectors', p), ('batch', batch)):
+            with self.subTest(case=label, axes='(None, 0)'):                     # the object held, s mapped
+                out = jax.vmap(lambda o, si: si * sum(a.sum() for a in jax.tree_util.tree_leaves(o)),
+                               in_axes=(None, 0))(objects, s)
+                total = sum(np.sum(a) for a in jax.tree_util.tree_leaves(objects))
+                self.assertTrue(np.allclose(np.asarray(out), s * total, rtol=1e-5))
+            with self.subTest(case=label, axes='1'):                             # the object mapped on W
+                out = jax.vmap(lambda o: o, in_axes=1, out_axes=1)(objects)
+                self.assertIs(type(out), type(objects))
+                leaves = jax.tree_util.tree_leaves(out)
+                self.assertTrue(leaves and all(hasattr(a, 'shape') for a in leaves))   # real arrays, not placeholders
+                for a, b in zip(leaves, jax.tree_util.tree_leaves(objects)):
+                    self.assertTrue(np.allclose(np.asarray(a), b, rtol=1e-6))
+            with self.subTest(case=label, rebuild='a wrong shape'):              # a real rebuild is checked
+                with self.assertRaisesRegex(ValueError, 'PackedVectors: mode size 0 is 4, outside'):
+                    jax.tree_util.tree_map(lambda a: a[..., :2], objects)
+        with self.assertRaisesRegex(TypeError, 'PackedVectors: array is one array'):  # the per-leaf in_axes form
+            PackedVectors(1, (4, 5, 6))
 
 
 class TestEveryUniformMethod(unittest.TestCase):

@@ -1,7 +1,7 @@
 # K4 part A: build notes
 
 The K4 part A implementer, 2026-12-02/03, on the working tree at `35460794` (library = K3's `13439805`). Builds
-part A of `K4_DESIGN_NOTE.md` revision 3 (§7.1) from the note and `k4/prose_edits.md`, as step scripts in `k4/steps/`.
+part A of `K4_DESIGN_NOTE.md` revision 4 (§7.1; revision 3 when this note was begun, §5 takes in revision 4) from the note and `k4/prose_edits.md`, as step scripts in `k4/steps/`.
 
 ## 1. Can part A be built as written? Yes, with these readings (none changes a design row)
 
@@ -39,7 +39,8 @@ part A of `K4_DESIGN_NOTE.md` revision 3 (§7.1) from the note and `k4/prose_edi
    through (no edge).
 8. **`PackedVectors.allclose`** works on one array operation (both arrays cut to the smaller width, which holds
    every real slot, the padding selected away by a host mask), not a loop over the modes (plan §1.6). Returns a
-   Python `bool` (the signature's type).
+   boolean of shape `()` (numpy or jax, `xnp`; traceable under `jit`), as revision 4 rules (decision 124); this item
+   said a Python `bool` at revision 3. `corewise_equal` returns a Python `bool`.
 
 ## 2. The steps (each leaves the tree importable and the suite green but for the switch's own nodes)
 

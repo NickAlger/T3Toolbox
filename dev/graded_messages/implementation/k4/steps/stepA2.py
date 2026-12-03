@@ -11,7 +11,7 @@ take ``ww`` / ``c`` and ``unscale_coordinates``. ``uniform_manifold.py``: ``UT3T
 import ast
 import sys
 
-from _edit import Files, block, docstring, fence, rewrap_for, sub, wrap
+from _edit import Files, block, docstring, fence, sub, wrap
 
 F = Files(sys.argv[1])
 U = 't3toolbox/uniform_tucker_tensor_train.py'
@@ -77,17 +77,15 @@ cls_head = fence(S2, 0, after=S2)                       # decorator, class line,
 validate_doc = fence(S2, 1, after=S2)
 pack_doc = fence(S2, 2, after=S2)
 unpack_doc = fence(S2, 3, after=S2)
-registration = fence(S2, 5, after=S2)
+registration = fence(S2, 4, after=S2)
+rebuilt = fence(S2, 5, after=S2)                       # the unflattens' helper
+assert rebuilt.startswith('def _rebuilt(\n'), rebuilt[:40]
 assert cls_head.startswith('@dataclass(frozen=True, eq=False)') and cls_head.rstrip().endswith('"""'), cls_head[-80:]
 assert 'def validate(self) -> None:' in validate_doc and pack_doc.lstrip().startswith('"""Pack a ragged')
 assert unpack_doc.lstrip().startswith('"""The ragged form') and 'register_pytree_node' in registration
 validate_doc = validate_doc.split('    def validate(self) -> None:\n')[1]
-LONG = ('    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor has the shape '
-        '(4, 5, 6) ...\n')
-cls_head = sub(cls_head, LONG, '    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this '
-               'tensor ...\n', 'the class doctest line over 120 (IGNORE_EXCEPTION_DETAIL)')
-allclose_doc = docstring(rewrap_for(block('t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose'), 112), 8)
-equal_doc = docstring(rewrap_for(block('t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.corewise_equal'), 112), 8)
+allclose_doc = docstring(block('t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose'), 8)   # §4.7, as
+equal_doc = docstring(block('t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.corewise_equal'), 8)   # written
 
 CLASS = cls_head + '''    array:       NDArray            # (d,)+lead+(N,), ndim >= 2: the packed object; a jax pytree leaf
     mode_sizes:  Tuple[int, ...]    # len=d, (N_0, ..., N_(d-1)), each 0 <= N_i <= N: the real widths; static (aux)
@@ -231,6 +229,7 @@ def _real_slots(
 def _require_packed(
         value:  typ.Union[PackedVectors, typ.Sequence[NDArray], NDArray],   # what was given; anything is refused but
                                                                            #   a PackedVectors
+
         name:   str,                        # its parameter: 'ww', 'c', 'scales', 'r'
         who:    str,                        # the method: 'UniformTuckerTensorTrain.probe'
         noun:   str,                        # 'this tensor' | 'this tangent' | 'the frame' | 'the batch'
@@ -264,6 +263,7 @@ def _require_packed(
 def _accept_packed(
         value:  typ.Union[PackedVectors, typ.Sequence[NDArray], NDArray],   # a PackedVectors, or the ragged or bare
                                                                            #   packed form the method also takes
+
         name:   str,                        # as _require_packed
         who:    str,
         noun:   str,
@@ -278,6 +278,8 @@ def _accept_packed(
         return _require_packed(value, name, who, noun, shape, N, order)
     return value
 
+
+''' + rebuilt + '''
 
 '''
 t = sub(t, 'def _check_sample(\n', CLASS + 'def _check_sample(\n', 'the class')

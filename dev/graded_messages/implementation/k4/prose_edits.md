@@ -186,6 +186,7 @@ class PackedVectors(common.ExplicitEquality):
 def _require_packed(
         value:  typ.Union[PackedVectors, typ.Sequence[NDArray], NDArray],   # what was given; anything is refused but
                                                                            #   a PackedVectors
+
         name:   str,                        # its parameter: 'ww', 'c', 'scales', 'r'
         who:    str,                        # the method: 'UniformTuckerTensorTrain.probe'
         noun:   str,                        # 'this tensor' | 'this tangent' | 'the frame' | 'the batch'
@@ -476,7 +477,7 @@ class PackedVectors(common.ExplicitEquality):
     >>> ux.probe(PackedVectors.pack([np.random.randn(7, N) for N in (4, 5, 5)]))   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor has the shape (4, 5, 6) ...
+    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor ...
     """
 ```
 
@@ -545,23 +546,8 @@ axis (N >= max(mode_sizes)); a uniform method takes a PackedVectors of its own N
         """
 ```
 
-`allclose`, `corewise_equal` (ruled, decision 117; the reviewer's detail: different mode sizes raise):
-
-```python
-        """Whether what the two objects REPRESENT is numerically equal: the real parts of all modes,
-        ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other
-        ``allclose``); the padding and the packed width ``N`` are not read. Structural mismatches raise, as for a
-        ``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors`` (``TypeError``), other mode sizes or arrays of
-        other shapes but in ``N`` (``ValueError``). ``rtol=None`` is the ambient jax-aware default
-        (:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise check is
-        :py:meth:`corewise_equal`; ``==`` is not defined."""
-
-        """Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding
-        included. ``False`` on any mismatch (another type among them), never raises. For what the objects represent use
-        :py:meth:`allclose`."""
-```
-
-(Their doctests are written with the other listed texts, before the build.)
+`allclose`, `corewise_equal` (ruled, decision 117; the reviewer's detail: different mode sizes raise): their texts in
+full, with their doctests, are §4.7's (revision 4; the build pastes them from there).
 
 The module's `__all__` gains `'PackedVectors'` (first); the module docstring gains one sentence after its first
 paragraph: "Its per-mode objects (the samples and the outputs of sampling, a fit's probe data) are
@@ -574,12 +560,35 @@ The pytree registration, beside the `UniformTuckerTensorTrain`'s, with its comme
 ```python
     # PackedVectors as a jax pytree: the array is the (traced) child; the mode sizes, a tuple of Python ints, are the
     # static aux_data (value-hashed: two objects of the same sizes are one compilation key, so a fit that draws a new
-    # sample of the same sizes each step does not recompile).
+    # sample of the same sizes each step does not recompile). Rebuilt through _rebuilt: checked, unless jax's leaves
+    # are placeholders.
     jax.tree_util.register_pytree_node(
         PackedVectors,
         lambda v: ((v.array,), v.mode_sizes),
-        lambda aux, children: PackedVectors(children[0], aux),
+        lambda aux, children: _rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),
     )
+```
+
+The private helper both classes' unflattens share (after `_accept_packed`; the orchestrator's ruling of 2026-12-03 on the
+close's floor finding):
+
+```python
+def _rebuilt(
+        cls:     type,                       # PackedVectors, or the frontend LeastSquaresBatch
+        leaves:  typ.Sequence[object],       # the leaves jax rebuilds it from (tree_leaves of its children)
+        fields:  typ.Dict[str, object],      # the constructor's arguments, by name
+) -> object:                                 # an instance of cls
+    '''A pytree's unflatten: the object made by its constructor, which checks it, when every leaf is a real value
+    (an array, a tracer, a ``jax.ShapeDtypeStruct``, a number, ``None``); otherwise its fields set as given, unchecked.
+    jax rebuilds a pytree with placeholder leaves to read its structure (older versions on every ``vmap``); such an
+    object stays inside jax and is never returned to a user, while a real rebuild is still checked.'''
+    if all(leaf is None or isinstance(leaf, numbers.Number) or all(hasattr(leaf, a) for a in ('shape', 'ndim', 'dtype'))
+           for leaf in leaves):
+        return cls(**fields)
+    obj = object.__new__(cls)
+    for name, value in fields.items():
+        object.__setattr__(obj, name, value)
+    return obj
 ```
 
 ---
@@ -598,11 +607,11 @@ class LeastSquaresBatch:
     The frontend twin of :py:class:`t3toolbox.backend.fitting.LeastSquaresBatch` (the same name, one level down), with
     the same fields and arguments: ``LeastSquaresBatch(kind, order, sample, y, *, block_weight=None, full_weight=None,
     minibatch_scale=None, drawn_indices=None)``. What it adds is the widths: packed, its per-mode members (the sample of
-    probe and apply, the probe kind's ``y`` and full weight) are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`,
-    which carry the mode sizes they were packed from, so a packed batch is checked against a point where it enters.
-    Apply's and entries' data, the entries index (one integer array ``(d,) + W`` when packed) and the block weight have no
-    edge and are bare arrays. :py:attr:`data` is the backend batch of the same fields, what the frontend hands the
-    backend (a ``PackedVectors`` as its ``.array``).
+    probe and apply, the probe kind's ``y`` and full weight) are
+    :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, which carry the mode sizes they were packed from,
+    so a packed batch is checked against a point where it enters. Apply's and entries' data, the entries index (one
+    integer array ``(d,) + W`` when packed) and the block weight have no edge and are bare arrays. :py:attr:`data` is
+    the backend batch of the same fields, what the frontend hands the backend (a ``PackedVectors`` as its ``.array``).
 
     Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with :py:meth:`pack` for a uniform point;
     :py:meth:`unpack` is the way back.
@@ -611,10 +620,10 @@ class LeastSquaresBatch:
     has; the per-mode members in one form. A registered jax pytree: the members are its children (a ``PackedVectors``
     with its mode sizes static), the kind and the order static; it is checked again when jax rebuilds it.
 
-    Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes this
-    class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed batch of its mode sizes
-    and its ``N``. A batch of a user's own type passes with its arrays unread; its ``check``, if it has one, is called
-    where it enters. ``==`` is not defined (compare the fields you mean).
+    Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes
+    this class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed batch of its mode
+    sizes and its ``N``. A batch of a user's own type passes with its arrays unread; its ``check``, if it has one, is
+    called where it enters. ``==`` is not defined (compare the fields you mean).
 
     Examples
     --------
@@ -645,7 +654,7 @@ class LeastSquaresBatch:
     >>> LeastSquaresBatch('probe', (), packed.sample, y_bad)          # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample has (4, 5, 6)
+    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample ...
     """
 ```
 
@@ -660,10 +669,11 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
         entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, by default the largest mode
         size of the ragged per-mode members (the sample's, or a probe ``y``'s or full weight's when there is no sample);
         a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is needed. A
-        batch with no per-mode member (made for ``data_metric`` alone) has nothing to pack: a ``ValueError``. The packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its
-        own words: ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by
-        mode, whose widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a
-        mode size: each a ``ValueError``. A batch packed already raises a ``TypeError``."""
+        batch with no per-mode member (made for ``data_metric`` alone) has nothing to pack: a ``ValueError``. The
+        packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its own words:
+        ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by mode, whose
+        widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a mode size:
+        each a ``ValueError``. A batch packed already raises a ``TypeError``."""
 ```
 
 `unpack` (decision 120; its doctest run on the prototype, `drafts/doc_batch_unpack.txt`):
@@ -690,7 +700,7 @@ PackedVectors as its array: what the frontend hands the backend, and what an ora
         >>> ww = [np.random.randn(5, N) for N in (4, 5, 6)]                  # W = (5,)
         >>> y = [np.random.randn(5, N) for N in (4, 5, 6)]
         >>> packed = LeastSquaresBatch('probe', (), ww, y).pack(N=8)
-        >>> ragged = packed.unpack()                                       # the ragged batch: the widths from the mode sizes
+        >>> ragged = packed.unpack()                               # the ragged batch: the widths from the mode sizes
         >>> print(ragged)
         t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
         >>> print([a.shape for a in ragged.sample], all(bool(np.array_equal(a, b)) for a, b in zip(ragged.y, y)))
@@ -752,12 +762,40 @@ entries batch packed: `packed` with no mode sizes; no per-mode member: `no per-m
     '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
     optimizers, a validation batch and each batch a user's draw returns share it): a frontend
     :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
-    width (two static tuples); then, on both layers, it is checked whole (``batch.check(x.shape,
-    stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes: structural, before any work),
-    unless ``check=False`` (a draw's batch, every step). It returns the batch's :py:attr:`~LeastSquaresBatch.data`, the
-    backend batch. A backend ``LeastSquaresBatch`` is refused (its packed members carry no widths, so nothing could
-    compare them); a batch of any other type, a user's own, passes with its arrays unread, its ``check`` called if it
-    has one. The engine checks the packed form again on every call (the backend user's checks).'''
+    width (two static tuples); then, on both layers, it is checked whole
+    (``batch.check(x.shape, stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes:
+    structural, before any work), unless ``check=False`` (a draw's batch, every step). It returns the batch's
+    :py:attr:`~LeastSquaresBatch.data`, the backend batch. A backend ``LeastSquaresBatch`` is refused (its packed
+    members carry no widths, so nothing could compare them); a batch of any other type, a user's own, passes with its
+    arrays unread, its ``check`` called if it has one. The engine checks the packed form again on every call (the
+    backend user's checks).'''
+```
+
+**Part A's interim texts** (part A's tree still takes the backend batch, and a ragged frontend batch on a uniform point, packing it; part R replaces each by the final text above). The class docstring's paragraph on the entries, in place of its paragraph "Every frontend entry ...":
+
+```text
+    Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes
+    this class: a ragged point a ragged batch, a uniform point a packed batch of its mode sizes and its ``N``; a packed
+    batch on a ragged point is refused (:py:meth:`unpack` is the way back). A ragged batch on a uniform point is packed
+    there to the point's ``N``, and a backend :py:class:`t3toolbox.backend.fitting.LeastSquaresBatch` is still taken as
+    before. A batch of a user's own type passes with its arrays unread; its ``check``, if it has one, is called where it
+    enters. ``==`` is not defined (compare the fields you mean).
+```
+
+`prepare_batch`'s docstring:
+
+```text
+    '''The frontend's batch handling, the one place for it (private to the frontend; the optimizers and
+    :py:func:`local_model` share it). A frontend :py:class:`LeastSquaresBatch` packed for a uniform ``x`` must have its
+    mode sizes and its ``N`` (two static tuples), and is checked whole (``batch.check(x.shape,
+    stack_shape=x.stack_shape)``, on its members unpacked with its mode sizes: structural, before any work) unless
+    ``check=False``; a packed one is refused for a ragged ``x``; the backend gets its
+    :py:attr:`~LeastSquaresBatch.data`.
+    A ragged frontend batch, and a backend ``LeastSquaresBatch``, are checked (``batch.check``, when the batch has it;
+    O-18: the data and the full weight of a stacked ``x`` carry its stack ``C``, of size 1 where they are shared) and,
+    for a uniform ``x``, packed with :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`. A backend batch already
+    packed for a uniform ``x`` is neither checked (the checker reads the ragged form) nor packed again; a batch of
+    another type passes unchanged, its ``check`` called if it has one.'''
 ```
 
 ---
@@ -789,8 +827,14 @@ of method**, true of part A's tree (part R replaces the docstring by the text be
   sizes and ``N`` (then checked by its mode sizes; the ragged form by ``check_coordinate_scales`` as before)."
 - The entries methods (`entries`, `entries_corewise_transpose`, `entries_corewise_tangent`, `entries_corewise_hessian`,
   `UT3Tangent.entries`, `UT3Tangent.entries_transpose`): **unchanged in part A** (they still take a tuple, a list or an
-  array; the refusal of a tuple is part R's). `PackedVectors`, the frontend batch (§2, §3), `allclose` / `corewise_equal` (§4.7) and
-the backend batch's sentence and `__repr__` (§4.8) are part A's and true of every later tree.
+  array; the refusal of a tuple is part R's).
+- `prepare_batch` (private): part A still takes the backend batch, so §3's docstring (which says it is refused) is part
+  R's; part A's tree has an interim docstring, written in `k4/steps/stepA3.py` (`NEW_PB`).
+
+`PackedVectors`, the frontend batch (§2, §3, but §3's `prepare_batch`), `allclose` / `corewise_equal` (§4.7) and
+the backend batch's sentence and `__repr__` (§4.5) are part A's and true of every later tree. Part A's blocks are as
+built: where a line passed 120 columns once indented, the block is re-wrapped and a doctest's exception line cut to
+`...` under `IGNORE_EXCEPTION_DETAIL`, the words unchanged (decision 126).
 
 **One wording, everywhere** (the finite-junk promise until K5): "Its padding may hold any finite value; it does not reach
 a real entry." A refusal's words are §0's.
@@ -1432,14 +1476,15 @@ the optimizers.
 <!-- DOC t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose -->
 ```text
 Whether what the two objects REPRESENT is numerically equal: their real parts, all modes together,
-``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other ``allclose``),
-**one verdict for the whole object, its stacks included** (the class cannot tell a stack of base points from the sample
-or jet axes, so it gives no verdict per stack element, as a ``UniformTuckerTensorTrain``'s does). The padding and the
-packed width ``N`` are not read. It returns a boolean of shape ``()``, numpy or jax as the arrays are, and runs under
-``jax.jit``; reduce it with ``bool(...)``. Structural mismatches raise, as for a ``UniformTuckerTensorTrain``:
-``other`` not a ``PackedVectors`` (``TypeError``), other mode sizes, or arrays whose shapes differ but in ``N``
-(``ValueError``). ``rtol=None`` is the ambient jax-aware default (:py:func:`t3toolbox.safety.comparison_rtol`),
-``atol=None`` zero. The bitwise check is :py:meth:`corewise_equal`; ``==`` is not defined.
+``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other
+``allclose``), **one verdict for the whole object, its stacks included** (the class cannot tell a stack of base
+points from the sample or jet axes, so it gives no verdict per stack element, as a
+``UniformTuckerTensorTrain``'s does). The padding and the packed width ``N`` are not read. It returns a boolean
+of shape ``()``, numpy or jax as the arrays are, and runs under ``jax.jit``; reduce it with ``bool(...)``.
+Structural mismatches raise, as for a ``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors``
+(``TypeError``), other mode sizes, or arrays whose shapes differ but in ``N`` (``ValueError``). ``rtol=None`` is
+the ambient jax-aware default (:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise
+check is :py:meth:`corewise_equal`; ``==`` is not defined.
 
 >>> import numpy as np
 >>> from t3toolbox import PackedVectors
@@ -1455,8 +1500,8 @@ ValueError: PackedVectors.allclose: other has the mode sizes (4, 6), where this 
 
 <!-- DOC t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.corewise_equal -->
 ```text
-Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included. A Python
-``bool``, ``False`` on any mismatch (another type among them), never raises, as
+Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included.
+A Python ``bool``, ``False`` on any mismatch (another type among them), never raises, as
 ``UniformTuckerTensorTrain.corewise_equal`` (eager: it reads the values). For what the objects represent use
 :py:meth:`allclose`.
 ```

@@ -7,7 +7,7 @@ pass ``who`` (``_setup``, ``_frontend_draw``, ``newton_cg``'s validation batch).
 """
 import sys
 
-from _edit import Files, block, fence, fit_long, sub
+from _edit import Files, block, fence, sub
 
 F = Files(sys.argv[1])
 P = 't3toolbox/fitting.py'
@@ -17,13 +17,11 @@ t = F[P]
 assert 'class LeastSquaresBatch' not in t, 'built already'
 
 S3 = '## 3. The frontend `LeastSquaresBatch`: the texts in full'
-cls_head, pack_doc, unpack_doc, take_doc, metric_doc, check_doc, _ = (fit_long(fence(S3, k)) for k in range(7))
-cls_head = sub(cls_head, '    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), '
-               'where the sample has (4, 5, 6)\n', '    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the '
-               'mode sizes (4, 5, 5), where the sample ...\n', 'a doctest line over 120 (IGNORE_EXCEPTION_DETAIL)')
-unpack_doc = sub(unpack_doc, '        >>> ragged = packed.unpack()                                       # the ragged',
-                 '        >>> ragged = packed.unpack()                               # the ragged',
-                 'a doctest comment over 120 (its column moved left)')
+cls_head, pack_doc, unpack_doc, take_doc, metric_doc, check_doc, _, interim_entries, interim_pb = (
+    fence(S3, k) for k in range(9))                                       # as written; 7, 8: part A's interim texts
+FINAL_ENTRIES = cls_head[cls_head.index('    Every frontend entry ('):cls_head.index('    Examples\n')].rstrip('\n') + '\n'
+cls_head = sub(cls_head, FINAL_ENTRIES, interim_entries, 'the interim paragraph on the entries (part R: the final)')
+assert interim_pb.startswith("    '''The frontend's batch handling") and interim_pb.endswith("'''\n"), interim_pb[-40:]
 assert cls_head.startswith('@dataclass(frozen=True, eq=False, init=False)\nclass LeastSquaresBatch:\n')
 for doc, start in ((pack_doc, 'This batch packed'), (unpack_doc, 'This batch ragged'), (take_doc, 'A draw'),
                    (metric_doc, 'The data metric'), (check_doc, 'Check this batch')):
@@ -71,7 +69,9 @@ def _member_form(
     return None
 
 
-def _unwrapped(value):
+def _unwrapped(
+        value:  typ.Optional[typ.Union[ut3.PackedVectors, typ.Sequence, NDArray, numbers.Number]],  # a member, as given
+) -> typ.Optional[typ.Union[typ.Sequence, NDArray, numbers.Number]]:    # a PackedVectors' array; any other as given
     \'\'\'A member as the backend batch holds it: a PackedVectors as its array, anything else as it is.\'\'\'
     return value.array if isinstance(value, ut3.PackedVectors) else value
 
@@ -284,18 +284,7 @@ NEW_PB = '''def prepare_batch(
         what:   str = 'the batch',           # 'the validation batch' | 'the batch a draw returned'
         check:  bool = True,                 # False: a ragged batch is not checked (a draw's, every step)
 ) -> typ.Optional[typ.Union['t3toolbox.backend.fitting.LeastSquaresBatch', object]]:   # what the backend takes
-    \'\'\'The frontend's batch handling, the one place for it (private to the frontend; the optimizers and
-    :py:func:`local_model` share it). A frontend :py:class:`LeastSquaresBatch` packed for a uniform ``x`` must have its
-    mode sizes and its ``N`` (two static tuples), and is checked whole (``batch.check(x.shape,
-    stack_shape=x.stack_shape)``, on its members unpacked with its mode sizes: structural, before any work) unless
-    ``check=False``; a packed one is refused for a ragged ``x``; the backend gets its
-    :py:attr:`~LeastSquaresBatch.data`.
-    A ragged frontend batch, and a backend ``LeastSquaresBatch``, are checked (``batch.check``, when the batch has it;
-    O-18: the data and the full weight of a stacked ``x`` carry its stack ``C``, of size 1 where they are shared) and,
-    for a uniform ``x``, packed with :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`. A backend batch already
-    packed for a uniform ``x`` is neither checked (the checker reads the ragged form) nor packed again; a batch of
-    another type passes unchanged, its ``check`` called if it has one.\'\'\'
-    if batch is None:
+''' + interim_pb + '''    if batch is None:
         return None
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     if isinstance(batch, LeastSquaresBatch):
@@ -330,10 +319,13 @@ t = sub(t, '''        lambda geometry, children: LocalModel(geometry, children[0
         '''        lambda geometry, children: LocalModel(geometry, children[0]))
     # The frontend LeastSquaresBatch as a jax pytree: its six members are the children (a PackedVectors is itself a
     # node, its mode sizes in the treedef), the kind and the order the static aux_data, as for the backend batch.
+    # Rebuilt through ut3._rebuilt: checked, unless jax's leaves are placeholders.
     jax.tree_util.register_pytree_node(
         LeastSquaresBatch,
         lambda b: (tuple(getattr(b, name) for name in _BATCH_FIELDS), (b.kind, b.order)),
-        lambda aux, children: LeastSquaresBatch(*aux, **dict(zip(_BATCH_FIELDS, children))))''', 'the pytree')
+        lambda aux, children: ut3._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),
+                                           dict(zip(('kind', 'order') + _BATCH_FIELDS, aux + tuple(children)))))''',
+        'the pytree')
 for imp in ('import numbers\n', 'import t3toolbox.backend.packing as packing\n'):
     assert imp not in t, imp
 t = sub(t, 'import functools as ft\n', 'import functools as ft\nimport numbers\n', 'numbers')
