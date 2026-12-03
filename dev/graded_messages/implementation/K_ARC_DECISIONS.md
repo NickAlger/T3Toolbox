@@ -1078,3 +1078,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      numpy's raw message; the raw-backend paths (the backend batch's reader of `W`; two probe-data refusals in
      `jets`) that do not name `.unpack()`. The chain remade on part T's final scripts equals the builder's and the
      working tree; 17 of 17 mutants killed.
+135. **Part T approved and committed on `k4-wip`** (2026-12-03, 09:20 CT; signed off in round 1 with no blocking or
+     should-fix finding). The reviewer's evidence: the suite twice with its witness, on part A's tests and on part
+     T's final ones (1,977 nodes the same by node and subtest label); the values on the real modes node by node
+     (about 758,000 hashes: 1,976 nodes the same, none differing only in padding, one differing by design: the
+     masked test that now reaches the check it is named for; the recorded exceptions changed on that node only);
+     the AST diff (no exception type, regex, assertion, `subTest` or case lost); the forms against the 13 nodes
+     left for part R (11 still hand the uniform frontend a form part R refuses, all listed, none unlisted; the two
+     the forms cannot show confirmed by a run and by reading); 15 mutants on one library with both sets of tests
+     (no lost kill on the common and new paths; three expected losses on the path part R removes). **For the
+     backlog, found in passing:** `test_fitting::TestUniformLayerLocalModel::test_same_frame_guard` draws from the
+     global random generator unseeded (the suite is described as seeded per test). **For the maintainer, noticed by
+     two agents:** an untracked, git-ignored file `t3toolbox/backend/.claude/settings.local.json` from June sits
+     inside the package directory; left alone.

@@ -905,3 +905,19 @@ six questions from reading the scripts; part R's first look).
   model the wrapping). The left list was made on the changed files only, not the suite.
 - **Not run yet (waiting for the handover):** R0, R1 (full suite `-v -n 2` with the witness, A and T), the mutants,
   the slow node. Nothing of mine is running.
+
+### K4, fourth reviewer: part T reviewed (2026-12-03)
+
+`K4_partT_REVIEW_r1.md`: **SIGN OFF**, four minors.
+- **What it rests on:**
+  - R0 (part A's tests) and R1 (part T's), full `-v -n 2` with `r4_witness.py`: 1,971 passed and 92,043 subtests each.
+  - The tally by label: 1,977 SAME.
+  - The values: 1,976 SAME, 0 PADDING-ONLY, 1 DIFFER (the masked node, by design).
+  - Forms on R1: 11 nodes, all listed; the other 2 of the 13 explained, and the O2 sweep confirmed by a patched run.
+  - 15 mutants: no lost kill on a kept path.
+  - The slow node: SAME.
+- **Logs:** `k4/reviewer_tools/r4_R0_partA_suite_v.log.gz`, `r4_R1_partT_suite_v.log.gz`.
+- **Records:** in `scratchpad/k4_reviewer4/`: `runs/R0.gw*`, `R1.gw*`, `S0.main`, `S1.main`; `mut/`.
+- **R1 is the reference for part R's values:** compare R's run with the witness against `runs/R1`, after mapping the
+  renamed nodes (review §8).
+- **Part R's first checks** are the review's §8.
