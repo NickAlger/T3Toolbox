@@ -1,11 +1,12 @@
-"""K4 part T: ``tests/test_frontend_sampling.py``. Of the red list's 5 nodes, 3 are converted here, with the masked
-node of the design's §5.2 (F14); 2 are left for part R (refusal and mirroring tests: ``k4/partT_LEFT_FOR_PART_R.txt``).
+"""K4 part T: ``tests/test_frontend_sampling.py``. Of the red list's 5 nodes, 2 are converted here and 1 in part,
+with the masked node of the design's §5.2 (F14); 3 are left for part R (refusal and mirroring tests:
+``k4/partT_LEFT_FOR_PART_R.txt``).
 
-- ``TestEachMethodIsItsBackendFunction::test_the_uniform_classes`` (CALL-U): the two sample forms stay two cases with
-  their labels; the uniform call gets each in the new form: the ragged sample ``PackedVectors.pack(s, N=6,
-  order=order)`` (the fixture's N), the packed array ``PackedVectors(su, x.shape)``; a probe result, a
-  ``PackedVectors`` for both now, is checked to be one and compared ``.unpack()`` with the ragged method, as the
-  packed case was. The entries index is one array already (unchanged).
+- ``TestEachMethodIsItsBackendFunction::test_the_uniform_classes`` (CALL-U, in part): only the case labelled
+  ``packed`` is converted: the uniform call gets ``PackedVectors(su, x.shape)``, its probe result checked to be a
+  ``PackedVectors`` and compared ``.unpack()`` with the ragged method. The case labelled ``ragged`` is a test of the
+  old form's acceptance and stays as it was (part T's review: no label may describe a call it no longer makes); the
+  node is left for part R, where that case becomes the refusal's row. The entries index is one array already.
 - ``TestTheChecks::test_an_integer_order_raises_a_type_error`` (MASKED, F14): the uniform call gets a
   ``PackedVectors``, so the integer order reaches the order check (the engine's ``TypeError``), not the container's.
 - ``TestTheChecks::test_a_direction_is_a_pair_of_core_sequences`` (CALL-U; its subject the direction's refusal): the
@@ -34,16 +35,17 @@ t = sub(t, """                for form, su in forms:
                                 self.assertIsInstance(got, tuple)
                             self.assertLess(relerr(got, ref), 1e-12)
 """, """                for form, su in forms:
-                    if kind != 'entries':                    # the uniform frontend takes a PackedVectors
-                        su = (ut3.PackedVectors.pack(su, N=6, order=order) if form == 'ragged'
-                              else ut3.PackedVectors(su, x.shape))
+                    if form == 'packed':                     # the uniform frontend's form: a PackedVectors
+                        su = ut3.PackedVectors(su, x.shape)
                     with self.subTest(kind=kind, order=order, sample=form):
                         for name, args in (('', ()), ('_corewise_tangent', (None,))):
                             ref = getattr(x, kind + name)(tuple(s), *([y.data] if args else []), **kw)
                             got = getattr(xu, kind + name)(su, *([yu.data[:2]] if args else []), **kw)
-                            if kind == 'probe':
+                            if kind == 'probe' and form == 'packed':
                                 self.assertIsInstance(got, ut3.PackedVectors)
                                 got = got.unpack()
+                            elif kind == 'probe':
+                                self.assertIsInstance(got, tuple)
                             self.assertLess(relerr(got, ref), 1e-12)
 """)
 t = sub(t, """        ww = sample_of('probe', self.rng)

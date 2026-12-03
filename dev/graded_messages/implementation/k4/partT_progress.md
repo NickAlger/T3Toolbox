@@ -5,6 +5,8 @@ A3_tests A4` from `git archive HEAD`, identical to the working tree's `t3toolbox
 + the part-T steps; `AS`, `TS` = `A`, `T` + the part-R shim `k4/partT_shim.py`; `run.sh TREE LOG FILES` one light
 `-v -n 2` run; `reds.py LOG` the red nodes of a log; logs in `logs/`).
 
+**After part T's review (the closer, 2026-12-03; `../K4_partT_HANDOVER.md` §1, §2):** `test_frontend_sampling::test_the_uniform_classes`'s `ragged` case restored as it was (only the `packed` case converted; the node left for part R), and three nodes added to the left list (now 13): that node, `test_oracle_sweep::TestO2ModelOracleSweep::test_full_sweep` (a reader of a uniform probe model's jacobian as a bare array; not visible to the shim), `test_optimizers_frontend::TestReview4aChecks::test_frame_on_a_corewise_geometry_raises_structurally` (unchanged by T). The table below is the implementer's, before that.
+
 **How the left-for-R list is made: by a run.** `k4/partT_shim.py` approximates part R's refusals on a copy (U1 to U3
 at `_accept_packed` and `unscale_coordinates`, I1 to I3 at the uniform entries methods, E1 and E2 at `prepare_batch`,
 both lifted inside a call the 2026.5.0 translation rewrote). Each converted file is run on `T` (must equal `A`: passed,
@@ -13,7 +15,7 @@ shim on `A` reproduces the red list's 30 nodes of `test_uniform_probing` exactly
 
 **Steps** (`k4/steps/`, in `remake.sh`'s order after part A's): `T_derivative_data`, `T_uniform_probing`, `T_frontend_sampling`, `T_data_preparation`, `T_typed`, `T_uniform_tucker_tensor_train`, `T_fits`, `T_fitting`, `T_oracle_sweeps`, `T_optimizers_frontend`, `T_dispatch`, `T_ragged_sequences`, `T_sharing`, `T_aligned_padded_frame_frontend`, `T_jax_absent` (the list is complete: every file of the red list has its step)
 
-**Reproduction (checked):** `TREE=<dir> ./remake.sh A1 A2 A3 A3_tests A4 T_derivative_data T_uniform_probing
+**Reproduction (on the tree, 2026-12-03, after part A's commit `b5be7453`):** `remake.sh` now starts from `b5be7453`, so `TREE=<dir> ./remake.sh T_derivative_data ... T_jax_absent` (the 15 steps alone) gives the working tree's `t3toolbox/`, `tests/`, `examples/` (`diff -r`); `BASE=b5be7453^ ./remake.sh A1 A2 A3 A3_tests A4 A5 T_...` both parts. Before the commit, as checked by part T's implementer: `TREE=<dir> ./remake.sh A1 A2 A3 A3_tests A4 T_derivative_data T_uniform_probing
 T_frontend_sampling T_data_preparation T_typed T_uniform_tucker_tensor_train T_fits T_fitting T_oracle_sweeps
 T_optimizers_frontend T_dispatch T_ragged_sequences T_sharing T_aligned_padded_frame_frontend T_jax_absent` from
 `git archive HEAD` gives `t3toolbox/` and `tests/` identical to `T` (`diff -r`). Part T changes 18 files under

@@ -1331,3 +1331,28 @@ the shim; `suite_v.log` the after-review suite). Pitfall met: a `skipTest` insid
 skipped on the floor's pytest (no subtests plugin), hiding its other rows: a version- or behaviour-dependent row goes
 in a node of its own. Part T's steps apply after A5 unchanged (checked on `T`). **Part T is NOT yet on the tree**
 (job 2 waits for the orchestrator's word, after part A's commit).
+
+## K4 part R: the build (the part R implementer, 2026-12-03; step scripts on a scratch copy, nothing on the working tree)
+
+**Read first:** `K4_partR_BUILD_NOTES.md` (readings of the note and prose, the step order, each step's red nodes) and
+`k4/partR_progress.md` (the table of steps and their light runs). **Steps** `k4/steps/`: `stepR1.py` (the translation:
+`_old_sample_ragged` T1/T2, the frontend batch, packed at `x0.N`), `stepR2.py` (`prepare_batch` final E1/E2, `_is_packed`
+gone, the class paragraph, `LocalModel.batch`/`residual`/`jacobian`, the draw's and the validation batch's type before
+their kind, §4.3/§4.4/§6 texts), `stepR3.py` (the uniform methods take `PackedVectors` only: `_require_index_array`,
+`_require_no_edge` (U7), §1's signatures, §4.1/§4.2's docstrings, `_accept_packed`/`_check_sample`/`_as_index`
+deleted), `stepR4.py` (pages: §5's passage, §4.8, §6), `stepR_tests.py` (the 10 left nodes and the coordinator's 3
+additions), `stepR_new_tests.py` (+ `new_tests/partR_*.py.txt`: note §5.1 items 2's entries half, 3, 5, 6, 8, 9 in
+`test_packed_frontend.py`). Remake: `TREE=<dir> ./remake.sh T_derivative_data ... T_jax_absent R1 R2 R3 R4 R_tests
+R_new_tests` (on `b5be7453`; `remake.sh`'s comment says so). Mutants: `k4/mutants_R.py ROOT SCRATCH PYTHON` (12 rows).
+Scratch `scratchpad/k4_partR_build/` (`tree2` = the full chain; `run.sh LOG ARGS` runs pytest there; `longlines.py
+STEP TREE`; logs in `logs/`). **Pitfalls met:** the prose's long lines (the passage, the index comment, a return
+comment) re-wrapped by decision 126's rule; `_require_packed` is one character longer than `_accept_packed`, so the
+continuation lines move right by one (`stepR3.require_calls`); a test that checks its own source for the word `backend`
+must not contain the word; an entries batch with the index as one array is packed already (`pack()` refuses it).
+Part T's step `stepT_frontend_sampling.py` was revised at 04:39 (its `ragged` case restored); `stepR_tests.py`
+converts the revised text, so part R needs part T's revised steps.
+**Later (same, after part A's commit `b5be7453`).** Part T is ON the working tree, uncommitted: the 15 `T_*` steps
+applied with the root (`remake.sh` now starts from `b5be7453`; `BASE=b5be7453^` for part A's steps), then
+`stepT_frontend_sampling.py` changed after part T's review (the `ragged` case of `test_the_uniform_classes` restored)
+and that file re-made from `HEAD` by the step. The left list has 13 nodes. Suite, shim (whole suite), slow tier and
+floor all run and recorded: `K4_partT_HANDOVER.md`. Nothing running.
