@@ -150,7 +150,8 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N)
                 oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, data)
-                _, front = topt.newton_cg(geometry, oracle, batch, start, max_newton=3, padded_from=old,
+                fbatch = batch if layer == 'ragged' else batch.pack(N=start.N)      # a uniform start: packed
+                _, front = topt.newton_cg(geometry, oracle, fbatch, start, max_newton=3, padded_from=old,
                                           padded_max_passes=4)
                 if layer == 'ragged':                       # the backend twin, built here (start and old minimal)
                     geom, cores, bbatch = bgeo.ManifoldGeometryOps(), start.data, batch.data

@@ -71,13 +71,13 @@ def _model(geometry, x, kind, sample, data, order=None, weight=None, **kw):
     '''The frontend model of a fit stated in the 2026.5.0 vocabulary (``F.old_vocabulary``: derivative data along lines,
     a derivative-convention weight).'''
     oracle, batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
-    return fitting.local_model(geometry, oracle, batch, x, **kw)
+    return fitting.local_model(geometry, oracle, F.frontend_batch(batch, x), x, **kw)
 
 
 def _pair(geometry, x, kind, sample, data, order=None, weight=None, **kw):
     '''(the frontend model, its backend twin) on the same oracle and batch.'''
     oracle, batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
-    return (fitting.local_model(geometry, oracle, batch, x, **kw),
+    return (fitting.local_model(geometry, oracle, F.frontend_batch(batch, x), x, **kw),
             _backend_model(geometry, oracle, batch, x, **kw))
 
 
@@ -230,7 +230,7 @@ class TestLocalModel(unittest.TestCase):
         oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, y)
         for ug, rg in [(ut3m.UNIFORM_MANIFOLD, t3m.MANIFOLD), (ut3m.UNIFORM_COREWISE, t3m.COREWISE)]:
             with self.subTest(geom=type(ug).__name__):
-                um = fitting.local_model(ug, oracle, batch, Xu, regularizer=R)
+                um = fitting.local_model(ug, oracle, batch.pack(N=Xu.N), Xu, regularizer=R)
                 rm = fitting.local_model(rg, oracle, batch, Xr, regularizer=R)
                 p = ug.randn(um.frame)
                 two_form = (um.objective_value + um.gradient.corewise_inner(p)
@@ -619,7 +619,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         other = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         batch = LeastSquaresBatch('apply', (), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
-        m = fitting.local_model(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(), batch, x)
+        m = fitting.local_model(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(), batch.pack(N=x.N), x)
         p_other = ut3m.UNIFORM_MANIFOLD.randn(ut3m.UNIFORM_MANIFOLD.frame(other))
         with self.assertRaises(ValueError):
             m.gn_hessian(p_other)
@@ -740,7 +740,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                 oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, y)
                 with mock.patch.object(ufc, 'ut3_orthogonal_representations',
                                        wraps=ufc.ut3_orthogonal_representations) as spy:
-                    m = fitting.local_model(geom, oracle, batch, x)
+                    m = fitting.local_model(geom, oracle, batch.pack(N=x.N), x)
                 self.assertEqual(spy.call_count, 1)                           # the frame's, and no other
                 built = m.backend.geom
                 self.assertIsInstance(built, bgeo.UniformManifoldGeometryOps)

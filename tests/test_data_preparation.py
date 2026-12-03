@@ -601,7 +601,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
         for C, force_pad in _CONFIGS:
             x = t3.TuckerTensorTrain.randn(*_STRUCT_ASYM, stack_shape=C)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x, **(_PAD if force_pad else {}))
-            from_method = ux.unscale_coordinates(self.scales)
+            from_method = ux.unscale_coordinates(ut3.PackedVectors.pack(self.scales, N=ux.N))
             from_function = prep.ut3_unscale_coordinates(ux.data, self.scales)
             with self.subTest(C=C, force_pad=force_pad):
                 self.assertIsInstance(from_method, ut3.UniformTuckerTensorTrain)

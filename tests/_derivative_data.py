@@ -14,6 +14,9 @@ convention, ``sum_t D_t^T c_t`` with ``D_t = t! T_t``, so they are the merged tr
 
 This serves the tests that still fit with the old call form of the frontend optimizers and the tests written in
 derivative coordinates. The plan's prescription, section 5.3, P13.
+
+On a uniform object the merged method takes a ``PackedVectors`` (K4): a ragged sample or residual is packed to the
+object's ``N`` and a probe-type result is read back ragged; one packed array is passed on as given (the old form).
 """
 import math
 
@@ -21,6 +24,8 @@ import numpy as np
 
 import t3toolbox.backend.jets as jets
 import t3toolbox.backend.ut3_operations as ut3o
+import t3toolbox.uniform_manifold as ut3m
+import t3toolbox.uniform_tucker_tensor_train as ut3
 
 
 def _factorials(n):
@@ -43,9 +48,26 @@ def _jet(kind, sample, pp, shape):
     return kind, jets.affine_jet(sample, pp)
 
 
+def _packed(value, N, order=()):
+    """A per-mode value for a uniform method: ragged, ``PackedVectors.pack(value, N=N, order=order)``; anything
+    else (one packed array, the old form) as given."""
+    if isinstance(value, (tuple, list)):
+        return ut3.PackedVectors.pack(value, N=N, order=order)
+    return value
+
+
+def _ragged(z):
+    """A uniform method's probe-type result for a ragged sample read back ragged (``.unpack()``); anything else as
+    it is."""
+    return z.unpack() if isinstance(z, ut3.PackedVectors) else z
+
+
 def forward(obj, kind, sample, pp, order):
     """``obj.<kind>_derivatives(sample, pp, order)``, for any of the four classes."""
     method, jet = _jet(kind, sample, pp, obj.shape)
+    if isinstance(obj, ut3.UniformTuckerTensorTrain) or isinstance(obj, ut3m.UT3Tangent):
+        N = obj.N if isinstance(obj, ut3.UniformTuckerTensorTrain) else obj.frame.N
+        return _scale(method, order, _ragged(getattr(obj, method)(_packed(jet, N, (order,)), (order,))))
     return _scale(method, order, getattr(obj, method)(jet, (order,)))
 
 
@@ -53,12 +75,16 @@ def tangent_transpose(cls, kind, residual, sample, pp, frame, order, sum_over_pr
     """``cls.<kind>_derivatives_transpose(residual, sample, pp, frame, order, sum_over_probes)``,
     ``cls`` the ``T3Tangent`` or the ``UT3Tangent`` class."""
     method, jet = _jet(kind, sample, pp, frame.shape)
-    return getattr(cls, method + '_transpose')(frame, jet, _scale(method, order, residual), (order,),
-                                               sum_over_samples=sum_over_probes)
+    c = _scale(method, order, residual)
+    if cls is ut3m.UT3Tangent:
+        jet, c = _packed(jet, frame.N, (order,)), _packed(c, frame.N)
+    return getattr(cls, method + '_transpose')(frame, jet, c, (order,), sum_over_samples=sum_over_probes)
 
 
 def corewise_transpose(x, kind, residual, sample, pp, order, sum_over_probes=False):
     """``x.<kind>_corewise_derivatives_transpose(residual, sample, pp, order, sum_over_probes)``."""
     method, jet = _jet(kind, sample, pp, x.shape)
-    return getattr(x, method + '_corewise_transpose')(jet, _scale(method, order, residual), (order,),
-                                                      sum_over_samples=sum_over_probes)
+    c = _scale(method, order, residual)
+    if isinstance(x, ut3.UniformTuckerTensorTrain):
+        jet, c = _packed(jet, x.N, (order,)), _packed(c, x.N)
+    return getattr(x, method + '_corewise_transpose')(jet, c, (order,), sum_over_samples=sum_over_probes)

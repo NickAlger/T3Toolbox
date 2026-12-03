@@ -23,6 +23,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.optimizers as topt
+import t3toolbox.fitting as fitting
 import t3toolbox.backend.entries as entries
 import t3toolbox.backend.probing as probing
 import t3toolbox.backend.apply as apply
@@ -665,8 +666,8 @@ class TestAFitOfAnIndexWithListMembers(unittest.TestCase):
             for form, sample in (('arrays', tuple(index)), ('lists', tuple(m.tolist() for m in index))):
                 with warnings_ignored():
                     fits[form] = topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(),
-                                                LeastSquaresBatch('entries', (), sample, data), x0, use_jit=use_jit,
-                                                max_newton=3)
+                                                fitting.LeastSquaresBatch('entries', (), sample, data), x0,
+                                                use_jit=use_jit, max_newton=3)
             with self.subTest(use_jit=use_jit):
                 (xa, sa), (xl, sl) = fits['arrays'], fits['lists']
                 self.assertEqual(len(sa['losses']), len(sl['losses']))

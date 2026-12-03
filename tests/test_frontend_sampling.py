@@ -130,13 +130,15 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                 forms = [('ragged', s)] + ([] if kind == 'entries' else
                                            [('packed', ut3o.pack_vectors(s, 6, len_P=len(order)))])
                 for form, su in forms:
+                    if form == 'packed':                     # the uniform frontend's form: a PackedVectors
+                        su = ut3.PackedVectors(su, x.shape)
                     with self.subTest(kind=kind, order=order, sample=form):
                         for name, args in (('', ()), ('_corewise_tangent', (None,))):
                             ref = getattr(x, kind + name)(tuple(s), *([y.data] if args else []), **kw)
                             got = getattr(xu, kind + name)(su, *([yu.data[:2]] if args else []), **kw)
                             if kind == 'probe' and form == 'packed':
-                                self.assertTrue(ut3o.is_packed(got))
-                                got = ut3o.unpack_vectors(got, x.shape)
+                                self.assertIsInstance(got, ut3.PackedVectors)
+                                got = got.unpack()
                             elif kind == 'probe':
                                 self.assertIsInstance(got, tuple)
                             self.assertLess(relerr(got, ref), 1e-12)
@@ -193,7 +195,7 @@ class TestTheChecks(Fixture):
     def test_an_integer_order_raises_a_type_error(self):
         ww = sample_of('probe', self.rng)
         for call in (lambda: self.x.probe(ww, 2), lambda: self.x.apply(ww, 2), lambda: self.v.probe(ww, 2),
-                     lambda: self.xu.probe(ww, 2)):
+                     lambda: self.xu.probe(ut3.PackedVectors.pack(ww, N=self.xu.N), 2)):
             with self.assertRaises(TypeError):
                 call()
 
@@ -248,9 +250,9 @@ class TestTheChecks(Fixture):
         for label, d in uwrong.items():
             with self.subTest(case=label, method='uniform tangent'):
                 with self.assertRaisesRegex(TypeError, r'pass y\.data\[:2\]'):
-                    self.xu.probe_corewise_tangent(ww, d)
+                    self.xu.probe_corewise_tangent(ut3.PackedVectors.pack(ww, N=self.xu.N), d)
         self.x.probe_corewise_tangent(ww, list(self.y.data))                  # a list pair is fine
-        self.xu.probe_corewise_tangent(ww, self.yu.data[:2])
+        self.xu.probe_corewise_tangent(ut3.PackedVectors.pack(ww, N=self.xu.N), self.yu.data[:2])
 
 
 class TestTheCorewiseHessianMethods(Fixture):
@@ -296,13 +298,15 @@ class TestTheSumFlag(Fixture):
             with self.subTest(kind=kind):
                 s = sample_of(kind, self.rng)
                 c = residual_like(kind, self.rng, getattr(self.x, kind)(tuple(s)))
+                su = s if kind == 'entries' else ut3.PackedVectors.pack(s, N=self.xu.N)     # the uniform call's
+                cu = ut3.PackedVectors.pack(c, N=self.xu.N) if kind == 'probe' else c
                 calls = [          # (the call, the axis of W: 0 on core tuples, 1 on supercores, after d)
                     (lambda f: getattr(self.x, kind + '_corewise_transpose')(tuple(s), c=c, sum_over_samples=f), 0),
                     (lambda f: getattr(self.x, kind + '_corewise_hessian')(tuple(s), c=c, core_directions=self.y.data,
                                                                           sum_over_samples=f), 0),
                     (lambda f: getattr(t3m.T3Tangent, kind + '_transpose')(self.frame, tuple(s), c=c,
                                                                            sum_over_samples=f).variations.data, 0),
-                    (lambda f: getattr(self.xu, kind + '_corewise_transpose')(s, c=c, sum_over_samples=f), 1),
+                    (lambda f: getattr(self.xu, kind + '_corewise_transpose')(su, c=cu, sum_over_samples=f), 1),
                 ]
                 for k, (call, axis) in enumerate(calls):
                     kept, summed = leaves(call(False)), leaves(call(True))

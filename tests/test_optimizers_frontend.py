@@ -306,8 +306,8 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         val_batch = LeastSquaresBatch('probe', (), wwv, datav)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            xu, su = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, batch, self.uX0,
-                                    verbose=True, val_batch=val_batch, max_newton=6)
+            xu, su = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, batch.pack(N=self.uX0.N), self.uX0,
+                                    verbose=True, val_batch=val_batch.pack(N=self.uX0.N), max_newton=6)
             _, sr = topt.newton_cg(t3m.MANIFOLD, oracle, batch, self.X0,
                                    verbose=True, val_batch=val_batch, max_newton=6)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
@@ -610,10 +610,11 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(self.x0)
         for geometry, x0 in ((t3m.MANIFOLD, self.x0), (ut3m.UNIFORM_MANIFOLD, ux0)):
             with self.subTest(layer=type(x0).__name__):
-                _, plain = topt.newton_cg(geometry, self.oracle, self.batch, x0, max_newton=4)
+                batch = self.batch.pack(N=x0.N) if isinstance(x0, ut3.UniformTuckerTensorTrain) else self.batch
+                _, plain = topt.newton_cg(geometry, self.oracle, batch, x0, max_newton=4)
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
-                    _, timed = topt.newton_cg(geometry, self.oracle, self.batch, x0, max_newton=4, timing=True,
+                    _, timed = topt.newton_cg(geometry, self.oracle, batch, x0, max_newton=4, timing=True,
                                               verbose=True)
                 self.assertNotIn('timing', plain)
                 self.assertEqual(len(timed['timing']['rows']), len(timed['history']))
@@ -744,7 +745,7 @@ class TestFrontendExactNewton(unittest.TestCase):
                 {}]
         for kw in runs:
             with self.subTest(**{k: str(v) for k, v in kw.items()}):
-                xf, sf = topt.newton_cg(t3m.MANIFOLD, oracle, batch, restart,
+                xf, sf = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, restart), restart,
                                         max_newton=12, **kw)
                 setup = _twin(t3m.MANIFOLD, oracle, batch, restart)
                 xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=12, **kw)
@@ -755,7 +756,7 @@ class TestFrontendExactNewton(unittest.TestCase):
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(xf.data[0] + xf.data[1], xb[0] + xb[1])))
                 self.assertEqual(sf['history'][0]['hessian'], kw.get('hessian', 'gauss_newton'))
         ux = ut3.UniformTuckerTensorTrain.from_t3(restart)
-        xf, sf = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux,
+        xf, sf = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, F.frontend_batch(batch, ux), ux,
                                 max_newton=6)
         setup = _twin(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux)
         xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=6)
@@ -774,8 +775,9 @@ class TestFrontendExactNewton(unittest.TestCase):
         oracle, batch, restart = _restart_problem(60)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            _, ex = topt.newton_cg(t3m.MANIFOLD, oracle, batch, restart, max_newton=40, hessian='exact', verbose=True)
-        _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, batch, restart, max_newton=40)
+            _, ex = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, restart), restart, max_newton=40,
+                                   hessian='exact', verbose=True)
+        _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, restart), restart, max_newton=40)
         h = ex['history']
         self.assertEqual(ex['stop_reason'], 'gradient')
         self.assertEqual(sum(row['tr_accepted'] is False for row in h), 0)
@@ -794,7 +796,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         import t3toolbox.shared_geometry as sg
         import t3toolbox.backend.sharing as bsharing
         oracle, batch, restart = _restart_problem(30)
-        call = lambda geom, x, **kw: topt.newton_cg(geom, oracle, batch, x,
+        call = lambda geom, x, **kw: topt.newton_cg(geom, oracle, F.frontend_batch(batch, x), x,
                                                      max_newton=3, **kw)
         with self.assertRaisesRegex(ValueError, "curvature_damping is only meaningful with hessian='exact'"):
             call(t3m.MANIFOLD, restart, curvature_damping=1e-6)
@@ -834,7 +836,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         import t3toolbox.shared_geometry as sg
         oracle, batch, restart = _shared_restart_problem(40)
         geom = sg.shared_manifold((0, 0, 1))
-        xf, sf = topt.newton_cg(geom, oracle, batch, restart, max_newton=40, hessian='exact')
+        xf, sf = topt.newton_cg(geom, oracle, F.frontend_batch(batch, restart), restart, max_newton=40, hessian='exact')
         h = sf['history']
         self.assertEqual(sf['stop_reason'], 'gradient')
         self.assertEqual(sum(row['tr_accepted'] is False for row in h), 0)
@@ -861,7 +863,8 @@ class TestFrontendExactNewton(unittest.TestCase):
         oracle, batch, restart = _shared_restart_problem(40)
         urestart = ut3.UniformTuckerTensorTrain.from_t3(restart)
         geom = sg.shared(ut3m.UNIFORM_MANIFOLD, (0, 0, 1))
-        xf, sf = topt.newton_cg(geom, oracle, batch, urestart, max_newton=40, hessian='exact')
+        xf, sf = topt.newton_cg(geom, oracle, F.frontend_batch(batch, urestart), urestart, max_newton=40,
+                                hessian='exact')
         h = sf['history']
         self.assertEqual(sf['stop_reason'], 'gradient')
         self.assertLessEqual(sum(row['tr_accepted'] is False for row in h), 2)
@@ -873,7 +876,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         self.assertEqual(sf['losses'], sb['losses'])
         self.assertTrue(_histories_equal(sf['history'], sb['history']))
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(xf.data[:2], xb)))
-        _, sr = topt.newton_cg(sg.shared_manifold((0, 0, 1)), oracle, batch, restart,
+        _, sr = topt.newton_cg(sg.shared_manifold((0, 0, 1)), oracle, F.frontend_batch(batch, restart), restart,
                                max_newton=40, hessian='exact')
         self.assertLess(abs(sf['losses'][-1] - sr['losses'][-1]) / sr['losses'][-1], 1e-9)   # the same minimizer
 
@@ -916,9 +919,9 @@ class TestFrontendExactNewtonPlainKinds(unittest.TestCase):
         weight = [0.5, 1.0, 2.0] if kind == 'probe' else None
         oracle, batch = F.old_vocabulary(kind, sample, data, x0.shape, weight=weight)
         with self.subTest(kind=kind, layer='ragged'):
-            xf, ex = topt.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=60,
+            xf, ex = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0, max_newton=60,
                                     hessian='exact')
-            _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=40)
+            _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0, max_newton=40)
             self.assertEqual(ex['stop_reason'], 'gradient')
             self.assertLess(ex['newton_steps'], gn['newton_steps'])     # observed probe 13 / 24, apply 24 / >= 40,
             #                                                           # entries 16 / 36 (exact / Gauss-Newton)
@@ -929,7 +932,8 @@ class TestFrontendExactNewtonPlainKinds(unittest.TestCase):
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(xf.data[0] + xf.data[1], xb[0] + xb[1])))
         with self.subTest(kind=kind, layer='uniform'):
             ux = ut3.UniformTuckerTensorTrain.from_t3(x0)
-            xu, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux, max_newton=8, hessian='exact')
+            xu, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, F.frontend_batch(batch, ux), ux, max_newton=8,
+                                     hessian='exact')
             setup = _twin(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux)
             xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=8, hessian='exact')
             self.assertEqual(uf_['losses'], sb['losses'])
@@ -974,9 +978,9 @@ class TestFrontendExactNewtonDerivativeKinds(unittest.TestCase):
         weight = [1.0, 0.5, 0.25]
         oracle, batch = F.old_vocabulary(kind, sample, data, x0.shape, order=2, weight=weight)
         with self.subTest(kind=kind, layer='ragged'):
-            xf, ex = topt.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=60,
+            xf, ex = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0, max_newton=60,
                                     hessian='exact')
-            _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=60)
+            _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0, max_newton=60)
             self.assertEqual(ex['stop_reason'], 'gradient')
             self.assertEqual(gn['stop_reason'], 'gradient')
             self.assertLess(ex['newton_steps'], gn['newton_steps'])     # observed apply 18 / 34, entries 24 / 39
@@ -988,7 +992,8 @@ class TestFrontendExactNewtonDerivativeKinds(unittest.TestCase):
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(xf.data[0] + xf.data[1], xb[0] + xb[1])))
         with self.subTest(kind=kind, layer='uniform'):
             ux = ut3.UniformTuckerTensorTrain.from_t3(x0)
-            xu, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux, max_newton=8, hessian='exact')
+            xu, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, F.frontend_batch(batch, ux), ux, max_newton=8,
+                                     hessian='exact')
             setup = _twin(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux)
             xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=8, hessian='exact')
             self.assertEqual(uf_['losses'], sb['losses'])
@@ -1007,7 +1012,8 @@ def _switch_problem():
     target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1))
     data = [z + 0.01 * rng.standard_normal(z.shape) for z in dd.forward(target, 'probe', ww, pp, 1)]
     oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), data, shape, order=1)
-    x0, _ = topt.newton_cg(t3m.MANIFOLD, oracle, batch, t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)),
+    x0, _ = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch),
+                           t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)),
                            max_newton=5)
     return oracle, batch, x0
 
@@ -1026,7 +1032,8 @@ class TestFrontendSwitchNewton(unittest.TestCase):
         self.ww = tuple(np.random.randn(12, n) for n in x_true.shape)
         self.b = x_true.apply(self.ww)
         self.x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
-        self.oracle, self.batch = F.old_vocabulary('apply', self.ww, self.b, x_true.shape)
+        self.oracle, batch = F.old_vocabulary('apply', self.ww, self.b, x_true.shape)
+        self.batch = F.frontend_batch(batch)                      # every use of it is a frontend call
 
     def test_the_keywords(self):
         """The four keywords close the signature after ``timing``, keyword-only, default ``None``, in the backend's
@@ -1122,7 +1129,7 @@ class TestFrontendSwitchNewton(unittest.TestCase):
             with self.subTest(layer=layer):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
-                    xf, sf = topt.newton_cg(geometry, oracle, batch, x, max_newton=12,
+                    xf, sf = topt.newton_cg(geometry, oracle, F.frontend_batch(batch, x), x, max_newton=12,
                                             hessian='switch', verbose=True, **kw)
                 setup = _twin(geometry, oracle, batch, x)
                 xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=12,
@@ -1210,8 +1217,9 @@ class TestReview4aChecks(unittest.TestCase):
         ux, utied = (ut3.UniformTuckerTensorTrain.from_t3(a) for a in (self.x, tied))
         for base, untied, good in ((t3m.MANIFOLD, self.x, tied), (ut3m.UNIFORM_MANIFOLD, ux, utied)):
             geometry = sg.shared(base, sharing)
-            calls = (('local_model', lambda x, f: fitting.local_model(geometry, self.oracle, self.batch, x, frame=f)),
-                     ('newton_cg', lambda x, f: topt.newton_cg(geometry, self.oracle, self.batch, x, start_frame=f,
+            batch = self.batch.pack(N=untied.N) if base is ut3m.UNIFORM_MANIFOLD else self.batch   # uniform: packed
+            calls = (('local_model', lambda x, f: fitting.local_model(geometry, self.oracle, batch, x, frame=f)),
+                     ('newton_cg', lambda x, f: topt.newton_cg(geometry, self.oracle, batch, x, start_frame=f,
                                                                max_newton=1)))
             for name, call in calls:
                 with self.subTest(layer=type(untied).__name__, call=name):
@@ -1267,7 +1275,8 @@ class TestReview4aChecks(unittest.TestCase):
         for base, x in ((t3m.MANIFOLD, tied), (ut3m.UNIFORM_MANIFOLD, ut3.UniformTuckerTensorTrain.from_t3(tied))):
             with self.subTest(layer=type(x).__name__):
                 geometry = sg.shared(base, sharing)
-                model = fitting.local_model(geometry, self.oracle, self.batch, x)
+                batch = self.batch.pack(N=x.N) if isinstance(x, ut3.UniformTuckerTensorTrain) else self.batch
+                model = fitting.local_model(geometry, self.oracle, batch, x)
                 p = model.gradient
                 with mock.patch.object(sg.SharedGeometry, 'precompute', wraps=geometry.precompute) as spy:
                     moved = model.retract(p)
@@ -1622,14 +1631,16 @@ class TestOneKindAndOrderPerFit(unittest.TestCase):
                ('uniform', ut3m.UNIFORM_MANIFOLD, ut3.UniformTuckerTensorTrain.from_t3(self.x0)))
         for (layer, geometry, x0), (label, other) in itertools.product(
                 x0s, (('order', self.other_order), ('kind', self.other_kind))):
+            batch = self.batch.pack(N=x0.N) if layer == 'uniform' else self.batch     # a uniform point: packed
+            other = other.pack(N=x0.N) if layer == 'uniform' else other
             with self.subTest(layer=layer, other=label):
                 draw = lambda rng: other.take(rng.choice(30, size=8, replace=False))
                 with self.assertRaisesRegex(ValueError, 'the batch a draw returned is of kind'):
-                    topt.mc_sgd(geometry, self.oracle, self.batch, x0, np.random.default_rng(0), 8, draw=draw,
+                    topt.mc_sgd(geometry, self.oracle, batch, x0, np.random.default_rng(0), 8, draw=draw,
                                 max_iter=2)
             with self.subTest(layer=layer, other='the same'):
-                draw = lambda rng: self.batch.take(rng.choice(30, size=8, replace=False))
-                x, _ = topt.mc_sgd(geometry, self.oracle, self.batch, x0, np.random.default_rng(0), 8, draw=draw,
+                draw = lambda rng: batch.take(rng.choice(30, size=8, replace=False))
+                x, _ = topt.mc_sgd(geometry, self.oracle, batch, x0, np.random.default_rng(0), 8, draw=draw,
                                    max_iter=2)
                 self.assertIsInstance(x, type(x0))
 

@@ -6,6 +6,7 @@ import unittest
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.backend.packing as packing
 
 np.random.seed(0)
 norm = np.linalg.norm
@@ -203,9 +204,9 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=ss)
                 ux = ut3.UniformTuckerTensorTrain.from_t3(x)
                 idx = [min(2, N - 1) for N in shape]
-                self.assertLessEqual(relerr(ux.entries(idx), x.entries(idx)), TOL)
+                self.assertLessEqual(relerr(ux.entries(packing.pack_index(idx)), x.entries(idx)), TOL)
                 idxm = [np.array([0, N // 2, N - 1]) for N in shape]
-                self.assertLessEqual(relerr(ux.entries(idxm), x.entries(idxm)), TOL)
+                self.assertLessEqual(relerr(ux.entries(packing.pack_index(idxm)), x.entries(idxm)), TOL)
 
     def test_apply_and_probe(self):
         # use the SAME vectors for uniform and ragged
@@ -216,8 +217,9 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                 d = len(shape)
                 for W in ((), (4,)):
                     vecs = [np.random.randn(*(W + (N,))) for N in shape]
-                    self.assertLessEqual(relerr(ux.apply(vecs), x.apply(vecs)), TOL)
-                    uzz, xzz = ux.probe(vecs), x.probe(vecs)
+                    pv = ut3.PackedVectors.pack(vecs, N=ux.N)
+                    self.assertLessEqual(relerr(ux.apply(pv), x.apply(vecs)), TOL)
+                    uzz, xzz = ux.probe(pv).unpack(), x.probe(vecs)
                     for i in range(d):
                         self.assertLessEqual(relerr(uzz[i], xzz[i]), TOL)
 

@@ -131,7 +131,7 @@ class TestUT3TangentForward(unittest.TestCase):
         return [leaf.to_t3tangent() for leaf in _full_unstack(v)]
 
     def _check_probe(self, v, ww, W):
-        zz = v.probe(ww)
+        zz = v.probe(ut3.PackedVectors.pack(ww, N=v.frame.N)).unpack()
         nW = int(np.prod(W)) if W else 1
         leaves = self._leaves(v)
         for i, leaf in enumerate(leaves):
@@ -143,7 +143,7 @@ class TestUT3TangentForward(unittest.TestCase):
                                 msg='probe mode %d, element %d' % (m, i))
 
     def _check_apply(self, v, ww, W):
-        aa = np.asarray(v.apply(ww))
+        aa = np.asarray(v.apply(ut3.PackedVectors.pack(ww, N=v.frame.N)))
         nW = int(np.prod(W)) if W else 1
         for i, leaf in enumerate(self._leaves(v)):
             u = aa.reshape((nW, -1))[:, i]
@@ -340,24 +340,30 @@ class TestUT3TangentTranspose(unittest.TestCase):
         for C, K in _CONFIGS:
             with self.subTest(C=C, K=K):
                 v = _uniform_tangent(C, K)
-                self._adjoint(v, lambda: v.probe(ww),
-                              lambda r: ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=r))
+                pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+                self._adjoint(v, lambda: v.probe(pw).unpack(),
+                              lambda r: ut3m.UT3Tangent.probe_transpose(
+                                  v.frame, pw, c=ut3.PackedVectors.pack(r, N=v.frame.N)))
         with self.subTest('varying_C'):
             v = _varying_C_tangent()
-            self._adjoint(v, lambda: v.probe(ww),
-                          lambda r: ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=r))
+            pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+            self._adjoint(v, lambda: v.probe(pw).unpack(),
+                          lambda r: ut3m.UT3Tangent.probe_transpose(
+                              v.frame, pw, c=ut3.PackedVectors.pack(r, N=v.frame.N)))
 
     def test_apply_transpose_adjoint(self):
         ww = _probe_vectors((2,))
         for C, K in _CONFIGS:
             with self.subTest(C=C, K=K):
                 v = _uniform_tangent(C, K)
-                self._adjoint(v, lambda: v.apply(ww),
-                              lambda r: ut3m.UT3Tangent.apply_transpose(v.frame, ww, c=r))
+                pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+                self._adjoint(v, lambda: v.apply(pw),
+                              lambda r: ut3m.UT3Tangent.apply_transpose(v.frame, pw, c=r))
         with self.subTest('varying_C'):
             v = _varying_C_tangent()
-            self._adjoint(v, lambda: v.apply(ww),
-                          lambda r: ut3m.UT3Tangent.apply_transpose(v.frame, ww, c=r))
+            pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+            self._adjoint(v, lambda: v.apply(pw),
+                          lambda r: ut3m.UT3Tangent.apply_transpose(v.frame, pw, c=r))
 
     def test_entries_transpose_adjoint(self):
         index = _index((2,))
@@ -377,10 +383,12 @@ class TestUT3TangentTranspose(unittest.TestCase):
         for C, K in [((), ()), ((2,), ()), ((), (3,)), ((2,), (3,))]:
             with self.subTest(C=C, K=K):
                 v = _uniform_tangent(C, K)
-                zz = v.probe(ww)
+                pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+                zz = v.probe(pw).unpack()
                 r = [np.random.randn(*z.shape) for z in zz]
-                kept = ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=r, sum_over_samples=False)    # stack W+K+C
-                summ = ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=r)     # stack K+C
+                pr = ut3.PackedVectors.pack(r, N=v.frame.N)
+                kept = ut3m.UT3Tangent.probe_transpose(v.frame, pw, c=pr, sum_over_samples=False)    # stack W+K+C
+                summ = ut3m.UT3Tangent.probe_transpose(v.frame, pw, c=pr)     # stack K+C
                 for k, s in zip(kept.variations.supercores, summ.variations.supercores):
                     self.assertTrue(np.allclose(k.sum(axis=1), s, atol=1e-9))   # sum the W axis (axis 1)
 
@@ -388,8 +396,9 @@ class TestUT3TangentTranspose(unittest.TestCase):
         # the transpose output carries the frame's gauge masks (broadcast over the new tangent stack)
         ww = _probe_vectors((2,))
         v = _uniform_tangent((), ())
-        r = [np.random.randn(*z.shape) for z in v.probe(ww)]
-        JTr = ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=r)
+        pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+        r = [np.random.randn(*z.shape) for z in v.probe(pw).unpack()]
+        JTr = ut3m.UT3Tangent.probe_transpose(v.frame, pw, c=ut3.PackedVectors.pack(r, N=v.frame.N))
         gauge = ubv.UT3Variations._variation_masks_of(v.frame)
         for got, exp in zip(JTr.variations.masks.data, gauge.data):
             self.assertTrue(np.array_equal(got, exp))
@@ -423,7 +432,7 @@ class TestUT3CorewiseTranspose(unittest.TestCase):
             with self.subTest(C=C):
                 x, xu = self._xs(C)
                 c = np.random.randn(*((2,) + C))                       # residual W+C
-                self._cmp(*xu.apply_corewise_transpose(ww, c=c),
+                self._cmp(*xu.apply_corewise_transpose(ut3.PackedVectors.pack(ww, N=xu.N), c=c),
                           *x.apply_corewise_transpose(ww, c=c))
 
     def test_entries_corewise(self):
@@ -441,7 +450,8 @@ class TestUT3CorewiseTranspose(unittest.TestCase):
             with self.subTest(C=C):
                 x, xu = self._xs(C)
                 zt = [np.random.randn(*((2,) + C + (N,))) for N in _STRUCT[0]]
-                self._cmp(*xu.probe_corewise_transpose(ww, c=zt),
+                self._cmp(*xu.probe_corewise_transpose(ut3.PackedVectors.pack(ww, N=xu.N),
+                                                       c=ut3.PackedVectors.pack(zt, N=xu.N)),
                           *x.probe_corewise_transpose(ww, c=zt))
 
 
@@ -589,8 +599,9 @@ class TestUT3ProbingHardening(unittest.TestCase):
             with self.subTest(C=C, K=K, fp=fp):
                 v = _uniform_tangent(C, K, force_pad=fp)
                 d = _corrupt_tangent(v)
-                self.assertTrue(self._equal_supercores(v.probe(ww), d.probe(ww)))
-                self.assertTrue(np.allclose(np.asarray(v.apply(ww)), np.asarray(d.apply(ww)), atol=1e-9))
+                pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+                self.assertTrue(self._equal_supercores(v.probe(pw).unpack(), d.probe(pw).unpack()))
+                self.assertTrue(np.allclose(np.asarray(v.apply(pw)), np.asarray(d.apply(pw)), atol=1e-9))
                 self.assertTrue(np.allclose(np.asarray(v.entries(index)), np.asarray(d.entries(index)), atol=1e-9))
 
     def test_transpose_garbage_robust(self):
@@ -600,10 +611,11 @@ class TestUT3ProbingHardening(unittest.TestCase):
             with self.subTest(C=C, K=K, fp=fp):
                 v = _uniform_tangent(C, K, force_pad=fp)
                 bd = _corrupt(v.frame)                                    # corrupt the frame padding only
-                r = [np.random.randn(*z.shape) for z in v.probe(ww)]
-                c = np.random.randn(*np.asarray(v.apply(ww)).shape)
-                pairs = [(ut3m.UT3Tangent.probe_transpose, (ww, r)),
-                         (ut3m.UT3Tangent.apply_transpose, (ww, c)),
+                pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+                r = [np.random.randn(*z.shape) for z in v.probe(pw).unpack()]
+                c = np.random.randn(*np.asarray(v.apply(pw)).shape)
+                pairs = [(ut3m.UT3Tangent.probe_transpose, (pw, ut3.PackedVectors.pack(r, N=v.frame.N))),
+                         (ut3m.UT3Tangent.apply_transpose, (pw, c)),
                          (ut3m.UT3Tangent.entries_transpose, (index, c))]
                 for op, (sample, res) in pairs:
                     clean = op(v.frame, sample, c=res)
@@ -618,13 +630,15 @@ class TestUT3ProbingHardening(unittest.TestCase):
         for C, K, fp in [((), (), False), ((2,), (3,), False), ((), (), True), ((2, 3), (), False), ((), (2, 3), False)]:
             with self.subTest(C=C, K=K, fp=fp):
                 v = _uniform_tangent(C, K, force_pad=fp)
-                r = [np.random.randn(*z.shape) for z in v.probe(ww)]
-                c = np.random.randn(*np.asarray(v.apply(ww)).shape)
+                pw = ut3.PackedVectors.pack(ww, N=v.frame.N)
+                r = [np.random.randn(*z.shape) for z in v.probe(pw).unpack()]
+                c = np.random.randn(*np.asarray(v.apply(pw)).shape)
+                pr = ut3.PackedVectors.pack(r, N=v.frame.N)
                 for sop in (True, False):
                     K_new = tuple(K) if sop else (2,) + tuple(K)         # sum: K ; keep: W + K (W = (2,))
                     exp = _expected_gauge_masks(v.frame, K_new)
-                    outs = [ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=r, sum_over_samples=sop),
-                            ut3m.UT3Tangent.apply_transpose(v.frame, ww, c=c, sum_over_samples=sop),
+                    outs = [ut3m.UT3Tangent.probe_transpose(v.frame, pw, c=pr, sum_over_samples=sop),
+                            ut3m.UT3Tangent.apply_transpose(v.frame, pw, c=c, sum_over_samples=sop),
                             ut3m.UT3Tangent.entries_transpose(v.frame, index, c=c, sum_over_samples=sop)]
                     for JT in outs:
                         for got, e in zip(JT.variations.masks.data, exp):
@@ -641,12 +655,13 @@ class TestUT3ProbingHardening(unittest.TestCase):
                 xd = _corrupt(xu)
                 c = np.random.randn(*((2,) + C))
                 zt = [np.random.randn(*((2,) + C + (N,))) for N in _STRUCT[0]]
-                self.assertTrue(self._equal_supercores(xu.apply_corewise_transpose(ww, c=c),
-                                                       xd.apply_corewise_transpose(ww, c=c)))
+                pw, pz = ut3.PackedVectors.pack(ww, N=xu.N), ut3.PackedVectors.pack(zt, N=xu.N)
+                self.assertTrue(self._equal_supercores(xu.apply_corewise_transpose(pw, c=c),
+                                                       xd.apply_corewise_transpose(pw, c=c)))
                 self.assertTrue(self._equal_supercores(xu.entries_corewise_transpose(index, c=c),
                                                        xd.entries_corewise_transpose(index, c=c)))
-                self.assertTrue(self._equal_supercores(xu.probe_corewise_transpose(ww, c=zt),
-                                                       xd.probe_corewise_transpose(ww, c=zt)))
+                self.assertTrue(self._equal_supercores(xu.probe_corewise_transpose(pw, c=pz),
+                                                       xd.probe_corewise_transpose(pw, c=pz)))
 
 
 class TestUT3DerivativeHardening(unittest.TestCase):

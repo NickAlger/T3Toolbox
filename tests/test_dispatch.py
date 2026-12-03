@@ -56,7 +56,7 @@ def _fmodel(geometry, x, kind, sample, data, order=None, weight=None, **kw):
     jet shape (), derivative data along lines through ``prepare_probe_derivative_data`` /
     ``prepare_apply_derivative_data``.'''
     oracle, batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
-    return fitting.local_model(geometry, oracle, batch, x, **kw)
+    return fitting.local_model(geometry, oracle, F.frontend_batch(batch, x), x, **kw)
 
 try:
     import jax
@@ -663,7 +663,8 @@ class TestDispatch(unittest.TestCase):
         self.assertTrue(common.is_jax_ndarray(eager[0]))
         for m in eager[3]:
             self.assertTrue(common.is_numpy_ndarray(m))
-        unscaled = jax.jit(lambda ux, scales: ux.unscale_coordinates(scales))(self.ux, jscales)
+        unscaled = jax.jit(lambda ux, scales: ux.unscale_coordinates(scales))(
+            self.ux, ut3.PackedVectors.pack(jscales, N=self.ux.N))                 # the method's form (K4)
         self._leaves_all_jax(unscaled)
         self.assert_concrete_masks(unscaled)
         self.assertLess(norm(np.asarray(unscaled.tucker_supercore) - on_numpy[0]), 1e-12 * norm(on_numpy[0]))
@@ -2357,7 +2358,8 @@ class TestDispatch(unittest.TestCase):
             oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), y, tuple(x.shape), ORDER, weight)
             b = jnp.asarray(batch.block_weight)                           # (d,) + F: the block weight, no W
             full = [scale * jnp.broadcast_to(b[i][:, None, None], np.shape(y_i)) for i, y_i in enumerate(batch.y)]
-            return fitting.local_model(t3m.MANIFOLD, oracle, dc.replace(batch, block_weight=None, full_weight=full), x)
+            return fitting.local_model(t3m.MANIFOLD, oracle,
+                                       F.frontend_batch(dc.replace(batch, block_weight=None, full_weight=full), x), x)
 
         traces = [0]
         @jax.jit
@@ -2460,9 +2462,9 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_uniform(lambda a, b: a.inner(b, use_orthogonalization=False), ux, uy)
         self.assert_jit_uniform(lambda u: u.norm(), ux)
         self.assert_jit_uniform(lambda u: u.norm(use_orthogonalization=False), ux)
-        self.assert_jit_uniform(lambda u, *v: u.apply(v), ux, *self.uvecs)
+        self.assert_jit_uniform(lambda u, v: u.apply(v), ux, ut3.PackedVectors.pack(self.uvecs, N=ux.N))
         self.assert_jit_uniform(lambda u, i: u.entries(i), ux, self.uidx)
-        self.assert_jit_uniform(lambda u, *w: u.probe(w), ux, *self.uww)
+        self.assert_jit_uniform(lambda u, w: u.probe(w), ux, ut3.PackedVectors.pack(self.uww, N=ux.N))
         self.assert_jit_uniform(lambda u: u.sum(), ux)
 
         # ops returning a ut3: ALSO check the masks stay concrete (the tracer-leak failure mode)
@@ -2596,8 +2598,9 @@ class TestDispatch(unittest.TestCase):
         v = ut3m.UNIFORM_COREWISE.randn(frame, stack_shape=(2,)).to_jax()   # K = (2,)
         ww = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])     # W = (2,)
         idx = jnp.array([[1, 2], [2, 3], [3, 0]])                           # (d,) + W
-        self.assert_jit_jax(lambda t, *w: t.probe(w), v, *ww)
-        self.assert_jit_jax(lambda t, *w: t.apply(w), v, *ww)
+        pw = ut3.PackedVectors.pack(ww, N=v.frame.N)                        # the uniform methods' form (K4)
+        self.assert_jit_jax(lambda t, w: t.probe(w), v, pw)
+        self.assert_jit_jax(lambda t, w: t.apply(w), v, pw)
         self.assert_jit_jax(lambda t, i: t.entries(i), v, idx)
 
         # 3b-6c transposes 𝒥ᵀ: residual -> UT3Tangent; jit the whole op + .to_dense() (supercores trace,
@@ -2606,10 +2609,10 @@ class TestDispatch(unittest.TestCase):
         rr = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])   # probe residual, W=(2,), K=C=()
         cc = jnp.array(np.random.randn(2))                                # scalar residual, W=(2,)
         self.assert_jit_jax(
-            lambda r0, r1, r2, *w: ut3m.UT3Tangent.probe_transpose(bj, w, c=(r0, r1, r2)).to_dense(),
-            *rr, *ww)
+            lambda r, w: ut3m.UT3Tangent.probe_transpose(bj, w, c=r).to_dense(),
+            ut3.PackedVectors.pack(rr, N=bj.N), pw)
         self.assert_jit_jax(
-            lambda c, *w: ut3m.UT3Tangent.apply_transpose(bj, w, c=c).to_dense(), cc, *ww)
+            lambda c, w: ut3m.UT3Tangent.apply_transpose(bj, w, c=c).to_dense(), cc, pw)
         self.assert_jit_jax(
             lambda c, i: ut3m.UT3Tangent.entries_transpose(bj, i, c=c).to_dense(), cc, idx)
 
@@ -2621,10 +2624,11 @@ class TestDispatch(unittest.TestCase):
         ww = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])    # W = (2,)
         idx = jnp.array([[1, 2], [2, 3], [3, 0]])
         cc = jnp.array(np.random.randn(2))
-        self.assert_jit_jax(lambda u, c, *w: u.apply_corewise_transpose(w, c=c), xu, cc, *ww)
+        pw = ut3.PackedVectors.pack(ww, N=xu.N)                             # the uniform methods' form (K4)
+        self.assert_jit_jax(lambda u, c, w: u.apply_corewise_transpose(w, c=c), xu, cc, pw)
         self.assert_jit_jax(lambda u, c, i: u.entries_corewise_transpose(i, c=c), xu, cc, idx)
-        self.assert_jit_jax(lambda u, *w: u.probe_corewise_transpose(w[3:], c=w[:3]),
-                            xu, *ww, *ww)
+        self.assert_jit_jax(lambda u, w, c: u.probe_corewise_transpose(w, c=c),
+                            xu, pw, pw)
 
     # ---------------------------------------------------- jit bucket: uniform forward derivatives (3b-6'b)
     def test_jit_uniform_derivatives(self):

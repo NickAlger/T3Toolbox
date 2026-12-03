@@ -92,7 +92,7 @@ def build_model(geom, x, kind, sample, y, order, weight, reg):
     """The frontend local model of a fit stated in the 2026.5.0 vocabulary (the kind name, the data ``y``, a
     derivative-convention weight), through ``tests/_fits.old_vocabulary`` and ``fitting.local_model``."""
     oracle, batch = F.old_vocabulary(kind, sample, y, tuple(x.shape), order, weight)
-    return fitting.local_model(geom, oracle, batch, x, regularizer=reg)
+    return fitting.local_model(geom, oracle, F.frontend_batch(batch, x), x, regularizer=reg)
 
 
 def lib_S(x, kind, sample, order):

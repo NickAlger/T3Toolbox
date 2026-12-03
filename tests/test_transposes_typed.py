@@ -124,6 +124,14 @@ def _upoint(x):
     return ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x))
 
 
+def _pv(value, order=()):
+    """A ragged sample or probe residual as the uniform frontend takes it (K4): a PackedVectors of ``max(SHAPE)``,
+    the N of ``_uframe`` and ``_upoint``; one array (the entries index, an apply or entries ``c``) as given."""
+    if isinstance(value, (tuple, list)):
+        return ut3.PackedVectors.pack(value, N=max(SHAPE), order=order)
+    return value
+
+
 def families(kind, order):
     """The 42 as callables ``f(base, sample, c, dirs)`` with plain-array outputs, and how each moves under the input law:
     ``(name, base ('frame' | 'point' | None), f, output mover name)``. ``order`` only for the kinds with jets."""
@@ -147,16 +155,18 @@ def families(kind, order):
          lambda b, s, c, dd: getattr(t3m.T3Tangent, '%s_transpose' % kind)(bvf.T3Frame(*b), s, c, **o).variations.data,
          'variations'),
         ('UT3Tangent', 'frame',
-         lambda b, s, c, dd: getattr(ut3m.UT3Tangent, '%s_transpose' % kind)(_uframe(b), s, c, **o).variations.data[:2],
+         lambda b, s, c, dd: getattr(ut3m.UT3Tangent, '%s_transpose' % kind)(_uframe(b), _pv(s, order), _pv(c),
+                                                                             **o).variations.data[:2],
          'packed'),
         ('TT corewise transpose', 'point',
          lambda b, s, c, dd: getattr(T(*b), '%s_corewise_transpose' % kind)(s, c, **o), 'tucker'),
         ('TT corewise hessian', 'point',
          lambda b, s, c, dd: getattr(T(*b), '%s_corewise_hessian' % kind)(s, c, dd, **o), 'tucker'),
         ('UTT corewise transpose', 'point',
-         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_transpose' % kind)(s, c, **o), 'packed'),
+         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_transpose' % kind)(_pv(s, order), _pv(c), **o), 'packed'),
         ('UTT corewise hessian', 'point',
-         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_hessian' % kind)(s, c, _upoint(dd).data[:2], **o),
+         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_hessian' % kind)(_pv(s, order), _pv(c),
+                                                                               _upoint(dd).data[:2], **o),
          'packed'),
     ]
     if kind == 'entries':

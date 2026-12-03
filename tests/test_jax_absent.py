@@ -80,7 +80,8 @@ cdata = geom.curvature_precompute(lm.frame, lm.curvature.misfit_gradient, lm.geo
 assert type(cdata) is bgeo.ManifoldCurvatureData
 state = bopt.CurvatureState(lm.curvature.misfit_gradient, cdata)
 assert type(state) is bopt.CurvatureState
-model = fitting.local_model(t3m.MANIFOLD, oracle, batch, xe, hessian='exact')
+front = fitting.LeastSquaresBatch(batch.kind, batch.order, batch.sample, batch.y)   # the frontend's (K4)
+model = fitting.local_model(t3m.MANIFOLD, oracle, front, xe, hessian='exact')
 assert type(model) is fitting.LocalModel and model.is_exact
 p = t3m.MANIFOLD.randn(model.frame)
 Hp = model.hessian(p)
@@ -218,7 +219,7 @@ with warnings.catch_warnings():
     on_numpy(prep.t3_unscale_coordinates(x.data, scales))
     on_numpy(prep.ut3_unscale_coordinates(ux.data, scales)[:2])
     assert isinstance(x.unscale_coordinates(scales).tucker_cores[0], np.ndarray)
-    assert isinstance(ux.unscale_coordinates(scales).tucker_supercore, np.ndarray)
+    assert isinstance(ux.unscale_coordinates(ut3.PackedVectors.pack(scales, N=ux.N)).tucker_supercore, np.ndarray)
     # the input jets (graded messages, P4b): numpy in, numpy out, with no jax
     line = on_numpy(jets.affine_jet(ww, pp))
     assert [x.shape for x in line] == [(2,) + W + (n,) for n in shape]
@@ -227,7 +228,8 @@ with warnings.catch_warnings():
     assert [x.dtype for x in one_hot] == [np.float64] * 3
     import t3toolbox
     assert t3toolbox.affine_jet is jets.affine_jet and t3toolbox.index_to_one_hot is jets.index_to_one_hot
-    assert np.allclose(ux.unscale_coordinates(scales).to_dense(), x.unscale_coordinates(scales).to_dense())
+    assert np.allclose(ux.unscale_coordinates(ut3.PackedVectors.pack(scales, N=ux.N)).to_dense(),
+                       x.unscale_coordinates(scales).to_dense())
     # K2: the packers, the unpackers and the checkers of the ragged form, on numpy
     packed = on_numpy(packing.pack_vectors(ww, N=8))
     assert all(np.array_equal(a, b) for a, b in zip(on_numpy(packing.unpack_vectors(packed, shape)), ww))
