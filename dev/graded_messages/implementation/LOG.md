@@ -1778,7 +1778,7 @@ orchestrator's own push of a records commit 25 minutes in: a push restarts CI; h
 started (2026-12-02, 08:00): a fresh implementer orients, measures and writes `K4_DESIGN_NOTE.md`; a fresh reviewer
 has written its own first look (`k4/REVIEWER_PRENOTES.md`).
 
-### K4 complete (2026-12-03, 16:20 CT): the frontend takes one form per layer; `PackedVectors`
+### K4 complete (2026-12-03, 16:13 CT): the frontend takes one form per layer; `PackedVectors`
 
 Commit `614676f9` (the squash of the side branch `k4-wip`, kept local and on the remote as the record of the parts:
 `b5be7453` part A, `6af185e5` part T, `8b067b2e` part R). Design in three rounds, two reviewers, four revisions

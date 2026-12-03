@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-03, 16:25 CT, when K4 was squashed and pushed)
+## 0. RESUME HERE (written 2026-12-03, 16:13 CT, when K4 was squashed and pushed)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -12,7 +12,7 @@ happened since, and where to pick up:**
 - **K0** (`282b46a9`), **K1** (`6229d101`), **K2** (`8771fe33`), **K3** (`13439805`) and **K4** (`614676f9`, "K4: the
   frontend takes one form per layer; PackedVectors") **are done** and on `graded-messages` on the remote. The side
   branches `k1-wip`, `k3-wip` and `k4-wip` are kept (local and remote) as the record of the parts; nothing is built
-  on them. **Read K4's CI on both legs if `LOG.md` does not record it** (the push was at about 16:25 CT; hold other
+  on them. **Read K4's CI on both legs if `LOG.md` does not record it** (the push was at 16:13 CT; hold other
   pushes while it runs: a push restarts it).
 - **The next slice is K5: the uniform backend takes packed only** (the plan's §7 "K5": the uniform backend's own
   automatic conversion removed (`pack_if_ragged`, the `ut3_*`/`utv_*` twins' mirroring); selection masking in the
