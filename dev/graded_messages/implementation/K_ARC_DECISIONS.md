@@ -1013,3 +1013,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
      jax, whose error path makes the same placeholder rebuild, would surface as the library's validation error in
      place of jax's message. If he prefers the new classes to behave as the old ones, the helper comes out and the
      `vmap` rows are skipped on the older jax.
+129. **The maintainer (2026-12-03, 01:30 CT), after Claude's account of what a repair of the old classes would
+     take:** "Please make a note of this in the list of things to consider for Part 3." Done: a bullet in
+     `dev/HANDOFF.md`'s backlog, beside "Before the release, after Parts 1 and 2: consider this backlog" (the
+     finding, his ruling of entry 128, what the repair would be, the narrow rule to keep, the tests it needs).
+     **Put to part A's review as a consequence:** whether K4's helper should use the same narrow rule (only a bare
+     `object()` leaf skips validation) and not the broad one (anything that is not a real value).

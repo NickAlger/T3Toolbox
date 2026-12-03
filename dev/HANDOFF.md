@@ -390,6 +390,30 @@ refactor"):
   the oracle, the decision to be made on the facts at that time).
 - **Before the release, after Parts 1 and 2: consider this backlog** (Nick, 2026-11-20: "let's make sure we take a
   moment to consider the backlog. We may make another Part 3 from the backlog before release").
+- **The library's pytree classes rebuilt from jax's placeholder leaves** (found in K4, 2026-12-03; Nick: "make a note
+  of this in the list of things to consider for Part 3"). To read an argument's structure, `jax.vmap` rebuilds its
+  pytree with dummy leaves, bare `object()`s; jax 0.4.30 (the floor) does so on every `vmap`, current jax only on its
+  error path. The library's array-holding pytree classes are rebuilt through their validating constructors
+  (`TuckerTensorTrain(*children)` and the like), which ask a leaf for its `.shape`. Measured on the floor
+  environment: `jax.vmap(lambda y: y.norm())(x)` over a stacked `TuckerTensorTrain` fails with `AttributeError:
+  'object' object has no attribute 'shape'`; on current jax it works, but a user's `in_axes` mistake shows that
+  `AttributeError` in place of jax's own message. **Ruled for now (Nick, 2026-12-03): restricting ragged `vmap` to a
+  newer jax is fine; the built-in stacks are the recommended way to batch; `vmap` is nice to have, not worth bending
+  over backwards for.** So nothing is repaired in the K arc, and P19 adds a sentence to
+  `docs/batching_and_stacking.md` §7 (where it says "Ragged objects `vmap` fine with default axes"). **What a repair
+  would be, if Part 3 takes it** (about a day, a small slice of its own): one shared private helper, and each
+  validating class's unflatten going through it: the constructor as today when the leaves are real, the object
+  built unchecked when a leaf is a bare `object()`. About a dozen classes of the 21 registered (`TuckerTensorTrain`,
+  `T3Weights`, `T3Frame`, `T3Variations`, `T3FrameWeights`, `T3Tangent`, their uniform twins, `LocalModel`). Keep
+  the rule narrow (only `type(leaf) is object` skips validation), so that "structural problems always error" still
+  holds at that door: a broad rule would let `tree_map(lambda a: a.shape, x)` make an unvalidated object. The helper
+  must look through nested objects to the innermost leaves (a `T3Tangent` holds a frame and variations, which jax
+  rebuilds first). The uniform layer's documented behaviour is unchanged (a stacked uniform object still cannot be
+  `vmap`-ed: the real rebuild fails validation as now); compilation cache keys are unaffected. It needs tests, since
+  **the suite has none that call `vmap`** outside K4's new file: "ragged objects `vmap` fine" is an untested claim
+  on any jax. Not surveyed: which other jax transformations make the same placeholder rebuild. K4's two new classes
+  (`PackedVectors`, the frontend `LeastSquaresBatch`) already tolerate the placeholders through a helper of their
+  own, which a repair would share (`dev/graded_messages/implementation/K_ARC_DECISIONS.md` 127, 128).
 - **Re-gauging for corewise optimization** (Nick agreed, 2026-11-20). Gauge drift (scale traded between neighbouring
   cores, or between `B_i` and `G_i`) degrades conditioning over long corewise runs. Recommended: an option on the corewise
   optimizers (or the corewise retraction) with a period and two modes. `'orthogonalize'`: the canonical form (what
