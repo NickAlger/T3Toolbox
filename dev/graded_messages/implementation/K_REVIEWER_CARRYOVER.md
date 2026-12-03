@@ -878,3 +878,30 @@ mutant `E-PACKED-UNCHECKED` survives. Minors 3 to 6, 8. Everything else holds: m
 1,952 + NEW 24; values 105 bitwise both forms; released rows changed 0; pins equal; scope 0 UNNAMED; gate green.
 Round 2 is short (the review's §4); my `-v` log is `k4/reviewer_tools/r3_partA_suite_v.log.gz`. Context: about 90%
 used: **a fresh reviewer should take round 2** from the review's §4.
+
+## K4, fourth reviewer: prepared for part T (2026-12-03)
+
+Reviewer 4 of K4 (Claude) takes part T's review (and part R's, if context allows). **My plan: `k4/REVIEWER4_PLAN.md`**
+(the bar (a) to (g) and the tool for each; the runs in order; the witness's rule and its validation; the mutants;
+six questions from reading the scripts; part R's first look).
+- **My tools (`k4/reviewer_tools/r4_*`):**
+  - `r4_witness.py` (pytest plugin, `R4W=<prefix>`; `compare A B`; `forms R --left LIST`): values normalized to the
+    real modes (a per-mode object read as the packed array the engine works on, padding zeroed by the mode sizes, the
+    raw array hashed beside: SAME / PADDING-ONLY / DIFFER), at the engine, the 19 uniform methods, `prepare_batch`'s
+    return, the unscale function, `query`, the reference; the forms reaching the uniform frontend (`via` test /
+    translation / lib); the exceptions the engine, `prepare_batch`, `_require_packed` raise. **It seeds the global RNGs
+    by node id** (some tests draw unseeded: measured on `test_same_frame_guard`); both runs of a comparison need it.
+    Validated: 11 nodes base vs T SAME; four wrong conversions that still pass: DIFFER x3, PADDING-ONLY x1.
+  - `r4_astdiff.py OLD NEW`: K3's `r2_astdiff` with K4's containers normalized (`PackedVectors.pack/(...)`, `.unpack()`,
+    `batch.pack(...)`, `frontend_batch`, `pack_index`, the harness wrappers). On the scratch build: 1,261 EQUAL, 32
+    MECHANICAL, 29 OTHER (mostly a new local `pw = ...`), 10 NEW (helpers, imports), 0 GONE; one FEWER (question 4).
+  - `r4_mutants.py list|run A T SCR [--reach PA,PT]|compare SCR`: 15 mutants (7 common, 6 new, 2 removed), each run on
+    the nodes the witness saw reach its site, on A's and T's tests over the same library; `compare` flags a lost kill
+    on a kept path. All FOUND on `HEAD`; the runner validated on 2 nodes.
+- **Scratch:** `scratchpad/k4_reviewer4/` (`base/` = `git archive HEAD`; `T/` = the 15 T steps from `HEAD` via
+  `remake.sh`; `out/partT.diff`, `out/astdiff_T.txt`; `rec/` the validation records; `run_nodes.sh TREE PREFIX NODES`).
+- **Found while preparing:** the O2 sweep (`sweep_models.py:161`) reads a uniform probe model's `jacobian` as a bare
+  array; part R's wrapping turns `TestO2ModelOracleSweep::test_full_sweep` red; not on the left list (the shim does not
+  model the wrapping). The left list was made on the changed files only, not the suite.
+- **Not run yet (waiting for the handover):** R0, R1 (full suite `-v -n 2` with the witness, A and T), the mutants,
+  the slow node. Nothing of mine is running.
