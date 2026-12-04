@@ -22,7 +22,7 @@ happened since, and where to pick up:**
   - **Part S, the engine: DONE, committed on `k5-wip`** (`8f420e40`; `K5_partS_HANDOVER.md`,
     `K5_partS_REVIEW_r1.md`; entry 153: minors carried to K7).
   - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: ON THE WORKING TREE, IN REVIEW, NOT
-    COMMITTED** (2026-12-04, 06:28 CT; 29 files under `t3toolbox/`, `tests/`, `docs/`; backed up on the remote as
+    COMMITTED** (2026-12-04, 06:27 CT; 29 files under `t3toolbox/`, `tests/`, `docs/`; backed up on the remote as
     `k5-partR-unreviewed-backup`; reproduced by `BASE=8f420e40 TREE=<dir> k5/steps/remake.sh R1 R2 R3 R4 R5_tests
     R6 R7 R8_item5 R9`). Handover `K5_partR_HANDOVER.md` (its §10 lists gaps in the records); suite 2,033 passed,
     95,183 subtests; the gate, the slow tier on three files and the floor green; entries 148 and 152 to 156. **The
