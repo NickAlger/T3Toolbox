@@ -1089,3 +1089,23 @@ what passes, the signature columns, the three pages, the refusal class's named f
 (the suite with `r2_witness` against my R2 records, and D2 again with `Tpkg` remade from `8f420e40` by `r3_mkT.sh`:
 part R should show S-RAISE-ONLY rows only, each a table row, and every value BIT). Note: `r3_verdicts.py`'s
 full-weight rows pass no `y` (they stop at "needs the argument y"); add `y` before relying on them.
+
+## K5, fourth reviewer: prepared for part R (2026-12-04)
+
+Reviewer 4 of K5 (Claude) takes part R's build review. **Plan: `k5/REVIEWER4_PLAN.md`** (the order at the handover,
+the six bars and their checks, my mutants, three questions).
+- **My tools (`k5/reviewer_tools/r4_*`):**
+  - `r4_table.py [-v] [--nojit]`: prose §0, 150 rows, each the whole message (not the words before `;`), the fix the
+    message names run with the `N` read back out of it against the ragged answer, each engine and twin refusal run
+    again inside `jax.jit` (a refusal must not read a traced value), and ACCEPT rows (the 19 twins packed against
+    their ragged twins, `pack_batch` of `y` alone, `frame_padded_width`). Part R's steps: 150 / 150; part S: 19.
+  - `r4_walk.py`: a backend user's whole walk on raw arrays, `N = 13` wider than every mode: the checkers, the packers,
+    `frame_padded_width`, `pack_batch`; the oracle on the point and the frame, `newton_cg` and `mc_sgd`, per kind,
+    against ragged. Part R: CLEAN.
+  - `r4_static.py OLD NEW`: the public surface, the import graph (and a cycle check), `typ.Any` per signature.
+  - `r4_mutants.py list|run TREE PYTHON [NAME...]`: 55 mutants (B: a twin converting one ragged argument itself, 21;
+    C: a refusal reading the wrong argument; D: words after `;` and a fix's `N`; E: `frame_padded_width`'s store; F:
+    unscale's checks loosened by an axis; G: a deleted name restored; H: the junk test made self-referential, must
+    SURVIVE). Tier 1 the named file, tier 2 seventeen files for a survivor.
+- **Scratch:** `scratchpad/k5_reviewer4/` (`Sx/` part S, `R/` part R's steps as of 04:27 CT, `Spkg/` part S frozen
+  for `r3_dual.py`, `Rmut/`, `out/`). My `R/` predates the first read's fix, if any: remake at the handover.
