@@ -1329,3 +1329,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      widths are read survives: it could only refuse a valid input wrongly); the dtype of the uniform one-hot
      `'w'`; a test pinning that 0/1 float masks run (the closer's C-2). Corrections of record: the tally differs in
      16 nodes by label, not 14; the builder's mutants were 25, the closer's M8 the 26th.
+154. **The first read of part R (the third reviewer, static, on a copy; 2026-12-04, 04:32 CT): no blocking
+     finding; one should-fix, ruled.** Its checks: the refusal table 65 of 65 rows; 195 malformed calls, part S
+     against part R: 17 that ran are refused, each a designed row, 72 now carry the table's words, nothing the
+     design keeps is refused; 550 of 550 clean-input arrays bitwise part S's; the junk matrix clean; the 21 nodes
+     part T left all converted or replaced as designed. **The finding: entry 152's claim that every uniform path to
+     the dropped core-by-core read of `_core_shapes` is closed is false for the stores:** the reader refuses a
+     sequence as a sample, data, weight or direction, but a uniform frame whose `U`, `L` or `R` is a tuple or
+     list of slices (or a point whose `G` is one) still reaches it, through the engine, a twin and the oracle;
+     with the branch dropped, a ragged one gets numpy's "inhomogeneous shape" again. **Ruled: part R keeps part S's
+     branch** (a sequence is read core by core, so that the engine's own words answer it: the behaviour reviewed in
+     part S), with a docstring that says truthfully what reaches it and a test that pins the words; **refusing a
+     uniform frame's store by its container is a new refusal the design's table does not have: it goes to K7 (the
+     guards)**, with its row and words reviewed there. Not a regression (part S and the tree before behave so).
+     Noted for the build review: the rules stated once (`y`, the full weight) raise without the engine's prefix,
+     by the prose's own wording.

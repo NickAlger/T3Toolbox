@@ -1076,3 +1076,16 @@ uniform one-hot's dtype, the closer's C-2/C-3 repairs unpinned; two record count
   part S's commit (`r3_mkT.sh`) and run D2 again: part R should change only raises (S-RAISE-ONLY rows = its refusals,
   each to be on prose §0's table) and nothing in values.
 - Q1 (exit selection only for `'w'`) is killed by `TestKpAtTTSlack`'s layered control.
+
+### K5, third reviewer: a first read of part R (2026-12-04)
+
+`K5_partR_PREREAD.md` (not a verdict). One should-fix: a uniform frame's store (`U`, `L`, `R`) or a point's `G` given
+as a tuple or list still reaches `_core_shapes`' uniform branch (padded slices run; ragged ones meet numpy's
+"inhomogeneous shape"): decision 152's "every path closed" holds for the per-mode arguments, not the stores; probe
+script `scratchpad/k5_reviewer3/reach.py`. Otherwise: refusals 65/65; `r3_verdicts` part S vs R, every change a
+designed row, every packed call bitwise; values 550/550 bitwise; junk matrix clean; S4/S5 words and order right;
+the 21 left nodes all present or replaced as designed. **Left for the build reviewer:** the R6 annotations against
+what passes, the signature columns, the three pages, the refusal class's named fixes row by row, and the heavy runs
+(the suite with `r2_witness` against my R2 records, and D2 again with `Tpkg` remade from `8f420e40` by `r3_mkT.sh`:
+part R should show S-RAISE-ONLY rows only, each a table row, and every value BIT). Note: `r3_verdicts.py`'s
+full-weight rows pass no `y` (they stop at "needs the argument y"); add `y` before relying on them.
