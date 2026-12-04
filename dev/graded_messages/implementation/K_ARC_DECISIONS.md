@@ -1344,3 +1344,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      guards)**, with its row and words reviewed there. Not a regression (part S and the tree before behave so).
      Noted for the build review: the rules stated once (`y`, the full weight) raise without the engine's prefix,
      by the prose's own wording.
+155. **Entry 154's ruling withdrawn in part, on the closer's evidence (2026-12-04, 04:33 CT).** The closer
+     did not build it and traced the case instead (the reviewer's script on both trees, and an instrumented
+     `_core_shapes` counting its calls on a sequence under a uniform frame): on part R **no store reaches the
+     sequence branch** (part R's first step gives the stack check its own uniform read of each store whole; the one
+     uniform call left is the sample's, already refused unless it is one array); and **part S's branch never
+     answered a ragged store in the engine's words**: `_read_setting` reads the store's shape first and numpy's
+     "inhomogeneous shape" is raised there, on part S and on part R alike (part S's C-3 case was a ragged
+     direction, not a store). So keeping the branch would change nothing, and the docstring 154 asked for would be
+     false. **Ruled: the branch stays dropped, as built; its docstring ("only one array reaches here") stands; the
+     build notes say what is true** (a store given as a sequence is not refused: equal padded slices run because
+     numpy stacks them; ragged cores get numpy's `ValueError`, unchanged from part S and the tree before); **a test
+     pins that behaviour** (the type only for the ragged case, the words being numpy's; the padded slices bitwise
+     the array's result); the refusal of a uniform frame's store by its container stays K7's, as in 154. The
+     fourth reviewer checks the trace independently. My ruling in 154 took a claim about the built tree from a
+     static read without having it traced: a reach claim is settled by a trace before it is ruled on.
