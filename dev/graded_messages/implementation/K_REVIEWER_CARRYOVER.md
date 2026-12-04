@@ -1109,3 +1109,13 @@ the six bars and their checks, my mutants, three questions).
     SURVIVE). Tier 1 the named file, tier 2 seventeen files for a survivor.
 - **Scratch:** `scratchpad/k5_reviewer4/` (`Sx/` part S, `R/` part R's steps as of 04:27 CT, `Spkg/` part S frozen
   for `r3_dual.py`, `Rmut/`, `out/`). My `R/` predates the first read's fix, if any: remake at the handover.
+
+### K5, fourth reviewer: part R reviewed (2026-12-04)
+
+`K5_partR_REVIEW_r1.md`: **SIGN OFF**, seven minors (annotations of `y` / the full weight leave out numbers; two
+comment columns in `optimizers.py`; E8/E9's fixes without widths; decision 156's test could assert "not the
+library's"; E7 carried; three test gaps from my mutants C8, D7, F2; record slips). Runs on the final tree (`R1`..`R9`,
+`scratchpad/k5_reviewer4/R2/`): the suite with both witnesses 2,034 passed, 95,202 subtests (`runs/R3*`: the reference
+for any later part); the dual witness against part S (`runs/D3*`: BIT 357,169, DIFF only the 275 patched controls of
+part S's D2); `r4_table.py` 150/150; gate, slow tier (81, 28,795), floor (337) green; mutants: builders' 54/54, mine
+52 + H as designed, B 21/21. Nothing running.

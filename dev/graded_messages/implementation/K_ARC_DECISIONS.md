@@ -1376,3 +1376,22 @@ Disk: 19 GB free now (8 GB when the session stopped).
      ending (it tells a probe kind's held `f` about "an apply or entries c") is the signed-off table's wording:
      left, named for K7 or P19. The closer being at the end of its context, a fresh agent writes the handover from
      its records.
+157. **K5's part R signed off by its reviewer in round 1** (2026-12-04, 09:40 CT; no blocking or should-fix
+     finding; "K5 can be squashed and pushed as it stands"). Its evidence, on the final tree: the suite with both
+     witnesses (2,034 passed, 7 skipped, 1 xfailed, 95,202 subtests: the builders' count plus `R9`'s node); the
+     tally against part S (every difference part R's; the two classes that lost subtests diffed: no assertion
+     lost); **the dual-engine witness: 357,169 engine calls bitwise part S's, 45 newly refused and every one a row
+     of the table**, no rounding or signed zero; the refusal table 150 of 150 rows (whole message, the named fix
+     run, again under `jit`); a backend user's walk; the surface, the imports, the `typ.Any`s; the gate, the
+     slow tier, the floor; the trace of entry 155 made independently (no uniform path reaches the dropped branch);
+     106 of 110 mutants killed (the survivors a designed control and three gaps below), all 21 of the family "a
+     twin converts one ragged argument itself" killed. **Ruled on its minors: four are fixed in K5, as one more
+     step (`R10`) by a fresh fixer, with a full suite run after it:** the annotations of `y` and the full weight
+     admit a number where a number runs (the maintainer's rule: the type written is exactly true); **two trailing
+     comments in `optimizers.py` that a shortened name moved out of their column are put back** (comments are
+     content: I looked at the diff myself; the fixer scans part R's diff for the same slip elsewhere); the store
+     test also asserts the message is not the library's; three test rows that kill the reviewer's surviving
+     mutants (scales of another `d` for `ut3_unscale_coordinates`; the twin's name and the named fixes asserted
+     exactly; an E1 row with `y` given). **Carried:** the fixes of rows E8 and E9 name the converters without the
+     widths (on a point padded wider than its default ranks the named fix meets E12 next) and E7's second ending:
+     K7 or P19; a header slip in a record.
