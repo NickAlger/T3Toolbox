@@ -1119,3 +1119,25 @@ library's"; E7 carried; three test gaps from my mutants C8, D7, F2; record slips
 for any later part); the dual witness against part S (`runs/D3*`: BIT 357,169, DIFF only the 275 patched controls of
 part S's D2); `r4_table.py` 150/150; gate, slow tier (81, 28,795), floor (337) green; mutants: builders' 54/54, mine
 52 + H as designed, B 21/21. Nothing running.
+
+## K6: prepared for the design review (2026-12-04)
+
+Reviewer of K6's design (Claude), a fresh agent. **My first look: `k6/REVIEWER_PRENOTES.md`** (written before the
+design note; on `533168b7`). What a successor needs beyond it:
+- **K6 in one line:** six kind-switched helpers (five backend, the frontend's `rescale_coordinates`) become thirteen,
+  none released; `check_coordinate_scales`' exception type; the probe and apply helpers' `PackedVectors` refusals
+  (K4's C5, raw half); the dead nested `xi_gather_step` in `H_readout_step`; and the geometry member
+  `aligned_padded_frame` always returning four, which withdraws a **released** promise of 2026.5.0 (a member without
+  `timing` keeps working): to be listed for P19 and confirmed by the orchestrator.
+- **The open choice I expect to matter most:** whether the new functions check their arguments structurally (today
+  they run silently on many wrong inputs: prenotes §2), and whether the backend's count of `scales` is checked
+  (a pinned test says it is not).
+- **Gaps of the plan's K6 row found:** six examples (15 calls) and two page doctests call `taylor_to_derivatives`,
+  so K6 converts them though the plan gives examples to P17 and pages to P19; the old functions are deleted in the
+  slice, so "against the function it replaces" is a battery of the review, not a permanent test.
+- **My tools** (`k6/reviewer_tools/`): `k6_today.py record|compare` (658 rows; the `.new` rows reach the plan's names
+  through its `NEW` table, one edit if the design names them otherwise), `k6_member.py` (the member and its call site,
+  run from the tree with `tests/` and `tests/backend/` on the path), `k6_scan.py` (references by place and kind).
+  Records of today: `k6/reviewer_tools/records_533168b7/`; the value records (`today_533168b7.npz`,
+  `member_533168b7.npz`) in `scratchpad/k6_reviewer/`, remade by the same commands on `git archive 533168b7`.
+- Nothing of mine is running.

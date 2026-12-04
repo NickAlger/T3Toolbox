@@ -1,0 +1,658 @@
+derivatives_to_taylor/o/probe/tuple.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7, 6)] dtypes=['float64']
+derivatives_to_taylor/o/probe/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o/probe/list.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7, 6)] dtypes=['float64']
+derivatives_to_taylor/o/probe/list.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o/probe/packed.old	RUN	tuple n=3 shapes=[(7, 6), (7, 6), (7, 6)] dtypes=['float64']
+derivatives_to_taylor/o/probe/packed.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o/probe/PackedVectors.old	RAISE TypeError	object of type 'PackedVectors' has no len()
+derivatives_to_taylor/o/probe/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o/probe/one_mode_array.old	RUN	tuple n=7 shapes=[(4,), (4,), (4,), (4,), (4,), (4,)]... dtypes=['float64']
+derivatives_to_taylor/o/probe/one_mode_array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o/probe/int.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7, 6)] dtypes=['int64']
+derivatives_to_taylor/o/probe/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o/probe/f32.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7, 6)] dtypes=['float32']
+derivatives_to_taylor/o/probe/f32.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o/apply/array.old	RUN	ndarray n=1 shapes=[(7,)] dtypes=['float64']
+derivatives_to_taylor/o/apply/array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o/apply/tuple.old	RUN	ndarray n=1 shapes=[(1, 7)] dtypes=['float64']
+derivatives_to_taylor/o/apply/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o/apply/PackedVectors.old	RUN	ndarray n=1 shapes=[()] dtypes=['object']
+derivatives_to_taylor/o/apply/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o/apply/number.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+derivatives_to_taylor/o/apply/number.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o/apply/int.old	RUN	ndarray n=1 shapes=[(7,)] dtypes=['int64']
+derivatives_to_taylor/o/apply/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o/entries/array.old	RUN	ndarray n=1 shapes=[(7,)] dtypes=['float64']
+taylor_to_derivatives/o/probe/tuple.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7, 6)] dtypes=['float64']
+taylor_to_derivatives/o/probe/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o/probe/list.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7, 6)] dtypes=['float64']
+taylor_to_derivatives/o/probe/list.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o/probe/packed.old	RUN	tuple n=3 shapes=[(7, 6), (7, 6), (7, 6)] dtypes=['float64']
+taylor_to_derivatives/o/probe/packed.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o/probe/PackedVectors.old	RAISE TypeError	object of type 'PackedVectors' has no len()
+taylor_to_derivatives/o/probe/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o/probe/one_mode_array.old	RUN	tuple n=7 shapes=[(4,), (4,), (4,), (4,), (4,), (4,)]... dtypes=['float64']
+taylor_to_derivatives/o/probe/one_mode_array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o/probe/int.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7, 6)] dtypes=['int64']
+taylor_to_derivatives/o/probe/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o/probe/f32.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7, 6)] dtypes=['float32']
+taylor_to_derivatives/o/probe/f32.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o/apply/array.old	RUN	ndarray n=1 shapes=[(7,)] dtypes=['float64']
+taylor_to_derivatives/o/apply/array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o/apply/tuple.old	RUN	ndarray n=1 shapes=[(1, 7)] dtypes=['float64']
+taylor_to_derivatives/o/apply/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o/apply/PackedVectors.old	RUN	ndarray n=1 shapes=[()] dtypes=['object']
+taylor_to_derivatives/o/apply/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o/apply/number.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+taylor_to_derivatives/o/apply/number.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o/apply/int.old	RUN	ndarray n=1 shapes=[(7,)] dtypes=['int64']
+taylor_to_derivatives/o/apply/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o/entries/array.old	RUN	ndarray n=1 shapes=[(7,)] dtypes=['float64']
+data_block_norms/o/probe/tuple.old	RUN	ndarray n=1 shapes=[(3,)] dtypes=['float64']
+data_block_norms/o/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o/probe/list.old	RUN	ndarray n=1 shapes=[(3,)] dtypes=['float64']
+data_block_norms/o/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o/probe/packed.old	RUN	ndarray n=1 shapes=[(3,)] dtypes=['float64']
+data_block_norms/o/probe/packed.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o/probe/PackedVectors.old	RAISE TypeError	'PackedVectors' object is not iterable
+data_block_norms/o/probe/PackedVectors.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o/probe/f32.old	RUN	ndarray n=1 shapes=[(3,)] dtypes=['float32']
+data_block_norms/o/probe/f32.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o/probe/int.old	RUN	ndarray n=1 shapes=[(3,)] dtypes=['float64']
+data_block_norms/o/probe/int.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o/apply/array.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+data_block_norms/o/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o/apply/tuple.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+data_block_norms/o/apply/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o/apply/PackedVectors.old	RAISE TypeError	unsupported operand type(s) for *: 'PackedVectors' and 'PackedVectors'
+data_block_norms/o/apply/PackedVectors.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o/apply/number.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+data_block_norms/o/apply/number.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o/entries/array.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+data_block_norms/o/entries/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'entries_data_block_norms'
+data_block_norms/o/entries/tuple.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+data_block_norms/o/entries/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'entries_data_block_norms'
+data_block_norms/o/entries/number.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+data_block_norms/o/entries/number.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'entries_data_block_norms'
+data_block_norms/o/probe/empty.old	RAISE ValueError	need at least one array to stack
+data_block_norms/o/probe/empty.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+rescale_direction/o/probe/tuple.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o/probe/list.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o/probe/packed_both.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/probe/packed_both.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o/probe/packed_y.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/probe/packed_y.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o/probe/packed_sample.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/probe/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o/probe/PV_both.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/probe/PV_both.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o/apply/array.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o/apply/packed_sample.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/apply/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o/apply/PV_sample.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/apply/PV_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o/apply/y_tuple.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/apply/y_tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o/probe/wrong_count.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/probe/wrong_count.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o/apply/bad_length.old	RAISE ValueError	rescale_direction needs a jet shape with at least one jet variable: with no jets a sample has no direction
+rescale_direction/o/apply/bad_length.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_coordinates/o/probe/tuple.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+rescale_coordinates/o/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/list.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+rescale_coordinates/o/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/apply/array.old	RUN	tuple n=4 shapes=[(7, 4), (7, 5), (7, 6), (7,)] dtypes=['float64']
+rescale_coordinates/o/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o/probe/packed_sample.old	RAISE ValueError	operands could not be broadcast together with shapes (7,6) (4,)
+rescale_coordinates/o/probe/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/packed_y.old	RAISE ValueError	operands could not be broadcast together with shapes (7,6) (4,)
+rescale_coordinates/o/probe/packed_y.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/packed_scales.old	RAISE ValueError	operands could not be broadcast together with shapes (7,4) (6,)
+rescale_coordinates/o/probe/packed_scales.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/PV_scales.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_coordinates/o/probe/PV_scales.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/PV_sample.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_coordinates/o/probe/PV_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/apply/packed_sample.old	RAISE ValueError	operands could not be broadcast together with shapes (7,6) (4,)
+rescale_coordinates/o/apply/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o/apply/y_tuple.old	RUN	tuple n=4 shapes=[(7, 4), (7, 5), (7, 6), (7,)] dtypes=['float64']
+rescale_coordinates/o/apply/y_tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o/probe/scales_short.old	RUN	tuple n=4 shapes=[(7, 4), (7, 5), (7, 4), (7, 5)] dtypes=['float64']
+rescale_coordinates/o/probe/scales_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/scales_len1.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+rescale_coordinates/o/probe/scales_len1.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/scales_number.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+rescale_coordinates/o/probe/scales_number.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/y_short.old	RUN	tuple n=5 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5)] dtypes=['float64']
+rescale_coordinates/o/probe/y_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/sample_short.old	RUN	tuple n=5 shapes=[(7, 4), (7, 5), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+rescale_coordinates/o/probe/sample_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/apply/scales_short.old	RUN	tuple n=3 shapes=[(7, 4), (7, 5), (7,)] dtypes=['float64']
+rescale_coordinates/o/apply/scales_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o/probe/y_wrong_edge.old	RAISE ValueError	operands could not be broadcast together with shapes (7,3) (4,)
+rescale_coordinates/o/probe/y_wrong_edge.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/entries.old	RAISE ValueError	rescale_coordinates is for 'probe' and 'apply': the entries kind takes grid points, which have no coordinates to rescale
+rescale_coordinates/o/probe/f32_scales.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float32']
+rescale_coordinates/o/probe/f32_scales.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/zero_scale.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+rescale_coordinates/o/probe/zero_scale.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o/probe/jax_scales.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+rescale_coordinates/o/probe/jax_scales.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/tuple.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o/probe/tuple.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/list.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o/probe/list.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/apply/array.old	RUN	tuple n=4 shapes=[(7, 4), (7, 5), (7, 6), (7,)] dtypes=['float64']
+fitting.rescale_coordinates/o/apply/array.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/packed_sample.old	RAISE ValueError	scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o/probe/packed_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/packed_y.old	RAISE ValueError	operands could not be broadcast together with shapes (7,6) (4,)
+fitting.rescale_coordinates/o/probe/packed_y.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/packed_scales.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+fitting.rescale_coordinates/o/probe/packed_scales.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/PV_scales.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+fitting.rescale_coordinates/o/probe/PV_scales.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/PV_sample.old	RAISE TypeError	'PackedVectors' object is not iterable
+fitting.rescale_coordinates/o/probe/PV_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/apply/packed_sample.old	RAISE ValueError	scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o/apply/packed_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o/apply/y_tuple.old	RUN	tuple n=4 shapes=[(7, 4), (7, 5), (7, 6), (7,)] dtypes=['float64']
+fitting.rescale_coordinates/o/apply/y_tuple.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/scales_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+fitting.rescale_coordinates/o/probe/scales_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/scales_len1.old	RAISE ValueError	scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o/probe/scales_len1.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/scales_number.old	RAISE ValueError	scales[0] has shape (); expected (N_0,) = (4,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o/probe/scales_number.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/y_short.old	RUN	tuple n=5 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5)] dtypes=['float64']
+fitting.rescale_coordinates/o/probe/y_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/sample_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=2, elm_shape=(Ni,)); got length 3
+fitting.rescale_coordinates/o/probe/sample_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/apply/scales_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+fitting.rescale_coordinates/o/apply/scales_short.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/y_wrong_edge.old	RAISE ValueError	operands could not be broadcast together with shapes (7,3) (4,)
+fitting.rescale_coordinates/o/probe/y_wrong_edge.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/entries.old	RAISE ValueError	rescale_coordinates is for 'probe' and 'apply': the entries kind takes grid points, which have no coordinates to rescale
+fitting.rescale_coordinates/o/probe/f32_scales.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float32']
+fitting.rescale_coordinates/o/probe/f32_scales.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/zero_scale.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o/probe/zero_scale.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o/probe/jax_scales.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o/probe/jax_scales.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+derivatives_to_taylor/o2/probe/tuple.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o2/probe/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/list.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o2/probe/list.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/packed.old	RUN	tuple n=3 shapes=[(3, 7, 6), (3, 7, 6), (3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o2/probe/packed.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/PackedVectors.old	RAISE TypeError	object of type 'PackedVectors' has no len()
+derivatives_to_taylor/o2/probe/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/one_mode_array.old	RAISE ValueError	operands could not be broadcast together with shapes (7,4) (3,1)
+derivatives_to_taylor/o2/probe/one_mode_array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/int.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o2/probe/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/f32.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float32']
+derivatives_to_taylor/o2/probe/f32.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/apply/array.old	RUN	ndarray n=1 shapes=[(3, 7)] dtypes=['float64']
+derivatives_to_taylor/o2/apply/array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o2/apply/tuple.old	RUN	ndarray n=1 shapes=[(3, 3, 7)] dtypes=['float64']
+derivatives_to_taylor/o2/apply/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o2/apply/PackedVectors.old	RAISE TypeError	unsupported operand type(s) for /: 'PackedVectors' and 'float'
+derivatives_to_taylor/o2/apply/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o2/apply/number.old	RUN	ndarray n=1 shapes=[(3,)] dtypes=['float64']
+derivatives_to_taylor/o2/apply/number.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o2/apply/int.old	RUN	ndarray n=1 shapes=[(3, 7)] dtypes=['float64']
+derivatives_to_taylor/o2/apply/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o2/apply/missing_F.old	RAISE ValueError	operands could not be broadcast together with shapes (7,) (3,)
+derivatives_to_taylor/o2/apply/missing_F.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o2/apply/F_too_small.old	RUN	ndarray n=1 shapes=[(3, 7)] dtypes=['float64']
+derivatives_to_taylor/o2/apply/F_too_small.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/missing_F.old	RAISE ValueError	operands could not be broadcast together with shapes (7,4) (3,1)
+derivatives_to_taylor/o2/probe/missing_F.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/F_too_big.old	RAISE ValueError	operands could not be broadcast together with shapes (4,7,4) (3,1,1)
+derivatives_to_taylor/o2/probe/F_too_big.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o2/entries/order2.old	RAISE ValueError	derivatives_to_taylor: the entries kind has no jets: its order is (), got (2,)
+derivatives_to_taylor/o2/badkind.old	RAISE ValueError	unknown sampling kind 'nope': expected 'probe', 'apply' or 'entries'
+derivatives_to_taylor/o2/order_int.old	RAISE TypeError	derivatives_to_taylor: order is the jet shape, a tuple of maximum orders, one per jet variable (() for none, (n,) for one), got 2.
+derivatives_to_taylor/o2/order_int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o2/probe/jax.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o2/probe/jax.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+taylor_to_derivatives/o2/probe/tuple.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o2/probe/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/list.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o2/probe/list.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/packed.old	RUN	tuple n=3 shapes=[(3, 7, 6), (3, 7, 6), (3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o2/probe/packed.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/PackedVectors.old	RAISE TypeError	object of type 'PackedVectors' has no len()
+taylor_to_derivatives/o2/probe/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/one_mode_array.old	RAISE ValueError	operands could not be broadcast together with shapes (7,4) (3,1)
+taylor_to_derivatives/o2/probe/one_mode_array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/int.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o2/probe/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/f32.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float32']
+taylor_to_derivatives/o2/probe/f32.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/apply/array.old	RUN	ndarray n=1 shapes=[(3, 7)] dtypes=['float64']
+taylor_to_derivatives/o2/apply/array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o2/apply/tuple.old	RUN	ndarray n=1 shapes=[(3, 3, 7)] dtypes=['float64']
+taylor_to_derivatives/o2/apply/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o2/apply/PackedVectors.old	RAISE TypeError	unsupported operand type(s) for *: 'PackedVectors' and 'float'
+taylor_to_derivatives/o2/apply/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o2/apply/number.old	RUN	ndarray n=1 shapes=[(3,)] dtypes=['float64']
+taylor_to_derivatives/o2/apply/number.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o2/apply/int.old	RUN	ndarray n=1 shapes=[(3, 7)] dtypes=['float64']
+taylor_to_derivatives/o2/apply/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o2/apply/missing_F.old	RAISE ValueError	operands could not be broadcast together with shapes (7,) (3,)
+taylor_to_derivatives/o2/apply/missing_F.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o2/apply/F_too_small.old	RUN	ndarray n=1 shapes=[(3, 7)] dtypes=['float64']
+taylor_to_derivatives/o2/apply/F_too_small.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/missing_F.old	RAISE ValueError	operands could not be broadcast together with shapes (7,4) (3,1)
+taylor_to_derivatives/o2/probe/missing_F.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/F_too_big.old	RAISE ValueError	operands could not be broadcast together with shapes (4,7,4) (3,1,1)
+taylor_to_derivatives/o2/probe/F_too_big.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o2/entries/order2.old	RAISE ValueError	taylor_to_derivatives: the entries kind has no jets: its order is (), got (2,)
+taylor_to_derivatives/o2/badkind.old	RAISE ValueError	unknown sampling kind 'nope': expected 'probe', 'apply' or 'entries'
+taylor_to_derivatives/o2/order_int.old	RAISE TypeError	taylor_to_derivatives: order is the jet shape, a tuple of maximum orders, one per jet variable (() for none, (n,) for one), got 2.
+taylor_to_derivatives/o2/order_int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o2/probe/jax.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o2/probe/jax.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+data_block_norms/o2/probe/tuple.old	RUN	ndarray n=1 shapes=[(3, 3)] dtypes=['float64']
+data_block_norms/o2/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o2/probe/list.old	RUN	ndarray n=1 shapes=[(3, 3)] dtypes=['float64']
+data_block_norms/o2/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o2/probe/packed.old	RUN	ndarray n=1 shapes=[(3, 3)] dtypes=['float64']
+data_block_norms/o2/probe/packed.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o2/probe/PackedVectors.old	RAISE TypeError	'PackedVectors' object is not iterable
+data_block_norms/o2/probe/PackedVectors.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o2/probe/f32.old	RUN	ndarray n=1 shapes=[(3, 3)] dtypes=['float32']
+data_block_norms/o2/probe/f32.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o2/probe/int.old	RUN	ndarray n=1 shapes=[(3, 3)] dtypes=['float64']
+data_block_norms/o2/probe/int.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o2/apply/array.old	RUN	ndarray n=1 shapes=[(3,)] dtypes=['float64']
+data_block_norms/o2/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o2/apply/tuple.old	RUN	ndarray n=1 shapes=[(1,)] dtypes=['float64']
+data_block_norms/o2/apply/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o2/apply/PackedVectors.old	RAISE TypeError	unsupported operand type(s) for *: 'PackedVectors' and 'PackedVectors'
+data_block_norms/o2/apply/PackedVectors.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o2/apply/number.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+data_block_norms/o2/apply/number.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o2/apply/missing_F.old	RUN	ndarray n=1 shapes=[(7,)] dtypes=['float64']
+data_block_norms/o2/apply/missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o2/apply/F_too_small.old	RUN	ndarray n=1 shapes=[(1,)] dtypes=['float64']
+data_block_norms/o2/apply/F_too_small.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o2/probe/missing_F.old	RUN	ndarray n=1 shapes=[(3, 7)] dtypes=['float64']
+data_block_norms/o2/probe/missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o2/probe/no_edge.old	RUN	ndarray n=1 shapes=[(3, 3)] dtypes=['float64']
+data_block_norms/o2/probe/no_edge.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o2/entries/order2.old	RAISE ValueError	data_block_norms: the entries kind has no jets: its order is (), got (2,)
+data_block_norms/o2/entries/order2.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'entries_data_block_norms'
+data_block_norms/o2/apply/jax.old	RUN	ArrayImpl n=1 shapes=[(3,)] dtypes=['float64']
+data_block_norms/o2/apply/jax.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+rescale_direction/o2/probe/tuple.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_direction/o2/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/probe/list.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_direction/o2/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/probe/packed_both.old	RUN	tuple n=6 shapes=[(3, 7, 6), (3, 7, 6), (3, 7, 6), (3, 7, 6), (3, 7, 6), (3, 7, 6)] dtypes=['float64']
+rescale_direction/o2/probe/packed_both.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/probe/packed_y.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 6), (3, 7, 6), (3, 7, 6)] dtypes=['float64']
+rescale_direction/o2/probe/packed_y.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/probe/packed_sample.old	RUN	tuple n=6 shapes=[(3, 7, 6), (3, 7, 6), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_direction/o2/probe/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/probe/PV_both.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_direction/o2/probe/PV_both.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/apply/array.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7)] dtypes=['float64']
+rescale_direction/o2/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o2/apply/packed_sample.old	RUN	tuple n=4 shapes=[(3, 7, 6), (3, 7, 6), (3, 7, 6), (3, 7)] dtypes=['float64']
+rescale_direction/o2/apply/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o2/apply/PV_sample.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_direction/o2/apply/PV_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o2/apply/y_tuple.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (1, 3, 7)] dtypes=['float64']
+rescale_direction/o2/apply/y_tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o2/probe/wrong_count.old	RUN	tuple n=5 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5)] dtypes=['float64']
+rescale_direction/o2/probe/wrong_count.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/apply/bad_length.old	RAISE ValueError	rescale_direction: length is one number, or one per jet variable (1); got shape (3,)
+rescale_direction/o2/apply/bad_length.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o2/apply/y_missing_F.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (7,)] dtypes=['float64']
+rescale_direction/o2/apply/y_missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o2/probe/sample_no_jet.old	RUN	tuple n=6 shapes=[(7, 4), (7, 5), (7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_direction/o2/probe/sample_no_jet.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/apply/len_array.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7)] dtypes=['float64']
+rescale_direction/o2/apply/len_array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o2/entries.old	RAISE ValueError	rescale_direction: the entries kind has no jets: its order is (), got (2,)
+rescale_direction/o2/probe/f32.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float32']
+rescale_direction/o2/probe/f32.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/probe/int.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_direction/o2/probe/int.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o2/apply/jax_length.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7)] dtypes=['float64']
+rescale_direction/o2/apply/jax_length.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_coordinates/o2/probe/tuple.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o2/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/list.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o2/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/apply/array.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7)] dtypes=['float64']
+rescale_coordinates/o2/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o2/probe/packed_sample.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,6) (4,)
+rescale_coordinates/o2/probe/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/packed_y.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,6) (4,)
+rescale_coordinates/o2/probe/packed_y.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/packed_scales.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,4) (6,)
+rescale_coordinates/o2/probe/packed_scales.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/PV_scales.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_coordinates/o2/probe/PV_scales.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/PV_sample.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_coordinates/o2/probe/PV_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/apply/packed_sample.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,6) (4,)
+rescale_coordinates/o2/apply/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o2/apply/y_tuple.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7)] dtypes=['float64']
+rescale_coordinates/o2/apply/y_tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o2/probe/scales_short.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 4), (3, 7, 5)] dtypes=['float64']
+rescale_coordinates/o2/probe/scales_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/scales_len1.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o2/probe/scales_len1.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/scales_number.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o2/probe/scales_number.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/y_short.old	RUN	tuple n=5 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5)] dtypes=['float64']
+rescale_coordinates/o2/probe/y_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/probe/sample_short.old	RUN	tuple n=5 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o2/probe/sample_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/apply/scales_short.old	RUN	tuple n=3 shapes=[(3, 7, 4), (3, 7, 5), (3, 7)] dtypes=['float64']
+rescale_coordinates/o2/apply/scales_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o2/probe/y_wrong_edge.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,3) (4,)
+rescale_coordinates/o2/probe/y_wrong_edge.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o2/apply/y_missing_F.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (7,)] dtypes=['float64']
+rescale_coordinates/o2/apply/y_missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o2/probe/y_missing_F.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+rescale_coordinates/o2/probe/y_missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/tuple.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o2/probe/tuple.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/list.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o2/probe/list.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/apply/array.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7)] dtypes=['float64']
+fitting.rescale_coordinates/o2/apply/array.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/packed_sample.old	RAISE ValueError	scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o2/probe/packed_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/packed_y.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,6) (4,)
+fitting.rescale_coordinates/o2/probe/packed_y.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/packed_scales.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+fitting.rescale_coordinates/o2/probe/packed_scales.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/PV_scales.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+fitting.rescale_coordinates/o2/probe/PV_scales.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/PV_sample.old	RAISE TypeError	'PackedVectors' object is not iterable
+fitting.rescale_coordinates/o2/probe/PV_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/apply/packed_sample.old	RAISE ValueError	scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o2/apply/packed_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o2/apply/y_tuple.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7)] dtypes=['float64']
+fitting.rescale_coordinates/o2/apply/y_tuple.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/scales_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+fitting.rescale_coordinates/o2/probe/scales_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/scales_len1.old	RAISE ValueError	scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o2/probe/scales_len1.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/scales_number.old	RAISE ValueError	scales[0] has shape (); expected (N_0,) = (4,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o2/probe/scales_number.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/y_short.old	RUN	tuple n=5 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (3, 7, 4), (3, 7, 5)] dtypes=['float64']
+fitting.rescale_coordinates/o2/probe/y_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/sample_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=2, elm_shape=(Ni,)); got length 3
+fitting.rescale_coordinates/o2/probe/sample_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/apply/scales_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+fitting.rescale_coordinates/o2/apply/scales_short.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/y_wrong_edge.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,3) (4,)
+fitting.rescale_coordinates/o2/probe/y_wrong_edge.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o2/apply/y_missing_F.old	RUN	tuple n=4 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (7,)] dtypes=['float64']
+fitting.rescale_coordinates/o2/apply/y_missing_F.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o2/probe/y_missing_F.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (7, 4), (7, 5), (7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o2/probe/y_missing_F.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+derivatives_to_taylor/o12/probe/tuple.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o12/probe/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o12/probe/list.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o12/probe/list.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o12/probe/packed.old	RUN	tuple n=3 shapes=[(2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o12/probe/packed.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o12/probe/PackedVectors.old	RAISE TypeError	object of type 'PackedVectors' has no len()
+derivatives_to_taylor/o12/probe/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o12/probe/one_mode_array.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,4) (2,3,1)
+derivatives_to_taylor/o12/probe/one_mode_array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o12/probe/int.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+derivatives_to_taylor/o12/probe/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o12/probe/f32.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float32']
+derivatives_to_taylor/o12/probe/f32.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o12/apply/array.old	RUN	ndarray n=1 shapes=[(2, 3, 7)] dtypes=['float64']
+derivatives_to_taylor/o12/apply/array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o12/apply/tuple.old	RAISE ValueError	operands could not be broadcast together with shapes (1,2,3,7) (2,3,1,1)
+derivatives_to_taylor/o12/apply/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o12/apply/PackedVectors.old	RAISE TypeError	unsupported operand type(s) for /: 'PackedVectors' and 'float'
+derivatives_to_taylor/o12/apply/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o12/apply/number.old	RUN	ndarray n=1 shapes=[(2, 3)] dtypes=['float64']
+derivatives_to_taylor/o12/apply/number.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o12/apply/int.old	RUN	ndarray n=1 shapes=[(2, 3, 7)] dtypes=['float64']
+derivatives_to_taylor/o12/apply/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o12/apply/missing_F.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7) (2,3)
+derivatives_to_taylor/o12/apply/missing_F.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o12/apply/F_too_small.old	RUN	ndarray n=1 shapes=[(2, 3, 7)] dtypes=['float64']
+derivatives_to_taylor/o12/apply/F_too_small.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_derivatives_to_taylor'
+derivatives_to_taylor/o12/probe/missing_F.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,4) (2,3,1)
+derivatives_to_taylor/o12/probe/missing_F.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+derivatives_to_taylor/o12/probe/F_too_big.old	RAISE ValueError	operands could not be broadcast together with shapes (3,3,7,4) (2,3,1,1)
+derivatives_to_taylor/o12/probe/F_too_big.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_derivatives_to_taylor'
+taylor_to_derivatives/o12/probe/tuple.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o12/probe/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o12/probe/list.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o12/probe/list.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o12/probe/packed.old	RUN	tuple n=3 shapes=[(2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o12/probe/packed.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o12/probe/PackedVectors.old	RAISE TypeError	object of type 'PackedVectors' has no len()
+taylor_to_derivatives/o12/probe/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o12/probe/one_mode_array.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,4) (2,3,1)
+taylor_to_derivatives/o12/probe/one_mode_array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o12/probe/int.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+taylor_to_derivatives/o12/probe/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o12/probe/f32.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float32']
+taylor_to_derivatives/o12/probe/f32.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o12/apply/array.old	RUN	ndarray n=1 shapes=[(2, 3, 7)] dtypes=['float64']
+taylor_to_derivatives/o12/apply/array.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o12/apply/tuple.old	RAISE ValueError	operands could not be broadcast together with shapes (1,2,3,7) (2,3,1,1)
+taylor_to_derivatives/o12/apply/tuple.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o12/apply/PackedVectors.old	RAISE TypeError	unsupported operand type(s) for *: 'PackedVectors' and 'float'
+taylor_to_derivatives/o12/apply/PackedVectors.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o12/apply/number.old	RUN	ndarray n=1 shapes=[(2, 3)] dtypes=['float64']
+taylor_to_derivatives/o12/apply/number.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o12/apply/int.old	RUN	ndarray n=1 shapes=[(2, 3, 7)] dtypes=['float64']
+taylor_to_derivatives/o12/apply/int.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o12/apply/missing_F.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7) (2,3)
+taylor_to_derivatives/o12/apply/missing_F.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o12/apply/F_too_small.old	RUN	ndarray n=1 shapes=[(2, 3, 7)] dtypes=['float64']
+taylor_to_derivatives/o12/apply/F_too_small.new	GONE	module 't3toolbox.backend.jets' has no attribute 'apply_taylor_to_derivatives'
+taylor_to_derivatives/o12/probe/missing_F.old	RAISE ValueError	operands could not be broadcast together with shapes (3,7,4) (2,3,1)
+taylor_to_derivatives/o12/probe/missing_F.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+taylor_to_derivatives/o12/probe/F_too_big.old	RAISE ValueError	operands could not be broadcast together with shapes (3,3,7,4) (2,3,1,1)
+taylor_to_derivatives/o12/probe/F_too_big.new	GONE	module 't3toolbox.backend.jets' has no attribute 'probe_taylor_to_derivatives'
+data_block_norms/o12/probe/tuple.old	RUN	ndarray n=1 shapes=[(3, 2, 3)] dtypes=['float64']
+data_block_norms/o12/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o12/probe/list.old	RUN	ndarray n=1 shapes=[(3, 2, 3)] dtypes=['float64']
+data_block_norms/o12/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o12/probe/packed.old	RUN	ndarray n=1 shapes=[(3, 2, 3)] dtypes=['float64']
+data_block_norms/o12/probe/packed.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o12/probe/PackedVectors.old	RAISE TypeError	'PackedVectors' object is not iterable
+data_block_norms/o12/probe/PackedVectors.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o12/probe/f32.old	RUN	ndarray n=1 shapes=[(3, 2, 3)] dtypes=['float32']
+data_block_norms/o12/probe/f32.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o12/probe/int.old	RUN	ndarray n=1 shapes=[(3, 2, 3)] dtypes=['float64']
+data_block_norms/o12/probe/int.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o12/apply/array.old	RUN	ndarray n=1 shapes=[(2, 3)] dtypes=['float64']
+data_block_norms/o12/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o12/apply/tuple.old	RUN	ndarray n=1 shapes=[(1, 2)] dtypes=['float64']
+data_block_norms/o12/apply/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o12/apply/PackedVectors.old	RAISE TypeError	unsupported operand type(s) for *: 'PackedVectors' and 'PackedVectors'
+data_block_norms/o12/apply/PackedVectors.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o12/apply/number.old	RUN	ndarray n=1 shapes=[()] dtypes=['float64']
+data_block_norms/o12/apply/number.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o12/apply/missing_F.old	RUN	ndarray n=1 shapes=[(3, 7)] dtypes=['float64']
+data_block_norms/o12/apply/missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o12/apply/F_too_small.old	RUN	ndarray n=1 shapes=[(1, 3)] dtypes=['float64']
+data_block_norms/o12/apply/F_too_small.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_data_block_norms'
+data_block_norms/o12/probe/missing_F.old	RUN	ndarray n=1 shapes=[(3, 3, 7)] dtypes=['float64']
+data_block_norms/o12/probe/missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+data_block_norms/o12/probe/no_edge.old	RUN	ndarray n=1 shapes=[(3, 2, 3)] dtypes=['float64']
+data_block_norms/o12/probe/no_edge.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_data_block_norms'
+rescale_direction/o12/probe/tuple.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_direction/o12/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o12/probe/list.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_direction/o12/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o12/probe/packed_both.old	RUN	tuple n=6 shapes=[(2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6)] dtypes=['float64']
+rescale_direction/o12/probe/packed_both.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o12/probe/packed_y.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6)] dtypes=['float64']
+rescale_direction/o12/probe/packed_y.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o12/probe/packed_sample.old	RUN	tuple n=6 shapes=[(2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_direction/o12/probe/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o12/probe/PV_both.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_direction/o12/probe/PV_both.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o12/apply/array.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7)] dtypes=['float64']
+rescale_direction/o12/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o12/apply/packed_sample.old	RUN	tuple n=4 shapes=[(2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7, 6), (2, 3, 7)] dtypes=['float64']
+rescale_direction/o12/apply/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o12/apply/PV_sample.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_direction/o12/apply/PV_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o12/apply/y_tuple.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (1, 2, 3, 7)] dtypes=['float64']
+rescale_direction/o12/apply/y_tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o12/probe/wrong_count.old	RUN	tuple n=5 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5)] dtypes=['float64']
+rescale_direction/o12/probe/wrong_count.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o12/apply/bad_length.old	RAISE ValueError	rescale_direction: length is one number, or one per jet variable (2); got shape (3,)
+rescale_direction/o12/apply/bad_length.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o12/apply/y_missing_F.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (3, 7)] dtypes=['float64']
+rescale_direction/o12/apply/y_missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_direction/o12/probe/sample_no_jet.old	RUN	tuple n=6 shapes=[(3, 7, 4), (3, 7, 5), (3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_direction/o12/probe/sample_no_jet.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_direction'
+rescale_direction/o12/apply/len_array.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7)] dtypes=['float64']
+rescale_direction/o12/apply/len_array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_direction'
+rescale_coordinates/o12/probe/tuple.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o12/probe/tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/list.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o12/probe/list.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/apply/array.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7)] dtypes=['float64']
+rescale_coordinates/o12/apply/array.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o12/probe/packed_sample.old	RAISE ValueError	operands could not be broadcast together with shapes (2,3,7,6) (4,)
+rescale_coordinates/o12/probe/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/packed_y.old	RAISE ValueError	operands could not be broadcast together with shapes (2,3,7,6) (4,)
+rescale_coordinates/o12/probe/packed_y.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/packed_scales.old	RAISE ValueError	operands could not be broadcast together with shapes (2,3,7,4) (6,)
+rescale_coordinates/o12/probe/packed_scales.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/PV_scales.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_coordinates/o12/probe/PV_scales.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/PV_sample.old	RAISE TypeError	'PackedVectors' object is not iterable
+rescale_coordinates/o12/probe/PV_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/apply/packed_sample.old	RAISE ValueError	operands could not be broadcast together with shapes (2,3,7,6) (4,)
+rescale_coordinates/o12/apply/packed_sample.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o12/apply/y_tuple.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7)] dtypes=['float64']
+rescale_coordinates/o12/apply/y_tuple.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o12/probe/scales_short.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 4), (2, 3, 7, 5)] dtypes=['float64']
+rescale_coordinates/o12/probe/scales_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/scales_len1.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o12/probe/scales_len1.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/scales_number.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o12/probe/scales_number.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/y_short.old	RUN	tuple n=5 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5)] dtypes=['float64']
+rescale_coordinates/o12/probe/y_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/probe/sample_short.old	RUN	tuple n=5 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o12/probe/sample_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/apply/scales_short.old	RUN	tuple n=3 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7)] dtypes=['float64']
+rescale_coordinates/o12/apply/scales_short.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o12/probe/y_wrong_edge.old	RAISE ValueError	operands could not be broadcast together with shapes (2,3,7,3) (4,)
+rescale_coordinates/o12/probe/y_wrong_edge.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+rescale_coordinates/o12/apply/y_missing_F.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (3, 7)] dtypes=['float64']
+rescale_coordinates/o12/apply/y_missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'apply_rescale_coordinates'
+rescale_coordinates/o12/probe/y_missing_F.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+rescale_coordinates/o12/probe/y_missing_F.new	GONE	module 't3toolbox.backend.data_preparation' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/tuple.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o12/probe/tuple.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/list.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o12/probe/list.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/apply/array.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7)] dtypes=['float64']
+fitting.rescale_coordinates/o12/apply/array.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/packed_sample.old	RAISE ValueError	scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o12/probe/packed_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/packed_y.old	RAISE ValueError	operands could not be broadcast together with shapes (2,3,7,6) (4,)
+fitting.rescale_coordinates/o12/probe/packed_y.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/packed_scales.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+fitting.rescale_coordinates/o12/probe/packed_scales.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/PV_scales.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+fitting.rescale_coordinates/o12/probe/PV_scales.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/PV_sample.old	RAISE TypeError	'PackedVectors' object is not iterable
+fitting.rescale_coordinates/o12/probe/PV_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/apply/packed_sample.old	RAISE ValueError	scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o12/apply/packed_sample.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o12/apply/y_tuple.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7)] dtypes=['float64']
+fitting.rescale_coordinates/o12/apply/y_tuple.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/scales_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+fitting.rescale_coordinates/o12/probe/scales_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/scales_len1.old	RAISE ValueError	scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o12/probe/scales_len1.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/scales_number.old	RAISE ValueError	scales[0] has shape (); expected (N_0,) = (4,): one scale per coordinate of mode 0
+fitting.rescale_coordinates/o12/probe/scales_number.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/y_short.old	RUN	tuple n=5 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (2, 3, 7, 4), (2, 3, 7, 5)] dtypes=['float64']
+fitting.rescale_coordinates/o12/probe/y_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/sample_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=2, elm_shape=(Ni,)); got length 3
+fitting.rescale_coordinates/o12/probe/sample_short.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/apply/scales_short.old	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+fitting.rescale_coordinates/o12/apply/scales_short.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/y_wrong_edge.old	RAISE ValueError	operands could not be broadcast together with shapes (2,3,7,3) (4,)
+fitting.rescale_coordinates/o12/probe/y_wrong_edge.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+fitting.rescale_coordinates/o12/apply/y_missing_F.old	RUN	tuple n=4 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (3, 7)] dtypes=['float64']
+fitting.rescale_coordinates/o12/apply/y_missing_F.new	GONE	module 't3toolbox.fitting' has no attribute 'apply_rescale_coordinates'
+fitting.rescale_coordinates/o12/probe/y_missing_F.old	RUN	tuple n=6 shapes=[(2, 3, 7, 4), (2, 3, 7, 5), (2, 3, 7, 6), (3, 7, 4), (3, 7, 5), (3, 7, 6)] dtypes=['float64']
+fitting.rescale_coordinates/o12/probe/y_missing_F.new	GONE	module 't3toolbox.fitting' has no attribute 'probe_rescale_coordinates'
+check_coordinate_scales/tuple	RUN	NoneType n=1 shapes=[()] dtypes=['float64']
+check_coordinate_scales/list	RUN	NoneType n=1 shapes=[()] dtypes=['float64']
+check_coordinate_scales/packed	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+check_coordinate_scales/PV	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+check_coordinate_scales/short	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+check_coordinate_scales/len1	RAISE ValueError	scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
+check_coordinate_scales/member_list	RAISE ValueError	scales[0] has a list; expected (N_0,) = (4,): one scale per coordinate of mode 0
+check_coordinate_scales/number	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a float
+check_coordinate_scales/dict	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a dict
+check_coordinate_scales/member_2d	RAISE ValueError	scales[0] has shape (1, 4); expected (N_0,) = (4,): one scale per coordinate of mode 0
+check_coordinate_scales/member_number	RAISE ValueError	scales[0] has shape (); expected (N_0,) = (4,): one scale per coordinate of mode 0
+check_coordinate_scales/generator	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a generator
+t3_unscale_coordinates/tuple	RUN	tuple n=6 shapes=[(2, 4), (3, 5), (2, 6), (1, 2, 2), (2, 3, 2), (2, 2, 1)] dtypes=['float64']
+T3.unscale_coordinates/tuple	RUN	tuple n=6 shapes=[(2, 4), (3, 5), (2, 6), (1, 2, 2), (2, 3, 2), (2, 2, 1)] dtypes=['float64']
+UT3.unscale_coordinates/tuple	RAISE TypeError	UniformTuckerTensorTrain.unscale_coordinates: scales is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVectors.pack(scales, N=6)
+t3_unscale_coordinates/packed	RAISE ValueError	operands could not be broadcast together with shapes (2,4) (6,)
+T3.unscale_coordinates/packed	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+UT3.unscale_coordinates/packed	RAISE TypeError	UniformTuckerTensorTrain.unscale_coordinates: scales is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a packed array with its mode sizes, PackedVectors(array, (4, 5, 6))
+t3_unscale_coordinates/PV	RAISE TypeError	'PackedVectors' object is not iterable
+T3.unscale_coordinates/PV	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+UT3.unscale_coordinates/PV	RUN	tuple n=2 shapes=[(3, 3, 6), (3, 2, 3, 2)] dtypes=['float64']
+t3_unscale_coordinates/short	RUN	tuple n=5 shapes=[(2, 4), (3, 5), (1, 2, 2), (2, 3, 2), (2, 2, 1)] dtypes=['float64']
+T3.unscale_coordinates/short	RAISE ValueError	scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+UT3.unscale_coordinates/short	RAISE TypeError	UniformTuckerTensorTrain.unscale_coordinates: scales is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVectors.pack(scales, N=6)
+t3_unscale_coordinates/len1	RUN	tuple n=6 shapes=[(2, 4), (3, 5), (2, 6), (1, 2, 2), (2, 3, 2), (2, 2, 1)] dtypes=['float64']
+T3.unscale_coordinates/len1	RAISE ValueError	scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
+UT3.unscale_coordinates/len1	RAISE TypeError	UniformTuckerTensorTrain.unscale_coordinates: scales is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVectors.pack(scales, N=6)
+t3_unscale_coordinates/uniform_x	RAISE ValueError	too many values to unpack (expected 2)
+probe_data_metric/o/PV	RAISE ValueError	probe_data_metric: r has shape (); it leads with the mode axis, then the jet axes F = () exactly, then has a mode edge
+probe_data_metric/o/packed	RUN	ndarray n=1 shapes=[(3, 7, 6)] dtypes=['float64']
+probe_data_metric/o/full_PV	RAISE TypeError	probe_data_metric: the full weight is in the form of r, a tuple or a list of d = 3 arrays; pack both, or neither
+apply_data_metric/o/PV	RAISE TypeError	float() argument must be a string or a real number, not 'PackedVectors'
+entries_data_metric/PV	RAISE TypeError	float() argument must be a string or a real number, not 'PackedVectors'
+prepare_probe_derivative_data/o/PV	RAISE TypeError	prepare_probe_derivative_data: y is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_probe_derivative_data/o/packed	RAISE TypeError	prepare_probe_derivative_data: y is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_probe_derivative_data/o/validation_PV	RAISE TypeError	prepare_probe_derivative_data: validation is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_apply_derivative_data/o/PV	RUN	tuple n=3 shapes=[(), (), ()] dtypes=['float64', 'object']
+probe_jet_to_dual_jet/o/PV	RAISE TypeError	probe_jet_to_dual_jet: the jet is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+probe_dual_jet_to_jet/o/PV	RAISE TypeError	probe_dual_jet_to_jet: the dual jet is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+apply_jet_to_dual_jet/o/PV	RAISE TypeError	float() argument must be a string or a real number, not 'PackedVectors'
+probe_data_metric/o2/PV	RAISE ValueError	probe_data_metric: r has shape (); it leads with the mode axis, then the jet axes F = (3,) exactly, then has a mode edge
+probe_data_metric/o2/packed	RUN	ndarray n=1 shapes=[(3, 3, 7, 6)] dtypes=['float64']
+probe_data_metric/o2/full_PV	RAISE TypeError	probe_data_metric: the full weight is in the form of r, a tuple or a list of d = 3 arrays; pack both, or neither
+apply_data_metric/o2/PV	RAISE ValueError	apply_data_metric: r has shape (); it leads with the jet axes F = (3,) exactly
+entries_data_metric/PV	RAISE TypeError	float() argument must be a string or a real number, not 'PackedVectors'
+prepare_probe_derivative_data/o2/PV	RAISE TypeError	prepare_probe_derivative_data: y is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_probe_derivative_data/o2/packed	RAISE TypeError	prepare_probe_derivative_data: y is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_probe_derivative_data/o2/validation_PV	RAISE TypeError	prepare_probe_derivative_data: validation is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_apply_derivative_data/o2/PV	RAISE ValueError	prepare_apply_derivative_data: y has shape (); it leads with the jet axes F = (3,) exactly
+probe_jet_to_dual_jet/o2/PV	RAISE TypeError	probe_jet_to_dual_jet: the jet is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+probe_dual_jet_to_jet/o2/PV	RAISE TypeError	probe_dual_jet_to_jet: the dual jet is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+apply_jet_to_dual_jet/o2/PV	RAISE ValueError	apply_jet_to_dual_jet: the jet has shape (); it leads with the jet axes F = (3,) exactly
+affine_jet/PV	RAISE TypeError	object of type 'PackedVectors' has no len()
+equalizing_weight/PV	RAISE TypeError	unsupported operand type(s) for *: 'float' and 'PackedVectors'
+index_to_one_hot/PV	RAISE TypeError	index_to_one_hot: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got a PackedVectors
