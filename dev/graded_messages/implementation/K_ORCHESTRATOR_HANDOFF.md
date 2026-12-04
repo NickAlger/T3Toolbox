@@ -19,24 +19,20 @@ happened since, and where to pick up:**
   <steps>`; the script has no default tree):
   - **Part T: DONE, committed on `k5-wip`** (`31bd509d`; `K5_partT_HANDOVER.md`, `K5_partT_REVIEW_r1.md`; 21 nodes left
     for parts S and R: `k5/partT_LEFT_FOR_PARTS_S_AND_R.txt`).
-  - **Part S, the engine: ON THE WORKING TREE, IN REVIEW, NOT COMMITTED** (2026-12-04, 01:54 CT; 9 files under
-    `t3toolbox/` and `tests/`; backed up on the remote as `k5-partS-unreviewed-backup`; reproduced by
-    `BASE=31bd509d TREE=<dir> k5/steps/remake.sh S1 S2 S3_tests`). Handover `K5_partS_HANDOVER.md`: suite 2,006
-    passed, 95,078 subtests; gate, slow tier (three files) and floor green; entries 149 and 151 say what it changes
-    and what it leaves to part R. **The third K5 reviewer has the machine and reviews it** (`K5_partS_REVIEW_r1.md`
-    when written). **On sign-off:** fixes if any as one more step (the suite again if a library or test file
-    changes), commit `t3toolbox/` and `tests/` on `k5-wip` ("K5 part S: ..."), delete the backup branch, tell part
-    R's closer the tree and the machine are its (its job 2).
-  - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: step scripts `R1` to `R5_tests`**
-    (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`; entry 148). **A fresh closer works on a scratch copy now
-    (job 1):** what part S handed to part R (the library's own words for `ut3_unscale_coordinates`' malformed
-    masks, with a row added to the refusal table for the reviewer; dropping part S's core-by-core read where
-    unreachable; `_data_space_arrays` deleted; the corrected reason for "select, then cast"; tests pinning the
-    `PackedVectors` rows and the 0-d `ValueError`), the steps' annotations ("R6"), mutants M10 to M15, the released
-    rows, the light runs. It reports and waits for my word; **job 2 after part S's commit:** part R on the tree, the
-    suite, the whole gate, the slow tier, the floor, `K5_partR_HANDOVER.md`. Then a reviewer (the third if its
-    context allows; otherwise a fourth, starting its first long run before reading), the backup branch, the
-    commit ("K5 part R: ...").
+  - **Part S, the engine: DONE, committed on `k5-wip`** (`8f420e40`; `K5_partS_HANDOVER.md`,
+    `K5_partS_REVIEW_r1.md`; entry 153: minors carried to K7).
+  - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: step scripts `R1 R2 R3 R4 R5_tests R6
+    R7 R8_item5`, finished on a scratch copy by its closer** (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`;
+    entries 148, 152; reproduced by `BASE=8f420e40 TREE=<dir> k5/steps/remake.sh R1 ... R8_item5`). **Now
+    (2026-12-04, 04:30 CT):** the third reviewer makes a static first read of it on a copy
+    (`K5_partR_PREREAD.md` when written); a fresh fourth reviewer prepares for the build review
+    (`k5/REVIEWER4_PLAN.md`); the closer waits for my word. **Next:** rule the first read's findings; the closer
+    fixes them as steps on its copy, then job 2: part R on the working tree, the suite `-v -n 2` tallied against
+    `k5/partS_suite_v.log.gz`, the whole gate, the slow tier on three files, the floor, the evidence,
+    `K5_partR_HANDOVER.md` (a fresh agent writes it from `k5/partR_progress.md` if the closer's context is short).
+    Then: back up the unreviewed tree (`k5-partR-unreviewed-backup`), commit the records, the handover to the
+    fourth reviewer (the machine its; first long run before reading), on sign-off commit ("K5 part R: ...") and
+    delete the backup branch.
   - **Then:** squash `k5-wip` onto `graded-messages` (`git switch graded-messages; git merge --squash k5-wip; git
     reset -q -- dev`; commit the code as "K5: ..."; then `git add dev/graded_messages dev/HANDOFF.md` by those two
     paths only and commit the records; check `git diff k5-wip --stat` is empty), push, read CI on both legs with a
