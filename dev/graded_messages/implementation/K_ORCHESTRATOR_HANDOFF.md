@@ -19,7 +19,7 @@ happened since, and where to pick up:**
   <steps>`; the script has no default tree):
   - **Part T: DONE, committed on `k5-wip`** (`31bd509d`; `K5_partT_HANDOVER.md`, `K5_partT_REVIEW_r1.md`; 21 nodes left
     for parts S and R: `k5/partT_LEFT_FOR_PARTS_S_AND_R.txt`).
-  - **Part S, the engine: ON THE WORKING TREE, IN REVIEW, NOT COMMITTED** (2026-12-04, 02:00 CT; 9 files under
+  - **Part S, the engine: ON THE WORKING TREE, IN REVIEW, NOT COMMITTED** (2026-12-04, 01:54 CT; 9 files under
     `t3toolbox/` and `tests/`; backed up on the remote as `k5-partS-unreviewed-backup`; reproduced by
     `BASE=31bd509d TREE=<dir> k5/steps/remake.sh S1 S2 S3_tests`). Handover `K5_partS_HANDOVER.md`: suite 2,006
     passed, 95,078 subtests; gate, slow tier (three files) and floor green; entries 149 and 151 say what it changes
