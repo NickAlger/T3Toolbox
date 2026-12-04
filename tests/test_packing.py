@@ -761,10 +761,13 @@ class TestTheModule(unittest.TestCase):
                 self.assertIn('>>> ', getattr(packing, name).__doc__)
                 self.assertEqual('t3toolbox.backend.packing', getattr(packing, name).__module__)
 
-    def test_the_re_exports_are_the_same_functions(self):
+    def test_the_packers_are_not_re_exported(self):
+        """The packers are this module's only: ``ut3_operations`` has none of the four names it once exported."""
         import t3toolbox.backend.ut3_operations as ut3_operations
-        self.assertIs(packing.pack_vectors, ut3_operations.pack_vectors)
-        self.assertIs(packing.unpack_vectors, ut3_operations.unpack_vectors)
+        for name in ('pack_vectors', 'unpack_vectors', 'is_packed', 'pack_if_ragged'):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(ut3_operations, name))
+                self.assertNotIn(name, ut3_operations.__all__)
 
     def test_it_imports_only_common_and_the_jet_shape_reader(self):
         tree = ast.parse(inspect.getsource(packing))
@@ -806,6 +809,43 @@ class TestTheModule(unittest.TestCase):
                 calls = {node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', None)
                          for node in ast.walk(tree) if isinstance(node, ast.Call)}
                 self.assertNotIn('check', calls)                            # nothing in the backend calls it
+
+
+class TestABackendUsersWalk(unittest.TestCase):
+    """A backend user with a uniform point and a uniform frame and ragged data, by backend functions only: check the
+    ragged data against the frame's mode sizes and stack, pack them to the frame's padded width
+    (``frame_padded_width``), sample with the uniform twins, unpack with the mode sizes: the ragged twins' values on
+    the ragged objects."""
+
+    def test_check_pack_sample_unpack(self):
+        import t3toolbox.backend.fv_conversions as fv_conversions
+        import t3toolbox.backend.probing as probing
+        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.t3_constructors as t3_constructors
+        import t3toolbox.backend.ufv_conversions as ufv_conversions
+        import t3toolbox.backend.ut3_conversions as ut3_conversions
+        import t3toolbox.backend.ut3_sampling as ut3_sampling
+        import t3toolbox.backend.utv_sampling as utv_sampling
+        np.random.seed(0)
+        rng = np.random.default_rng(0)
+        x = t3_constructors.t3_corewise_randn((4, 5, 3), (2, 3, 2), (1, 2, 2, 1))
+        u = ut3_conversions.t3_to_ut3(x, N=7)
+        frame = fv_conversions.t3_corewise_frame(x)                         # (B, G, G, G): a frame, not orthogonal
+        uframe = ufv_conversions.t3frame_to_ut3frame(frame, N=7)
+        ww = [rng.standard_normal((2, n)) for n in sv.frame_shape(u)]
+        c = [rng.standard_normal((2, n)) for n in sv.frame_shape(u)]
+        packing.check_vectors(ww, (), sv.frame_shape(u))
+        packing.check_probe_data(c, ww, (), sv.frame_stack_shape(u))
+        N = sv.frame_padded_width(u)
+        self.assertEqual((N, sv.frame_padded_width(uframe)), (7, 7))
+        z = ut3_sampling.ut3_probe(u, packing.pack_vectors(ww, N=N))
+        for a, b in zip(packing.unpack_vectors(z, sv.frame_shape(u)), probing.t3_probe(x, ww)):
+            self.assertTrue(np.allclose(a, b))
+        V, H, _, _ = utv_sampling.utv_probe_transpose(uframe, packing.pack_vectors(ww, N=N),
+                                                       packing.pack_vectors(c, N=N))
+        rV, rH = probing.tv_probe_transpose(frame, ww, c)
+        for got, want in zip(list(V) + list(H), list(rV) + list(rH)):
+            self.assertTrue(np.allclose(got[tuple(slice(0, s) for s in want.shape)], want))
 
 
 if __name__ == '__main__':

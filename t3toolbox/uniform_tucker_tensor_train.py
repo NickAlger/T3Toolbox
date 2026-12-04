@@ -78,8 +78,8 @@ class PackedVectors(common.ExplicitEquality):
     compares ``mode_sizes`` with its tensor's ``shape`` and the width ``N`` with its tensor's ``N``, so data of other
     widths are refused where they enter. There is no arithmetic on the class: compute on ``.array`` and wrap the result
     with ``dataclasses.replace(v, array=new)``, which keeps the mode sizes. The padding is not checked: it may hold
-    any finite value, which the uniform functions do not let reach a real entry (a non-finite value there is not
-    guarded against); every ``PackedVectors`` the library returns has zeros there.
+    anything, ``inf`` and ``nan`` included, which the uniform functions do not let reach any entry of their result;
+    every ``PackedVectors`` the library returns has zeros there.
 
     The structure is checked when the object is made, and when jax rebuilds it: ``array`` is read by its ``shape``, so
     jax's abstract values pass (``jax.eval_shape``, lowering with ``jax.ShapeDtypeStruct`` arguments). ``jax.vmap``
@@ -606,7 +606,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         (:py:func:`t3toolbox.fitting.rescale_coordinates`), this returns the fitted tensor in the original coordinates.
         ``scales`` is the ragged sequence that was given there, packed: a :py:class:`~.PackedVectors` of shape
         ``(d, N)`` with this tensor's mode sizes and ``N`` (``PackedVectors.pack(scales, N=x.N)``); its padding may hold
-        any finite value; it does not reach a real entry. The ranks and the masks stay. It calls
+        anything, ``inf`` and ``nan`` included; it does not reach any entry of the result. The ranks and the masks
+        stay. It calls
         :py:func:`t3toolbox.backend.data_preparation.ut3_unscale_coordinates` on ``scales.array``.
 
         Raises
@@ -615,8 +616,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             If ``scales`` is not a :py:class:`~.PackedVectors` (a tuple or a list:
             ``PackedVectors.pack(scales, N=x.N)``).
         ValueError
-            If its mode sizes are not this tensor's ``shape``, its width not this tensor's ``N``, or its array not ``(d,
-            N)`` (one scale per coordinate).
+            If its mode sizes are not this tensor's ``shape`` or its width not this tensor's ``N``; or (from
+            :py:func:`~t3toolbox.backend.data_preparation.ut3_unscale_coordinates`) its array is not ``(d, N)``.
 
         Examples
         --------
@@ -635,9 +636,6 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         who = 'UniformTuckerTensorTrain.unscale_coordinates'
         scales = _require_packed(scales, 'scales', who, 'this tensor', self.shape, self.N)
-        if scales.ndim != 2:                                                                    # U6
-            raise ValueError('%s: scales has shape %s; one scale per coordinate, packed (d, N)'
-                             % (who, tuple(scales.shape)))
         return _from_data(data_preparation.ut3_unscale_coordinates(self.data, scales))
 
     # ----------------------------------------------------------------- linear algebra
@@ -804,7 +802,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
         ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode sizes and width ``N``: ``PackedVectors.pack(ww,
         N=x.N)`` from the ragged input jets (with ``order=order`` when their jet sizes differ by mode). Its padding may
-        hold any finite value; it does not reach a real entry. Precondition-free (exact for any cores).
+        hold anything, ``inf`` and ``nan`` included; it does not reach any entry of the result. Precondition-free
+        (exact for any cores).
 
         Raises
         ------
@@ -843,7 +842,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         :py:func:`~t3toolbox.backend.ut3_sampling.ut3_probe` on ``ww.array``).
 
         ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode sizes and width ``N`` (``PackedVectors.pack(ww,
-        N=x.N)`` from the ragged input jets); its padding may hold any finite value; it does not reach a real entry. The
+        N=x.N)`` from the ragged input jets); its padding may hold anything, ``inf`` and ``nan`` included; it does not
+        reach any entry of the result. The
         result is a ``PackedVectors`` of this tensor's mode sizes, ``(d,) + F + W + C + (N,)``, its padding exactly
         zero; ``.unpack()`` gives the ``d`` arrays of the ragged method, ``F + W + C + (Ni,)``. The probe stack ``W``
         (on ``ww``) is frame-inner with the T3 stack ``C``. Precondition-free.
@@ -952,8 +952,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Corewise transpose of :py:meth:`probe`: gradient w.r.t. the supercores. Like
         :py:meth:`apply_corewise_transpose` but ``c`` carries one free mode per probe: ``ww`` and ``c`` are
         :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N`` (``c`` as :py:meth:`probe` returns it, or
-        ``dataclasses.replace(z, array=...)`` of it), each refused as in :py:meth:`probe`; their padding may hold any
-        finite value; it does not reach a real entry. See :py:meth:`apply_corewise_transpose` for the return contract
+        ``dataclasses.replace(z, array=...)`` of it), each refused as in :py:meth:`probe`; their padding may hold
+        anything, ``inf`` and ``nan`` included; it does not reach any entry of the result.
+        See :py:meth:`apply_corewise_transpose` for the return contract
         and ``sum_over_samples``."""
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.shape,
                              self.N, order)

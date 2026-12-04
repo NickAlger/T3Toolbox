@@ -502,7 +502,8 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
     """The probe ``y`` and weights on the uniform layout, against the ragged layout on the same frame (the uniform frame
     packs the ragged one, so ``g`` is in the same gauge and compares block by block). Since K1's part 2 an edge of 1 is
     a size-1 structural axis, refused for ``y`` and the full weight on both layouts, and so are modes whose size-1
-    stack axes disagree (the refusal names ``np.broadcast_to``, and comes before any packing); what stays is the
+    stack axes disagree (the refusal names ``np.broadcast_to``); the uniform layout takes them packed only; what
+    stays is the
     masking of the padding of a packed ``y`` and full weight, the full weight always."""
 
     NAMES = ('f', 'g', 'r_block_sumsq')
@@ -529,7 +530,8 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
 
     def test_y_and_the_weight_constant_over_the_edge(self):
         """Every mode's edge 1, given ragged or packed, for ``y`` or the full weight: refused on both layouts (M2's
-        edge-of-1 form; since K1's part 2 written out on the edge, ``np.broadcast_to``)."""
+        edge-of-1 form; since K1's part 2 written out on the edge, ``np.broadcast_to``); on the uniform layout a list
+        is refused first for its form (a ``TypeError``: the packed form only)."""
         rng, C, W = self.rng, self.C, self.W
         for order in ((), (2,)):
             sample = sample_of(rng, 'probe', order, W)
@@ -542,14 +544,17 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             for key, value, with_y in (('y', y_1, False), ('full_weight', w_1, True)):
                 for layout, frame, form in (('ragged', self.frame, list), ('uniform', self.ufr, list),
                                             ('uniform', self.ufr, np.stack)):
+                    refused, words = ((TypeError, 'of the probe kind is one packed array') if (layout, form) == (
+                        'uniform', list) else (ValueError, ''))
                     with self.subTest(order=repr(order), object=key, layout=layout, form=form.__name__):
-                        with self.assertRaises(ValueError):
+                        with self.assertRaisesRegex(refused, words):
                             sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order,
                                                   **{key: form(value)}, **(dict(y=y_of[layout]) if with_y else {}))
 
     def test_mixed_edges(self):
         """Given ragged, the edge 1 in some modes and ``N_i`` in others: refused (M2 broadcast the edges of 1 over
-        ``N``; since K1's part 2 an edge of 1 is a size-1 structural axis)."""
+        ``N``; since K1's part 2 an edge of 1 is a size-1 structural axis). On the ragged layout only: one packed
+        array cannot hold them, and the uniform layout takes no other form."""
         rng, C, W = self.rng, self.C, self.W
         for order in ((), (2,)):
             sample = sample_of(rng, 'probe', order, W)
@@ -559,7 +564,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             y_full = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
             samples = dict(ragged=sample, uniform=self.uniform_sample(sample, order))
             for label, arguments in (('y', dict(y=y)), ('the full weight', dict(y=y_full, full_weight=weight))):
-                for layout, frame in (('ragged', self.frame), ('uniform', self.ufr)):
+                for layout, frame in (('ragged', self.frame),):
                     with self.subTest(order=repr(order), object=label, layout=layout):
                         with self.assertRaises(ValueError):
                             sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order,
@@ -567,8 +572,9 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
 
     def test_modes_with_different_size_1_axes(self):
         """Given ragged, each mode legal alone, the modes differing in their size-1 stack axes: ``y`` with ``C`` of 1
-        in one mode, a full weight with ``W`` of 1 in one mode and ``C`` of 1 in another. Refused on both layouts,
-        naming ``np.broadcast_to``; on the uniform layout before the packing, whose own error would not name it."""
+        in one mode, a full weight with ``W`` of 1 in one mode and ``C`` of 1 in another. Refused, naming
+        ``np.broadcast_to``; on the ragged layout only (the uniform layout takes one packed array, which cannot hold
+        them)."""
         rng, C, W = self.rng, self.C, self.W
         order = (2,)
         sample = sample_of(rng, 'probe', order, W)
@@ -579,7 +585,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                         for i, n in enumerate(SHAPE)]
         samples = dict(ragged=sample, uniform=self.uniform_sample(sample, order))
         for label, arguments in (('y', dict(y=mixed_y)), ('the full weight', dict(y=y, full_weight=mixed_weight))):
-            for layout, frame in (('ragged', self.frame), ('uniform', self.ufr)):
+            for layout, frame in (('ragged', self.frame),):
                 with self.subTest(object=label, layout=layout):
                     with self.assertRaisesRegex(ValueError, 'np.broadcast_to'):
                         sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order, **arguments)
@@ -587,7 +593,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
     def test_finite_junk_in_the_padding_of_y_and_the_full_weight(self):
         """Packed ``y`` and full weight (``W`` of 1) with finite junk in their padding, and a block weight (drawn at
         random, the whole table against the packed residual): the ragged layout's values, the full weight's junk
-        masked on entry as ``y``'s is. Given ragged (packed by the engine) the same. And the packed ``y`` alone, with
+        masked on entry as ``y``'s is. And the packed ``y`` alone, with
         no full weight beside it, whose mask would otherwise zero ``y``'s junk through the product: ``y``'s own mask."""
         rng, C, W = self.rng, self.C, self.W
         N = max(SHAPE)
@@ -604,7 +610,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
                                            block_weight=block, full_weight=weight)
             sample_u = self.uniform_sample(sample, order)
-            for form, (y_u, w_u) in (('packed, junk in the padding', (y_packed, w_packed)), ('ragged in', (y, weight))):
+            for form, (y_u, w_u) in (('packed, junk in the padding', (y_packed, w_packed)),):
                 with self.subTest(order=repr(order), form=form):
                     self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
                                                            y=y_u, block_weight=block, full_weight=w_u), ragged)

@@ -557,7 +557,8 @@ class UT3Tangent(common.ExplicitEquality):
         """Probe this tangent vector: the single-sample bare Jacobian ``𝒥`` (contract all-but-one mode, for each mode).
         Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe`. ``ww`` is a
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
-        ``N`` (its padding may hold any finite value; it does not reach a real entry); the result is a ``PackedVectors``
+        ``N`` (its padding may hold anything, ``inf`` and ``nan`` included; it does not reach any entry of the
+        result); the result is a ``PackedVectors``
         of the same mode sizes, ``(d,) + F + W + K + C + (N,)``, its padding exactly zero. The bare ``𝒥`` (no gauge
         projector ``Π``). ``ww`` is refused as in
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`.
@@ -649,7 +650,8 @@ class UT3Tangent(common.ExplicitEquality):
         adjoint of :py:meth:`probe`. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe_transpose`: ``ww``
         and ``c`` are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and
         ``N``, ``c`` (an element of ``Y``, with no metric, as there) of the forward probe shape (``W+K+C``); their
-        padding may hold any finite value; it does not reach a real entry. ``sum_over_samples=True`` (default) sums the
+        padding may hold anything, ``inf`` and ``nan`` included; it does not reach any entry of the result.
+        ``sum_over_samples=True`` (default) sums the
         probe stack ``W`` (``K``; ``𝒥ᵀc``, the Gauss-Newton gradient when ``c = M r``), ``False`` keeps it as the
         result's tangent stack (``W+K``). The bare ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in a ``UT3Tangent``, before
         the projection. Each of ``ww`` and ``c`` is refused as in

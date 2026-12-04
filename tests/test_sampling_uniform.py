@@ -372,16 +372,23 @@ class TestPackedJets(unittest.TestCase):
         unchanged = sv.sampling_variables('probe', case.frame, case.sample, ('z',), **case.arguments())[0]
         self.assertGreater(defs.relative_error(np.asarray(got[0]), np.asarray(unchanged)), 1e-3)
 
-    def test_a_ragged_sample_is_packed_by_the_engine(self):
-        """A uniform call given the ragged input jets of modes of different jet sizes packs them itself (zero
-        coefficients on the jet axes, zero mode padding): the same as the call given them packed."""
+    def test_a_ragged_sample_is_refused_naming_the_packer(self):
+        """A uniform call given the ragged input jets of modes of different jet sizes is refused (the engine converts
+        no form), naming the packer with the frame's width and the jet shape; that packer, run, gives per element the
+        ragged engine's values (zero coefficients on the jet axes, zero mode padding)."""
         case = UniformCase('probe', (2,), (), True, False, (1, 2), ((3, 2), (1, 1), (2, 3)), '_corewise', seed=9)
         names = ('z', 'g', 'xi')
-        packed = np.asarray(packing.pack_vectors(case.ragged_sample, case.Np, len_P=2))
-        given_packed = sv.sampling_variables('probe', case.frame, packed, names, **case.arguments())
-        given_ragged = sv.sampling_variables('probe', case.frame, case.ragged_sample, names, **case.arguments())
-        for a, b in zip(defs_arrays(given_ragged), defs_arrays(given_packed)):
-            self.assertTrue(np.array_equal(a, b))
+        with self.assertRaisesRegex(TypeError, r'^sampling_variables: on a uniform frame the input jets are one packed '
+                                               r'array, \(d,\)\+F_in\+W\+\(N,\); got a list \(ragged\); pack them '
+                                               r'once with packing\.pack_vectors\(ww, N=%d, len_P=2\)$' % case.Np):
+            sv.sampling_variables('probe', case.frame, list(case.ragged_sample), names, **case.arguments())
+        packed = packing.pack_vectors(case.ragged_sample, N=case.Np, len_P=2)                       # the fix, run
+        got = sv.sampling_variables('probe', case.frame, packed, names, **case.arguments())
+        for name, value in zip(names, got):
+            want = {(k, c): sv.sampling_variables('probe', case.ragged_frame(c), case.ragged_sample, (name,),
+                                                  **case.ragged_arguments(k, c))[0]
+                    for k in case.directions_k for c in case.elements}
+            compare(self, case, name, value, want)
 
     def test_pack_vectors_with_jet_axes(self):
         rng = np.random.default_rng(8)
@@ -395,7 +402,6 @@ class TestPackedJets(unittest.TestCase):
             rest = packed[i].copy()
             rest[tuple(slice(0, s) for s in v.shape)] = 0.0
             self.assertFalse(rest.any())
-        self.assertIs(ut3_operations.pack_if_ragged(packed, len_P=2), packed)
         old = [rng.standard_normal((4, 5)), rng.standard_normal((4, 3))]
         self.assertTrue(np.array_equal(packing.pack_vectors(old), packing.pack_vectors(old, len_P=0)))
         for len_P in (0, 1):
@@ -696,7 +702,8 @@ class TestTheUniformStackCheck(unittest.TestCase):
 
     def test_a_size_1_C_on_one_supercore(self):
         D, U, L, R, shape, masks = self.case.frame
-        with self.assertRaisesRegex(ValueError, r'U\[0\] has shape'):
+        with self.assertRaisesRegex(ValueError, r"every supercore must have the frame's d and its stack C, read off "
+                                                r'D: U has shape'):
             sv.sampling_variables('probe', (D, U[:, :1], L, R, shape, masks), self.case.sample, ('z',))
 
     def test_a_mask_of_another_C(self):

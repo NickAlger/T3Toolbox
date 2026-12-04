@@ -198,8 +198,8 @@ class TestTheChecks(Fixture):
             for name, call in self.methods(kind, (1, 1)).items():
                 if name.startswith('UT3'):
                     with self.subTest(case='packed, too few axes for the jet shape', method=name):
-                        with self.assertRaisesRegex(ValueError, '^sampling_variables: every input must have the '
-                                                                'sample stack W'):
+                        with self.assertRaisesRegex(ValueError, '^sampling_variables: the packed sample must have '
+                                                                'the mode axis, the 2 jet axes'):
                             call(packed)
         idx = sample_of('entries', self.rng)
         engine = {'d - 1 rows': "^sampling_variables: the entries kind's index has one row per mode",

@@ -89,7 +89,7 @@ import typing as typ
 
 import numpy as np
 
-import t3toolbox.backend.ut3_operations as ut3_operations
+import t3toolbox.backend.packing as packing
 from t3toolbox.backend.jets import _kind_and_order, _lowest_precision_dtype, _require_kind
 from t3toolbox.backend.common import *
 
@@ -570,7 +570,7 @@ def ut3_unscale_coordinates(
                      typ.Tuple[int, ...],               # shape, len=d: the mode sizes Ni
                      typ.Tuple[NDArray, NDArray],       # (tucker_edge_mask, tt_edge_mask), host bool
                  ],                                     # fitted in rescaled coordinates
-        scales:  typ.Union[typ.Sequence[NDArray], NDArray],     # len=d, elm_shape=(Ni,); or packed, shape=(d,N)
+        scales:  NDArray,                               # packed, shape=(d,N): one scale per coordinate
 ) -> typ.Tuple[
         NDArray,                                        # tucker_supercore, shape=(d,)+C+(n,N): the last axis scaled,
                                                         #   its padding zero
@@ -582,7 +582,8 @@ def ut3_unscale_coordinates(
 
     The uniform twin of :py:func:`t3_unscale_coordinates`: the last axis of the Tucker supercore is multiplied by
     the scales of its mode, at all modes at once. ``scales`` is the ragged sequence that was given to
-    :py:func:`rescale_coordinates`, or the same packed to ``(d, N)``.
+    :py:func:`rescale_coordinates`, packed: one array ``(d, N)`` (:py:func:`~t3toolbox.backend.packing.pack_vectors`
+    ``(scales, N)``, ``N`` the supercore's width).
 
     The ranks do not change: the masks and the shape are returned as given.
 
@@ -592,23 +593,33 @@ def ut3_unscale_coordinates(
     both axes. The TT supercore is returned with its real slots as given and its padding selected to zero (the left
     bonds and the down mask): every padded slot of the output is zero. The real entries depend on no padding.
 
-    **``scales`` is not checked here.** Ragged scales of a wrong count or length fail when they are packed, or
-    are packed wrongly; :py:func:`check_coordinate_scales` checks the ragged form (the ``unscale_coordinates``
-    method of the tensor calls it).
+    **What is checked.** ``x`` is a uniform tensor's ``.data``: its TT supercore one array (a ``TypeError``), and
+    the TT supercore, the mode sizes and the two masks of the shapes its Tucker supercore gives (a ``ValueError``
+    naming the part). ``scales`` is one array of shape ``(d, N)`` (a tuple or a list: a ``TypeError``; another shape:
+    a ``ValueError``); its widths cannot be checked once packed: :py:func:`check_coordinate_scales` checks the ragged
+    form first.
 
     Parameters
     ----------
     x: tuple
         The ``.data`` of the uniform tensor fitted in the rescaled coordinates:
         ``(tucker_supercore, tt_supercore, shape, masks)``.
-    scales: Sequence[NDArray] or NDArray
-        ``len=d``, ``elm_shape=(Ni,)``; or one packed array of shape ``(d, N)``.
+    scales: NDArray
+        Packed, shape ``(d, N)``: one scale per coordinate.
 
     Returns
     -------
     tuple
         ``(tucker_supercore, tt_supercore, shape, masks)``: the same tensor as a function of the original
         coordinates.
+
+    Raises
+    ------
+    TypeError
+        If ``x`` is ragged, or its TT supercore or ``scales`` is not one array.
+    ValueError
+        If a part of ``x`` does not have the shape its Tucker supercore gives, or ``scales`` is not of shape
+        ``(d, N)``.
 
     See Also
     --------
@@ -620,6 +631,7 @@ def ut3_unscale_coordinates(
     --------
     >>> import numpy as np
     >>> import t3toolbox.backend.data_preparation as prep
+    >>> import t3toolbox.backend.packing as packing
     >>> import t3toolbox.backend.t3_constructors as t3_constructors
     >>> import t3toolbox.backend.t3_conversions as t3_conversions
     >>> import t3toolbox.backend.ut3_conversions as ut3_conversions
@@ -628,7 +640,7 @@ def ut3_unscale_coordinates(
     >>> x = t3_constructors.t3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
     >>> scales = [10.0 ** np.random.randn(N) for N in shape]
     >>> ux = ut3_conversions.t3_to_ut3(x)                           # the uniform .data of the same tensor
-    >>> ux_original = prep.ut3_unscale_coordinates(ux, scales)
+    >>> ux_original = prep.ut3_unscale_coordinates(ux, packing.pack_vectors(scales, N=6))
     >>> print(ux_original[0].shape, ux_original[2])                 # (d, n, N), and the mode sizes
     (3, 3, 6) (4, 5, 6)
     >>> x_original = prep.t3_unscale_coordinates(x, scales)         # the ragged function, for comparison
@@ -636,14 +648,42 @@ def ut3_unscale_coordinates(
     >>> print(bool(np.allclose(dense, t3_conversions.t3_to_dense(x_original))))
     True
     """
+    if packing._form(x[0]) != 'packed':                 # the layer, in the words of the sampling twins'
+        raise TypeError("ut3_unscale_coordinates is the uniform layer's function: x is a UniformTuckerTensorTrain's "
+                        '.data (supercores); got a ragged one (tuples of cores); for a ragged tensor call '
+                        't3_unscale_coordinates')
     tucker_supercore, tt_supercore, shape, masks = x
+    # The parts of x against the shapes its Tucker supercore gives, before anything is selected.
+    B_shape, G_shape = tuple(np.shape(tucker_supercore)), tuple(np.shape(tt_supercore))
+    if len(B_shape) < 3:
+        raise ValueError('ut3_unscale_coordinates: x[0] (the Tucker supercore) has shape %s; (d,)+C+(n,N), at least '
+                         '3 axes, is expected' % (B_shape,))
+    if packing._form(tt_supercore) != 'packed':
+        raise TypeError('ut3_unscale_coordinates: x[1] (the TT supercore) is one array, (d,)+C+(r,n,r); got %s'
+                        % packing._given(tt_supercore))
+    d, C, n, r = B_shape[0], B_shape[1:-2], B_shape[-2], (G_shape[-1] if G_shape else 0)
+    for part, got, due, expected in (
+            ('x[1] (the TT supercore)', G_shape, '(d,)+C+(r,n,r)', (d,) + C + (r, n, r)),
+            ('x[2] (the mode sizes)', tuple(np.shape(shape)), '(d,)', (d,)),
+            ('x[3][0] (the Tucker edge mask)', tuple(np.shape(masks[0])), '(d,)+C+(n,)', (d,) + C + (n,)),
+            ('x[3][1] (the TT edge mask)', tuple(np.shape(masks[1])), '(d+1,)+C+(r,)', (d + 1,) + C + (r,))):
+        if got != expected:
+            raise ValueError("ut3_unscale_coordinates: %s has shape %s; %s = %s is expected (d, C and n read off the "
+                             "Tucker supercore x[0], of shape %s; r off the TT supercore's last axis)"
+                             % (part, got, due, expected, B_shape))
     xnp, _, _ = get_backend(True, tree_contains_jax((tucker_supercore, scales)))
     d, N = tucker_supercore.shape[0], tucker_supercore.shape[-1]
-    scales_dN = ut3_operations.pack_if_ragged(scales, N)
+    if packing._form(scales) != 'packed':               # one array, (d, N): its widths are not checked once packed
+        raise TypeError('ut3_unscale_coordinates: scales is one packed array, (d, N) = %s, one scale per coordinate%s'
+                        % ((d, N), packing._packed_refusal_end(scales, 'pack it with packing.pack_vectors(scales, N=%d)'
+                                                               % N)))
+    if tuple(np.shape(scales)) != (d, N):
+        raise ValueError('ut3_unscale_coordinates: scales has shape %s; one scale per coordinate, packed: (d, N) = %s'
+                         % (tuple(np.shape(scales)), (d, N)))
     down, left = (np.asarray(mask, dtype=bool) for mask in masks)       # host: (d,)+C+(n,), (d+1,)+C+(r,)
     mode_mask_dN = np.arange(N)[None, :] < np.asarray(shape)[:, None]                   # host: the real coordinates
     mode_mask = mode_mask_dN.reshape((d,) + (1,) * (tucker_supercore.ndim - 2) + (N,))
-    scales_dN = _selected(scales_dN, mode_mask_dN)                                      # selected, then cast: junk in
+    scales_dN = _selected(scales, mode_mask_dN)                                         # selected, then cast: junk in
     tucker_supercore = _selected(tucker_supercore, down[..., None] & mode_mask)         #   any padding is never read
     tt_supercore = _selected(tt_supercore, left[:-1, ..., None, None] & down[..., None, :, None]
                              & left[1:, ..., None, None, :])
@@ -670,8 +710,9 @@ def check_coordinate_scales(
     """Check the form of coordinate scales against the mode sizes; raise a ``ValueError`` if wrong.
 
     Good ``scales`` are a tuple or a list with one array per mode, the ``i``-th of shape ``(N_i,)``: one scale
-    per coordinate. This is the form :py:func:`rescale_coordinates`, :py:func:`t3_unscale_coordinates` and
-    :py:func:`ut3_unscale_coordinates` take. Refused: a wrong count of arrays, an array of the wrong length for
+    per coordinate. This is the ragged form :py:func:`rescale_coordinates` and :py:func:`t3_unscale_coordinates`
+    take (and, packed, :py:func:`ut3_unscale_coordinates`).
+    Refused: a wrong count of arrays, an array of the wrong length for
     its mode, an array that is not a vector (a number per mode, or a 2-dimensional array), and anything that is
     not a tuple or a list (scales packed to one array ``(d, N)`` included: check before packing).
 

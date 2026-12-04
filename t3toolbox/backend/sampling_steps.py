@@ -51,6 +51,7 @@ on the right side, for the adjoint seeded by ``Jp``.
 
 Every name here is private: the module is the engine's, and its ``__all__`` is empty.
 """
+import numbers
 import typing as typ
 
 import numpy as np
@@ -924,10 +925,12 @@ def _numpy_set(out, where, values):
 
 def _modes(
         kind:          str,                     # 'probe' | 'apply' | 'entries'
-        value:         typ.Any,                 # of the type of z: probe len=d (or packed (d,)+...),
+        value:         typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
+                                                # of the type of z: probe len=d (or packed (d,)+...),
                                                 #   elm_shape=F+W+[K]+C+(Ni,); apply F+W+[K]+C; entries W+[K]+C
         block_weight:  typ.Optional[NDArray],   # probe (d,)+F; apply F; entries (); None = ones
-        full_weight:   typ.Any,                 # of the type of z with [K] placed (_with_K); None = ones
+        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
+                                                # of the type of z with [K] placed (_with_K); None = ones
         xnp,
 ) -> typ.List[typ.Tuple[                         # one per array of the value:
         NDArray,                                #   the array,
@@ -950,11 +953,11 @@ def _modes(
 
 
 def _with_K(
-        full_weight:  typ.Any,              # of the type of z with no K: probe len=d or (d,)+F+W+C+(N,);
-                                            #   else F+W+C or W+C
+        full_weight:  typ.Optional[RaggedOrPacked],     # of the type of z with no K: probe len=d or
+                                                        #   (d,)+F+W+C+(N,); else F+W+C or W+C; None = ones
         kind:         str,
         lens:         contractions.GroupLengths,
-) -> typ.Any:                               # the full weight with lens.K size-1 axes after F + W
+) -> typ.Optional[RaggedOrPacked]:                      # the full weight with lens.K size-1 axes after F + W, its form
     '''The full weight placed against a variable that carries the stack of directions ``K`` (``Jp`` and the adjoint it
     seeds): ``lens.K`` axes of size 1 inserted at index ``lead + m + len(W)``, ``lead`` 1 for a mode-leading array
     (a probe full weight packed, or given as one array) and 0 for each array of a tuple or a list and for apply and
@@ -975,9 +978,11 @@ def _with_K(
 
 def _weighted_sum(
         kind:          str,
-        value:         typ.Any,                 # of the type of z (r, or Jp with K)
+        value:         typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
+                                                # of the type of z (r, or Jp with K)
         block_weight:  typ.Optional[NDArray],   # (d,)+F | F | (): on the leading axes, no placement; None = ones
-        full_weight:   typ.Any,                 # placed against value (with K where value has it); None = ones
+        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
+                                                # placed against value (with K where value has it); None = ones
         n_sum:         int,                     # the leading axes summed: the jet axes and W
         xnp,
 ) -> NDArray:                                   # sum of value * M value at gamma = 1 over F, W and the edge
@@ -1022,9 +1027,12 @@ def close_step(
 
 
 def Jp_norm_sq_step(
-        Jp:            typ.Any,                 # of the type of z: probe len=d, elm_shape=F+W+K+C+(Ni,); apply F+W+K+C
+        Jp:            typ.Union[typ.Sequence[NDArray], NDArray],
+                                                # of the type of z: probe len=d, elm_shape=F+W+K+C+(Ni,) (or packed
+                                                #   (d,)+F+W+K+C+(N,)); apply F+W+K+C
         block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   typ.Any,                 # of the type of z, no K (placed here); None = ones
+        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
+                                                # of the type of z, no K (placed here); None = ones
         *,
         lens:          contractions.GroupLengths,
         order:         typ.Tuple[int, ...],
@@ -1040,16 +1048,17 @@ def Jp_norm_sq_step(
 
 
 def w_tilde_step(
-        r:             typ.Any,                 # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,);
+        r:             RaggedOrPacked,          # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,);
                                                 #   apply F+W+[K]+C
         block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   typ.Any,                 # of the type of z, no K (placed here); None = ones
+        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
+                                                # of the type of z, no K (placed here); None = ones
         *,
         lens:          contractions.GroupLengths,
         order:         typ.Tuple[int, ...],
         form:          str,
         kind:          str,
-) -> typ.Any:                                   # the seed: Y in the engine's turned coordinates, the type of z
+) -> RaggedOrPacked:                            # the seed: Y in the engine's turned coordinates, r's form
     '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
     the turn, a flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
     layout); the apply kind's one number per sample and slot, which sits on the ones that close bond ``d``. Seeded by
@@ -1080,14 +1089,16 @@ def g_step(
 
 
 def r_step(
-        z:      typ.Any,                    # of the type of z: probe len=d (or packed), elm_shape=F+W+C+(Ni,); apply F+W+C
-        y:      typ.Any,                    # the data, of the type of z: z's shape, C axes 1 or full (checked on entry)
+        z:      RaggedOrPacked,             # of the type of z: probe len=d (or packed), elm_shape=F+W+C+(Ni,);
+                                            #   apply F+W+C
+        y:      typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
+                                            # the data, of the type of z: z's shape, C axes 1 or full (checked on entry)
         *,
         lens:   contractions.GroupLengths,
         order:  typ.Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> typ.Any:                               # r = z - y, of the type of z
+) -> RaggedOrPacked:                        # r = z - y, of the type of z, z's form
     '''The residual, the library's sign: ``r = z - y``, mode by mode for the probe kind (one array on the uniform
     layout). ``y`` has ``z``'s shape but for ``C`` axes of 1, so ``z - y`` places it by position: data shared by a
     stack has size-1 ``C`` axes.'''
@@ -1098,9 +1109,12 @@ def r_step(
 
 
 def f_step(
-        r:             typ.Any,                 # of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+        r:             typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
+                                                # of the type of z: probe len=d, elm_shape=F+W+C+(Ni,) (or packed
+                                                #   (d,)+F+W+C+(N,)); apply F+W+C
         block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   typ.Any,                 # of the type of z; None = ones
+        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
+                                                # of the type of z; None = ones
         *,
         lens:          contractions.GroupLengths,
         order:         typ.Tuple[int, ...],
@@ -1116,9 +1130,12 @@ def f_step(
 
 
 def r_block_sumsq_step(
-        r:             typ.Any,                 # Y*, of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+        r:             typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
+                                                # Y*, of the type of z: probe len=d, elm_shape=F+W+C+(Ni,) (or packed
+                                                #   (d,)+F+W+C+(N,)); apply F+W+C
         block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   typ.Any,                 # of the type of z; None = ones
+        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
+                                                # of the type of z; None = ones
         *,
         lens:          contractions.GroupLengths,
         order:         typ.Tuple[int, ...],

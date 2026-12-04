@@ -282,7 +282,8 @@ class TestTheStartNode(unittest.TestCase):
         (r,) = apply_call(problem, case, ('r',), held=sv.HeldVariables(z=z))
         self.assertLessEqual(defs.relative_error(r, z - problem.data('apply', case)[0]), 1e-15)
         expected = repr(case.box + problem.W).replace('(', r'\(').replace(')', r'\)')
-        with self.assertRaisesRegex(ValueError, 'the held z has shape tuple; expected ' + expected):  # probe's form
+        with self.assertRaisesRegex(TypeError, 'the held z is one array of shape ' + expected
+                                    + '; got a tuple of length 1'):                          # probe's form: E6
             apply_call(problem, case, ('r',), held=sv.HeldVariables(z=(z,)))
         with self.assertRaisesRegex(ValueError, r'the held z has shape \(2, 5\); expected ' + expected):
             apply_call(problem, case, ('r',), held=sv.HeldVariables(z=np.zeros((2, 5))))

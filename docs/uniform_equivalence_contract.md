@@ -92,39 +92,34 @@ matched inner products, dense tensors, projectors `UᵀU`), or transport coordin
 embedding (`T3Tangent.to_t3` → `utv_project_ut3_onto_tangent_space`) — never compare gauge-carrying
 cores entrywise across representations (`contributor/testing_strategy.md`).
 
-## The vector I/O boundary — packedness mirror
+## The vector I/O boundary — one form per layer
 
 The sampling ops (`probe` / `apply` / `entries` and their derivatives) take mode-**vectors** across the
-ragged/uniform seam, and `probe` returns them too. These can be carried two ways. The **backend's** uniform
-functions **infer the input's packedness and mirror it in the output** (the same "infer, don't flag" rule as
-numpy/jax and ragged/uniform dispatch); the uniform **frontend** takes the packed form only:
+ragged/uniform seam, and `probe` returns them too. **The container is the form**: a tuple or a list of `d`
+arrays is ragged, one array (its mode axis first, every mode zero-padded to the common width `N`) is packed.
+The ragged layer takes the ragged form, the uniform layer the packed one, in the backend and in the frontend
+(where the packed form is a `PackedVectors`, the array with its mode sizes); neither converts for its caller.
 
-- **ragged in → ragged out** (the backend's uniform functions) — a `len=d` sequence of real-width vectors.
-  Here the contract holds as written: `op_uniform(ragged) == op_ragged`.
-- **packed in → packed out** (the backend's, and the frontend's as a `PackedVectors`, the array with its mode
-  sizes) — one supercore-shaped `(d,)+…+(N,)` array (each mode zero-padded to the common width `N`). Here the
-  contract holds *after unpacking*: `unpack(op_uniform(packed)) == op_ragged`, equivalently
-  `op_uniform(packed) == pack(op_ragged)`.
+Here the contract holds *after unpacking*: `unpack(op_uniform(pack(v))) == op_ragged(v)`, equivalently
+`op_uniform(pack(v)) == pack(op_ragged(v))`, up to zero coefficients on the jet axes of input jets whose jet
+sizes differ by mode (the same polynomial).
 
 So the contract is not weakened — it attaches to whichever form crossed the boundary. The packed form is
 the **inner-loop path** (the optimizer keeps probe residuals packed end-to-end — no per-matvec
-unpack/repack, and `d` stays a single scan-able axis rather than a Python list); the ragged form is the
-drop-in "faster ragged" for one-off/interactive use. The backend's uniform functions mirror; the uniform
-**frontend** takes and returns the packed form only, as a `PackedVectors` that carries the mode sizes
-(`UniformTuckerTensorTrain.probe` takes and returns one; `.unpack()` is the ragged form); the fitting
-**split-seam** `*_from_sweep` hooks are packed-only (the loop's natural mode). A backend user gets full
-parity via the mirroring ops plus the exposed `pack_vectors` /
-`unpack_vectors` / `pack_if_ragged` helpers.
+unpack/repack, and `d` stays a single scan-able axis rather than a Python list). A backend user packs once
+with `packing.pack_vectors` / `pack_index` (the width `sampling_variables.frame_padded_width`) and unpacks a
+probe result with `unpack_vectors`.
 
 **The padding convention is a prefix**, and it is *not* obvious (internal rank edge-vectors scatter; only
 the mode/shape padding is a prefix): real data sits in `[0:Ni]`, zeros in `[Ni:N]`, keyed on the `shape`
 ints — no mask needed. `pack`/`unpack` encode exactly this, so packed reductions (e.g. `sumsq_over_probes`
 over a packed array) are correct because the padding is inert zeros.
 
-**The fill must be finite.** "Garbage don't-care" implicitly assumes finite garbage: masking works by
-multiplication, and `0 × NaN = NaN` — padding filled with `NaN`/`inf` ("to be safe") poisons masked
-reductions and breaks correctness. Zeros are the robust fill, and packed vectors always travel with
-their shape information (the fill is never used to infer shape).
+**What the padding may hold.** The sampling layer selects the padding of every input away
+(`where(mask, x, 0)`), so there the padding of data may hold anything, `inf` and `nan` included; the rest of
+the uniform library masks by a product, and `0 × NaN = NaN`, so the padding of a uniform tensor's cores must
+be finite. Zeros are the robust fill, and every packed object the library returns has them; packed vectors
+always travel with their shape information (the fill is never used to infer shape).
 
 ## Honest scope and limits
 

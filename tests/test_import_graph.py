@@ -173,7 +173,14 @@ class TestImportGraph(unittest.TestCase):
                          {'t3toolbox.backend.common', 't3toolbox.backend.contractions'})
         self.assertNotIn('t3toolbox.backend.jets', GRAPH['t3toolbox.backend.contractions'])
         self.assertEqual(GRAPH['t3toolbox.backend.data_preparation'],
-                         {'t3toolbox.backend.common', 't3toolbox.backend.jets', 't3toolbox.backend.ut3_operations'})
+                         {'t3toolbox.backend.common', 't3toolbox.backend.jets', 't3toolbox.backend.packing'})
+
+    def test_the_uniform_sampling_backend_does_not_import_ut3_operations(self):
+        # the packers are packing's (the re-export from ut3_operations is gone): the engine, the oracle's module and
+        # the twins import packing for them, if anything
+        for module in ('sampling_variables', 'fitting', 'ut3_sampling', 'utv_sampling'):
+            with self.subTest(module=module):
+                self.assertNotIn('t3toolbox.backend.ut3_operations', GRAPH['t3toolbox.backend.' + module])
 
     def test_the_old_sampling_kernels_are_gone(self):
         self.assertNotIn('t3toolbox.backend.sampling_derivatives', MODULES)

@@ -4,10 +4,8 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Structural operations on uniform supercore data, and the uniform weighted-layer core ops.
 
-``ut3_squash_tails``/``ut3_reverse``, stack/unstack + leaf structure, and the packing seam
-(``is_packed``/``pack_if_ragged``) behind the
-packedness-mirror convention (user-facing ops mirror the input's packedness). ``pack_vectors`` and ``unpack_vectors``
-are :py:mod:`~t3toolbox.backend.packing`'s, re-exported here.
+``ut3_squash_tails``/``ut3_reverse``, stack/unstack + leaf structure. The per-mode objects of the uniform layer
+(packing, unpacking, the form reader) are :py:mod:`~t3toolbox.backend.packing`'s.
 
 The weighted layer (uniform twins of the ragged ``t3_*_weights`` ops, same module split):
 ``ut3_absorb_weights`` / ``ut3_weights_consistent`` / ``ut3_reciprocal_weights`` /
@@ -23,17 +21,12 @@ import typing as typ
 import t3toolbox.backend.stacking as stacking
 import t3toolbox.backend.ut3_masking as ut3_masking
 from t3toolbox.backend.common import *
-from t3toolbox.backend.packing import pack_vectors, unpack_vectors        # re-exported (__all__)
 from t3toolbox.backend.tt_operations import tt_reverse, tt_squash_tails
 
 __all__ = [
     'ut3_squash_tails',
     'ut3_reverse',
     'ut3_pad_ranks',
-    'pack_vectors',
-    'unpack_vectors',
-    'is_packed',
-    'pack_if_ragged',
     'ut3_unstack',
     'ut3_stack',
     'ut3_leaf_structure',
@@ -125,26 +118,6 @@ def ut3_reverse(data: UT3Data) -> UT3Data:
     """Reverse the mode order (supercores, shape, and masks). Operates on the full .data tuple."""
     tk, tt, shape, (tkm, ttm) = data
     return tk[::-1], tt_reverse(tt), shape[::-1], (tkm[::-1], ttm[::-1])
-
-
-def is_packed(
-        vectors,  # a packed supercore array (single ndarray) OR a ragged len=d sequence of per-mode vectors
-) -> bool:        # True if already packed (one array), False if a ragged list/tuple of d per-mode arrays
-    """Whether mode ``vectors`` are packed (a single supercore-shaped ndarray) or ragged (a ``len=d``
-    sequence of per-mode arrays of differing widths). The uniform sampling ops infer packedness from this
-    and **mirror** it -- packed in ``->`` packed out, ragged in ``->`` ragged out."""
-    return not isinstance(vectors, (list, tuple))
-
-
-def pack_if_ragged(
-        vectors,        # packed array (returned as-is) OR ragged len=d sequence, ith elm_shape=F_in_i+stack+(Ni,)
-        N:  int = None,  # padded length (default max Ni); ignored when ``vectors`` is already packed
-        len_P: int = 0,  # the number of leading jet axes, brought to their largest size with zero coefficients
-) -> NDArray:            # packed, shape=(d,)+F_in+stack_shape+(N,)
-    """Pack ``vectors`` iff ragged (a ``len=d`` sequence); an already-packed array is returned unchanged.
-    The input side of the sampling-op packedness mirror (:py:func:`is_packed`). ``len_P`` as in
-    :py:func:`~t3toolbox.backend.packing.pack_vectors`."""
-    return vectors if is_packed(vectors) else pack_vectors(vectors, N, len_P=len_P)
 
 
 def ut3_unstack(

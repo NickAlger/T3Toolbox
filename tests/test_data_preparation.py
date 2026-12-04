@@ -477,8 +477,9 @@ class TestRescaleCoordinates(unittest.TestCase):
                 ('U5', ValueError, '%s: scales is packed to N = %d, where this tensor is padded to N = %d; repack it '
                  'with PackedVectors.pack(scales.unpack(), N=%d)' % (who, N + 2, N, N),
                  ut3.PackedVectors.pack(s, N=N + 2)),
-                ('U6', ValueError, '%s: scales has shape %s; one scale per coordinate, packed (d, N)'
-                 % (who, (len(x.shape), 2, N)), ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
+                ('U6 (the backend S3)', ValueError, 'ut3_unscale_coordinates: scales has shape %s; one scale per '
+                 'coordinate, packed: (d, N) = %s' % ((len(x.shape), 2, N), (len(x.shape), N)),
+                 ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
         for row, error, words, bad in rows:
             with self.subTest(layout='UniformTuckerTensorTrain', row=row):
                 with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):

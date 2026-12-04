@@ -110,10 +110,11 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **oversample** (`t3m(method='swap', oversample=k)`). Relax every truncation criterion by `k` during the swap merge,
   then truncate once at the targets. Unrelated to the alignment's `oversampling`.
   [Oversampling](t3m_methods.md#oversampling-methodswap-only)
-- **packed vectors** (`pack_vectors`, `unpack_vectors`, `pack_if_ragged`; also: packedness mirror). Mode vectors as one
-  `(d,) + … + (N,)` zero-padded array instead of a length-`d` list; the uniform backend's functions return the form
-  they were given, the uniform frontend takes and returns a `PackedVectors` (the array with its mode sizes).
-  [The vector I/O boundary](uniform_equivalence_contract.md#the-vector-io-boundary--packedness-mirror)
+- **packed vectors** (`backend.packing`; the frontend's `PackedVectors`). Mode vectors as one `(d,) + … + (N,)`
+  zero-padded array instead of a length-`d` list. Each layer takes its own form; nothing converts for its caller:
+  the uniform layer, backend and frontend, takes and returns the packed form (the frontend as a `PackedVectors`, the
+  array with its mode sizes).
+  [The vector I/O boundary](uniform_equivalence_contract.md#the-vector-io-boundary--one-form-per-layer)
 - **pad-safe SVD** (`linalg.pad_safe_svd`). An SVD of a zero-padded matrix whose leading triplets are exactly the
   economy SVD of the real block, bitwise zero on padding, with no rank tolerance. Uniform sweeps use it.
   [The full-rank qualifier](uniform_equivalence_contract.md#the-full-rank-qualifier-measured-2026-08-27)
