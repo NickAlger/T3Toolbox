@@ -1515,3 +1515,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      rule (entry 152) made a Python float a `TypeError`); the pages' paragraphs re-wrapped where the prototype's
      replacements left lines over 120 columns. The builder being at the end of its context, a successor takes the
      tree after part T's commit.
+168. **From part R's reviewer's preparation** (2026-12-04, 16:47 CT; its tools on its own remake of parts T and R: no
+     value moves (the battery; 359 arrays; 41 rows on the member and the optimizers' results with a padded start
+     and the cone); 151 of 151 rows, 146 of them again with the arrays traced under `jit`; the member's refusals
+     through all three call sites; the surface, imports and `typ.Any`s exactly the design's; 20 of its own mutants
+     as expected and the builder's 12). **Its two decisions on entry 167, accepted:** a number among the sample's
+     members is a `ValueError` (on the ragged layer the sequence is the container and a number is read as a 0-d
+     array, so only the shape is wrong; entry 152 was about a float standing where the whole one-array sample is
+     due: the two rules do not pull apart); re-wrapping a page's paragraph is acceptable (a Markdown paragraph's
+     line breaks carry no meaning; the words equal the prose token for token; the glossary's table row kept on one
+     line), the rendering still to be read. **For part R's successor, before the tree:** one assertion lost in the
+     fold is restored (the shape of probe norms given as a tuple); the label and local renames of entry 167, which
+     are not yet in the steps, with their list. **Carried to K7:** `None` or a string among the sample's members
+     gets the shape's `ValueError` where the layer's rule would make it a `TypeError`; a list or tuple member of
+     the sample is accepted while the scales' are refused (the design leaves sample members unchecked: a question,
+     not a finding).

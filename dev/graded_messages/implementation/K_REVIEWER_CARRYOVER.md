@@ -1194,3 +1194,21 @@ processes' memory during the suite). **Part T's "before" record:** `scratchpad/k
 identical node for node to the builder's log). Frozen tree `scratchpad/k6_build_reviewer/A/`. `b_mutants.py`'s
 kill parser was fixed to read `SUBFAILED` lines (a first run counted no subtest failure); B13 needs `test_dispatch`.
 Floor on A: green (`floor/`). Nothing of mine is running.
+
+## K6, part R's reviewer: prepared (2026-12-04, before part R's handover)
+
+Part R's build reviewer (Claude), a fresh agent. **Plan: `k6/PARTR_REVIEWER_PLAN.md`** (the order at the handover,
+the six bars and their checks, entry 167's two points decided, my mutants, what I measured on the steps as of
+`f084d718`).
+- **My tools (`k6/reviewer_tools/c_*`):** `c_member.py record|compare|arity` (the stock members' first three
+  elements and the optimizers' results with a padded start and the cone, canonical, on any tree; and the custom
+  members of every wrong return, through every call site); `c_jit_refusals.py` (`refusals.py`'s rows inside `jax.jit`,
+  its arrays traced); `c_fold.py T R` (every assertion of T without a verbatim match in R, for reading by hand);
+  `c_mutants.py list|run TREE OUT` (20: C1..C18, C19 with its control C19c that must survive); `c_expect_R.txt` (the
+  nodes allowed to differ in the tally, from the design, not the build's record).
+- `k6_member.py` and `member_arity.py` import part T's custom members, gone at R: use `c_member.py` there.
+- **Scratch:** `scratchpad/k6_partR_reviewer/` (`pre/` = `984732a4`, `base/` = `25b8ef96`, `T/`, `R/` remade by the
+  steps; `out/` records: `battery_pre.pkl`, `today_pre.*`, `cmember_pre.pkl`; `mut/work` a copy of R for mutants).
+- **Not in the steps as of `f084d718`:** decision 167's renames of `tests/test_dispatch.py`'s labels and local names
+  that carry the old functions' names (`'derivatives_to_taylor' + tag`, ...). Expected with the handover.
+- Nothing of mine is running.
