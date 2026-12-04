@@ -1,0 +1,18 @@
+baseline: 1997 nodes {'PASSED': 1991, 'SKIPPED': 5, 'SUBPASSED': 92294, 'XFAIL': 1}
+new:      2002 nodes {'PASSED': 1996, 'SKIPPED': 5, 'SUBPASSED': 92294, 'XFAIL': 1}
+  tests/test_sampling_uniform.py::TestKpAtTTSlackApply::test_the_directions_take_the_frames_masks
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_sampling_uniform.py::TestKpAtTTSlackApply::test_without_the_directions_and_exit_masks_the_padding_is_not_zero
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_sampling_uniform.py::TestKpAtTTSlackApply::test_without_the_sample_and_exit_masks_the_padding_is_not_zero
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_sampling_uniform.py::TestKpAtTTSlackEntries::test_the_directions_take_the_frames_masks
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_sampling_uniform.py::TestKpAtTTSlackEntries::test_without_the_directions_and_exit_masks_the_padding_is_not_zero
+      baseline {}
+      new      {'PASSED': 1}
+5 nodes differ
