@@ -1464,3 +1464,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      sample gets a raw `IndexError` (today's function does the same): the new faces are K6's own code, so **part R
      orders the checks (the members' form before their widths) with a row in the table**, marked as added after
      the design's sign-off, for the build reviewer to judge.
+164. **K6's part A built and on the working tree** (2026-12-04, 13:35 CT; uncommitted; backed up on the remote). Four
+     step scripts on the designer's prototype fragments verbatim (the prose's texts regenerate identically); the new
+     tests written by the builder. The suite: 2,055 passed, 7 skipped, 1 xfailed, 95,790 subtests; 25 differences
+     from K5's final log, all named (22 new nodes; one pinned-list test renamed, since a count in its name would be
+     false at one of the parts; two tests that loop over a module's public names gain subtests). The battery 5,620
+     cases bitwise; today's names unchanged in every verdict and word; 94 of the table's 149 rows (the rest part
+     R's); 14 of 14 mutants. **Ruled:** part A's value tests of the new functions overlap today's tests once part T
+     converts them: **part R folds them into the converted classes**, keeping every assertion that is not a
+     duplicate. Noted: until part R, the frontend's new docstrings say a wrong container for the scales is a
+     `TypeError` while `check_coordinate_scales` still raises today's `ValueError` (its change is part R's).
