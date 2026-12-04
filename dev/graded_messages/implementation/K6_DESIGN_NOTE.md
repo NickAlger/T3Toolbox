@@ -1,5 +1,16 @@
 # K6 design note: the remaining kind-switched helpers, ragged only; `aligned_padded_frame`
 
+> **Revision 1 (2026-12-04, after `K6_DESIGN_REVIEW_r1.md`, NOT YET on three should-fix findings, "the design is right
+> in substance", and the orchestrator's rulings, `K_ARC_DECISIONS.md` 161; answered in `K6_DESIGN_RESPONSE_r1.md`).**
+> What changed: S1, the member's return is checked where the optimizers call it, in the library's words
+> (`optimizers._aligned_padded_frame` is kept as that one call: §3.4, D9); S2, every function that pairs per-mode
+> sequences by index checks their counts, and the frontend's probe face checks `y`'s widths against the sample's
+> (§3.2, §3.3, D12); S3, `docs/aligned_padded_frame.md`'s paragraph and the scan of every sentence on the member's
+> return (§6); m1 `X` defined; m2 a `PackedVectors` given to an apply face is told `.unpack()` too, and every fix is
+> run to its end; m3 `order`'s role in the coordinate rescalings said; m4 `t3_unscale_coordinates` refuses a uniform
+> `x` (D13); m5 recorded (§9). O1, O2, O3 ruled (§9). The table: 149 rows; the battery: 5,620 cases; both rerun on the
+> revised prototype.
+>
 > **Status: revision 0 (2026-12-04, the K6 implementer, plan phase), on `graded-messages` at `533168b7` (the library is
 > K5's `9bf45937`; the tree clean of library changes).** Nothing under `t3toolbox/`, `tests/`, `docs/`, `examples/` is
 > changed. Texts: `k6/prose_edits.md`. Working files: `k6/` (below). Runs: on scratch copies only (a part-A prototype
@@ -37,7 +48,7 @@ refusal endings, `fitting.py` to the batch, the members and the optimizers' alig
 | `today_verdicts.py`, record `today_verdicts_533168b7.txt` | what each function K6 touches accepts and says today (§2.2), on ragged, packed, `PackedVectors`, a single array, a number, wrong counts and shapes |
 | `proto/jets_A.py`, `proto/prep_A.py`, `proto/fitting_A.py`; `proto_edit.py ROOT A`; `proto_edit_R.py ROOT`; `partT_pages_examples.py ROOT` | the prototype: part A (additive), part R (the end state), part T's pages and examples; the texts of `prose_edits.md` are theirs |
 | `battery.py`, records `battery_inprocess_protoA.txt`, `battery_compare_base_vs_protoR.txt` | "bitwise: the computation moves" made testable (§2.3): 5,620 cases, old against new |
-| `refusals.py`, record `refusals_protoR.txt` | every row of prose §0 with its whole message and its fix run (136 rows) |
+| `refusals.py`, record `refusals_protoR.txt` | every row of prose §0 with its whole message and its fix run to its end (149 rows) |
 | `partT_compat.py` | for the measurement only: today's names as wrappers over the new functions, so that a run of today's tests on part R separates the call forms (part T) from what R changes on purpose (§2.4) |
 | `dead_copies.py`, record `dead_copies_record.txt` | the nested copies in `sampling_steps.py`: what they are, that nothing reads them, the module's AST after their removal (§2.6) |
 | `any_count.py`, record `any_count_protoR.txt` | the `typ.Any`s of the headers K6 writes, changes or deletes (prose §5) |
@@ -72,11 +83,15 @@ K6 finishes G3 for the data-preparation helpers and closes two seams of the earl
   check (plan §1.4), makes the check.
 - **`aligned_padded_frame`** (plan §4.3, `PACKING_REFACTOR.md` C5): the two geometry members return four elements always,
   the seconds `None` unless `timing=True`; the optimizers pass `timing` always and the signature inspection goes
-  (`optimizers._aligned_padded_frame` is deleted: the inspection was all it did; `import inspect` goes).
+  (`import inspect` goes). `optimizers._aligned_padded_frame` stays as the optimizers' one call of the member and
+  checks what it returns: a tuple of four, else a `ValueError` (a `TypeError` for no tuple) naming the geometry's class
+  and the protocol, so `padded_start` passes no other shape on (S1, decision 161).
 - **Carried into K6, each decided** (§3.5): `check_coordinate_scales` raises a `TypeError` for a wrong container (now
   named, `unpack_vectors` / `.unpack()`); every public function of `jets` and `data_preparation` given a `PackedVectors`
   raises a `TypeError` that names it and its fix (K4's C5, the raw-backend half; it reached a `ValueError` "has shape
-  ()" or numpy's own errors); `t3_unscale_coordinates` refuses scales in another container (no mixing, plan §1.1); the
+  ()" or numpy's own errors); `t3_unscale_coordinates` refuses scales in another container and a uniform `x`, naming
+  `ut3_unscale_coordinates` (no mixing, plan §1.1); every function that pairs per-mode sequences by index refuses a
+  count mismatch (S2); the
   **three dead nested copies** in `sampling_steps.py` deleted (they are executed, never read; the module's AST is
   otherwise identical).
 - **No released call form changes for the helpers:** none of the five, nor `check_coordinate_scales`, `jets`,
@@ -87,8 +102,8 @@ K6 finishes G3 for the data-preparation helpers and closes two seams of the earl
 **What breaks** (§2.4, by runs on the prototype): through today's names, **no library path**; the call forms of 93
 test call sites in 10 files, 6 lines of `test_jax_absent`'s subprocess scripts, 15 example calls, 2 page doctests and 23
 module doctests (part T converts the tests, the examples and the pages on part A's library; the module doctests are
-part R's texts); by what R changes on purpose, **16 test nodes**, and 2 that pin a list part A extends (§5.2; the
-20 nodes red through the wrappers, `k6/red_protoR_compat_nodes.txt`, 2 of them part T's `test_jax_absent`).
+part R's texts); by what R changes on purpose, **17 test nodes**, and 2 that pin a list part A extends (§5.2; the
+21 nodes red through the wrappers, `k6/red_protoR_compat_nodes.txt`, 2 of them part T's `test_jax_absent`).
 
 **Where the plan does not fit today's code** (§2.7; the plan predates K1 to K5): its K6 rows hold as to the split,
 but (a) K1's helpers already refuse an array and describe a `PackedVectors` wrongly, so K6 changes their words; (b)
@@ -98,7 +113,8 @@ misleading message about the scales today); (d) `data_preparation` must import `
 reader (an import-graph test pins its imports); (e) "each new function against the function it replaces" cannot be a
 permanent test once the old one is deleted (a test-local copy would compare the code with itself): it is the battery,
 a record run per part, as K1's was; (f) §4.3's line on `aligned_padded_frame` does not mention the protocol's text, the
-deleted helper, or the seven tests that pin the signature inspection and the three-element return (§5.2).
+deleted inspection, the seven tests that pin it and the three-element return (§5.2), or the page that describes it
+(`docs/aligned_padded_frame.md`, S3).
 
 ---
 
@@ -205,8 +221,8 @@ part's tree, for A and for R.
   call-form test is green through the wrappers, so part T's conversion is a renaming; red, **what part R changes on
   purpose** (§5.2 lists them node by node): the tests of today's `kind` argument (an unknown kind, the entries kind
   refused by the rescalings: 4 nodes), `check_coordinate_scales`' exception type (3 nodes, 10 subtests), the frontend's
-  names (1 node, 5 subtests), the member's arity and timing (7 nodes; 30 subtests and one plain test), F7's acceptance pinned under `jit`
-  (1 node); and, not R's, `test_jax_absent`'s subprocess scripts (2 nodes, part T's: the wrappers cannot reach a
+  names (1 node, 5 subtests), the member's arity and timing (7 nodes; 30 subtests and one plain test), F7's acceptance
+  pinned under `jit` (1 node), the backend's unchecked count of `scales` (1 node, revision 1: S2); and, not R's, `test_jax_absent`'s subprocess scripts (2 nodes, part T's: the wrappers cannot reach a
   subprocess), `__all__` and the import graph (2 nodes, part A's).
 - **Module doctests:** the seven changed modules pass on the R prototype with prose §3's texts. **Pages:**
   `fitting_and_optimization.md`, `numerical_contracts.md`, `glossary.md`, `aligned_padded_frame.md`,
@@ -284,10 +300,22 @@ nothing that it does not read:
   anything else), so a `y` that fails it is a `y` for another `order`, and the call that rescales it is a mistake the
   function can name at no cost. The same rule in every function that takes data: one sentence in the module docstring,
   no exception per function.
-- **Not checked, as today** (the backend gives checkers, not guarantees, `TARGET_DECISIONS.md:318-327`): the widths and
-  count of `scales` (that is `check_coordinate_scales`, which the frontend calls: the backend's docstrings keep saying
-  what wrong scales do silently); the input jets' jet sizes (their own, by definition); the agreement of the sample's
-  and the data's counts (each is scaled on its own, and the batch checks them); members that are numbers.
+- **The counts of the per-mode arguments a function pairs by index** (revision 1, S2): `probe_rescale_coordinates`
+  divides `y[i]` by `scales[i]` and multiplies `sample[i]` by it, so a `y` missing a mode is divided by the wrong mode's
+  scales, silently (the reviewer's cubic tensor); `apply_rescale_coordinates` pairs the sample with the scales;
+  `t3_unscale_coordinates` the Tucker cores with the scales (a short list returned a tensor with fewer cores). Each
+  refuses a mismatch with a `ValueError` naming the two counts (`jets._require_same_count`). **The scan for pairings**
+  (every `zip(` and every `[i]` over per-mode sequences in the functions K6 writes or changes, read by hand on the
+  prototype: `grep -n "zip(\|\[i\]" t3toolbox/backend/jets.py t3toolbox/backend/data_preparation.py
+  t3toolbox/fitting.py`): those three, closed; the frontend's `zip(y, widths)`, after the same count check; K1's
+  `_probe_pairs` (`r` with the full weight) and `_prepare_derivative_data` (`y` with the validation data) and K2's
+  `affine_jet` (`ww` with each direction) already compare counts; the direction rescalings pair nothing (the sample and
+  `y` are each scaled by the lengths alone, so their counts stay theirs); the converters and the norms take one
+  per-mode object.
+- **Not checked, as today** (the backend gives checkers, not guarantees, `TARGET_DECISIONS.md:318-327`): the widths of
+  `scales` (that is `check_coordinate_scales`, which the frontend calls: the backend's docstrings keep saying what
+  wrong widths do silently); the widths of `y` against the sample's in the backend (the frontend checks them, §3.3);
+  the input jets' jet sizes (their own, by definition); members that are numbers.
 
 The exception rule is the arc's (decision 85 (c)): a wrong container a `TypeError`; a wrong count, shape, size or dtype
 a `ValueError`. Every refusal names its fix and every fix runs in a test (prose §0; `k6/refusals.py`).
@@ -299,7 +327,10 @@ The frontend function exists for one thing, the check of the scales against the 
 first, so a packed sample's slices give a wrong width and a misleading scales message, and a `PackedVectors` a raw
 `TypeError`. After, each of the two: the sample's form, by the backend's own reader (`jets._require_ragged`: one
 statement of the words; a `PackedVectors` is told its `.unpack()`); then `check_coordinate_scales`; then the backend
-function, which reads the jet shape, the sample, the data and the scales again (a few container checks). Same names as
+function, which reads the jet shape, the sample, the data and the scales again (a few container checks). The probe
+face also reads `y`'s container and count and then its widths against the sample's (revision 1, S2: a mode of `y`
+that is another mode's is named there, where the backend would broadcast or, on a coincidence of sizes, divide by the
+wrong scales). Same names as
 the backend's, same parameters (a test checks it, as today's `TestFrontendReach` does), same results bitwise (the
 battery has them). They are `t3toolbox.fitting`'s own; the other nine new backend names are re-exported there as the
 backend functions themselves.
@@ -315,18 +346,21 @@ movements)`). The movements stay layer-natural (a tuple of 0-d arrays on ragged,
 diagnostic, `PACKING_REFACTOR.md` C5).
 
 **The optimizers.** `_aligned_padded_frame` existed to read the member's signature (`inspect.signature`) and pass
-`timing=True` only to a member that names it, "so a member without it keeps working". With one return type, the
-optimizers call the member with `timing=timing` always and unpack four: `_padded_start` returns the member's result,
-`_cone_reference` unpacks it; `_aligned_padded_frame` and `import inspect` go. `padded_start` (public) keeps returning
-three (`_padded_start(...)[:3]`), unchanged.
+`timing=True` only to a member that names it, "so a member without it keeps working". With one return type it becomes
+the optimizers' one call of the member (from `_padded_start`, so `padded_start` and `newton_cg(padded_from=)`, and from
+`_cone_reference`): it passes `timing=timing` always and **checks the result** (revision 1, S1, decision 161): a tuple
+of four, else a `ValueError` for a tuple of another length and a `TypeError` for anything else, naming the geometry's
+class, what came back, the protocol's four elements and where it is documented (prose §0, S1). It gains a `geom`
+argument for the class's name; `import inspect` goes. `padded_start` (public) returns the first three of a checked
+four (`_padded_start(...)[:3]`), so a member of another arity no longer passes through it silently.
 
-**What a custom geometry meets** (O1): a member written to the old protocol (no `timing`) raises Python's `TypeError:
-... got an unexpected keyword argument 'timing'` at its first call, timed or not; one that takes `timing` but returns
-three raises Python's `ValueError: not enough values to unpack (expected 4, got 3)` where the four are unpacked. I
-propose no added refusal: the protocol's text says what is due, Python's words name the keyword and the count, and a
-check of the member's return would be a second statement of the protocol for a population of users near zero. The
-`Geometry` protocol's text (`backend/optimizers.py:119-127`) and the user guide's timing caution
-(`docs/fitting_and_optimization.md:877`, the one page line this makes false) change (prose §3).
+**What a custom geometry meets** (O1, ruled): a member written to the old protocol (no `timing`) raises Python's own
+`TypeError: ... got an unexpected keyword argument 'timing'` at its first call, timed or not (no wrapper around the
+user's member, which would hide errors raised inside it; no reading of the signature, which is what K6 removes); one
+that takes `timing` and returns 2026.5.0's two elements, P16's three or anything but four meets the library's words.
+The `Geometry` protocol's text (`backend/optimizers.py:119-127`) states the keyword and the four elements; the user
+guide's timing caution (`docs/fitting_and_optimization.md:877`) and `docs/aligned_padded_frame.md`'s "Timing the
+passes" (`:153-158`, "they return a third element") change (prose §3; the scan of §6).
 
 ### 3.5 What earlier slices left to K6, item by item
 
@@ -335,6 +369,7 @@ check of the member's return would be a second statement of the protocol for a p
 | `check_coordinate_scales`' exception type for a wrong container | `K4_partR_HANDOVER.md` §6 (O7); `K5_DESIGN_NOTE.md` §3.9 | **in K6** (D1): a `TypeError`, named with `packing._ragged_refusal_end` (`unpack_vectors`; a `PackedVectors`' `.unpack()`); a member that is a tuple, a list or a `PackedVectors` a `TypeError` too (a wrong container is a wrong container); the count and the shapes keep their `ValueError`s |
 | the objects with no edge given as a `PackedVectors`; raw-backend refusals not naming `.unpack()` | decision 134 (C5); `K5_DESIGN_NOTE.md` §3.9 ("`jets.prepare_*_derivative_data`'s and the probe metric's refusals in K6") | **in K6, over the whole of the two modules K6 rewrites** (D7): `prepare_*`, the three metrics, the four dual-jet converters, `derivative_block_weight_to_taylor`, `_read_block_weight` (and so the engine's and the batch's block weight), `affine_jet` (prose §0 C1 to C8). The old call form's entries index given a `PackedVectors` stays P17's (K5's ruling) |
 | the dead nested copies in `sampling_steps.py` | decision 95 (b) ("K6 or the backlog"); `LOG.md`, "K3 complete" | **in K6** (D8): three found, not one (§2.6) |
+| `t3_unscale_coordinates` given a uniform `x` (the reviewer's m4: numpy's `too many values to unpack`) | review r1 | **in K6** (D13), the mirror of `ut3_unscale_coordinates`' refusal of a ragged `x` (K5's S1) |
 | a `TypeVar` for the converters | (none) | not needed: the K6 functions take one form; `RaggedOrPacked` stays on the two parametric functions (`affine_jet`, `probe_data_metric`) |
 
 ### 3.6 What a user of 2026.5.0 meets
@@ -366,8 +401,11 @@ docstring describes the tree it is in and names no slice. Every doctest in them 
 1. **The refusal table** (`tests/test_data_preparation.py`, a class `TestTheRaggedOnlyHelpers`; `tests/test_jets.py`, a
    class for the converters' and K1's rows): every row of prose §0 (J1 to J10, F1, C1 to C8, D1, D2), the exception
    type and the whole message (`re.escape`, anchored), and each row's fix run against the ragged call it names, values
-   equal. The prototype of this test is `k6/refusals.py` (136 rows, all passing on the R prototype). With `nan` and `inf`
+   equal. The prototype of this test is `k6/refusals.py` (149 rows, all passing on the R prototype). With `nan` and `inf`
    in the padding of a packed `y`, the fix `unpack_vectors` gives the clean call's values (the padding is never read).
+   **Every named fix is run to its end** (revision 1, m2): a fix that would lead into a second refusal is a finding; the
+   apply faces' `PackedVectors` rows run the probe twin on the `.unpack()` they name. With the rows of S2 (each pairing's
+   count, and the frontend's widths of `y`: its modes in another order), M4 (a uniform `x`) and S1 (below).
 2. **The four converters against independent oracles** (today's `TestDerivativeData`, converted, per kind): `exp(a s)`
    and `exp(a s_1 + b s_2)` written out; the mixed partial derivatives of a polynomial by `numpy.polynomial.polyder`;
    the derivatives of the dense tensor's outputs by an interpolating polynomial; slot by slot against `math.factorial`
@@ -394,12 +432,22 @@ docstring describes the tree it is in and names no slice. Every doctest in them 
    old protocol, for the new); a member without `timing` raises Python's `TypeError` (the type only: the words are
    Python's). The tests that unpack three from the member unpack four (`TestThePaddedFrameCenters`, `test_dispatch.py`'s
    two `TestPaddedStartSeam` / `TestAlignmentTiming` tests, whose `len(off) == 3` becomes 4 with `off[3] is None`).
+   **The member's return** (revision 1, S1): a custom geometry whose member takes `timing` and returns 2026.5.0's two
+   elements, P16's three, five, or a list of four: `padded_start` (public) and `newton_cg(padded_from=)` raise S1's
+   words (the whole message); with four, both run as the stock member does.
 8. **jax** (`tests/test_dispatch.py`): every new function under `jit` (the cases of `_jets_and_data_preparation_cases`
    under their new names, the arrays traced); the "packed probe array" cases of today (F7's acceptance, pinned for the
    converters) become refusals raised while tracing; `test_one_dispatch_over_all_the_inputs_of_a_call`'s calls by the
    new names; `test_the_frontend_rescale_coordinates_under_jit` for both kinds' frontend functions.
 9. **`test_jax_absent`**: its two subprocess scripts call the new names.
-10. **No test for the dead copies**: they have no behaviour. The evidence is `dead_copies.py` (the AST without them) and
+10. **The counts** (revision 1, S2; `tests/test_data_preparation.py`): with a cubic tensor `(5, 5, 5)`, where a short `y`
+    reads silently today, `probe_rescale_coordinates` (both tiers) given `y[1:]`, the sample short, or `scales[:2]`;
+    `apply_rescale_coordinates` and `t3_unscale_coordinates` given `scales[:2]`: S2's words; the frontend given `y`'s
+    modes in another order: F2's words. Today's `test_the_backend_functions_do_not_check_scales` keeps its subject
+    (widths: a scale of length 1 broadcast, silently) and loses its short lists (now refused: §5.2).
+11. **`t3_unscale_coordinates` given a uniform `x`** (revision 1, m4): M4's words; the fix
+    `ut3_unscale_coordinates` gives the same dense tensor.
+12. **No test for the dead copies**: they have no behaviour. The evidence is `dead_copies.py` (the AST without them) and
     the interpreter scan's floor.
 
 ### 5.2 The tests that change, and how
@@ -427,6 +475,7 @@ conversion, on part A's library (a tally), and green.
 | `test_data_preparation.py::TestPublicNames::test_the_public_names_are_these_seven`, `test_import_graph.py::...import_downward` | `__all__` exact; `data_preparation` imports `contractions` | **part A** (its additive change): `__all__` with both sets in A, the final eleven in R; the import graph's set gains `contractions` in A |
 | `backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on` (8), `TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing` (3), `::test_a_member_without_timing` (3), `TestThePaddedFrameCenters::test_consistent_and_reproducing_x0` (12), `::test_a_stack_and_garbage_in_the_old_point` | the member's arity and the inspection | §5.1 item 7; `_FixedSignatureMember`, `_KwargsMember`, `_Unreadable`, `_UnreadableMember` go with their subject |
 | `test_dispatch.py::TestPaddedStartSeam::test_members_and_padded_start` (2 subtests), `::TestAlignmentTiming::test_timing_adds_no_program` (2) | the member's arity (three unpacked; `(len(off), len(on)) == (3, 4)`) | four, the fourth `None` off |
+| `test_data_preparation.py::TestRescaleCoordinates::test_the_backend_functions_do_not_check_scales` (revision 1) | it pins that a short `scales` drops a mode in `rescale_coordinates` and `t3_unscale_coordinates` | its short-list lines become S2's refusals (§5.1 item 10); its length-1 lines (the widths, unchecked) stay |
 | `test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation` | its "a packed probe array" cases of the two converters (F7's acceptance, pinned) | refusals raised while tracing (§5.1 item 8) |
 | `test_jax_absent.py::TestJaxAbsentPolicy::test_jets_the_checkers_and_data_preparation_run_without_jax`, `::test_requests_for_jax_run_on_numpy_with_a_warning` | the subprocess scripts call the old names | T (the scripts' lines are call forms; listed here because the compat wrappers cannot reach a subprocess) |
 
@@ -453,14 +502,36 @@ M14. `affine_jet` without its `PackedVectors` check: C8's rows.
 M15. `_read_lengths` takes the lengths in reverse order: item 4's two-length cases (the dense law).
 M16. the frontend's `probe_rescale_coordinates` calls the backend's apply face: item 5 (bitwise against the backend's
 probe face).
+M17. `_aligned_padded_frame` returns the member's result unchecked: §5.1 item 7's member rows (two, three, five
+elements; a list).
+M18. `probe_rescale_coordinates` without its count check: item 10's short `y` (the cubic tensor: silent otherwise).
+M19. the frontend's probe face without its widths of `y`: item 10's modes in another order.
+M20. `t3_unscale_coordinates` without its layer check: item 11.
+M21. `_require_one_array` names the twin without `.unpack()` for a `PackedVectors`: J4's and C5's `PackedVectors` rows
+(whole message).
 
 ---
 
 ## 6. Pages and examples
 
 Part T: the six examples' import and calls; the two page doctests (prose §4); the examples print what they printed
-(§2.5). Part R: two page lines (prose §3, `docs/fitting_and_optimization.md`'s timing caution and `docs/glossary.md`'s
-`ℓ` row). The narrative of `docs/naming_conventions.md` (the kind-first preparation names) and the upgrade note are
+(§2.5). Part R: three page passages (prose §3): `docs/fitting_and_optimization.md`'s timing caution,
+`docs/aligned_padded_frame.md`'s "Timing the passes" (two sentences: "a third element", revision 1, S3), and
+`docs/glossary.md`'s `ℓ` row.
+
+**The scan of every sentence on the member's return or its `timing`** (revision 1, S3; two had been found by two
+readers separately), on the tree before, docs, docstrings and examples, the other session's pages excepted:
+
+    grep -rn -i -E "third element|fourth element|a fourth|returns? (three|four|two) elements?|\(frame, (centers, )?movements|timing=(True|False)|seconds per pass|signature names|names .?.?timing" docs t3toolbox examples --include=*.md --include=*.py --include=*.rst | grep -v "docs/howdoi\|docs/_build"
+
+Read line by line (69 lines at `533168b7`): **false after K6, and changed by part R:** `docs/aligned_padded_frame.md:153-158`,
+`docs/fitting_and_optimization.md:877-879`, `backend/optimizers.py:119-128` (the protocol), `:1083-1084` (the helper's
+docstring), `:2209-2210` (`newton_cg`'s), `backend/geometry.py:432`, `:439`, `:447-448`, `:981`, `:988`, `:995-997`
+(the members). **True after K6, unchanged:** the `newton_cg(timing=True)` phase-timing sentences (`docs/release_notes.md`
+(history), `fitting_and_optimization.md` §4.13, the glossary, `optimizer_display`, `NewtonTiming`'s "None when the
+geometry member cannot report them", `:1516`); the private loops' `_fv_aligned_padded_frame` and
+`_ufv_aligned_padded_frame` (three elements, theirs); the public loops' `(frame, movements)`
+(`frame_variations_format.py:1850`, `uniform_frame_variations_format.py:1640`): those are the loops, not the member. The narrative of `docs/naming_conventions.md` (the kind-first preparation names) and the upgrade note are
 P19's (plan §9).
 
 ---
@@ -484,13 +555,16 @@ so the tests are converted first, alone, while both names exist). The 93 calls, 
 subtest labels as A (a tally); green; the six examples' output the same but for the seconds; the two pages green.
 
 **Part R: the end state.** The deletions (the five functions, the frontend's `rescale_coordinates`, the private helpers
-of the kind); `_prepare_derivative_data` on the new core; the carried items (C1 to C8, D1, D2); the member and the
-optimizers; the dead copies; every text of prose §3; the tests of §5.2's R table and §5.1 items 1 (C, D rows), 7, 8.
+of the kind); `_prepare_derivative_data` on the new core; the carried items (C1 to C8, D1, D2); the counts of S2 that
+touch `t3_unscale_coordinates` and M4 (the counts of the new functions are part A's, with them); the member and the
+optimizers (S1); the dead copies; every text of prose §3; the tests of §5.2's R table and §5.1 items 1 (C, D, S1, M4
+rows), 7, 8, 10's `t3_unscale_coordinates` lines, 11.
 **Evidence:** the full gate at `-n 2` (the suite, the module doctests, the quickstart, the pages one by one, the
 examples, Sphinx `-W` and the built pages read for the roles K6 writes: autoapi documents `__all__`, and a role to a
 deleted name renders silently, so `k6_sites.py` on the tree must find no reference to a deleted name outside prose that
 names the pair); `battery.py compare` against the commit before A; `refusals.py` (the table, every fix); the
-`dead_copies.py` record; the surface diff (below); the import graph; mutants M8 to M11, M13, M14; **the slow tier
+`dead_copies.py` record; the surface diff (below); the import graph; mutants M8 to M11, M13, M14, M17, M20, M21 (and
+M18, M19 on A); **the slow tier
 serially** (plan §8 names the slices on the optimizers' path; the member is on `newton_cg(padded_from=)`'s and the
 cone's); the changed test files on the floor environment (`tttt`).
 
@@ -514,15 +588,18 @@ the working tree; committed to `k6-wip` by the orchestrator and squashed at the 
 `probe_rescale_coordinates`, `apply_rescale_coordinates`; `fitting`: the same eleven names (nine re-exported, two its own).
 Removed: `jets.derivatives_to_taylor`, `taylor_to_derivatives`; `data_preparation.data_block_norms`, `rescale_direction`,
 `rescale_coordinates`; `fitting.derivatives_to_taylor`, `taylor_to_derivatives`, `data_block_norms`, `rescale_direction`,
-`rescale_coordinates`. Changed: the geometry members' return (four elements always); `check_coordinate_scales`' exception
-for a container; `t3_unscale_coordinates` refuses another container; the words and exceptions of C1 to C8.
+`rescale_coordinates`. Changed: the geometry members' return (four elements always) and the optimizers' check of it;
+`check_coordinate_scales`' exception for a container; `t3_unscale_coordinates` refuses another container, another
+count and a uniform `x`; the words and exceptions of C1 to C8.
 
 **The import graph.** `data_preparation` → {`common`, `contractions`, `jets`, `packing`} (gains `contractions`, the jet
 shape's one reader); `backend/optimizers` loses `inspect`; nothing else moves (`fitting` already imports `jets` and
 `data_preparation`; no ragged module imports a uniform one).
 
-**For P19** (plan §9): the upgrade note (the member's protocol; the kind-first names of the preparation helpers, which
-were not released, need no note); `docs/naming_conventions.md` (the kind-first preparation names); the narrative pages
+**For P19** (plan §9): the upgrade note, one line: a custom geometry's `aligned_padded_frame` takes the keyword
+`timing` and returns `(frame, centers, movements, seconds)`, `seconds` `None` unless `timing=True` (the centers since
+P16, the keyword and the fourth element since K6; a member of another arity is refused in the optimizers' words); the
+kind-first names of the preparation helpers, which were not released, need no note; `docs/naming_conventions.md` (the kind-first preparation names); the narrative pages
 that describe the derivative-data recipe (`fitting_and_optimization.md` §4.6 with the two weights: no K6 name appears
 there today, by the scan).
 
@@ -536,15 +613,17 @@ there today, by the scan).
   container where an array is due); a member that is a number, a length of 1, two axes and a wrong count keep their
   `ValueError`s (a number is a 0-d array, decision 89). One array of scales, `(d,)` or `(d, N)`, is the outer
   container's `TypeError`.
-- **D2. `t3_unscale_coordinates` reads the scales' container** (`_require_ragged`): it is the ragged layer's function of a
-  per-mode object (plan §1.1: no mixing), and today a packed array reaches numpy's broadcast error and an empty list
-  returns a tensor with no Tucker core. Its count and widths stay unchecked (the checker's).
+- **D2. `t3_unscale_coordinates` reads the scales' container and count** (`_require_ragged`, `_require_same_count`): it
+  is the ragged layer's function of a per-mode object (plan §1.1: no mixing), and today a packed array reaches numpy's
+  broadcast error and an empty or short list returns a tensor with fewer Tucker cores. Its widths stay unchecked (the
+  checker's).
 - **D3. `apply_rescale_coordinates(order, sample, y, scales)` keeps `y` and `order`, and returns `y` as given.** The two
   faces have one signature, so a user's preparation reads the same for both kinds, and the apply face still reads `y`
   (one array, leading with `F`: the call that passes probe data to it is named). Dropping `y` would make the apply face
   "rescale the sample" only, which `probe_rescale_coordinates` also does, and the user would have to know that apply data
   do not change; the docstring says it, the function shows it. `order` is read in both rescalings (J7, and the data
-  against `F`); it is not used by the arithmetic, which acts on the last axis.
+  against `F`); it is not used by the arithmetic, which acts on the last axis, and their docstrings say so (revision 1,
+  m3): kept for one signature across the preparation family (ruled, decision 161).
 - **D4. The bitwise claim is a battery, not a permanent test** (§2.7).
 - **D5. The readers and the core live in `jets`, private** (`_is_packed_vectors`, `_require_ragged`,
   `_require_probe_data`, `_require_one_array`, `_factorial_scaled`), beside K1's `_read_jet_axes` and
@@ -559,9 +638,20 @@ there today, by the scan).
   by regex and pass unchanged (measured).
 - **D8. The three dead copies are deleted** (§2.6): no behaviour, three statements executed per call, two of them stale
   in their docstrings' indentation.
-- **D9. No added check of the member's return** (§3.4).
+- **D9. The member's return is checked where the optimizers call it** (§3.4; revision 1, S1, ruled): one private helper,
+  `_aligned_padded_frame`, the one call of the member, a `ValueError` for a tuple of another length than four and a
+  `TypeError` for anything else (the arc's exception rule), in the library's words. Revision 0 proposed no check; the
+  reviewer measured `padded_start` passing a two- or three-element return through silently.
 - **D10. The parameter names stay** (`jets`, `y`, `sample`, `length`, `scales`): the messages name the parameter
   (decision 97), and a user converting a call changes the name of the function only.
+- **D12. Per-mode arguments paired by index have one count** (§3.2; revision 1, S2, ruled): `jets._require_same_count`,
+  in the three functions that pair (listed by the scan of §3.2), the backend's; the frontend's probe face also checks
+  `y`'s widths against the sample's (cheap: it reads the widths already). The words name the two that disagree and
+  their counts, the first argument the reference.
+- **D13. `t3_unscale_coordinates` refuses a uniform `x`, naming `ut3_unscale_coordinates`** (revision 1, m4, ruled): the
+  words mirror `ut3_unscale_coordinates`' (K5) and `_require_layout`'s (K3); read off `packing._form(x[0])`, as its
+  twin reads it. Not `_require_layout` itself: that reader lives in the engine's module and reads a frame or a point
+  through `frame_form`, which `data_preparation` does not import.
 - **D11. Three parts, A, T, R** (§7.1): the new functions can be added beside the old (part A refuses nothing that ran),
   so the call forms are converted on a library that has both (T), and R's evidence (the table, the member, the gate) is
   not A's (the battery).
@@ -569,6 +659,16 @@ there today, by the scan).
 ---
 
 ## 9. Open points (each with a recommendation; **M** marks the maintainer's)
+
+**Ruled by the orchestrator on revision 0 (`K_ARC_DECISIONS.md` 161):** O1, Python's `TypeError` for a member without
+`timing` stands, and the return's length gets the library's words (S1, D9); O2, every added refusal accepted, the
+flagged one included (the rescalings refuse data at another jet shape than `order`: `order` says which axes are jet
+axes, and data that contradict it are refused where the mistake is made); O3, as designed. The texts below are
+revision 0's, kept as the record.
+
+**Recorded, not closable (the reviewer's m5):** a sample with no jet axes, given at a jet shape, has its first `W` axis
+scaled as a jet axis by the direction rescalings. The function is not told `len(W)`, and `y` may carry `C`, so neither
+the ranks nor the axes can be compared with anything; no row, no check. (The same holds of today's function.)
 
 - **O1 (for the orchestrator; a released behaviour removed). The geometry protocol's member.** A custom geometry's
   `aligned_padded_frame` without `timing`, which 2026.5.0's optimizers supported by reading its signature, stops working

@@ -14,7 +14,5 @@ data_preparation.py                           deleted  rescale_direction        
 fitting.py                                    deleted  rescale_coordinates          base 4 -> new 0   sample:  typ.Any,                  # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,) | y:       typ.Any,                  # Y*, the data: probe l
 geometry.py                                   changed  ManifoldGeometryOps.aligned_padded_frame base 1 -> new 1   hint:                typ.Any,                   # opaque
 geometry.py                                   changed  UniformManifoldGeometryOps.aligned_padded_frame base 1 -> new 1   hint:                typ.Any,                   # opaque
-optimizers.py                                 deleted  _aligned_padded_frame        base 6 -> new 0   x_old:    typ.Optional[typ.Any], | hint:     typ.Any,                   # the batch: the projector's second argument | options:  typ.Dict[str, typ.Any],    # th
-optimizers.py                                 changed  _cone_reference              base 4 -> new 4   geom:     typ.Any, | oracle:   typ.Any, | batch:    typ.Any,                   # the full batch | options:  typ.Dict[str, typ.Any],    # the set cone_* options 
-optimizers.py                                 changed  _padded_start                base 8 -> new 8   geom:     typ.Any, | oracle:   typ.Any, | batch:    typ.Any, | x_old:    typ.Optional[typ.Any],     # as padded_start | options:  typ.Dict[str, typ.Any],    # t
-typ.Any: 31 removed, 4 added (over the headers K6 writes, changes or deletes)
+optimizers.py                                 changed  _aligned_padded_frame        base 6 -> new 7   geom:     typ.Any,                   # the fit's geometry: its class names the member in the message | x_old:    typ.Optional[typ.Any], | hint:     typ.Any,    
+typ.Any: 25 removed, 5 added (over the headers K6 writes, changes or deletes)

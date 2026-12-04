@@ -46,11 +46,28 @@ def _require_one_array(
         what:   str,                        # the parameter, for the message
 ) -> None:
     '''An apply or entries object of the type of ``z``, which has no mode axis: one array. A ``TypeError`` for a tuple,
-    a list or the frontend's ``PackedVectors`` (each holds one array per mode: probe data), naming the probe twin.'''
+    a list or the frontend's ``PackedVectors`` (each holds one array per mode: probe data), naming the probe twin, and
+    for a ``PackedVectors`` its ``.unpack()`` too (the twin takes the ragged form), so that one step fixes the call.'''
     if isinstance(value, (tuple, list)) or _is_packed_vectors(value):
         raise TypeError('%s: %s of the %s kind is one array, never a tuple or a list; got a %s (for probe data, one '
-                        'array per mode, call %s)'
-                        % (name, what, kind, type(value).__name__, name.replace(kind, 'probe', 1)))
+                        'array per mode, call %s%s)'
+                        % (name, what, kind, type(value).__name__, name.replace(kind, 'probe', 1),
+                           ' on its .unpack()' if _is_packed_vectors(value) else ''))
+
+
+def _require_same_count(
+        name:   str,                                        # the public function, for the message
+        named:  typ.Sequence[typ.Tuple[str, typ.Sized]],    # (parameter, its per-mode sequence: only its len is
+                                                            #   read); the first is the one the others are read against
+) -> None:
+    '''Per-mode arguments that a function pairs mode by mode have one count: a ``ValueError`` naming the first that
+    disagrees with the first argument, and both counts (a short one would otherwise be paired with the wrong modes, or
+    drop modes, silently).'''
+    first, n = named[0][0], len(named[0][1])
+    for what, value in named[1:]:
+        if len(value) != n:
+            raise ValueError('%s: %s has %d arrays (modes) but %s has %d; they are paired mode by mode'
+                             % (name, what, len(value), first, n))
 
 
 # DERIVATIVE-CORE (inserted before def derivatives_to_taylor)
@@ -106,7 +123,8 @@ def probe_derivatives_to_taylor(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     jets: tuple or list of NDArray
-        Derivatives: ``len=d``, ``elm_shape=F+X+(Ni,)`` (for data, ``X = W + C``).
+        Derivatives: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` any axes after the jet axes (``W + C`` for the data
+        of a fit).
 
     Returns
     -------
@@ -172,7 +190,7 @@ def apply_derivatives_to_taylor(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     jets: NDArray
-        Derivatives: ``shape=F+X`` (for data, ``X = W + C``).
+        Derivatives: ``shape=F+X``, ``X`` any axes after the jet axes (``W + C`` for the data of a fit).
 
     Returns
     -------
@@ -245,7 +263,8 @@ def probe_taylor_to_derivatives(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     jets: tuple or list of NDArray
-        Taylor coefficients: ``len=d``, ``elm_shape=F+X+(Ni,)``.
+        Taylor coefficients: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` any axes after the jet axes (``W + C`` for the
+        data of a fit).
 
     Returns
     -------
@@ -303,7 +322,7 @@ def apply_taylor_to_derivatives(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     jets: NDArray
-        Taylor coefficients: ``shape=F+X``.
+        Taylor coefficients: ``shape=F+X``, ``X`` any axes after the jet axes (``W + C`` for the data of a fit).
 
     Returns
     -------

@@ -110,23 +110,31 @@ for name, f in (('probe_rescale_coordinates', lambda s: prep.probe_rescale_coord
 
 # --- J4, J5, J6: the apply and entries faces ----------------------------------------------------------------------
 APPLY_DATA = [('apply_derivatives_to_taylor', 'jets', 'apply', lambda v: jets.apply_derivatives_to_taylor(order, v),
-               'probe_derivatives_to_taylor', lambda: jets.probe_derivatives_to_taylor(order, y)),
+               'probe_derivatives_to_taylor', lambda: jets.probe_derivatives_to_taylor(order, y),
+               lambda v: jets.probe_derivatives_to_taylor(order, v)),
               ('apply_taylor_to_derivatives', 'jets', 'apply', lambda v: jets.apply_taylor_to_derivatives(order, v),
-               'probe_taylor_to_derivatives', lambda: jets.probe_taylor_to_derivatives(order, y)),
+               'probe_taylor_to_derivatives', lambda: jets.probe_taylor_to_derivatives(order, y),
+               lambda v: jets.probe_taylor_to_derivatives(order, v)),
               ('apply_data_block_norms', 'y', 'apply', lambda v: prep.apply_data_block_norms(order, v),
-               'probe_data_block_norms', lambda: prep.probe_data_block_norms(order, y)),
+               'probe_data_block_norms', lambda: prep.probe_data_block_norms(order, y),
+               lambda v: prep.probe_data_block_norms(order, v)),
               ('apply_rescale_direction', 'y', 'apply', lambda v: prep.apply_rescale_direction(order, ww, v, 2.0),
-               'probe_rescale_direction', lambda: prep.probe_rescale_direction(order, ww, y, 2.0)),
+               'probe_rescale_direction', lambda: prep.probe_rescale_direction(order, ww, y, 2.0),
+               lambda v: prep.probe_rescale_direction(order, ww, v, 2.0)),
               ('apply_rescale_coordinates', 'y', 'apply', lambda v: prep.apply_rescale_coordinates(order, ww, v, scales),
-               'probe_rescale_coordinates', lambda: prep.probe_rescale_coordinates(order, ww, y, scales)),
+               'probe_rescale_coordinates', lambda: prep.probe_rescale_coordinates(order, ww, y, scales),
+               lambda v: prep.probe_rescale_coordinates(order, ww, v, scales)),
               ('entries_data_block_norms', 'y', 'entries', lambda v: prep.entries_data_block_norms(v),
-               'probe_data_block_norms', lambda: prep.probe_data_block_norms((), [a[0] for a in y]))]
-for name, what, kind, f, twin, twin_call in APPLY_DATA:
-    for label, value, given in (('a list (probe data)', y, 'list'), ('a tuple', tuple(y), 'tuple'),
-                                ('a PackedVectors', pv_y, 'PackedVectors')):
+               'probe_data_block_norms', lambda: prep.probe_data_block_norms((), [a[0] for a in y]),
+               lambda v: prep.probe_data_block_norms((), [a[0] for a in v]))]
+for name, what, kind, f, twin, twin_call, twin_of in APPLY_DATA:
+    for label, value, given, fixed in (('a list (probe data)', y, 'list', y), ('a tuple', tuple(y), 'tuple', tuple(y)),
+                                       ('a PackedVectors', pv_y, 'PackedVectors', None)):
         row('J4 %s %s' % (name, label), lambda f=f, value=value: f(value), TypeError,
             '%s: %s of the %s kind is one array, never a tuple or a list; got a %s (for probe data, one array per '
-            'mode, call %s)' % (name, what, kind, given, twin), twin_call, twin_call)
+            'mode, call %s%s)' % (name, what, kind, given, twin, ' on its .unpack()' if fixed is None else ''),
+            lambda twin_of=twin_of, value=value, fixed=fixed: twin_of(value.unpack() if fixed is None else fixed),
+            twin_call)
     if kind == 'apply':
         row('J5 %s a size-1 jet axis' % name, lambda f=f: f(ya[:1]), ValueError,
             '%s: %s has shape (1, 7); it leads with the jet axes F = (3,) exactly' % (name, what))
@@ -195,14 +203,23 @@ for name, kind, f, twin in (('apply_data_metric', 'apply', lambda v: jets.apply_
                              lambda v: jets.prepare_apply_derivative_data(order, v), 'prepare_probe_derivative_data')):
     what = {'apply_jet_to_dual_jet': 'the jet', 'apply_dual_jet_to_jet': 'the dual jet',
             'prepare_apply_derivative_data': 'y'}.get(name, 'r')
-    for label, value, given in (('a tuple', tuple(y), 'tuple'), ('a PackedVectors', pv_y, 'PackedVectors')):
+    o = order if name != 'entries_data_metric' else ()          # bound now: the lambdas run after the loop
+    probe_f = {'probe_data_metric': lambda v, o=o: jets.probe_data_metric(o, v, None, None, None),
+               'probe_jet_to_dual_jet': lambda v: jets.probe_jet_to_dual_jet(order, v, None, None),
+               'probe_dual_jet_to_jet': lambda v: jets.probe_dual_jet_to_jet(order, v, None, None),
+               'prepare_probe_derivative_data': lambda v: jets.prepare_probe_derivative_data(order, v)}[twin]
+    data = y if name != 'entries_data_metric' else [a[0] for a in y]
+    for label, value, given, fixed in (('a tuple', tuple(data), 'tuple', tuple(data)),
+                                       ('a PackedVectors', ut3.PackedVectors.pack(data), 'PackedVectors', None)):
         row('C5 %s %s %s' % (name, what, label), lambda f=f, value=value: f(value), TypeError,
             '%s: %s of the %s kind is one array, never a tuple or a list; got a %s (for probe data, one array per '
-            'mode, call %s)' % (name, what, kind, given, twin))
+            'mode, call %s%s)' % (name, what, kind, given, twin, ' on its .unpack()' if fixed is None else ''),
+            lambda probe_f=probe_f, value=value, fixed=fixed: probe_f(value.unpack() if fixed is None else fixed),
+            lambda probe_f=probe_f, data=data: probe_f(data))
 row('C5 apply_data_metric the full weight a PackedVectors',
     lambda: jets.apply_data_metric(order, ya, None, pv_y, None), TypeError,
     'apply_data_metric: the full weight of the apply kind is one array, never a tuple or a list; got a PackedVectors '
-    '(for probe data, one array per mode, call probe_data_metric)')
+    '(for probe data, one array per mode, call probe_data_metric on its .unpack())')
 for name, f, shape in (('probe_data_metric', lambda b: jets.probe_data_metric(order, y, b, None, None), (3, 3)),
                        ('apply_data_metric', lambda b: jets.apply_data_metric(order, ya, b, None, None), (3,))):
     row('C7 %s the block weight a PackedVectors' % name, lambda f=f: f(ut3.PackedVectors.pack([np.ones(3)] * 3)),
@@ -249,6 +266,77 @@ row('D2 t3_unscale_coordinates PackedVectors', lambda: prep.t3_unscale_coordinat
     lambda: prep.t3_unscale_coordinates(x.data, pv_s.unpack()), lambda: prep.t3_unscale_coordinates(x.data, scales))
 row('D2 t3_unscale_coordinates empty', lambda: prep.t3_unscale_coordinates(x.data, []), ValueError,
     't3_unscale_coordinates: scales has no mode (an empty list)')
+
+
+# --- S2: per-mode arguments paired by index have one count; the frontend reads y's widths against the sample's -------
+PAIRED = 'they are paired mode by mode'
+for name, f in (('probe_rescale_coordinates', lambda s, v, c: prep.probe_rescale_coordinates(order, s, v, c)),
+                ('fitting.probe_rescale_coordinates', lambda s, v, c: fitting.probe_rescale_coordinates(order, s, v, c))):
+    short = name.split('.')[-1]
+    row('S2 %s y one mode short' % name, lambda f=f: f(ww, y[1:], scales), ValueError,
+        '%s: y has 2 arrays (modes) but sample has 3; %s' % (short, PAIRED), lambda f=f: f(ww, y, scales),
+        lambda f=f: f(ww, y, scales))
+row('S2 probe_rescale_coordinates scales one mode short',
+    lambda: prep.probe_rescale_coordinates(order, ww, y, scales[:2]), ValueError,
+    'probe_rescale_coordinates: scales has 2 arrays (modes) but sample has 3; %s' % PAIRED)
+row('S2 probe_rescale_coordinates the sample one mode short',
+    lambda: prep.probe_rescale_coordinates(order, ww[:2], y, scales), ValueError,
+    'probe_rescale_coordinates: y has 3 arrays (modes) but sample has 2; %s' % PAIRED)
+row('S2 apply_rescale_coordinates scales one mode short',
+    lambda: prep.apply_rescale_coordinates(order, ww, ya, scales[:2]), ValueError,
+    'apply_rescale_coordinates: scales has 2 arrays (modes) but sample has 3; %s' % PAIRED)
+row('S2 t3_unscale_coordinates scales one mode short', lambda: prep.t3_unscale_coordinates(x.data, scales[:2]),
+    ValueError, 't3_unscale_coordinates: scales has 2 arrays (modes) but x[0] (the Tucker cores) has 3; %s' % PAIRED)
+row('S2 fitting.probe_rescale_coordinates y modes in another order',
+    lambda: fitting.probe_rescale_coordinates(order, ww, [y[1], y[0], y[2]], scales), ValueError,
+    'probe_rescale_coordinates: y (mode 0) has shape (3, 7, 5), whose last axis is not the mode size of the sample '
+    'there, N_0 = 4', lambda: fitting.probe_rescale_coordinates(order, ww, y, scales),
+    lambda: prep.probe_rescale_coordinates(order, ww, y, scales))
+
+# --- m4: t3_unscale_coordinates is the ragged layer's -----------------------------------------------------------------
+import t3toolbox.backend.ut3_conversions as ut3_conversions
+ux_data = ut3_conversions.t3_to_ut3(x.data)
+row('M4 t3_unscale_coordinates a uniform x', lambda: prep.t3_unscale_coordinates(ux_data, scales), TypeError,
+    "t3_unscale_coordinates is the ragged layer's function: x is a TuckerTensorTrain's .data (tuples of cores); got a "
+    'uniform one (supercores); for a uniform tensor call ut3_unscale_coordinates',
+    lambda: ut3_conversions.ut3_to_dense(prep.ut3_unscale_coordinates(ux_data, packing.pack_vectors(scales, N=6))),
+    lambda: t3.TuckerTensorTrain(*prep.t3_unscale_coordinates(x.data, scales)).to_dense())
+
+# --- S1: the geometry member's return, checked where the optimizers call it --------------------------------------------
+import t3toolbox.backend.geometry as bgeo
+import t3toolbox.backend.optimizers as bopt
+from t3toolbox.backend.fitting import LeastSquaresBatch, LeastSquaresOracle
+np.random.seed(0)
+_shape = (5, 6, 5)
+_ww = [np.random.randn(60, n) for n in _shape]
+_batch = LeastSquaresBatch('probe', (), _ww, t3.TuckerTensorTrain.randn(_shape, (3, 4, 3), (1, 3, 3, 1)).probe(_ww))
+_x_old = t3.TuckerTensorTrain.randn(_shape, (2, 2, 2), (1, 2, 2, 1))
+_x0 = _x_old.resize(_shape, (3, 4, 3), (1, 3, 3, 1))
+
+
+def _geometry(cut):
+    class Member(bgeo.ManifoldGeometryOps):
+        def aligned_padded_frame(self, *args, **kwargs):
+            return cut(super().aligned_padded_frame(*args, **kwargs))
+    Member.__name__ = Member.__qualname__ = 'MyGeometry'
+    return Member()
+
+
+PROTOCOL = ("; the Geometry protocol's member returns four elements, (frame, centers, movements, seconds), seconds None "
+            "unless timing=True (see t3toolbox.backend.optimizers.Geometry)")
+for label, cut, error, given in (('two elements (2026.5.0)', lambda out: (out[0], out[2]), ValueError, 'a tuple of 2 elements'),
+                                 ('three elements (P16)', lambda out: out[:3], ValueError, 'a tuple of 3 elements'),
+                                 ('five elements', lambda out: out + (None,), ValueError, 'a tuple of 5 elements'),
+                                 ('a list of four', lambda out: list(out), TypeError, 'a list')):
+    row('S1 padded_start, a member returning %s' % label,
+        lambda cut=cut: bopt.padded_start(_geometry(cut), LeastSquaresOracle(), _batch, _x0.data, _x_old.data),
+        error, 'MyGeometry.aligned_padded_frame returned %s%s' % (given, PROTOCOL),
+        lambda: bopt.padded_start(_geometry(lambda out: out), LeastSquaresOracle(), _batch, _x0.data, _x_old.data),
+        lambda: bopt.padded_start(bgeo.ManifoldGeometryOps(), LeastSquaresOracle(), _batch, _x0.data, _x_old.data))
+row('S1 newton_cg(padded_from=), a member returning three',
+    lambda: bopt.newton_cg(_geometry(lambda out: out[:3]), LeastSquaresOracle(), _batch, _x0.data,
+                           padded_from=_x_old.data, max_newton=1), ValueError,
+    'MyGeometry.aligned_padded_frame returned a tuple of 3 elements%s' % PROTOCOL)
 
 
 def main():

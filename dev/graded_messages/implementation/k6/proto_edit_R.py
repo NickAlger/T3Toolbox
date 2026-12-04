@@ -244,9 +244,10 @@ def preparation(root):
     cut_def(root, p, 'def rescale_coordinates(\n', 'def probe_rescale_coordinates(\n')
     edit(root, p, [
         ('from t3toolbox.backend.jets import _kind_and_order, _lowest_precision_dtype, _require_kind\n'
-         'from t3toolbox.backend.jets import _read_jet_axes, _require_one_array, _require_probe_data, _require_ragged\n',
+         'from t3toolbox.backend.jets import _read_jet_axes, _require_one_array, _require_probe_data, _require_ragged\n'
+         'from t3toolbox.backend.jets import _require_same_count\n',
          'from t3toolbox.backend.jets import _lowest_precision_dtype, _read_jet_axes, _require_one_array\n'
-         'from t3toolbox.backend.jets import _require_probe_data, _require_ragged\n'),
+         'from t3toolbox.backend.jets import _require_probe_data, _require_ragged, _require_same_count\n'),
         ("    'data_block_norms',\n", ''),
         ("    'rescale_direction',\n", ''),
         ("    'rescale_coordinates',\n", ''),
@@ -321,12 +322,13 @@ or jax once, over all the arrays it is given: if any is a jax array, every array
         ("""    **``scales`` is not checked here.** A list that is too short silently drops the Tucker cores it does not
     cover, and a scale of length 1 is broadcast over its mode. :py:func:`check_coordinate_scales` checks the
     form (the ``unscale_coordinates`` method of the tensor calls it).""",
-         """    **``scales`` is checked here for its container only**: a tuple or a list, one array per mode (a single array,
-    scales packed for the uniform layout, raises a ``TypeError`` naming
-    :py:func:`~t3toolbox.backend.packing.unpack_vectors`, the frontend's ``PackedVectors`` its ``.unpack()``). A list
-    that is too short silently drops the Tucker cores it does not cover, and a scale of length 1 is broadcast over its
-    mode. :py:func:`check_coordinate_scales` checks the form (the ``unscale_coordinates`` method of the tensor calls
-    it)."""),
+         """    **``scales`` is checked here for its container and its count only**: a tuple or a list, one array per mode (a
+    single array, scales packed for the uniform layout, raises a ``TypeError`` naming
+    :py:func:`~t3toolbox.backend.packing.unpack_vectors`, the frontend's ``PackedVectors`` its ``.unpack()``; another
+    count than the Tucker cores', a ``ValueError``). Its widths are not: a scale of length 1 is broadcast over its mode.
+    :py:func:`check_coordinate_scales` checks them (the ``unscale_coordinates`` method of the tensor calls it). ``x``
+    is the ragged layer's: a uniform tensor's ``.data`` raises a ``TypeError`` naming
+    :py:func:`ut3_unscale_coordinates`."""),
         ("""        The scales that were given to :py:func:`rescale_coordinates`: ``len=d``, ``elm_shape=(Ni,)``.
 
     Returns
@@ -349,7 +351,9 @@ or jax once, over all the arrays it is given: if any is a jax array, every array
     Raises
     ------
     TypeError
-        If ``scales`` is not a tuple or a list.
+        If ``x`` is a uniform tensor's ``.data``, or ``scales`` is not a tuple or a list.
+    ValueError
+        If ``scales`` has no mode, or another count than the Tucker cores.
 
     See Also
     --------
@@ -359,8 +363,13 @@ or jax once, over all the arrays it is given: if any is a jax array, every array
     ut3_unscale_coordinates"""),
         ("""    tucker_cores, tt_cores = x
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_cores, scales)))   # once, over the arrays that meet""",
-         """    _require_ragged(scales, 't3_unscale_coordinates', 'scales')
+         """    if packing._form(x[0]) != 'ragged':                 # the layer, in the words of ut3_unscale_coordinates' mirror
+        raise TypeError("t3_unscale_coordinates is the ragged layer's function: x is a TuckerTensorTrain's .data "
+                        '(tuples of cores); got a uniform one (supercores); for a uniform tensor call '
+                        'ut3_unscale_coordinates')
+    _require_ragged(scales, 't3_unscale_coordinates', 'scales')
     tucker_cores, tt_cores = x
+    _require_same_count('t3_unscale_coordinates', (('x[0] (the Tucker cores)', tucker_cores), ('scales', scales)))
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_cores, scales)))   # once, over the arrays that meet"""),
         # ut3_unscale_coordinates' references
         ("""    the scales of its mode, at all modes at once. ``scales`` is the ragged sequence that was given to
@@ -403,9 +412,8 @@ or jax once, over all the arrays it is given: if any is a jax array, every array
     member that is a tuple or a list. Refused with a ``ValueError``: a wrong count of arrays, an array of the wrong
     length for its mode, an array that is not a vector (a number per mode, or a 2-dimensional array).
 
-    This is a checker, not a guarantee: those functions read the container only. What they do with wrong
-    ``scales``, silently: a list that is too short drops the modes it does not cover (the result has fewer
-    modes); a scale of length 1, or a number, is broadcast over all the coordinates of its mode. The
+    This is a checker, not a guarantee: those functions read the container and the count only. What they do with
+    wrong widths, silently: a scale of length 1, or a number, is broadcast over all the coordinates of its mode. The
     ``unscale_coordinates`` methods of the two tensor classes and the frontend's two ``rescale_coordinates``
     functions call this checker."""),
         ("""    Only the form is checked, never a value (shapes are static, so the check also runs under ``jax.jit``).
@@ -466,8 +474,9 @@ or jax once, over all the arrays it is given: if any is a jax array, every array
         if tuple(np.shape(scale)) != (N,):
             raise ValueError('scales[%d] has shape %s; expected (N_%d,) = (%d,): one scale per coordinate of mode %d'
                              % (i, tuple(np.shape(scale)), i, N, i))"""),
-        ('from t3toolbox.backend.jets import _require_probe_data, _require_ragged\n',
-         'from t3toolbox.backend.jets import _is_packed_vectors, _require_probe_data, _require_ragged\n'),
+        ('from t3toolbox.backend.jets import _require_probe_data, _require_ragged, _require_same_count\n',
+         'from t3toolbox.backend.jets import _is_packed_vectors, _require_probe_data, _require_ragged\n'
+         'from t3toolbox.backend.jets import _require_same_count\n'),
     ])
     # the module docstring's example lines are 'prep.rescale_*' and 'prep.data_block_norms' as edited above
 
@@ -634,60 +643,89 @@ def geometry(root):
       (a ``**kwargs`` catch-all does not count), so a member without it keeps working: ``newton_cg(timing=True)``,
       the only caller that asks, then reports ``alignment_passes`` and ``reference_passes`` as ``None``.""",
          """    * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
-      alternate, seed, use_jit, timing)`` -- ``(frame, centers, movements, seconds)``: the padded frame of ``x0`` from
-      ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through ``project(frame, hint)``, its centers as
-      ``frame(x)`` returns them (the old point's zero-padded; zeros from the zero tensor; ``None`` if the geometry has
-      none), the movements, and the seconds per pass: ``None`` unless ``timing=True`` (and ``None`` then too when the
-      member cannot read them, as under the uniform whole-loop jit); needed by ``padded_start``,
-      ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. The optimizers always pass ``timing``, ``True`` only
-      from ``newton_cg(timing=True)``, which reports a member's ``None`` as ``alignment_passes`` and
-      ``reference_passes`` of ``None``."""),
+      alternate, seed, use_jit, timing)`` -- ``(frame, centers, movements, seconds)``, four elements always: the
+      padded frame of ``x0`` from ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through
+      ``project(frame, hint)``, its centers as ``frame(x)`` returns them (the old point's zero-padded; zeros from the
+      zero tensor; ``None`` if the geometry has none), the movements, and the seconds per pass: ``None`` unless
+      ``timing=True`` (and ``None`` then too when the member cannot read them, as under the uniform whole-loop jit);
+      needed by ``padded_start``, ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. The optimizers always pass
+      the keyword ``timing``, ``True`` only from ``newton_cg(timing=True)``, which reports a member's ``None`` as
+      ``alignment_passes`` and ``reference_passes`` of ``None``. A member that does not take ``timing`` meets
+      Python's ``TypeError``; one that returns anything but a tuple of four, the optimizers' ``ValueError`` (a
+      ``TypeError`` if it is not a tuple), naming this protocol."""),
         ("""    return _aligned_padded_frame(_alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle), batch,
-                                 options, use_jit, timing)
-
-
-def _aligned_padded_frame(""", """    return _alignment_member(geom)(x0, x_old, _alignment_projector(geom, oracle), batch, use_jit=use_jit,
-                                   timing=timing, **options)
-
-
-def _aligned_padded_frame("""),
+                                 options, use_jit, timing)""",
+         """    return _aligned_padded_frame(geom, _alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle),
+                                 batch, options, use_jit, timing)"""),
+        ("""def _aligned_padded_frame(
+        member:   typ.Callable,              # a geometry's aligned_padded_frame
+        x0:       Cores,
+        x_old:    typ.Optional[typ.Any],
+        project:  typ.Callable,              # _alignment_projector(geom, oracle)
+        hint:     typ.Any,                   # the batch: the projector's second argument
+        options:  typ.Dict[str, typ.Any],    # the set alignment options (unprefixed)
+        use_jit:  bool,
+        timing:   bool,
+) -> typ.Tuple[
+    typ.Any,                                 # the aligned frame of x0
+    typ.Any,                                 # its centers (None if the member returns none)
+    typ.Any,                                 # movements, as the member returns them
+    typ.Optional[typ.Tuple[float, ...]],     # the member's seconds per pass, or None
+]:
+    \"\"\"The optimizers' call of the member. With ``timing``, ``timing=True`` is passed only when the member's
+    signature names it: a ``**kwargs`` catch-all is no evidence (it may forward to a loop without the keyword), and a
+    diagnostic must not break a working run. Otherwise the call is the untimed one and the seconds are ``None``.\"\"\"
+    if timing:
+        try:
+            parameter = inspect.signature(member).parameters.get('timing')
+        except (TypeError, ValueError):      # no signature to read
+            parameter = None
+        if parameter is not None and parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY):
+            return member(x0, x_old, project, hint, use_jit=use_jit, timing=True, **options)
+    frame, centers, movements = member(x0, x_old, project, hint, use_jit=use_jit, **options)
+    return frame, centers, movements, None""",
+         """def _aligned_padded_frame(
+        geom:     typ.Any,                   # the fit's geometry: its class names the member in the message
+        member:   typ.Callable,              # its aligned_padded_frame
+        x0:       Cores,
+        x_old:    typ.Optional[typ.Any],
+        project:  typ.Callable,              # _alignment_projector(geom, oracle)
+        hint:     typ.Any,                   # the batch: the projector's second argument
+        options:  typ.Dict[str, typ.Any],    # the set alignment options (unprefixed)
+        use_jit:  bool,
+        timing:   bool,
+) -> typ.Tuple[
+    typ.Any,                                 # the aligned frame of x0
+    typ.Any,                                 # its centers (None if the geometry has none)
+    typ.Any,                                 # movements, as the member returns them
+    typ.Optional[typ.Tuple[float, ...]],     # the member's seconds per pass, or None
+]:
+    \"\"\"The optimizers' one call of the member (``padded_start``, ``newton_cg(padded_from=)``, the ``'cone'``
+    reference), with ``timing`` always, and the one check of what it returns: the protocol's four elements
+    (:py:class:`Geometry`), a ``ValueError`` for a tuple of another length and a ``TypeError`` for anything else, so
+    that a member written to an older protocol is told so where it first answers, and ``padded_start`` passes no other
+    shape on. A member that does not take ``timing`` meets Python's own ``TypeError``.\"\"\"
+    out = member(x0, x_old, project, hint, use_jit=use_jit, timing=timing, **options)
+    if not isinstance(out, tuple) or len(out) != 4:
+        given = 'a tuple of %d elements' % len(out) if isinstance(out, tuple) else 'a %s' % type(out).__name__
+        raise (ValueError if isinstance(out, tuple) else TypeError)(
+            "%s.aligned_padded_frame returned %s; the Geometry protocol's member returns four elements, (frame, "
+            "centers, movements, seconds), seconds None unless timing=True (see t3toolbox.backend.optimizers.Geometry)"
+            % (type(geom).__name__, given))
+    return out"""),
         ("""    frame, _centers, movements, pass_seconds = _aligned_padded_frame(member, x0, None, project, batch, options,
                                                                      use_jit, timing)""",
-         """    frame, _centers, movements, pass_seconds = member(x0, None, project, batch, use_jit=use_jit, timing=timing,
-                                                      **options)"""),
+         """    frame, _centers, movements, pass_seconds = _aligned_padded_frame(geom, member, x0, None, project, batch,
+                                                                     options, use_jit, timing)"""),
         ("""    run nested inside a callback, are counted too. The geometry member ``aligned_padded_frame`` is
     asked for its seconds per pass only when its signature names ``timing`` (see :py:class:`Geometry`). With""",
          """    run nested inside a callback, are counted too. The geometry member ``aligned_padded_frame`` is
     asked for its seconds per pass with ``timing=True`` (see :py:class:`Geometry`). With"""),
     ])
-    cut_def(root, p, 'def _aligned_padded_frame(\n', 'def _cone_options(\n')
-    edit(root, p, [
-        ("""        timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
-) -> typ.Tuple[
-    typ.Any,                                 # the aligned frame of x0
-    typ.Any,                                 # its centers
-    typ.Any,                                 # movements, as the member returns them
-    typ.Optional[typ.Tuple[float, ...]],     # the seconds per pass; None unless timing and the member reports them
-]:
-    \"\"\":py:func:`padded_start` after its option validation, with ``timing`` (``newton_cg(padded_from=)``'s call).\"\"\"""",
-         """        timing:   bool,                      # True: ask the member for its seconds per pass
-) -> typ.Tuple[
-    typ.Any,                                 # the aligned frame of x0
-    typ.Any,                                 # its centers
-    typ.Any,                                 # movements, as the member returns them
-    typ.Optional[typ.Tuple[float, ...]],     # the seconds per pass; None unless timing and the member reports them
-]:
-    \"\"\":py:func:`padded_start` after its option validation, with ``timing`` (``newton_cg(padded_from=)``'s call).\"\"\""""),
-        ("""        timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
-) -> typ.Tuple[
-    float,""", """        timing:   bool,                      # True: ask the member for its seconds per pass
-) -> typ.Tuple[
-    float,"""),
-    ])
 
 
 def steps(root):
-    """The three dead nested copies in sampling_steps.py (unreachable: after a return inside `if keep_W:`)."""
+    """The three dead nested copies in sampling_steps.py (unread: each executed with keep_W=False, never loaded)."""
     p = 't3toolbox/backend/sampling_steps.py'
     full = os.path.join(root, p)
     text = open(full).read()
@@ -713,6 +751,16 @@ def pages(root):
          """- A geometry's `aligned_padded_frame` takes `timing` and returns four elements, the seconds per pass last; a custom
   member that cannot read them returns `None` there, and `alignment_passes` and `reference_passes` are then `None`
   (the alignment is still timed whole). Under the uniform whole-loop jit they are `None` too"""),
+    ])
+    edit(root, 'docs/aligned_padded_frame.md', [
+        ("""**Timing the passes.** Both geometry members take `timing=False`; with `timing=True` they return a third element, the
+seconds of each pass, each from a synchronized start to a synchronized end (so on jax it is the pass's work, not its
+dispatch).""", """**Timing the passes.** Both geometry members take `timing` and return four elements, `(frame, centers, movements,
+seconds)`; the fourth is `None` unless `timing=True`, when it holds the seconds of each pass, each from a synchronized
+start to a synchronized end (so on jax it is the pass's work, not its dispatch)."""),
+        ("""whole-loop jit the passes are one program, so the third element is `None` (`newton_cg` still times the alignment
+whole).""", """whole-loop jit the passes are one program, so the fourth element is `None` then too (`newton_cg` still times the
+alignment whole)."""),
     ])
     edit(root, 'docs/glossary.md', [
         ("""(`rescale_direction`'s `length`:""", """(`probe_rescale_direction`'s and `apply_rescale_direction`'s `length`:"""),

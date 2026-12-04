@@ -18,14 +18,16 @@ def probe_rescale_coordinates(
     ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_coordinates(scales)`` gives the fitted tensor
     in the original coordinates.
 
-    **What this function adds is the check of ``scales``**, which the backend function does not make: one vector of
+    **What this function adds is the check of the widths**, which the backend function does not make: one vector of
     ``Ni`` scales per mode, with the mode sizes read off the sample (the last axis of each ``ww[i]``), through
-    :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`. Scales that are not a tuple or a list raise a
-    ``TypeError``; scales of a wrong count, of a wrong length for a mode (a length of 1 included) or that are not
-    vectors raise a ``ValueError``, where the backend function would silently drop a mode or broadcast. The sample is
-    read first, so a single array or a ``PackedVectors`` there is refused before any width is read off it (its
-    ``.unpack()`` is the ragged form). The check is structural, so it is made always: in safe and in unsafe mode, and
-    under ``jax.jit`` (shapes are static). No value is checked: a zero scale passes.
+    :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`, and the last axis of each ``y[i]`` the
+    sample's ``Ni``. Scales that are not a tuple or a list raise a ``TypeError``; scales of a wrong count, of a wrong
+    length for a mode (a length of 1 included) or that are not vectors, and data whose mode sizes are not the
+    sample's, raise a ``ValueError``, where the backend function would broadcast, or read one mode's data against
+    another mode's scales on a coincidence of sizes. The sample is read first, so a single array or a
+    ``PackedVectors`` there is refused before any width is read off it (its ``.unpack()`` is the ragged form). The
+    checks are structural, so they are made always: in safe and in unsafe mode, and under ``jax.jit`` (shapes are
+    static). No value is checked: a zero scale passes.
 
     Parameters
     ----------
@@ -50,9 +52,9 @@ def probe_rescale_coordinates(
     TypeError
         If ``sample``, ``y`` or ``scales`` is not a tuple or a list, or ``order`` is not a tuple of integers.
     ValueError
-        If ``scales`` is not one vector of ``Ni`` scales per mode; or (from the backend function) a jet shape entry is
-        negative, ``sample`` or ``y`` has no mode, or an array of ``y`` does not lead with ``F`` exactly and then have a
-        mode axis.
+        If ``scales`` is not one vector of ``Ni`` scales per mode, ``y`` has another count than the sample, or an array
+        of ``y`` another mode size; or (from the backend function) a jet shape entry is negative, ``sample`` has no
+        mode, or an array of ``y`` does not lead with ``F`` exactly and then have a mode axis.
 
     See Also
     --------
@@ -81,7 +83,14 @@ def probe_rescale_coordinates(
     """
     name = 'probe_rescale_coordinates'
     backend_jets._require_ragged(sample, name, 'sample')               # the form first: the widths are read off it
-    backend_preparation.check_coordinate_scales(scales, tuple(np.shape(w_PWo)[-1] for w_PWo in sample))
+    widths = tuple(np.shape(w_PWo)[-1] for w_PWo in sample)
+    backend_preparation.check_coordinate_scales(scales, widths)
+    backend_jets._require_ragged(y, name, 'y')                          # y's widths against the sample's: a mode of
+    backend_jets._require_same_count(name, (('sample', sample), ('y', y)))   #   y that is another mode's is named here
+    for i, (y_FXo, N) in enumerate(zip(y, widths)):
+        if tuple(np.shape(y_FXo)[-1:]) != (N,):
+            raise ValueError('%s: y (mode %d) has shape %s, whose last axis is not the mode size of the sample there, '
+                             'N_%d = %d' % (name, i, tuple(np.shape(y_FXo)), i, N))
     return backend_preparation.probe_rescale_coordinates(order, sample, y, scales)
 
 

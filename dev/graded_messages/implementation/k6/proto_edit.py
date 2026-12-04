@@ -50,7 +50,8 @@ def part_A(root):
          'import numbers\nimport typing as typ\n\nimport numpy as np\n\n'
          'import t3toolbox.backend.contractions as contractions\nimport t3toolbox.backend.packing as packing\n'
          'from t3toolbox.backend.jets import _kind_and_order, _lowest_precision_dtype, _require_kind\n'
-         'from t3toolbox.backend.jets import _read_jet_axes, _require_one_array, _require_probe_data, _require_ragged\n'),
+         'from t3toolbox.backend.jets import _read_jet_axes, _require_one_array, _require_probe_data, _require_ragged\n'
+         'from t3toolbox.backend.jets import _require_same_count\n'),
         ("    'data_block_norms',\n",
          "    'data_block_norms',\n    'probe_data_block_norms',\n    'apply_data_block_norms',\n"
          "    'entries_data_block_norms',\n"),

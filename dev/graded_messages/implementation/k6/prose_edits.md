@@ -1,14 +1,22 @@
 # K6's texts: the refusals, the signatures, the public docstrings, every replacement
 
+> **Revision 1 (2026-12-04, after `K6_DESIGN_REVIEW_r1.md` and the orchestrator's decision 161; answered in
+> `K6_DESIGN_RESPONSE_r1.md`).** §0: rows S1 (the member's return), S2 (counts; the frontend's widths of `y`), M4 (a
+> uniform `x`), J4 and C5's `PackedVectors` words (`.unpack()` named), D2's count; the closing "not refused" sentence
+> corrected; the member's subsection rewritten. §2 and §3 regenerated from the revised prototype (the count helper
+> `_require_same_count`; `X` defined in every docstring that writes it; `order`'s role in the coordinate rescalings;
+> `optimizers._aligned_padded_frame` kept, as the call and the check of the member; `docs/aligned_padded_frame.md`'s
+> paragraph). §5 recounted. 149 of 149 rows pass.
+
 Written by the K6 implementer (plan phase, 2026-12-04), on `graded-messages` at `533168b7` (the library is K5's
 `9bf45937`). Every text here was run on a prototype: `k6/proto_edit.py ROOT A` (part A, additive) then
 `k6/proto_edit_R.py ROOT` (part R) and `k6/partT_pages_examples.py ROOT` (part T's pages and examples) on a
-`git archive HEAD` copy in the scratchpad, never the working tree. On that copy: the module doctests of the seven
+`git archive 533168b7` copy in the scratchpad, never the working tree. On that copy: the module doctests of the seven
 library modules K6 changes pass (`python -B -m doctest`), the pages `fitting_and_optimization.md`,
 `numerical_contracts.md`, `glossary.md`, `aligned_padded_frame.md`, `entries_apply_probe.md` pass, the six examples
 that call a K6 name print the lines of the tree before (but for the seconds; `k6/examples_base_vs_protoR.txt`), and
 every row of §0 passes with its whole message and its named fix run (`k6/refusals.py`, record
-`k6/refusals_protoR.txt`, 136 of 136). The code of §2 and §3 is the prototype's (the design's draft, not the build's
+`k6/refusals_protoR.txt`, 149 of 149). The code of §2 and §3 is the prototype's (the design's draft, not the build's
 last word: where a reviewer or the builder finds better, the note's decisions say what must hold).
 
 Sections: §0 every refusal K6 adds or changes; §1 every signature K6 writes or changes; §2 the new functions in full
@@ -34,18 +42,25 @@ fix is run in `k6/refusals.py` against the ragged call it names (equal values), 
 | J1 | `probe_derivatives_to_taylor`, `probe_taylor_to_derivatives` (`jets`); `probe_data_block_norms`, `probe_rescale_direction`, `probe_rescale_coordinates` (`y`; backend and frontend) | the probe data not a tuple or a list (one array, packed; a `PackedVectors`; a number; a dict) | `TypeError` | `<f>: <p> is a tuple or a list of d arrays, one per mode` + UNPACK, `<p>` the parameter (`jets`, `y`) | `packing.unpack_vectors(packed, mode_sizes)`, or `.unpack()`: the call then equals the ragged one (also with `nan` and `inf` in the packed padding) |
 | J2 | the same | an empty tuple or list | `ValueError` | `<f>: <p> has no mode (an empty list)` | |
 | J3 | the same | an array of the data not leading with `F` exactly, or with no mode axis after it (a size-1 jet axis included: today it broadcasts) | `ValueError` | `<f>: <p> (mode <i>) has shape <shape>; it leads with the jet axes F = <F> exactly, then has a mode edge` (K1's `_read_jet_axes`) | |
-| J4 | `apply_derivatives_to_taylor`, `apply_taylor_to_derivatives`, `apply_data_block_norms`, `apply_rescale_direction`, `apply_rescale_coordinates`, `entries_data_block_norms` | the data a tuple, a list or a `PackedVectors` | `TypeError` | `<f>: <p> of the <kind> kind is one array, never a tuple or a list; got a <type> (for probe data, one array per mode, call <probe twin>)`, `<kind>` `apply` or `entries`, `<type>` `tuple`, `list` or `PackedVectors`, `<probe twin>` the name with its kind replaced by `probe` | the probe twin on the ragged data runs |
+| J4 | `apply_derivatives_to_taylor`, `apply_taylor_to_derivatives`, `apply_data_block_norms`, `apply_rescale_direction`, `apply_rescale_coordinates`, `entries_data_block_norms` | the data a tuple, a list or a `PackedVectors` | `TypeError` | `<f>: <p> of the <kind> kind is one array, never a tuple or a list; got a <type> (for probe data, one array per mode, call <probe twin>)`, and for a `PackedVectors` `... call <probe twin> on its .unpack())`; `<kind>` `apply` or `entries`, `<type>` `tuple`, `list` or `PackedVectors`, `<probe twin>` the name with its kind replaced by `probe` | the probe twin on the tuple, or on the `PackedVectors`' `.unpack()`, runs to the end (one step) |
 | J5 | the apply functions of J4 | the data not leading with `F` exactly | `ValueError` | `<f>: <p> has shape <shape>; it leads with the jet axes F = <F> exactly` | |
 | J7 | every function of J1 to J5 but `entries_data_block_norms` | `order` not a tuple of integers; a negative entry | `TypeError`; `ValueError` | `contractions._read_order`'s, with `<f>`: `<f>: order is the jet shape, a tuple of maximum orders, one per jet variable (() for none, (n,) for one), got <order>.`; `<f>: every entry of the jet shape is >= 0, got <order>.` | |
 | J8 | `probe_rescale_direction`, `apply_rescale_direction` | no jet variable; `length` neither one value nor `m` | `ValueError` | `<f> needs a jet shape with at least one jet variable: with no jets a sample has no direction`; `<f>: length is one number, or one per jet variable (<m>); got shape <shape>` (today's words, with the function's new name) | |
 | J9 | the four rescalings (backend) and the frontend's two | `sample` not a tuple or a list; empty | `TypeError`; `ValueError` | `<f>: sample is a tuple or a list of d arrays, one per mode` + UNPACK; `<f>: sample has no mode (an empty list)` | as J1 |
 | J10 | `probe_rescale_coordinates`, `apply_rescale_coordinates` (backend) | `scales` not a tuple or a list; empty | `TypeError`; `ValueError` | `<f>: scales is a tuple or a list of d arrays, one per mode` + UNPACK; `<f>: scales has no mode (an empty list)` | as J1 |
-| F1 | `fitting.probe_rescale_coordinates`, `fitting.apply_rescale_coordinates` | the sample's form first (J9, the backend reader's words), then `scales` against the widths read off it (D1's words), then the backend function's own refusals | as J9, D1 | as J9, D1 | as J9, D1 |
+| S2 | `probe_rescale_coordinates` (`sample`, `y`, `scales`), `apply_rescale_coordinates` (`sample`, `scales`), `t3_unscale_coordinates` (`x[0] (the Tucker cores)`, `scales`): every function that pairs per-mode sequences by index | their counts differ | `ValueError` | `<f>: <q> has <n> arrays (modes) but <p> has <m>; they are paired mode by mode`, `<p>` the first of the list, `<q>` the first that disagrees with it | the call with matching counts |
+| F1 | `fitting.probe_rescale_coordinates`, `fitting.apply_rescale_coordinates` | the sample's form first (J9's words), then `scales` against the widths read off it (D1's words); `probe_`: then `y`'s container (J1's words) and count (S2's words) and | as J9, D1, J1, S2 | as J9, D1, J1, S2 | as J9, D1 |
+| F2 | `fitting.probe_rescale_coordinates` | an array of `y` whose last axis is not the sample's `N_i` there (the modes in another order, a mode of another tensor) | `ValueError` | `probe_rescale_coordinates: y (mode <i>) has shape <shape>, whose last axis is not the mode size of the sample there, N_<i> = <N>` | the modes in their order |
 
 `<f>` is the function's own name; the frontend's two functions have the backend's names, so their words are the
-same. What is not refused, as today: the widths and count of `scales` in the backend (that is
-`check_coordinate_scales`, which the frontend calls); the counts of `sample` against `y` (each is scaled on its own;
-the fit's batch checks them); the jet sizes of the input jets (their own); a member of a sample that is a number.
+same. What is not refused, as today: the widths of `scales` in the backend (that is `check_coordinate_scales`, which
+the frontend calls); the widths of `y` against the sample's in the backend (the frontend's F2); in the direction
+rescalings the counts of `sample` and `y` (there they never meet: each is scaled by the lengths alone); the jet sizes
+of the input jets (their own); a member of a sample that is a number. The pairings by index of the functions K6
+writes or changes, all closed (a scan for `zip(` and `[i]` over per-mode sequences, note §3.2): `probe_rescale_coordinates`'
+two `zip`s, `apply_rescale_coordinates`' one, `t3_unscale_coordinates`' one (S2); the frontend's `zip(y, widths)` (F2,
+after S2's count); `_probe_pairs` and `_prepare_derivative_data` already compare the full weight's and the validation
+data's counts with `r`'s and `y`'s (K1); `affine_jet` its directions' with `ww`'s (K2).
 
 ### K1's functions of `jets`: the carried words (K4's C5, K5 note §3.9), and a `PackedVectors` everywhere
 
@@ -55,7 +70,7 @@ the fit's batch checks them); the jet sizes of the input jets (their own); a mem
 | C2 | `probe_jet_to_dual_jet`, `probe_dual_jet_to_jet` | the full weight not a tuple or a list | `TypeError` (unchanged) | `<f>: the full weight is in the form of <p>, a tuple or a list of d = <d> arrays` + UNPACK (was `...arrays; a single array ... unpack it with ...`) |
 | C3 | `probe_data_metric` | `r` a `PackedVectors` | `TypeError` (was `ValueError`) | `probe_data_metric: r is a tuple or a list of d arrays (ragged) or one packed array` + BOTH (was `probe_data_metric: r has shape (); it leads with the mode axis, then the jet axes F = ... exactly, then has a mode edge`) |
 | C4 | `probe_data_metric` | the full weight a `PackedVectors`: against a ragged `r`; against a packed `r` | `TypeError` (was `TypeError`; `ValueError`) | ragged `r`: `probe_data_metric: the full weight is in the form of r, a tuple or a list of d = <d> arrays; got a PackedVectors (its .unpack() is the ragged form)` (was `...; pack both, or neither`); packed `r`: `probe_data_metric: the full weight is in the form of r, one packed array; got a PackedVectors (its .array is the packed array)` (was the full weight's shape rule). A plain packed array against a ragged `r` keeps `...; pack both, or neither` |
-| C5 | `apply_data_metric`, `entries_data_metric`, `apply_jet_to_dual_jet`, `apply_dual_jet_to_jet` (`r` or `the jet` / `the dual jet`, and `the full weight`); `prepare_apply_derivative_data` (`y`, `validation`) | a tuple, a list or a `PackedVectors` | `TypeError` (a `PackedVectors` was a `ValueError` `... has shape ()`, or for `entries_data_metric` numpy's raw `TypeError: float() argument must be ...`) | `<f>: <p> of the <kind> kind is one array, never a tuple or a list; got a <type> (for probe data, one array per mode, call <probe twin>)` (J4's: the tuple's words gain the parenthesis) |
+| C5 | `apply_data_metric`, `entries_data_metric`, `apply_jet_to_dual_jet`, `apply_dual_jet_to_jet` (`r` or `the jet` / `the dual jet`, and `the full weight`); `prepare_apply_derivative_data` (`y`, `validation`) | a tuple, a list or a `PackedVectors` | `TypeError` (a `PackedVectors` was a `ValueError` `... has shape ()`, or for `entries_data_metric` numpy's raw `TypeError: float() argument must be ...`) | J4's words (the tuple's words gain the parenthesis; a `PackedVectors`' name `... on its .unpack()`); the fix, the probe twin on the tuple or the `.unpack()`, runs to the end |
 | C7 | every function that reads a block weight through `jets._read_block_weight` (the metrics, the dual-jet converters, the `prepare_*`; also the engine and the batch's `check`), and `derivative_block_weight_to_taylor` | the block weight a `PackedVectors` | `TypeError` (was `ValueError` `... has shape ()`) | `_read_block_weight`'s tuple words, `<f>: the block weight is one array of the block shape <shape> (a number for entries), the same on both layouts, never a tuple or a list; got a PackedVectors`; `derivative_block_weight_to_taylor`'s, `...; got a PackedVectors (with no weight, prepare_probe_derivative_data and prepare_apply_derivative_data return the k! table)` |
 | C8 | `affine_jet` | `ww` or a direction a `PackedVectors` | `TypeError` (was raw `object of type 'PackedVectors' has no len()`) | `affine_jet: ww is a tuple or a list of d arrays (ragged) or one packed array` + BOTH; `affine_jet: direction <j> is ...` + BOTH |
 
@@ -68,29 +83,32 @@ the fit's batch checks them); the jet sizes of the input jets (their own); a mem
 | D1 | `check_coordinate_scales` (and so `TuckerTensorTrain.unscale_coordinates`, `fitting.probe_rescale_coordinates`, `fitting.apply_rescale_coordinates`) | `scales` not a tuple or a list (one packed array, a `PackedVectors`, a dict, a number, a generator) | `TypeError` (was `ValueError`) | `scales must be a tuple or a list with one array per mode (len=d=<d>, elm_shape=(Ni,))` + UNPACK (was `...; got a <type>`) |
 | D1 | the same | a member a tuple, a list or a `PackedVectors` | `TypeError` (was `ValueError`) | `scales[<i>] is one array of shape (N_<i>,) = (<N>,); got a <type>` (was `scales[<i>] has a <type>; expected (N_<i>,) = (<N>,): one scale per coordinate of mode <i>`) |
 | — | the same | a wrong count; a member of another shape (a number, a length of 1, two axes) | `ValueError` | unchanged |
-| D2 | `t3_unscale_coordinates` | `scales` not a tuple or a list; empty | `TypeError`; `ValueError` (was numpy's broadcast `ValueError`, or a raw `TypeError: 'PackedVectors' object is not iterable`; an empty list returned a tensor with no Tucker core) | `t3_unscale_coordinates: scales is a tuple or a list of d arrays, one per mode` + UNPACK; `t3_unscale_coordinates: scales has no mode (an empty list)` |
+| D2 | `t3_unscale_coordinates` | `scales` not a tuple or a list; empty; another count than the Tucker cores (S2) | `TypeError`; `ValueError`; `ValueError` (was numpy's broadcast `ValueError`, or a raw `TypeError: 'PackedVectors' object is not iterable`; an empty or short list returned a tensor with fewer Tucker cores) | `t3_unscale_coordinates: scales is a tuple or a list of d arrays, one per mode` + UNPACK; `t3_unscale_coordinates: scales has no mode (an empty list)`; S2's words |
+| M4 | `t3_unscale_coordinates` | `x` a uniform tensor's `.data` (its first element one array) | `TypeError` (was `ValueError: too many values to unpack (expected 2)`) | `t3_unscale_coordinates is the ragged layer's function: x is a TuckerTensorTrain's .data (tuples of cores); got a uniform one (supercores); for a uniform tensor call ut3_unscale_coordinates` (the mirror of `ut3_unscale_coordinates`' S1, K5, and of K3's `_require_layout`) | `ut3_unscale_coordinates(x, packing.pack_vectors(scales, N=...))`: the dense tensor equals the ragged call's |
 
-### The geometry member and the optimizers
+### The geometry member and the optimizers (`backend/optimizers._aligned_padded_frame`, the one call of the member)
 
-No refusal is added. A custom geometry whose `aligned_padded_frame` does not take `timing` now meets Python's own
-`TypeError: ...aligned_padded_frame() got an unexpected keyword argument 'timing'` at its first call from the
-optimizers (`padded_start`, `newton_cg(padded_from=)`, `g0_reference='cone'`), timed or not; one that returns three
-elements meets Python's `ValueError: not enough values to unpack (expected 4, got 3)` where the four are unpacked
-(`_cone_reference`, `newton_cg`), and `padded_start` returns its first three as before (note §3.7).
+| row | where | condition | exception | words |
+|---|---|---|---|---|
+| S1 | `padded_start` (public), `newton_cg(padded_from=)` (through `_padded_start`), `g0_reference='cone'` (`_cone_reference`) | the member returns a tuple of another length than four (2026.5.0's two, P16's three, five) | `ValueError` | `<Class>.aligned_padded_frame returned a tuple of <n> elements; the Geometry protocol's member returns four elements, (frame, centers, movements, seconds), seconds None unless timing=True (see t3toolbox.backend.optimizers.Geometry)`, `<Class>` the geometry's class |
+| S1 | the same | the member returns anything but a tuple (a list of four included) | `TypeError` (the arc's rule: a wrong container) | `<Class>.aligned_padded_frame returned a <type>; ...` as above |
+| — | the same | the member does not take `timing` | `TypeError` | Python's own: `...aligned_padded_frame() got an unexpected keyword argument 'timing'` (no wrapper, no reading of the signature: decision 161) |
+
+`padded_start` returns the first three of a checked four, so no other shape passes through it.
 
 ---
 
 ## 1. Every signature K6 writes or changes
 
-Written in full in §2 (the new functions, their readers and their cores) and §3 (the geometry members' return
-annotations and `timing` comments, R-rows of `backend/geometry.py`; the timing comments of `_padded_start` and
-`_cone_reference`). Deleted: `jets.derivatives_to_taylor`, `jets.taylor_to_derivatives`, `jets._require_kind`,
-`jets._kind_and_order`, `jets._arrays`, `jets._of_type_of_z`, `jets._scale_slots`, `jets._KINDS`;
-`data_preparation.data_block_norms`, `rescale_direction`, `rescale_coordinates`; `fitting.rescale_coordinates`;
-`backend.optimizers._aligned_padded_frame`. Unchanged signatures whose body changes: `jets._probe_pairs`,
-`_apply_pair`, `_read_block_weight`, `_prepare_derivative_data`, `affine_jet`, `derivative_block_weight_to_taylor`,
-`data_preparation.t3_unscale_coordinates`, `check_coordinate_scales`, `backend.optimizers._padded_start`,
-`_cone_reference`. The comment columns: each new signature has its three aligned columns (name, type, `#`); a type
+Written in full in §2 (the new functions, their readers, `_require_same_count` and their cores) and §3 (the
+geometry members' return annotations and `timing` comments, R-rows of `backend/geometry.py`; the new signature of
+`backend.optimizers._aligned_padded_frame`, which gains `geom` and loses its signature reading). Deleted:
+`jets.derivatives_to_taylor`, `jets.taylor_to_derivatives`, `jets._require_kind`, `jets._kind_and_order`,
+`jets._arrays`, `jets._of_type_of_z`, `jets._scale_slots`, `jets._KINDS`; `data_preparation.data_block_norms`,
+`rescale_direction`, `rescale_coordinates`; `fitting.rescale_coordinates`. Unchanged signatures whose body changes:
+`jets._probe_pairs`, `_apply_pair`, `_read_block_weight`, `_prepare_derivative_data`, `affine_jet`,
+`derivative_block_weight_to_taylor`, `data_preparation.t3_unscale_coordinates`, `check_coordinate_scales`,
+`backend.optimizers._padded_start`, `_cone_reference` (their calls of `_aligned_padded_frame`). The comment columns: each new signature has its three aligned columns (name, type, `#`); a type
 too long for the column (`length`'s) sits on its own line with its comment below in the column, as the engine's
 signature does. No line K6 writes is longer than 120 columns (checked on the prototype against the tree before).
 
@@ -164,11 +182,31 @@ def _require_one_array(
         what:   str,                        # the parameter, for the message
 ) -> None:
     '''An apply or entries object of the type of ``z``, which has no mode axis: one array. A ``TypeError`` for a tuple,
-    a list or the frontend's ``PackedVectors`` (each holds one array per mode: probe data), naming the probe twin.'''
+    a list or the frontend's ``PackedVectors`` (each holds one array per mode: probe data), naming the probe twin, and
+    for a ``PackedVectors`` its ``.unpack()`` too (the twin takes the ragged form), so that one step fixes the call.'''
     if isinstance(value, (tuple, list)) or _is_packed_vectors(value):
         raise TypeError('%s: %s of the %s kind is one array, never a tuple or a list; got a %s (for probe data, one '
-                        'array per mode, call %s)'
-                        % (name, what, kind, type(value).__name__, name.replace(kind, 'probe', 1)))
+                        'array per mode, call %s%s)'
+                        % (name, what, kind, type(value).__name__, name.replace(kind, 'probe', 1),
+                           ' on its .unpack()' if _is_packed_vectors(value) else ''))
+```
+
+#### `backend.jets._require_same_count`
+
+```python
+def _require_same_count(
+        name:   str,                                        # the public function, for the message
+        named:  typ.Sequence[typ.Tuple[str, typ.Sized]],    # (parameter, its per-mode sequence: only its len is
+                                                            #   read); the first is the one the others are read against
+) -> None:
+    '''Per-mode arguments that a function pairs mode by mode have one count: a ``ValueError`` naming the first that
+    disagrees with the first argument, and both counts (a short one would otherwise be paired with the wrong modes, or
+    drop modes, silently).'''
+    first, n = named[0][0], len(named[0][1])
+    for what, value in named[1:]:
+        if len(value) != n:
+            raise ValueError('%s: %s has %d arrays (modes) but %s has %d; they are paired mode by mode'
+                             % (name, what, len(value), first, n))
 ```
 
 #### `backend.jets._factorial_scaled`
@@ -226,7 +264,8 @@ def probe_derivatives_to_taylor(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     jets: tuple or list of NDArray
-        Derivatives: ``len=d``, ``elm_shape=F+X+(Ni,)`` (for data, ``X = W + C``).
+        Derivatives: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` any axes after the jet axes (``W + C`` for the data
+        of a fit).
 
     Returns
     -------
@@ -295,7 +334,7 @@ def apply_derivatives_to_taylor(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     jets: NDArray
-        Derivatives: ``shape=F+X`` (for data, ``X = W + C``).
+        Derivatives: ``shape=F+X``, ``X`` any axes after the jet axes (``W + C`` for the data of a fit).
 
     Returns
     -------
@@ -371,7 +410,8 @@ def probe_taylor_to_derivatives(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     jets: tuple or list of NDArray
-        Taylor coefficients: ``len=d``, ``elm_shape=F+X+(Ni,)``.
+        Taylor coefficients: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` any axes after the jet axes (``W + C`` for the
+        data of a fit).
 
     Returns
     -------
@@ -432,7 +472,7 @@ def apply_taylor_to_derivatives(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     jets: NDArray
-        Taylor coefficients: ``shape=F+X``.
+        Taylor coefficients: ``shape=F+X``, ``X`` any axes after the jet axes (``W + C`` for the data of a fit).
 
     Returns
     -------
@@ -523,7 +563,8 @@ def probe_data_block_norms(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     y: tuple or list of NDArray
-        The data: ``len=d``, ``elm_shape=F+X+(Ni,)`` (for data of a fit, ``X = W + C``).
+        The data: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C``
+        for the data of a fit).
 
     Returns
     -------
@@ -584,7 +625,7 @@ def apply_data_block_norms(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     y: NDArray
-        The data: ``shape=F+X`` (for data of a fit, ``X = W + C``).
+        The data: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
 
     Returns
     -------
@@ -710,7 +751,7 @@ def probe_rescale_direction(
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: tuple or list of NDArray
         The data, in Taylor coefficients or in derivatives (slot ``k`` scales the same way in both): ``len=d``,
-        ``elm_shape=F+X+(Ni,)``.
+        ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
     length: float, 0-dimensional NDArray, or ``m`` of them
         The factor on each jet variable.
 
@@ -794,7 +835,8 @@ def apply_rescale_direction(
     sample: tuple or list of NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: NDArray
-        The data, in Taylor coefficients or in derivatives: ``shape=F+X``.
+        The data, in Taylor coefficients or in derivatives: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack
+        after it (``W + C`` for the data of a fit).
     length: float, 0-dimensional NDArray, or ``m`` of them
         The factor on each jet variable.
 
@@ -886,13 +928,14 @@ def probe_rescale_coordinates(
     ``scales[i]``. So the rescaling is not neutral for the loss: the components of each mode's residual are reweighed.
     (The apply kind's data, a number per sample, do not change: :py:func:`apply_rescale_coordinates`.)
 
-    The sample, the data and the scales are one array per mode, tuples or lists of ``d`` arrays; the data lead with the
-    jet axes ``F`` exactly. A single array (packed for the uniform layout) raises a ``TypeError`` naming
+    The sample, the data and the scales are one array per mode, tuples or lists of ``d`` arrays, of one count (they
+    are paired mode by mode: a ``ValueError`` names the two that disagree); the data lead with the jet axes ``F``
+    exactly. ``order`` is read only for that check of ``y``: the change of coordinates acts on the mode axis, whatever
+    the jets. A single array (packed for the uniform layout) raises a ``TypeError`` naming
     :py:func:`~t3toolbox.backend.packing.unpack_vectors`, and the frontend's ``PackedVectors`` is told its
-    ``.unpack()``: prepare the data ragged, then pack. **What else of ``scales`` is not checked here.** A list that is
-    too short silently drops the modes it does not cover (the sample returned has fewer modes), and a scale of
-    length 1 is broadcast over its mode; a zero scale divides the data by zero. :py:func:`check_coordinate_scales`
-    checks the form; call it first if you want the error (the frontend's
+    ``.unpack()``: prepare the data ragged, then pack. **The widths of ``scales`` are not checked here:** a scale of
+    length 1 is broadcast over its mode, and a zero scale divides the data by zero. :py:func:`check_coordinate_scales`
+    checks them; call it first if you want the error (the frontend's
     :py:func:`t3toolbox.fitting.probe_rescale_coordinates` does). Each result is in the lower floating precision of
     the arrays that meet, and on jax if any of them is.
 
@@ -903,7 +946,8 @@ def probe_rescale_coordinates(
     sample: tuple or list of NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: tuple or list of NDArray
-        The data: ``len=d``, ``elm_shape=F+X+(Ni,)``.
+        The data: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for
+        the data of a fit).
     scales: tuple or list of NDArray
         One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
@@ -919,8 +963,8 @@ def probe_rescale_coordinates(
     TypeError
         If ``order`` is not a tuple of integers, or ``sample``, ``y`` or ``scales`` is not a tuple or a list.
     ValueError
-        If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, or an array of ``y`` does not
-        lead with ``F`` exactly and then have a mode axis.
+        If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, their counts differ, or an array
+        of ``y`` does not lead with ``F`` exactly and then have a mode axis.
 
     See Also
     --------
@@ -960,6 +1004,7 @@ def probe_rescale_coordinates(
     _require_ragged(sample, name, 'sample')
     _require_probe_data(y, tuple(n + 1 for n in order), name, 'y')
     _require_ragged(scales, name, 'scales')
+    _require_same_count(name, (('sample', sample), ('y', y), ('scales', scales)))   # paired mode by mode
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, scales)))  # once, over all the inputs
     return (tuple(_scaled(w_PWo, s_o, xnp) for w_PWo, s_o in zip(sample, scales)),
             tuple(_scaled(y_FXo, s_o, xnp, divide=True) for y_FXo, s_o in zip(y, scales)))
@@ -984,10 +1029,11 @@ def apply_rescale_coordinates(
     unknowns change in the same way (:py:func:`t3_unscale_coordinates` undoes it on the fitted tensor). The output of
     the apply kind is a number per sample, the same at ``scales * w`` for the tensor in the new coordinates as at ``w``
     for the tensor in the old ones, so the data are returned as given, the same object. ``y`` is still read: one
-    array leading with the jet axes ``F`` exactly; a tuple, a list or the frontend's ``PackedVectors`` (one array per
-    mode: probe data) raises a ``TypeError`` naming :py:func:`probe_rescale_coordinates`. The sample and the scales,
-    what of ``scales`` is not checked, jax and the precision are :py:func:`probe_rescale_coordinates`'s. The entries
-    kind takes grid points, which have no coordinates to rescale.
+    array leading with the jet axes ``F`` exactly (``order`` is read only for that check); a tuple, a list or the
+    frontend's ``PackedVectors`` (one array per mode: probe data) raises a ``TypeError`` naming
+    :py:func:`probe_rescale_coordinates`. The sample and the scales (of one count), what of ``scales`` is not checked,
+    jax and the precision are :py:func:`probe_rescale_coordinates`'s. The entries kind takes grid points, which have
+    no coordinates to rescale.
 
     Parameters
     ----------
@@ -996,7 +1042,7 @@ def apply_rescale_coordinates(
     sample: tuple or list of NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: NDArray
-        The data: ``shape=F+X``.
+        The data: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
     scales: tuple or list of NDArray
         One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
@@ -1013,8 +1059,8 @@ def apply_rescale_coordinates(
         If ``order`` is not a tuple of integers, ``sample`` or ``scales`` is not a tuple or a list, or ``y`` is a
         tuple, a list or a ``PackedVectors``.
     ValueError
-        If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, or ``y`` does not lead with ``F``
-        exactly.
+        If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, their counts differ, or ``y`` does not
+        lead with ``F`` exactly.
 
     See Also
     --------
@@ -1048,6 +1094,7 @@ def apply_rescale_coordinates(
     _require_one_array(y, 'apply', name, 'y')
     _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, name, 'y')
     _require_ragged(scales, name, 'scales')
+    _require_same_count(name, (('sample', sample), ('scales', scales)))        # paired mode by mode
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, scales)))  # once, over all the inputs
     return tuple(_scaled(w_PWo, s_o, xnp) for w_PWo, s_o in zip(sample, scales)), y
 ```
@@ -1073,14 +1120,16 @@ def probe_rescale_coordinates(
     ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_coordinates(scales)`` gives the fitted tensor
     in the original coordinates.
 
-    **What this function adds is the check of ``scales``**, which the backend function does not make: one vector of
+    **What this function adds is the check of the widths**, which the backend function does not make: one vector of
     ``Ni`` scales per mode, with the mode sizes read off the sample (the last axis of each ``ww[i]``), through
-    :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`. Scales that are not a tuple or a list raise a
-    ``TypeError``; scales of a wrong count, of a wrong length for a mode (a length of 1 included) or that are not
-    vectors raise a ``ValueError``, where the backend function would silently drop a mode or broadcast. The sample is
-    read first, so a single array or a ``PackedVectors`` there is refused before any width is read off it (its
-    ``.unpack()`` is the ragged form). The check is structural, so it is made always: in safe and in unsafe mode, and
-    under ``jax.jit`` (shapes are static). No value is checked: a zero scale passes.
+    :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`, and the last axis of each ``y[i]`` the
+    sample's ``Ni``. Scales that are not a tuple or a list raise a ``TypeError``; scales of a wrong count, of a wrong
+    length for a mode (a length of 1 included) or that are not vectors, and data whose mode sizes are not the
+    sample's, raise a ``ValueError``, where the backend function would broadcast, or read one mode's data against
+    another mode's scales on a coincidence of sizes. The sample is read first, so a single array or a
+    ``PackedVectors`` there is refused before any width is read off it (its ``.unpack()`` is the ragged form). The
+    checks are structural, so they are made always: in safe and in unsafe mode, and under ``jax.jit`` (shapes are
+    static). No value is checked: a zero scale passes.
 
     Parameters
     ----------
@@ -1105,9 +1154,9 @@ def probe_rescale_coordinates(
     TypeError
         If ``sample``, ``y`` or ``scales`` is not a tuple or a list, or ``order`` is not a tuple of integers.
     ValueError
-        If ``scales`` is not one vector of ``Ni`` scales per mode; or (from the backend function) a jet shape entry is
-        negative, ``sample`` or ``y`` has no mode, or an array of ``y`` does not lead with ``F`` exactly and then have a
-        mode axis.
+        If ``scales`` is not one vector of ``Ni`` scales per mode, ``y`` has another count than the sample, or an array
+        of ``y`` another mode size; or (from the backend function) a jet shape entry is negative, ``sample`` has no
+        mode, or an array of ``y`` does not lead with ``F`` exactly and then have a mode axis.
 
     See Also
     --------
@@ -1136,7 +1185,14 @@ def probe_rescale_coordinates(
     """
     name = 'probe_rescale_coordinates'
     backend_jets._require_ragged(sample, name, 'sample')               # the form first: the widths are read off it
-    backend_preparation.check_coordinate_scales(scales, tuple(np.shape(w_PWo)[-1] for w_PWo in sample))
+    widths = tuple(np.shape(w_PWo)[-1] for w_PWo in sample)
+    backend_preparation.check_coordinate_scales(scales, widths)
+    backend_jets._require_ragged(y, name, 'y')                          # y's widths against the sample's: a mode of
+    backend_jets._require_same_count(name, (('sample', sample), ('y', y)))   #   y that is another mode's is named here
+    for i, (y_FXo, N) in enumerate(zip(y, widths)):
+        if tuple(np.shape(y_FXo)[-1:]) != (N,):
+            raise ValueError('%s: y (mode %d) has shape %s, whose last axis is not the mode size of the sample there, '
+                             'N_%d = %d' % (name, i, tuple(np.shape(y_FXo)), i, N))
     return backend_preparation.probe_rescale_coordinates(order, sample, y, scales)
 ```
 
@@ -1221,7 +1277,7 @@ def apply_rescale_coordinates(
 
 ---
 
-## 3. Part R: every replacement and deletion in the library and in the two pages, in full
+## 3. Part R: every replacement and deletion in the library and in the three pages, in full
 
 Generated from `k6/proto_edit_R.py` by `k6/render_replacements.py` on the part-A copy, in the order the script applies them (each old text occurs exactly once where it is applied). "Delete" removes a whole definition, from its `def` line to the next definition named.
 
@@ -1663,13 +1719,14 @@ R32. Replace
 ```
 from t3toolbox.backend.jets import _kind_and_order, _lowest_precision_dtype, _require_kind
 from t3toolbox.backend.jets import _read_jet_axes, _require_one_array, _require_probe_data, _require_ragged
+from t3toolbox.backend.jets import _require_same_count
 ```
 
 with
 
 ```
 from t3toolbox.backend.jets import _lowest_precision_dtype, _read_jet_axes, _require_one_array
-from t3toolbox.backend.jets import _require_probe_data, _require_ragged
+from t3toolbox.backend.jets import _require_probe_data, _require_ragged, _require_same_count
 ```
 
 R33. Replace
@@ -1925,12 +1982,13 @@ R50. Replace
 with
 
 ```
-    **``scales`` is checked here for its container only**: a tuple or a list, one array per mode (a single array,
-    scales packed for the uniform layout, raises a ``TypeError`` naming
-    :py:func:`~t3toolbox.backend.packing.unpack_vectors`, the frontend's ``PackedVectors`` its ``.unpack()``). A list
-    that is too short silently drops the Tucker cores it does not cover, and a scale of length 1 is broadcast over its
-    mode. :py:func:`check_coordinate_scales` checks the form (the ``unscale_coordinates`` method of the tensor calls
-    it).
+    **``scales`` is checked here for its container and its count only**: a tuple or a list, one array per mode (a
+    single array, scales packed for the uniform layout, raises a ``TypeError`` naming
+    :py:func:`~t3toolbox.backend.packing.unpack_vectors`, the frontend's ``PackedVectors`` its ``.unpack()``; another
+    count than the Tucker cores', a ``ValueError``). Its widths are not: a scale of length 1 is broadcast over its mode.
+    :py:func:`check_coordinate_scales` checks them (the ``unscale_coordinates`` method of the tensor calls it). ``x``
+    is the ragged layer's: a uniform tensor's ``.data`` raises a ``TypeError`` naming
+    :py:func:`ut3_unscale_coordinates`.
 ```
 
 R51. Replace
@@ -1964,7 +2022,9 @@ with
     Raises
     ------
     TypeError
-        If ``scales`` is not a tuple or a list.
+        If ``x`` is a uniform tensor's ``.data``, or ``scales`` is not a tuple or a list.
+    ValueError
+        If ``scales`` has no mode, or another count than the Tucker cores.
 
     See Also
     --------
@@ -1984,8 +2044,13 @@ R52. Replace
 with
 
 ```
+    if packing._form(x[0]) != 'ragged':                 # the layer, in the words of ut3_unscale_coordinates' mirror
+        raise TypeError("t3_unscale_coordinates is the ragged layer's function: x is a TuckerTensorTrain's .data "
+                        '(tuples of cores); got a uniform one (supercores); for a uniform tensor call '
+                        'ut3_unscale_coordinates')
     _require_ragged(scales, 't3_unscale_coordinates', 'scales')
     tucker_cores, tt_cores = x
+    _require_same_count('t3_unscale_coordinates', (('x[0] (the Tucker cores)', tucker_cores), ('scales', scales)))
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_cores, scales)))   # once, over the arrays that meet
 ```
 
@@ -2057,9 +2122,8 @@ with
     member that is a tuple or a list. Refused with a ``ValueError``: a wrong count of arrays, an array of the wrong
     length for its mode, an array that is not a vector (a number per mode, or a 2-dimensional array).
 
-    This is a checker, not a guarantee: those functions read the container only. What they do with wrong
-    ``scales``, silently: a list that is too short drops the modes it does not cover (the result has fewer
-    modes); a scale of length 1, or a number, is broadcast over all the coordinates of its mode. The
+    This is a checker, not a guarantee: those functions read the container and the count only. What they do with
+    wrong widths, silently: a scale of length 1, or a number, is broadcast over all the coordinates of its mode. The
     ``unscale_coordinates`` methods of the two tensor classes and the frontend's two ``rescale_coordinates``
     functions call this checker.
 ```
@@ -2166,13 +2230,14 @@ with
 R60. Replace
 
 ```
-from t3toolbox.backend.jets import _require_probe_data, _require_ragged
+from t3toolbox.backend.jets import _require_probe_data, _require_ragged, _require_same_count
 ```
 
 with
 
 ```
 from t3toolbox.backend.jets import _is_packed_vectors, _require_probe_data, _require_ragged
+from t3toolbox.backend.jets import _require_same_count
 ```
 
 
@@ -2555,14 +2620,16 @@ with
 
 ```
     * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
-      alternate, seed, use_jit, timing)`` -- ``(frame, centers, movements, seconds)``: the padded frame of ``x0`` from
-      ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through ``project(frame, hint)``, its centers as
-      ``frame(x)`` returns them (the old point's zero-padded; zeros from the zero tensor; ``None`` if the geometry has
-      none), the movements, and the seconds per pass: ``None`` unless ``timing=True`` (and ``None`` then too when the
-      member cannot read them, as under the uniform whole-loop jit); needed by ``padded_start``,
-      ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. The optimizers always pass ``timing``, ``True`` only
-      from ``newton_cg(timing=True)``, which reports a member's ``None`` as ``alignment_passes`` and
-      ``reference_passes`` of ``None``.
+      alternate, seed, use_jit, timing)`` -- ``(frame, centers, movements, seconds)``, four elements always: the
+      padded frame of ``x0`` from ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through
+      ``project(frame, hint)``, its centers as ``frame(x)`` returns them (the old point's zero-padded; zeros from the
+      zero tensor; ``None`` if the geometry has none), the movements, and the seconds per pass: ``None`` unless
+      ``timing=True`` (and ``None`` then too when the member cannot read them, as under the uniform whole-loop jit);
+      needed by ``padded_start``, ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. The optimizers always pass
+      the keyword ``timing``, ``True`` only from ``newton_cg(timing=True)``, which reports a member's ``None`` as
+      ``alignment_passes`` and ``reference_passes`` of ``None``. A member that does not take ``timing`` meets
+      Python's ``TypeError``; one that returns anything but a tuple of four, the optimizers' ``ValueError`` (a
+      ``TypeError`` if it is not a tuple), naming this protocol.
 ```
 
 R83. Replace
@@ -2570,22 +2637,82 @@ R83. Replace
 ```
     return _aligned_padded_frame(_alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle), batch,
                                  options, use_jit, timing)
-
-
-def _aligned_padded_frame(
 ```
 
 with
 
 ```
-    return _alignment_member(geom)(x0, x_old, _alignment_projector(geom, oracle), batch, use_jit=use_jit,
-                                   timing=timing, **options)
-
-
-def _aligned_padded_frame(
+    return _aligned_padded_frame(geom, _alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle),
+                                 batch, options, use_jit, timing)
 ```
 
 R84. Replace
+
+```
+def _aligned_padded_frame(
+        member:   typ.Callable,              # a geometry's aligned_padded_frame
+        x0:       Cores,
+        x_old:    typ.Optional[typ.Any],
+        project:  typ.Callable,              # _alignment_projector(geom, oracle)
+        hint:     typ.Any,                   # the batch: the projector's second argument
+        options:  typ.Dict[str, typ.Any],    # the set alignment options (unprefixed)
+        use_jit:  bool,
+        timing:   bool,
+) -> typ.Tuple[
+    typ.Any,                                 # the aligned frame of x0
+    typ.Any,                                 # its centers (None if the member returns none)
+    typ.Any,                                 # movements, as the member returns them
+    typ.Optional[typ.Tuple[float, ...]],     # the member's seconds per pass, or None
+]:
+    """The optimizers' call of the member. With ``timing``, ``timing=True`` is passed only when the member's
+    signature names it: a ``**kwargs`` catch-all is no evidence (it may forward to a loop without the keyword), and a
+    diagnostic must not break a working run. Otherwise the call is the untimed one and the seconds are ``None``."""
+    if timing:
+        try:
+            parameter = inspect.signature(member).parameters.get('timing')
+        except (TypeError, ValueError):      # no signature to read
+            parameter = None
+        if parameter is not None and parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY):
+            return member(x0, x_old, project, hint, use_jit=use_jit, timing=True, **options)
+    frame, centers, movements = member(x0, x_old, project, hint, use_jit=use_jit, **options)
+    return frame, centers, movements, None
+```
+
+with
+
+```
+def _aligned_padded_frame(
+        geom:     typ.Any,                   # the fit's geometry: its class names the member in the message
+        member:   typ.Callable,              # its aligned_padded_frame
+        x0:       Cores,
+        x_old:    typ.Optional[typ.Any],
+        project:  typ.Callable,              # _alignment_projector(geom, oracle)
+        hint:     typ.Any,                   # the batch: the projector's second argument
+        options:  typ.Dict[str, typ.Any],    # the set alignment options (unprefixed)
+        use_jit:  bool,
+        timing:   bool,
+) -> typ.Tuple[
+    typ.Any,                                 # the aligned frame of x0
+    typ.Any,                                 # its centers (None if the geometry has none)
+    typ.Any,                                 # movements, as the member returns them
+    typ.Optional[typ.Tuple[float, ...]],     # the member's seconds per pass, or None
+]:
+    """The optimizers' one call of the member (``padded_start``, ``newton_cg(padded_from=)``, the ``'cone'``
+    reference), with ``timing`` always, and the one check of what it returns: the protocol's four elements
+    (:py:class:`Geometry`), a ``ValueError`` for a tuple of another length and a ``TypeError`` for anything else, so
+    that a member written to an older protocol is told so where it first answers, and ``padded_start`` passes no other
+    shape on. A member that does not take ``timing`` meets Python's own ``TypeError``."""
+    out = member(x0, x_old, project, hint, use_jit=use_jit, timing=timing, **options)
+    if not isinstance(out, tuple) or len(out) != 4:
+        given = 'a tuple of %d elements' % len(out) if isinstance(out, tuple) else 'a %s' % type(out).__name__
+        raise (ValueError if isinstance(out, tuple) else TypeError)(
+            "%s.aligned_padded_frame returned %s; the Geometry protocol's member returns four elements, (frame, "
+            "centers, movements, seconds), seconds None unless timing=True (see t3toolbox.backend.optimizers.Geometry)"
+            % (type(geom).__name__, given))
+    return out
+```
+
+R85. Replace
 
 ```
     frame, _centers, movements, pass_seconds = _aligned_padded_frame(member, x0, None, project, batch, options,
@@ -2595,11 +2722,11 @@ R84. Replace
 with
 
 ```
-    frame, _centers, movements, pass_seconds = member(x0, None, project, batch, use_jit=use_jit, timing=timing,
-                                                      **options)
+    frame, _centers, movements, pass_seconds = _aligned_padded_frame(geom, member, x0, None, project, batch,
+                                                                     options, use_jit, timing)
 ```
 
-R85. Replace
+R86. Replace
 
 ```
     run nested inside a callback, are counted too. The geometry member ``aligned_padded_frame`` is
@@ -2613,54 +2740,10 @@ with
     asked for its seconds per pass with ``timing=True`` (see :py:class:`Geometry`). With
 ```
 
-R86. **Delete** def _aligned_padded_frame( ... (29 lines, up to `def _cone_options(`)
-
-R87. Replace
-
-```
-        timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
-) -> typ.Tuple[
-    typ.Any,                                 # the aligned frame of x0
-    typ.Any,                                 # its centers
-    typ.Any,                                 # movements, as the member returns them
-    typ.Optional[typ.Tuple[float, ...]],     # the seconds per pass; None unless timing and the member reports them
-]:
-    """:py:func:`padded_start` after its option validation, with ``timing`` (``newton_cg(padded_from=)``'s call)."""
-```
-
-with
-
-```
-        timing:   bool,                      # True: ask the member for its seconds per pass
-) -> typ.Tuple[
-    typ.Any,                                 # the aligned frame of x0
-    typ.Any,                                 # its centers
-    typ.Any,                                 # movements, as the member returns them
-    typ.Optional[typ.Tuple[float, ...]],     # the seconds per pass; None unless timing and the member reports them
-]:
-    """:py:func:`padded_start` after its option validation, with ``timing`` (``newton_cg(padded_from=)``'s call)."""
-```
-
-R88. Replace
-
-```
-        timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
-) -> typ.Tuple[
-    float,
-```
-
-with
-
-```
-        timing:   bool,                      # True: ask the member for its seconds per pass
-) -> typ.Tuple[
-    float,
-```
-
 
 #### `docs/fitting_and_optimization.md`
 
-R89. Replace
+R87. Replace
 
 ```
 - A custom geometry's `aligned_padded_frame` is asked for its seconds per pass only when its signature names `timing`;
@@ -2674,6 +2757,39 @@ with
 - A geometry's `aligned_padded_frame` takes `timing` and returns four elements, the seconds per pass last; a custom
   member that cannot read them returns `None` there, and `alignment_passes` and `reference_passes` are then `None`
   (the alignment is still timed whole). Under the uniform whole-loop jit they are `None` too
+```
+
+
+#### `docs/aligned_padded_frame.md`
+
+R88. Replace
+
+```
+**Timing the passes.** Both geometry members take `timing=False`; with `timing=True` they return a third element, the
+seconds of each pass, each from a synchronized start to a synchronized end (so on jax it is the pass's work, not its
+dispatch).
+```
+
+with
+
+```
+**Timing the passes.** Both geometry members take `timing` and return four elements, `(frame, centers, movements,
+seconds)`; the fourth is `None` unless `timing=True`, when it holds the seconds of each pass, each from a synchronized
+start to a synchronized end (so on jax it is the pass's work, not its dispatch).
+```
+
+R89. Replace
+
+```
+whole-loop jit the passes are one program, so the third element is `None` (`newton_cg` still times the alignment
+whole).
+```
+
+with
+
+```
+whole-loop jit the passes are one program, so the fourth element is `None` then too (`newton_cg` still times the
+alignment whole).
 ```
 
 
@@ -2733,23 +2849,23 @@ page today describes the five old helpers beyond those lines (the scan, §D).
 
 ## 5. The annotations (`k6/any_count.py`, record `k6/any_count_protoR.txt`)
 
-Over the headers K6 writes, changes or deletes: **31 `typ.Any` removed, 4 added.**
+Over the headers K6 writes, changes or deletes: **25 `typ.Any` removed, 5 added.**
 
-- **Removed (31):** the old converters' `jets` and their returns (4), `data_block_norms`' `y` (1), `rescale_direction`'s
+- **Removed (25):** the old converters' `jets` and their returns (4), `data_block_norms`' `y` (1), `rescale_direction`'s
   `sample`, `y`, `length` and two returns (5), the backend and the frontend `rescale_coordinates`' `sample`, `y` and two
-  returns (8), `_arrays` (2), `_of_type_of_z` (2), `_scale_slots` (2), `_kind_and_order`'s `order` (1),
-  `optimizers._aligned_padded_frame` (6). Every new public signature is written with exact types: a probe object
-  `typ.Sequence[NDArray]` in, `typ.Tuple[NDArray, ...]` out; an apply or entries object `NDArray` (K1's annotation for
-  the same objects: a number at `order = ()` is read as a 0-d array); `length`
-  `typ.Union[numbers.Real, NDArray, typ.Sequence[typ.Union[numbers.Real, NDArray]]]`, written out (no alias, the
-  maintainer's ruling); the geometry members' returns one `typ.Tuple` of four, the last
-  `typ.Optional[typ.Tuple[float, ...]]` (no more `typ.Union` of two tuples).
-- **Added (4), each with its reason:** `value: typ.Any` of the four private readers `_is_packed_vectors`,
+  returns (8), `_arrays` (2), `_of_type_of_z` (2), `_scale_slots` (2), `_kind_and_order`'s `order` (1). Every new
+  public signature is written with exact types: a probe object `typ.Sequence[NDArray]` in, `typ.Tuple[NDArray, ...]`
+  out; an apply or entries object `NDArray` (K1's annotation for the same objects: a number at `order = ()` is read as
+  a 0-d array); `length` `typ.Union[numbers.Real, NDArray, typ.Sequence[typ.Union[numbers.Real, NDArray]]]`, written
+  out (no alias, the maintainer's ruling); the count helper's sequences `typ.Sized` (only their `len` is read); the
+  geometry members' returns one `typ.Tuple` of four, the last `typ.Optional[typ.Tuple[float, ...]]` (no more
+  `typ.Union` of two tuples).
+- **Added (5), each with its reason:** `value: typ.Any` of the four private readers `_is_packed_vectors`,
   `_require_ragged`, `_require_probe_data`, `_require_one_array`: each accepts any object in order to refuse a wrong one
-  (K2's `packing` readers are the precedent, `K_ARC_DECISIONS.md` 94).
+  (K2's `packing` readers are the precedent, `K_ARC_DECISIONS.md` 94); `optimizers._aligned_padded_frame`'s new `geom`
+  (a duck-typed protocol object, read for its class's name only, as `_padded_start`'s and `_cone_reference`'s `geom`).
 - **Left in headers K6 changes (not K6's to remove; for the audit):** the geometry members' `hint: typ.Any` (opaque by
-  design, the projector's argument); `_padded_start`'s and `_cone_reference`'s `geom`, `oracle`, `batch`, `x_old`,
-  `options` (duck-typed protocol objects; only their `timing` comment changes).
+  design, the projector's argument); `_aligned_padded_frame`'s `x_old`, `hint`, `options` (kept as they were).
 
 ---
 

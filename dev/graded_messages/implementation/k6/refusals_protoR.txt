@@ -134,4 +134,17 @@ PASS  D1 fitting.apply_rescale_coordinates one short (unchanged words)
 PASS  D2 t3_unscale_coordinates packed                                            
 PASS  D2 t3_unscale_coordinates PackedVectors                                     
 PASS  D2 t3_unscale_coordinates empty                                             
-136 of 136 rows pass
+PASS  S2 probe_rescale_coordinates y one mode short                               
+PASS  S2 fitting.probe_rescale_coordinates y one mode short                       
+PASS  S2 probe_rescale_coordinates scales one mode short                          
+PASS  S2 probe_rescale_coordinates the sample one mode short                      
+PASS  S2 apply_rescale_coordinates scales one mode short                          
+PASS  S2 t3_unscale_coordinates scales one mode short                             
+PASS  S2 fitting.probe_rescale_coordinates y modes in another order               
+PASS  M4 t3_unscale_coordinates a uniform x                                       
+PASS  S1 padded_start, a member returning two elements (2026.5.0)                 
+PASS  S1 padded_start, a member returning three elements (P16)                    
+PASS  S1 padded_start, a member returning five elements                           
+PASS  S1 padded_start, a member returning a list of four                          
+PASS  S1 newton_cg(padded_from=), a member returning three                        
+149 of 149 rows pass

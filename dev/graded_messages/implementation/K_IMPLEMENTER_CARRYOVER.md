@@ -1502,7 +1502,7 @@ orchestrator's word: part R from part S's commit by the eight R steps alone.
 `tree_final` is the final remake; every light run on it green (build notes §4); mutants 53/53
 (`k5/mutants_R_record.txt`); released rows `k5/released_rows_records_R.txt`. Nothing running.
 
-## K6: the design (the K6 implementer, 2026-12-04, plan phase, on `533168b7`), at design revision 0
+## K6: the design (the K6 implementer, 2026-12-04, plan phase, on `533168b7`), at design revision 1
 
 **For a builder with a narrow orientation, read in this order:** `K6_DESIGN_NOTE.md` §0 (summary), §3 (the design: §3.2
 what each new function checks, §3.4 the member), §5 (the tests; §5.2's R table node by node), §7 (parts A, T, R),
@@ -1519,7 +1519,8 @@ names for measuring), the steps' `remake.sh`. `prose_edits.md` §2 and §3 are g
 **Tools** (`k6/`): `k6_sites.py ROOT` (the scan; on the built tree section A must list no call of a deleted name outside
 tests that part R deletes), `today_verdicts.py` (run with `PYTHONPATH` the tree: what each function says),
 `battery.py save FILE` on the commit before / `compare FILE` on the part's tree / `inprocess` on part A (5,620 cases,
-0 differ on the prototype), `refusals.py` (136 rows; it is the draft of §5.1 item 1), `dead_copies.py BASE NEW`,
+0 differ on the prototype), `refusals.py` (149 rows at revision 1, every fix run to its end; it is the draft of §5.1
+item 1), `dead_copies.py BASE NEW`,
 `any_count.py BASE NEW`.
 
 **Pitfalls met:** a replacement whose old text ends mid-line leaves a long joined line (four did; the scripts now
@@ -1530,3 +1531,8 @@ the dead copies are not after a `return` in their block (they are executed with 
 **The records:** prototype runs `k6/red_protoR_compat_nodes.txt` (the 20 nodes red at R through the wrappers),
 `k6/red_protoR_compat_run.txt`, `k6/red_protoR_compat_dispatch.txt`; `k6/examples_base_vs_protoR.txt`. Scratch trees
 deleted; nothing running.
+**Revision 1** (after review r1 and decision 161): `_aligned_padded_frame` is kept as the checked call of the member
+(S1); `jets._require_same_count` in the three pairing functions (S2); the frontend probe face checks `y`'s widths;
+`t3_unscale_coordinates` refuses a uniform `x` (m4); `docs/aligned_padded_frame.md` edited (S3). `K6_DESIGN_RESPONSE_r1.md`
+lists where. The prototype scripts carry all of it; `prose_edits.md` §2/§3 regenerated. Pitfall: in `refusals.py` a
+lambda inside a loop must bind the loop's values as defaults (one row's fix read the loop's last `name`).

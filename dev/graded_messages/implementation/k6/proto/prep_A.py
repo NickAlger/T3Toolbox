@@ -22,7 +22,8 @@ def probe_data_block_norms(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     y: tuple or list of NDArray
-        The data: ``len=d``, ``elm_shape=F+X+(Ni,)`` (for data of a fit, ``X = W + C``).
+        The data: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C``
+        for the data of a fit).
 
     Returns
     -------
@@ -80,7 +81,7 @@ def apply_data_block_norms(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     y: NDArray
-        The data: ``shape=F+X`` (for data of a fit, ``X = W + C``).
+        The data: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
 
     Returns
     -------
@@ -228,7 +229,7 @@ def probe_rescale_direction(
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: tuple or list of NDArray
         The data, in Taylor coefficients or in derivatives (slot ``k`` scales the same way in both): ``len=d``,
-        ``elm_shape=F+X+(Ni,)``.
+        ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
     length: float, 0-dimensional NDArray, or ``m`` of them
         The factor on each jet variable.
 
@@ -309,7 +310,8 @@ def apply_rescale_direction(
     sample: tuple or list of NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: NDArray
-        The data, in Taylor coefficients or in derivatives: ``shape=F+X``.
+        The data, in Taylor coefficients or in derivatives: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack
+        after it (``W + C`` for the data of a fit).
     length: float, 0-dimensional NDArray, or ``m`` of them
         The factor on each jet variable.
 
@@ -400,13 +402,14 @@ def probe_rescale_coordinates(
     ``scales[i]``. So the rescaling is not neutral for the loss: the components of each mode's residual are reweighed.
     (The apply kind's data, a number per sample, do not change: :py:func:`apply_rescale_coordinates`.)
 
-    The sample, the data and the scales are one array per mode, tuples or lists of ``d`` arrays; the data lead with the
-    jet axes ``F`` exactly. A single array (packed for the uniform layout) raises a ``TypeError`` naming
+    The sample, the data and the scales are one array per mode, tuples or lists of ``d`` arrays, of one count (they
+    are paired mode by mode: a ``ValueError`` names the two that disagree); the data lead with the jet axes ``F``
+    exactly. ``order`` is read only for that check of ``y``: the change of coordinates acts on the mode axis, whatever
+    the jets. A single array (packed for the uniform layout) raises a ``TypeError`` naming
     :py:func:`~t3toolbox.backend.packing.unpack_vectors`, and the frontend's ``PackedVectors`` is told its
-    ``.unpack()``: prepare the data ragged, then pack. **What else of ``scales`` is not checked here.** A list that is
-    too short silently drops the modes it does not cover (the sample returned has fewer modes), and a scale of
-    length 1 is broadcast over its mode; a zero scale divides the data by zero. :py:func:`check_coordinate_scales`
-    checks the form; call it first if you want the error (the frontend's
+    ``.unpack()``: prepare the data ragged, then pack. **The widths of ``scales`` are not checked here:** a scale of
+    length 1 is broadcast over its mode, and a zero scale divides the data by zero. :py:func:`check_coordinate_scales`
+    checks them; call it first if you want the error (the frontend's
     :py:func:`t3toolbox.fitting.probe_rescale_coordinates` does). Each result is in the lower floating precision of
     the arrays that meet, and on jax if any of them is.
 
@@ -417,7 +420,8 @@ def probe_rescale_coordinates(
     sample: tuple or list of NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: tuple or list of NDArray
-        The data: ``len=d``, ``elm_shape=F+X+(Ni,)``.
+        The data: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for
+        the data of a fit).
     scales: tuple or list of NDArray
         One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
@@ -433,8 +437,8 @@ def probe_rescale_coordinates(
     TypeError
         If ``order`` is not a tuple of integers, or ``sample``, ``y`` or ``scales`` is not a tuple or a list.
     ValueError
-        If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, or an array of ``y`` does not
-        lead with ``F`` exactly and then have a mode axis.
+        If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, their counts differ, or an array
+        of ``y`` does not lead with ``F`` exactly and then have a mode axis.
 
     See Also
     --------
@@ -474,6 +478,7 @@ def probe_rescale_coordinates(
     _require_ragged(sample, name, 'sample')
     _require_probe_data(y, tuple(n + 1 for n in order), name, 'y')
     _require_ragged(scales, name, 'scales')
+    _require_same_count(name, (('sample', sample), ('y', y), ('scales', scales)))   # paired mode by mode
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, scales)))  # once, over all the inputs
     return (tuple(_scaled(w_PWo, s_o, xnp) for w_PWo, s_o in zip(sample, scales)),
             tuple(_scaled(y_FXo, s_o, xnp, divide=True) for y_FXo, s_o in zip(y, scales)))
@@ -495,10 +500,11 @@ def apply_rescale_coordinates(
     unknowns change in the same way (:py:func:`t3_unscale_coordinates` undoes it on the fitted tensor). The output of
     the apply kind is a number per sample, the same at ``scales * w`` for the tensor in the new coordinates as at ``w``
     for the tensor in the old ones, so the data are returned as given, the same object. ``y`` is still read: one
-    array leading with the jet axes ``F`` exactly; a tuple, a list or the frontend's ``PackedVectors`` (one array per
-    mode: probe data) raises a ``TypeError`` naming :py:func:`probe_rescale_coordinates`. The sample and the scales,
-    what of ``scales`` is not checked, jax and the precision are :py:func:`probe_rescale_coordinates`'s. The entries
-    kind takes grid points, which have no coordinates to rescale.
+    array leading with the jet axes ``F`` exactly (``order`` is read only for that check); a tuple, a list or the
+    frontend's ``PackedVectors`` (one array per mode: probe data) raises a ``TypeError`` naming
+    :py:func:`probe_rescale_coordinates`. The sample and the scales (of one count), what of ``scales`` is not checked,
+    jax and the precision are :py:func:`probe_rescale_coordinates`'s. The entries kind takes grid points, which have
+    no coordinates to rescale.
 
     Parameters
     ----------
@@ -507,7 +513,7 @@ def apply_rescale_coordinates(
     sample: tuple or list of NDArray
         The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
     y: NDArray
-        The data: ``shape=F+X``.
+        The data: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
     scales: tuple or list of NDArray
         One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
@@ -524,8 +530,8 @@ def apply_rescale_coordinates(
         If ``order`` is not a tuple of integers, ``sample`` or ``scales`` is not a tuple or a list, or ``y`` is a
         tuple, a list or a ``PackedVectors``.
     ValueError
-        If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, or ``y`` does not lead with ``F``
-        exactly.
+        If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, their counts differ, or ``y`` does not
+        lead with ``F`` exactly.
 
     See Also
     --------
@@ -559,5 +565,6 @@ def apply_rescale_coordinates(
     _require_one_array(y, 'apply', name, 'y')
     _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, name, 'y')
     _require_ragged(scales, name, 'scales')
+    _require_same_count(name, (('sample', sample), ('scales', scales)))        # paired mode by mode
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, scales)))  # once, over all the inputs
     return tuple(_scaled(w_PWo, s_o, xnp) for w_PWo, s_o in zip(sample, scales)), y

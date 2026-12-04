@@ -9,6 +9,7 @@ import sys
 ROOT = sys.argv[1]
 FUNCTIONS = [
     ('t3toolbox/backend/jets.py', ['_is_packed_vectors', '_require_ragged', '_require_probe_data', '_require_one_array',
+                                   '_require_same_count',
                                    '_factorial_scaled', 'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor',
                                    'probe_taylor_to_derivatives', 'apply_taylor_to_derivatives']),
     ('t3toolbox/backend/data_preparation.py', ['_read_lengths', '_read_direction_order', 'probe_data_block_norms', 'apply_data_block_norms',
