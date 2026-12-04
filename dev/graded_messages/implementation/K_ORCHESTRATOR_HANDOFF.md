@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-03, 21:10 CT, in the middle of K5's build)
+## 0. RESUME HERE (written 2026-12-04, 00:25 CT, in the middle of K5's build)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -14,27 +14,43 @@ happened since, and where to pick up:**
   branches `k1-wip`, `k3-wip` and `k4-wip` are kept (local and remote) as the record of the parts; nothing is built
   on them. K4's CI is green on both legs (`LOG.md`).
 - **K5, the uniform backend takes packed only, is being built on the side branch `k5-wip`** (checked out; pushed;
-  written 2026-12-03, 21:10 CT). Its design is signed off (`K5_DESIGN_NOTE.md`, revision 1; `k5/prose_edits.md`;
-  `K_ARC_DECISIONS.md` 141 to 148). Three parts, each as step scripts in `k5/steps/` (`TREE=<dir> ./remake.sh
-  <steps>`):
-  - **Part T, the tests whose call form changes, converted on the unchanged library: ON THE WORKING TREE, IN
-    REVIEW, NOT COMMITTED** (the uncommitted diff of `tests/`; backed up on the remote as
-    `k5-partT-unreviewed-backup`). Handover `K5_partT_HANDOVER.md`: suite 1,996 passed, every base node equal, 5 new
-    nodes; 21 nodes left for parts S and R (`k5/partT_LEFT_FOR_PARTS_S_AND_R.txt`). The second K5 reviewer reviews
-    it (`K5_partT_REVIEW_r1.md` when written). **On sign-off: commit `tests/` on `k5-wip` ("K5 part T"), delete the
-    backup branch, tell part S's closer the tree and the machine are its.**
-  - **Part S, the engine (selection masking; the single-operation data-space steps; the shape reads; the junk and
-    gate tests): step scripts `S1 S2 S3_tests`, proven on a scratch copy by light runs only** (`K5_partS_BUILD_NOTES.md`,
-    `k5/partS_progress.md`). One test of its own is red with it (entry 148) and its closer fixes that on a copy now;
-    after part T's commit the closer applies part S to the tree, makes the full runs and writes
-    `K5_partS_HANDOVER.md`. The same reviewer takes it if its context allows; otherwise a third, from
-    `k5/REVIEWER2_PLAN.md`.
+  written 2026-12-04, 00:25 CT). Its design is signed off (`K5_DESIGN_NOTE.md`, revision 1; `k5/prose_edits.md`;
+  `K_ARC_DECISIONS.md` 141 to 151). Three parts, each as step scripts in `k5/steps/` (`TREE=<dir> ./remake.sh
+  <steps>`; the script has no default tree):
+  - **Part T: DONE, committed on `k5-wip`** (`31bd509d`; `K5_partT_HANDOVER.md`, `K5_partT_REVIEW_r1.md`; 21 nodes left
+    for parts S and R: `k5/partT_LEFT_FOR_PARTS_S_AND_R.txt`).
+  - **Part S, the engine (selection masking; single-operation data-space steps; shape reads; junk and gate tests):
+    BEING BROUGHT ONTO THE WORKING TREE by its closer** (steps `S1 S2 S3_tests`, with the closer's three fixes,
+    entry 149; `K5_partS_BUILD_NOTES.md`, `k5/partS_progress.md`). The closer was told part T is committed and is
+    running: the suite `-v -n 2` (a red node is a finding it reports before going on), the gate without its suite,
+    **the slow tier with three files** (`run_gate.sh`'s slow step now includes `tests/test_sampling_uniform.py`:
+    entry 151), the floor with the program-size gate on the floor's jax, part S's evidence, and
+    `K5_partS_HANDOVER.md`. **When its handover comes:** back up the unreviewed tree on the remote (a commit
+    through a temporary index, `git commit-tree`, pushed to `k5-partS-unreviewed-backup`), commit the records by
+    name, and send the handover to **the third K5 reviewer, who is prepared and waiting** (`k5/REVIEWER3_PLAN.md`;
+    its tools `k5/reviewer_tools/r3_*`; about 45% of its context used; told to start its first long run before
+    reading). The handover must list what entry 151 accepted (0-d inputs now a `ValueError`; `ut3_unscale_coordinates`
+    refusing malformed masks in numpy's words, the library's words owed in part R). **On sign-off:** fixes if any as
+    one more step, the suite again if a library or test file changes, commit on `k5-wip` ("K5 part S"), delete the
+    backup branch.
   - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: step scripts `R1` to `R5_tests`, proven
-    on a scratch copy** (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`); left to a successor: the steps'
-    annotations of the prose's §1, the mutants, the released rows on the built tree, the gate.
-  - **Then:** squash `k5-wip` onto `graded-messages` (`git merge --squash`, the code first, the records after),
-    push, read CI on both legs with a notifying background watch (hold other pushes while it runs), the log entry,
-    K6.
+    on a scratch copy by light runs** (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`; entry 148). **Next for it,
+    by a successor with a bounded orientation, on a scratch copy while part S is reviewed:** the steps' annotations
+    of the prose's §1 (the builder's "R6"), the mutants M10 to M15, the released rows on the built tree; what part
+    S left to it (the library's own words for `ut3_unscale_coordinates`' malformed masks; dropping part S's
+    core-by-core read of a sequence; the corrected reason for "select, then cast" in the texts; `_data_space_arrays`
+    deleted); then, after part S's commit, part R on the tree with the full gate and `K5_partR_HANDOVER.md`; a
+    reviewer for it (the third, if its context allows; otherwise a fourth, starting its first long run before
+    reading).
+  - **Then:** squash `k5-wip` onto `graded-messages` (`git switch graded-messages; git merge --squash k5-wip; git
+    reset -q -- dev`; commit the code as "K5: ..."; then `git add dev/graded_messages dev/HANDOFF.md` by those two
+    paths only and commit the records; check `git diff k5-wip --stat` is empty), push, read CI on both legs with a
+    notifying background watch (`gh run watch` through the harness's background mode; hold other pushes while it
+    runs), the log entry (`LOG.md`, "K5 complete"), this page, then K6.
+- **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
+  slice for `c`** (entries 144, 145), then P17, P18, P19.
+- **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which
+  notifies), never `nohup` (entry 140); times written into records are read from `date` first.
 - **Ruled by the maintainer during K5:** the name `sampling_variables.frame_padded_width(frame)` (part R's);
   **a slice after K7 and before P17 for the seed route of `c`** (entries 144, 145: plan it when K7 is done).
 - **Another session of the maintainer's** reads the library and writes its own documents under `dev/` (entry 138:
