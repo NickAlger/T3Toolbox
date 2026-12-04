@@ -77,16 +77,18 @@
                                                    held=sv.HeldVariables(Jp=1.0)))
 
     def test_a_store_given_as_a_sequence_of_cores(self):
-        """Today's behaviour, pinned: a uniform frame's store given as a list of cores is not refused by its container
-        (the refusal by container is left to a later slice, K7). The engine reads each supercore whole: a list of the
-        padded slices runs, bitwise the call with the supercore (numpy stacks equal slices); a list of the ragged cores
-        fails in the reading of the shapes with numpy's ``ValueError`` (its words numpy's, so only the type is
-        asserted), as before part R."""
+        """Today's behaviour, pinned: a uniform frame's store given as a list of cores is not yet refused by the
+        library for its container (K7's refusal of a store by its container will make the error the library's own).
+        The engine reads each supercore whole: a list of the padded slices runs, bitwise the call with the supercore
+        (numpy stacks equal slices); a list of the ragged cores errors in the reading of the shapes, as before part
+        R, with numpy's exception, which varies by numpy generation: numpy 1.24 and later raise a ``ValueError``
+        ("inhomogeneous shape"), numpy 1.22 builds an object array and the engine's reader raises an ``IndexError``.
+        The test pins that it errors, not numpy's choice of type."""
         packed_ww = packing.pack_vectors(self.ww, N=7)
         D, U, L, R = self.uf.data[:4]
         rest = tuple(self.uf.data[4:])
         (want,) = sv.sampling_variables('probe', self.uf.data, packed_ww, ('z',))
         (got,) = sv.sampling_variables('probe', (D, list(U), L, R) + rest, packed_ww, ('z',))
         self.assertTrue(np.array_equal(got, want))
-        with self.assertRaises(ValueError):
+        with self.assertRaises((ValueError, IndexError)):
             sv.sampling_variables('probe', (D, list(self.rf.data[1]), L, R) + rest, packed_ww, ('z',))
