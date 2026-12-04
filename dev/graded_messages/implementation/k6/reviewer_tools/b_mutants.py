@@ -103,7 +103,7 @@ def run_pytest(cwd, targets):
     cmd = '%s -B -m pytest %s -q -rf -p no:cacheprovider' % (PY, targets)
     r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True,
                        env=dict(os.environ, PYTHONPATH=cwd))
-    failed = re.findall(r'^FAILED (\S+)', r.stdout, flags=re.M)
+    failed = sorted(set(re.findall(r'^(?:SUB)?FAILED(?:\(.*\))? (\S+::\S+)', r.stdout, flags=re.M)))   # subtests too
     tail = r.stdout.strip().split('\n')[-1] if r.stdout.strip() else r.stderr.strip()[-200:]
     return r.returncode, failed, tail
 

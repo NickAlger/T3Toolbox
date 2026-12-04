@@ -1485,3 +1485,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      renamed in part T, as the reviewed prose (§4) has them (my brief said "the call lines only": the prose governs:
      a comment naming a function that part R deletes would be false); the tests' docstrings and comments naming the
      old functions are part R's.
+166. **K6's part A approved and committed on `k6-wip`** (2026-12-04, 15:23 CT; signed off in round 1, no blocking or
+     should-fix finding). The reviewer's evidence: the library byte-identical to its own build of the designer's
+     prototype; the suite on a frozen copy with its witness (the builder's counts; by label 2,039 nodes unchanged,
+     22 new, 2 with more subtests, 1 renamed); the old names unchanged (360 rows in verdict and whole words, 644
+     arrays bitwise); the new functions bitwise the old on the designer's 5,620 cases and on 3,688 more of its own
+     (empty stacks, jet shapes with zeros, `d = 1`, float16, complex and integer data, mixed precisions, jax eager
+     and under `jit`, float32 and x64); 29 of its own mutants and the designer's 14 killed; the floor, the
+     dispatch file included. The new tests each against an independent reference. **Accepted with a condition on
+     part R:** until part R the new frontend docstrings say a wrong container for the scales is a `TypeError`
+     while it is today's `ValueError`: part R's frontend test adds the container rows with the designed words for
+     both faces. **Noted for the machine:** during the reviewer's suite, free memory fell to about 2 GB (a light
+     run of another agent of this arc and a Sphinx build of another session at the same time): an agent told
+     "light runs only" checks free memory before each and keeps to one process; the maintainer is told that the
+     documentation session's Sphinx builds share the machine with this arc's suites.

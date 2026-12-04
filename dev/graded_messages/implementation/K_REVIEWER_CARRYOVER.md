@@ -1184,3 +1184,13 @@ Reviewer of K6's build (Claude), a fresh agent, parts A, T, R as far as its cont
 - **The base suite log** for part A's tally is `k5/partR_final_suite_v.log.gz` (the library has not changed since
   K5's `9bf45937`): 2,034 passed, 95,204 subtests.
 - Nothing of mine is running.
+
+### K6, the build reviewer: part A reviewed (2026-12-04)
+
+`K6_partA_REVIEW_r1.md`: **SIGN OFF**, three minors (m1 the frontend docstrings' interim `TypeError`, accepted, with
+part R's frontend test to gain D1's container rows; m2 a J4 fix row that runs a variant of the named call; m3 other
+processes' memory during the suite). **Part T's "before" record:** `scratchpad/k6_build_reviewer/runs/A.gw*.jsonl`
+(the `b_witness` records: 2,063 nodes, 13,530 K6 calls) and `runs/A_v.log.gz` (2,055 passed, 95,790 subtests,
+identical node for node to the builder's log). Frozen tree `scratchpad/k6_build_reviewer/A/`. `b_mutants.py`'s
+kill parser was fixed to read `SUBFAILED` lines (a first run counted no subtest failure); B13 needs `test_dispatch`.
+Floor on A: green (`floor/`). Nothing of mine is running.
