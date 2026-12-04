@@ -1005,3 +1005,26 @@ floor (`scratchpad/k4_reviewer6/floor.sh`, not run); the fix's mutant rerun. My 
 - **Scratch:** `scratchpad/k5_reviewer/` (`proto/` r1, `proto2/` r2, `headc/` a copy of today's tree, `v265/`, `sel/`
   my 15-line selection prototype, `out/` the records). All of it may be cleared.
 - **Context** after round 2: about 90% used. A fresh reviewer takes the build reviews.
+
+## K5, second reviewer: prepared for the builds (2026-12-03)
+
+Reviewer 2 of K5 (Claude) takes part T's build review, then part S's. **My plan: `k5/REVIEWER2_PLAN.md`** (the runs in
+order, the bar of each check, three questions).
+- **My tools (`k5/reviewer_tools/r2_*`):**
+  - `r2_witness.py` (pytest plugin `-p r2_witness`, `R4W=<prefix>`, `PYTHONPATH=<tree>:k5/reviewer_tools`; `compare A B`):
+    K4's `r5_witness` plus the backend chokepoints K5 converts: the 19 twins (`twin-in` normalized to the real modes at
+    the point's `N`, raw beside; `twin-out` with a probe result read as its real modes), `unpack-out` and
+    `pack_batch-out` (sets), the raises of the twins and the packers, `pack_batch`'s packed members (B1). Runs beside
+    `-p k5_ragged_witness` (it repoints that witness's caller past its own frames). Validated by `r2_validate.py` on
+    six hand conversions of one backend test: SAME / DIFFER x4 / PADDING-ONLY as designed.
+  - `r2_left.py K5W R4W --tree T [--left LIST]`: node by node, what still hands the uniform backend a ragged object,
+    a packed batch, or calls a deleted name on the test's own line.
+  - `r2_astdiff.py OLD NEW`: K4's normalization plus `pack_vectors` / `unpack_vectors` / `pack_if_ragged` /
+    `pack_index` / `pack_sample` / `form_of(...) == 'packed'`.
+  - `r2_mutants.py list|run BASE T SCR --reach R0,R1|compare SCR`: 14 mutants of the uniform backend (11 common,
+    3 removed), K3's runner; checked on one node.
+- **The predecessor's tools reproduce its records** on my copies: junk matrix today 150 / 148 / 292 / 28 / 3 / 0 clean
+  (engine, held, twins, oracle, unscale, cast), r2 prototype every block clean but the four `'w'` cast rows; values
+  today bitwise its record (550), r2 against today 530 / 12 / 8 / 0; refusals today 11 of 65, r2 64 (U10); program
+  size: 10 of 19 paths grow in `d` today, none on r2 (the `W` column grows on both: not the gate).
+- **Scratch:** `scratchpad/k5_reviewer2/` (`base/`, `proto2/`, `T/`, `out/`, `wit/`). Nothing of mine is running.
