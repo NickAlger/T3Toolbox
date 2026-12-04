@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-04, 00:25 CT, in the middle of K5's build)
+## 0. RESUME HERE (written 2026-12-04, 10:35 CT, when K5 was squashed and pushed)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -13,28 +13,17 @@ happened since, and where to pick up:**
   frontend takes one form per layer; PackedVectors") **are done** and on `graded-messages` on the remote. The side
   branches `k1-wip`, `k3-wip` and `k4-wip` are kept (local and remote) as the record of the parts; nothing is built
   on them. K4's CI is green on both legs (`LOG.md`).
-- **K5, the uniform backend takes packed only, is being built on the side branch `k5-wip`** (checked out; pushed;
-  written 2026-12-04, 00:25 CT). Its design is signed off (`K5_DESIGN_NOTE.md`, revision 1; `k5/prose_edits.md`;
-  `K_ARC_DECISIONS.md` 141 to 151). Three parts, each as step scripts in `k5/steps/` (`TREE=<dir> ./remake.sh
-  <steps>`; the script has no default tree):
-  - **Part T: DONE, committed on `k5-wip`** (`31bd509d`; `K5_partT_HANDOVER.md`, `K5_partT_REVIEW_r1.md`; 21 nodes left
-    for parts S and R: `k5/partT_LEFT_FOR_PARTS_S_AND_R.txt`).
-  - **Part S, the engine: DONE, committed on `k5-wip`** (`8f420e40`; `K5_partS_HANDOVER.md`,
-    `K5_partS_REVIEW_r1.md`; entry 153: minors carried to K7).
-  - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: ON THE WORKING TREE, IN REVIEW, NOT
-    COMMITTED** (2026-12-04, 06:27 CT; 29 files under `t3toolbox/`, `tests/`, `docs/`; backed up on the remote as
-    `k5-partR-unreviewed-backup`; reproduced by `BASE=8f420e40 TREE=<dir> k5/steps/remake.sh R1 R2 R3 R4 R5_tests
-    R6 R7 R8_item5 R9`). Handover `K5_partR_HANDOVER.md` (its §10 lists gaps in the records); suite 2,033 passed,
-    95,183 subtests; the gate, the slow tier on three files and the floor green; entries 148 and 152 to 156. **The
-    fourth K5 reviewer has the machine and reviews it** (`k5/REVIEWER4_PLAN.md`; `K5_partR_REVIEW_r1.md` when
-    written; it has context for one round: a fix, if needed, is one more step by a fresh fixer with a bounded
-    orientation and a short second look). **On sign-off:** commit `t3toolbox/`, `tests/`, `docs/` on `k5-wip` ("K5
-    part R: ..."), delete the backup branch, then the squash below.
-  - **Then:** squash `k5-wip` onto `graded-messages` (`git switch graded-messages; git merge --squash k5-wip; git
-    reset -q -- dev`; commit the code as "K5: ..."; then `git add dev/graded_messages dev/HANDOFF.md` by those two
-    paths only and commit the records; check `git diff k5-wip --stat` is empty), push, read CI on both legs with a
-    notifying background watch (`gh run watch` through the harness's background mode; hold other pushes while it
-    runs), the log entry (`LOG.md`, "K5 complete"), this page, then K6.
+- **K5, the uniform backend takes packed only: DONE** (2026-12-04, 10:35 CT; `LOG.md`, "K5 complete"; entries
+  141 to 158; the side branch `k5-wip` kept local and on the remote as the record of the parts). **If `LOG.md`
+  has no line on K5's CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other
+  pushes while it runs: a push restarts it), and add the line.
+- **The next slice is K6: the remaining helpers** (`PACKING_PLAN.md` §7 "K6"). Start as every slice: a fresh
+  implementer orients fully, measures and writes `K6_DESIGN_NOTE.md` with the texts in full (`k6/prose_edits.md`);
+  a fresh reviewer writes its own first look before seeing the note; rounds until sign-off; then the build as step
+  scripts on a side branch `k6-wip`, tests first where a call form changes. Carried into K6 from earlier slices:
+  `check_coordinate_scales`' exception type; objects with no edge given as a `PackedVectors`; raw-backend refusals
+  not naming `.unpack()`; the dead nested copies in `sampling_steps.py`. K7's list is in `LOG.md`, "K5 complete",
+  "Carried".
 - **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
   slice for `c`** (entries 144, 145), then P17, P18, P19.
 - **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which
