@@ -95,8 +95,8 @@ t = sub(t, '''    tucker_supercore, tt_supercore, shape, masks = x
         raise ValueError('ut3_unscale_coordinates: scales has shape %s; one scale per coordinate, packed: (d, N) = %s'
                          % (tuple(np.shape(scales)), (d, N)))
 ''', 'dp: S1 to S3')
-t = sub(t, '''    scales_dN = _selected(scales_dN, mode_mask_dN)''', '''    scales_dN = _selected(scales, mode_mask_dN)''',
-        'dp: the scales selected')
+t = sub(t, '''    scales_dN = _selected(scales_dN, mode_mask_dN)    ''', '''    scales_dN = _selected(scales, mode_mask_dN)       ''',
+        'dp: the scales selected (its comment column kept)')
 t = sub(t, '''    per coordinate. This is the form :py:func:`rescale_coordinates`, :py:func:`t3_unscale_coordinates` and
     :py:func:`ut3_unscale_coordinates` take. Refused:''', '''    per coordinate. This is the ragged form :py:func:`rescale_coordinates` and :py:func:`t3_unscale_coordinates`
     take (and, packed, :py:func:`ut3_unscale_coordinates`).

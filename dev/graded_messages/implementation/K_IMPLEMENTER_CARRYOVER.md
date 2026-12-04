@@ -1485,3 +1485,19 @@ against `k5/partT_suite_v.log.gz`, the gate without its suite, the slow tier, th
 the evidence, `K5_partS_HANDOVER.md` in K4 part A's form. Nothing left running.
 **Job 2 done (2026-12-04):** part S on the working tree, uncommitted; `K5_partS_HANDOVER.md` written (the evidence
 in its §3 and `k5/partS_evidence_record.txt`). Scratch trees deleted; the logs kept in `scratchpad/k5_partS_close/job2/`.
+
+## K5 part R: the closer (2026-12-04; job 1 on a scratch copy, nothing on the working tree)
+
+**Read first:** `K5_partR_BUILD_NOTES.md` §4 ("The closer's reading": what part S handed over, answered; slips; C-R1
+to C-R4 for the orchestrator) and `k5/partR_progress.md` ("The closer"). **Steps** now `R1 R2 R3 R4 R5_tests R6 R7
+R8_item5` (`remake.sh`'s comment): R6 the steps' annotations; R7 part S's handover items (`ut3_unscale_coordinates`'
+S4/S5, `_core_shapes`, the cast's reason, the tests of (e) and (f); `new_tests/partR_closer.py.txt`); R8_item5 the
+design's test item 5 (`new_tests/partR_item5_*.py.txt`). Slips fixed in `stepR2.py` (`ut3_full_sum`'s return
+comment) and `stepR3.py` (a comment column). Tools: `k5/mutants_R.py` (M10 to M15, M5i, M5o), `released_rows.py`
+(rows B23, B24). Scratch `scratchpad/k5_partR_close/`: `treeS`, `tree_final` (= `BASE=31bd509d remake.sh S1 S2
+S3_tests R1 ... R8_item5`), `tree` (the same less the two comment fixes; the light runs ran there), `scripts/`
+(`runfiles.sh TREE OUT FILES`, `anyscan.py BEFORE AFTER`, `zerod.py`), `logs/`. **Job 2** waits for the
+orchestrator's word: part R from part S's commit by the eight R steps alone.
+**Job 1 done:** `stepR5_tests.py` also converts `test_packed_frontend`'s U6 row (found red by the per-file run).
+`tree_final` is the final remake; every light run on it green (build notes §4); mutants 53/53
+(`k5/mutants_R_record.txt`); released rows `k5/released_rows_records_R.txt`. Nothing running.

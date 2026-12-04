@@ -107,7 +107,7 @@ t = sub(t, '''def ut3_full_sum(
     masked supercore's padding is zero, so ones over ``N`` sum only the real ``Ni``)."""
 ''', '''def ut3_full_sum(
         data:              UT3Data,                      # the point: its .data (B, G, shape, masks), stack C
-) -> NDArray:                               # shape=C (a 0-d array unstacked): the sum over ALL physical modes
+) -> NDArray:                               # shape=C (a numpy scalar unstacked): the sum over ALL physical modes
     """Sum the represented dense tensor over all physical modes: ``apply`` with all-ones vectors (the engine selects
     the ones' padding away, so ones over ``N`` sum only the real ``Ni``)."""
 ''' + layer('data', 'ut3_full_sum', 't3_operations.t3_sum'), 'ut3_full_sum')

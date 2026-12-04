@@ -73,3 +73,84 @@ and the full weight `:2186-2188`, `_check_held` / `_check_form` `:1414-1460`, th
   parameter (`IndexError: tuple index out of range`, `sampling_variables.py:1155` on the copy). Measured on the copy
   with T and S only (`git stash` of R1): red. S's light runs did not include that file. The fix is one argument in
   the test (`sv.frame_stack_shape(problem.frame)`), part S's step S3 or a step of its own; R does not touch it.
+
+## 4. The closer's reading (the part R closer, 2026-12-04; job 1 on a scratch copy, nothing on the working tree)
+
+Scratch `scratchpad/k5_partR_close/` (`treeS` = `BASE=31bd509d remake.sh S1 S2 S3_tests`, identical to the working
+tree; `tree` = + `R1 R2 R3 R4 R5_tests R6 R7 R8_item5`). Progress: `k5/partR_progress.md`, "The closer".
+
+**Part S's final steps.** R1 to R5_tests find every replacement once on part S as its closer left it (C-1 to C-3):
+nothing to repair.
+
+**What part S handed to R (decisions 149, 151; `K5_partS_HANDOVER.md` §5), answered in `stepR7.py`:**
+- (a) `ut3_unscale_coordinates` reads the parts of `x` before anything is selected: rows **S4** (`x[1]`, the TT
+  supercore, not one array: `TypeError`) and **S5** (`x[0]` of fewer than 3 axes; the TT supercore, the mode sizes
+  or a mask not of the shape the Tucker supercore gives: `ValueError` naming the part, the shape found and the shape
+  due), written into prose §0 as the closer's; the docstring's "What is checked" and "Raises". Test
+  `TestTheUniformBackend::test_S4_S5_the_parts_of_x` (fails on the tree before R7: numpy's broadcast error).
+- (b) `_core_shapes`' sequence branch (C-3) goes. Every uniform path to it is closed: `_read_K` and `_check_stacks`
+  read each supercore whole in their own uniform branches (R1) before their `_core_shapes` calls, so those calls run
+  on the ragged layout only; the one uniform call left is the sample's (`_check_stacks`, probe and apply), after
+  `_require_uniform_engine_arguments` has refused anything but one array. No other caller (grep of `t3toolbox/` and
+  `tests/`: the only outside call of these readers is `test_sampling_variables`' `_read_setting`, on a ragged frame).
+- (c) `_data_space_arrays`, `_check_y`, `_check_full_weight` are deleted by R1 (D5): checked, no reference left.
+- (d) The reason for "select, then cast" (F-S1): no library text claimed the old reason (values); the engine's module
+  docstring now states the true one (the numbers are the same cast first; the order keeps the junk out of the cast,
+  where a float64 `1e200` overflows in float32 with numpy's warning). Prose §3, marked.
+- (e) A `PackedVectors` as the sample (E1, E2) or a held `Jp` (E5): pinned on the engine by the builder's rows, and
+  now through the twins (`test_E1_E5_a_PackedVectors_through_the_twins`).
+- (f) A number as the sample or a held `Jp` (`test_a_number_as_the_sample_or_a_held_Jp`): **a 0-d array** is one
+  array of the wrong shape, the engine's `ValueError` (E14's words for probe and apply, the index's row count for
+  entries, `the held Jp has shape ()`); **a Python float** is not an array: the reader's `TypeError` (E1, E2, E5),
+  as the table's rows say ("not one array"; `packing._form` reads a float as neither form). Decision 151 (a) speaks of
+  "a 0-d array or a Python float" alike: on part S both met the `ValueError`; part R's reader comes first for the
+  float. **For the orchestrator** (C-R3 below).
+
+**What the builder left, done:** `stepR6.py` (prose §1's annotations of the data-space steps; C-R4); mutants M10 to
+M15 (`k5/mutants_R.py`, record `k5/mutants_R_record.txt`); `released_rows.py` with rows B23, B24 (record
+`k5/released_rows_records_R.txt`); the site scan (section A empty on the built tree: the deleted names appear only
+as strings in the two tests that check they are gone and in a test's name, `test_check_pack_sample_unpack`); the
+twins: 19 with the layer check (13 + 6); no library text counts them; prose §0's heading said 17, now 19.
+
+**Slips fixed in the scripts:** `stepR3.py` moved the comment of `scales_dN = _selected(scales, ...)` three columns
+left (kept now); `stepR2.py` wrote `ut3_full_sum`'s return as "a 0-d array unstacked", but it returns a numpy scalar
+(`numpy.float64`, checked; the text before said "scalar"): "(a numpy scalar unstacked)", here and in prose §1.
+
+**A red node the build's light runs missed, fixed in `stepR5_tests.py`:** `test_packed_frontend::TestEveryUniformMethod::
+test_mode_sizes_and_width_compared`, row U6: R3 deletes the frontend's U6 (D9), and this test still matched its words;
+the row now meets the backend's S3, as `test_data_preparation`'s U6 row does (the file was not in part T's list nor in
+the build's runs).
+
+**The light runs on `tree_final`** (logs in `scratchpad/k5_partR_close/logs/`): module doctests of the 13 touched
+modules (79) and the three pages: pass. The 51 test files that name a changed module, each alone, `-n 2`
+(`files_summary.txt`, then `files_final_a.txt` after the U6 fix): all pass. `test_dispatch.py`, the subset by `-k`
+(unscale, packing, oracle, sampling, twins, probing, transposes, uniform derivatives, the program-size class, jit
+uniform, pack_batch): 30 passed. The battery against part S's tree: 1,384 arrays and the oracle battery's 380, every
+one bitwise. The gate at `d = 3, 5, 8`: 16 of 16 cases SAME on the compiled and on the traced count. The refusal
+table: `TestTheUniformBackend`, 19 nodes, every row's exception type and words before the first `;`, each named fix
+run. Mutants: 53 of 53 killed (`k5/mutants_R_record.txt`). Nothing left running.
+
+**More than a slip (for the orchestrator):**
+- **C-R1. The design's test item 5 was not built** (§5.1 item 5, part R's by §7.1: the 19 twins with `inf` and `nan`
+  in every padding against their ragged twins; the oracle's `f`, `g`, `y_block_sumsq`, `f_resolution` with `inf` in
+  a packed `y` and full weight against the ragged query). Neither the build notes nor the carry-over list it. Built
+  in `stepR8_item5.py`: `test_sampling_typed::TestTheTwinsWithJunk` (one node, 18 subtests and `ut3_full_sum` on the
+  clean point: it masks by a product, its cores' padding must be finite) and
+  `test_oracle_data_space::TestTheOraclesOwnSums::test_inf_and_nan_in_the_padding_reach_no_query`.
+- **C-R2. The design's mutant M13 is equivalent for values** (the oracle selecting after its metric: the selection
+  discards the `inf` and `nan` the product makes, the numbers are the same, as F-S1 found for the cast). It survived
+  the builder's and the existing tests; the new oracle test kills it by running under `warnings` as errors with a
+  full weight of `0` beside a `y` of `inf` in the padding (`0 * inf` warns): the order is pinned as the cast's is.
+- **C-R3.** Decision 151 (a) (see (f) above): a Python float sample is E1's `TypeError` after part R, a 0-d array the
+  engine's `ValueError`. Recommendation: keep it (the table's rule, one reading of the form; the float's message
+  names the packer, which is the right next step for a caller holding the wrong object). The test pins both.
+- **C-R4.** Prose §1 lists `_with_K`'s `full_weight` among the steps' arguments that are only read; `_with_K` returns
+  it placed in the form it was given, so R6 writes `typ.Optional[RaggedOrPacked]` in and out (the prose's own rule
+  for a form passed and returned).
+
+**The `typ.Any`s** (`scratchpad/.../logs/typ_any_S_vs_R.txt`, an `ast` scan of every signature, `sampling_definitions`
+exempt): removed 27 (the steps' 18 by R6; the engine's and `computed_names`' `y` and `full_weight`, 4; the deleted
+`_data_space_arrays`, `_check_y`, `_check_full_weight`, 3; the deleted `pack_sample`'s 2); added 7 (the refuser
+`_require_uniform_engine_arguments`' `sample`, `y`, `full_weight`, `Vc`, `variations`, `core_directions`, and
+`packing._packed_refusal_end`'s `value`: each takes any object in order to refuse a wrong one, as `_check_form`'s
+`value`).

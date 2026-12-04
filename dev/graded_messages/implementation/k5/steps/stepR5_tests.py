@@ -16,6 +16,7 @@ for R, k5/partT_LEFT_FOR_PARTS_S_AND_R.txt, each converted or replaced as it say
 - ``tests/test_frontend_sampling.py``: E14's words. ``tests/test_sampling_graph.py``, ``tests/test_sampling_apply.py``:
   E6 (a ``TypeError``). ``tests/test_packing.py``: the re-exports gone; a backend user's walk (item 7).
   ``tests/test_import_graph.py``: ``data_preparation``'s set; the four modules do not import ``ut3_operations``.
+- ``tests/test_packed_frontend.py``: the row U6 meets the backend's S3 (the part R closer).
 
     python3 -B stepR5_tests.py TREE
 """
@@ -389,4 +390,13 @@ t = sub(t, '''        self.assertEqual(GRAPH['t3toolbox.backend.data_preparation
                 self.assertNotIn('t3toolbox.backend.ut3_operations', GRAPH['t3toolbox.backend.' + module])
 ''', 'ig: data_preparation; the four modules')
 F[IG] = t
+
+# ------------------------------------------------------------------------------------------------ test_packed_frontend
+# (the part R closer: the frontend's row U6 goes with R3; this test's U6 row now meets the backend's S3, as
+# test_data_preparation's U6 row does. Not on part T's list; the build's light runs did not include this file.)
+PF = 'tests/test_packed_frontend.py'
+F[PF] = sub(F[PF], '''                ('U6', ValueError, r'UniformTuckerTensorTrain.unscale_coordinates: scales has shape \\(3, 2, 6\\)',
+''', '''                ('U6 (the backend S3)', ValueError, r'ut3_unscale_coordinates: scales has shape \\(3, 2, 6\\); one '
+                 r'scale per coordinate, packed: \\(d, N\\) = \\(3, 6\\)',
+''', 'pf: U6 is the backend S3')
 F.write()

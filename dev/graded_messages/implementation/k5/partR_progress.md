@@ -18,3 +18,19 @@ Scripts on a scratch copy only; nothing on the working tree. Base: `HEAD` (`4464
 **More single files on R1 to R5** (`logs/R5_more.txt`, one at a time, `-n 2`): `test_jax_absent` 5, `test_fitting` 43,
 `backend/test_optimizers` 76 (+1 skipped), `test_optimizers_frontend` 67, `test_dispatch` 111 (908 subtests, 22 min):
 all pass. Nothing left running.
+
+## The closer (2026-12-04; job 1 on a scratch copy, nothing on the working tree)
+
+Scratch `scratchpad/k5_partR_close/`: `treeS` (`BASE=31bd509d remake.sh S1 S2 S3_tests`, identical to the working
+tree's `t3toolbox/`, `tests/`, `docs/`, `examples/` but `docs/make.bat`'s line ends), `tree` (+ R1 to R7),
+`tree_R5`, `tree_R6` (the chain stopped there), `scripts/`, `logs/`.
+- Part S's final steps (C-1 to C-3): R1 to R5_tests apply on them unchanged (every replacement found once).
+- **Fixed in a step:** `stepR3.py` kept the comment column of `scales_dN = _selected(scales, ...)` (it moved 3 left).
+- **New:** `stepR6.py` (prose §1's annotations of the data-space steps); `stepR7.py` + `new_tests/partR_closer.py.txt`
+  (what part S handed to R: `ut3_unscale_coordinates`' rows S4, S5 (prose §0, marked as the closer's); `_core_shapes`'
+  sequence branch dropped; the corrected reason for "select, then cast" in the engine's texts (prose §3, marked);
+  tests: S4/S5, a `PackedVectors` through the twins (E1, E5), a number as the sample or a held `Jp` (151 (a))).
+  `remake.sh`'s comment: R1 R2 R3 R4 R5_tests R6 R7.
+- **Then:** `stepR8_item5.py` (the design's test item 5, unbuilt); `stepR5_tests.py` converts `test_packed_frontend`'s
+  U6 row (red on the full chain: found by the per-file run). `tree_final` = `BASE=31bd509d remake.sh S1 S2 S3_tests R1
+  R2 R3 R4 R5_tests R6 R7 R8_item5`. Light runs all green (build notes §4); mutants 53/53; battery bitwise; gate flat.

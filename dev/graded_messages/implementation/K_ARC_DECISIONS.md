@@ -1292,3 +1292,25 @@ Disk: 19 GB free now (8 GB when the session stopped).
      the review: under jax the product masking of the tree before does not leak junk from the stores or the
      directions (only from `w`, `y` and the full weight), so a hostile test of the stores must run on numpy to pin
      the selection; part S's tests do.
+152. **Part R finished on a scratch copy by its closer (2026-12-04, 02:45 CT), on part S's final steps; four points
+     ruled.** Added as steps: the steps' annotations (`R6`: 18 `typ.Any`s become `RaggedOrPacked` or the written
+     union); what part S handed over (`R7`: `ut3_unscale_coordinates` checks the parts of `x` before any selection,
+     two rows added to the refusal table and marked for the reviewer: its TT supercore not one array, a `TypeError`;
+     a part of the wrong shape, a `ValueError` naming the part, the shape found and the shape expected; part S's
+     core-by-core read of a sequence dropped, every uniform path to it closed; tests pinning a `PackedVectors`
+     through the twins and a number as the sample or a held `Jp`). **(1) The design's test item 5 had not been
+     built** (the 18 twins and the oracle with `inf` and `nan` in the padding): built (`R8_item5`): accepted.
+     **(2) The design's mutant M13** (the oracle selecting after its metric) **computes the same values**; what kills
+     it is a test run with warnings as errors, a zero beside an `inf` in the padding: accepted, as for the cast in
+     part S. **(3) A Python float as the sample:** entry 151 (a) put it with the 0-d array (`ValueError`); after part
+     R the reader refuses it first with a `TypeError` ("not one array"), the 0-d array keeping the engine's
+     `ValueError`. **Ruled: the table's behaviour stands** (it is the arc's rule: not an array at all is a wrong
+     container, a `TypeError`; an array of the wrong shape a `ValueError`); 151 (a) holds for part S alone and for
+     the 0-d array after part R. **(4) `_with_K` returns the full weight in the form given:** annotated
+     `typ.Optional[RaggedOrPacked]` in and out where the prose had the written union: accepted (form in, form out
+     is what the `TypeVar` is for). Also from the closer: a test of the frontend's deleted width row
+     (`test_packed_frontend`, row U6) was red on the full chain and in no list: converted in part R's test step; a
+     return comment that said a 0-d array where the function returns a numpy scalar, corrected in the step and the
+     prose. Light runs on the final copy: 51 test files each alone green, every battery array bitwise part S's, the
+     gate flat, 53 of 53 mutants killed, the released rows as designed (a ragged mode wider than its width, dropped
+     silently in 2026.5.0, is refused; the same packed by the caller is the stated precondition).
