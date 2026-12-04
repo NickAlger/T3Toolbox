@@ -25,7 +25,8 @@ order 0).
    polynomial in two variables (``numpy.polynomial.polyder`` along each axis), against an analytic function, and
    against derivatives of the dense tensor's outputs; the block weight ``k_1! ... k_m!`` when none is given, for
    apply ``F`` and for probe ``(d,) + F``; the entries kind with ``()`` returns its data as they are, and with a jet
-   shape raises.
+   shape raises. The four kind-first converters (`TestTheKindFirstConverters`) against the same oracles, and their
+   refusals, each with its whole message and its fix run.
 5. **The module** (`TestTheModule`): the validators of ``pp`` are gone; every public function has an example. (The
    checkers of a sample and its data are :py:mod:`~t3toolbox.backend.packing`'s, tested in ``tests/test_packing.py``.)
 6. **The reach from the frontend** (`TestFrontendReach`): the names of ``t3toolbox.fitting`` and of ``t3toolbox``.
@@ -38,6 +39,7 @@ import inspect
 import itertools
 import math
 import pathlib
+import re
 import unittest
 import warnings
 
@@ -45,8 +47,10 @@ import numpy as np
 
 import t3toolbox
 import t3toolbox.fitting as fitting
+import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.probing as probing
 from t3toolbox.backend.fitting import LeastSquaresBatch
 
@@ -566,6 +570,219 @@ class TestDerivativeData(unittest.TestCase):
             jets.derivatives_to_taylor('probe_derivatives', (3,), y32)
 
 
+def same_values(a, b):
+    """The same container shape and, leaf by leaf, equal arrays (a fix's result against the call it names)."""
+    if isinstance(a, (tuple, list)) or isinstance(b, (tuple, list)):
+        return (isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)) and len(a) == len(b)
+                and all(same_values(u, v) for u, v in zip(a, b)))
+    return np.array_equal(np.asarray(a), np.asarray(b))
+
+
+KIND_FIRST = {'probe': (jets.probe_derivatives_to_taylor, jets.probe_taylor_to_derivatives),
+              'apply': (jets.apply_derivatives_to_taylor, jets.apply_taylor_to_derivatives)}
+
+
+class TestTheKindFirstConverters(unittest.TestCase):
+    """The four kind-first converters, ``probe_derivatives_to_taylor``, ``apply_derivatives_to_taylor``,
+    ``probe_taylor_to_derivatives`` and ``apply_taylor_to_derivatives``, against oracles of their own (an analytic
+    function written out, the mixed partial derivatives of a polynomial by ``polyder``, the derivatives of the dense
+    tensor's outputs by an interpolating polynomial, the factorials slot by slot), and every refusal of theirs with its
+    whole message and its named fix run to its end."""
+
+    def test_an_analytic_function(self):
+        """``exp(a s)``: derivatives ``a**t``, Taylor coefficients ``a**t / t!``; in two variables
+        ``exp(a s_1 + b s_2)``, ``a**k_1 b**k_2`` and ``a**k_1 b**k_2 / (k_1! k_2!)``. The apply kind's one array, and
+        the probe kind with one exponent per coordinate of each mode (``F + (Ni,)``)."""
+        a, b = 1.7, -0.6
+        derivatives = np.array([[a ** t] for t in range(7)])
+        taylor = np.array([[a ** t / math.factorial(t)] for t in range(7)])
+        self.assertLessEqual(relerr(jets.apply_derivatives_to_taylor((6,), derivatives), taylor), TOL)
+        self.assertLessEqual(relerr(jets.apply_taylor_to_derivatives((6,), taylor), derivatives), TOL)
+        derivatives = np.array([[a ** k1 * b ** k2 for k2 in range(5)] for k1 in range(4)])
+        taylor = np.array([[a ** k1 * b ** k2 / (math.factorial(k1) * math.factorial(k2)) for k2 in range(5)]
+                           for k1 in range(4)])
+        self.assertLessEqual(relerr(jets.apply_derivatives_to_taylor((3, 4), derivatives), taylor), TOL)
+        self.assertLessEqual(relerr(jets.apply_taylor_to_derivatives((3, 4), taylor), derivatives), TOL)
+        exponents = [np.linspace(-1.5, 2.0, N) for N in SHAPE]                  # one exponent per coordinate
+        derivatives = [np.array([e ** t for t in range(5)]) for e in exponents]                 # F + (Ni,)
+        taylor = [np.array([e ** t / math.factorial(t) for t in range(5)]) for e in exponents]
+        for i, (got_t, got_d) in enumerate(zip(jets.probe_derivatives_to_taylor((4,), derivatives),
+                                               jets.probe_taylor_to_derivatives((4,), taylor))):
+            with self.subTest(mode=i):
+                self.assertLessEqual(relerr(got_t, taylor[i]), TOL)
+                self.assertLessEqual(relerr(got_d, derivatives[i]), TOL)
+
+    def test_against_mixed_partial_derivatives_of_a_polynomial_in_two_variables(self):
+        """A known polynomial ``p(s_1, s_2) = sum_k c[k] s_1^k_1 s_2^k_2`` per sample: its mixed partial derivatives
+        at 0, by ``numpy.polynomial.polynomial.polyder`` along each axis in turn, are the Taylor-to-derivatives
+        conversion of the coefficients; the derivatives-to-Taylor conversion takes them back."""
+        rng = np.random.default_rng(27)
+        order = (3, 2)
+        for kind in ('apply', 'probe'):
+            to_taylor, to_derivatives = KIND_FIRST[kind]
+            coefficients = random_jet(rng, kind, order, (2,))
+            derivatives = to_derivatives(order, coefficients)
+            back = to_taylor(order, derivatives)
+            with self.subTest(kind=kind):
+                for c_FX, derivatives_FX, back_FX in zip(per_mode(kind, coefficients), per_mode(kind, derivatives),
+                                                         per_mode(kind, back)):
+                    for k in np.ndindex(*F_of(order)):
+                        mixed = np.polynomial.polynomial.polyder(c_FX, m=k[0], axis=0)
+                        mixed = np.polynomial.polynomial.polyder(mixed, m=k[1], axis=1)
+                        self.assertLessEqual(relerr(derivatives_FX[k], mixed[0, 0]), TOL)
+                    self.assertLessEqual(relerr(back_FX, c_FX), TOL)
+
+    def test_against_derivatives_of_the_dense_tensor_s_outputs(self):
+        """The library's jets are Taylor coefficients (``dense_probe``, ``dense_apply``); the derivatives of the same
+        outputs along ``ww + s pp`` are taken here from an interpolating polynomial. The derivatives converted are the
+        library's jets, and the library's jets converted back are the derivatives."""
+        rng = np.random.default_rng(16)
+        T = rng.standard_normal(SHAPE)
+        ww = [rng.standard_normal((3, N)) for N in SHAPE]
+        pp = [rng.standard_normal((3, N)) for N in SHAPE]
+        along = lambda s: [w + s * p for w, p in zip(ww, pp)]
+        order = (3,)                                                # the outputs have degree d = 3 in s (probe: 2)
+        apply_derivatives = interpolated_derivatives(lambda s: bapply.dense_apply(T, along(s)), 3, D + 2)
+        apply_taylor = bapply.dense_apply(T, jets.affine_jet(ww, pp), order)
+        self.assertLessEqual(relerr(jets.apply_derivatives_to_taylor(order, apply_derivatives), apply_taylor), 1e-11)
+        self.assertLessEqual(relerr(jets.apply_taylor_to_derivatives(order, apply_taylor), apply_derivatives), 1e-11)
+        probe_taylor = probing.dense_probe(T, jets.affine_jet(ww, pp), order)
+        probe_derivatives = [interpolated_derivatives(lambda s: probing.dense_probe(T, along(s))[i], 3, D + 2)
+                             for i in range(D)]
+        converted = jets.probe_derivatives_to_taylor(order, probe_derivatives)
+        back = jets.probe_taylor_to_derivatives(order, probe_taylor)
+        for i in range(D):
+            with self.subTest(mode=i):
+                self.assertLessEqual(relerr(converted[i][:3], probe_taylor[i][:3]), 1e-11)
+                self.assertLessEqual(np.linalg.norm(converted[i][3]), 1e-11 * np.linalg.norm(probe_taylor[i][0]))
+                self.assertLessEqual(relerr(back[i][:3], probe_derivatives[i][:3]), 1e-11)
+
+    def test_slot_by_slot_and_the_round_trip(self):
+        """Slot ``k`` divided (to Taylor) or multiplied (to derivatives) by ``k_1! ... k_m!``, written out with
+        ``math.factorial``, at every jet shape and stack; the round trip; with no jets the arrays as given. A probe
+        object in a tuple or a list comes back a tuple of ``d`` arrays, the apply kind's one array an array."""
+        rng = np.random.default_rng(17)
+        for kind, order, W, extra in CASES:
+            if kind == 'entries':                                   # no jets: no converter
+                continue
+            to_taylor, to_derivatives = KIND_FIRST[kind]
+            jet = random_jet(rng, kind, order, W, extra)
+            for container in ((list, tuple) if kind == 'probe' else (None,)):
+                given = jet if container is None else container(jet)
+                taylor, derivatives = to_taylor(order, given), to_derivatives(order, given)
+                back = to_derivatives(order, taylor)
+                with self.subTest(kind=kind, order=order, W=W, extra=extra,
+                                  container=None if container is None else container.__name__):
+                    if kind == 'probe':
+                        self.assertEqual((type(taylor), len(taylor)), (tuple, D))
+                        self.assertEqual((type(derivatives), len(derivatives)), (tuple, D))
+                    else:
+                        self.assertIsInstance(taylor, np.ndarray)
+                        self.assertIsInstance(derivatives, np.ndarray)
+                    for x_FX, taylor_FX, derivatives_FX, back_FX in zip(
+                            per_mode(kind, jet), per_mode(kind, taylor), per_mode(kind, derivatives),
+                            per_mode(kind, back)):
+                        self.assertEqual((taylor_FX.shape, derivatives_FX.shape), (x_FX.shape, x_FX.shape))
+                        self.assertLessEqual(relerr(back_FX, x_FX), TOL)
+                        if order == ():
+                            self.assertTrue(np.array_equal(taylor_FX, x_FX))
+                            self.assertTrue(np.array_equal(derivatives_FX, x_FX))
+                        for k in (np.ndindex(*F_of(order)) if order else ()):
+                            factor = math.prod(math.factorial(k_j) for k_j in k)
+                            self.assertLessEqual(relerr(taylor_FX[k], x_FX[k] / factor), TOL)
+                            self.assertLessEqual(relerr(derivatives_FX[k], x_FX[k] * factor), TOL)
+
+    def test_the_dtype_is_kept_and_an_integer_array_becomes_the_default_float(self):
+        """Each array keeps its floating precision (a probe object's modes each their own); an integer array becomes
+        one of the default float."""
+        for to_taylor, to_derivatives in KIND_FIRST.values():
+            for function in (to_taylor, to_derivatives):
+                probe = function.__name__.startswith('probe')
+                for given, wanted in ((np.float32, np.float32), (np.float64, np.float64), (np.int64, np.float64)):
+                    y = ([np.ones((4, 3, N), dtype=given) for N in SHAPE] if probe
+                         else np.ones((4, 3), dtype=given))
+                    with self.subTest(function=function.__name__, dtype=np.dtype(given).name):
+                        out = function((3,), y)
+                        self.assertEqual({a.dtype for a in per_mode('probe' if probe else 'apply', out)},
+                                         {np.dtype(wanted)})
+                if probe:
+                    mixed = function((1, 2), [np.ones((2, 3, 4), dtype=np.float32), np.ones((2, 3, 5))])
+                    self.assertEqual((mixed[0].dtype, mixed[1].dtype), (np.float32, np.float64))
+
+    def test_the_refusals(self):
+        """Every refusal of the four converters (``k6/prose_edits.md`` §0, rows J1 to J5 and J7): the exception type and
+        the whole message, and each named fix run to its end, against the ragged call it names (equal values). A
+        packed probe array with ``nan`` and ``inf`` in its padding is refused, and the fix, ``unpack_vectors``, gives
+        the clean call's values (the padding is never read)."""
+        rng = np.random.default_rng(18)
+        order, F = (2,), (3,)
+        y = [rng.standard_normal(F + (7, N)) for N in SHAPE]                       # probe data, F + W + (Ni,)
+        ya = rng.standard_normal(F + (7,))                                          # apply data, F + W
+        packed, pv = packing.pack_vectors(y), ut3.PackedVectors.pack(y)
+        hostile = packed.copy()
+        for i, N in enumerate(SHAPE):
+            hostile[i, ..., N:] = np.where(np.arange(hostile.shape[-1] - N) % 2, np.nan, np.inf)
+        unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes); got '
+        pv_unpack = '; got a PackedVectors (its .unpack() is the ragged form)'
+        rows = []                                   # (label, call, exception, words, the fix, the call it names)
+        for kind in ('probe', 'apply'):
+            for function in KIND_FIRST[kind]:
+                name = function.__name__
+                data = y if kind == 'probe' else ya
+                rows.append(('J7 %s an integer order' % name, lambda f=function, v=data: f(2, v), TypeError,
+                             '%s: order is the jet shape, a tuple of maximum orders, one per jet variable (() for '
+                             'none, (n,) for one), got 2.' % name, None, None))
+                rows.append(('J7 %s a negative order' % name, lambda f=function, v=data: f((-1,), v), ValueError,
+                             '%s: every entry of the jet shape is >= 0, got (-1,).' % name, None, None))
+                if kind == 'probe':
+                    head = '%s: jets is a tuple or a list of d arrays, one per mode' % name
+                    rows += [
+                        ('J1 %s one packed array' % name, lambda f=function: f(order, packed), TypeError,
+                         head + unpack + 'one array (packed)',
+                         lambda f=function: f(order, packing.unpack_vectors(packed, SHAPE)),
+                         lambda f=function: f(order, y)),
+                        ('J1 %s nan and inf in the padding' % name, lambda f=function: f(order, hostile), TypeError,
+                         head + unpack + 'one array (packed)',
+                         lambda f=function: f(order, packing.unpack_vectors(hostile, SHAPE)),
+                         lambda f=function: f(order, y)),
+                        ('J1 %s a PackedVectors' % name, lambda f=function: f(order, pv), TypeError, head + pv_unpack,
+                         lambda f=function: f(order, pv.unpack()), lambda f=function: f(order, y)),
+                        ('J1 %s a number' % name, lambda f=function: f(order, 2.0), TypeError,
+                         head + unpack + 'a float', None, None),
+                        ('J1 %s a dict' % name, lambda f=function: f(order, dict(enumerate(y))), TypeError,
+                         head + unpack + 'a dict', None, None),
+                        ('J2 %s no mode' % name, lambda f=function: f(order, ()), ValueError,
+                         '%s: jets has no mode (an empty tuple)' % name, None, None),
+                        ('J3 %s a size-1 jet axis' % name, lambda f=function: f(order, [y[0], y[1][:1], y[2]]),
+                         ValueError, '%s: jets (mode 1) has shape (1, 7, 5); it leads with the jet axes F = (3,) '
+                         'exactly, then has a mode edge' % name, None, None),
+                        ('J3 %s no mode axis' % name, lambda f=function: f(order, [y[0], y[1], y[2][:, 0, 0]]),
+                         ValueError, '%s: jets (mode 2) has shape (3,); it leads with the jet axes F = (3,) exactly, '
+                         'then has a mode edge' % name, None, None),
+                    ]
+                else:
+                    twin = name.replace('apply', 'probe', 1)
+                    twin_function = getattr(jets, twin)
+                    for label, value, given in (('a list (probe data)', y, 'list'), ('a tuple', tuple(y), 'tuple'),
+                                                ('a PackedVectors', pv, 'PackedVectors')):
+                        rows.append(('J4 %s %s' % (name, label), lambda f=function, v=value: f(order, v), TypeError,
+                                     '%s: jets of the apply kind is one array, never a tuple or a list; got a %s (for '
+                                     'probe data, one array per mode, call %s%s)'
+                                     % (name, given, twin, ' on its .unpack()' if given == 'PackedVectors' else ''),
+                                     lambda t=twin_function, v=value, g=given:
+                                     t(order, v.unpack() if g == 'PackedVectors' else v),
+                                     lambda t=twin_function: t(order, y)))
+                    rows.append(('J5 %s a size-1 jet axis' % name, lambda f=function: f(order, ya[:1]), ValueError,
+                                 '%s: jets has shape (1, 7); it leads with the jet axes F = (3,) exactly' % name,
+                                 None, None))
+        for label, call, error, words, fix, reference in rows:
+            with self.subTest(row=label):
+                with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):
+                    call()
+                if fix is not None:
+                    self.assertTrue(same_values(fix(), reference()))
+
+
 class TestTheModule(unittest.TestCase):
 
     def test_the_validators_of_pp_are_gone(self):
@@ -614,6 +831,31 @@ class TestFrontendReach(unittest.TestCase):
                      'prepare_derivative_data'):
             self.assertNotIn(name, fitting.__all__)
             self.assertFalse(hasattr(fitting, name), name)
+        self.assertEqual(len(fitting.__all__), len(set(fitting.__all__)))
+
+    def test_the_kind_first_names_of_t3toolbox_fitting(self):
+        """The kind-first names are reachable from ``t3toolbox.fitting``: nine are the backend functions themselves, and
+        two, ``probe_rescale_coordinates`` and ``apply_rescale_coordinates``, are the frontend's own, with the backend's
+        names and parameters (they check the scales, then call the backend's). Each is in its module's ``__all__``."""
+        import t3toolbox.backend.data_preparation as data_preparation
+        from_jets = ('probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
+                     'apply_taylor_to_derivatives')
+        from_preparation = ('probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms',
+                            'probe_rescale_direction', 'apply_rescale_direction')
+        for module, names in ((jets, from_jets), (data_preparation, from_preparation)):
+            for name in names:
+                with self.subTest(name=name):
+                    self.assertIs(getattr(fitting, name), getattr(module, name))
+                    self.assertIn(name, fitting.__all__)
+                    self.assertIn(name, module.__all__)
+        for name in ('probe_rescale_coordinates', 'apply_rescale_coordinates'):
+            with self.subTest(own=name):
+                own, backend = getattr(fitting, name), getattr(data_preparation, name)
+                self.assertIsNot(own, backend)
+                self.assertEqual(own.__module__, 't3toolbox.fitting')
+                self.assertEqual(list(inspect.signature(own).parameters), list(inspect.signature(backend).parameters))
+                self.assertIn(name, fitting.__all__)
+                self.assertIn(name, data_preparation.__all__)
         self.assertEqual(len(fitting.__all__), len(set(fitting.__all__)))
 
     def test_the_input_jet_helpers_are_reachable_from_t3toolbox(self):
