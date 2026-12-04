@@ -1425,3 +1425,24 @@ on the log's last line, or a PID); a foreground wait is moved to the background 
 **The record:** `k5/protoT_suite_v.log.gz` (proto r1 + the shim): 48 red test nodes, no library path; the outside run
 (`proto_outside_status.txt`): 2 module doctests red (rewritten in prose), pages and examples green, the three uniform
 examples identical to the base. Scratch trees deleted; nothing running.
+
+## K5 part S: the build (the part S implementer, 2026-12-03; step scripts on a scratch copy, nothing on the working tree)
+
+**Read first:** `K5_partS_BUILD_NOTES.md` (one page: the four seams S-1 to S-4, decided; the steps) and
+`k5/partS_progress.md` (the table of steps and their light runs). **Steps** `k5/steps/`: `stepS1.py` (the selection:
+`_masked`, the entry before the dtype and the cast, the held variables, the exit by `_mask_variable` with `'w'`;
+`ut3_unscale_coordinates` selects scales, Tucker and TT supercores; S1's texts; two `test_data_preparation` tests
+converted, S-1), `stepS2.py` (the single operations in `sampling_steps`; `_core_shapes`, `_read_setting` / `_read_K` /
+`_check_stacks` read whole supercores with today's words, `C` by `frame_stack_shape`; `_data_space_arrays` by shapes;
+texts), `stepS3_tests.py` + `new_tests/partS_*.py.txt` (items 1, 2, 3, 4, 6's docstring, 11, 13, item 8's selection
+half; `TestJunkIsNeverRead::test_each_input_alone` is the coordinator's per-input point). Remake:
+`TREE=<dir> k5/steps/remake.sh S1 S2 S3_tests` (after part T's `T_*` if those are final: S3's spans avoid T's lines;
+not yet checked against T's final steps). Mutants: `k5/mutants_S.py TREE PYTHON [M1 ...]` (M1 to M9, M12a-c, M13,
+M14, and M5 per input, 12 rows). Scratch `scratchpad/k5_partS_build/` (`base`, `tree`, `tree_testsonly` = base + S3
+only; `run.sh TREE LOG ARGS`; `rounding_keys.py BEFORE AFTER`; logs in `logs/`).
+**Light runs:** see the progress table; the battery's classes and the gate as the note's record (entries `w` 21 / 16:
+S-4's exit select); on the base library every new test fails where it tests S (`logs/S3_on_base.log`).
+**Done after:** S applies on part T's 20 steps as they stood at 2026-12-03 evening (`tree_T`; light runs green, the
+progress table); mutants 25 of 25 killed (`k5/mutants_S_record.txt`). **Not done:** the full suite (waits for the
+orchestrator's word); the slow-tier nodes of S3 (`T3TOOLBOX_SLOW_TESTS=1` on `TestEquivalence` and
+`TestJunkIsNeverRead` only); a recheck if part T's steps change.

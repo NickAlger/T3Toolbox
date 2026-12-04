@@ -1226,3 +1226,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      doctests and examples that pass a `Jp` or a `z` where a `c` is due are left open by him, "to decide with the
      orchestrator when we get to it". Recorded in `K_BRIEF.md` §5, `PACKING_PLAN.md` §9 and the orchestrator's
      handoff. What the end-of-arc discussion with the maintainer still holds: the decision log.
+147. **K5's part S stands as three step scripts on a scratch copy** (the selection; the single operations and the
+     shape reads; the tests), all light runs green: after the selection alone the battery is 1,336 bitwise and 48
+     signed zeros, with no rounding; after the single operations 16 arrays move by rounding, exactly the probe
+     kind's `f` and `Jp_norm_sq` (at most 3.81e-16); the junk matrix clean (5,056 runs); the gate flat at `d = 3, 5,
+     8` on the compiled and the traced counts; 25 of 25 mutants killed, each input's entry selection dropped alone
+     among them (a test makes each of the 12 inputs hostile on its own, the reviewer's point). **Accepted from the
+     builder:** `'w'` is selected on exit for every kind; part S changes no message (the whole-supercore reads word
+     their failures as today until part R); two tests the design had under part R or had missed turn red with the
+     selection and are converted in S (one asserted that `ut3_unscale_coordinates` returns its TT supercore as the
+     same object). **A correction to the design's reasoning, for part R's texts:** with selection, selecting after
+     the cast gives the same numbers (the selection also discards the `inf` the cast makes), so "select, then cast"
+     is not pinned by values; what pins it is numpy's overflow warning in the cast, which the cast test turns into
+     a failure.
