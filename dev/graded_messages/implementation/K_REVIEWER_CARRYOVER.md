@@ -1064,3 +1064,15 @@ questions found while preparing).
     `1e30` in its padding; finite, padding exactly 0, real block bitwise the zero-padded gradient.
   - `r3_mutants.py TREE PYTHON [X1 ...]`: 18 mutants (X expected kills, Q questions), the builder's runner rule.
 - **Scratch:** `scratchpad/k5_reviewer3/` (`T/` part T's tree, `S/` the remade part S, `Tpkg/`, `out/`, `dual/`).
+
+### K5, third reviewer: part S reviewed (2026-12-04)
+
+`K5_partS_REVIEW_r1.md`: **SIGN OFF**, five minors (three test gaps found by mutants: unequal padded `rL`/`rR`, the
+uniform one-hot's dtype, the closer's C-2/C-3 repairs unpinned; two record counts).
+- **R2** (part S's suite, `-p r2_witness -p k5_ragged_witness`): 2,006 passed, 95,078 subtests; records
+  `scratchpad/k5_reviewer3/runs/R2.gw*`, log `runs/R2_v.log.gz`: **the reference for part R's "nothing moved"**.
+- **D2** (`r3_dual.py` on 40 files): every DIFFER node of R1 against R2 explained (SZ, RND only in probe `f` and
+  `Jp_norm_sq`, ZEROED junk, or the patched negative controls); records `runs/D2.gw*`. For part R, remake `Tpkg` from
+  part S's commit (`r3_mkT.sh`) and run D2 again: part R should change only raises (S-RAISE-ONLY rows = its refusals,
+  each to be on prose §0's table) and nothing in values.
+- Q1 (exit selection only for `'w'`) is killed by `TestKpAtTTSlack`'s layered control.

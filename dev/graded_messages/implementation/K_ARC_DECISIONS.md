@@ -1314,3 +1314,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      prose. Light runs on the final copy: 51 test files each alone green, every battery array bitwise part S's, the
      gate flat, 53 of 53 mutants killed, the released rows as designed (a ragged mode wider than its width, dropped
      silently in 2026.5.0, is refused; the same packed by the caller is the stated precondition).
+153. **K5's part S approved and committed on `k5-wip`** (2026-12-04, 04:25 CT; signed off in round 1, no
+     blocking or should-fix finding). The reviewer's evidence: the suite with both witnesses (2,006 passed, 95,078
+     subtests; by label 1,998 nodes the same, 12 new, 2 with more labels (74, every one the `'w'` echo), 2 whose
+     labels carry a line number that an import's removal moved); the values on the real modes (109 nodes differ
+     from part T's run and **a dual-engine witness explains every one**: 357,974 engine calls of the suite replayed
+     on a frozen copy of part T's library and compared output by output: rounding only in the uniform probe kind's
+     `f` and `Jp_norm_sq`, signed zeros, junk zeroed where the input held junk, every ragged call bitwise, no
+     refusal added or removed beyond the accepted list); 195 malformed calls (25 change outcome, all in the
+     handover's list); the junk matrix; `jax.grad` with respect to 17 inputs; the gate flat on both jax releases
+     and its test failing on the tree before; the floor; 39 of 43 mutants killed. **The exit selection is pinned**
+     (a mutant keeping it only for `'w'` is killed by the layered control of `TestKpAtTTSlack`). **Minors, carried
+     to K7 (the guards and their coverage):** a test with unequal padded bond widths (a swap of where the two TT
+     widths are read survives: it could only refuse a valid input wrongly); the dtype of the uniform one-hot
+     `'w'`; a test pinning that 0/1 float masks run (the closer's C-2). Corrections of record: the tally differs in
+     16 nodes by label, not 14; the builder's mutants were 25, the closer's M8 the 26th.
