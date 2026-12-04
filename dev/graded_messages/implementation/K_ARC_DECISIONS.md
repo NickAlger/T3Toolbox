@@ -1453,3 +1453,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      lines with them; R, the end state), each as step scripts, each reviewed by a fresh reviewer. What the reviewer
      named as taking the most care: part T's 34 call sites that pass the kind as a variable, and the new tests,
      which the note describes and does not write.
+163. **From the K6 build reviewer's preparation** (2026-12-04, 12:34 CT; its tools on the designer's prototype of part
+     A: 359 arrays bitwise, 5,620 battery cases, 94 of the table's 149 rows being part A's; a witness of the values
+     at K6's functions per test, validated on planted wrong-kind conversions). Three points, ruled: **(1)** part
+     T's bar is "the old names only in the nodes whose subject is today's `kind` argument" (part R's table), and
+     none at R: not "no old name left at T". **(2)** The converters' test loops over kinds include `'entries'`,
+     which gets no successor: at T those subtests keep the old call (they are part R's to remove with their
+     subject); an identity stand-in that keeps a subtest's label and tests nothing is not acceptable. **(3)** Both
+     frontend faces read the last axis of every sample member before any member is checked, so a number in the
+     sample gets a raw `IndexError` (today's function does the same): the new faces are K6's own code, so **part R
+     orders the checks (the members' form before their widths) with a row in the table**, marked as added after
+     the design's sign-off, for the build reviewer to judge.

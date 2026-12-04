@@ -1163,3 +1163,24 @@ What a build reviewer inherits:
   battery does not cover the tests' own values), and the 34 variable-kind conversions read by hand.
 - **Scratch:** `scratchpad/k6_reviewer/` (`A/`, `R/` prototypes of revision 1; records `rec2_*`). May be cleared.
 - Nothing of mine is running. Context at the end of the design: about 80% used; a fresh reviewer takes the builds.
+
+## K6, the build reviewer: prepared (2026-12-04, before part A's handover)
+
+Reviewer of K6's build (Claude), a fresh agent, parts A, T, R as far as its context goes. **Plan:
+`k6/BUILD_REVIEWER_PLAN.md`** (each part's runs in order and its bars; three questions on the design).
+- **My tools (`k6/reviewer_tools/b_*`):** `b_snap.sh OUT` (freeze the working tree, the other sessions' files left
+  out); `b_suite.sh TREE PREFIX [args]` (the suite detached, `-v`, with the witness; prints the PID);
+  `b_witness.py` (pytest plugin: per node, every outermost call of a K6 function by its old or new name normalized
+  to one key, `compare A B` classes SAME / SAME-VALUES / DIFFER / ONLY; validated on hand conversions: a wrong-kind
+  dict inside an `assertRaises` and a to_taylor/to_derivatives swap show as DIFFER); `b_extra.py [--x64]` (bar 2
+  beyond the battery: empty stacks, orders with zeros and three variables, `d = 1`, float16 / complex / int32, mixed
+  precisions, the length's forms, jax f32 and x64, `jit`); `b_records.py old|member` (the rows `k6_today compare`
+  skips); `b_mutants.py list|run TREE OUT` (29 mutants of A's functions and refusals; baseline-red nodes excluded).
+- **Records on my copies** (`scratchpad/k6_build_reviewer/`: `base/` = `git archive HEAD`, `protoA/` = the
+  designer's part-A prototype, `out/`): `k6_today` base = the design reviewer's record (644 arrays); base vs protoA
+  359 bitwise, old rows and arrays 0 differ; battery inprocess 5,620 / 0; `b_extra` 3,688 / 0 (f32 and x64);
+  `refusals.py` on protoA 94 of 149 (A's rows), the other 55 R's; `k6_member` = its record (196); K5's
+  `r4_static.py base protoA`: the 7 + 4 + 11 names, `data_preparation -> contractions`, four `typ.Any`s added.
+- **The base suite log** for part A's tally is `k5/partR_final_suite_v.log.gz` (the library has not changed since
+  K5's `9bf45937`): 2,034 passed, 95,204 subtests.
+- Nothing of mine is running.
