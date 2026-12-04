@@ -1216,3 +1216,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      plan phase when it is reached; nothing of it is done inside K5 to K7); (b) **`sampling_variables.
      frame_padded_width(frame) -> int`** is the public reader of a uniform frame's padded width (K5's part R; a
      `TypeError` on a ragged frame).
+146. **From the maintainer (2026-12-03, 18:20 CT), decisions of his other session that change this arc's schedule
+     (`dev/validator/FOR_THE_REFACTOR.md`, updated; its `DECISIONS.md` ruling 18):** (a) **the `typ.Any` audit
+     moves out of Part 1, to the beginning of the matcher arc** (it was to follow K7; it is a pass over the same
+     signatures as the matcher's, and its list of the ones that stay starts that arc's list of exceptions): Part 1
+     closes with that debt open, by decision; the rule for a slice is unchanged (annotate what Python can express;
+     each handover lists what it leaves, with reasons). (b) **P19 fixes what is stale in the two signature-convention
+     pages and leaves their grammar to the matcher arc.** (c) On the seed-route slice (entries 144, 145): the
+     doctests and examples that pass a `Jp` or a `z` where a `c` is due are left open by him, "to decide with the
+     orchestrator when we get to it". Recorded in `K_BRIEF.md` §5, `PACKING_PLAN.md` §9 and the orchestrator's
+     handoff. What the end-of-arc discussion with the maintainer still holds: the decision log.

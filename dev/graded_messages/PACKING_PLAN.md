@@ -885,6 +885,12 @@ regions are zero").
   name, a public way to turn a forward-order `c`, the doctests and examples that pass a `Jp` or a `z` where a `c` is
   due, and whether holding a `c` as `Jp` is then refused. Its evidence: each of the 18 wrappers bitwise what it
   returns today, on every kind and both layers. It comes with the small `from_t3` slice, in either order.
+- **Moved out of Part 1, 2026-12-03 (the maintainer's rulings in his other session, `dev/validator/DECISIONS.md` ruling
+  18; `implementation/K_ARC_DECISIONS.md` 146):** the audit of `typ.Any`, which was to follow K7, goes to the
+  beginning of the matcher arc (between Part 1 and Part 2); and in **P19** the two signature-convention pages
+  (`docs/contributor/signature_style.md`, `docs/reading_signatures.md`) get only what is stale in them fixed (both
+  pages' example signature is of a function no longer in the code), their grammar being rewritten once, by the
+  matcher arc.
 - **P17** (examples and pages): its list gains the packing line of every uniform example and the two weights of
   every weighted one. `point_value_and_gradient` takes the batch of §4.3 (the frontend's in the frontend, its `.data` in the backend).
 - **P18** (the dry port): T3Polynomial's per-order weights are a block weight; its per-component weight a full weight with

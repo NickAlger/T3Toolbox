@@ -44,8 +44,8 @@ happened since, and where to pick up:**
 - **Ruled by the maintainer during the arc:** the name `RaggedOrPacked`; no alias for the plain union (the exact
   type written out: entries 92, 103, 109: the long annotation of the ragged entries index stays); examples of every
   main way of asking for entries (entry 109: done for the ragged layer in K3; K4 owes the uniform ones). Nothing
-  waits for him now. After the arc: the discussion of the decision log, and the audit of `typ.Any` in the sampling
-  layer and downstream (`backend/sampling_definitions.py` exempt).
+  waits for him now. After the arc: the discussion of the decision log (the audit of `typ.Any` has moved to the
+  matcher arc: entry 146).
 - **The working tree** is on `graded-messages`; the untracked files at the repository root
   (`release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`) are the maintainer's and are left alone.
 
@@ -59,10 +59,12 @@ happened since, and where to pick up:**
 - The M arc's logged decisions were ruled in the same session (`M_ARC_DECISIONS.md`, last section). Still pending with
   the maintainer, and not this arc's: the sampling audit's decisions 3 (corewise placement) and 4 (the name
   "Hessian"). After K7: the small `from_t3` slice and **the seed-route slice for `c`** (added 2026-12-03; `K_ARC_DECISIONS.md` 144, 145; `PACKING_PLAN.md` §9), then P17, P18, P19 (P20 is K0 now).
-- **After K7, with the maintainer (his request, 2026-11-25): an audit of every `typ.Any` in the sampling layer and
-  what is downstream**, case by case: why it is there, and whether it can be made strict (`sampling_definitions` is
-  exempt, his ruling). The handovers of K1 to K7
-  list the ones each slice leaves (`K_BRIEF.md` §5); the count before K1 is in `K_ARC_DECISIONS.md`.
+- **The audit of every `typ.Any` in the sampling layer and what is downstream** (the maintainer's request,
+  2026-11-25: case by case, why it is there and whether it can be made strict; `sampling_definitions` exempt) **was
+  planned after K7 and was moved by him on 2026-12-03 to the beginning of the matcher arc, between Part 1 and Part
+  2** (`K_ARC_DECISIONS.md` 146; `dev/validator/FOR_THE_REFACTOR.md` item 6): Part 1 closes with that debt open, by
+  decision. The handovers of K1 to K7 go on listing the ones each slice leaves (`K_BRIEF.md` §5): that list is what
+  the audit starts from; the count before K1 is in `K_ARC_DECISIONS.md`.
 - Untracked files to leave alone: `release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`.
 
 ## 2. Read these on resuming, in this order
