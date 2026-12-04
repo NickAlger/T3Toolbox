@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-03, 16:13 CT, when K4 was squashed and pushed)
+## 0. RESUME HERE (written 2026-12-03, 21:10 CT, in the middle of K5's build)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -12,13 +12,29 @@ happened since, and where to pick up:**
 - **K0** (`282b46a9`), **K1** (`6229d101`), **K2** (`8771fe33`), **K3** (`13439805`) and **K4** (`614676f9`, "K4: the
   frontend takes one form per layer; PackedVectors") **are done** and on `graded-messages` on the remote. The side
   branches `k1-wip`, `k3-wip` and `k4-wip` are kept (local and remote) as the record of the parts; nothing is built
-  on them. **Read K4's CI on both legs if `LOG.md` does not record it** (the push was at 16:13 CT; hold other
-  pushes while it runs: a push restarts it).
-- **The next slice is K5: the uniform backend takes packed only** (the plan's §7 "K5": the uniform backend's own
-  automatic conversion removed (`pack_if_ragged`, the `ut3_*`/`utv_*` twins' mirroring); selection masking in the
-  engine, before the cast; `inf` and `nan` in the padding of the data; the packers' re-export from `ut3_operations`
-  removed; the program-size gate). What K1 to K4 leave for it: `LOG.md`'s entries "K1 complete" to "K4 complete"
-  ("Left to later slices"), `K4_partR_HANDOVER.md` §6, and `K_ARC_DECISIONS.md` (search "K5").
+  on them. K4's CI is green on both legs (`LOG.md`).
+- **K5, the uniform backend takes packed only, is being built on the side branch `k5-wip`** (checked out; pushed;
+  written 2026-12-03, 21:10 CT). Its design is signed off (`K5_DESIGN_NOTE.md`, revision 1; `k5/prose_edits.md`;
+  `K_ARC_DECISIONS.md` 141 to 148). Three parts, each as step scripts in `k5/steps/` (`TREE=<dir> ./remake.sh
+  <steps>`):
+  - **Part T, the tests whose call form changes, converted on the unchanged library: ON THE WORKING TREE, IN
+    REVIEW, NOT COMMITTED** (the uncommitted diff of `tests/`; backed up on the remote as
+    `k5-partT-unreviewed-backup`). Handover `K5_partT_HANDOVER.md`: suite 1,996 passed, every base node equal, 5 new
+    nodes; 21 nodes left for parts S and R (`k5/partT_LEFT_FOR_PARTS_S_AND_R.txt`). The second K5 reviewer reviews
+    it (`K5_partT_REVIEW_r1.md` when written). **On sign-off: commit `tests/` on `k5-wip` ("K5 part T"), delete the
+    backup branch, tell part S's closer the tree and the machine are its.**
+  - **Part S, the engine (selection masking; the single-operation data-space steps; the shape reads; the junk and
+    gate tests): step scripts `S1 S2 S3_tests`, proven on a scratch copy by light runs only** (`K5_partS_BUILD_NOTES.md`,
+    `k5/partS_progress.md`). One test of its own is red with it (entry 148) and its closer fixes that on a copy now;
+    after part T's commit the closer applies part S to the tree, makes the full runs and writes
+    `K5_partS_HANDOVER.md`. The same reviewer takes it if its context allows; otherwise a third, from
+    `k5/REVIEWER2_PLAN.md`.
+  - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: step scripts `R1` to `R5_tests`, proven
+    on a scratch copy** (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`); left to a successor: the steps'
+    annotations of the prose's §1, the mutants, the released rows on the built tree, the gate.
+  - **Then:** squash `k5-wip` onto `graded-messages` (`git merge --squash`, the code first, the records after),
+    push, read CI on both legs with a notifying background watch (hold other pushes while it runs), the log entry,
+    K6.
 - **Ruled by the maintainer during K5:** the name `sampling_variables.frame_padded_width(frame)` (part R's);
   **a slice after K7 and before P17 for the seed route of `c`** (entries 144, 145: plan it when K7 is done).
 - **Another session of the maintainer's** reads the library and writes its own documents under `dev/` (entry 138:
