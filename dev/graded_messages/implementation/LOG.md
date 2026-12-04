@@ -1874,3 +1874,6 @@ transpose call with `c` first (`K5_partR_HANDOVER.md`'s list).
 lasts about one phase); every part's first full suite run found something the light runs had not, or a successor's
 fresh reading did (entries 148, 149, 152); a ruling of mine on what code is reachable was wrong and was caught by
 the builder's trace before it was built (entries 154, 155).
+
+K5's CI (`9bf45937`, read on the records commit `f7520d38` after it, the same code): green on both legs (py3.11 /
+numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs.
