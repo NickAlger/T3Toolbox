@@ -1,0 +1,318 @@
+# typed signature comments in the current tree: 298 of 4915 comments (7593 records)
+
+  54  t3toolbox/backend/ut3_sampling.py
+  46  t3toolbox/tucker_tensor_train.py
+  30  t3toolbox/uniform_tucker_tensor_train.py
+  30  t3toolbox/backend/apply.py
+  30  t3toolbox/backend/probing.py
+  22  t3toolbox/backend/entries.py
+  15  t3toolbox/backend/utv_sampling.py
+  14  t3toolbox/uniform_manifold.py
+  13  t3toolbox/manifold.py
+  11  t3toolbox/backend/jets.py
+   9  t3toolbox/backend/data_preparation.py
+   6  t3toolbox/fitting.py
+   5  t3toolbox/backend/packing.py
+   4  t3toolbox/backend/fitting.py
+   4  t3toolbox/backend/optimizers.py
+   3  t3toolbox/backend/sampling_variables.py
+   2  t3toolbox/backend/sampling_steps.py
+
+t3toolbox/fitting.py:428  LeastSquaresBatch.data_metric  param r  [Y*]  Y*, of the type of z, in the form of this batch
+t3toolbox/fitting.py:430  LeastSquaresBatch.data_metric  return ->  [Y]  M r: Y, in r's form
+t3toolbox/fitting.py:479  rescale_coordinates  param sample  [P_in_i⊗V_i]  the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/fitting.py:480  rescale_coordinates  param y  [Y*]  Y*, the data: probe len=d, elm_shape=F+W+(Ni,); apply F+W
+t3toolbox/fitting.py:483  rescale_coordinates  return ->  [P_in_i⊗V_i]  the sample: P_in_i⊗V_i, every slot of every input jet times its mode's scales
+t3toolbox/fitting.py:485  rescale_coordinates  return ->  [Y*]  y: Y*; for probe, mode i's data divided by scales[i]; for apply, as given
+t3toolbox/manifold.py:702  T3Tangent.probe  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/manifold.py:704  T3Tangent.probe  return ->  [P⊗V_i*]  Jp: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+t3toolbox/manifold.py:764  T3Tangent.probe_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/manifold.py:765  T3Tangent.probe_transpose  param c  [P*⊗V_i]  P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+t3toolbox/manifold.py:768  T3Tangent.probe_transpose  return ->  [X*]  X*, in a T3Tangent at frame (before the projection);
+t3toolbox/manifold.py:849  T3Tangent.apply  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/manifold.py:851  T3Tangent.apply  return ->  [P]  Jp: P, shape=F+W+K+C
+t3toolbox/manifold.py:901  T3Tangent.entries  return ->  [ℝ]  Jp: ℝ, shape=W+K+C
+t3toolbox/manifold.py:943  T3Tangent.apply_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/manifold.py:944  T3Tangent.apply_transpose  param c  [P*]  P*, shape=F+W+[K]+C
+t3toolbox/manifold.py:947  T3Tangent.apply_transpose  return ->  [X*]  X*, in a T3Tangent at frame (before the projection);
+t3toolbox/manifold.py:993  T3Tangent.entries_transpose  param c  [ℝ]  ℝ, shape=W+[K]+C
+t3toolbox/manifold.py:995  T3Tangent.entries_transpose  return ->  [X*]  X*, in a T3Tangent at frame (before the projection);
+t3toolbox/tucker_tensor_train.py:3459  TuckerTensorTrain.entries  return ->  [ℝ]  z: ℝ, shape=W+C
+t3toolbox/tucker_tensor_train.py:3602  TuckerTensorTrain.apply  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/tucker_tensor_train.py:3604  TuckerTensorTrain.apply  return ->  [P]  z: P, shape=F+W+C
+t3toolbox/tucker_tensor_train.py:3698  TuckerTensorTrain.probe  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/tucker_tensor_train.py:3700  TuckerTensorTrain.probe  return ->  [P⊗V_i*]  z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)
+t3toolbox/tucker_tensor_train.py:3805  TuckerTensorTrain.probe_ambient_transpose  param ww  [V_i]  probe vectors: V_i, len=d, elm_shape=W+(Ni,)
+t3toolbox/tucker_tensor_train.py:3806  TuckerTensorTrain.probe_ambient_transpose  param c  [V_i]  V_i, len=d, elm_shape=W+C+(Ni,)
+t3toolbox/tucker_tensor_train.py:3808  TuckerTensorTrain.probe_ambient_transpose  return ->  [E*]  CP factors: E*, len=d, elm_shape=stack+(R,Ni)
+t3toolbox/tucker_tensor_train.py:3870  TuckerTensorTrain.probe_corewise_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/tucker_tensor_train.py:3871  TuckerTensorTrain.probe_corewise_transpose  param c  [P*⊗V_i]  P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+t3toolbox/tucker_tensor_train.py:3875  TuckerTensorTrain.probe_corewise_transpose  return ->  [X*]  Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
+t3toolbox/tucker_tensor_train.py:3876  TuckerTensorTrain.probe_corewise_transpose  return ->  [X*]  TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
+t3toolbox/tucker_tensor_train.py:3924  TuckerTensorTrain.apply_ambient_transpose  param ww  [V_i]  apply vectors: V_i, len=d, elm_shape=W+(Ni,)
+t3toolbox/tucker_tensor_train.py:3925  TuckerTensorTrain.apply_ambient_transpose  param c  [ℝ]  ℝ, shape=W+C
+t3toolbox/tucker_tensor_train.py:3927  TuckerTensorTrain.apply_ambient_transpose  return ->  [E*]  CP factors: E*, len=d, elm_shape=stack+(R,Ni)
+t3toolbox/tucker_tensor_train.py:3996  TuckerTensorTrain.entries_ambient_transpose  param c  [ℝ]  ℝ, shape=W+C
+t3toolbox/tucker_tensor_train.py:3998  TuckerTensorTrain.entries_ambient_transpose  return ->  [E*]  CP factors: E*, len=d, elm_shape=stack+(R,Ni)
+t3toolbox/tucker_tensor_train.py:4049  TuckerTensorTrain.apply_corewise_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/tucker_tensor_train.py:4050  TuckerTensorTrain.apply_corewise_transpose  param c  [P*]  P*, shape=F+W+[K]+C
+t3toolbox/tucker_tensor_train.py:4054  TuckerTensorTrain.apply_corewise_transpose  return ->  [X*]  Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
+t3toolbox/tucker_tensor_train.py:4055  TuckerTensorTrain.apply_corewise_transpose  return ->  [X*]  TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
+t3toolbox/tucker_tensor_train.py:4114  TuckerTensorTrain.entries_corewise_transpose  param c  [ℝ]  ℝ, shape=W+[K]+C
+t3toolbox/tucker_tensor_train.py:4117  TuckerTensorTrain.entries_corewise_transpose  return ->  [X*]  Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
+t3toolbox/tucker_tensor_train.py:4118  TuckerTensorTrain.entries_corewise_transpose  return ->  [X*]  TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
+t3toolbox/tucker_tensor_train.py:4141  TuckerTensorTrain.probe_corewise_tangent  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/tucker_tensor_train.py:4142  TuckerTensorTrain.probe_corewise_tangent  param core_directions  [X]  X, (tucker_dirs, tt_dirs): the cores' shapes with K
+t3toolbox/tucker_tensor_train.py:4144  TuckerTensorTrain.probe_corewise_tangent  return ->  [P⊗V_i*]  J x_dot: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+t3toolbox/tucker_tensor_train.py:4182  TuckerTensorTrain.apply_corewise_tangent  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/tucker_tensor_train.py:4183  TuckerTensorTrain.apply_corewise_tangent  param core_directions  [X]  X, (tucker_dirs, tt_dirs): the cores' shapes with K
+t3toolbox/tucker_tensor_train.py:4185  TuckerTensorTrain.apply_corewise_tangent  return ->  [P]  J x_dot: P, shape=F+W+K+C
+t3toolbox/tucker_tensor_train.py:4197  TuckerTensorTrain.entries_corewise_tangent  param core_directions  [X]  X, (tucker_dirs, tt_dirs): the cores' shapes with K
+t3toolbox/tucker_tensor_train.py:4198  TuckerTensorTrain.entries_corewise_tangent  return ->  [ℝ]  J x_dot: ℝ, shape=W+K+C
+t3toolbox/tucker_tensor_train.py:4206  TuckerTensorTrain.probe_corewise_hessian  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/tucker_tensor_train.py:4207  TuckerTensorTrain.probe_corewise_hessian  param c  [P*⊗V_i]  P*⊗V_i, len=d, elm_shape=F+W+C+(Ni,)
+t3toolbox/tucker_tensor_train.py:4208  TuckerTensorTrain.probe_corewise_hessian  param core_directions  [X]  X, (tucker_dirs, tt_dirs): the cores' shapes with K
+t3toolbox/tucker_tensor_train.py:4212  TuckerTensorTrain.probe_corewise_hessian  return ->  [X*]  Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
+t3toolbox/tucker_tensor_train.py:4213  TuckerTensorTrain.probe_corewise_hessian  return ->  [X*]  TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
+t3toolbox/tucker_tensor_train.py:4253  TuckerTensorTrain.apply_corewise_hessian  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/tucker_tensor_train.py:4254  TuckerTensorTrain.apply_corewise_hessian  param c  [P*]  P*, shape=F+W+C
+t3toolbox/tucker_tensor_train.py:4255  TuckerTensorTrain.apply_corewise_hessian  param core_directions  [X]  X, (tucker_dirs, tt_dirs): the cores' shapes with K
+t3toolbox/tucker_tensor_train.py:4259  TuckerTensorTrain.apply_corewise_hessian  return ->  [X*]  Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
+t3toolbox/tucker_tensor_train.py:4260  TuckerTensorTrain.apply_corewise_hessian  return ->  [X*]  TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
+t3toolbox/tucker_tensor_train.py:4274  TuckerTensorTrain.entries_corewise_hessian  param c  [ℝ]  ℝ, shape=W+C
+t3toolbox/tucker_tensor_train.py:4275  TuckerTensorTrain.entries_corewise_hessian  param core_directions  [X]  X, (tucker_dirs, tt_dirs): the cores' shapes with K
+t3toolbox/tucker_tensor_train.py:4278  TuckerTensorTrain.entries_corewise_hessian  return ->  [X*]  Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
+t3toolbox/tucker_tensor_train.py:4279  TuckerTensorTrain.entries_corewise_hessian  return ->  [X*]  TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
+t3toolbox/uniform_manifold.py:553  UT3Tangent.probe  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_manifold.py:556  UT3Tangent.probe  return ->  [P⊗V_i*]  Jp: P⊗V_i*, (d,)+F+W+K+C+(N,), mode_sizes = self.shape
+t3toolbox/uniform_manifold.py:591  UT3Tangent.apply  return ->  [P]  Jp: P, shape=F+W+K+C
+t3toolbox/uniform_manifold.py:615  UT3Tangent.entries  param index  [index^d]  index^d, shape=(d,)+W, an integer dtype (not bool): one array
+t3toolbox/uniform_manifold.py:617  UT3Tangent.entries  return ->  [ℝ]  Jp: ℝ, shape=W+K+C
+t3toolbox/uniform_manifold.py:641  UT3Tangent.probe_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = frame.shape
+t3toolbox/uniform_manifold.py:643  UT3Tangent.probe_transpose  param c  [P*⊗V_i]  P*⊗V_i, (d,)+F+W+[K]+C+(N,), mode_sizes = frame.shape
+t3toolbox/uniform_manifold.py:646  UT3Tangent.probe_transpose  return ->  [X*]  X*, in a UT3Tangent at frame (before the projection);
+t3toolbox/uniform_manifold.py:692  UT3Tangent.apply_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = frame.shape
+t3toolbox/uniform_manifold.py:694  UT3Tangent.apply_transpose  param c  [P*]  P*, shape=F+W+[K]+C
+t3toolbox/uniform_manifold.py:697  UT3Tangent.apply_transpose  return ->  [X*]  X*, in a UT3Tangent at frame (before the projection);
+t3toolbox/uniform_manifold.py:713  UT3Tangent.entries_transpose  param index  [index^d]  index^d, shape=(d,)+W, an integer dtype (not bool): one array
+t3toolbox/uniform_manifold.py:715  UT3Tangent.entries_transpose  param c  [ℝ]  ℝ, shape=W+[K]+C
+t3toolbox/uniform_manifold.py:717  UT3Tangent.entries_transpose  return ->  [X*]  X*, in a UT3Tangent at frame (before the projection);
+t3toolbox/uniform_tucker_tensor_train.py:749  UniformTuckerTensorTrain.entries  param index  [index^d]  index^d, shape=(d,)+W, an integer dtype (not bool): one array
+t3toolbox/uniform_tucker_tensor_train.py:751  UniformTuckerTensorTrain.entries  return ->  [ℝ]  z: ℝ, shape=W+C
+t3toolbox/uniform_tucker_tensor_train.py:797  UniformTuckerTensorTrain.apply  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:800  UniformTuckerTensorTrain.apply  return ->  [P]  z: P, shape=F+W+C
+t3toolbox/uniform_tucker_tensor_train.py:837  UniformTuckerTensorTrain.probe  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:840  UniformTuckerTensorTrain.probe  return ->  [P⊗V_i*]  z: P⊗V_i*, (d,)+F+W+C+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:883  UniformTuckerTensorTrain.apply_corewise_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:885  UniformTuckerTensorTrain.apply_corewise_transpose  param c  [P*]  P*, shape=F+W+[K]+C
+t3toolbox/uniform_tucker_tensor_train.py:930  UniformTuckerTensorTrain.entries_corewise_transpose  param index  [index^d]  index^d, shape=(d,)+W, an integer dtype (not bool): one array
+t3toolbox/uniform_tucker_tensor_train.py:932  UniformTuckerTensorTrain.entries_corewise_transpose  param c  [ℝ]  ℝ, shape=W+[K]+C
+t3toolbox/uniform_tucker_tensor_train.py:946  UniformTuckerTensorTrain.probe_corewise_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:948  UniformTuckerTensorTrain.probe_corewise_transpose  param c  [P*⊗V_i]  P*⊗V_i, (d,)+F+W+[K]+C+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:968  UniformTuckerTensorTrain.probe_corewise_tangent  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:970  UniformTuckerTensorTrain.probe_corewise_tangent  param core_directions  [X]  X, (tucker, tt) supercores (d,)+K+C+(...): the point's sizes
+t3toolbox/uniform_tucker_tensor_train.py:973  UniformTuckerTensorTrain.probe_corewise_tangent  return ->  [P⊗V_i*]  J x_dot: P⊗V_i*, (d,)+F+W+K+C+(N,), mode_sizes =
+t3toolbox/uniform_tucker_tensor_train.py:988  UniformTuckerTensorTrain.probe_corewise_hessian  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:990  UniformTuckerTensorTrain.probe_corewise_hessian  param c  [P*⊗V_i]  P*⊗V_i, (d,)+F+W+C+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:991  UniformTuckerTensorTrain.probe_corewise_hessian  param core_directions  [X]  X, (tucker, tt) supercores (d,)+K+C+(...): the point's sizes
+t3toolbox/uniform_tucker_tensor_train.py:1011  UniformTuckerTensorTrain.apply_corewise_tangent  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:1013  UniformTuckerTensorTrain.apply_corewise_tangent  param core_directions  [X]  X, (tucker, tt) supercores (d,)+K+C+(...): the point's sizes
+t3toolbox/uniform_tucker_tensor_train.py:1016  UniformTuckerTensorTrain.apply_corewise_tangent  return ->  [P]  J x_dot: P, shape=F+W+K+C
+t3toolbox/uniform_tucker_tensor_train.py:1028  UniformTuckerTensorTrain.apply_corewise_hessian  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+t3toolbox/uniform_tucker_tensor_train.py:1030  UniformTuckerTensorTrain.apply_corewise_hessian  param c  [P*]  P*, shape=F+W+C
+t3toolbox/uniform_tucker_tensor_train.py:1031  UniformTuckerTensorTrain.apply_corewise_hessian  param core_directions  [X]  X, (tucker, tt) supercores (d,)+K+C+(...): the point's sizes
+t3toolbox/uniform_tucker_tensor_train.py:1050  UniformTuckerTensorTrain.entries_corewise_tangent  param index  [index^d]  index^d, shape=(d,)+W, an integer dtype (not bool): one array
+t3toolbox/uniform_tucker_tensor_train.py:1052  UniformTuckerTensorTrain.entries_corewise_tangent  param core_directions  [X]  X, (tucker, tt) supercores (d,)+K+C+(...): the point's sizes
+t3toolbox/uniform_tucker_tensor_train.py:1054  UniformTuckerTensorTrain.entries_corewise_tangent  return ->  [ℝ]  J x_dot: ℝ, shape=W+K+C
+t3toolbox/uniform_tucker_tensor_train.py:1065  UniformTuckerTensorTrain.entries_corewise_hessian  param index  [index^d]  index^d, shape=(d,)+W, an integer dtype (not bool): one array
+t3toolbox/uniform_tucker_tensor_train.py:1067  UniformTuckerTensorTrain.entries_corewise_hessian  param c  [ℝ]  ℝ, shape=W+C
+t3toolbox/uniform_tucker_tensor_train.py:1068  UniformTuckerTensorTrain.entries_corewise_hessian  param core_directions  [X]  X, (tucker, tt) supercores (d,)+K+C+(...): the point's sizes
+t3toolbox/backend/apply.py:39  t3_apply  param x  [X]  the point: X, (tucker_cores, tt_cores), elm_shapes C+(nDi,Ni), C+(ri,nDi,r(i+1))
+t3toolbox/backend/apply.py:41  t3_apply  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/apply.py:43  t3_apply  return ->  [P]  z: P, shape=F+W+C
+t3toolbox/backend/apply.py:73  t3_apply_ambient_transpose  param ww  [V_i]  apply vectors: V_i, len=d, elm_shape=W+(Ni,)
+t3toolbox/backend/apply.py:74  t3_apply_ambient_transpose  param c  [ℝ]  ℝ, shape=W+C
+t3toolbox/backend/apply.py:142  tv_apply  param variations  [X]  X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
+t3toolbox/backend/apply.py:143  tv_apply  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/apply.py:145  tv_apply  return ->  [P]  Jp: P, shape=F+W+K+C
+t3toolbox/backend/apply.py:175  tv_apply_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/apply.py:176  tv_apply_transpose  param c  [P*]  P*, shape=F+W+[K]+C
+t3toolbox/backend/apply.py:180  tv_apply_transpose  return ->  [X*]  V blocks: X*, len=d, elm_shape=[W]+[K]+C+(nUi,Ni)
+t3toolbox/backend/apply.py:181  tv_apply_transpose  return ->  [X*]  H blocks: X*, len=d, elm_shape=[W]+[K]+C+(rLi,nDi,rR(i+1))
+t3toolbox/backend/apply.py:223  t3_apply_corewise_tangent  param x  [X]  the point: X, (B, G), whose cores the directions vary
+t3toolbox/backend/apply.py:224  t3_apply_corewise_tangent  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/apply.py:225  t3_apply_corewise_tangent  param core_directions  [X]  X, (B_dot, G_dot), the shapes of B, G with K+C
+t3toolbox/backend/apply.py:227  t3_apply_corewise_tangent  return ->  [P]  J x_dot: P, shape=F+W+K+C
+t3toolbox/backend/apply.py:270  t3_apply_corewise_transpose  param x  [X]  the point: X, (tucker_cores, tt_cores)
+t3toolbox/backend/apply.py:271  t3_apply_corewise_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/apply.py:272  t3_apply_corewise_transpose  param c  [P*]  P*, shape=F+W+[K]+C
+t3toolbox/backend/apply.py:276  t3_apply_corewise_transpose  return ->  [X*]  Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
+t3toolbox/backend/apply.py:277  t3_apply_corewise_transpose  return ->  [X*]  TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,nDi,r(i+1))
+t3toolbox/backend/apply.py:320  t3_apply_corewise_hessian  param x  [X]  the point: X, (B, G), whose cores the directions vary
+t3toolbox/backend/apply.py:321  t3_apply_corewise_hessian  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/apply.py:322  t3_apply_corewise_hessian  param c  [P*]  P*, shape=F+W+C
+t3toolbox/backend/apply.py:323  t3_apply_corewise_hessian  param core_directions  [X]  X, (B_dot, G_dot), the shapes of B, G with K+C
+t3toolbox/backend/apply.py:327  t3_apply_corewise_hessian  return ->  [X*]  Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
+t3toolbox/backend/apply.py:328  t3_apply_corewise_hessian  return ->  [X*]  TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
+t3toolbox/backend/apply.py:377  dense_apply  param T  [E]  E, shape=C+(N0,...,N(d-1))
+t3toolbox/backend/apply.py:378  dense_apply  param ww  [P_in_i⊗V_i]  the input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/apply.py:380  dense_apply  return ->  [P]  z: P, shape=F+W+C
+t3toolbox/backend/data_preparation.py:133  data_block_norms  param y  [Y*]  the data: Y*, probe len=d, elm_shape=F+W+(Ni,); apply F+W; entries W
+t3toolbox/backend/data_preparation.py:282  rescale_direction  param sample  [P_in_i⊗V_i]  the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/data_preparation.py:283  rescale_direction  param y  [Y*]  Y*, the data: probe len=d, elm_shape=F+W+(Ni,); apply F+W
+t3toolbox/backend/data_preparation.py:287  rescale_direction  return ->  [P_in_i⊗V_i]  the sample: P_in_i⊗V_i, the input jets rescaled, a tuple
+t3toolbox/backend/data_preparation.py:288  rescale_direction  return ->  [Y*]  y: Y*, same shapes, rescaled the same way
+t3toolbox/backend/data_preparation.py:394  rescale_coordinates  param sample  [P_in_i⊗V_i]  the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/data_preparation.py:395  rescale_coordinates  param y  [Y*]  Y*, the data: probe len=d, elm_shape=F+W+(Ni,); apply F+W
+t3toolbox/backend/data_preparation.py:398  rescale_coordinates  return ->  [P_in_i⊗V_i]  the sample: P_in_i⊗V_i, every slot of every input jet times its mode's scales
+t3toolbox/backend/data_preparation.py:400  rescale_coordinates  return ->  [Y*]  y: Y*; for probe, mode i's data divided by scales[i]; for apply, as given
+t3toolbox/backend/entries.py:48  t3_entries  param x  [X]  the point: X, (tucker_cores, tt_cores), elm_shapes C+(nDi,Ni), C+(ri,nDi,r(i+1))
+t3toolbox/backend/entries.py:54  t3_entries  return ->  [ℝ]  z: ℝ, shape=W+C
+t3toolbox/backend/entries.py:99  t3_entries_ambient_transpose  param c  [ℝ]  ℝ, shape=W+C
+t3toolbox/backend/entries.py:153  tv_entries  param variations  [X]  X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
+t3toolbox/backend/entries.py:158  tv_entries  return ->  [ℝ]  Jp: ℝ, shape=W+K+C
+t3toolbox/backend/entries.py:192  tv_entries_transpose  param c  [ℝ]  ℝ, shape=W+[K]+C
+t3toolbox/backend/entries.py:195  tv_entries_transpose  return ->  [X*]  V blocks: X*, len=d, elm_shape=[W]+[K]+C+(nUi,Ni)
+t3toolbox/backend/entries.py:196  tv_entries_transpose  return ->  [X*]  H blocks: X*, len=d, elm_shape=[W]+[K]+C+(rLi,nDi,rR(i+1))
+t3toolbox/backend/entries.py:238  t3_entries_corewise_tangent  param x  [X]  the point: X, (B, G), whose cores the directions vary
+t3toolbox/backend/entries.py:243  t3_entries_corewise_tangent  param core_directions  [X]  X, (B_dot, G_dot), the shapes of B, G with K+C
+t3toolbox/backend/entries.py:244  t3_entries_corewise_tangent  return ->  [ℝ]  J x_dot: ℝ, shape=W+K+C
+t3toolbox/backend/entries.py:287  t3_entries_corewise_transpose  param x  [X]  the point: X, (tucker_cores, tt_cores)
+t3toolbox/backend/entries.py:292  t3_entries_corewise_transpose  param c  [ℝ]  ℝ, shape=W+[K]+C
+t3toolbox/backend/entries.py:295  t3_entries_corewise_transpose  return ->  [X*]  Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
+t3toolbox/backend/entries.py:296  t3_entries_corewise_transpose  return ->  [X*]  TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,nDi,r(i+1))
+t3toolbox/backend/entries.py:339  t3_entries_corewise_hessian  param x  [X]  the point: X, (B, G), whose cores the directions vary
+t3toolbox/backend/entries.py:344  t3_entries_corewise_hessian  param c  [ℝ]  ℝ, shape=W+C
+t3toolbox/backend/entries.py:345  t3_entries_corewise_hessian  param core_directions  [X]  X, (B_dot, G_dot), the shapes of B, G with K+C
+t3toolbox/backend/entries.py:348  t3_entries_corewise_hessian  return ->  [X*]  Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
+t3toolbox/backend/entries.py:349  t3_entries_corewise_hessian  return ->  [X*]  TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
+t3toolbox/backend/entries.py:398  dense_entries  param T  [E]  E, shape=C+(N0,...,N(d-1))
+t3toolbox/backend/entries.py:403  dense_entries  return ->  [ℝ]  z: ℝ, shape=W+C
+t3toolbox/backend/fitting.py:198  LeastSquaresBatch.data_metric  param r  [Y*]  Y*, of the type of z (no K), on this batch's samples
+t3toolbox/backend/fitting.py:199  LeastSquaresBatch.data_metric  return ->  [Y]  M r: Y, gamma * block_weight**2 * full_weight**2 * r, in r's form
+t3toolbox/backend/fitting.py:649  LeastSquaresOracle.query  param variations  [X]  X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
+t3toolbox/backend/fitting.py:650  LeastSquaresOracle.query  param core_directions  [X]  X, (D_dot, L_dot): Kp
+t3toolbox/backend/jets.py:555  probe_jet_to_dual_jet  return ->  [Y]  Y, turned: the metric at gamma = 1, every jet axis flipped;
+t3toolbox/backend/jets.py:661  apply_jet_to_dual_jet  return ->  [Y]  Y, turned: the metric at gamma = 1, every jet axis flipped;
+t3toolbox/backend/jets.py:742  probe_dual_jet_to_jet  param dual_jet  [Y]  Y, turned: len=d, elm_shape=F+W+[K]+C+(Ni,)
+t3toolbox/backend/jets.py:814  apply_dual_jet_to_jet  param dual_jet  [Y]  Y, turned: shape=F+W+[K]+C
+t3toolbox/backend/jets.py:926  probe_data_metric  return ->  [Y]  M r: Y, in r's form
+t3toolbox/backend/jets.py:1017  apply_data_metric  return ->  [Y]  M r: Y, r's shape
+t3toolbox/backend/jets.py:1075  entries_data_metric  return ->  [Y]  M r: Y, r's shape
+t3toolbox/backend/jets.py:1485  affine_jet  param ww  [V_i]  V_i, len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)
+t3toolbox/backend/jets.py:1486  affine_jet  param directions  [V_i]  V_i, m of them, each of the form and shapes of ww
+t3toolbox/backend/jets.py:1487  affine_jet  return ->  [P_in_i⊗V_i]  P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
+t3toolbox/backend/jets.py:1598  index_to_one_hot  return ->  [V_i]  e_index: V_i, len=d, elm_shape=W+(Ni,), in the default float dtype
+t3toolbox/backend/optimizers.py:225  Oracle.query  param variations  [X]  X, (V, H): JtJp, Jp_norm_sq, Jp
+t3toolbox/backend/optimizers.py:226  Oracle.query  param core_directions  [X]  X, (D_dot, L_dot): Kp
+t3toolbox/backend/optimizers.py:384  LocalModel.jacobian  param self  [Y*]  J Π p: Y*, of the type of z with K (the oracle's optional Jp)
+t3toolbox/backend/optimizers.py:384  LocalModel.jacobian  param p  [Y*]  J Π p: Y*, of the type of z with K (the oracle's optional Jp)
+t3toolbox/backend/packing.py:525  check_vectors  param vectors  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/packing.py:684  check_probe_data  param sample  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
+t3toolbox/backend/packing.py:731  check_apply_data  param sample  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
+t3toolbox/backend/packing.py:795  check_probe_full_weight  param sample  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
+t3toolbox/backend/packing.py:827  check_apply_full_weight  param sample  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
+t3toolbox/backend/probing.py:54  t3_probe  param x  [X]  the point: X, (tucker_cores, tt_cores), elm_shapes C+(nDi,Ni), C+(ri,nDi,r(i+1))
+t3toolbox/backend/probing.py:56  t3_probe  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/probing.py:58  t3_probe  return ->  [P⊗V_i*]  z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)
+t3toolbox/backend/probing.py:93  tv_probe  param variations  [X]  X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
+t3toolbox/backend/probing.py:94  tv_probe  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/probing.py:96  tv_probe  return ->  [P⊗V_i*]  Jp: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+t3toolbox/backend/probing.py:130  tv_probe_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/probing.py:131  tv_probe_transpose  param c  [P*⊗V_i]  P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+t3toolbox/backend/probing.py:135  tv_probe_transpose  return ->  [X*]  V blocks: X*, len=d, elm_shape=[W]+[K]+C+(nUi,Ni)
+t3toolbox/backend/probing.py:136  tv_probe_transpose  return ->  [X*]  H blocks: X*, len=d, elm_shape=[W]+[K]+C+(rLi,nDi,rR(i+1))
+t3toolbox/backend/probing.py:178  t3_probe_ambient_transpose  param ww  [V_i]  probe vectors: V_i, len=d, elm_shape=W+(Ni,)
+t3toolbox/backend/probing.py:179  t3_probe_ambient_transpose  param c  [V_i]  V_i, len=d, elm_shape=W+C+(Ni,)
+t3toolbox/backend/probing.py:252  t3_probe_corewise_tangent  param x  [X]  the point: X, (B, G), whose cores the directions vary
+t3toolbox/backend/probing.py:253  t3_probe_corewise_tangent  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/probing.py:254  t3_probe_corewise_tangent  param core_directions  [X]  X, (B_dot, G_dot), the shapes of B, G with K+C
+t3toolbox/backend/probing.py:256  t3_probe_corewise_tangent  return ->  [P⊗V_i*]  J x_dot: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+t3toolbox/backend/probing.py:299  t3_probe_corewise_transpose  param x  [X]  the point: X, (tucker_cores, tt_cores)
+t3toolbox/backend/probing.py:300  t3_probe_corewise_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/probing.py:301  t3_probe_corewise_transpose  param c  [P*⊗V_i]  P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+t3toolbox/backend/probing.py:305  t3_probe_corewise_transpose  return ->  [X*]  Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
+t3toolbox/backend/probing.py:306  t3_probe_corewise_transpose  return ->  [X*]  TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,nDi,r(i+1))
+t3toolbox/backend/probing.py:366  t3_probe_corewise_hessian  param x  [X]  the point: X, (B, G), whose cores the directions vary
+t3toolbox/backend/probing.py:367  t3_probe_corewise_hessian  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/probing.py:368  t3_probe_corewise_hessian  param c  [P*⊗V_i]  P*⊗V_i, len=d, elm_shape=F+W+C+(Ni,)
+t3toolbox/backend/probing.py:369  t3_probe_corewise_hessian  param core_directions  [X]  X, (B_dot, G_dot), the shapes of B, G with K+C
+t3toolbox/backend/probing.py:373  t3_probe_corewise_hessian  return ->  [X*]  Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
+t3toolbox/backend/probing.py:374  t3_probe_corewise_hessian  return ->  [X*]  TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
+t3toolbox/backend/probing.py:527  dense_probe  param T  [E]  E, shape=C+(N0,...,N(d-1))
+t3toolbox/backend/probing.py:528  dense_probe  param ww  [P_in_i⊗V_i]  the input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+t3toolbox/backend/probing.py:530  dense_probe  return ->  [P⊗V_i*]  z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)
+t3toolbox/backend/sampling_steps.py:849  w_one_hot_step  param index  [index^d]  index^d, int: ragged len=d, elm_shape=W; uniform (d,)+W
+t3toolbox/backend/sampling_steps.py:1112  r_block_sumsq_step  param r  [Y*]  Y*, of the type of z: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
+t3toolbox/backend/sampling_variables.py:1899  sampling_variables  param y  [Y*]  the data: Y*, z's shape, only its C axes may be 1: probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C; entries W+C
+t3toolbox/backend/sampling_variables.py:1905  sampling_variables  param variations  [X]  X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
+t3toolbox/backend/sampling_variables.py:1906  sampling_variables  param core_directions  [X]  X, (D_dot, L_dot), the shapes of D, L with K+C
+t3toolbox/backend/ut3_sampling.py:45  ut3_entries  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:46  ut3_entries  param index  [index^d]  index^d, shape=(d,)+W, int: the grid points
+t3toolbox/backend/ut3_sampling.py:47  ut3_entries  return ->  [ℝ]  z: ℝ, shape=W+C
+t3toolbox/backend/ut3_sampling.py:55  ut3_apply  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:56  ut3_apply  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/ut3_sampling.py:59  ut3_apply  return ->  [P]  z: P, shape=F+W+C
+t3toolbox/backend/ut3_sampling.py:68  ut3_probe  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:69  ut3_probe  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/ut3_sampling.py:72  ut3_probe  return ->  [P⊗V_i*]  z: P⊗V_i*, MIRRORS ww: len=d, F+W+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:104  ut3_apply_corewise_tangent  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:105  ut3_apply_corewise_tangent  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/ut3_sampling.py:107  ut3_apply_corewise_tangent  param core_directions  [X]  X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's sizes
+t3toolbox/backend/ut3_sampling.py:110  ut3_apply_corewise_tangent  return ->  [P]  J x_dot: P, shape=F+W+K+C
+t3toolbox/backend/ut3_sampling.py:121  ut3_apply_corewise_transpose  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:122  ut3_apply_corewise_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/ut3_sampling.py:124  ut3_apply_corewise_transpose  param c  [P*]  P*, shape=F+W+[K]+C
+t3toolbox/backend/ut3_sampling.py:128  ut3_apply_corewise_transpose  return ->  [X*]  Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
+t3toolbox/backend/ut3_sampling.py:129  ut3_apply_corewise_transpose  return ->  [X*]  TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
+t3toolbox/backend/ut3_sampling.py:142  ut3_entries_corewise_tangent  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:143  ut3_entries_corewise_tangent  param index  [index^d]  index^d, shape=(d,)+W, int: the grid points
+t3toolbox/backend/ut3_sampling.py:144  ut3_entries_corewise_tangent  param core_directions  [X]  X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's sizes
+t3toolbox/backend/ut3_sampling.py:146  ut3_entries_corewise_tangent  return ->  [ℝ]  J x_dot: ℝ, shape=W+K+C
+t3toolbox/backend/ut3_sampling.py:157  ut3_entries_corewise_transpose  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:158  ut3_entries_corewise_transpose  param index  [index^d]  index^d, shape=(d,)+W, int: the grid points
+t3toolbox/backend/ut3_sampling.py:159  ut3_entries_corewise_transpose  param c  [ℝ]  ℝ, shape=W+[K]+C
+t3toolbox/backend/ut3_sampling.py:162  ut3_entries_corewise_transpose  return ->  [X*]  Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
+t3toolbox/backend/ut3_sampling.py:163  ut3_entries_corewise_transpose  return ->  [X*]  TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
+t3toolbox/backend/ut3_sampling.py:176  ut3_probe_corewise_tangent  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:177  ut3_probe_corewise_tangent  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/ut3_sampling.py:179  ut3_probe_corewise_tangent  param core_directions  [X]  X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's sizes
+t3toolbox/backend/ut3_sampling.py:182  ut3_probe_corewise_tangent  return ->  [P⊗V_i*]  J x_dot: P⊗V_i*, MIRRORS ww: len=d, F+W+K+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:194  ut3_probe_corewise_transpose  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:195  ut3_probe_corewise_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/ut3_sampling.py:197  ut3_probe_corewise_transpose  param c  [P*⊗V_i]  P*⊗V_i, len=d, F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:201  ut3_probe_corewise_transpose  return ->  [X*]  Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
+t3toolbox/backend/ut3_sampling.py:202  ut3_probe_corewise_transpose  return ->  [X*]  TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
+t3toolbox/backend/ut3_sampling.py:220  ut3_probe_corewise_hessian  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:221  ut3_probe_corewise_hessian  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/ut3_sampling.py:223  ut3_probe_corewise_hessian  param c  [P*⊗V_i]  P*⊗V_i, len=d, F+W+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:224  ut3_probe_corewise_hessian  param core_directions  [X]  X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's sizes
+t3toolbox/backend/ut3_sampling.py:229  ut3_probe_corewise_hessian  return ->  [X*]  Tucker block: X*, (d,)+[W]+K+C+(n,N)
+t3toolbox/backend/ut3_sampling.py:230  ut3_probe_corewise_hessian  return ->  [X*]  TT block:     X*, (d,)+[W]+K+C+(r,n,r)
+t3toolbox/backend/ut3_sampling.py:273  ut3_apply_corewise_hessian  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:274  ut3_apply_corewise_hessian  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/ut3_sampling.py:276  ut3_apply_corewise_hessian  param c  [P*]  P*, shape=F+W+C
+t3toolbox/backend/ut3_sampling.py:277  ut3_apply_corewise_hessian  param core_directions  [X]  X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's sizes
+t3toolbox/backend/ut3_sampling.py:282  ut3_apply_corewise_hessian  return ->  [X*]  Tucker block: X*, (d,)+[W]+K+C+(n,N)
+t3toolbox/backend/ut3_sampling.py:283  ut3_apply_corewise_hessian  return ->  [X*]  TT block:     X*, (d,)+[W]+K+C+(r,n,r)
+t3toolbox/backend/ut3_sampling.py:295  ut3_entries_corewise_hessian  param x  [X]  the point: X, its .data (B, G, shape, masks), stack C
+t3toolbox/backend/ut3_sampling.py:296  ut3_entries_corewise_hessian  param index  [index^d]  index^d, shape=(d,)+W, int: the grid points
+t3toolbox/backend/ut3_sampling.py:297  ut3_entries_corewise_hessian  param c  [ℝ]  ℝ, shape=W+C
+t3toolbox/backend/ut3_sampling.py:298  ut3_entries_corewise_hessian  param core_directions  [X]  X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's sizes
+t3toolbox/backend/ut3_sampling.py:302  ut3_entries_corewise_hessian  return ->  [X*]  Tucker block: X*, (d,)+[W]+K+C+(n,N)
+t3toolbox/backend/ut3_sampling.py:303  ut3_entries_corewise_hessian  return ->  [X*]  TT block:     X*, (d,)+[W]+K+C+(r,n,r)
+t3toolbox/backend/utv_sampling.py:41  utv_probe  param variations  [X]  X, UT3Variations .data: (V, H) read, the frame's masks
+t3toolbox/backend/utv_sampling.py:42  utv_probe  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/utv_sampling.py:45  utv_probe  return ->  [P⊗V_i*]  Jp: P⊗V_i*, MIRRORS ww: len=d, F+W+K+C+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:59  utv_apply  param variations  [X]  X, UT3Variations .data: (V, H) read, the frame's masks
+t3toolbox/backend/utv_sampling.py:60  utv_apply  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/utv_sampling.py:63  utv_apply  return ->  [P]  Jp: P, shape=F+W+K+C
+t3toolbox/backend/utv_sampling.py:75  utv_entries  param variations  [X]  X, UT3Variations .data: (V, H) read, the frame's masks
+t3toolbox/backend/utv_sampling.py:76  utv_entries  param index  [index^d]  index^d, shape=(d,)+W, int: the grid points
+t3toolbox/backend/utv_sampling.py:77  utv_entries  return ->  [ℝ]  Jp: ℝ, shape=W+K+C
+t3toolbox/backend/utv_sampling.py:117  utv_probe_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/utv_sampling.py:119  utv_probe_transpose  param c  [P*⊗V_i]  P*⊗V_i, len=d, F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:137  utv_apply_transpose  param ww  [P_in_i⊗V_i]  input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed (d,)+F_in+W+(N,)
+t3toolbox/backend/utv_sampling.py:139  utv_apply_transpose  param c  [P*]  P*, shape=F+W+[K]+C
+t3toolbox/backend/utv_sampling.py:156  utv_entries_transpose  param index  [index^d]  index^d, shape=(d,)+W, int: the grid points
+t3toolbox/backend/utv_sampling.py:157  utv_entries_transpose  param c  [ℝ]  ℝ, shape=W+[K]+C

@@ -1,0 +1,72 @@
+=== pack_vectors
+good
+    today:    ok, shape (2, 3, 5)
+    contract: ok, shape (2, 3, 5)
+good, N=8
+    today:    ok, shape (2, 3, 8)
+    contract: ok, shape (2, 3, 8)
+good, jets of their own sizes
+    today:    ok, shape (2, 2, 3, 5)
+    contract: ok, shape (2, 2, 3, 5)
+jet shape forgotten
+    today:    ValueError: pack_vectors: every vector must have the stack shape of the first after its 0 jet axes: vector 1 has shape (1, 3, 5), where the first gives (2, 3)
+    contract: ValueError: pack_vectors: vectors[1] and vectors[0] disagree on lead.
+    vectors[1]  has shape (1, 3, 5)  so lead = (1, 3)   [len=d, elm_shape=F_in_i+lead+(Ni,)]
+    vectors[0]  has shape (2, 3, 4)  so lead = (2, 3)   [le
+N cuts a mode
+    today:    ValueError: pack_vectors: N = 4 is below the width of vectors[1], 5 (N >= max(N_i): padding never cuts a mode)
+    contract: ValueError: pack_vectors: N = 4 is below the largest width, 5 (padding never cuts a mode)
+one array
+    today:    TypeError: pack_vectors: vectors is the ragged form, a tuple or a list of d arrays; got one array (packed)
+    contract: TypeError: pack_vectors: vectors must be a tuple or a list of arrays; got one array of shape (2, 3, 5)  [contract: len=d, elm_shape=F_in_i+lead+(Ni,)]
+a string member
+    today:    TypeError: pack_vectors: vectors[1] is one array (numpy or jax); got a str
+    contract: TypeError: pack_vectors: vectors[1] must be one array; got a str  [contract: len=d, elm_shape=F_in_i+lead+(Ni,)]
+too few axes
+    today:    ValueError: pack_vectors: vectors[1] has shape (): too few axes for 0 jet axes and the edge
+    contract: ValueError: pack_vectors: vectors[1] has shape (): too few axes  [contract: len=d, elm_shape=F_in_i+lead+(Ni,)]
+empty
+    today:    ValueError: pack_vectors: vectors has no mode (an empty list)
+    contract: ValueError: pack_vectors: vectors has no mode (an empty list)
+=== t3_inner_product
+good, other ranks
+    today:    ok, shape ()
+    contract: ok, shape ()
+d=3 against d=2
+    today:    ok, shape ()
+    contract: ValueError: t3_inner_product: y.tucker_cores has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=C+(nyi,Ni)]
+mode sizes
+    today:    ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (2,6)->(2,newaxis,6) (2,7)->(2,7) 
+    contract: ValueError: t3_inner_product: y.tucker_cores[2] and x.tucker_cores[2] disagree on N[2].
+    y.tucker_cores[2]  has shape (2, 7)  so N[2] = 7   [len=d, elm_shape=C+(nyi,Ni)]
+    x.tucker_cores[2]  has shape (2, 6)  so N[2] 
+cores swapped
+    today:    IndexError: tuple index out of range
+    contract: ValueError: t3_inner_product: y.tt_cores[0] has shape (3, 4): too few axes  [contract: len=d, elm_shape=C+(ryi,nyi,ry(i+1))]
+    the call fits if the parts of y are read in the order (tt_cores, tucker_cores): it is (tucker
+=== check_probe_data
+good
+    today:    ok
+    contract: ok
+good, shared over C
+    today:    ok
+    contract: ok
+wrong box
+    today:    ValueError: the data y of the probe kind (mode 0) has shape (2, 7, 4); it is of the type of z, whose array there has shape F+W+C+(N_0,) = (3, 7, 4) (F = (3,), W = (7,), C = ()): exactly that shape, but that each C axis may
+    contract: ValueError: check_probe_data: y[0], of shape (2, 7, 4), has the axes F = (2,), but F = (3,) (from given)  [contract: len=d, elm_shape=F+W+~C+(Ni,)]
+stack forgotten
+    today:    ValueError: the data y of the probe kind (mode 0) has shape (3, 7, 2, 4); it is of the type of z, whose array there has shape F+W+C+(N_0,) = (3, 7, 4) (F = (3,), W = (7,), C = ()): exactly that shape, but that each C axis 
+    contract: ValueError: check_probe_data: y[0] has shape (3, 7, 2, 4), 4 axes: the wrong number for its contract, where F has 1, W has 1, C has 0 (from the arguments before it)  [contract: len=d, elm_shape=F+W+~C+(Ni,)]
+a size-1 W
+    today:    ValueError: the data y of the probe kind (mode 0) has shape (3, 1, 4); it is of the type of z, whose array there has shape F+W+C+(N_0,) = (3, 7, 4) (F = (3,), W = (7,), C = ()): exactly that shape, but that each C axis may
+    contract: ValueError: check_probe_data: y[0] and sample[0] disagree on W.
+    y[0]       has shape (3, 1, 4)  so W = (1,)   [len=d, elm_shape=F+W+~C+(Ni,)]
+    sample[0]  has shape (2, 7, 4)  so W = (7,)   [len=d, elm_shape=F_in_i+W
+packed y
+    today:    TypeError: the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before packing, since a packed array has lost the widths N_i); for one packed array use packing.unpack_vectors
+    contract: TypeError: check_probe_data: y must be a tuple or a list of arrays; got one array of shape (3, 3, 7, 6)  [contract: len=d, elm_shape=F+W+~C+(Ni,)]
+a mode size
+    today:    ValueError: the data y of the probe kind (mode 2) has shape (3, 7, 9); it is of the type of z, whose array there has shape F+W+C+(N_2,) = (3, 7, 6) (F = (3,), W = (7,), C = ()): exactly that shape, but that each C axis may
+    contract: ValueError: check_probe_data: y[2] and sample[2] disagree on N[2].
+    y[2]       has shape (3, 7, 9)  so N[2] = 9   [len=d, elm_shape=F+W+~C+(Ni,)]
+    sample[2]  has shape (2, 7, 6)  so N[2] = 6   [len=d, elm_shape=F_in_
