@@ -83,6 +83,9 @@ working tree's `tests/` and `t3toolbox/`; `tree` = the same + `S1 S2 S3_tests`; 
   (`dtype=bool` in the uniform signatures, and `ut3_conversions` indexes by them), so this is outside the contract,
   but part S refuses nothing that ran. Fixed in `stepS1.py`: `mask = np.asarray(masks[family], dtype=bool)` (host;
   no copy for a bool array; `ut3_unscale_coordinates`' own helper already read its masks so).
+  **Wording for the handover (decision 149):** the masks are documented as boolean; reading them as bool on the
+  host is what keeps a 0/1 float or integer mask running as before. It is a host conversion of static structure,
+  not a place to trace (masks stay `np`, never `xnp`).
 - **C-3. A message changed: a ragged direction on a uniform frame.** `_core_shapes` read every operand of the uniform
   layout whole, so `(V, H)` given as tuples of cores of their ragged sizes met numpy's `ValueError` ("setting an array
   element with a sequence. ... inhomogeneous shape") in place of the engine's ("every direction must have the core

@@ -1265,7 +1265,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
      battery extended, as the design asked and the build had not done, to the oracle's query and six twins (380
      arrays: 355 bitwise, 25 by rounding, exactly the oracle's probe `f`, `f_resolution` and `Jp_norm_sq`); 26 of 26
      mutants killed, a mutant now counting as killed only when a test fails and not when the run errors.
-150. **K5's part T approved and committed on `k5-wip`** (2026-12-03, 23:10 CT; signed off in round 1, no blocking or
+150. **K5's part T approved and committed on `k5-wip`** (2026-12-03, 23:51 CT; signed off in round 1, no blocking or
      should-fix finding). The reviewer's evidence: the suite twice with both witnesses (the base's tests and part
      T's: 1,997 nodes the same by node and subtest label, 5 new); the values on the real modes (794,921 hashes:
      1,990 nodes the same, none differing only in padding, 7 differing and none of them a change of value: three
