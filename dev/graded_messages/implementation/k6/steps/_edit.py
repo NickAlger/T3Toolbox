@@ -38,3 +38,11 @@ class Files:
         for rel, t in self.text.items():
             (self.root / rel).write_text(t)
         print('written:', ', '.join(sorted(self.text)))
+
+
+def between(t, start, end, new, what=''):
+    """Replace the text from ``start`` (inclusive, exactly once) up to the first ``end`` after it (exclusive)."""
+    assert t.count(start) == 1, (what, start[:100], t.count(start))
+    i = t.index(start)
+    j = t.index(end, i + len(start))
+    return t[:i] + new + t[j:]

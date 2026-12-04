@@ -293,6 +293,15 @@ row('S2 fitting.probe_rescale_coordinates y modes in another order',
     'there, N_0 = 4', lambda: fitting.probe_rescale_coordinates(order, ww, y, scales),
     lambda: prep.probe_rescale_coordinates(order, ww, y, scales))
 
+# --- F3 (added at part R's build, after the design's sign-off: decision 163 (3)): the frontend faces read the form of
+# the sample's members before their widths (a number there raised a raw IndexError) ------------------------------------
+for name, f, v in (('probe_rescale_coordinates', fitting.probe_rescale_coordinates, y),
+                   ('apply_rescale_coordinates', fitting.apply_rescale_coordinates, ya)):
+    row('F3 fitting.%s a number in the sample' % name, lambda f=f, v=v: f(order, [ww[0], 3.0, ww[2]], v, scales),
+        ValueError, '%s: sample (mode 1) has shape (); an input jet has at least one axis, its mode edge last' % name,
+        lambda f=f, v=v: f(order, ww, v, scales),
+        lambda name=name, v=v: getattr(prep, name)(order, ww, v, scales))
+
 # --- m4: t3_unscale_coordinates is the ragged layer's -----------------------------------------------------------------
 import t3toolbox.backend.ut3_conversions as ut3_conversions
 ux_data = ut3_conversions.t3_to_ut3(x.data)
@@ -322,8 +331,8 @@ def _geometry(cut):
     return Member()
 
 
-PROTOCOL = ("; the Geometry protocol's member returns four elements, (frame, centers, movements, seconds), seconds None "
-            "unless timing=True (see t3toolbox.backend.optimizers.Geometry)")
+PROTOCOL = ("; the Geometry protocol's member returns a tuple of four elements, (frame, centers, movements, seconds), "
+            "seconds None unless timing=True (see t3toolbox.backend.optimizers.Geometry)")   # n1 (review r2): "a tuple"
 for label, cut, error, given in (('two elements (2026.5.0)', lambda out: (out[0], out[2]), ValueError, 'a tuple of 2 elements'),
                                  ('three elements (P16)', lambda out: out[:3], ValueError, 'a tuple of 3 elements'),
                                  ('five elements', lambda out: out + (None,), ValueError, 'a tuple of 5 elements'),

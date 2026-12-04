@@ -1499,3 +1499,19 @@ Disk: 19 GB free now (8 GB when the session stopped).
      run of another agent of this arc and a Sphinx build of another session at the same time): an agent told
      "light runs only" checks free memory before each and keeps to one process; the maintainer is told that the
      documentation session's Sphinx builds share the machine with this arc's suites.
+167. **K6's part R built and proven on a scratch copy by light runs** (2026-12-04, 16:28 CT; eleven step scripts: the
+     library by the designer's prototype steps copied by `ast` into the step form; the pages; the tests). The table
+     151 of 151 (the 149 rows and entry 163 (3)'s row for each frontend face); the battery 5,620 cases bitwise
+     against the commit before part A; the three dead copies removed with the syntax tree otherwise equal; no call
+     of a deleted name anywhere; every changed test file green alone; every difference of node and subtest label
+     from part T in the design's table, in the fold of entry 164, or in a test that loops over a module's shrunk
+     list of public names; 12 of 12 mutants. Part T's suite on the working tree meanwhile: identical to part A's
+     node for node and label for label (2,055 passed, 95,790 subtests). **Ruled on the builder's point:** subtest
+     labels and local names in `tests/test_dispatch.py` that still carry the old functions' names **are renamed in
+     part R** to names that exist (a label naming a deleted function sends the reader of a failure looking for
+     it), the label changes listed in the handover beside the design's table. **For the build reviewer to judge:**
+     the words of the row added by entry 163 (3) (a number among the sample's members: a `ValueError` on its
+     shape, by the ragged layer's rule that a number is read as a 0-d array (entry 89), where the uniform reader's
+     rule (entry 152) made a Python float a `TypeError`); the pages' paragraphs re-wrapped where the prototype's
+     replacements left lines over 120 columns. The builder being at the end of its context, a successor takes the
+     tree after part T's commit.

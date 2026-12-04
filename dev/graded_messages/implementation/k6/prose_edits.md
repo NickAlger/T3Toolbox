@@ -8,6 +8,13 @@
 > `optimizers._aligned_padded_frame` kept, as the call and the check of the member; `docs/aligned_padded_frame.md`'s
 > paragraph). §5 recounted. 149 of 149 rows pass.
 
+> **At part R's build (2026-12-04, the part R implementer), three amendments, each where it applies:** review r2's n1
+> (the member's refusal, the protocol's text and the helper's docstring say "a tuple of four elements": §0 S1 and §3);
+> decision 163 (3) (row F3 in §0; the frontend's two functions of §2 read the sample's members through a private
+> reader `fitting._sample_widths` before their widths, and their docstrings say so: the text is
+> `k6/steps/stepR3_fitting.py`'s); §3's R87 to R89 are replaced as whole lines at the build (the old texts end
+> mid-line; the words are these, the rest of each paragraph re-wrapped at 120 columns: `k6/steps/stepR7_pages.py`).
+
 Written by the K6 implementer (plan phase, 2026-12-04), on `graded-messages` at `533168b7` (the library is K5's
 `9bf45937`). Every text here was run on a prototype: `k6/proto_edit.py ROOT A` (part A, additive) then
 `k6/proto_edit_R.py ROOT` (part R) and `k6/partT_pages_examples.py ROOT` (part T's pages and examples) on a
@@ -51,6 +58,7 @@ fix is run in `k6/refusals.py` against the ragged call it names (equal values), 
 | S2 | `probe_rescale_coordinates` (`sample`, `y`, `scales`), `apply_rescale_coordinates` (`sample`, `scales`), `t3_unscale_coordinates` (`x[0] (the Tucker cores)`, `scales`): every function that pairs per-mode sequences by index | their counts differ | `ValueError` | `<f>: <q> has <n> arrays (modes) but <p> has <m>; they are paired mode by mode`, `<p>` the first of the list, `<q>` the first that disagrees with it | the call with matching counts |
 | F1 | `fitting.probe_rescale_coordinates`, `fitting.apply_rescale_coordinates` | the sample's form first (J9's words), then `scales` against the widths read off it (D1's words); `probe_`: then `y`'s container (J1's words) and count (S2's words) and | as J9, D1, J1, S2 | as J9, D1, J1, S2 | as J9, D1 |
 | F2 | `fitting.probe_rescale_coordinates` | an array of `y` whose last axis is not the sample's `N_i` there (the modes in another order, a mode of another tensor) | `ValueError` | `probe_rescale_coordinates: y (mode <i>) has shape <shape>, whose last axis is not the mode size of the sample there, N_<i> = <N>` | the modes in their order |
+| F3 (added at part R's build, after the sign-off: decision 163 (3)) | `fitting.probe_rescale_coordinates`, `fitting.apply_rescale_coordinates` | a member of the sample with no axis (a number): its form is read before its width (today a raw `IndexError`) | `ValueError` | `<f>: sample (mode <i>) has shape (); an input jet has at least one axis, its mode edge last` | the sample as arrays: the frontend's result equals the backend's |
 
 `<f>` is the function's own name; the frontend's two functions have the backend's names, so their words are the
 same. What is not refused, as today: the widths of `scales` in the backend (that is `check_coordinate_scales`, which
@@ -90,7 +98,7 @@ data's counts with `r`'s and `y`'s (K1); `affine_jet` its directions' with `ww`'
 
 | row | where | condition | exception | words |
 |---|---|---|---|---|
-| S1 | `padded_start` (public), `newton_cg(padded_from=)` (through `_padded_start`), `g0_reference='cone'` (`_cone_reference`) | the member returns a tuple of another length than four (2026.5.0's two, P16's three, five) | `ValueError` | `<Class>.aligned_padded_frame returned a tuple of <n> elements; the Geometry protocol's member returns four elements, (frame, centers, movements, seconds), seconds None unless timing=True (see t3toolbox.backend.optimizers.Geometry)`, `<Class>` the geometry's class |
+| S1 | `padded_start` (public), `newton_cg(padded_from=)` (through `_padded_start`), `g0_reference='cone'` (`_cone_reference`) | the member returns a tuple of another length than four (2026.5.0's two, P16's three, five) | `ValueError` | `<Class>.aligned_padded_frame returned a tuple of <n> elements; the Geometry protocol's member returns a tuple of four elements, (frame, centers, movements, seconds), seconds None unless timing=True (see t3toolbox.backend.optimizers.Geometry)`, `<Class>` the geometry's class ("a tuple of": review r2's n1, at part R's build) |
 | S1 | the same | the member returns anything but a tuple (a list of four included) | `TypeError` (the arc's rule: a wrong container) | `<Class>.aligned_padded_frame returned a <type>; ...` as above |
 | — | the same | the member does not take `timing` | `TypeError` | Python's own: `...aligned_padded_frame() got an unexpected keyword argument 'timing'` (no wrapper, no reading of the signature: decision 161) |
 
@@ -2620,8 +2628,8 @@ with
 
 ```
     * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
-      alternate, seed, use_jit, timing)`` -- ``(frame, centers, movements, seconds)``, four elements always: the
-      padded frame of ``x0`` from ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through
+      alternate, seed, use_jit, timing)`` -- a tuple of four elements always, ``(frame, centers, movements,
+      seconds)``: the padded frame of ``x0`` from ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through
       ``project(frame, hint)``, its centers as ``frame(x)`` returns them (the old point's zero-padded; zeros from the
       zero tensor; ``None`` if the geometry has none), the movements, and the seconds per pass: ``None`` unless
       ``timing=True`` (and ``None`` then too when the member cannot read them, as under the uniform whole-loop jit);
@@ -2698,7 +2706,7 @@ def _aligned_padded_frame(
     typ.Optional[typ.Tuple[float, ...]],     # the member's seconds per pass, or None
 ]:
     """The optimizers' one call of the member (``padded_start``, ``newton_cg(padded_from=)``, the ``'cone'``
-    reference), with ``timing`` always, and the one check of what it returns: the protocol's four elements
+    reference), with ``timing`` always, and the one check of what it returns: the protocol's tuple of four elements
     (:py:class:`Geometry`), a ``ValueError`` for a tuple of another length and a ``TypeError`` for anything else, so
     that a member written to an older protocol is told so where it first answers, and ``padded_start`` passes no other
     shape on. A member that does not take ``timing`` meets Python's own ``TypeError``."""
@@ -2706,8 +2714,9 @@ def _aligned_padded_frame(
     if not isinstance(out, tuple) or len(out) != 4:
         given = 'a tuple of %d elements' % len(out) if isinstance(out, tuple) else 'a %s' % type(out).__name__
         raise (ValueError if isinstance(out, tuple) else TypeError)(
-            "%s.aligned_padded_frame returned %s; the Geometry protocol's member returns four elements, (frame, "
-            "centers, movements, seconds), seconds None unless timing=True (see t3toolbox.backend.optimizers.Geometry)"
+            "%s.aligned_padded_frame returned %s; the Geometry protocol's member returns a tuple of four elements, "
+            "(frame, centers, movements, seconds), seconds None unless timing=True (see "
+            "t3toolbox.backend.optimizers.Geometry)"
             % (type(geom).__name__, given))
     return out
 ```
