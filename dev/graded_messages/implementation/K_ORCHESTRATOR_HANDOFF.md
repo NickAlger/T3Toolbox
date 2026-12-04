@@ -24,7 +24,7 @@ happened since, and where to pick up:**
   - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: step scripts `R1 R2 R3 R4 R5_tests R6
     R7 R8_item5`, finished on a scratch copy by its closer** (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`;
     entries 148, 152; reproduced by `BASE=8f420e40 TREE=<dir> k5/steps/remake.sh R1 ... R8_item5`). **Now
-    (2026-12-04, 04:30 CT):** the third reviewer makes a static first read of it on a copy
+    (2026-12-04, 04:27 CT):** the third reviewer makes a static first read of it on a copy
     (`K5_partR_PREREAD.md` when written); a fresh fourth reviewer prepares for the build review
     (`k5/REVIEWER4_PLAN.md`); the closer waits for my word. **Next:** rule the first read's findings; the closer
     fixes them as steps on its copy, then job 2: part R on the working tree, the suite `-v -n 2` tallied against
