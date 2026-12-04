@@ -156,3 +156,12 @@ output is pasted from a real run; no email address in any file. In addition:
 Short. The file you wrote; the verdict, if you are the reviewer; the decisions you took; the points that need the
 orchestrator; what you ran, and that nothing is left running; whether your context is getting long. In your first
 report, the methods of `TuckerTensorTrain` you read and traced (`BRIEF.md`, "Required reading").
+
+## Other sessions in this working tree (added 2026-12-04)
+
+Two other sessions of the maintainer's work in this same checkout and write untracked files: one plans a later arc
+(`dev/validator/`), one writes documentation (new pages under `docs/`, today `docs/howdoi/`, and `dev/howdoi/`;
+additive only). **Leave their files alone: do not edit, move, format or delete them, and do not report them as
+strays.** A `diff -r` of a remade tree against the working tree will show them: not a finding. The gate's page
+doctests and the Sphinx build read every page under `docs/`, theirs too: if one of their pages fails or warns, say
+so in your report and go on with a docs run on a copy made from the commit (`git archive`); do not fix their page.

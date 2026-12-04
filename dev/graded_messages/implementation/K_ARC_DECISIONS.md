@@ -1407,3 +1407,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
      diff of `R10` is annotations, one import and spaces: the same AST with annotations stripped, the same comment
      texts. The suite on the tree with `R10`: 2,034 passed, 7 skipped, 1 xfailed, 95,204 subtests. Left for the
      `typ.Any` audit: `Jp_norm_sq_step`'s `Jp` also runs with a number.
+159. **A third session of the maintainer's writes documentation in this working tree** (his message, 2026-12-04,
+     10:51 CT: limited to `docs/` and `dev/howdoi`, additive only in `docs/`). Handled as the planning
+     session's files are (entry 138), with what is particular to `docs/`: no folder-wide staging of `docs` or
+     `dev`, in commits or in backups (part R's backups staged `docs` as a folder through a temporary index: no
+     longer); its untracked pages are read by the gate's page doctests and by Sphinx, so a failure there is told to
+     the maintainer and not fixed by this arc, and the docs steps run on a copy made from the commit when its pages
+     are in the way. Written into the agents' brief and the resume file.

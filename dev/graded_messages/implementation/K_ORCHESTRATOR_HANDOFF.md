@@ -32,6 +32,16 @@ happened since, and where to pick up:**
   **a slice after K7 and before P17 for the seed route of `c`** (entries 144, 145: plan it when K7 is done).
 - **Another session of the maintainer's** reads the library and writes its own documents under `dev/` (entry 138:
   `dev/validator/` is its): stage files by name; leave its files alone.
+- **A third session of the maintainer's writes documentation (since 2026-12-04, 10:50 CT): new pages under `docs/`
+  (today `docs/howdoi/`) and working files under `dev/howdoi/`; additive only, no existing page changed.** They are
+  untracked files in this same working tree. What follows for this arc (entry 159): **never `git add docs` or
+  `git add dev` as a folder, in a commit or in a backup through a temporary index: name each file** (the squash's
+  records commit names `dev/graded_messages` and `dev/HANDOFF.md` only, as before); a `diff -r` of a remade tree
+  against the working tree's `docs/` will show its pages: they are not a finding; **the gate's page doctests and
+  the Sphinx build read every page under `docs/`, its untracked ones too: a failure or a warning in a page of
+  `docs/howdoi/` is not this arc's, is not fixed by an agent of this arc, and is told to the maintainer**; agents
+  run the gate's docs steps on a copy made from the commit (`git archive`), not on the working tree, when its
+  pages are in the way; its files ride along untracked when this session switches branches.
 - **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
   lasts about one phase, and a full orientation costs half its context**: the designer and the first reviewer orient
   fully; a builder, a closer or a fixer gets a bounded orientation (the brief, the paths it changes, the
