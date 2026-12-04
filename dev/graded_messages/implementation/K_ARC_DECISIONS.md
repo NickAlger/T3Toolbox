@@ -1186,3 +1186,27 @@ Disk: 19 GB free now (8 GB when the session stopped).
      values the same), R (the refusals, the deletions, the texts).** Builders for T and S have been writing their
      step scripts on scratch copies since round 1; a second reviewer, oriented fresh, prepares the build reviews.
      Open with the maintainer: the name `frame_padded_width` (part R's).
+144. **From the maintainer's other session (the matcher planning, `dev/validator/FOR_THE_REFACTOR.md`, its ruling 17):
+     a transpose's and a two-hole's `c` is of type `Y` and is held by 18 backend wrappers in the engine's `Jp` or
+     `r` slot, of type `Y*`; ruled there: it enters as the seed ("enter at the right type").** The maintainer asked
+     Claude to check the document and to find the fix a place in this refactor. **Checked on today's tree (the
+     library at `614676f9`):** the 18 sites are as listed (12 `HeldVariables(Jp=c)` wanting `JtJp`, 6
+     `HeldVariables(r=c)` wanting `Kp`: `probing.py` 171, 355, 410; `apply.py` 216, 313, 365; `entries.py` 231, 332,
+     386; `utv_sampling.py` 128, 147, 164; `ut3_sampling.py` 135, 169, 208, 265, 287, 307); the engine's docstring
+     records the route as a chosen contract of P12 ("holding any vector of `Jp`'s shape as `Jp` gives `J^T` of that
+     vector": the seed step is the data metric of the held vector, the identity when no weight is given); its
+     experiment reproduces as written (a turned `c` held as the seed `w_tilde`, wanting `g` or `Kp`, is bitwise the
+     transpose and the two-hole at orders `()` and `(2,)`, probe kind, ragged; a held `w_tilde` with a stack `K` is
+     refused; `c` held as `Jp` with a full weight of 2 gives `4 J^T c`). **So: no released result is wrong** (the
+     wrappers pass no weight; the direct engine route with a weight does what the docstring says), and the finding
+     is a type inconsistency with a latent hazard, as the document says. Not checked by either session: the apply
+     and entries kinds and the uniform layout on the seed route. **Placement proposed by Claude, for the
+     maintainer:** a slice of its own after K7 and before P17 (with the small `from_t3` slice), not inside K5 to K7:
+     K5's design is signed off and its part R rewrites the six uniform wrappers (so the slice goes after K5 and
+     touches each wrapper once); K6 and K7 are the helpers and the guards; P17 rewrites the examples and the pages,
+     P19 the documentation, and the matcher arc lints exactly this, so all three should find the typed route in
+     place. **Its design must settle:** the engine's seed entry that carries a stack `K` (today only the private node
+     `_Jp.w_tilde` does) and its public name; a public way to turn a forward-order `c` (today `jets._flipped` is
+     private); the six doctests and two examples that pass a `Jp` or a `z` where a `c` is due; the "one contract on
+     a value" paragraph; and whether holding a `c` as `Jp` is then refused or left as the engine's documented
+     linear route. Its evidence is cheap: every one of the 18 wrappers bitwise what it returns today.
