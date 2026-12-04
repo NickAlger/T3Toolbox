@@ -8,7 +8,8 @@ SUBFAILED; a clean run of each target set first; the file restored and its hash 
     python3 r2_mutants.py run TREE_BASE TREE_T SCRATCH --reach PA,PT [--only ID,ID] [-n N] [--keep-slow]
     python3 r2_mutants.py compare SCRATCH
 
-PA, PT: the r2_witness prefixes of the base's run and part T's (its records give the nodes that reach each site).
+R2M_KEEP=<prefix,...> (env): only the nodes under these file or node-id prefixes (a test_dispatch / test_oracle_sweep
+node only when named by a node-id prefix). PA, PT: the r2_witness prefixes of the base's run and part T's (its records give the nodes that reach each site).
 Path classes, as in r4_mutants.py:
   common    a path both call forms reach (the engine on a packed sample, the twins, the packer and the unpacker,
             the unscale function): a kill in the base's tests missing in T's is a LOST kill, a finding unless explained;
@@ -124,8 +125,12 @@ def reach(prefixes, mid, keep_slow=False):
         for n, r in r4_witness._load(prefix).items():
             if REACH[mid](r):
                 nodes.add(n.split('[')[0])
+    keep = [k for k in os.environ.get('R2M_KEEP', '').split(',') if k]     # file or node-id prefixes (the files
+    if keep:                                                                # part T can change: its own and the
+        nodes = {n for n in nodes if any(n.startswith(k) for k in keep)}    # harnesses' users)
     if not keep_slow:
-        nodes = {n for n in nodes if not n.startswith(('tests/test_dispatch.py', 'tests/test_oracle_sweep.py'))}
+        nodes = {n for n in nodes if not n.startswith(('tests/test_dispatch.py', 'tests/test_oracle_sweep.py'))
+                 or any('::' in k and n.startswith(k) for k in keep)}      # a slow node only when named
     return sorted(nodes)
 
 
@@ -143,11 +148,14 @@ def main():
         only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None
         n = int(sys.argv[sys.argv.index('-n') + 1]) if '-n' in sys.argv else 0
         prefixes = sys.argv[sys.argv.index('--reach') + 1].split(',')
-        r5_mutants.MUTANTS[:] = [(m[0], m[2], m[3], m[4], reach(prefixes, m[0], '--keep-slow' in sys.argv))
-                                 for m in MUTANTS if not only or m[0] in only]
-        for m in r5_mutants.MUTANTS:
+        import r4_witness
+        chosen = [(m[0], m[2], m[3], m[4], reach(prefixes, m[0], '--keep-slow' in sys.argv))
+                  for m in MUTANTS if not only or m[0] in only]
+        for m in chosen:
             print('%-24s %d nodes' % (m[0], len(m[4])), flush=True)
-        for tag, tree in (('A', tree_a), ('T', tree_t)):
+        for tag, tree, prefix in (('A', tree_a, prefixes[0]), ('T', tree_t, prefixes[-1])):
+            present = set(r4_witness._load(prefix))       # a node of one side only (new in T) is not run on the other
+            r5_mutants.MUTANTS[:] = [m[:4] + ([n for n in m[4] if n in present],) for m in chosen]
             out = os.path.join(scratch, tag)
             os.makedirs(out, exist_ok=True)
             print('== tests of', tag, tree, flush=True)

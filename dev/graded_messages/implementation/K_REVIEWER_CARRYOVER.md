@@ -1028,3 +1028,18 @@ order, the bar of each check, three questions).
   today bitwise its record (550), r2 against today 530 / 12 / 8 / 0; refusals today 11 of 65, r2 64 (U10); program
   size: 10 of 19 paths grow in `d` today, none on r2 (the `W` column grows on both: not the gate).
 - **Scratch:** `scratchpad/k5_reviewer2/` (`base/`, `proto2/`, `T/`, `out/`, `wit/`). Nothing of mine is running.
+
+### K5, second reviewer: part T reviewed (2026-12-03)
+
+`K5_partT_REVIEW_r1.md`: **SIGN OFF**, two minors.
+- **Suite runs:** R0 (the base) 1,991 passed and 92,294 subtests; R1 (part T) 1,996 passed and 92,294 subtests.
+- **Tally:** 1,997 SAME, 5 NEW.
+- **Values:** 1,990 SAME, 7 DIFFER, all explained (jit nodes whose packing left the trace; the harnesses' skipped
+  entries `pack_batch`; one test that now packs its batch); 0 RAISED changes.
+- **Left list:** 12 nodes seen, all listed.
+- **Mutants:** 14, no lost kill on a kept path.
+- **Logs:** `k5/reviewer_tools/r2_R0_base_suite_v.log.gz` and `r2_R1_partT_suite_v.log.gz`.
+- **Reference for part S's values:** `scratchpad/k5_reviewer2/runs/R1.gw*`. Run part S's suite with `-p r2_witness`
+  and compare against R1.
+- **`r2_mutants.py`** runs each side on its own nodes (fixed after a void first run); `R2M_KEEP` limits the nodes
+  (`out/r2m_keep.txt`).
