@@ -34,3 +34,7 @@ tree's `t3toolbox/`, `tests/`, `docs/`, `examples/` but `docs/make.bat`'s line e
 - **Then:** `stepR8_item5.py` (the design's test item 5, unbuilt); `stepR5_tests.py` converts `test_packed_frontend`'s
   U6 row (red on the full chain: found by the per-file run). `tree_final` = `BASE=31bd509d remake.sh S1 S2 S3_tests R1
   R2 R3 R4 R5_tests R6 R7 R8_item5`. Light runs all green (build notes §4); mutants 53/53; battery bitwise; gate flat.
+- **Decision 152 (job 1 accepted):** C-R1, C-R2, C-R4 accepted (prose §1's `_with_K` line marked as the closer's);
+  C-R3: the table's behaviour stands (a Python float: the reader's `TypeError`; a 0-d array: the engine's
+  `ValueError`): part R narrows decision 151 (a) to the 0-d array; the handover says so, and says that M13's kill is
+  the warning (as part S's cast test). Job 2 waits for the word; nothing heavy until then.

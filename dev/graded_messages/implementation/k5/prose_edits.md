@@ -256,6 +256,9 @@ wrong one), `_mask_variable`'s `value`; the steps' (`_modes`, `_with_K`, `_weigh
 in the form the engine hands it): these take `RaggedOrPacked` where the form passed is the form returned
 (`w_tilde_step`, `r_step`: today `typ.Any`) and the written union where it is only read (`_modes`, `_weighted_sum`,
 `f_step`, `r_block_sumsq_step`, `Jp_norm_sq_step`, `_with_K`'s `full_weight`) — the build's `typ.Any` table lists each.
+*[Changed by the part R closer, decision 152 (C-R4), for the reviewer:]* `_with_K` returns its `full_weight` placed in
+the form it was given, so it is a form passed and returned: `typ.Optional[RaggedOrPacked]` in and out (`stepR6.py`),
+not the written union.
 
 `t3toolbox/backend/data_preparation.py`:
 
