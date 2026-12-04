@@ -53,7 +53,7 @@ import t3toolbox.backend.optimizers as bopt
 import t3toolbox.backend.optimizer_display as bdisp
 import t3toolbox.backend.uniform_fitting as uf
 import t3toolbox.backend.jets as jets
-import t3toolbox.backend.ut3_operations as ut3_operations
+import t3toolbox.backend.packing as packing
 import t3toolbox.safety as safety
 import t3toolbox.backend.common as common
 from t3toolbox.backend.fitting import LeastSquaresOracle
@@ -227,7 +227,7 @@ def _old_sample_ragged(
         if int(np.shape(a)[-1]) != N:
             raise ValueError("%s: the old call form's packed sample has the width %d, where the uniform point is "
                              'padded to N = %d' % (who, int(np.shape(a)[-1]), N))
-        return list(ut3_operations.unpack_vectors(a, shape))
+        return list(packing.unpack_vectors(a, shape))
     kind = str(kind).lower()
     if kind in ('probe', 'apply'):
         return one(sample)
@@ -279,7 +279,7 @@ def _old_fit(
             if not common.is_ndarray(data):
                 raise TypeError('%s: the old call form takes the probe data as a tuple or a list of d arrays, or '
                                 'one packed array; got %s' % (who, _old_given(data)))
-            data = ut3_operations.unpack_vectors(data, shape)     # an old packed dataset, to its modes
+            data = packing.unpack_vectors(data, shape)            # an old packed dataset, to its modes
         data = _shared_by_the_stack(kind, data, stack_shape)
         if kind == 'entries':
             sample = tuple(sample)                                # the old (d,)+W index: numpy's multi-index
@@ -305,7 +305,7 @@ def _old_fit(
         if not common.is_ndarray(data):
             raise TypeError('%s: the old call form takes the probe data as a tuple or a list of d arrays, or '
                             'one packed array; got %s' % (who, _old_given(data)))
-        data = ut3_operations.unpack_vectors(data, shape)         # an old packed dataset, to its modes
+        data = packing.unpack_vectors(data, shape)                # an old packed dataset, to its modes
     data = _shared_by_the_stack(base, data, stack_shape)
     prepare = jets.prepare_probe_derivative_data if base == 'probe' else jets.prepare_apply_derivative_data
     y, block, _ = prepare((n,), data, w)                          # chosen for the derivatives; k! with none

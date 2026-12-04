@@ -744,7 +744,7 @@ class TestPlainKindsTwoHole(unittest.TestCase):
         """The uniform twins (``ut3_sampling``; the ragged functions refuse a uniform point and name them) on packed
         uniform supercores (clean padding) give the ragged real block."""
         import t3toolbox.backend.ut3_conversions as u3c
-        import t3toolbox.backend.ut3_operations as u3o
+        import t3toolbox.backend.packing as packing
         import t3toolbox.backend.ut3_sampling as ut3_sampling
         rng = np.random.default_rng(57)
         for kind in _PLAIN_KINDS:
@@ -761,8 +761,8 @@ class TestPlainKindsTwoHole(unittest.TestCase):
                         N, n, r = max(shape), max(tr) + 1, max(ttr) + 1      # forced-larger padding everywhere
                         th_u = u3c.t3_to_ut3(theta, N=N, n=n, r=r, squash_tails=False)   # P12: the uniform .data
                         dir_u = u3c.t3_to_ut3(dirs, N=N, n=n, r=r, squash_tails=False)[:2]
-                        s_u = sample if kind == 'entries' else u3o.pack_vectors(sample, N)
-                        z_u = u3o.pack_vectors(z, N) if kind == 'probe' else z
+                        s_u = sample if kind == 'entries' else packing.pack_vectors(sample, N)
+                        z_u = packing.pack_vectors(z, N) if kind == 'probe' else z
                         oB, oG = uhess(z_u, s_u, th_u, dir_u)
                         self.assertEqual(oB.shape, (d,) + K + C + (n, N))
                         self.assertEqual(oG.shape, (d,) + K + C + (r, n, r))

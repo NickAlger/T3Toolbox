@@ -298,7 +298,7 @@ class TestTheThreeMetrics(unittest.TestCase):
             yield label, order, m, d, r, block, full, Ns
 
     def test_probe_ragged_and_packed_against_loops(self):
-        from t3toolbox.backend.ut3_operations import pack_vectors
+        from t3toolbox.backend.packing import pack_vectors
         rng = np.random.default_rng(31)
         for label, order, m, d, r, block, full, Ns in self.problems(rng):
             for weights, (b, f) in (('neither', (None, None)), ('block', (block, None)), ('full', (None, full)),
@@ -344,7 +344,7 @@ class TestTheThreeMetrics(unittest.TestCase):
     def test_the_refusals(self):
         """The design note's §4.4 table, cell by cell: a ``ValueError`` for a shape, a ``TypeError`` for a container
         of the wrong kind (P3-3)."""
-        from t3toolbox.backend.ut3_operations import pack_vectors
+        from t3toolbox.backend.packing import pack_vectors
         rng = np.random.default_rng(34)
         r = [rng.standard_normal((3, 4, N)) for N in (5, 6, 7)]                 # d = 3 = n + 1 at (2,): E3b
         block = 0.5 + rng.random((3, 3))
@@ -448,7 +448,7 @@ class TestTheThreeMetrics(unittest.TestCase):
         """Review r1 of part 3, the ruling on the class: with no weight and no scale there is nothing to apply, and a
         floating ``r`` comes back itself (each mode's array for a tuple); the texts say so (copy before writing into
         it). A weight or a scale gives a new array, and so does an integer ``r`` (cast to the default float)."""
-        from t3toolbox.backend.ut3_operations import pack_vectors
+        from t3toolbox.backend.packing import pack_vectors
         rng = np.random.default_rng(36)
         r = [rng.standard_normal((3, 4, N)) for N in (5, 6)]
         packed, a = pack_vectors(r), rng.standard_normal((3, 4))

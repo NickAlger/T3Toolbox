@@ -46,7 +46,7 @@ import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.jets as jets
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
 from t3toolbox.backend.uniform_fitting import pack_batch
-from t3toolbox.backend.ut3_operations import pack_vectors
+from t3toolbox.backend.packing import pack_vectors
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
 import oracle as dense_oracle                    # noqa: E402  the dense oracle: expand (np.repeat), misfit_full, S_taylor
@@ -331,7 +331,7 @@ class TestPacking(Base):
     def test_pack_batch_packs_the_weight_by_the_rule_of_y(self):
         """``pack_batch`` packs a probe ``y`` and full weight by ``pack_vectors``, against loops: a full weight per
         entry, and one with its ``W`` and ``C`` axes of 1 (kept of 1); the block weight, the scale and the draw pass
-        through; a packed batch is kept as it is. Apply and entries: nothing packed. (K1 part 4: before, ``pack_data``'s
+        through; a packed batch is refused. Apply and entries: nothing packed. (K1 part 4: before, ``pack_data``'s
         join across the modes and its edges of 1, both gone: an edge of 1 is refused, and modes that disagree are
         refused by ``pack_batch``, ``test_pack_batch_refuses_what_packing_would_hide``.)"""
         order, W, C = (1,), (3,), (2,)
@@ -349,9 +349,8 @@ class TestPacking(Base):
                 self.assertTrue(np.array_equal(packed.y, self.expected_packed(y)))
                 self.assertIs(packed.block_weight, block)
                 self.assertEqual(packed.minibatch_scale, 2.0)
-                again = pack_batch(packed, NPACK)               # a packed object is kept as it is
-                self.assertIs(again.full_weight, packed.full_weight)
-                self.assertIs(again.y, packed.y)
+                with self.assertRaisesRegex(TypeError, 'pack_batch: packs a ragged batch, once'):
+                    pack_batch(packed, NPACK)                   # a packed batch: refused, it is packed once
         for kind in ('apply', 'entries'):                                       # no mode edge: not packed
             order = ORDERS[kind][-1]
             s = sample_of(kind, self.rng, order, W)
@@ -544,6 +543,48 @@ class TestTheOraclesOwnSums(Base):
                     if len(want) == 2:
                         self.assertLess(relerr(got[1], fres_r), 1e-12)
 
+    def test_inf_and_nan_in_the_padding_reach_no_query(self):
+        """Every query of the oracle on a uniform point, ``f``, ``g``, ``y_block_sumsq`` and ``f_resolution``, with
+        ``inf``, ``-inf`` and ``nan`` in the padding of a packed ``y`` and full weight (the engine and the oracle's own
+        sums select, never multiply), and ``0`` beside ``inf`` (a product there would be ``0 * inf``): finite, equal
+        to the ragged query's (``g`` by its real blocks, its padding exactly ``0``), and no floating-point warning,
+        so nothing of the padding entered an arithmetic operation, before or after the metric. Both weights; ``C = ()``
+        and ``(2,)``; order ``(1,)``."""
+        import warnings
+        order, W = (1,), (3,)
+        for C in ((), (2,)):
+            x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
+            xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
+            full = z_shapes('probe', order, W, C)
+            y = [self.rng.standard_normal(s) for s in full]
+            w = [0.5 + self.rng.random(s) for s in full]
+            batch = LeastSquaresBatch('probe', order, sample_of('probe', self.rng, order, W), y,
+                                      block_weight=block_of('probe', self.rng, order), full_weight=w)
+            pb = pack_batch(batch, NPACK)
+            junk = {}
+            for name, fills in (('y', (np.inf, -np.inf, np.nan)), ('full_weight', (0.0, np.nan, np.inf))):
+                a = np.array(getattr(pb, name))
+                for i, N in enumerate(SHAPE):
+                    a[i, ..., N:] = fills[i % 3]                   # y inf where the full weight is 0: 0 * inf
+                junk[name] = a
+            want = ('f', 'g', 'y_block_sumsq', 'f_resolution')
+            ragged, _ = LeastSquaresOracle().query(x.data, batch, want)
+            with self.subTest(C=C):
+                with warnings.catch_warnings():
+                    warnings.simplefilter('error')              # a warning: junk entered an arithmetic operation
+                    got, _ = LeastSquaresOracle().query(xu.data, dc.replace(pb, **junk), want)
+                for label, a, b in (('f', got[0], ragged[0]), ('y_block_sumsq', got[2], ragged[2]),
+                                    ('f_resolution', got[3], ragged[3])):
+                    self.assertTrue(np.all(np.isfinite(a)), label)
+                    self.assertLess(relerr(a, b), 1e-12, label)
+                for blocks, refs, k in zip(got[1], ragged[1], (2, 3)):    # g: the Tucker blocks, the TT blocks
+                    for i, ref in enumerate(refs):
+                        block = np.array(blocks[i])
+                        real = (Ellipsis,) + tuple(slice(0, n) for n in np.shape(ref)[-k:])
+                        self.assertLess(relerr(block[real], ref), 1e-12)
+                        block[real] = 0
+                        self.assertTrue(np.all(block == 0))
+
     def test_the_engine_s_rule_when_the_engine_is_not_asked(self):
         """``y_block_sumsq`` alone never reaches the engine, so the oracle applies the engine's rule itself (decision
         P4-3) before anything is packed, broadcast or placed; each case is refused for ``y_block_sumsq`` alone, and with
@@ -552,7 +593,7 @@ class TestTheOraclesOwnSums(Base):
         mode-leading array of width ``N``: read mode by mode against ``N_i``, ruling 70); a block weight of
         another shape, a ``(d,)`` table at ``order = (2,)`` where ``d = 3 = n + 1`` (otherwise read per mode over every
         slot). On a uniform frame: that block weight, a packed ``y`` with a ``W`` of 1, and a ragged ``y`` beside a
-        packed sample whose mode 2 is wider than its ``N_2 = 3`` but within ``N = 6`` (checked before it is packed)."""
+        packed sample (refused for its form, a ``TypeError`` naming ``pack_batch``: the batch is packed once)."""
         order, W = (2,), (4,)
         F = (3,)
         x = self.x
@@ -578,8 +619,8 @@ class TestTheOraclesOwnSums(Base):
             ('uniform', 'a (d,) block weight at (2,)', xu.data,
              dc.replace(packed, block_weight=0.5 + self.rng.random(3)), 'block weight'),
             ('uniform', 'a packed y with a W of 1', xu.data, dc.replace(packed, y=packed.y[:, :, :1]), 'the data y'),
-            ('uniform', 'a ragged y mode wider than its N_i, within N', xu.data, dc.replace(packed, y=wide),
-             r'the data y of the probe kind \(mode 2\) has shape'),
+            ('uniform', 'a ragged y on a uniform frame', xu.data, dc.replace(packed, y=wide),
+             r'on a uniform frame the data y of the probe kind is one packed array'),         # O1: a TypeError
         )
         oracle = LeastSquaresOracle()
         self.assertEqual(len(oracle.query(x.data, good, ('y_block_sumsq',))[0][0]), 3)       # the good batch passes
@@ -587,7 +628,7 @@ class TestTheOraclesOwnSums(Base):
         for layout, label, frame, batch, words in cases:
             for want in (('y_block_sumsq',), ('f',)):
                 with self.subTest(layout=layout, case=label, want=want):
-                    wrong_container = label == 'a padded y on a ragged frame'
+                    wrong_container = label in ('a padded y on a ragged frame', 'a ragged y on a uniform frame')
                     with self.assertRaisesRegex(TypeError if wrong_container else ValueError,
                                                 words if want == ('y_block_sumsq',) else ''):
                         oracle.query(frame, batch, want)

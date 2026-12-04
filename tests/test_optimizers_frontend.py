@@ -1585,7 +1585,7 @@ class TestTheTranslation(unittest.TestCase):
         mode's array checked against its real size); K1 part 4's translation unpacks it first (P4-5), which restores
         the released run: the ragged dataset's, bitwise (the losses and the result's cores). Plain probe and probe
         derivatives, weighted."""
-        from t3toolbox.backend.ut3_operations import pack_vectors
+        from t3toolbox.backend.packing import pack_vectors
         for kind, n, weight in (('probe', 0, [1., 2., .5]), ('probe_derivatives', 1, [[1., .5], [2., .3], [.7, 1.1]])):
             sample, data = _tr_problem(kind, n)
             ux0 = _tr_x0(uniform=True)

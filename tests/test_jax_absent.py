@@ -217,7 +217,7 @@ with warnings.catch_warnings():
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
     prep.check_coordinate_scales(scales, shape)
     on_numpy(prep.t3_unscale_coordinates(x.data, scales))
-    on_numpy(prep.ut3_unscale_coordinates(ux.data, scales)[:2])
+    on_numpy(prep.ut3_unscale_coordinates(ux.data, packing.pack_vectors(scales, N=ux.N))[:2])
     assert isinstance(x.unscale_coordinates(scales).tucker_cores[0], np.ndarray)
     assert isinstance(ux.unscale_coordinates(ut3.PackedVectors.pack(scales, N=ux.N)).tucker_supercore, np.ndarray)
     # the input jets (graded messages, P4b): numpy in, numpy out, with no jax

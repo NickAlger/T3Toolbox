@@ -192,6 +192,18 @@ def _ragged_refusal_end(
     return '%s; got %s' % (_UNPACK, _given(value))
 
 
+def _packed_refusal_end(
+        value:  typ.Any,                    # what a caller was given where one array, the packed form, is due
+        fix:    typ.Optional[str],          # the fix for anything else: the packer, with its arguments; None: none
+) -> str:                                   # how the refusal ends: what was given, then the fix
+    '''The end of a refusal where the packed form, one array, is due: the frontend's ``PackedVectors`` is told its
+    ``.array`` (recognised by its type's name, as in :py:func:`_ragged_refusal_end`: the backend does not import the
+    frontend); anything else is named, then the fix.'''
+    if type(value).__name__ == 'PackedVectors':
+        return '; got a PackedVectors (its .array is the packed array)'
+    return '; got %s%s' % (_given(value), '' if fix is None else '; ' + fix)
+
+
 def _read_int(
         n:     typ.Any,                     # an integer as given
         what:  str,                         # for the message
@@ -899,8 +911,8 @@ def _check_against_z(
     tuple or a list of exactly ``d`` arrays, each mode against its own edge. The caller reads the shapes: off a ragged
     sample (this module's checkers) or off the frame (the oracle). A wrong container is a ``TypeError`` (one array where
     the ``d`` arrays are read mode by mode, naming :py:func:`unpack_vectors`; a tuple or a list where one array is read
-    whole), anything else a ``ValueError`` naming the mode and the shapes. The engine states the same rule for itself,
-    in its own words, in ``sampling_variables._check_y`` and ``_check_full_weight``.'''
+    whole), anything else a ``ValueError`` naming the mode and the shapes. The engine calls it too, on both layouts
+    (:py:func:`~t3toolbox.backend.sampling_variables.sampling_variables`).'''
     per_mode = len(expected) > 0 and isinstance(expected[0], (tuple, list))
     if per_mode:                                            # a probe object read mode by mode
         d = len(expected)

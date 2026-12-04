@@ -40,6 +40,7 @@ import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.data_preparation as prep
 import t3toolbox.backend.entries as bentries
 import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.probing as probing
 import t3toolbox.backend.ut3_conversions as ut3_conversions
 from t3toolbox.backend.fitting import LeastSquaresBatch
@@ -476,8 +477,9 @@ class TestRescaleCoordinates(unittest.TestCase):
                 ('U5', ValueError, '%s: scales is packed to N = %d, where this tensor is padded to N = %d; repack it '
                  'with PackedVectors.pack(scales.unpack(), N=%d)' % (who, N + 2, N, N),
                  ut3.PackedVectors.pack(s, N=N + 2)),
-                ('U6', ValueError, '%s: scales has shape %s; one scale per coordinate, packed (d, N)'
-                 % (who, (len(x.shape), 2, N)), ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
+                ('U6 (the backend S3)', ValueError, 'ut3_unscale_coordinates: scales has shape %s; one scale per '
+                 'coordinate, packed: (d, N) = %s' % ((len(x.shape), 2, N), (len(x.shape), N)),
+                 ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
         for row, error, words, bad in rows:
             with self.subTest(layout='UniformTuckerTensorTrain', row=row):
                 with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):
@@ -578,7 +580,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
             reference = self.ragged_dense(x)
             for garbage in (False, True):
                 given = _corrupt(data, self.rng) if garbage else data
-                out = prep.ut3_unscale_coordinates(given, self.scales)
+                out = prep.ut3_unscale_coordinates(given, packing.pack_vectors(self.scales, N=data[0].shape[-1]))
                 with self.subTest(case=label, garbage=garbage):
                     # prong 1: the represented tensor is the ragged one
                     self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), reference), TOL)
@@ -597,7 +599,10 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                         self.assertTrue(type(mask_out) is np.ndarray and mask_out.dtype == bool)
                         self.assertTrue(np.array_equal(mask_out, mask_in))
                     self.assertEqual((out[0].shape, out[1].shape), (data[0].shape, data[1].shape))
-                    self.assertIs(out[1], given[1])                                     # the TT supercore as given
+                    _, tt_real = _real_indicators(data)                                 # the TT supercore: its
+                    real = tt_real == 1.0                                               #   real slots as given,
+                    self.assertTrue(np.array_equal(out[1][real], given[1][real]))       #   its padding zero
+                    self.assertFalse(out[1][~real].any())
                     # the mode padding beyond each Ni comes out zero, whatever it held
                     for i, Ni in enumerate(data[2]):
                         self.assertFalse(out[0][i, ..., Ni:].any())
@@ -616,18 +621,50 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                 with self.subTest(case=label, garbage=garbage):
                     self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), self.ragged_dense(x)), TOL)
                     # the docstring's statement: the mode padding comes out zero for packed scales too, whatever
-                    # the supercore and the packed scales held there; within each Ni every entry, rank padding
-                    # included, is the input's times the scale of its coordinate
+                    # the supercore and the packed scales held there; within each Ni the real block (by the down
+                    # mask) is the input's times the scale of its coordinate, and the rank padding is zero
+                    down = np.asarray(data[3][0], dtype=bool)
                     for i, Ni in enumerate(data[2]):
                         self.assertFalse(out[0][i, ..., Ni:].any())
-                        self.assertLessEqual(relerr(out[0][i, ..., :Ni], given[0][i, ..., :Ni] * packed[i, :Ni]), TOL)
+                        real = down[i][..., None]
+                        expected = np.where(real, given[0][i, ..., :Ni] * packed[i, :Ni], 0.0)
+                        self.assertLessEqual(relerr(out[0][i, ..., :Ni], expected), TOL)
+                        self.assertFalse(np.where(real, 0.0, out[0][i, ..., :Ni]).any())
+
+    def test_junk_in_every_padding_reaches_nothing(self):
+        """``+inf``, ``-inf`` and ``nan`` in the padding of the packed scales, of the Tucker supercore (its rank and its
+        mode padding) and of the TT supercore, each alone and all at once: the output is finite and represents the
+        ragged tensor, the TT supercore's real slots are bitwise the input's, and every padded slot of both supercores
+        is exactly zero (the real slots from the masks and the shape it holds, ``_real_indicators``)."""
+        def hostile(shape):
+            z = self.rng.standard_normal(shape)
+            return np.where(z > 0.5, np.inf, np.where(z < -0.5, -np.inf, np.nan))
+        for label, x, data in self.cases():
+            reference = self.ragged_dense(x)
+            tucker_real, tt_real = (real == 1.0 for real in _real_indicators(data))
+            d, N = data[0].shape[0], data[0].shape[-1]
+            scales_real = np.arange(N)[None, :] < np.asarray(data[2])[:, None]
+            packed = np.zeros((d, N))
+            for i, s in enumerate(self.scales):
+                packed[i, :len(s)] = s
+            for where in ('scales', 'tucker', 'tt', 'all'):
+                B = np.where(tucker_real, data[0], hostile(data[0].shape)) if where in ('tucker', 'all') else data[0]
+                G = np.where(tt_real, data[1], hostile(data[1].shape)) if where in ('tt', 'all') else data[1]
+                scales = np.where(scales_real, packed, hostile((d, N))) if where in ('scales', 'all') else packed
+                out = prep.ut3_unscale_coordinates((B, G, data[2], data[3]), scales)
+                with self.subTest(case=label, junk=where):
+                    self.assertTrue(np.isfinite(out[0]).all() and np.isfinite(out[1]).all())
+                    self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), reference), TOL)
+                    self.assertTrue(np.array_equal(out[1][tt_real], data[1][tt_real]))
+                    self.assertFalse(out[0][~tucker_real].any())
+                    self.assertFalse(out[1][~tt_real].any())
 
     def test_the_method_equals_the_function_and_the_ragged_method(self):
         for C, force_pad in _CONFIGS:
             x = t3.TuckerTensorTrain.randn(*_STRUCT_ASYM, stack_shape=C)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x, **(_PAD if force_pad else {}))
             from_method = ux.unscale_coordinates(ut3.PackedVectors.pack(self.scales, N=ux.N))
-            from_function = prep.ut3_unscale_coordinates(ux.data, self.scales)
+            from_function = prep.ut3_unscale_coordinates(ux.data, packing.pack_vectors(self.scales, N=ux.N))
             with self.subTest(C=C, force_pad=force_pad):
                 self.assertIsInstance(from_method, ut3.UniformTuckerTensorTrain)
                 self.assertTrue(np.array_equal(from_method.tucker_supercore, from_function[0]))

@@ -41,7 +41,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.ut3_operations as ut3o
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.ut3_sampling as ut3s
 import t3toolbox.backend.utv_sampling as utvs
 import t3toolbox.frame_variations_format as bvf
@@ -270,9 +270,10 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         layouts['uniform'] = (xu.data, ut3m.UNIFORM_MANIFOLD.frame(xu).data)
         for layout, (point_data, frame_data) in layouts.items():
+            ww = self.ww if layout == 'ragged' else packing.pack_vectors(self.ww, N=xu.N)   # the uniform calls: packed
             for corewise, frame in ((True, point_data), (False, frame_data)):
                 cores = dict(self.operands(frame, corewise, layout == 'uniform', self.rng))
-                self.call(frame, self.ww, corewise, cores, 'D_dot', cores['D_dot'])         # the good call runs
+                self.call(frame, ww, corewise, cores, 'D_dot', cores['D_dot'])              # the good call runs
                 for name, good in cores.items():
                     seen = 0
                     for i in range(1 if layout == 'uniform' else len(good)):
@@ -283,9 +284,11 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
                             cut = np.take(core, [0], axis=axis)
                             bad = cut if layout == 'uniform' else good[:i] + (cut,) + good[i + 1:]
                             with self.subTest(layout=layout, corewise=corewise, operand=name, i=i, axis=axis):
-                                with self.assertRaisesRegex(ValueError, r'core sizes of the frame: %s\[%d\] has shape'
-                                                            % (name, i)):
-                                    self.call(frame, self.ww, corewise, cores, name, bad)
+                                words = (r'core sizes of the frame: %s\[%d\] has shape' % (name, i)
+                                         if layout == 'ragged' else
+                                         r"the frame's d and its core sizes: %s has shape" % name)
+                                with self.assertRaisesRegex(ValueError, words):
+                                    self.call(frame, ww, corewise, cores, name, bad)
                             seen += 1
                     self.assertGreater(seen, 0)
 
@@ -500,7 +503,7 @@ def corrupt(obj):
 
 def packed_with_garbage(vectors, N, len_P=0):
     """Pack ragged per-mode vectors to ``N``, with garbage beyond each mode's ``N_i`` (the mode padding)."""
-    packed = np.array(ut3o.pack_vectors(vectors, N, len_P=len_P))
+    packed = np.array(packing.pack_vectors(vectors, N, len_P=len_P))
     for i, v in enumerate(vectors):
         packed[i, ..., np.shape(v)[-1]:] = GARBAGE
     return packed
@@ -647,7 +650,8 @@ class TestAgainstAutomaticDifferentiation(unittest.TestCase):
 
 class TestTheUniformTwins(unittest.TestCase):
     """Each twin equals its ragged function on the real parts, whatever the padding holds; its padding is exactly
-    zero; a probe output mirrors the sample's form."""
+    zero; a probe output is packed. (A ragged sample or point is refused: ``test_ragged_sequences``'
+    ``TestTheUniformBackend``.)"""
 
     def setUp(self):
         rng = np.random.default_rng(24)
@@ -664,13 +668,8 @@ class TestTheUniformTwins(unittest.TestCase):
         self.N = PAD['N']
 
     def assert_vectors(self, kind, got, ref, packed):
-        """A twin's ``z``-typed output against the ragged one: probe mirrors (a tuple, or packed with zero padding)."""
+        """A twin's ``z``-typed output against the ragged one: probe packed, with zero padding."""
         if kind != 'probe':
-            self.assertLess(relerr(got, ref), 1e-12)
-            return
-        if not packed:
-            self.assertIsInstance(got, tuple)
-            self.assertEqual([np.shape(a) for a in got], [np.shape(a) for a in ref])
             self.assertLess(relerr(got, ref), 1e-12)
             return
         self.assertEqual(np.shape(got), (len(ref),) + np.shape(ref[0])[:-1] + (self.N,))
@@ -688,8 +687,9 @@ class TestTheUniformTwins(unittest.TestCase):
 
     def samples(self, kind, order):
         s = jet_sample(kind, self.rng, order)
-        yield 'ragged', s, False
-        if kind != 'entries':
+        if kind == 'entries':
+            yield 'index', s, False                                                     # one integer array
+        else:
             yield 'packed', packed_with_garbage(s, self.N, len(order)), True
 
     def test_the_point_twins(self):

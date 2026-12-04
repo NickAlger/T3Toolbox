@@ -27,7 +27,8 @@ The builders:
   built; a block weight has no ``C`` and is left as it is); :func:`at_element` the inverse, a stacked fit's data at one
   element of ``C``;
 - :func:`uniform` -- the same fit on the uniform layout: the geometry ``from_point`` of the packed start, the batch
-  ``pack_batch``-ed, and the start's bare supercore pair.
+  ``pack_batch``-ed when its sample is ragged (an entries index given as one array is the packed form already), and
+  the start's bare supercore pair.
 """
 import dataclasses
 import typing as typ
@@ -172,7 +173,9 @@ def uniform(
     manifold = isinstance(ragged.geom, bgeo.ManifoldGeometryOps)
     cls = bgeo.UniformManifoldGeometryOps if manifold else bgeo.UniformCorewiseGeometryOps
     geom = cls.from_point(ux.data, sharing)
-    batch = uf.pack_batch(ragged.batch, ux.N)
+    batch = ragged.batch
+    if isinstance(batch.sample, (tuple, list)):                  # one array (an entries index) is packed already
+        batch = uf.pack_batch(batch, ux.N)
     return Fit(geom, ragged.oracle, batch, ragged.regularizer), (ux.data[0], ux.data[1])
 
 

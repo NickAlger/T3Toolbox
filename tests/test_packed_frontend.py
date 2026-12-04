@@ -404,7 +404,8 @@ class TestEveryUniformMethod(unittest.TestCase):
                  lambda: v.probe(other)),
                 ('U5f', ValueError, 'UT3Tangent.apply_transpose: ww is packed to N = 8, where the frame is padded',
                  lambda: ut3m.UT3Tangent.apply_transpose(v.frame, wide, np.ones(3))),
-                ('U6', ValueError, r'UniformTuckerTensorTrain.unscale_coordinates: scales has shape \(3, 2, 6\)',
+                ('U6 (the backend S3)', ValueError, r'ut3_unscale_coordinates: scales has shape \(3, 2, 6\); one '
+                 r'scale per coordinate, packed: \(d, N\) = \(3, 6\)',
                  lambda: ux.unscale_coordinates(PackedVectors(np.ones((3, 2, 6)), (4, 5, 6))))]
         for row, error, words, call in rows:
             with self.subTest(row=row):

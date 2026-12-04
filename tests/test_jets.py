@@ -222,7 +222,7 @@ class TestDualJet(unittest.TestCase):
         self.assertTrue(np.isinf(other[1]).all() and np.isinf(tiny[1]).all())
 
     def test_the_refusals(self):
-        from t3toolbox.backend.ut3_operations import pack_vectors
+        from t3toolbox.backend.packing import pack_vectors
         rng = np.random.default_rng(44)
         jet, block, full = self.problem(rng, (2,), (4,), (), (5, 6, 7))
         a = jet[0][..., 0]
@@ -407,7 +407,7 @@ class TestTheDerivativeBlockWeight(unittest.TestCase):
         self.assertFalse(any(np.shares_memory(a, b) for a, b in zip(y_t, y_jets)))
 
     def test_the_forms_and_the_validation_data(self):
-        from t3toolbox.backend.ut3_operations import pack_vectors
+        from t3toolbox.backend.packing import pack_vectors
         rng = np.random.default_rng(54)
         y = [rng.standard_normal((3, 4, N)) for N in (5, 6)]
         _, _, validation = jets.prepare_probe_derivative_data((2,), y, validation=[2.0 * x for x in y])

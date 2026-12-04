@@ -84,6 +84,7 @@ import t3toolbox.backend.utv_operations as utvo
 import t3toolbox.backend.fv_operations as fvo
 import t3toolbox.backend.ufv_operations as ufvo
 import t3toolbox.backend.ufv_masking as umasking
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.probing as probing
 import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.corewise as cw
@@ -933,7 +934,8 @@ class TestThePaddedFrameCenters(unittest.TestCase):
                         if x_old is None:                                   # the cone: zero centers, a zero point
                             self.assertTrue(all(not np.any(a) for a in center_arrays(centers)))
                             continue
-                        (z,) = sv.sampling_variables('probe', frame, ww, ('z',), Vc=centers[0])
+                        sample = ww if layer == 'ragged' else packing.pack_vectors(ww, N=frame[0].shape[-1])
+                        (z,) = sv.sampling_variables('probe', frame, sample, ('z',), Vc=centers[0])
                         z = z if layer == 'ragged' else [np.asarray(z[i])[..., :n] for i, n in enumerate(SHAPE)]
                         self.assertLess(max(float(np.max(np.abs(a - b))) for a, b in zip(z, want)),
                                         1e-12 * max(float(np.max(np.abs(b))) for b in want))

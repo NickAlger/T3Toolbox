@@ -59,7 +59,7 @@ import t3toolbox.backend.uniform_fitting as uf
 import t3toolbox.backend.ut3_conversions as ut3c
 import t3toolbox.backend.ut3_linalg as ut3la
 import t3toolbox.backend.ut3_masking as ut3mask
-import t3toolbox.backend.ut3_operations as ut3o
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.ut3_sampling as ut3s
 import t3toolbox.backend.utv_operations as utvo
 
@@ -536,14 +536,16 @@ class TestUniformPlainKindsTwoHole(unittest.TestCase):
                         D = _random_theta_sc(uframe, K, rng)
                         D_r = [tuple(_ragged_slices(D[j], K, n, lambda cc, j=j: _theta_shapes(rframes[cc])[j])[c]
                                      for j in range(2)) for c in range(n)]
-                        out = hess(z, s, theta, D)
+                        N = uframe[0].shape[-1]                                  # the uniform calls: packed
+                        su = s if kind == 'entries' else packing.pack_vectors(s, N=N)
+                        zu = packing.pack_vectors(z, N=N) if kind == 'probe' else z
+                        out = hess(zu, su, theta, D)
                         ref = [ragged_hess(z_of(c), tuple(s), (rframes[c][0], rframes[c][2]), D_r[c]) for c in range(n)]
                         for j in range(2):
                             _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'two-hole %d' % j)
                         # garbage everywhere padded: theta (the frame), the residual and the vectors (beyond N_i)
-                        N = uframe[0].shape[-1]
                         dirty_theta = _dirty_ut3(theta[:2], theta[2], theta[3], seed=3) + theta[2:]
-                        pk = lambda v, sd_: _dirty_packed_vectors(ut3o.pack_if_ragged(v, N), shape, sd_)
+                        pk = lambda v, sd_: _dirty_packed_vectors(packing.pack_vectors(v, N), shape, sd_)
                         dz = pk(z, 4) if kind == 'probe' else z
                         ds = s if kind == 'entries' else pk(s, 5)
                         again = hess(dz, ds, dirty_theta, D)

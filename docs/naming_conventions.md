@@ -217,8 +217,8 @@ T4S paper names the object neither way, so there is no paper conflict to worry a
   (`up_orthogonalize_tt_supercores`, `ut3svd_supercores`) — the name states the operand
   better than a bare family prefix would.
 - **Fitting/optimization is role-named**: `uniform_minimal`, `uniform_least_squares_problem`,
-  the `uniform_*_kind` seam builders, `pack_sample`/`pack_data`, and the packedness utilities
-  (`is_packed`, `pack_if_ragged`) are fitting infrastructure, not family data ops.
+  the `uniform_*_kind` seam builders, and `pack_batch` are fitting infrastructure, not family data ops; the
+  packers and the form reader are `backend.packing`'s.
 - **`MANIFOLD` / `COREWISE`** are the frontend geometry singletons; the backend twins are the
   classes `ManifoldGeometryOps` / `CorewiseGeometryOps` in `backend/geometry.py` (with
   `Uniform`-prefixed versions carrying the fixed rank). The `Ops` suffix distinguishes the

@@ -61,8 +61,9 @@ def _backend_geometry(geometry, x):
 
 def _backend_model(geometry, oracle, batch, x, **kw):
     '''The backend twin of ``fitting.local_model(geometry, oracle, batch, x, **kw)``, built here from the backend pieces
-    (the batch packed for a uniform ``x``).'''
-    if isinstance(x, ut3.UniformTuckerTensorTrain):
+    (the batch packed for a uniform ``x`` when its sample is ragged; an entries index given as one array is packed
+    already).'''
+    if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(batch.sample, (tuple, list)):
         batch = ufit.pack_batch(batch, x.N)
     return bopt.local_model(_backend_geometry(geometry, x), oracle, batch, (x.data[0], x.data[1]), **kw)
 

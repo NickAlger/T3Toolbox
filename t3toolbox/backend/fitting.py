@@ -26,7 +26,6 @@ import t3toolbox.backend.contractions as contractions
 import t3toolbox.backend.sampling_variables as sampling_variables
 import t3toolbox.backend.jets as jets
 import t3toolbox.backend.packing as packing
-import t3toolbox.backend.ut3_operations as ut3_operations
 from t3toolbox.backend.common import *
 
 if jax_available:
@@ -301,9 +300,11 @@ class LeastSquaresBatch:
         or a list too, and one ``W`` required); off the axes after the first for a packed one. A sample of
         neither form is a ``TypeError``.'''
         form = packing._form(self.sample)
-        if form is None:
+        if form is None:                                # the frontend's PackedVectors told its two ways back
             raise TypeError('LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array '
-                            'whose first axis is the mode (packed); got %s' % packing._given(self.sample))
+                            'whose first axis is the mode (packed); got %s'
+                            % ('a PackedVectors (its .unpack() is the ragged form, its .array the packed one)'
+                               if type(self.sample).__name__ == 'PackedVectors' else packing._given(self.sample)))
         if self.kind == 'entries' and form == 'ragged':
             members = packing._require_index_members(self.sample, 'LeastSquaresBatch: ')
             return tuple(int(n) for n in np.shape(members[0]))
@@ -432,8 +433,9 @@ def _y_metric_y_terms(
     ``y`` of ``z``'s shape but that each ``C`` axis may be 1, the full weight of ``z``'s shape but that each ``W`` and
     each ``C`` axis may be 1 (:py:func:`~t3toolbox.backend.packing._check_against_z`, against shapes read off the frame:
     on a ragged frame every probe object a tuple or a list, mode by mode against ``N_i``, as the engine reads it (one
-    array: a ``TypeError``); on a uniform frame a ragged object mode by mode against ``N_i``, a packed one whole against
-    ``(d,) + F + W + C + (N,)``); the block weight of exactly the block shape, ``(d,) + F``, ``F`` or ``()``
+    array: a ``TypeError``); on a uniform frame one packed array, whole against ``(d,) + F + W + C + (N,)`` (a tuple
+    or a list: a ``TypeError`` naming ``pack_batch``));
+    the block weight of exactly the block shape, ``(d,) + F``, ``F`` or ``()``
     (:py:func:`~t3toolbox.backend.jets._read_block_weight`, ``d`` the frame's). A ``ValueError`` (a ``TypeError`` for a
     wrong container: one array for a probe object on a ragged frame, a tuple or a list for apply or entries data or a
     block weight), so that a sum the engine is not asked for (``y_block_sumsq`` alone) neither broadcasts a size-1
@@ -441,7 +443,7 @@ def _y_metric_y_terms(
     to ``z``'s shape, so a ``y`` shared by the stack counts in every element's sum, as in ``f``.
 
     On a ragged frame, mode by mode: one product per mode, ``F + W + C + (N_i,)``. On a uniform frame, one array: a
-    ragged ``y`` or full weight, once checked, is packed (``pack_if_ragged``, as the engine does), then both are masked
+    ``y`` and the full weight are masked
     by selection on the last axis with the frame's mode sizes, ``where(mask, x, 0)`` with the zero of ``x``'s dtype, so
     nothing of their padding is read, then one product, ``(d,) + F + W + C + (N,)``, its padding zero. Apply and
     entries: one array, as on both layouts. The block weight sits on the leading axes, never masked. The dtype is the
@@ -475,14 +477,16 @@ def _y_metric_y_terms(
             full_z = None if full is None else xnp.broadcast_to(xnp.asarray(full[i]), per_mode[i])
             terms.append(y_z * jets._metric(y_z, None if block is None else block[i], full_z, None, xnp))
         return terms
-    N = int(np.shape(frame[0])[-1])
+    N = sampling_variables.frame_padded_width(frame)
     packed = (d,) + F + W + C + (N,)
     for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
-        ragged = isinstance(value, (tuple, list))           # check, then pack: a ragged object against its N_i
-        _check_data_space(kind, value, per_mode if ragged else packed, m if ragged else 1 + m, size_one, what,
-                            len(W), len(C), describe)
-    y = _selected(ut3_operations.pack_if_ragged(y, N), mode_sizes, xnp)              # then mask, by selection
-    full = None if full is None else _selected(ut3_operations.pack_if_ragged(full, N), mode_sizes, xnp)
+        if value is not None and packing._form(value) != 'packed':     # the batch is packed once (pack_batch)
+            raise TypeError('LeastSquaresOracle.query: on a uniform frame %s of the probe kind is one packed array, '
+                            '(d,)+F+W+C+(N,)%s' % (what, packing._packed_refusal_end(
+                                value, 'pack the batch once with uniform_fitting.pack_batch(batch, N=%d)' % N)))
+        _check_data_space(kind, value, packed, 1 + m, size_one, what, len(W), len(C), describe)
+    y = _selected(y, mode_sizes, xnp)                                   # then mask, by selection
+    full = None if full is None else _selected(full, mode_sizes, xnp)
     y_z = xnp.broadcast_to(y, packed)
     full_z = None if full is None else xnp.broadcast_to(full, packed)
     return [y_z * jets._metric(y_z, block, full_z, None, xnp)]          # then one product
@@ -588,7 +592,10 @@ class LeastSquaresOracle(ValueHashedFields):
     full batch's without bias, as ``f`` does. Each batch's sums use that batch's own weights: a validation batch with
     another full weight (or none) gives the ratio under that full weight. On a uniform frame the oracle's own sums of
     the data (``y_block_sumsq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight by
-    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product. On a ragged
+    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by selection too: junk in
+    either padding, ``inf`` and ``nan`` included, reaches no output. On a uniform frame the batch is packed
+    (:py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`): a ragged sample, ``y`` or full weight is refused,
+    whatever is asked. On a ragged
     frame these sums read the sample by the engine's rule, also when the engine is not asked (``y_block_sumsq`` alone):
     one array, an entries index or packed input jets, is the engine's ``TypeError``, and an index of another count its
     ``ValueError``.
@@ -693,6 +700,8 @@ class LeastSquaresOracle(ValueHashedFields):
         if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
             if sampling_variables.frame_form(frame)[0] == 'ragged':     # the sample by the engine's rule, as for f
                 sampling_variables._require_ragged_engine_sample(batch.kind, batch.sample, len(frame[0]))
+            else:
+                sampling_variables._require_uniform_engine_arguments(batch.kind, frame, batch.sample, batch.order)
             W, C = batch._W(), sampling_variables.frame_stack_shape(frame)
             terms = _y_metric_y_terms(batch, frame, W, C)
             xnp, _, _ = get_backend(False, tree_contains_jax((terms,)))

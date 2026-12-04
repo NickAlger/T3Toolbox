@@ -22,7 +22,7 @@ import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.fitting as bfit
 import t3toolbox.backend.uniform_fitting as uf
 import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.ut3_operations as uops
+import t3toolbox.backend.packing as packing
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -125,12 +125,12 @@ class TestUniformSamplingTakesPackedVectors(unittest.TestCase):
         self.assertIsInstance(out, ut3.PackedVectors)
         self.assertEqual(out.mode_sizes, tuple(_STRUCT[0]))
         self.assertTrue(all(np.allclose(a, b) for a, b in zip(out.unpack(), self.x.to_t3().probe(ww_r))))
-        self._refused(self.x.probe, ww_r, uops.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.probe')
+        self._refused(self.x.probe, ww_r, packing.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.probe')
 
     def test_apply_takes_packed_vectors(self):
         ww_r = self._ww()
         self.assertTrue(np.allclose(self.x.apply(ut3.PackedVectors.pack(ww_r, N=self.N)), self.x.to_t3().apply(ww_r)))
-        self._refused(self.x.apply, ww_r, uops.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.apply')
+        self._refused(self.x.apply, ww_r, packing.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.apply')
 
     def test_probe_derivatives_take_packed_vectors_and_agree(self):
         ww_r, pp_r = self._ww(), self._ww()
@@ -138,7 +138,7 @@ class TestUniformSamplingTakesPackedVectors(unittest.TestCase):
         ref = dd.forward(self.x.to_t3(), 'probe', ww_r, pp_r, 3)
         self.assertTrue(all(np.allclose(np.asarray(a), np.asarray(b)) for a, b in zip(out, ref)))
         with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got one bare array'):
-            dd.forward(self.x, 'probe', uops.pack_vectors(ww_r, self.N), uops.pack_vectors(pp_r, self.N), 3)
+            dd.forward(self.x, 'probe', packing.pack_vectors(ww_r, self.N), packing.pack_vectors(pp_r, self.N), 3)
 
 
 class TestUniformProblem(unittest.TestCase):
@@ -344,7 +344,7 @@ class TestUniformMinimalRank(unittest.TestCase):
 
 
 class TestPackSampleAndData(unittest.TestCase):
-    """pack_sample(kind, order, sample, N) and pack_batch(batch, N), the forms of P16 (in place of the old kind
+    """pack_batch(batch, N), the form of P16 (in place of the old kind
     names): the input jets packed with their jet axes brought to the largest size by zero coefficients and the modes
     padded to N with zeros, the probe data packed likewise (by pack_batch, K1); the index and the scalar data
     unchanged, the block weight passed through. Checked against the ragged arrays slot by slot (a jet slot beyond a
@@ -355,13 +355,12 @@ class TestPackSampleAndData(unittest.TestCase):
         shape, N, W = (4, 5, 3), 7, 6
         ww = [rng.standard_normal((F_in, W, n)) for F_in, n in zip((2, 1, 2), shape)]     # mixed jet sizes, order (2,)
         y = [rng.standard_normal((3, W, n)) for n in shape]                         # F = (3,)
-        packed = uf.pack_sample('probe', (2,), ww, N)
+        packed = uf.pack_batch(bfit.LeastSquaresBatch('probe', (2,), ww, None), N).sample
         self.assertEqual(packed.shape, (3, 2, W, N))
         for i, (w, n) in enumerate(zip(ww, shape)):
             self.assertTrue(np.array_equal(packed[i, :w.shape[0], :, :n], w))
             self.assertFalse(np.any(packed[i, w.shape[0]:]))                         # the missing jet slot: zero
             self.assertFalse(np.any(packed[i, :, :, n:]))                            # the mode padding: zero
-        self.assertIs(uf.pack_sample('apply', (2,), packed, N), packed)               # a packed sample is kept
         blocks = np.ones((3, 3))
         batch = uf.pack_batch(bfit.LeastSquaresBatch('probe', (2,), ww, y, block_weight=blocks), N)
         py = batch.y
@@ -370,10 +369,57 @@ class TestPackSampleAndData(unittest.TestCase):
         self.assertFalse(any(np.any(py[i, ..., n:]) for i, n in enumerate(shape)))      # the mode padding: zero
         self.assertTrue(np.array_equal(batch.sample, packed))
         self.assertIs(batch.block_weight, blocks)                                     # no edge: passed through
-        index = np.stack([rng.integers(0, n, W) for n in shape])
-        self.assertIs(uf.pack_sample('entries', (), index, N), index)
         scalar = rng.standard_normal((3, W))
         self.assertIs(uf.pack_batch(bfit.LeastSquaresBatch('apply', (2,), ww, scalar), N).y, scalar)
+
+
+class TestPackBatchPacksARaggedBatchOnce(unittest.TestCase):
+    """``pack_batch`` packs a ragged batch, and only that: each per-mode member packed alone, everything else good, is
+    refused naming that member (a ``TypeError``); a batch with no per-mode member is a ``ValueError``; with ``N=None``
+    the width is the largest mode size of its ragged members, so a probe batch of ``y`` alone packs. The packed
+    members against a pad written here (``np.zeros`` and slice assignment, not the packer)."""
+
+    def setUp(self):
+        rng = np.random.default_rng(5)
+        self.shape, self.W = (4, 6, 3), (2,)
+        self.ww = [rng.standard_normal(self.W + (n,)) for n in self.shape]
+        self.y = [rng.standard_normal(self.W + (n,)) for n in self.shape]
+        self.full = [0.5 + rng.random((1, n)) for n in self.shape]
+
+    def padded(self, arrays, N):
+        out = np.zeros((len(arrays),) + arrays[0].shape[:-1] + (N,))
+        for i, a in enumerate(arrays):
+            out[i, ..., :a.shape[-1]] = a
+        return out
+
+    def test_each_member_packed_alone_is_refused(self):
+        good = dict(sample=self.ww, y=self.y, full_weight=self.full)
+        for member, name in (('sample', 'the sample'), ('y', 'y'), ('full_weight', 'the full weight')):
+            given = dict(good, **{member: self.padded(good[member], 7)})
+            with self.subTest(member=member):
+                with self.assertRaisesRegex(TypeError, r'^pack_batch: packs a ragged batch, once: each per-mode member '
+                                                       r'a tuple or a list of d arrays; %s is one array \(packed '
+                                                       r'already\)$' % name):
+                    uf.pack_batch(bfit.LeastSquaresBatch('probe', (), given['sample'], given['y'],
+                                                         full_weight=given['full_weight']), 7)
+
+    def test_a_batch_with_no_per_mode_member(self):
+        for kind, what in (('probe', 'no sample, no y and no full weight'), ('apply', 'no sample'),
+                           ('entries', 'no sample')):
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(ValueError, r'^pack_batch: this batch has no per-mode member \(%s\): there '
+                                                        r'is nothing to pack$' % what):
+                    uf.pack_batch(bfit.LeastSquaresBatch(kind, (), None, None))
+
+    def test_the_width_and_the_packed_members(self):
+        y_only = uf.pack_batch(bfit.LeastSquaresBatch('probe', (), None, self.y))          # N=None: y's largest
+        self.assertIsNone(y_only.sample)
+        self.assertTrue(np.array_equal(y_only.y, self.padded(self.y, max(self.shape))))
+        packed = uf.pack_batch(bfit.LeastSquaresBatch('probe', (), self.ww, self.y, full_weight=self.full), 8)
+        for got, ragged in ((packed.sample, self.ww), (packed.y, self.y), (packed.full_weight, self.full)):
+            self.assertTrue(np.array_equal(got, self.padded(ragged, 8)))
+        with self.assertRaisesRegex(ValueError, 'N = 5 is below the largest mode size'):
+            uf.pack_batch(bfit.LeastSquaresBatch('probe', (), self.ww, self.y), 5)
 
 
 class TestSlackPaddedStart(unittest.TestCase):

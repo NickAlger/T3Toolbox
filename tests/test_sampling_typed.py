@@ -39,6 +39,7 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.entries as bentries
 import t3toolbox.backend.probing as bprobing
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.ut3_sampling as ut3s
 import t3toolbox.backend.utv_sampling as utvs
 import t3toolbox.backend.jets as jets
@@ -89,6 +90,20 @@ def _ragged(z):
     return z.unpack() if isinstance(z, ut3.PackedVectors) else z
 
 
+def _packed(value, order=()):
+    """A ragged sample as the uniform backend takes it (K5): one array packed to ``max(SHAPE)``, the N of ``_uframe``
+    and ``_upoint``; one array (the entries index) as given."""
+    if isinstance(value, (tuple, list)):
+        return packing.pack_vectors(value, N=max(SHAPE), len_P=len(order))
+    return value
+
+
+def _unpacked(kind, z):
+    """A uniform backend function's probe-type result read back ragged (``packing.unpack_vectors`` with the mode
+    sizes); an apply or entries result as it is."""
+    return packing.unpack_vectors(z, SHAPE) if kind == 'probe' else z
+
+
 def forwards_and_tangents(kind, order):
     """The 36 as ``(name, base, direction, f(base, sample, direction))``: ``base`` 'point' | 'frame', ``direction``
     None | 'core' | 'variations'; each returns plain arrays (``z`` or ``J x_dot``, ``Y*``)."""
@@ -96,17 +111,20 @@ def forwards_and_tangents(kind, order):
     T, UT = t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
     return [
         ('t3_%s' % kind, 'point', None, lambda b, s, p: getattr(m, 't3_%s' % kind)(b, s, **o)),
-        ('ut3_%s' % kind, 'point', None, lambda b, s, p: getattr(ut3s, 'ut3_%s' % kind)(_upoint(b).data, s, **o)),
+        ('ut3_%s' % kind, 'point', None,
+         lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s' % kind)(_upoint(b).data, _packed(s, order), **o))),
         ('TuckerTensorTrain.%s' % kind, 'point', None, lambda b, s, p: getattr(T(*b), kind)(s, **o)),
         ('UniformTuckerTensorTrain.%s' % kind, 'point', None,
          lambda b, s, p: _ragged(getattr(_upoint(b), kind)(_pv(s, order), **o))),
         ('tv_%s' % kind, 'frame', 'variations', lambda b, s, p: getattr(m, 'tv_%s' % kind)(b, p, s, **o)),
         ('utv_%s' % kind, 'frame', 'variations',
-         lambda b, s, p: getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _uvariations(p).data, s, **o)),
+         lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _uvariations(p).data,
+                                                                         _packed(s, order), **o))),
         ('t3_%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(m, 't3_%s_corewise_tangent' % kind)(b, s, p, **o)),
         ('ut3_%s_corewise_tangent' % kind, 'point', 'core',
-         lambda b, s, p: getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(_upoint(b).data, s, _upoint(p).data[:2], **o)),
+         lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(
+             _upoint(b).data, _packed(s, order), _upoint(p).data[:2], **o))),
         ('T3Tangent.%s' % kind, 'frame', 'variations',
          lambda b, s, p: getattr(t3m.T3Tangent(bvf.T3Frame(*b), bvf.T3Variations(*p)), kind)(s, **o)),
         ('UT3Tangent.%s' % kind, 'frame', 'variations',
@@ -511,6 +529,123 @@ def jax_free_like(rng, y):
     if isinstance(y, (list, tuple)):
         return [0.5 + rng.random(np.shape(a)) for a in y]
     return 0.5 + rng.random(np.shape(y))
+
+
+class TestTheTwinsWithJunk(unittest.TestCase):
+    """Each of the 19 public uniform twins (``ut3_sampling``, ``utv_sampling``) with ``inf``, ``-inf`` and ``nan`` in
+    every padded slot of its point or frame, of its per-mode arguments (the sample, a probe ``c``) and of its
+    directions, against its ragged twin on the ragged objects, on a stack ``C = (2,)``: the real block equal, every
+    padded slot of the result exactly ``0`` (the twins call the engine, which selects every input's padding away on
+    entry and every output's on exit). ``ut3_full_sum`` (one engine call, ``apply`` with ones) against ``np.sum`` of
+    the dense tensor."""
+
+    SHAPE, N, W = (4, 5, 3), 7, (2,)
+
+    def setUp(self):
+        np.random.seed(0)
+        self.rng = np.random.default_rng(0)
+        self.x = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
+        self.u = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=self.N, n=4, r=3)
+        self.rf = t3m.MANIFOLD.frame(self.x)
+        self.uf = ubv.UT3Frame.from_t3frame(self.rf, N=self.N)
+        self.rv = t3m.COREWISE.randn(self.rf, stack_shape=(2,)).variations                # K = (2,), C = (2,)
+        self.uv = ubv.UT3Variations.from_t3variations(self.rv, N=self.N)
+        self.direction = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
+        self.ud = ut3.UniformTuckerTensorTrain.from_t3(self.direction, N=self.N, n=4, r=3)
+
+    def hostile(self, clean):
+        """``clean`` (its padding zero, its real entries random, so nonzero) with ``inf``, ``-inf`` or ``nan`` in each
+        padded slot, by the sign and size of a normal draw."""
+        a = np.array(clean, dtype=float)
+        pad = a == 0
+        draw = self.rng.standard_normal(a.shape)
+        a[pad] = np.where(draw[pad] > 0.4, np.inf, np.where(draw[pad] < -0.4, -np.inf, np.nan))
+        self.assertTrue(np.isinf(a).any() and np.isnan(a).any())
+        return a
+
+    def vectors(self, tail):
+        return [self.rng.standard_normal(tail + (n,)) for n in self.SHAPE]
+
+    def test_each_twin_against_its_ragged_twin(self):
+        S, N = self.SHAPE, self.N
+        u = (self.hostile(self.u.data[0]), self.hostile(self.u.data[1])) + tuple(self.u.data[2:])
+        uf = tuple(self.hostile(s) for s in self.uf.data[:4]) + tuple(self.uf.data[4:])
+        uv = (self.hostile(self.uv.data[0]), self.hostile(self.uv.data[1])) + tuple(self.uv.data[2:])
+        ucd = (self.hostile(self.ud.data[0]), self.hostile(self.ud.data[1]))
+        x, rf, rv, rcd = self.x.data, self.rf.data, self.rv.data, self.direction.data
+        ww = self.vectors(self.W)
+        uww = self.hostile(packing.pack_vectors(ww, N=N))
+        index = tuple(self.rng.integers(0, n, size=6) for n in S)
+        uindex = packing.pack_index(index)
+        c_probe = self.vectors(self.W + (2,))                                          # W + C + (N_i,)
+        c_apply, c_entries = self.rng.standard_normal(self.W + (2,)), self.rng.standard_normal((6, 2))
+        c_probe_K = self.vectors(self.W + (2, 2))                                      # W + K + C + (N_i,)
+        c_apply_K, c_entries_K = self.rng.standard_normal(self.W + (2, 2)), self.rng.standard_normal((6, 2, 2))
+        uc_probe = self.hostile(packing.pack_vectors(c_probe, N=N))
+        uc_probe_K = self.hostile(packing.pack_vectors(c_probe_K, N=N))
+        rows = (   # name, the uniform call, the ragged twin's call, the form of the result
+            ('ut3_probe', lambda: ut3s.ut3_probe(u, uww), lambda: bprobing.t3_probe(x, ww), 'probe'),
+            ('ut3_apply', lambda: ut3s.ut3_apply(u, uww), lambda: bapply.t3_apply(x, ww), 'array'),
+            ('ut3_entries', lambda: ut3s.ut3_entries(u, uindex), lambda: bentries.t3_entries(x, index),
+             'array'),
+            ('ut3_probe_corewise_tangent', lambda: ut3s.ut3_probe_corewise_tangent(u, uww, ucd),
+             lambda: bprobing.t3_probe_corewise_tangent(x, ww, rcd), 'probe'),
+            ('ut3_apply_corewise_tangent', lambda: ut3s.ut3_apply_corewise_tangent(u, uww, ucd),
+             lambda: bapply.t3_apply_corewise_tangent(x, ww, rcd), 'array'),
+            ('ut3_entries_corewise_tangent', lambda: ut3s.ut3_entries_corewise_tangent(u, uindex, ucd),
+             lambda: bentries.t3_entries_corewise_tangent(x, index, rcd), 'array'),
+            ('ut3_probe_corewise_transpose', lambda: ut3s.ut3_probe_corewise_transpose(u, uww, uc_probe),
+             lambda: bprobing.t3_probe_corewise_transpose(x, ww, c_probe), 'blocks'),
+            ('ut3_apply_corewise_transpose', lambda: ut3s.ut3_apply_corewise_transpose(u, uww, c_apply),
+             lambda: bapply.t3_apply_corewise_transpose(x, ww, c_apply), 'blocks'),
+            ('ut3_entries_corewise_transpose',
+             lambda: ut3s.ut3_entries_corewise_transpose(u, uindex, c_entries),
+             lambda: bentries.t3_entries_corewise_transpose(x, index, c_entries), 'blocks'),
+            ('ut3_probe_corewise_hessian', lambda: ut3s.ut3_probe_corewise_hessian(u, uww, uc_probe, ucd),
+             lambda: bprobing.t3_probe_corewise_hessian(x, ww, c_probe, rcd), 'blocks'),
+            ('ut3_apply_corewise_hessian', lambda: ut3s.ut3_apply_corewise_hessian(u, uww, c_apply, ucd),
+             lambda: bapply.t3_apply_corewise_hessian(x, ww, c_apply, rcd), 'blocks'),
+            ('ut3_entries_corewise_hessian',
+             lambda: ut3s.ut3_entries_corewise_hessian(u, uindex, c_entries, ucd),
+             lambda: bentries.t3_entries_corewise_hessian(x, index, c_entries, rcd), 'blocks'),
+            ('utv_probe', lambda: utvs.utv_probe(uf, uv, uww), lambda: bprobing.tv_probe(rf, rv, ww), 'probe'),
+            ('utv_apply', lambda: utvs.utv_apply(uf, uv, uww), lambda: bapply.tv_apply(rf, rv, ww), 'array'),
+            ('utv_entries', lambda: utvs.utv_entries(uf, uv, uindex),
+             lambda: bentries.tv_entries(rf, rv, index), 'array'),
+            ('utv_probe_transpose', lambda: utvs.utv_probe_transpose(uf, uww, uc_probe_K),
+             lambda: bprobing.tv_probe_transpose(rf, ww, c_probe_K), 'blocks'),
+            ('utv_apply_transpose', lambda: utvs.utv_apply_transpose(uf, uww, c_apply_K),
+             lambda: bapply.tv_apply_transpose(rf, ww, c_apply_K), 'blocks'),
+            ('utv_entries_transpose', lambda: utvs.utv_entries_transpose(uf, uindex, c_entries_K),
+             lambda: bentries.tv_entries_transpose(rf, index, c_entries_K), 'blocks'),
+            ('ut3_full_sum', lambda: ut3s.ut3_full_sum(u), lambda: np.sum(self.x.to_dense(), axis=(1, 2, 3)),
+             'array'),
+        )
+        self.assertEqual(sorted(name for name, *_ in rows),
+                         sorted(ut3s.__all__ + utvs.__all__))           # all 19
+        for name, uniform, ragged, form in rows:
+            with self.subTest(twin=name):
+                got, want = uniform(), ragged()
+                if form == 'array':
+                    self.assertLess(_rel(got, want), 1e-12)
+                elif form == 'probe':
+                    for i, (a, b) in enumerate(zip(packing.unpack_vectors(got, S), want)):
+                        self.assertLess(_rel(a, b), 1e-12)
+                        self.assertTrue(np.all(np.asarray(got)[i, ..., S[i]:] == 0))
+                else:                                           # (the Tucker blocks, the TT blocks): core axes 2, 3
+                    for blocks, refs, k in zip(got, want, (2, 3)):
+                        for i, ref in enumerate(refs):
+                            block = np.array(blocks[i])
+                            real = (Ellipsis,) + tuple(slice(0, n) for n in np.shape(ref)[-k:])
+                            self.assertEqual(block.shape[:-k], np.shape(ref)[:-k])
+                            self.assertLess(_rel(block[real], ref), 1e-12)
+                            block[real] = 0
+                            self.assertTrue(np.all(block == 0))
+
+
+def _rel(a, b):
+    a, b = np.asarray(a), np.asarray(b)
+    return float(np.linalg.norm(a - b) / max(np.linalg.norm(b), 1e-300))
 
 
 if __name__ == '__main__':

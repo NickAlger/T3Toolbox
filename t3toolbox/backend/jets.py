@@ -895,7 +895,7 @@ def _metric(                                                # the data metric's 
     for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics
     and the dual-jet converters of this module, the converters' divisor being ``_metric`` of ones, the diagonal of
     ``M``; the oracle's two sums of the data). Values in a packed ``r_X``'s padding come back multiplied by the
-    weights; masking them is the caller's (the engine's, by a product; the oracle's, by selection).'''
+    weights; masking them is the caller's (the engine's and the oracle's, by selection).'''
     dtype = _lowest_precision_dtype(xnp, r_X, block_X, full_X)
     if dtype is None:
         dtype = np.dtype(xnp.result_type(float))

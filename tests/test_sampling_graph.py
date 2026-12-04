@@ -573,7 +573,6 @@ class TestChecks(unittest.TestCase):
         f, blocks, g = sv.sampling_variables('probe', self.frame, self.ww, ('f', 'r_block_sumsq', 'g'), y=y)
         sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=sv.HeldVariables(f=f, r_block_sumsq=blocks, g=g))
         for label, held, pattern in (
-                ('f as a tuple', sv.HeldVariables(f=(f,)), r'the held f has shape tuple; expected \(\)'),
                 ('f with an axis', sv.HeldVariables(f=f[None]), r'the held f has shape \(1,\); expected \(\)'),
                 ('blocks of a jet axis', sv.HeldVariables(r_block_sumsq=blocks[:, None]),
                  r'the held r_block_sumsq has shape \(3, 1\); expected \(3,\)'),
@@ -584,6 +583,9 @@ class TestChecks(unittest.TestCase):
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, pattern):
                     sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=held)
+        with self.subTest(case='f as a tuple'):                     # the wrong container: a TypeError
+            with self.assertRaisesRegex(TypeError, r'the held f is one array of shape \(\); got a tuple of length 1'):
+                sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=sv.HeldVariables(f=(f,)))
         with self.assertRaisesRegex(TypeError, 'held is a HeldVariables or None'):
             sv.sampling_variables('probe', self.frame, self.ww, ('z',), held={'mu': mu})
 
