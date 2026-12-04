@@ -1425,3 +1425,20 @@ Disk: 19 GB free now (8 GB when the session stopped).
      otherwise, with the change on P19's list. Three decisions the designer marks for the orchestrator (the member's
      refusal; the refusals beyond the plan's one; `apply_rescale_coordinates` passing `y` through) are ruled after
      the reviewer's view.
+161. **K6's design, round 1 (12:02 CT): NOT YET, three should-fix findings; my rulings on the designer's three
+     questions, after the reviewer's view.** The substance holds under the reviewer's own tools (425 old arrays
+     paired with new: bitwise). **O1, the geometry member:** a member without the `timing` keyword is left to
+     Python's `TypeError` (a wrapper would hide errors raised inside a member; reading the signature is what K6
+     deletes); **a return of another length than four gets the library's own `ValueError` naming the protocol, by
+     one helper at both call sites** (the reviewer found the public `padded_start` passing a two- or three-element
+     return through silently). **A correction of what I told the maintainer (entry 160):** in 2026.5.0 the member
+     returned two elements; P16 on this branch already added the centers, so every released custom member is
+     already broken on the branch before K6: K6 does not withdraw the promise, it words the refusal; the upgrade
+     note is P19's either way. **O2:** all the refusals beyond the plan's one accepted, the flagged one included
+     (data at another jet shape than the `order` given); `order` stays in the coordinate rescalings for one
+     signature across the family, their docstrings saying it is read only to check `y`. **O3:**
+     `apply_rescale_coordinates` returns `y` as given: as designed. **The findings, all taken:** the backend
+     refuses a count mismatch among per-mode objects paired by index (a `y` missing a mode was divided by another
+     mode's scales, in both tiers); a page sentence about the member's return that the design had missed, and a scan
+     for the rest; `t3_unscale_coordinates` given a uniform `x` refused naming its twin. Recorded as not closable:
+     a sample with no jet axes has its `W` axis scaled as a jet axis (the function is not told `len(W)`).
