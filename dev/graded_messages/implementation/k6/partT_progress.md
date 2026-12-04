@@ -170,3 +170,10 @@ A and T: each rc 0, the same but for the seconds (three byte for byte); record
 **State at 14:55 CT:** the scratch-copy build proven; nothing left running. Not done (waits for the orchestrator's
 word after part A's commit): the steps on the working tree, the suite `-v -n 2` tallied against part A's log by node
 and subtest label, the gate's examples and pages, the floor, `K6_partT_HANDOVER.md`.
+
+## On the working tree (after part A's commit `25b8ef96`)
+
+Steps applied from `25b8ef96` (`remake.sh`'s comment updated); `diff -r` against the remade copy identical. The suite
+`-v -n 2`: 2,055 passed, 7 skipped, 1 xfailed, 95,790 subtests, 0 failed; against part A's log 0 nodes differ (by
+count and by label). The gate's other steps all PASS (Sphinx 0 warnings, output deleted). The floor: every file green.
+The scan on the tree: the 17 calls only. All in `K6_partT_HANDOVER.md` §4; nothing running (17:36 CT).
