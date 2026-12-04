@@ -117,6 +117,10 @@ closer. New test texts: `steps/new_tests/partR_uniform_backend.py.txt` (builder)
   too).
 - **Decision 156** (after R9): `test_a_store_given_as_a_sequence_of_cores` accepts `(ValueError, IndexError)` and
   says why (§4).
+- **R10, four minors of the build review** (after the review; `K5_partR_REVIEW_r1.md` §9 items 1, 2, 4, 6; record
+  `K5_partR_FIX_r1.md`): `numbers.Number` in part R's unions of `y`, the full weight and `r` where a number runs; the
+  two `optimizers.py` comments back in their column; the store test pins "not yet the library's"; rows killing the
+  reviewer's mutants C8, D7, F2. Annotations, spaces and tests only.
 
 ## 2. The tests
 

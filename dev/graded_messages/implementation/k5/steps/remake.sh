@@ -5,7 +5,7 @@
 # Part T, in the order of k5/partT_progress.md's step list:
 #   ./remake.sh T_<file> ...
 # Part S, from part T's commit 31bd509d (part T's steps are in it): BASE=31bd509d ./remake.sh S1 S2 S3_tests alone
-# Part R, from part S's commit (BASE=8f420e40), alone: R1 R2 R3 R4 R5_tests R6 R7 R8_item5 R9
+# Part R, from part S's commit (BASE=8f420e40), alone: R1 R2 R3 R4 R5_tests R6 R7 R8_item5 R9 R10
 set -e
 B=$(cd $(dirname $0) && pwd)
 S=${TREE:?remake.sh: give the scratch tree, TREE=DIR (it is deleted and remade)}
