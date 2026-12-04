@@ -17,17 +17,20 @@ happened since, and where to pick up:**
   141 to 158; the side branch `k5-wip` kept local and on the remote as the record of the parts). **If `LOG.md`
   has no line on K5's CI: read CI on both legs for the squash commit on `graded-messages` first**, and add the
   line. (Done: green on both legs, the examples and the docs.)
-- **K6, the remaining helpers, is in its plan phase (started 2026-12-04, 10:58 CT):** a fresh implementer writes
-  `K6_DESIGN_NOTE.md` and `k6/prose_edits.md`; a fresh reviewer writes `k6/REVIEWER_PRENOTES.md` before seeing the
-  note. When both have reported: commit their files by name, send the note to the reviewer
-  (`K6_DESIGN_REVIEW_r1.md`), rounds until its sign-off, then my approval (decisions the designer marks "for the
-  orchestrator": rule, or take a big one to the maintainer), then the build. (`PACKING_PLAN.md` §7 "K6".) As every slice: a fresh
-  implementer orients fully, measures and writes `K6_DESIGN_NOTE.md` with the texts in full (`k6/prose_edits.md`);
-  a fresh reviewer writes its own first look before seeing the note; rounds until sign-off; then the build as step
-  scripts on a side branch `k6-wip`, tests first where a call form changes. Carried into K6 from earlier slices:
-  `check_coordinate_scales`' exception type; objects with no edge given as a `PackedVectors`; raw-backend refusals
-  not naming `.unpack()`; the dead nested copies in `sampling_steps.py`. K7's list is in `LOG.md`, "K5 complete",
-  "Carried".
+- **K6, the remaining helpers: design signed off and approved (`K6_DESIGN_NOTE.md` revision 1,
+  `k6/prose_edits.md`, `K6_DESIGN_REVIEW_r2.md`; entries 160 to 162); its build is on the side branch `k6-wip`
+  (checked out; started 2026-12-04, 12:20 CT).** Three parts, each as step scripts in `k6/steps/`: **A** (the new
+  functions beside the old; nothing that ran changes), **T** (the call forms of the tests, the examples and two
+  pages, on A's library; the risk: 34 call sites that pass the kind as a variable), **R** (the end state: the
+  deletions, the member `aligned_padded_frame`'s four elements and its check, the texts; the design review's
+  minors n1 and n2). **Now:** part A's builder has the machine (scratch-copy proof, then the tree, the suite,
+  `K6_partA_HANDOVER.md`); a fresh build reviewer prepares (`k6/BUILD_REVIEWER_PLAN.md`) and takes part A when its
+  handover comes (back up the unreviewed tree first: a temporary index, `t3toolbox` and `tests` and each changed
+  doc file by name, `git commit-tree`, a branch `k6-partA-unreviewed-backup`). On each sign-off: commit the part on
+  `k6-wip`, delete its backup branch, start the next part's builder (bounded orientation; the reviewer's section
+  of `K6_DESIGN_REVIEW_r2.md` says what each part's review checks first). After part R: squash onto
+  `graded-messages` as for K5, push, CI on both legs, the log entry, then K7. Carried to K7: `LOG.md`, "K5
+  complete", "Carried".
 - **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
   slice for `c`** (entries 144, 145), then P17, P18, P19.
 - **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which
