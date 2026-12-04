@@ -22,7 +22,7 @@ import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.fitting as bfit
 import t3toolbox.backend.uniform_fitting as uf
 import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.ut3_operations as uops
+import t3toolbox.backend.packing as packing
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -125,12 +125,12 @@ class TestUniformSamplingTakesPackedVectors(unittest.TestCase):
         self.assertIsInstance(out, ut3.PackedVectors)
         self.assertEqual(out.mode_sizes, tuple(_STRUCT[0]))
         self.assertTrue(all(np.allclose(a, b) for a, b in zip(out.unpack(), self.x.to_t3().probe(ww_r))))
-        self._refused(self.x.probe, ww_r, uops.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.probe')
+        self._refused(self.x.probe, ww_r, packing.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.probe')
 
     def test_apply_takes_packed_vectors(self):
         ww_r = self._ww()
         self.assertTrue(np.allclose(self.x.apply(ut3.PackedVectors.pack(ww_r, N=self.N)), self.x.to_t3().apply(ww_r)))
-        self._refused(self.x.apply, ww_r, uops.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.apply')
+        self._refused(self.x.apply, ww_r, packing.pack_vectors(ww_r, self.N), 'UniformTuckerTensorTrain.apply')
 
     def test_probe_derivatives_take_packed_vectors_and_agree(self):
         ww_r, pp_r = self._ww(), self._ww()
@@ -138,7 +138,7 @@ class TestUniformSamplingTakesPackedVectors(unittest.TestCase):
         ref = dd.forward(self.x.to_t3(), 'probe', ww_r, pp_r, 3)
         self.assertTrue(all(np.allclose(np.asarray(a), np.asarray(b)) for a, b in zip(out, ref)))
         with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got one bare array'):
-            dd.forward(self.x, 'probe', uops.pack_vectors(ww_r, self.N), uops.pack_vectors(pp_r, self.N), 3)
+            dd.forward(self.x, 'probe', packing.pack_vectors(ww_r, self.N), packing.pack_vectors(pp_r, self.N), 3)
 
 
 class TestUniformProblem(unittest.TestCase):

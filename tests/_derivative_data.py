@@ -23,7 +23,7 @@ import math
 import numpy as np
 
 import t3toolbox.backend.jets as jets
-import t3toolbox.backend.ut3_operations as ut3o
+import t3toolbox.backend.packing as packing
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
 
@@ -35,7 +35,7 @@ def _factorials(n):
 def _scale(kind, n, value):
     """Slot ``t`` of the leading jet axis multiplied by ``t!``. A ragged probe vector keeps the form of a tuple; a
     packed one, ``(d,) + (n+1,) + ...``, keeps the form of an array."""
-    if kind == 'probe' and ut3o.is_packed(value):
+    if kind == 'probe' and packing.form_of(value) == 'packed':
         f = _factorials(n).reshape((1, n + 1) + (1,) * (np.ndim(value) - 2))
         return value * f
     return jets.taylor_to_derivatives(kind, (n,), value)

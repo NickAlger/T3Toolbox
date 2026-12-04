@@ -39,6 +39,7 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.entries as bentries
 import t3toolbox.backend.probing as bprobing
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.ut3_sampling as ut3s
 import t3toolbox.backend.utv_sampling as utvs
 import t3toolbox.backend.jets as jets
@@ -89,6 +90,20 @@ def _ragged(z):
     return z.unpack() if isinstance(z, ut3.PackedVectors) else z
 
 
+def _packed(value, order=()):
+    """A ragged sample as the uniform backend takes it (K5): one array packed to ``max(SHAPE)``, the N of ``_uframe``
+    and ``_upoint``; one array (the entries index) as given."""
+    if isinstance(value, (tuple, list)):
+        return packing.pack_vectors(value, N=max(SHAPE), len_P=len(order))
+    return value
+
+
+def _unpacked(kind, z):
+    """A uniform backend function's probe-type result read back ragged (``packing.unpack_vectors`` with the mode
+    sizes); an apply or entries result as it is."""
+    return packing.unpack_vectors(z, SHAPE) if kind == 'probe' else z
+
+
 def forwards_and_tangents(kind, order):
     """The 36 as ``(name, base, direction, f(base, sample, direction))``: ``base`` 'point' | 'frame', ``direction``
     None | 'core' | 'variations'; each returns plain arrays (``z`` or ``J x_dot``, ``Y*``)."""
@@ -96,17 +111,20 @@ def forwards_and_tangents(kind, order):
     T, UT = t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
     return [
         ('t3_%s' % kind, 'point', None, lambda b, s, p: getattr(m, 't3_%s' % kind)(b, s, **o)),
-        ('ut3_%s' % kind, 'point', None, lambda b, s, p: getattr(ut3s, 'ut3_%s' % kind)(_upoint(b).data, s, **o)),
+        ('ut3_%s' % kind, 'point', None,
+         lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s' % kind)(_upoint(b).data, _packed(s, order), **o))),
         ('TuckerTensorTrain.%s' % kind, 'point', None, lambda b, s, p: getattr(T(*b), kind)(s, **o)),
         ('UniformTuckerTensorTrain.%s' % kind, 'point', None,
          lambda b, s, p: _ragged(getattr(_upoint(b), kind)(_pv(s, order), **o))),
         ('tv_%s' % kind, 'frame', 'variations', lambda b, s, p: getattr(m, 'tv_%s' % kind)(b, p, s, **o)),
         ('utv_%s' % kind, 'frame', 'variations',
-         lambda b, s, p: getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _uvariations(p).data, s, **o)),
+         lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _uvariations(p).data,
+                                                                         _packed(s, order), **o))),
         ('t3_%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(m, 't3_%s_corewise_tangent' % kind)(b, s, p, **o)),
         ('ut3_%s_corewise_tangent' % kind, 'point', 'core',
-         lambda b, s, p: getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(_upoint(b).data, s, _upoint(p).data[:2], **o)),
+         lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(
+             _upoint(b).data, _packed(s, order), _upoint(p).data[:2], **o))),
         ('T3Tangent.%s' % kind, 'frame', 'variations',
          lambda b, s, p: getattr(t3m.T3Tangent(bvf.T3Frame(*b), bvf.T3Variations(*p)), kind)(s, **o)),
         ('UT3Tangent.%s' % kind, 'frame', 'variations',

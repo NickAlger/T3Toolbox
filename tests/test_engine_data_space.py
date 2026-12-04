@@ -52,6 +52,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_frame_variations_format as ufv
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.backend.sampling_definitions as sdef
 from t3toolbox.backend.jets import affine_jet
@@ -354,7 +355,7 @@ class TestTheCheck(unittest.TestCase):
         frame = ut3m.UNIFORM_MANIFOLD.frame(ux).data
         N = max(SHAPE)
         W = (3,)
-        sample = sample_of(self.rng, 'probe', (), W)
+        sample = packing.pack_vectors(sample_of(self.rng, 'probe', (), W), N=N)
         y_N = self.rng.standard_normal((d,) + W + (2,) + (N,))
         for edge, raises in ((1, True), (N, False), (N - 1, True)):
             for name in ('y', 'full_weight'):
@@ -396,21 +397,23 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
                 sample_without = (tuple(take(sample, 1)) if kind == 'entries' else [take(w, m) for w in sample])
                 y_without = of_kind(kind, [take(a, m) for a in leaves(y)])
                 weight_without = of_kind(kind, [take(w, m) for w in per_sample])
-                layouts = [('ragged', frame, (V, H))]
+                layouts = [('ragged', frame, (V, H), lambda v, len_P=0: v)]
                 if kind == 'probe':
                     pad = ufr[0].shape[-1]
                     Vu = np.stack([np.pad(v, ((0, ufr[1].shape[-2] - v.shape[0]), (0, pad - v.shape[1]))) for v in V])
                     Hu = np.stack([np.pad(h, [(0, a - b) for a, b in zip(ufr[2].shape[1:], h.shape)]) for h in H])
-                    layouts.append(('uniform', ufr, (Vu, Hu)))
-                for layout, fr, direction in layouts:
+                    layouts.append(('uniform', ufr, (Vu, Hu),          # the uniform calls take the packed form
+                                    lambda v, len_P=0: packing.pack_vectors(v, N=pad, len_P=len_P)))
+                for layout, fr, direction, pk in layouts:
                     with self.subTest(kind=kind, order=repr(order), layout=layout):
-                        got = sv.sampling_variables(kind, fr, sample, names, order=order, y=y,
-                                                    full_weight=of_kind(kind, zeroed), variations=direction)
-                        without = sv.sampling_variables(kind, fr, sample_without, names, order=order, y=y_without,
-                                                        full_weight=weight_without, variations=direction)
+                        got = sv.sampling_variables(kind, fr, pk(sample, m), names, order=order, y=pk(y),
+                                                    full_weight=pk(of_kind(kind, zeroed)), variations=direction)
+                        without = sv.sampling_variables(kind, fr, pk(sample_without, m), names, order=order,
+                                                        y=pk(y_without), full_weight=pk(weight_without),
+                                                        variations=direction)
                         close(self, got, without)
-                        (f_kept,) = sv.sampling_variables(kind, fr, sample, ('f',), order=order, y=y,
-                                                          full_weight=of_kind(kind, per_sample))
+                        (f_kept,) = sv.sampling_variables(kind, fr, pk(sample, m), ('f',), order=order, y=pk(y),
+                                                          full_weight=pk(of_kind(kind, per_sample)))
                         self.assertGreater(abs(float(f_kept) - float(got[0])), 1e-3 * abs(float(got[0])))
 
 
@@ -512,6 +515,10 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
         ragged_frame = t3m.MANIFOLD.frame(x)
         self.frame, self.ufr = ragged_frame.data, ufv.UT3Frame.from_t3frame(ragged_frame).data
 
+    def uniform_sample(self, sample, order):
+        """The sample packed to the uniform frame's ``N``, for the uniform calls."""
+        return packing.pack_vectors(sample, N=self.ufr[0].shape[-1], len_P=len(order))
+
     def assert_same(self, uniform, ragged):
         close(self, uniform[0], ragged[0])
         close(self, uniform[2], ragged[2])
@@ -530,13 +537,15 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             y_1 = [rng.standard_normal(F + W + C + (1,)) for _ in SHAPE]
             y = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
             w_1 = [0.5 + rng.random(F + (1,) + C + (1,)) for _ in SHAPE]
-            for key, value, other in (('y', y_1, {}), ('full_weight', w_1, dict(y=y))):
+            samples = dict(ragged=sample, uniform=self.uniform_sample(sample, order))
+            y_of = dict(ragged=y, uniform=packing.pack_vectors(y, N=self.ufr[0].shape[-1]))  # beside a full weight
+            for key, value, with_y in (('y', y_1, False), ('full_weight', w_1, True)):
                 for layout, frame, form in (('ragged', self.frame, list), ('uniform', self.ufr, list),
                                             ('uniform', self.ufr, np.stack)):
                     with self.subTest(order=repr(order), object=key, layout=layout, form=form.__name__):
                         with self.assertRaises(ValueError):
-                            sv.sampling_variables('probe', frame, sample, self.NAMES, order=order,
-                                                  **{key: form(value)}, **other)
+                            sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order,
+                                                  **{key: form(value)}, **(dict(y=y_of[layout]) if with_y else {}))
 
     def test_mixed_edges(self):
         """Given ragged, the edge 1 in some modes and ``N_i`` in others: refused (M2 broadcast the edges of 1 over
@@ -548,11 +557,13 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             y = [rng.standard_normal(F + W + C + ((1,) if i == 0 else (n,))) for i, n in enumerate(SHAPE)]
             weight = [0.5 + rng.random(F + (1,) + C + ((1,) if i == 1 else (n,))) for i, n in enumerate(SHAPE)]
             y_full = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
+            samples = dict(ragged=sample, uniform=self.uniform_sample(sample, order))
             for label, arguments in (('y', dict(y=y)), ('the full weight', dict(y=y_full, full_weight=weight))):
                 for layout, frame in (('ragged', self.frame), ('uniform', self.ufr)):
                     with self.subTest(order=repr(order), object=label, layout=layout):
                         with self.assertRaises(ValueError):
-                            sv.sampling_variables('probe', frame, sample, self.NAMES, order=order, **arguments)
+                            sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order,
+                                                  **arguments)
 
     def test_modes_with_different_size_1_axes(self):
         """Given ragged, each mode legal alone, the modes differing in their size-1 stack axes: ``y`` with ``C`` of 1
@@ -566,11 +577,12 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
         mixed_y = [rng.standard_normal(F + W + ((1,) if i == 1 else C) + (n,)) for i, n in enumerate(SHAPE)]
         mixed_weight = [0.5 + rng.random(F + ((1,) if i == 0 else W) + ((1,) if i == 2 else C) + (n,))
                         for i, n in enumerate(SHAPE)]
+        samples = dict(ragged=sample, uniform=self.uniform_sample(sample, order))
         for label, arguments in (('y', dict(y=mixed_y)), ('the full weight', dict(y=y, full_weight=mixed_weight))):
             for layout, frame in (('ragged', self.frame), ('uniform', self.ufr)):
                 with self.subTest(object=label, layout=layout):
                     with self.assertRaisesRegex(ValueError, 'np.broadcast_to'):
-                        sv.sampling_variables('probe', frame, sample, self.NAMES, order=order, **arguments)
+                        sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order, **arguments)
 
     def test_finite_junk_in_the_padding_of_y_and_the_full_weight(self):
         """Packed ``y`` and full weight (``W`` of 1) with finite junk in their padding, and a block weight (drawn at
@@ -591,14 +603,15 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                 y_packed[i, ..., :n], w_packed[i, ..., :n] = y[i], weight[i]
             ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
                                            block_weight=block, full_weight=weight)
+            sample_u = self.uniform_sample(sample, order)
             for form, (y_u, w_u) in (('packed, junk in the padding', (y_packed, w_packed)), ('ragged in', (y, weight))):
                 with self.subTest(order=repr(order), form=form):
-                    self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y_u,
-                                                           block_weight=block, full_weight=w_u), ragged)
+                    self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
+                                                           y=y_u, block_weight=block, full_weight=w_u), ragged)
             alone = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y, block_weight=block)
             with self.subTest(order=repr(order), form='packed y alone, junk in the padding, no full weight'):
-                self.assert_same(sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y_packed,
-                                                       block_weight=block), alone)
+                self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
+                                                       y=y_packed, block_weight=block), alone)
 
     def test_a_weight_whose_padding_would_overflow_when_squared(self):
         """A packed full weight (its edge ``N``) whose padding holds a finite number too large to square (``1e200``:
@@ -618,8 +631,8 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             with self.subTest(order=repr(order)):
                 ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
                                                full_weight=weight)
-                uniform = sv.sampling_variables('probe', self.ufr, sample, self.NAMES, order=order, y=y,
-                                                full_weight=packed)
+                uniform = sv.sampling_variables('probe', self.ufr, self.uniform_sample(sample, order), self.NAMES,
+                                                order=order, y=packing.pack_vectors(y, N=N), full_weight=packed)
                 self.assertTrue(all(np.all(np.isfinite(leaf)) for leaf in leaves(uniform)))
                 self.assert_same(uniform, ragged)
 

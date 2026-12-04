@@ -29,7 +29,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.jets as jets
-import t3toolbox.backend.ut3_operations as ut3o
+import t3toolbox.backend.packing as packing
 from t3toolbox.backend import apply as bapply
 from t3toolbox.backend import entries as bentries
 from t3toolbox.backend import probing
@@ -129,7 +129,7 @@ class TestEachMethodIsItsBackendFunction(Fixture):
             for order in ([(), (2,)] if kind != 'entries' else [()]):
                 s, kw = sample_of(kind, self.rng, order), okw(kind, order)
                 forms = [('ragged', s)] + ([] if kind == 'entries' else
-                                           [('packed', ut3o.pack_vectors(s, 6, len_P=len(order)))])
+                                           [('packed', packing.pack_vectors(s, 6, len_P=len(order)))])
                 for form, su in forms:
                     if form == 'packed':                     # the uniform frontend's form: a PackedVectors
                         su = ut3.PackedVectors(su, x.shape)

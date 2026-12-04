@@ -36,6 +36,7 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.backend.ut3_operations as ut3_operations
 from t3toolbox.backend.common import prefix_mask
@@ -124,7 +125,7 @@ class UniformCase:
         else:
             sizes = [(F_in if F_in is None or isinstance(F_in[0], int) else F_in[i]) or () for i in range(d)]
             self.ragged_sample = [rng.standard_normal(tuple(sizes[i]) + W + (N[i],)) for i in range(d)]
-            packed = np.asarray(ut3_operations.pack_if_ragged(self.ragged_sample, self.Np, len_P=self.m))
+            packed = np.asarray(packing.pack_vectors(self.ragged_sample, self.Np, len_P=self.m))
             garbage = GARBAGE * rng.standard_normal(packed.shape)
             garbage[..., :min(N)] = 0.0
             for i in range(d):
@@ -146,7 +147,7 @@ class UniformCase:
 
     def garbage_padded(self, ragged, rng):
         """A probe data-space object packed to ``Np``, finite garbage in the mode padding (masked by the engine)."""
-        packed = np.asarray(ut3_operations.pack_if_ragged(ragged, self.Np))
+        packed = np.asarray(packing.pack_vectors(ragged, self.Np))
         for i in range(D_SITES):
             packed[i, ..., N[i]:] = GARBAGE * rng.standard_normal(packed[i, ..., N[i]:].shape)
         return packed
@@ -328,7 +329,7 @@ class TestPackedJets(unittest.TestCase):
         coefficients on the jet axes, zero mode padding): the same as the call given them packed."""
         case = UniformCase('probe', (2,), (), True, False, (1, 2), ((3, 2), (1, 1), (2, 3)), '_corewise', seed=9)
         names = ('z', 'g', 'xi')
-        packed = np.asarray(ut3_operations.pack_if_ragged(case.ragged_sample, case.Np, len_P=2))
+        packed = np.asarray(packing.pack_vectors(case.ragged_sample, case.Np, len_P=2))
         given_packed = sv.sampling_variables('probe', case.frame, packed, names, **case.arguments())
         given_ragged = sv.sampling_variables('probe', case.frame, case.ragged_sample, names, **case.arguments())
         for a, b in zip(defs_arrays(given_ragged), defs_arrays(given_packed)):
@@ -338,7 +339,7 @@ class TestPackedJets(unittest.TestCase):
         rng = np.random.default_rng(8)
         modes = [rng.standard_normal((3, 2, 4, 5)), rng.standard_normal((1, 1, 4, 3)),
                  rng.standard_normal((2, 3, 4, 2))]
-        packed = ut3_operations.pack_vectors(modes, len_P=2)
+        packed = packing.pack_vectors(modes, len_P=2)
         self.assertEqual(packed.shape, (3, 3, 3, 4, 5))
         for i, v in enumerate(modes):
             real = (i,) + tuple(slice(0, s) for s in v.shape)
@@ -348,11 +349,11 @@ class TestPackedJets(unittest.TestCase):
             self.assertFalse(rest.any())
         self.assertIs(ut3_operations.pack_if_ragged(packed, len_P=2), packed)
         old = [rng.standard_normal((4, 5)), rng.standard_normal((4, 3))]
-        self.assertTrue(np.array_equal(ut3_operations.pack_vectors(old), ut3_operations.pack_vectors(old, len_P=0)))
+        self.assertTrue(np.array_equal(packing.pack_vectors(old), packing.pack_vectors(old, len_P=0)))
         for len_P in (0, 1):
             with self.subTest(len_P=len_P):
                 with self.assertRaisesRegex(ValueError, 'every vector must have the stack shape of the first'):
-                    ut3_operations.pack_vectors([np.ones((2, 4, 5)), np.ones((2, 3, 3))], len_P=len_P)
+                    packing.pack_vectors([np.ones((2, 4, 5)), np.ones((2, 3, 3))], len_P=len_P)
 
 
 class TestHeld(unittest.TestCase):
@@ -435,14 +436,15 @@ class TestKpAtTTSlack(unittest.TestCase):
     masks the frame's padding of ``mu_dot`` is not zero; without the sample's mask on ``N``, that of ``Kp``."""
 
     NAMES = ('Kp', 'mu_dot', 'nu_L_tilde_dot')
+    KIND, ORDER, F_IN = 'probe', (2,), (2,)                     # the kind, its jet shape, its input jets' jet sizes
 
     def setUp(self):
-        self.case = UniformCase('probe', (2,), (), True, True, (2,), (2,), '_manifold', seed=16)
+        self.case = UniformCase(self.KIND, (2,), (), True, True, self.ORDER, self.F_IN, '_manifold', seed=16)
 
     def check(self):
-        got = sv.sampling_variables('probe', self.case.frame, self.case.sample, self.NAMES, **self.case.arguments())
+        got = sv.sampling_variables(self.KIND, self.case.frame, self.case.sample, self.NAMES, **self.case.arguments())
         for name, value in zip(self.NAMES, got):
-            ragged = {((), c): sv.sampling_variables('probe', self.case.ragged_frame(c), self.case.ragged_sample,
+            ragged = {((), c): sv.sampling_variables(self.KIND, self.case.ragged_frame(c), self.case.ragged_sample,
                                                      (name,), **self.case.ragged_arguments((), c))[0]
                       for c in self.case.elements}
             compare(self, self.case, name, value, ragged)
@@ -471,6 +473,23 @@ class TestKpAtTTSlack(unittest.TestCase):
             with unittest.mock.patch.object(sv, '_mask_variable', lambda name, value, setting: value):
                 with self.assertRaisesRegex(AssertionError, 'the padding is not zero'):
                     self.check()
+
+
+class TestKpAtTTSlackApply(TestKpAtTTSlack):
+    """``TestKpAtTTSlack`` at the apply kind (decision 11): the same point, directions and jet shape ``(2,)``, the same
+    check and the same two controls, each of which bites."""
+
+    KIND, ORDER, F_IN = 'apply', (2,), (2,)
+
+
+class TestKpAtTTSlackEntries(TestKpAtTTSlack):
+    """``TestKpAtTTSlack`` at the entries kind (decision 11): the check and the first control (without the directions'
+    masks and the exit mask the padding is not zero). The second control has no subject here: the entries index has no
+    edge, so the engine holds no sample mask on ``N`` to remove (removed with the exit mask, the check still passes:
+    measured), and the test is not run."""
+
+    KIND, ORDER, F_IN = 'entries', (), None
+    test_without_the_sample_and_exit_masks_the_padding_is_not_zero = None        # not a test: nothing to remove
 
 
 class TestTheUniformStackCheck(unittest.TestCase):

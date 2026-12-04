@@ -21,6 +21,7 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.entries as bentries
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.probing as bprobing
 import t3toolbox.backend.sampling_variables as sampling_variables
 import t3toolbox.backend.ufv_masking as ufv_masking
@@ -862,17 +863,19 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                       [t3m.MANIFOLD.frame(xn)]))
         return cases
 
-    def _tangent_wrappers(self, shape, C, K):
-        """(name, uniform face, ragged face, residual) -- each face a function of (frame data, sum_over_samples)."""
+    def _tangent_wrappers(self, shape, N, C, K):
+        """(name, uniform face, ragged face, residual) -- each face a function of (frame data, sum_over_samples); the
+        uniform faces take the sample and the probe residual packed to the frame's ``N``."""
         ww, index = self._vectors(shape, 9), self._index(shape)
         np.random.seed(13)
         S = self._W + tuple(K) + tuple(C)
         z = [np.random.randn(*(S + (n,))) for n in shape]
         c = np.random.randn(*S)
+        ww_u, z_u = packing.pack_vectors(ww, N=N), packing.pack_vectors(z, N=N)
         return [
-            ('probe', lambda f, s: utvs.utv_probe_transpose(f, ww, z, sum_over_samples=s),
+            ('probe', lambda f, s: utvs.utv_probe_transpose(f, ww_u, z_u, sum_over_samples=s),
              lambda f, r, s: bprobing.tv_probe_transpose(f, ww, r, sum_over_samples=s), z),
-            ('apply', lambda f, s: utvs.utv_apply_transpose(f, ww, c, sum_over_samples=s),
+            ('apply', lambda f, s: utvs.utv_apply_transpose(f, ww_u, c, sum_over_samples=s),
              lambda f, r, s: bapply.tv_apply_transpose(f, ww, r, sum_over_samples=s), c),
             ('entries', lambda f, s: utvs.utv_entries_transpose(f, index, c, sum_over_samples=s),
              lambda f, r, s: bentries.tv_entries_transpose(f, tuple(index), r, sum_over_samples=s), c),
@@ -893,7 +896,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
             dirty_frame = _corrupt(uframe, _GARBAGE).data
             elements = uframe.to_t3frame()
             for K in [(), (3,)]:
-                for name, op, ragged, res in self._tangent_wrappers(uframe.shape, C, K):
+                for name, op, ragged, res in self._tangent_wrappers(uframe.shape, uframe.N, C, K):
                     for sop in (True, False):
                         with self.subTest(case=label, K=K, op=name, sum_over_samples=sop):
                             out = op(uframe.data, sop)
@@ -932,17 +935,19 @@ class TestTransposeOutputHygiene(unittest.TestCase):
         cases.append(('non-minimal', ut3.UniformTuckerTensorTrain.from_t3(xn), [xn]))
         return cases
 
-    def _corewise_wrappers(self, shape, C, K):
-        """(name, uniform face, ragged face, residual) -- each face a function of (point data, sum_over_samples)."""
+    def _corewise_wrappers(self, shape, N, C, K):
+        """(name, uniform face, ragged face, residual) -- each face a function of (point data, sum_over_samples); the
+        uniform faces take the sample and the probe residual packed to the point's ``N``."""
         ww, index = self._vectors(shape, 9), self._index(shape)
         np.random.seed(14)
         S = self._W + tuple(K) + tuple(C)
         z = [np.random.randn(*(S + (n,))) for n in shape]
         c = np.random.randn(*S)
+        ww_u, z_u = packing.pack_vectors(ww, N=N), packing.pack_vectors(z, N=N)
         return [
-            ('probe', lambda d, s: ut3s.ut3_probe_corewise_transpose(d, ww, z, sum_over_samples=s),
+            ('probe', lambda d, s: ut3s.ut3_probe_corewise_transpose(d, ww_u, z_u, sum_over_samples=s),
              lambda x, r, s: bprobing.t3_probe_corewise_transpose(x, ww, r, sum_over_samples=s), z),
-            ('apply', lambda d, s: ut3s.ut3_apply_corewise_transpose(d, ww, c, sum_over_samples=s),
+            ('apply', lambda d, s: ut3s.ut3_apply_corewise_transpose(d, ww_u, c, sum_over_samples=s),
              lambda x, r, s: bapply.t3_apply_corewise_transpose(x, ww, r, sum_over_samples=s), c),
             ('entries', lambda d, s: ut3s.ut3_entries_corewise_transpose(d, index, c, sum_over_samples=s),
              lambda x, r, s: bentries.t3_entries_corewise_transpose(x, tuple(index), r, sum_over_samples=s), c),
@@ -956,7 +961,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
             dirty_data = _corrupt(xu, _GARBAGE).data
             elements = xu.to_t3()
             for K in [(), (3,)]:
-                for name, op, ragged, res in self._corewise_wrappers(xu.shape, C, K):
+                for name, op, ragged, res in self._corewise_wrappers(xu.shape, xu.N, C, K):
                     for sop in (True, False):
                         with self.subTest(case=label, K=K, op=name, sum_over_samples=sop):
                             out = op(xu.data, sop)

@@ -46,7 +46,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.sampling_variables as sv
-import t3toolbox.backend.ut3_operations as ut3o
+import t3toolbox.backend.packing as packing
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
 from t3toolbox.backend.uniform_fitting import pack_batch
 
@@ -152,8 +152,10 @@ class TestTheEngineAdditions(Fixture):
         n = 0
         for kind in ('probe', 'apply', 'entries'):
             order = ORDERS[kind][-1]
-            b = self.batch(kind, order)
+            batches = dict(ragged=self.batch(kind, order))
+            batches['uniform'] = pack_batch(batches['ragged'], 6)          # the uniform calls: packed, to xu's N
             for (layout, call), (frame, dirs) in layouts.items():
+                b = batches[layout]
                 for want in patterns:
                     args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
                                 **dirs)                                    # the oracle's form (K1 part 4)
@@ -311,7 +313,7 @@ class TestQuery(Fixture):
                     pb = dc.replace(pb, sample=sample, y=y)
                 with self.subTest(kind=kind, order=order):
                     if kind != 'entries':
-                        self.assertTrue(ut3o.is_packed(pb.sample))
+                        self.assertTrue(packing.form_of(pb.sample) == 'packed')
                     want = ('f', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution', 'g')
                     rag, _ = oracle.query(self.x.data, b, want)
                     uni, held = oracle.query(xu.data, pb, want)

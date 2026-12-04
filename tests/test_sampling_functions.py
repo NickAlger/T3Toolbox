@@ -41,7 +41,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.ut3_operations as ut3o
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.ut3_sampling as ut3s
 import t3toolbox.backend.utv_sampling as utvs
 import t3toolbox.frame_variations_format as bvf
@@ -270,9 +270,10 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         layouts['uniform'] = (xu.data, ut3m.UNIFORM_MANIFOLD.frame(xu).data)
         for layout, (point_data, frame_data) in layouts.items():
+            ww = self.ww if layout == 'ragged' else packing.pack_vectors(self.ww, N=xu.N)   # the uniform calls: packed
             for corewise, frame in ((True, point_data), (False, frame_data)):
                 cores = dict(self.operands(frame, corewise, layout == 'uniform', self.rng))
-                self.call(frame, self.ww, corewise, cores, 'D_dot', cores['D_dot'])         # the good call runs
+                self.call(frame, ww, corewise, cores, 'D_dot', cores['D_dot'])              # the good call runs
                 for name, good in cores.items():
                     seen = 0
                     for i in range(1 if layout == 'uniform' else len(good)):
@@ -285,7 +286,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
                             with self.subTest(layout=layout, corewise=corewise, operand=name, i=i, axis=axis):
                                 with self.assertRaisesRegex(ValueError, r'core sizes of the frame: %s\[%d\] has shape'
                                                             % (name, i)):
-                                    self.call(frame, self.ww, corewise, cores, name, bad)
+                                    self.call(frame, ww, corewise, cores, name, bad)
                             seen += 1
                     self.assertGreater(seen, 0)
 
@@ -500,7 +501,7 @@ def corrupt(obj):
 
 def packed_with_garbage(vectors, N, len_P=0):
     """Pack ragged per-mode vectors to ``N``, with garbage beyond each mode's ``N_i`` (the mode padding)."""
-    packed = np.array(ut3o.pack_vectors(vectors, N, len_P=len_P))
+    packed = np.array(packing.pack_vectors(vectors, N, len_P=len_P))
     for i, v in enumerate(vectors):
         packed[i, ..., np.shape(v)[-1]:] = GARBAGE
     return packed

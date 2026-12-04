@@ -40,6 +40,7 @@ import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.data_preparation as prep
 import t3toolbox.backend.entries as bentries
 import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.probing as probing
 import t3toolbox.backend.ut3_conversions as ut3_conversions
 from t3toolbox.backend.fitting import LeastSquaresBatch
@@ -578,7 +579,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
             reference = self.ragged_dense(x)
             for garbage in (False, True):
                 given = _corrupt(data, self.rng) if garbage else data
-                out = prep.ut3_unscale_coordinates(given, self.scales)
+                out = prep.ut3_unscale_coordinates(given, packing.pack_vectors(self.scales, N=data[0].shape[-1]))
                 with self.subTest(case=label, garbage=garbage):
                     # prong 1: the represented tensor is the ragged one
                     self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), reference), TOL)
@@ -627,7 +628,7 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
             x = t3.TuckerTensorTrain.randn(*_STRUCT_ASYM, stack_shape=C)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x, **(_PAD if force_pad else {}))
             from_method = ux.unscale_coordinates(ut3.PackedVectors.pack(self.scales, N=ux.N))
-            from_function = prep.ut3_unscale_coordinates(ux.data, self.scales)
+            from_function = prep.ut3_unscale_coordinates(ux.data, packing.pack_vectors(self.scales, N=ux.N))
             with self.subTest(C=C, force_pad=force_pad):
                 self.assertIsInstance(from_method, ut3.UniformTuckerTensorTrain)
                 self.assertTrue(np.array_equal(from_method.tucker_supercore, from_function[0]))

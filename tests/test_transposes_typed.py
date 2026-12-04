@@ -34,6 +34,7 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.backend.apply as bapply
 import t3toolbox.backend.entries as bentries
 import t3toolbox.backend.probing as bprobing
+import t3toolbox.backend.packing as packing
 import t3toolbox.backend.ut3_sampling as ut3s
 import t3toolbox.backend.utv_sampling as utvs
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
@@ -132,6 +133,14 @@ def _pv(value, order=()):
     return value
 
 
+def _packed(value, order=()):
+    """A ragged sample or probe residual as the uniform backend takes it (K5): one array packed to ``max(SHAPE)``, the
+    N of ``_uframe`` and ``_upoint``; one array (the entries index, an apply or entries ``c``) as given."""
+    if isinstance(value, (tuple, list)):
+        return packing.pack_vectors(value, N=max(SHAPE), len_P=len(order))
+    return value
+
+
 def families(kind, order):
     """The 42 as callables ``f(base, sample, c, dirs)`` with plain-array outputs, and how each moves under the input law:
     ``(name, base ('frame' | 'point' | None), f, output mover name)``. ``order`` only for the kinds with jets."""
@@ -144,13 +153,17 @@ def families(kind, order):
          lambda b, s, c, dd: getattr(m, 't3_%s_corewise_transpose' % kind)(b, s, c, **o), 'tucker'),
         ('t3 corewise hessian', 'point',
          lambda b, s, c, dd: getattr(m, 't3_%s_corewise_hessian' % kind)(b, s, c, dd, **o), 'tucker'),
-        ('utv', 'frame', lambda b, s, c, dd: getattr(utvs, 'utv_%s_transpose' % kind)(_uframe(b).data, s, c, **o)[:2],
+        ('utv', 'frame',
+         lambda b, s, c, dd: getattr(utvs, 'utv_%s_transpose' % kind)(_uframe(b).data, _packed(s, order), _packed(c),
+                                                                       **o)[:2],
          'packed'),
         ('ut3 corewise transpose', 'point',
-         lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_transpose' % kind)(_upoint(b).data, s, c, **o), 'packed'),
+         lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_transpose' % kind)(_upoint(b).data, _packed(s, order),
+                                                                              _packed(c), **o), 'packed'),
         ('ut3 corewise hessian', 'point',
-         lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(_upoint(b).data, s, c,
-                                                                            _upoint(dd).data[:2], **o), 'packed'),
+         lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(_upoint(b).data, _packed(s, order),
+                                                                            _packed(c), _upoint(dd).data[:2], **o),
+         'packed'),
         ('T3Tangent', 'frame',
          lambda b, s, c, dd: getattr(t3m.T3Tangent, '%s_transpose' % kind)(bvf.T3Frame(*b), s, c, **o).variations.data,
          'variations'),

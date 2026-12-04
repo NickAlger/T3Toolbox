@@ -46,7 +46,7 @@ import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.jets as jets
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
 from t3toolbox.backend.uniform_fitting import pack_batch
-from t3toolbox.backend.ut3_operations import pack_vectors
+from t3toolbox.backend.packing import pack_vectors
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
 import oracle as dense_oracle                    # noqa: E402  the dense oracle: expand (np.repeat), misfit_full, S_taylor
