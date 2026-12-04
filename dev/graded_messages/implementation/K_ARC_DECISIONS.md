@@ -1274,3 +1274,21 @@ Disk: 19 GB free now (8 GB when the session stopped).
      still handing the uniform backend what K5 refuses, all on the list of 21 left (183 on the base); the AST diff;
      14 mutants on the identical library with no kill lost on a path K5 keeps. The entries slack test rightly has
      no second negative control (no sample input with an edge to remove).
+151. **From the third K5 reviewer's preparation for part S, ruled before the handover.** Its tools on a copy of part
+     S: the junk matrix clean; `jax.grad` with respect to each of 17 packed inputs with `inf`, `-inf`, `nan` or 1e30
+     in its padding, plain, under `jit` and in float32: finite, its padding exactly zero, its real block bitwise
+     the zero-padded gradient (13 bad cells on the tree before); part S's gate test fails all 16 subtests on the
+     tree before. **Outcomes of today that part S changes, found by 195 malformed calls on both trees:** (a) a 0-d
+     array or a Python float as the sample, a held variable or a direction got Python's `TypeError` or numpy's
+     `IndexError` and gets the engine's own `ValueError` on its shape: **accepted** (a wrong shape is a
+     `ValueError` by the layer's rule, the words are the library's, and part R's reader, which refuses sequences,
+     does not come first for a 0-d array): listed in part S's handover. (b) `ut3_unscale_coordinates` with masks of
+     the wrong shape or a TT supercore of the wrong rank ran (its masks were never read) and now raises numpy's
+     broadcast error: **accepted as a refusal** (a structural error always errors), **with the library's own words
+     owed in part R** (a shape check before the selection). (c) numpy's own words for malformed masks change:
+     noted. **A gap in the release gate, repaired:** part S's slow rows (the junk matrix value by value) are in
+     `tests/test_sampling_uniform.py`, which the gate's slow step and the project guide's release command did not
+     run: `run_gate.sh`'s slow step now names it; the project guide's command is P19's to bring in line. Noted for
+     the review: under jax the product masking of the tree before does not leak junk from the stores or the
+     directions (only from `w`, `y` and the full weight), so a hostile test of the stores must run on numpy to pin
+     the selection; part S's tests do.

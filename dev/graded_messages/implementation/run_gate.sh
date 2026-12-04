@@ -15,7 +15,8 @@
 #   sphinx              python -m sphinx -W --keep-going -b html docs LOGDIR/sphinx_html
 # One more step, never part of the default list, run only when named (the slices that need it say so: P16, P17, P20):
 #   slow                the slow tier, a release-gate step (CLAUDE.md), always serial:
-#                       T3TOOLBOX_SLOW_TESTS=1 pytest tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py -q
+#                       T3TOOLBOX_SLOW_TESTS=1 pytest tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py \
+#                           tests/test_sampling_uniform.py -q   (the last since K5: the junk matrix value by value)
 #
 # Options:
 #   -n N        test workers for `suite` and `quick` (default 1 = plain pytest, no xdist). P0_BASELINE.md says what
@@ -264,6 +265,7 @@ step_suite() {
 
 step_slow() {                # serial whatever -n says: the release checklist runs it so
   timed slow env T3TOOLBOX_SLOW_TESTS=1 python3 -m pytest tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py \
+    tests/test_sampling_uniform.py \
     -q -rfEs -p no:cacheprovider
   record slow $? "$(pytest_counts "$LOGDIR/slow.log")"
 }

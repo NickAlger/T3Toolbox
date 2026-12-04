@@ -1043,3 +1043,24 @@ order, the bar of each check, three questions).
   and compare against R1.
 - **`r2_mutants.py`** runs each side on its own nodes (fixed after a void first run); `R2M_KEEP` limits the nodes
   (`out/r2m_keep.txt`).
+
+## K5, third reviewer: prepared for part S (2026-12-04)
+
+Reviewer 3 of K5 (Claude) takes part S's build review, then part R's as far as its context goes. **Plan:
+`k5/REVIEWER3_PLAN.md`** (the order of the runs at the handover, the three bars and their checks, my mutants, three
+questions found while preparing).
+- **My tools (`k5/reviewer_tools/r3_*`):**
+  - `r3_mkT.sh TREE OUT`: a frozen copy of a tree's library as the package `t3toolbox_T` (import lines renamed only, so
+    the messages are untouched).
+  - `r3_dual.py` (pytest plugin `-p r3_dual`, `R3D=<prefix> R3D_T=<dir holding t3toolbox_T>`; `report <prefix> [-v]`):
+    every engine and `ut3_unscale_coordinates` call the suite makes is replayed on the frozen tree before, output by
+    output, classed BIT / SZ (signed zeros) / RND (1e-13) / ZEROED (junk let through before, zero now) / NFFIX / DIFF,
+    and raises compared by type and words. numpy calls only (`R3D_JAX=1` adds eager jax); a traced call is never
+    replayed (the program-size gate untouched). Checked on `test_engine_data_space` + `test_data_preparation`: 46
+    nodes, the rounding exactly probe `f` and `Jp_norm_sq`, unscale ZEROED, no flag.
+  - `r3_verdicts.py`: 195 malformed and edge calls (the engine on a uniform frame and point, unscale) on both trees;
+    the outcome compared (CHANGE when the raise, its type or its words differ).
+  - `r3_grad.py [--f32] [--jit]`: `jax.grad` with respect to each of 17 packed inputs holding `inf`, `-inf`, `nan`,
+    `1e30` in its padding; finite, padding exactly 0, real block bitwise the zero-padded gradient.
+  - `r3_mutants.py TREE PYTHON [X1 ...]`: 18 mutants (X expected kills, Q questions), the builder's runner rule.
+- **Scratch:** `scratchpad/k5_reviewer3/` (`T/` part T's tree, `S/` the remade part S, `Tpkg/`, `out/`, `dual/`).
