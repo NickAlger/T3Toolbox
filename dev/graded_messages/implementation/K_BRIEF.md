@@ -115,9 +115,11 @@ output is pasted from a real run; no email address in any file. In addition:
 - **Expected-red lists are recorded by a run,** never predicted.
 - **Comments are content.** The signature shape comments, their aligned columns and the ASCII diagrams are part of
   the code's contract. A scripted edit that touches comments is checked for them before it is called mechanical.
-- **`typ.Any` in a signature is a debt, and it is counted** (the maintainer, 2026-11-25: after K7 he audits every
+- **`typ.Any` in a signature is a debt, and it is counted** (the maintainer, 2026-11-25: he audits every
   `typ.Any` of the sampling layer and what is downstream, case by case; "sometimes typ.Any may be unavoidable, but
-  often it signals a sub-optimal design"). When a slice writes or changes a signature, annotate what Python can
+  often it signals a sub-optimal design"; **the audit was planned after K7 and moved, on 2026-12-03, to the beginning
+  of the matcher arc, between Part 1 and Part 2: the rule for a slice is unchanged**, and the handovers' lists are what
+  that audit starts from). When a slice writes or changes a signature, annotate what Python can
   express (`CLAUDE.md`, "Signature shape comments": real `Union` / `Optional`, a sequence type, the
   `RaggedOrPacked` `TypeVar` from K2 on: the plan's `PerSite`, renamed by the maintainer on 2026-12-01) and do not reach for `typ.Any` out of habit. **There is no alias for the plain union** (the maintainer, 2026-12-01: "we can
   spell out the exact type in the function signature. The reader will not need to go searching for the definition"):

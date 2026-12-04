@@ -1425,3 +1425,79 @@ on the log's last line, or a PID); a foreground wait is moved to the background 
 **The record:** `k5/protoT_suite_v.log.gz` (proto r1 + the shim): 48 red test nodes, no library path; the outside run
 (`proto_outside_status.txt`): 2 module doctests red (rewritten in prose), pages and examples green, the three uniform
 examples identical to the base. Scratch trees deleted; nothing running.
+
+## K5 part S: the build (the part S implementer, 2026-12-03; step scripts on a scratch copy, nothing on the working tree)
+
+**Read first:** `K5_partS_BUILD_NOTES.md` (one page: the four seams S-1 to S-4, decided; the steps) and
+`k5/partS_progress.md` (the table of steps and their light runs). **Steps** `k5/steps/`: `stepS1.py` (the selection:
+`_masked`, the entry before the dtype and the cast, the held variables, the exit by `_mask_variable` with `'w'`;
+`ut3_unscale_coordinates` selects scales, Tucker and TT supercores; S1's texts; two `test_data_preparation` tests
+converted, S-1), `stepS2.py` (the single operations in `sampling_steps`; `_core_shapes`, `_read_setting` / `_read_K` /
+`_check_stacks` read whole supercores with today's words, `C` by `frame_stack_shape`; `_data_space_arrays` by shapes;
+texts), `stepS3_tests.py` + `new_tests/partS_*.py.txt` (items 1, 2, 3, 4, 6's docstring, 11, 13, item 8's selection
+half; `TestJunkIsNeverRead::test_each_input_alone` is the coordinator's per-input point). Remake:
+`TREE=<dir> k5/steps/remake.sh S1 S2 S3_tests` (after part T's `T_*` if those are final: S3's spans avoid T's lines;
+not yet checked against T's final steps). Mutants: `k5/mutants_S.py TREE PYTHON [M1 ...]` (M1 to M9, M12a-c, M13,
+M14, and M5 per input, 12 rows). Scratch `scratchpad/k5_partS_build/` (`base`, `tree`, `tree_testsonly` = base + S3
+only; `run.sh TREE LOG ARGS`; `rounding_keys.py BEFORE AFTER`; logs in `logs/`).
+**Light runs:** see the progress table; the battery's classes and the gate as the note's record (entries `w` 21 / 16:
+S-4's exit select); on the base library every new test fails where it tests S (`logs/S3_on_base.log`).
+**Done after:** S applies on part T's 20 steps as they stood at 2026-12-03 evening (`tree_T`; light runs green, the
+progress table); mutants 25 of 25 killed (`k5/mutants_S_record.txt`). **Not done:** the full suite (waits for the
+orchestrator's word); the slow-tier nodes of S3 (`T3TOOLBOX_SLOW_TESTS=1` on `TestEquivalence` and
+`TestJunkIsNeverRead` only); a recheck if part T's steps change.
+
+## K5 part R: the build (the part R implementer, 2026-12-03; step scripts on a scratch copy, nothing on the working tree)
+
+**Read first:** `K5_partR_BUILD_NOTES.md` (one page: R-1 to R-10, decided; F-R1 for the orchestrator) and
+`k5/partR_progress.md` (the steps and their light runs). **Steps** (`k5/steps/`, after part T's 20 and part S's 3;
+`remake.sh`'s comment gives the order): `stepR1.py` (the engine and `packing._packed_refusal_end`; E1 to E14, F1's
+`frame_padded_width`, D5), `stepR2.py` (the 19 twins), `stepR3.py` (`ut3_unscale_coordinates`, `pack_batch`, the
+oracle, `_W`, the translation, the frontend's texts and U6, the deletions in `ut3_operations`), `stepR4.py` (the three
+pages), `stepR5_tests.py` + `new_tests/partR_uniform_backend.py.txt` (part T's left nodes converted; the refusal
+table `test_ragged_sequences::TestTheUniformBackend`; `pack_batch`'s rows; the walk; the import graph). Scratch
+`scratchpad/k5_partR_build/` (`tree` has its own `git init` with T+S as its first commit: `git diff` shows R;
+`run.sh LOG FILES`, `runfiles.sh FILES` one at a time; `logs/`).
+**What stands on the copy:** R1 to R5, every touched module's doctests and the three pages pass; every touched or new
+test file alone passes but part S's red node (F-R1). **Not done (next):** (1) **prose §1's annotations of the steps**
+(`sampling_steps.py`: `_modes`, `_with_K`, `_weighted_sum`, `w_tilde_step`, `r_step`, `f_step`, `r_block_sumsq_step`,
+`Jp_norm_sq_step`: `typ.Any` → `RaggedOrPacked` where the form passed is the form returned, the written union where it
+is only read; aligned columns, long types with their comment below) as a step `R6`, and the `typ.Any` table (removed:
+the engine's and `computed_names`' `y`, `full_weight`, and the deleted readers'; **added by R1:**
+`_require_uniform_engine_arguments`' `sample`, `y`, `full_weight`, `Vc`, `variations`, `core_directions` (a refuser
+takes any object, as `_check_form`'s `value`), and the prose's `_packed_refusal_end`'s `value`); (2) mutants M10 to
+M15; (3) `released_rows.py` against `released_rows_records.txt` and `k5_sites.py` section A on the built tree; (4) the
+full gate on the orchestrator's word (the suite, the examples, Sphinx `-W` with its `:py:` roles read for the deleted
+names). Nothing left running.
+
+## K5 part S: the closer (2026-12-03 evening; job 1 done on a scratch copy, nothing on the working tree)
+
+**Where it stands:** part S's three steps fixed and re-proven on part T's final tree (build notes §4 "The closer's
+reading", `k5/partS_progress.md`'s last paragraph): C-1 (decision 148's node), C-2 (`_masked`'s masks as host bool),
+C-3 (`_core_shapes` reads a sequence core by core). Scratch `scratchpad/k5_partS_close/`: `treeT` (`HEAD` + the 20
+`T_*`, identical to the working tree), `tree` (+ `S1 S2 S3_tests`), `T_steps.txt` (the order of part T's steps),
+`runfiles.sh TREE LOGDIR FILES` (each file alone), `battery_oracle.py` (the oracle and twins battery), `sigscan.py` /
+`refscan.py` (the `ast` scans), `logs/` (`battery_T.npz`, `battery_TS.npz`, `oracle_*.npz`, `summary.txt`, gate,
+mutants). **Not done:** `tests/test_dispatch.py` whole on the final tree (stopped twice for the reviewer's suite; it
+runs in job 2's full suite). **Job 2** (on the orchestrator's word, after part T is committed): `remake.sh`'s comment
+(part S from part T's commit by `S1 S2 S3_tests` alone), the steps on the working tree, the full suite `-v -n 2`
+against `k5/partT_suite_v.log.gz`, the gate without its suite, the slow tier, the floor (with the gate on its jax),
+the evidence, `K5_partS_HANDOVER.md` in K4 part A's form. Nothing left running.
+**Job 2 done (2026-12-04):** part S on the working tree, uncommitted; `K5_partS_HANDOVER.md` written (the evidence
+in its §3 and `k5/partS_evidence_record.txt`). Scratch trees deleted; the logs kept in `scratchpad/k5_partS_close/job2/`.
+
+## K5 part R: the closer (2026-12-04; job 1 on a scratch copy, nothing on the working tree)
+
+**Read first:** `K5_partR_BUILD_NOTES.md` §4 ("The closer's reading": what part S handed over, answered; slips; C-R1
+to C-R4 for the orchestrator) and `k5/partR_progress.md` ("The closer"). **Steps** now `R1 R2 R3 R4 R5_tests R6 R7
+R8_item5` (`remake.sh`'s comment): R6 the steps' annotations; R7 part S's handover items (`ut3_unscale_coordinates`'
+S4/S5, `_core_shapes`, the cast's reason, the tests of (e) and (f); `new_tests/partR_closer.py.txt`); R8_item5 the
+design's test item 5 (`new_tests/partR_item5_*.py.txt`). Slips fixed in `stepR2.py` (`ut3_full_sum`'s return
+comment) and `stepR3.py` (a comment column). Tools: `k5/mutants_R.py` (M10 to M15, M5i, M5o), `released_rows.py`
+(rows B23, B24). Scratch `scratchpad/k5_partR_close/`: `treeS`, `tree_final` (= `BASE=31bd509d remake.sh S1 S2
+S3_tests R1 ... R8_item5`), `tree` (the same less the two comment fixes; the light runs ran there), `scripts/`
+(`runfiles.sh TREE OUT FILES`, `anyscan.py BEFORE AFTER`, `zerod.py`), `logs/`. **Job 2** waits for the
+orchestrator's word: part R from part S's commit by the eight R steps alone.
+**Job 1 done:** `stepR5_tests.py` also converts `test_packed_frontend`'s U6 row (found red by the per-file run).
+`tree_final` is the final remake; every light run on it green (build notes §4); mutants 53/53
+(`k5/mutants_R_record.txt`); released rows `k5/released_rows_records_R.txt`. Nothing running.

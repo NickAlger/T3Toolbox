@@ -1825,3 +1825,52 @@ K4's CI (`614676f9`, read on the records commit `39d3c48c` after it, the same co
 numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs. K5 started (2026-12-03, 16:20): a fresh
 implementer orients, measures and writes `K5_DESIGN_NOTE.md`; a fresh reviewer writes its own first look
 (`k5/REVIEWER_PRENOTES.md`), the junk matrix on today's tree first.
+
+### K5 complete (2026-12-04, 10:35 CT): the uniform backend takes packed only
+
+The squash of the side branch `k5-wip` (kept local and on the remote as the record of the parts: `31bd509d` part T,
+`8f420e40` part S, `b2de5de3` part R). Design in two rounds (`K5_DESIGN_NOTE.md`, revision 1; `k5/prose_edits.md`:
+the public docstrings and the refusal table, every row's exception and exact words, reviewed before code).
+**Built in three parts**, each as step scripts in `k5/steps/`, reproducible from the commit before it by `remake.sh`.
+*Part T:* the tests whose call form changes, converted on the unchanged library (`K5_partT_HANDOVER.md`,
+`K5_partT_REVIEW_r1.md`: every node and subtest label the same, the values on the real modes the same node by node,
+21 nodes left for the later parts). *Part S, the engine:* masking by selection, the data-space steps as single
+operations (`K5_partS_HANDOVER.md`, `K5_partS_REVIEW_r1.md`). *Part R, the end state:* the refusals, the deletions,
+the texts (`K5_partR_HANDOVER.md`, `K5_partR_PREREAD.md`, `K5_partR_REVIEW_r1.md` and `_r2.md`, `K5_partR_FIX_r1.md`).
+Decisions `K_ARC_DECISIONS.md` 141 to 158.
+**What K5 is:** on a uniform frame the engine selects every input with its mask (`where(mask, x, 0)`) before the
+cast and every output on exit, where it multiplied by masks: `inf` or `nan` in the padding of any input reaches no
+output, under `jit`, in float32 and through `jax.grad`, and every output's padding is exactly zero;
+`ut3_unscale_coordinates` zeroes its output's padding and checks its parts' shapes; the data-space steps are one
+array operation each and the sizes are read off whole supercores, so the compiled program does not grow with the
+number of modes (a permanent test at d = 3, 5, 8). The uniform engine and the 19 uniform twins take packed objects
+only and refuse a ragged sample, index, data, full weight or direction before any computation, the message naming
+the fix; new public `sampling_variables.frame_padded_width`; deleted `is_packed`, `pack_if_ragged`, `pack_sample`
+and the packers' re-export from `ut3_operations`; the rule for `y` and the full weight stated once, in `packing`.
+**Values:** part S moves only the probe kind's `f` and `Jp_norm_sq` and the oracle's `f` and `f_resolution`, by
+rounding (at most 3.8e-16), and signed zeros; part R moves nothing (357,169 engine calls of the suite replayed on
+part S's library: bitwise).
+**Evidence at the end:** suite 2,034 passed, 7 skipped, 1 xfailed, 95,204 subtests; slow tier, now three files
+(`run_gate.sh`'s slow step gains `tests/test_sampling_uniform.py`, the junk matrix value by value): 81 passed,
+28,795 subtests; module doctests 342; quickstart; 47 pages; 14 examples, the uniform ones printing the lines of the
+tree before; Sphinx 0 warnings; the refusal table 150 of 150 rows (whole message, the named fix run, again under
+`jit`); a backend user's walk on raw arrays; the junk matrix clean; the program-size gate flat on jax 0.10 and
+0.4.30; the local floor environment green (numpy 1.22, jax 0.4.30).
+**Closed:** the released silent wrong answer in which the uniform backend packed a ragged sample without checking
+its widths. **Open by design, a stated precondition of the backend:** a packed array built for other mode sizes at
+the same padded width.
+**Accepted changes of behaviour** (entries 151, 152): a 0-d array as a sample, a held variable or a direction gets
+the engine's `ValueError` on its shape; `ut3_unscale_coordinates` refuses parts of the wrong shape; the words for
+`y` and the full weight change on the ragged layout too.
+**Carried.** *K7 (the guards):* refusing a uniform frame's store by its container (today numpy's error, whose type
+varies by numpy generation: entries 155, 156; the test that pins it must then change); a test with unequal padded
+bond widths; the dtype of the uniform one-hot `'w'`; a test that 0/1 float masks run (entry 153); the fixes of
+rows E8 and E9 name the converters without the widths, and row E7's second ending (entry 157; or P19). *The
+`typ.Any` audit (the matcher arc):* `Jp_norm_sq_step`'s `Jp` also runs with a number; the 9 `typ.Any`s left in the
+signatures part R touched (`k5/partR_records/any_table.txt`). *P19:* the project guide's release command gains
+`tests/test_sampling_uniform.py`; the deleted names and the changed words for a user of 2026.5.0, with the released
+transpose call with `c` first (`K5_partR_HANDOVER.md`'s list).
+**Process, for the discussion after the arc:** three builders per part was the rule, not the exception (an agent
+lasts about one phase); every part's first full suite run found something the light runs had not, or a successor's
+fresh reading did (entries 148, 149, 152); a ruling of mine on what code is reachable was wrong and was caught by
+the builder's trace before it was built (entries 154, 155).

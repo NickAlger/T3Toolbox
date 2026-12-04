@@ -1177,7 +1177,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
      bare packed array built for other mode sizes at the same `N` is accepted and read wrongly. **Put to the
      maintainer:** the name `sampling_variables.frame_padded_width(frame)` for the new reader of a uniform frame's
      padded width (the implementer and the reviewer each chose it independently).
-143. **K5's design approved** (signed off in round 2, 2026-12-03, 18:10 CT; revision 1; no finding left). On the rebuilt
+143. **K5's design approved** (signed off in round 2, 2026-12-03, 17:59 CT; revision 1; no finding left). On the rebuilt
      prototype, with the reviewer's own tools: only the listed keys move against today (530 of 550 arrays bitwise,
      12 signed zeros, 8 by rounding, at most 2.2e-16); its junk matrix clean in every block, `ut3_unscale_coordinates`
      included; 64 of 65 of its refusal rows (the last designed and not prototyped: checked first in part R's
@@ -1186,3 +1186,224 @@ Disk: 19 GB free now (8 GB when the session stopped).
      values the same), R (the refusals, the deletions, the texts).** Builders for T and S have been writing their
      step scripts on scratch copies since round 1; a second reviewer, oriented fresh, prepares the build reviews.
      Open with the maintainer: the name `frame_padded_width` (part R's).
+144. **From the maintainer's other session (the matcher planning, `dev/validator/FOR_THE_REFACTOR.md`, its ruling 17):
+     a transpose's and a two-hole's `c` is of type `Y` and is held by 18 backend wrappers in the engine's `Jp` or
+     `r` slot, of type `Y*`; ruled there: it enters as the seed ("enter at the right type").** The maintainer asked
+     Claude to check the document and to find the fix a place in this refactor. **Checked on today's tree (the
+     library at `614676f9`):** the 18 sites are as listed (12 `HeldVariables(Jp=c)` wanting `JtJp`, 6
+     `HeldVariables(r=c)` wanting `Kp`: `probing.py` 171, 355, 410; `apply.py` 216, 313, 365; `entries.py` 231, 332,
+     386; `utv_sampling.py` 128, 147, 164; `ut3_sampling.py` 135, 169, 208, 265, 287, 307); the engine's docstring
+     records the route as a chosen contract of P12 ("holding any vector of `Jp`'s shape as `Jp` gives `J^T` of that
+     vector": the seed step is the data metric of the held vector, the identity when no weight is given); its
+     experiment reproduces as written (a turned `c` held as the seed `w_tilde`, wanting `g` or `Kp`, is bitwise the
+     transpose and the two-hole at orders `()` and `(2,)`, probe kind, ragged; a held `w_tilde` with a stack `K` is
+     refused; `c` held as `Jp` with a full weight of 2 gives `4 J^T c`). **So: no released result is wrong** (the
+     wrappers pass no weight; the direct engine route with a weight does what the docstring says), and the finding
+     is a type inconsistency with a latent hazard, as the document says. Not checked by either session: the apply
+     and entries kinds and the uniform layout on the seed route. **Placement proposed by Claude, for the
+     maintainer:** a slice of its own after K7 and before P17 (with the small `from_t3` slice), not inside K5 to K7:
+     K5's design is signed off and its part R rewrites the six uniform wrappers (so the slice goes after K5 and
+     touches each wrapper once); K6 and K7 are the helpers and the guards; P17 rewrites the examples and the pages,
+     P19 the documentation, and the matcher arc lints exactly this, so all three should find the typed route in
+     place. **Its design must settle:** the engine's seed entry that carries a stack `K` (today only the private node
+     `_Jp.w_tilde` does) and its public name; a public way to turn a forward-order `c` (today `jets._flipped` is
+     private); the six doctests and two examples that pass a `Jp` or a `z` where a `c` is due; the "one contract on
+     a value" paragraph; and whether holding a `c` as `Jp` is then refused or left as the engine's documented
+     linear route. Its evidence is cheap: every one of the 18 wrappers bitwise what it returns today.
+145. **Ruled by the maintainer (2026-12-03, 18:08 CT):** "Let's plan it as a slice after K7 and before P17, as
+     recommended. Also, yes to the name frame_padded_width." So: (a) **the seed route for `c` is a slice of its own
+     between K7 and P17** (entry 144; recorded in `PACKING_PLAN.md` §9 and in the orchestrator's handoff; it has its
+     plan phase when it is reached; nothing of it is done inside K5 to K7); (b) **`sampling_variables.
+     frame_padded_width(frame) -> int`** is the public reader of a uniform frame's padded width (K5's part R; a
+     `TypeError` on a ragged frame).
+146. **From the maintainer (2026-12-03, 18:20 CT), decisions of his other session that change this arc's schedule
+     (`dev/validator/FOR_THE_REFACTOR.md`, updated; its `DECISIONS.md` ruling 18):** (a) **the `typ.Any` audit
+     moves out of Part 1, to the beginning of the matcher arc** (it was to follow K7; it is a pass over the same
+     signatures as the matcher's, and its list of the ones that stay starts that arc's list of exceptions): Part 1
+     closes with that debt open, by decision; the rule for a slice is unchanged (annotate what Python can express;
+     each handover lists what it leaves, with reasons). (b) **P19 fixes what is stale in the two signature-convention
+     pages and leaves their grammar to the matcher arc.** (c) On the seed-route slice (entries 144, 145): the
+     doctests and examples that pass a `Jp` or a `z` where a `c` is due are left open by him, "to decide with the
+     orchestrator when we get to it". Recorded in `K_BRIEF.md` §5, `PACKING_PLAN.md` §9 and the orchestrator's
+     handoff. What the end-of-arc discussion with the maintainer still holds: the decision log.
+147. **K5's part S stands as three step scripts on a scratch copy** (the selection; the single operations and the
+     shape reads; the tests), all light runs green: after the selection alone the battery is 1,336 bitwise and 48
+     signed zeros, with no rounding; after the single operations 16 arrays move by rounding, exactly the probe
+     kind's `f` and `Jp_norm_sq` (at most 3.81e-16); the junk matrix clean (5,056 runs); the gate flat at `d = 3, 5,
+     8` on the compiled and the traced counts; 25 of 25 mutants killed, each input's entry selection dropped alone
+     among them (a test makes each of the 12 inputs hostile on its own, the reviewer's point). **Accepted from the
+     builder:** `'w'` is selected on exit for every kind; part S changes no message (the whole-supercore reads word
+     their failures as today until part R); two tests the design had under part R or had missed turn red with the
+     selection and are converted in S (one asserted that `ut3_unscale_coordinates` returns its TT supercore as the
+     same object). **A correction to the design's reasoning, for part R's texts:** with selection, selecting after
+     the cast gives the same numbers (the selection also discards the `inf` the cast makes), so "select, then cast"
+     is not pinned by values; what pins it is numpy's overflow warning in the cast, which the cast test turns into
+     a failure.
+148. **K5's part R stands as five step scripts on a scratch copy** (parts T and S applied first): the engine's
+     refusals, `frame_padded_width` and the rules stated once; the 19 twins; `ut3_unscale_coordinates`,
+     `pack_batch`, the oracle, the deletions; the pages; the tests (every node part T left, a new class with every
+     row of the refusal table and each named fix run, the released rows, a backend user's walk). Light runs green
+     but for one node. **A finding about part S, found by part R's builder:** part S's second step added a
+     positional parameter to a private reader of the engine, and a test that calls it by position
+     (`test_sampling_variables::TestDeclaredJetSizes::test_the_shapes_are_those_of_the_table`) is red with parts T
+     and S applied; part S's light runs did not include that file. Part S's closer fixes the test's call in part S
+     and the first full suite run of part S must show nothing else. **Accepted from the builder:** the twins are 19
+     (13 and 6), not the 17 the texts count; replacements for six sentences that K5 makes false and the prose did
+     not cover; the engine's own five-line adapter over `packing`'s rule core (the oracle's cannot be shared without
+     an import cycle); the pages written with plain names where they use no roles. Left to a successor: the steps'
+     annotations of the prose's §1, the mutants, the released rows on the built tree, the gate.
+149. **Part S re-proven on a scratch copy by its closer, with three fixes in its steps, accepted.** (a) The red test
+     of entry 148 (a positional call of a private reader whose signature part S changes): the test's call gets the
+     argument; an `ast` scan finds no other outside caller of any private function part S changes. (b) **Part S
+     had added a refusal:** the selection combines mask families with `&`, so a frame whose masks are 0/1 floats,
+     which ran under the product, raised numpy's `TypeError`; masks are read as bool on the host, and float, int
+     and bool masks give the values they gave. (c) **Part S had changed a message:** reading a uniform operand
+     whole gave numpy's "inhomogeneous shape" for a ragged direction on a uniform frame where the engine's own words
+     came before; a sequence is read core by core, a supercore whole (the gate unchanged); part R drops the branch.
+     Left to part R, as found: a `PackedVectors` given to the engine as the sample or a held `Jp` gets the engine's
+     `ValueError` on a 0-d shape in part S (Python's `TypeError` before): part R's reader refuses both first. The
+     battery extended, as the design asked and the build had not done, to the oracle's query and six twins (380
+     arrays: 355 bitwise, 25 by rounding, exactly the oracle's probe `f`, `f_resolution` and `Jp_norm_sq`); 26 of 26
+     mutants killed, a mutant now counting as killed only when a test fails and not when the run errors.
+150. **K5's part T approved and committed on `k5-wip`** (2026-12-03, 23:51 CT; signed off in round 1, no blocking or
+     should-fix finding). The reviewer's evidence: the suite twice with both witnesses (the base's tests and part
+     T's: 1,997 nodes the same by node and subtest label, 5 new); the values on the real modes (794,921 hashes:
+     1,990 nodes the same, none differing only in padding, 7 differing and none of them a change of value: three
+     `jit` nodes whose packing now happens outside the trace, three harness nodes that no longer call `pack_batch`
+     on an entries batch, one that packs its batch itself; the engine's inputs the same in all seven); 12 nodes
+     still handing the uniform backend what K5 refuses, all on the list of 21 left (183 on the base); the AST diff;
+     14 mutants on the identical library with no kill lost on a path K5 keeps. The entries slack test rightly has
+     no second negative control (no sample input with an edge to remove).
+151. **From the third K5 reviewer's preparation for part S, ruled before the handover.** Its tools on a copy of part
+     S: the junk matrix clean; `jax.grad` with respect to each of 17 packed inputs with `inf`, `-inf`, `nan` or 1e30
+     in its padding, plain, under `jit` and in float32: finite, its padding exactly zero, its real block bitwise
+     the zero-padded gradient (13 bad cells on the tree before); part S's gate test fails all 16 subtests on the
+     tree before. **Outcomes of today that part S changes, found by 195 malformed calls on both trees:** (a) a 0-d
+     array or a Python float as the sample, a held variable or a direction got Python's `TypeError` or numpy's
+     `IndexError` and gets the engine's own `ValueError` on its shape: **accepted** (a wrong shape is a
+     `ValueError` by the layer's rule, the words are the library's, and part R's reader, which refuses sequences,
+     does not come first for a 0-d array): listed in part S's handover. (b) `ut3_unscale_coordinates` with masks of
+     the wrong shape or a TT supercore of the wrong rank ran (its masks were never read) and now raises numpy's
+     broadcast error: **accepted as a refusal** (a structural error always errors), **with the library's own words
+     owed in part R** (a shape check before the selection). (c) numpy's own words for malformed masks change:
+     noted. **A gap in the release gate, repaired:** part S's slow rows (the junk matrix value by value) are in
+     `tests/test_sampling_uniform.py`, which the gate's slow step and the project guide's release command did not
+     run: `run_gate.sh`'s slow step now names it; the project guide's command is P19's to bring in line. Noted for
+     the review: under jax the product masking of the tree before does not leak junk from the stores or the
+     directions (only from `w`, `y` and the full weight), so a hostile test of the stores must run on numpy to pin
+     the selection; part S's tests do.
+152. **Part R finished on a scratch copy by its closer (2026-12-04, 02:45 CT), on part S's final steps; four points
+     ruled.** Added as steps: the steps' annotations (`R6`: 18 `typ.Any`s become `RaggedOrPacked` or the written
+     union); what part S handed over (`R7`: `ut3_unscale_coordinates` checks the parts of `x` before any selection,
+     two rows added to the refusal table and marked for the reviewer: its TT supercore not one array, a `TypeError`;
+     a part of the wrong shape, a `ValueError` naming the part, the shape found and the shape expected; part S's
+     core-by-core read of a sequence dropped, every uniform path to it closed; tests pinning a `PackedVectors`
+     through the twins and a number as the sample or a held `Jp`). **(1) The design's test item 5 had not been
+     built** (the 18 twins and the oracle with `inf` and `nan` in the padding): built (`R8_item5`): accepted.
+     **(2) The design's mutant M13** (the oracle selecting after its metric) **computes the same values**; what kills
+     it is a test run with warnings as errors, a zero beside an `inf` in the padding: accepted, as for the cast in
+     part S. **(3) A Python float as the sample:** entry 151 (a) put it with the 0-d array (`ValueError`); after part
+     R the reader refuses it first with a `TypeError` ("not one array"), the 0-d array keeping the engine's
+     `ValueError`. **Ruled: the table's behaviour stands** (it is the arc's rule: not an array at all is a wrong
+     container, a `TypeError`; an array of the wrong shape a `ValueError`); 151 (a) holds for part S alone and for
+     the 0-d array after part R. **(4) `_with_K` returns the full weight in the form given:** annotated
+     `typ.Optional[RaggedOrPacked]` in and out where the prose had the written union: accepted (form in, form out
+     is what the `TypeVar` is for). Also from the closer: a test of the frontend's deleted width row
+     (`test_packed_frontend`, row U6) was red on the full chain and in no list: converted in part R's test step; a
+     return comment that said a 0-d array where the function returns a numpy scalar, corrected in the step and the
+     prose. Light runs on the final copy: 51 test files each alone green, every battery array bitwise part S's, the
+     gate flat, 53 of 53 mutants killed, the released rows as designed (a ragged mode wider than its width, dropped
+     silently in 2026.5.0, is refused; the same packed by the caller is the stated precondition).
+153. **K5's part S approved and committed on `k5-wip`** (2026-12-04, 04:25 CT; signed off in round 1, no
+     blocking or should-fix finding). The reviewer's evidence: the suite with both witnesses (2,006 passed, 95,078
+     subtests; by label 1,998 nodes the same, 12 new, 2 with more labels (74, every one the `'w'` echo), 2 whose
+     labels carry a line number that an import's removal moved); the values on the real modes (109 nodes differ
+     from part T's run and **a dual-engine witness explains every one**: 357,974 engine calls of the suite replayed
+     on a frozen copy of part T's library and compared output by output: rounding only in the uniform probe kind's
+     `f` and `Jp_norm_sq`, signed zeros, junk zeroed where the input held junk, every ragged call bitwise, no
+     refusal added or removed beyond the accepted list); 195 malformed calls (25 change outcome, all in the
+     handover's list); the junk matrix; `jax.grad` with respect to 17 inputs; the gate flat on both jax releases
+     and its test failing on the tree before; the floor; 39 of 43 mutants killed. **The exit selection is pinned**
+     (a mutant keeping it only for `'w'` is killed by the layered control of `TestKpAtTTSlack`). **Minors, carried
+     to K7 (the guards and their coverage):** a test with unequal padded bond widths (a swap of where the two TT
+     widths are read survives: it could only refuse a valid input wrongly); the dtype of the uniform one-hot
+     `'w'`; a test pinning that 0/1 float masks run (the closer's C-2). Corrections of record: the tally differs in
+     16 nodes by label, not 14; the builder's mutants were 25, the closer's M8 the 26th.
+154. **The first read of part R (the third reviewer, static, on a copy; 2026-12-04, 04:32 CT): no blocking
+     finding; one should-fix, ruled.** Its checks: the refusal table 65 of 65 rows; 195 malformed calls, part S
+     against part R: 17 that ran are refused, each a designed row, 72 now carry the table's words, nothing the
+     design keeps is refused; 550 of 550 clean-input arrays bitwise part S's; the junk matrix clean; the 21 nodes
+     part T left all converted or replaced as designed. **The finding: entry 152's claim that every uniform path to
+     the dropped core-by-core read of `_core_shapes` is closed is false for the stores:** the reader refuses a
+     sequence as a sample, data, weight or direction, but a uniform frame whose `U`, `L` or `R` is a tuple or
+     list of slices (or a point whose `G` is one) still reaches it, through the engine, a twin and the oracle;
+     with the branch dropped, a ragged one gets numpy's "inhomogeneous shape" again. **Ruled: part R keeps part S's
+     branch** (a sequence is read core by core, so that the engine's own words answer it: the behaviour reviewed in
+     part S), with a docstring that says truthfully what reaches it and a test that pins the words; **refusing a
+     uniform frame's store by its container is a new refusal the design's table does not have: it goes to K7 (the
+     guards)**, with its row and words reviewed there. Not a regression (part S and the tree before behave so).
+     Noted for the build review: the rules stated once (`y`, the full weight) raise without the engine's prefix,
+     by the prose's own wording.
+155. **Entry 154's ruling withdrawn in part, on the closer's evidence (2026-12-04, 04:33 CT).** The closer
+     did not build it and traced the case instead (the reviewer's script on both trees, and an instrumented
+     `_core_shapes` counting its calls on a sequence under a uniform frame): on part R **no store reaches the
+     sequence branch** (part R's first step gives the stack check its own uniform read of each store whole; the one
+     uniform call left is the sample's, already refused unless it is one array); and **part S's branch never
+     answered a ragged store in the engine's words**: `_read_setting` reads the store's shape first and numpy's
+     "inhomogeneous shape" is raised there, on part S and on part R alike (part S's C-3 case was a ragged
+     direction, not a store). So keeping the branch would change nothing, and the docstring 154 asked for would be
+     false. **Ruled: the branch stays dropped, as built; its docstring ("only one array reaches here") stands; the
+     build notes say what is true** (a store given as a sequence is not refused: equal padded slices run because
+     numpy stacks them; ragged cores get numpy's `ValueError`, unchanged from part S and the tree before); **a test
+     pins that behaviour** (the type only for the ragged case, the words being numpy's; the padded slices bitwise
+     the array's result); the refusal of a uniform frame's store by its container stays K7's, as in 154. The
+     fourth reviewer checks the trace independently. My ruling in 154 took a claim about the built tree from a
+     static read without having it traced: a reach claim is settled by a trace before it is ruled on.
+156. **Part R on the working tree (2026-12-04, 06:17 CT): the suite green (2,033 passed, 7 skipped, 1 xfailed,
+     95,183 subtests; 40 nodes differ from part S's log, all part R's), the gate, the slow tier on three files; the
+     floor green but for one node, ruled.** The test added for entry 155 pinned a ragged store on a uniform frame as
+     numpy's `ValueError`; on the local floor's numpy 1.22 a list of ragged cores silently becomes an object array
+     and the engine's reader raises `IndexError` (numpy 1.24 and later raise the `ValueError`; CI's floor leg
+     resolves to 1.26). **Ruled: the test accepts either exception** and says why: it pins that the call errors and
+     is not yet refused by the library, not numpy's choice of type; K7's refusal of a store by its container makes
+     the type the library's own (added to K7's list: the type varies by numpy generation today). **From the fourth
+     reviewer's preparation, built as one more step (`R9`, tests and texts only):** a test that each twin refuses
+     each of its per-mode arguments (18 rows: a mutant in which the probe Hessian twin converts a ragged `c`
+     itself survived every test before it); `ut3_full_sum` given the junk like the other twins (the test's
+     docstring had said it masks by a product: it is one engine call); the prose's "Unchanged" paragraph corrected
+     (the words for `y`, the full weight and the block weight change on the ragged layout too, the rule being
+     stated once). A slip found by reading the tally: a test class nested in another, moved. Row E7's second
+     ending (it tells a probe kind's held `f` about "an apply or entries c") is the signed-off table's wording:
+     left, named for K7 or P19. The closer being at the end of its context, a fresh agent writes the handover from
+     its records.
+157. **K5's part R signed off by its reviewer in round 1** (2026-12-04, 09:40 CT; no blocking or should-fix
+     finding; "K5 can be squashed and pushed as it stands"). Its evidence, on the final tree: the suite with both
+     witnesses (2,034 passed, 7 skipped, 1 xfailed, 95,202 subtests: the builders' count plus `R9`'s node); the
+     tally against part S (every difference part R's; the two classes that lost subtests diffed: no assertion
+     lost); **the dual-engine witness: 357,169 engine calls bitwise part S's, 45 newly refused and every one a row
+     of the table**, no rounding or signed zero; the refusal table 150 of 150 rows (whole message, the named fix
+     run, again under `jit`); a backend user's walk; the surface, the imports, the `typ.Any`s; the gate, the
+     slow tier, the floor; the trace of entry 155 made independently (no uniform path reaches the dropped branch);
+     106 of 110 mutants killed (the survivors a designed control and three gaps below), all 21 of the family "a
+     twin converts one ragged argument itself" killed. **Ruled on its minors: four are fixed in K5, as one more
+     step (`R10`) by a fresh fixer, with a full suite run after it:** the annotations of `y` and the full weight
+     admit a number where a number runs (the maintainer's rule: the type written is exactly true); **two trailing
+     comments in `optimizers.py` that a shortened name moved out of their column are put back** (comments are
+     content: I looked at the diff myself; the fixer scans part R's diff for the same slip elsewhere); the store
+     test also asserts the message is not the library's; three test rows that kill the reviewer's surviving
+     mutants (scales of another `d` for `ut3_unscale_coordinates`; the twin's name and the named fixes asserted
+     exactly; an E1 row with `y` given). **Carried:** the fixes of rows E8 and E9 name the converters without the
+     widths (on a point padded wider than its default ranks the named fix meets E12 next) and E7's second ending:
+     K7 or P19; a header slip in a record.
+158. **K5's part R approved and committed on `k5-wip`** (2026-12-04, 10:34 CT), after the fix step `R10` and
+     the reviewer's second look (SIGN OFF, no finding). `R10`: the annotations of `y`, the full weight and the
+     values the steps pass on admit a number where a number runs (the fixer established by a script which functions
+     do: apply and entries, not probe; the reviewer ran a number through each of the 12 annotated parameters); the
+     two comments in `optimizers.py` back in their column; **by my ruling on a case the fixer raised, part R's
+     new signature of `_check_data_space` gives its long type its own group** (the signature page's rule against a
+     staircase; two body comments one column apart on separate statements left as they are); the store test
+     asserts the message is not the library's; three test changes that kill the reviewer's three surviving mutants
+     (the refusal class now asserts that a message ends with its fix, where it asserted containment). The library
+     diff of `R10` is annotations, one import and spaces: the same AST with annotations stripped, the same comment
+     texts. The suite on the tree with `R10`: 2,034 passed, 7 skipped, 1 xfailed, 95,204 subtests. Left for the
+     `typ.Any` audit: `Jp_norm_sq_step`'s `Jp` also runs with a number.

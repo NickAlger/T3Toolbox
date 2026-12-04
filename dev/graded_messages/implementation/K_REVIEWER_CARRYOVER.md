@@ -1005,3 +1005,117 @@ floor (`scratchpad/k4_reviewer6/floor.sh`, not run); the fix's mutant rerun. My 
 - **Scratch:** `scratchpad/k5_reviewer/` (`proto/` r1, `proto2/` r2, `headc/` a copy of today's tree, `v265/`, `sel/`
   my 15-line selection prototype, `out/` the records). All of it may be cleared.
 - **Context** after round 2: about 90% used. A fresh reviewer takes the build reviews.
+
+## K5, second reviewer: prepared for the builds (2026-12-03)
+
+Reviewer 2 of K5 (Claude) takes part T's build review, then part S's. **My plan: `k5/REVIEWER2_PLAN.md`** (the runs in
+order, the bar of each check, three questions).
+- **My tools (`k5/reviewer_tools/r2_*`):**
+  - `r2_witness.py` (pytest plugin `-p r2_witness`, `R4W=<prefix>`, `PYTHONPATH=<tree>:k5/reviewer_tools`; `compare A B`):
+    K4's `r5_witness` plus the backend chokepoints K5 converts: the 19 twins (`twin-in` normalized to the real modes at
+    the point's `N`, raw beside; `twin-out` with a probe result read as its real modes), `unpack-out` and
+    `pack_batch-out` (sets), the raises of the twins and the packers, `pack_batch`'s packed members (B1). Runs beside
+    `-p k5_ragged_witness` (it repoints that witness's caller past its own frames). Validated by `r2_validate.py` on
+    six hand conversions of one backend test: SAME / DIFFER x4 / PADDING-ONLY as designed.
+  - `r2_left.py K5W R4W --tree T [--left LIST]`: node by node, what still hands the uniform backend a ragged object,
+    a packed batch, or calls a deleted name on the test's own line.
+  - `r2_astdiff.py OLD NEW`: K4's normalization plus `pack_vectors` / `unpack_vectors` / `pack_if_ragged` /
+    `pack_index` / `pack_sample` / `form_of(...) == 'packed'`.
+  - `r2_mutants.py list|run BASE T SCR --reach R0,R1|compare SCR`: 14 mutants of the uniform backend (11 common,
+    3 removed), K3's runner; checked on one node.
+- **The predecessor's tools reproduce its records** on my copies: junk matrix today 150 / 148 / 292 / 28 / 3 / 0 clean
+  (engine, held, twins, oracle, unscale, cast), r2 prototype every block clean but the four `'w'` cast rows; values
+  today bitwise its record (550), r2 against today 530 / 12 / 8 / 0; refusals today 11 of 65, r2 64 (U10); program
+  size: 10 of 19 paths grow in `d` today, none on r2 (the `W` column grows on both: not the gate).
+- **Scratch:** `scratchpad/k5_reviewer2/` (`base/`, `proto2/`, `T/`, `out/`, `wit/`). Nothing of mine is running.
+
+### K5, second reviewer: part T reviewed (2026-12-03)
+
+`K5_partT_REVIEW_r1.md`: **SIGN OFF**, two minors.
+- **Suite runs:** R0 (the base) 1,991 passed and 92,294 subtests; R1 (part T) 1,996 passed and 92,294 subtests.
+- **Tally:** 1,997 SAME, 5 NEW.
+- **Values:** 1,990 SAME, 7 DIFFER, all explained (jit nodes whose packing left the trace; the harnesses' skipped
+  entries `pack_batch`; one test that now packs its batch); 0 RAISED changes.
+- **Left list:** 12 nodes seen, all listed.
+- **Mutants:** 14, no lost kill on a kept path.
+- **Logs:** `k5/reviewer_tools/r2_R0_base_suite_v.log.gz` and `r2_R1_partT_suite_v.log.gz`.
+- **Reference for part S's values:** `scratchpad/k5_reviewer2/runs/R1.gw*`. Run part S's suite with `-p r2_witness`
+  and compare against R1.
+- **`r2_mutants.py`** runs each side on its own nodes (fixed after a void first run); `R2M_KEEP` limits the nodes
+  (`out/r2m_keep.txt`).
+
+## K5, third reviewer: prepared for part S (2026-12-04)
+
+Reviewer 3 of K5 (Claude) takes part S's build review, then part R's as far as its context goes. **Plan:
+`k5/REVIEWER3_PLAN.md`** (the order of the runs at the handover, the three bars and their checks, my mutants, three
+questions found while preparing).
+- **My tools (`k5/reviewer_tools/r3_*`):**
+  - `r3_mkT.sh TREE OUT`: a frozen copy of a tree's library as the package `t3toolbox_T` (import lines renamed only, so
+    the messages are untouched).
+  - `r3_dual.py` (pytest plugin `-p r3_dual`, `R3D=<prefix> R3D_T=<dir holding t3toolbox_T>`; `report <prefix> [-v]`):
+    every engine and `ut3_unscale_coordinates` call the suite makes is replayed on the frozen tree before, output by
+    output, classed BIT / SZ (signed zeros) / RND (1e-13) / ZEROED (junk let through before, zero now) / NFFIX / DIFF,
+    and raises compared by type and words. numpy calls only (`R3D_JAX=1` adds eager jax); a traced call is never
+    replayed (the program-size gate untouched). Checked on `test_engine_data_space` + `test_data_preparation`: 46
+    nodes, the rounding exactly probe `f` and `Jp_norm_sq`, unscale ZEROED, no flag.
+  - `r3_verdicts.py`: 195 malformed and edge calls (the engine on a uniform frame and point, unscale) on both trees;
+    the outcome compared (CHANGE when the raise, its type or its words differ).
+  - `r3_grad.py [--f32] [--jit]`: `jax.grad` with respect to each of 17 packed inputs holding `inf`, `-inf`, `nan`,
+    `1e30` in its padding; finite, padding exactly 0, real block bitwise the zero-padded gradient.
+  - `r3_mutants.py TREE PYTHON [X1 ...]`: 18 mutants (X expected kills, Q questions), the builder's runner rule.
+- **Scratch:** `scratchpad/k5_reviewer3/` (`T/` part T's tree, `S/` the remade part S, `Tpkg/`, `out/`, `dual/`).
+
+### K5, third reviewer: part S reviewed (2026-12-04)
+
+`K5_partS_REVIEW_r1.md`: **SIGN OFF**, five minors (three test gaps found by mutants: unequal padded `rL`/`rR`, the
+uniform one-hot's dtype, the closer's C-2/C-3 repairs unpinned; two record counts).
+- **R2** (part S's suite, `-p r2_witness -p k5_ragged_witness`): 2,006 passed, 95,078 subtests; records
+  `scratchpad/k5_reviewer3/runs/R2.gw*`, log `runs/R2_v.log.gz`: **the reference for part R's "nothing moved"**.
+- **D2** (`r3_dual.py` on 40 files): every DIFFER node of R1 against R2 explained (SZ, RND only in probe `f` and
+  `Jp_norm_sq`, ZEROED junk, or the patched negative controls); records `runs/D2.gw*`. For part R, remake `Tpkg` from
+  part S's commit (`r3_mkT.sh`) and run D2 again: part R should change only raises (S-RAISE-ONLY rows = its refusals,
+  each to be on prose §0's table) and nothing in values.
+- Q1 (exit selection only for `'w'`) is killed by `TestKpAtTTSlack`'s layered control.
+
+### K5, third reviewer: a first read of part R (2026-12-04)
+
+`K5_partR_PREREAD.md` (not a verdict). One should-fix: a uniform frame's store (`U`, `L`, `R`) or a point's `G` given
+as a tuple or list still reaches `_core_shapes`' uniform branch (padded slices run; ragged ones meet numpy's
+"inhomogeneous shape"): decision 152's "every path closed" holds for the per-mode arguments, not the stores; probe
+script `scratchpad/k5_reviewer3/reach.py`. Otherwise: refusals 65/65; `r3_verdicts` part S vs R, every change a
+designed row, every packed call bitwise; values 550/550 bitwise; junk matrix clean; S4/S5 words and order right;
+the 21 left nodes all present or replaced as designed. **Left for the build reviewer:** the R6 annotations against
+what passes, the signature columns, the three pages, the refusal class's named fixes row by row, and the heavy runs
+(the suite with `r2_witness` against my R2 records, and D2 again with `Tpkg` remade from `8f420e40` by `r3_mkT.sh`:
+part R should show S-RAISE-ONLY rows only, each a table row, and every value BIT). Note: `r3_verdicts.py`'s
+full-weight rows pass no `y` (they stop at "needs the argument y"); add `y` before relying on them.
+
+## K5, fourth reviewer: prepared for part R (2026-12-04)
+
+Reviewer 4 of K5 (Claude) takes part R's build review. **Plan: `k5/REVIEWER4_PLAN.md`** (the order at the handover,
+the six bars and their checks, my mutants, three questions).
+- **My tools (`k5/reviewer_tools/r4_*`):**
+  - `r4_table.py [-v] [--nojit]`: prose §0, 150 rows, each the whole message (not the words before `;`), the fix the
+    message names run with the `N` read back out of it against the ragged answer, each engine and twin refusal run
+    again inside `jax.jit` (a refusal must not read a traced value), and ACCEPT rows (the 19 twins packed against
+    their ragged twins, `pack_batch` of `y` alone, `frame_padded_width`). Part R's steps: 150 / 150; part S: 19.
+  - `r4_walk.py`: a backend user's whole walk on raw arrays, `N = 13` wider than every mode: the checkers, the packers,
+    `frame_padded_width`, `pack_batch`; the oracle on the point and the frame, `newton_cg` and `mc_sgd`, per kind,
+    against ragged. Part R: CLEAN.
+  - `r4_static.py OLD NEW`: the public surface, the import graph (and a cycle check), `typ.Any` per signature.
+  - `r4_mutants.py list|run TREE PYTHON [NAME...]`: 55 mutants (B: a twin converting one ragged argument itself, 21;
+    C: a refusal reading the wrong argument; D: words after `;` and a fix's `N`; E: `frame_padded_width`'s store; F:
+    unscale's checks loosened by an axis; G: a deleted name restored; H: the junk test made self-referential, must
+    SURVIVE). Tier 1 the named file, tier 2 seventeen files for a survivor.
+- **Scratch:** `scratchpad/k5_reviewer4/` (`Sx/` part S, `R/` part R's steps as of 04:27 CT, `Spkg/` part S frozen
+  for `r3_dual.py`, `Rmut/`, `out/`). My `R/` predates the first read's fix, if any: remake at the handover.
+
+### K5, fourth reviewer: part R reviewed (2026-12-04)
+
+`K5_partR_REVIEW_r1.md`: **SIGN OFF**, seven minors (annotations of `y` / the full weight leave out numbers; two
+comment columns in `optimizers.py`; E8/E9's fixes without widths; decision 156's test could assert "not the
+library's"; E7 carried; three test gaps from my mutants C8, D7, F2; record slips). Runs on the final tree (`R1`..`R9`,
+`scratchpad/k5_reviewer4/R2/`): the suite with both witnesses 2,034 passed, 95,202 subtests (`runs/R3*`: the reference
+for any later part); the dual witness against part S (`runs/D3*`: BIT 357,169, DIFF only the 275 patched controls of
+part S's D2); `r4_table.py` 150/150; gate, slow tier (81, 28,795), floor (337) green; mutants: builders' 54/54, mine
+52 + H as designed, B 21/21. Nothing running.

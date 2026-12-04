@@ -68,7 +68,7 @@ the jet shape (2,) has exactly the block shape (3, 3) (a block is a mode at a sl
 the probe kind at the jet shape ... has exactly the block shape ...; got shape ...`) go. The exceptions are unchanged
 (a `ValueError` for a shape, a `TypeError` for an apply or entries `y` or a block weight given as a tuple or a list).
 
-### The twins (`ut3_sampling`, `utv_sampling`: all 17 public functions)
+### The twins (`ut3_sampling`, `utv_sampling`: all 19 public functions, 13 and 6; "17" before the build counted them short, build notes R-1)
 
 | row | condition | exception | words |
 |---|---|---|---|
@@ -86,6 +86,8 @@ of the same tail; `ut3_full_sum` → `t3_operations.t3_sum`; `utv_<kind>` → `<
 | S1 | `x` is ragged (its first element a tuple of cores) | `TypeError` | `ut3_unscale_coordinates is the uniform layer's function: x is a UniformTuckerTensorTrain's .data (supercores); got a ragged one (tuples of cores); for a ragged tensor call t3_unscale_coordinates` |
 | S2 | `scales` not one array | `TypeError` | `ut3_unscale_coordinates: scales is one packed array, (d, N) = <(d, N)>, one scale per coordinate; got <given>; pack it with packing.pack_vectors(scales, N=<N>)` |
 | S3 | `scales` of another shape | `ValueError` | `ut3_unscale_coordinates: scales has shape <shape>; one scale per coordinate, packed: (d, N) = <(d, N)>` |
+| S4 *(added by the part R closer, 2026-12-04, decision 151 (b); for the reviewer)* | `x`'s TT supercore not one array (a tuple of cores) | `TypeError` | `ut3_unscale_coordinates: x[1] (the TT supercore) is one array, (d,)+C+(r,n,r); got <given>` |
+| S5 *(the same)* | `x[0]` of fewer than 3 axes; or a part of `x` not of the shape its Tucker supercore gives (the TT supercore of another rank or `r`, the mode sizes of another length, a mask of another shape), checked before anything is selected | `ValueError` | `ut3_unscale_coordinates: x[0] (the Tucker supercore) has shape <shape>; (d,)+C+(n,N), at least 3 axes, is expected`; else `ut3_unscale_coordinates: <part> has shape <shape>; <pattern> = <expected> is expected (d, C and n read off the Tucker supercore x[0], of shape <shape>; r off the TT supercore's last axis)`, `<part>` `x[1] (the TT supercore)` `(d,)+C+(r,n,r)`, `x[2] (the mode sizes)` `(d,)`, `x[3][0] (the Tucker edge mask)` `(d,)+C+(n,)`, `x[3][1] (the TT edge mask)` `(d+1,)+C+(r,)` |
 
 `UniformTuckerTensorTrain.unscale_coordinates`' own row U6 (`scales has shape ...; one scale per coordinate, packed
 (d, N)`) goes: S3 states it (decision D9 of the note).
@@ -110,7 +112,19 @@ of the same tail; `ut3_full_sum` → `t3_operations.t3_sum`; `utv_<kind>` → `<
 
 ### Unchanged, measured (for the record of what a user meets)
 
-The ragged layer's refusals (K3's) and the frontend's (K4's, but for U6) do not change. `ut3_operations.pack_vectors`,
+The ragged layer's refusals (K3's) and the frontend's (K4's, but for U6) do not change. *[Corrected by the part R closer, from the build
+reviewer's preparation, for the reviewer:]* but for the words of `y`, the full weight and the block weight, which are
+the rules stated once on both layouts: on the ragged layout too the engine's own words (`sampling_variables: y (mode
+0) has shape ...`, `the d arrays of a probe y have one pattern ...`, `the full weight (mode 0) has shape ...`, `the d
+arrays of a probe full weight have one pattern ...`, `y of the probe kind has exactly d = 3 arrays ...`, `y of the
+apply kind is one array, of the type of z; got a tuple`, `the block weight of the probe kind at the jet shape ... has
+exactly the block shape ...; got shape ...`) become `packing._check_against_z`'s (`the data y of the probe kind (mode
+0) has shape ...; it is of the type of z, ...`, `the data y of the probe kind: the d arrays have one pattern of size-1
+C axes; ...`, `the full weight of the probe kind ...`, `the data y of the probe kind has exactly d = 3 arrays, one per
+mode: a tuple or a list of length d; got 2 arrays`, `the data y of the apply kind is one array, of the type of z; got a
+tuple of length 1`; these carry no `sampling_variables:` prefix, as the paragraph "The rules stated once" above says)
+and `jets._read_block_weight`'s (`sampling_variables: the block weight has shape (2,); the block weight of the probe
+kind at the jet shape () has exactly the block shape (3,) ...`). The exceptions do not change. `ut3_operations.pack_vectors`,
 `unpack_vectors`, `is_packed`, `pack_if_ragged` and `uniform_fitting.pack_sample` are an `AttributeError` (Python's).
 
 ---
@@ -139,7 +153,7 @@ def ut3_probe(
 
 def ut3_full_sum(
         data:              UT3Data,                      # the point: its .data (B, G, shape, masks), stack C
-) -> NDArray:                               # shape=C (a 0-d array unstacked): the sum over ALL physical modes
+) -> NDArray:                               # shape=C (a numpy scalar unstacked): the sum over ALL physical modes
 
 def ut3_apply_corewise_tangent(x, ww: NDArray, core_directions, order) -> NDArray      # ww as ut3_apply; the rest as today
 def ut3_apply_corewise_transpose(x, ww: NDArray, c, order, sum_over_samples)          # ww as ut3_apply; the rest as today
@@ -254,6 +268,9 @@ wrong one), `_mask_variable`'s `value`; the steps' (`_modes`, `_with_K`, `_weigh
 in the form the engine hands it): these take `RaggedOrPacked` where the form passed is the form returned
 (`w_tilde_step`, `r_step`: today `typ.Any`) and the written union where it is only read (`_modes`, `_weighted_sum`,
 `f_step`, `r_block_sumsq_step`, `Jp_norm_sq_step`, `_with_K`'s `full_weight`) — the build's `typ.Any` table lists each.
+*[Changed by the part R closer, decision 152 (C-R4), for the reviewer:]* `_with_K` returns its `full_weight` placed in
+the form it was given, so it is a form passed and returned: `typ.Optional[RaggedOrPacked]` in and out (`stepR6.py`),
+not the written union.
 
 `t3toolbox/backend/data_preparation.py`:
 
@@ -464,9 +481,12 @@ mode sizes.", is deleted (the next paragraph says it).
 > sample's jet axes untouched: their slots are coefficients); a held variable with its table's masks. The block weight
 > and apply's and entries' data have no edge and nothing to select. So the padding of every input may hold anything,
 > ``inf`` and ``nan`` included, and every output is what it is with zero padding: a selection does no arithmetic on
-> what it discards, where a product by the mask would make ``0 * inf`` a ``nan``. (The rest of the uniform library
-> masks by a product: the padding of the cores of a uniform tensor must be finite there.) The start values carry
-> ones on the real slots of their end bond only. The entries kind's numpy index outside ``[-N_i, N_i)`` raises an
+> what it discards, where a product by the mask would make ``0 * inf`` a ``nan``. *[Added by the part R closer,
+> decision 147's correction (F-S1):]* Selecting before the cast keeps the junk out of the cast as well: cast first,
+> the numbers would be the same (the selection would discard what the cast made of the junk), but a float64 ``1e200``
+> cast to float32 overflows, with numpy's warning. (The rest of the uniform library masks by a product: the padding
+> of the cores of a uniform tensor must be finite there.) The start values carry ones on the real slots of their end
+> bond only. The entries kind's numpy index outside ``[-N_i, N_i)`` raises an
 > ``IndexError`` as on ragged, and a negative one counts from ``N_i``; a jax index is not checked (out of range it
 > reads a zero column). The steps see no mask: the site rows go through ``xmap`` and the sweeps through ``xscan``
 > over the leading ``d``, the terms with ``over_orders='scan'``; a whole step acts on one packed array at once (a map

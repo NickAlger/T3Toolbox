@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-03, 16:13 CT, when K4 was squashed and pushed)
+## 0. RESUME HERE (written 2026-12-04, 10:35 CT, when K5 was squashed and pushed)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -12,13 +12,24 @@ happened since, and where to pick up:**
 - **K0** (`282b46a9`), **K1** (`6229d101`), **K2** (`8771fe33`), **K3** (`13439805`) and **K4** (`614676f9`, "K4: the
   frontend takes one form per layer; PackedVectors") **are done** and on `graded-messages` on the remote. The side
   branches `k1-wip`, `k3-wip` and `k4-wip` are kept (local and remote) as the record of the parts; nothing is built
-  on them. **Read K4's CI on both legs if `LOG.md` does not record it** (the push was at 16:13 CT; hold other
-  pushes while it runs: a push restarts it).
-- **The next slice is K5: the uniform backend takes packed only** (the plan's §7 "K5": the uniform backend's own
-  automatic conversion removed (`pack_if_ragged`, the `ut3_*`/`utv_*` twins' mirroring); selection masking in the
-  engine, before the cast; `inf` and `nan` in the padding of the data; the packers' re-export from `ut3_operations`
-  removed; the program-size gate). What K1 to K4 leave for it: `LOG.md`'s entries "K1 complete" to "K4 complete"
-  ("Left to later slices"), `K4_partR_HANDOVER.md` §6, and `K_ARC_DECISIONS.md` (search "K5").
+  on them. K4's CI is green on both legs (`LOG.md`).
+- **K5, the uniform backend takes packed only: DONE** (2026-12-04, 10:35 CT; `LOG.md`, "K5 complete"; entries
+  141 to 158; the side branch `k5-wip` kept local and on the remote as the record of the parts). **If `LOG.md`
+  has no line on K5's CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other
+  pushes while it runs: a push restarts it), and add the line.
+- **The next slice is K6: the remaining helpers** (`PACKING_PLAN.md` §7 "K6"). Start as every slice: a fresh
+  implementer orients fully, measures and writes `K6_DESIGN_NOTE.md` with the texts in full (`k6/prose_edits.md`);
+  a fresh reviewer writes its own first look before seeing the note; rounds until sign-off; then the build as step
+  scripts on a side branch `k6-wip`, tests first where a call form changes. Carried into K6 from earlier slices:
+  `check_coordinate_scales`' exception type; objects with no edge given as a `PackedVectors`; raw-backend refusals
+  not naming `.unpack()`; the dead nested copies in `sampling_steps.py`. K7's list is in `LOG.md`, "K5 complete",
+  "Carried".
+- **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
+  slice for `c`** (entries 144, 145), then P17, P18, P19.
+- **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which
+  notifies), never `nohup` (entry 140); times written into records are read from `date` first.
+- **Ruled by the maintainer during K5:** the name `sampling_variables.frame_padded_width(frame)` (part R's);
+  **a slice after K7 and before P17 for the seed route of `c`** (entries 144, 145: plan it when K7 is done).
 - **Another session of the maintainer's** reads the library and writes its own documents under `dev/` (entry 138:
   `dev/validator/` is its): stage files by name; leave its files alone.
 - **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
@@ -42,8 +53,8 @@ happened since, and where to pick up:**
 - **Ruled by the maintainer during the arc:** the name `RaggedOrPacked`; no alias for the plain union (the exact
   type written out: entries 92, 103, 109: the long annotation of the ragged entries index stays); examples of every
   main way of asking for entries (entry 109: done for the ragged layer in K3; K4 owes the uniform ones). Nothing
-  waits for him now. After the arc: the discussion of the decision log, and the audit of `typ.Any` in the sampling
-  layer and downstream (`backend/sampling_definitions.py` exempt).
+  waits for him now. After the arc: the discussion of the decision log (the audit of `typ.Any` has moved to the
+  matcher arc: entry 146).
 - **The working tree** is on `graded-messages`; the untracked files at the repository root
   (`release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`) are the maintainer's and are left alone.
 
@@ -56,11 +67,13 @@ happened since, and where to pick up:**
   `dev/graded_messages/PACKING_PLAN.md`, revision 5, 972 lines. Eight slices, K0 to K7, before P17.
 - The M arc's logged decisions were ruled in the same session (`M_ARC_DECISIONS.md`, last section). Still pending with
   the maintainer, and not this arc's: the sampling audit's decisions 3 (corewise placement) and 4 (the name
-  "Hessian"). After K7: the small `from_t3` slice, then P17, P18, P19 (P20 is K0 now).
-- **After K7, with the maintainer (his request, 2026-11-25): an audit of every `typ.Any` in the sampling layer and
-  what is downstream**, case by case: why it is there, and whether it can be made strict (`sampling_definitions` is
-  exempt, his ruling). The handovers of K1 to K7
-  list the ones each slice leaves (`K_BRIEF.md` §5); the count before K1 is in `K_ARC_DECISIONS.md`.
+  "Hessian"). After K7: the small `from_t3` slice and **the seed-route slice for `c`** (added 2026-12-03; `K_ARC_DECISIONS.md` 144, 145; `PACKING_PLAN.md` §9), then P17, P18, P19 (P20 is K0 now).
+- **The audit of every `typ.Any` in the sampling layer and what is downstream** (the maintainer's request,
+  2026-11-25: case by case, why it is there and whether it can be made strict; `sampling_definitions` exempt) **was
+  planned after K7 and was moved by him on 2026-12-03 to the beginning of the matcher arc, between Part 1 and Part
+  2** (`K_ARC_DECISIONS.md` 146; `dev/validator/FOR_THE_REFACTOR.md` item 6): Part 1 closes with that debt open, by
+  decision. The handovers of K1 to K7 go on listing the ones each slice leaves (`K_BRIEF.md` §5): that list is what
+  the audit starts from; the count before K1 is in `K_ARC_DECISIONS.md`.
 - Untracked files to leave alone: `release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`.
 
 ## 2. Read these on resuming, in this order

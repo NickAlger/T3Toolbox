@@ -6,7 +6,8 @@ outcome printed (K4's `released_rows.py` is the frontend's).
 
 Run on `git archive v2026.5.0` (the released argument orders: `ut3_probe(ww, data)`, the transposes `c` first), on
 the tree K5 starts from and on K5's prototype (today's orders). Each row prints `OK <what came back>; <check>` or
-`<Exception>: <message, first 150 characters>`. The checks use `np.einsum` on `x.to_dense()` only.
+`<Exception>: <message, first 150 characters>`. The checks use `np.einsum` on `x.to_dense()` only. Rows B23, B24
+(the part R closer): the released silent wrong answer of a ragged sample's widths, and what stays a precondition.
 """
 import warnings
 
@@ -117,6 +118,27 @@ else:
     row('B16', lambda: us.ut3_probe_corewise_hessian(d, ww, cc, d[:2]))
     row('B16b', lambda: us.ut3_probe(x.data, packed))                       # a ragged point given to the twin
 row('B17', lambda: us.ut3_full_sum(d), lambda v: 'equal to dense: %s' % bool(np.allclose(v, X.sum())))
+# B23, B24 (the part R closer, 2026-12-04): a ragged mode wider than its N_i (mode 0: 5 > N_0 = 4) but within N = 6.
+# 2026.5.0 packed a ragged sample without checking its widths: the fifth entry was dropped with no error (a silent
+# wrong answer, B23). The uniform backend now refuses the ragged form (E1); the same mode packed by its caller (B24)
+# is still read against the frame's sizes with no error: by design, a packed array carries no mode sizes, and keeping
+# the widths right is the caller's precondition (the engine's module docstring; the checkers of packing, or the
+# frontend's PackedVectors, check it).
+wide = [np.random.randn(W, 5)] + ww[1:]
+cut = [np.einsum('wijk,wi,wk->wj', XW, wide[0][:, :4], ww[2]), np.einsum('wijk,wi,wj->wk', XW, wide[0][:, :4], ww[1])]
+silent = lambda v: 'modes 1, 2 equal to the probe with mode 0 cut to N_0 (its fifth entry dropped, no error): %s' % (
+    all(np.allclose(a, b) for a, b in zip(modes(v)[1:], cut)))
+try:
+    import t3toolbox.backend.packing as packing
+    pack_wide = lambda: packing.pack_vectors(wide, N=N)
+except ImportError:
+    pack_wide = lambda: uo.pack_vectors(wide, N)
+if REL:
+    row('B23', lambda: us.ut3_probe(wide, d), silent)
+    row('B24', lambda: us.ut3_probe(pack_wide(), d), silent)
+else:
+    row('B23', lambda: us.ut3_probe(d, wide), silent)
+    row('B24', lambda: us.ut3_probe(d, pack_wide()), silent)
 row('B18', lambda: uo.pack_vectors(ww), lambda v: 'shape %s' % (v.shape,))
 row('B19', lambda: uo.unpack_vectors(packed, shape))
 row('B20', lambda: uo.is_packed(ww))

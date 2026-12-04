@@ -1,0 +1,32 @@
+t3toolbox/uniform_tucker_tensor_train.py:368 ECHO '''The entries index of a uniform frontend method: one integer array ``(d,) + W``, returned as given (its ``d``,
+t3toolbox/uniform_tucker_tensor_train.py:1505 FINITE every masked reduction downstream: masking multiplies, and ``0 * inf = nan``). It guards the padding
+t3toolbox/backend/common.py:81 EITHER '''A per-site object in either of its two forms, ragged or packed, the same form in and out.
+t3toolbox/backend/data_preparation.py:588 ECHO The ranks do not change: the masks and the shape are returned as given.
+t3toolbox/backend/jets.py:919 EITHER r:                RaggedOrPacked,                   # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/jets.py:1485 EITHER ww:             RaggedOrPacked,             # V_i, len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)
+t3toolbox/backend/jets.py:1487 EITHER ) -> RaggedOrPacked:                                # P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
+t3toolbox/backend/jets.py:1508 EITHER The point. len=d, elm_shape=W+(Ni,); or packed, shape=(d,)+W+(N,)
+t3toolbox/backend/jets.py:1515 EITHER The input jet. len=d, elm_shape=(2,)*m+W+(Ni,); or packed, shape=(d,)+(2,)*m+W+(N,)
+t3toolbox/backend/packing.py:394 SEQINDEX ``where`` if it cannot be read as one array.'''
+t3toolbox/backend/sampling_variables.py:344 FINITE what it discards, where a product by the mask would make ``0 * inf`` a ``nan``. Selecting before the cast keeps the
+t3toolbox/backend/sampling_variables.py:347 FINITE library masks by a product: the padding of the cores of a uniform tensor must be finite there.) The start values
+t3toolbox/backend/sampling_variables.py:2047 ECHO wanted reads does not count either. For probe and apply the sample ``w``, when wanted, is returned as given, not
+t3toolbox/backend/uniform_fitting.py:94 AUTOPACK TypeError: pack_batch: packs a ragged batch, once: ...
+t3toolbox/backend/uniform_fitting.py:103 AUTOPACK raise TypeError('pack_batch: packs a ragged batch, once: each per-mode member a tuple or a list of d '
+t3toolbox/backend/ut3_conversions.py:196 PRODUCT The **zero** pad matters and is not a free choice: masking downstream works by multiplication, so the
+t3toolbox/backend/ut3_operations.py:282 PRODUCT Why the padding must end finite at all: masking downstream works by multiplication, and
+t3toolbox/backend/ut3_operations.py:283 FINITE ``0 * inf = nan`` would poison every masked reduction (``docs/uniform_equivalence_contract.md``).
+t3toolbox/backend/ut3_operations.py:305 FINITE poisons every masked reduction downstream (``0 * inf = nan``). That is the headline path, not a corner
+t3toolbox/backend/utv_operations.py:198 MIRROR ``rL+rR`` for every core with the **frame-inner ``[R, L]`` bond order** (mirroring the ragged build).
+t3toolbox/backend/utv_operations.py:458 MIRROR gauge loops (``P_tied = P_tied o P_gauge``, tied within gauged), mirroring the ragged threading."""
+t3toolbox/backend/utv_sampling.py:20 PRODUCT output** with them, so the padded slots come back as exact zeros (one multiply by a host mask; the real block is
+docs/glossary.md:144 FINITE must be finite (`0·NaN = NaN`). Not the new slots of a zero-padded point, which are real.
+docs/glossary.md:681 FINITE output masks against an independent derivation, and fill padding with large finite garbage and require the same
+docs/glossary.md:703 FINITE `0 × finite garbage = 0`; re-mask after a step that writes into padding.
+docs/uniform_equivalence_contract.md:120 FINITE the uniform library masks by a product, and `0 × NaN = NaN`, so the padding of a uniform tensor's cores must
+docs/uniform_masks_vs_ranks.md:89 MIRROR This mirrors the ragged layer exactly: tangent addition is a *corewise* add of equal-shaped cores,
+docs/contributor/fitting_internals.md:93 FINITE exact — `project` guarantees it. Tested with large-finite garbage padding (`1e6·(1−mask)`), not just
+docs/contributor/testing_strategy.md:77 FINITE - **"Garbage" means FINITE garbage.** The masks act by multiplication, so a NaN or inf in a padded slot
+docs/contributor/testing_strategy.md:78 FINITE survives as `0·NaN = NaN` (library-wide, pre-existing); the contract is "finite garbage is don't-care".
+docs/contributor/verification_records.md:44 FINITE | uniform two-holes vs ragged, per element (varying-rank stacks, forced padding, a TT-slack element) | 5.4e-16 (kernels), 1.4e-14 (model hvp); finite 
+docs/contributor/weighted_internals.md:133 PRODUCT A canonical weight's padding is **zero**, and `1/0 = inf`. Masking downstream works by multiplication,
