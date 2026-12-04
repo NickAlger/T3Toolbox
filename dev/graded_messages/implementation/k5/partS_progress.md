@@ -25,3 +25,10 @@ module doctests 34 passed; the battery 1,320 / 48 / 16 (exactly probe `f`, `Jp_n
 battery 355 / 0 / 25 (exactly probe `f`, `f_resolution`, `Jp_norm_sq`) / 0; junk 5,056 runs clean; `cast.py` finite and
 equal; gate 0 of 16 grow at `d = 3, 5, 8`, both counts; mutants 26 of 26 killed by failures (`mutants_S_record.txt`,
 last block); released rows identical; part R's five steps still apply on the fixed S.
+
+**Job 2 (the closer, 2026-12-04): part S on the working tree** (from `31bd509d` by `S1 S2 S3_tests`; `remake.sh`
+reproduces it). Suite `-v -n 2`: 2,006 passed, 7 skipped, 1 xfailed, 95,078 subtests, 0 failed; tally against part T:
+14 nodes differ, all part S's (12 new, the `'w'` echo +72, +2). Gate without its suite: all PASS, Sphinx `-W` 0 lines;
+the 7 uniform-using examples identical to part T's but times. Slow tier (three files): 29 / 15,719; 7 / 12,790; 45 /
+286. Floor: the four changed files and the doctests green, the program-size gate flat on jax 0.4.30. Evidence:
+`K5_partS_HANDOVER.md` §3, `k5/partS_evidence_record.txt`. Nothing left running.

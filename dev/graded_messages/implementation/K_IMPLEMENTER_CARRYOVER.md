@@ -1483,3 +1483,5 @@ runs in job 2's full suite). **Job 2** (on the orchestrator's word, after part T
 (part S from part T's commit by `S1 S2 S3_tests` alone), the steps on the working tree, the full suite `-v -n 2`
 against `k5/partT_suite_v.log.gz`, the gate without its suite, the slow tier, the floor (with the gate on its jax),
 the evidence, `K5_partS_HANDOVER.md` in K4 part A's form. Nothing left running.
+**Job 2 done (2026-12-04):** part S on the working tree, uncommitted; `K5_partS_HANDOVER.md` written (the evidence
+in its §3 and `k5/partS_evidence_record.txt`). Scratch trees deleted; the logs kept in `scratchpad/k5_partS_close/job2/`.
