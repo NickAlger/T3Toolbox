@@ -4,9 +4,11 @@ doctests that call it (``k6/prose_edits.md`` §4; the designer's draft ``k6/part
 - The examples: each import ``from t3toolbox.fitting import affine_jet, taylor_to_derivatives`` names the kind-first
   converter, and each call ``taylor_to_derivatives('<kind>', `` becomes ``<kind>_taylor_to_derivatives(``. Three
   apply examples, three probe examples. The four calls on lines already over 120 columns (in the two probe examples
-  that report the train and validation misfits) are wrapped after the converter's parenthesis. The examples'
-  docstrings and comments that name the function are left (the orchestrator: the call lines only; their narrative
-  is a later slice's).
+  that report the train and validation misfits) are wrapped after the converter's parenthesis. The seven docstring
+  and comment lines that name the function name the kind-first one (prose §4; decision 165): the docstrings'
+  ``taylor_to_derivatives`` in five examples (not the shared-factors one, whose docstrings do not name it), and in the two apply examples with the comment ``# converts by
+  taylor_to_derivatives, ... the data's derivatives_to_taylor)`` both names take the ``apply_`` prefix (the comment's
+  last line split after "the data's": renamed in place it would be 122 columns).
 - ``docs/fitting_and_optimization.md``: the setup block's helper keeps its ``kind`` (it is called with both kinds)
   and reads the converter from a two-entry table.
 - ``docs/numerical_contracts.md``: the probe converter.
@@ -47,6 +49,10 @@ WRAPPED = {                     # the four calls on lines over 120 columns: (pat
                                    (ORDER,), X.probe(affine_jet(ww_va, pp_va), (ORDER,)))],
 """)],
 }
+COMMENT = "# converts by taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's derivatives_to_taylor)"
+COMMENT_NEW = ("# converts by apply_taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's\n"
+               "    # apply_derivatives_to_taylor)")      # both names apply_ (prose §4); split: one line would be 122 columns
+COMMENTED = ('examples/fit_hilbert_from_apply_derivatives.py', 'examples/fit_hilbert_from_apply_derivatives_flat.py')
 total = 0
 for path, (kind, n) in EXAMPLES.items():
     t = F[path]
@@ -57,6 +63,10 @@ for path, (kind, n) in EXAMPLES.items():
     rest = n - len(WRAPPED.get(path, []))
     t = sub(t, "taylor_to_derivatives('%s', " % kind, new + '(', path, count=rest)
     assert "taylor_to_derivatives('" not in t, path
+    if path != 'examples/fit_shared_factors_jetted_probes.py':                # the docstring that names it (prose §4)
+        t = sub(t, '``taylor_to_derivatives``', '``%s``' % new, path)
+    if path in COMMENTED:
+        t = sub(t, COMMENT, COMMENT_NEW, path)
     total += n
     F[path] = t
 assert total == 15

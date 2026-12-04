@@ -67,11 +67,14 @@ label or case changes.
     the two dicts (above).
   - Outside the `ast` scan: `test_jax_absent.py`'s `_JETS_SCRIPT`, the entries branch of the round trip (2 calls).
 - **Texts not touched:** test docstrings and comments that name today's functions (e.g. `_derivative_data`'s module
-  docstring, `test_jets`' `TestDerivativeData` docstrings) are left for part R, which deletes the names; the examples'
-  docstrings and comments that name `taylor_to_derivatives` (7 lines: the three apply examples' function docstrings
-  and their comment `# converts by taylor_to_derivatives ...`, `fit_probe_display`'s and
-  `fit_hilbert_uniform_probe_derivatives_newton_cg`'s docstrings) are left by the orchestrator's word ("the call lines
-  only"), though `k6/prose_edits.md` §4 converts them (a flag in the report).
+  docstring, `test_jets`' `TestDerivativeData` docstrings) are left for part R, which deletes the names (decision 165).
+- **The examples' seven docstring and comment lines** that name the converter are renamed in part T (decision 165:
+  the prose's §4 governs): the docstrings' ``` ``taylor_to_derivatives`` ``` in five examples (the three apply ones,
+  `fit_probe_display`, `fit_hilbert_uniform_probe_derivatives_newton_cg`; the shared-factors example's docstrings do
+  not name it), and the comment `# converts by taylor_to_derivatives, ... the data's derivatives_to_taylor)` in the two
+  apply examples that have it, both names with `apply_`. Renamed in place that comment line is 122 columns (the
+  designer's draft did not check), so it is split after "the data's" (one more comment line in each of the two
+  files). After the change no example names an old function anywhere.
 - **Long lines:** the steps wrap every converted line that would pass 120 columns, in the file's manner (hanging
   continuation); `_edit.py`'s check passes with no accepted long line. Four example lines were already over 120
   (the train/validation misfits in the two probe examples): wrapped after the converter's parenthesis.
@@ -157,6 +160,12 @@ byte), as the designer's record.
 names are called only at the 17 test lines listed above, each in a node of part R's table or in the entries cases of
 `test_slot_by_slot_and_the_round_trip`; none in the examples or the pages. Plus the jax-absent script's entries
 branch (outside the scan).
+
+**After decision 165 (15:08 CT):** `stepT_pages_examples.py` renames the seven docstring and comment lines; part T
+remade from `984732a4` (rc 0; `t3toolbox/`, `tests/`, `docs/` unchanged from the earlier T, the examples differing in
+those seven lines only, two comments split); no line over 120 columns that was not before. The six examples rerun on
+A and T: each rc 0, the same but for the seconds (three byte for byte); record
+`partT_records/examples_r1_decision165.tgz`.
 
 **State at 14:55 CT:** the scratch-copy build proven; nothing left running. Not done (waits for the orchestrator's
 word after part A's commit): the steps on the working tree, the suite `-v -n 2` tallied against part A's log by node
