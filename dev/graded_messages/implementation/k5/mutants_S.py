@@ -61,6 +61,9 @@ MUTANTS = [   # (name, file, old, new, tests)
      "    'V': (('up', None), ('N', None)), 'Vc': (('up', None), ('N', None)),",
      "    'V': (('down', None), ('N', None)), 'Vc': (('up', None), ('N', None)),",
      [SU + '::TestEquivalence::test_the_covering_design']),
+    ('M8 the engine does not wrap a negative index', SV,     # the note's M8: one-hot by comparison needs the wrap
+     '        return np.where(array < 0, array + sizes, array)', '        return array',
+     [SU + '::TestTheIndex']),
 ]
 for name in ('D', 'U', 'L', 'R', 'Vc', 'V', 'H', 'D_dot', 'L_dot', 'w', 'y', 'full_weight'):
     MUTANTS.append(('M5 the entry selection of %s dropped' % name, SV, ENTRY,
@@ -86,4 +89,7 @@ if __name__ == '__main__':
         finally:
             path.write_text(text)
         last = run.stdout.strip().splitlines()[-1] if run.stdout.strip() else run.stderr[-200:]
-        print('%-55s %s   (%s)' % (label, 'KILLED' if run.returncode != 0 else 'SURVIVED', last), flush=True)
+        # KILLED only by a failure (a FAILED node or a SUBFAILED subtest: pytest's summary says "failed"); a
+        # non-zero exit with no failure (an error in collection: a broken mutant) is ERROR, not a kill
+        verdict = ('SURVIVED' if run.returncode == 0 else 'KILLED' if 'failed' in last else 'ERROR')
+        print('%-55s %s   (%s)' % (label, verdict, last), flush=True)

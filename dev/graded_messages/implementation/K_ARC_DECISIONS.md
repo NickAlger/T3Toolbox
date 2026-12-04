@@ -1252,3 +1252,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      not cover; the engine's own five-line adapter over `packing`'s rule core (the oracle's cannot be shared without
      an import cycle); the pages written with plain names where they use no roles. Left to a successor: the steps'
      annotations of the prose's §1, the mutants, the released rows on the built tree, the gate.
+149. **Part S re-proven on a scratch copy by its closer, with three fixes in its steps, accepted.** (a) The red test
+     of entry 148 (a positional call of a private reader whose signature part S changes): the test's call gets the
+     argument; an `ast` scan finds no other outside caller of any private function part S changes. (b) **Part S
+     had added a refusal:** the selection combines mask families with `&`, so a frame whose masks are 0/1 floats,
+     which ran under the product, raised numpy's `TypeError`; masks are read as bool on the host, and float, int
+     and bool masks give the values they gave. (c) **Part S had changed a message:** reading a uniform operand
+     whole gave numpy's "inhomogeneous shape" for a ragged direction on a uniform frame where the engine's own words
+     came before; a sequence is read core by core, a supercore whole (the gate unchanged); part R drops the branch.
+     Left to part R, as found: a `PackedVectors` given to the engine as the sample or a held `Jp` gets the engine's
+     `ValueError` on a 0-d shape in part S (Python's `TypeError` before): part R's reader refuses both first. The
+     battery extended, as the design asked and the build had not done, to the oracle's query and six twins (380
+     arrays: 355 bitwise, 25 by rounding, exactly the oracle's probe `f`, `f_resolution` and `Jp_norm_sq`); 26 of 26
+     mutants killed, a mutant now counting as killed only when a test fails and not when the run errors.

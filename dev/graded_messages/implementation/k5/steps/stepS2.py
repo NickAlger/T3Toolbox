@@ -175,8 +175,9 @@ t = sub(t, '''def _read_K(
 ) -> typ.List[typ.Tuple[int, typ.Tuple[int, ...]]]:             # (i, the shape of core i)
     \'\'\'The shapes of the cores of a store, a direction or the sample, for the readers and the checks: each core's on
     the ragged layout; on the uniform one the supercore read whole, once (its slices share one shape, named as slice
-    0), so that no read is a slice per mode.\'\'\'
-    if uniform:
+    0), so that no read is a slice per mode. A tuple or a list of cores is read core by core on either layout (its
+    cores may differ in shape: the check then names the first bad one).\'\'\'
+    if uniform and not isinstance(cores, (tuple, list)):
         return [(0, tuple(np.shape(cores))[1:])]
     return [(i, tuple(np.shape(core))) for i, core in enumerate(cores)]
 

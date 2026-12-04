@@ -9,6 +9,9 @@ selection half; the coordinator's point of 2026-12-03: each input's selection ki
 - ``tests/test_data_preparation.py``: ``ut3_unscale_coordinates`` with ``inf`` and ``nan`` in every padding.
 - ``tests/test_dispatch.py``: ``TestTheProgramIsTheSameInD`` (the gate, both counts, d = 3 and 5) and
   ``TestTheGradientThroughTheSelection``.
+- ``tests/test_sampling_variables.py``: ``TestDeclaredJetSizes.test_the_shapes_are_those_of_the_table`` calls the
+  private ``_read_setting`` by position; step S2 gave it ``C`` as its third parameter, so the call passes
+  ``sv.frame_stack_shape(problem.frame)`` there (decision 148; the assertions unchanged).
 
 Spans avoid the lines part T's ``stepT_sampling_uniform.py`` changes (the ``pack_if_ragged`` lines), so this step
 applies on HEAD and after part T.
@@ -217,5 +220,14 @@ TD = 'tests/test_dispatch.py'
 t = F[TD]
 assert t.endswith('\n')
 F[TD] = t + '\n\n' + (NEW / 'partS_dispatch.py.txt').read_text()
+
+# ------------------------------------------------------------------------------------------------ test_sampling_variables
+SV = 'tests/test_sampling_variables.py'
+F[SV] = sub(F[SV], '''                setting = sv._read_setting('probe', dict(zip('DULR', problem.frame)), sample, case.order,
+                                           (problem.V, problem.H), sv._PROBE_GRAPH, (problem.D_dot, problem.L_dot))
+''', '''                setting = sv._read_setting('probe', dict(zip('DULR', problem.frame)),
+                                           sv.frame_stack_shape(problem.frame), sample, case.order,
+                                           (problem.V, problem.H), sv._PROBE_GRAPH, (problem.D_dot, problem.L_dot))
+''', 'test_sampling_variables: _read_setting takes C (S2)')
 
 F.write()

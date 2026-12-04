@@ -1,7 +1,7 @@
 """K5 part S, step 1: masking by selection (K5_DESIGN_NOTE.md §3.1, §3.6; build notes S-1, S-4).
 
 - ``sampling_variables._masked``: ``where(mask, x, 0)``, the zero of ``x``'s dtype, on ``x``'s own array module
-  (prose §3, its docstring); the entry selection before the dtype and the cast, the held variables likewise; the exit
+  (prose §3, its docstring), the masks read as host bool (their AND; a 0/1 float mask ran under the product); the entry selection before the dtype and the cast, the held variables likewise; the exit
   by ``_mask_variable`` for every output, ``'w'`` included (the echo of probe and apply, entries' row).
 - ``data_preparation.ut3_unscale_coordinates``: the scales, the Tucker supercore and the TT supercore selected with
   the masks and the shape it holds, before the cast (F3); scales still taken in both forms (R refuses ragged ones).
@@ -43,6 +43,9 @@ t = sub(t, '''def _masked(
     nothing is promoted or moved; nothing of the padding is read into an arithmetic operation (``inf`` and ``nan``
     there come out ``0``). No mask, no change."""
 ''', '_masked: signature and docstring')
+t = sub(t, '''        mask = masks[family]
+''', '''        mask = np.asarray(masks[family], dtype=bool)     # host bool, for the AND (a 0/1 float mask runs, as before)
+''', '_masked: the masks read as host bool (the closer: a float mask ran under the product)')
 t = sub(t, '''        total = mask if total is None else total * mask
     return x * total
 ''', '''        total = mask if total is None else total & mask

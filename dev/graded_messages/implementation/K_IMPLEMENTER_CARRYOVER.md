@@ -1469,3 +1469,17 @@ takes any object, as `_check_form`'s `value`), and the prose's `_packed_refusal_
 M15; (3) `released_rows.py` against `released_rows_records.txt` and `k5_sites.py` section A on the built tree; (4) the
 full gate on the orchestrator's word (the suite, the examples, Sphinx `-W` with its `:py:` roles read for the deleted
 names). Nothing left running.
+
+## K5 part S: the closer (2026-12-03 evening; job 1 done on a scratch copy, nothing on the working tree)
+
+**Where it stands:** part S's three steps fixed and re-proven on part T's final tree (build notes §4 "The closer's
+reading", `k5/partS_progress.md`'s last paragraph): C-1 (decision 148's node), C-2 (`_masked`'s masks as host bool),
+C-3 (`_core_shapes` reads a sequence core by core). Scratch `scratchpad/k5_partS_close/`: `treeT` (`HEAD` + the 20
+`T_*`, identical to the working tree), `tree` (+ `S1 S2 S3_tests`), `T_steps.txt` (the order of part T's steps),
+`runfiles.sh TREE LOGDIR FILES` (each file alone), `battery_oracle.py` (the oracle and twins battery), `sigscan.py` /
+`refscan.py` (the `ast` scans), `logs/` (`battery_T.npz`, `battery_TS.npz`, `oracle_*.npz`, `summary.txt`, gate,
+mutants). **Not done:** `tests/test_dispatch.py` whole on the final tree (stopped twice for the reviewer's suite; it
+runs in job 2's full suite). **Job 2** (on the orchestrator's word, after part T is committed): `remake.sh`'s comment
+(part S from part T's commit by `S1 S2 S3_tests` alone), the steps on the working tree, the full suite `-v -n 2`
+against `k5/partT_suite_v.log.gz`, the gate without its suite, the slow tier, the floor (with the gate on its jax),
+the evidence, `K5_partS_HANDOVER.md` in K4 part A's form. Nothing left running.
