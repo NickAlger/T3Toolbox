@@ -1442,3 +1442,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      mode's scales, in both tiers); a page sentence about the member's return that the design had missed, and a scan
      for the rest; `t3_unscale_coordinates` given a uniform `x` refused naming its twin. Recorded as not closable:
      a sample with no jet axes has its `W` axis scaled as a jet axis (the function is not told `len(W)`).
+162. **K6's design signed off in round 2 and approved** (2026-12-04, 12:19 CT; `K6_DESIGN_NOTE.md` revision 1,
+     `k6/prose_edits.md`, `K6_DESIGN_REVIEW_r2.md`). The reviewer rebuilt both prototypes: 359 arrays bitwise on its
+     own record; part A changes no verdict or word of the old names (352 rows); the table 149 of 149; its own
+     `ast` walk agrees with the designer's scan of index pairings. A member returning a list of four is a
+     `TypeError` (it can only come from K6's own protocol: every older member fails the count). Two minors for the
+     builders: the member's refusal says "a tuple of four elements"; three test texts that state the member's old
+     arity are rewritten with their tests in part R. **The build: three parts on the side branch `k6-wip`** (A, the
+     new functions beside the old; T, the call forms converted on A's library, the examples' and two pages' call
+     lines with them; R, the end state), each as step scripts, each reviewed by a fresh reviewer. What the reviewer
+     named as taking the most care: part T's 34 call sites that pass the kind as a variable, and the new tests,
+     which the note describes and does not write.

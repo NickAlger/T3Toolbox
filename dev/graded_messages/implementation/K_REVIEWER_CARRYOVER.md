@@ -1141,3 +1141,25 @@ design note; on `533168b7`). What a successor needs beyond it:
   Records of today: `k6/reviewer_tools/records_533168b7/`; the value records (`today_533168b7.npz`,
   `member_533168b7.npz`) in `scratchpad/k6_reviewer/`, remade by the same commands on `git archive 533168b7`.
 - Nothing of mine is running.
+
+### K6 design: signed off (round 2, 2026-12-04); for the fresh build reviewers
+
+`K6_DESIGN_REVIEW_r1.md` (NOT YET: S1 the member's return unchecked, S2 per-mode counts paired by index, S3 a page
+line) and `_r2.md` (**SIGN OFF**, two minors for the builder: n1 the member's refusal should say "a tuple of four";
+n2 three test texts state the old arity, `test_padded_start.py:43`, `:639`, `test_dispatch.py:3494`/`:3517`).
+What a build reviewer inherits:
+- **Tools** (`k6/reviewer_tools/`, run with `PYTHONPATH=<tree>` and `python -B`):
+  - `k6_today.py record OUT` / `compare BASE NEW`: 658 rows. The base record
+    (`scratchpad/k6_reviewer/today_533168b7.{txt,npz}`) is remade on `git archive 533168b7` by the same command.
+    Expected: base against A or R, **359 bitwise, 0 differ**; on A every row of the old names identical to the base.
+  - `k6_member.py`: the members' first three elements bitwise today's (196 arrays). Its call-site rows fail on R by
+    design: `_aligned_padded_frame` gained a `geom` argument.
+  - `member_arity.py`: members of 2, 3 or 5 elements, a list of 4, and the test file's custom members, through
+    `padded_start` and `newton_cg`.
+  - `k6_scan.py ROOT`: the references by place and kind (after T: no old name in tests, examples or pages).
+- **The designer's tools,** rerun by me on my own prototypes: `k6/refusals.py` 149 of 149 on R; `k6/battery.py
+  inprocess` on A, 5,620 cases, 0 differ.
+- **What each part's review checks first:** `K6_DESIGN_REVIEW_r2.md` §3. For T: a per-test witness of the values (the
+  battery does not cover the tests' own values), and the 34 variable-kind conversions read by hand.
+- **Scratch:** `scratchpad/k6_reviewer/` (`A/`, `R/` prototypes of revision 1; records `rec2_*`). May be cleared.
+- Nothing of mine is running. Context at the end of the design: about 80% used; a fresh reviewer takes the builds.
