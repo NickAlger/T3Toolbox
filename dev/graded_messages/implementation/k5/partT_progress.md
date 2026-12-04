@@ -90,12 +90,11 @@ diff 614676f9 HEAD --stat -- t3toolbox tests` empty), `k1/tally.py` (`k5/partT_t
 2,002; 5 nodes differ, the 5 new `TestKpAtTTSlack{Apply,Entries}` nodes; every base node the same outcome and subtest
 count.** By label (node, outcome, subtest label): 92,266 labelled rows in each log, **0 differ**.
 
-Not run by part T (after the scripts are on the working tree, the orchestrator's): the shim over the whole suite (the
+**Since run (part T on the working tree, `K5_partT_HANDOVER.md` §3):** the steps applied to the working tree (`tests/`, `t3toolbox/` identical to the copy); the prototype library r2 with the converted tests over the whole suite (22 red: the list's 21 and part S's one, none else, all 2,002 nodes ran); the slow tier (52 passed, 13,076 subtests); the floor (26 files, all passed). Formerly not run: the shim over the whole suite (the
 left list was recorded file by file over TP, the prototype library, for every file part T changed); the floor; the
 slow tier (`backend/test_uniform_curvature.py` changed: its 2 slow nodes were skipped here).
 
 Reproduce: `cd k5/steps && TREE=<dir> ./remake.sh T_derivative_data T_sampling_uniform T_engine_data_space
 T_sampling_functions T_sampling_typed T_transposes_typed T_uniform_probing T_dispatch T_least_squares_oracle
 T_oracle_data_space T_fits T_fitting T_padded_start T_uniform_curvature T_curvature T_uniform_fitting
-T_data_preparation T_jax_absent T_imports T_kp_slack` (`T_kp_slack` after `T_sampling_uniform`). Note: `remake.sh`'s
-default `TREE` is part T's scratch tree; parts S and R should pass their own `TREE`.
+T_data_preparation T_jax_absent T_imports T_kp_slack` (`T_kp_slack` after `T_sampling_uniform`). `remake.sh` now requires `TREE=`.
