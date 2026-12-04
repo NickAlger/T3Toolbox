@@ -88,11 +88,26 @@ nothing to repair.
   or a mask not of the shape the Tucker supercore gives: `ValueError` naming the part, the shape found and the shape
   due), written into prose §0 as the closer's; the docstring's "What is checked" and "Raises". Test
   `TestTheUniformBackend::test_S4_S5_the_parts_of_x` (fails on the tree before R7: numpy's broadcast error).
-- (b) `_core_shapes`' sequence branch (C-3) goes. Every uniform path to it is closed: `_read_K` and `_check_stacks`
-  read each supercore whole in their own uniform branches (R1) before their `_core_shapes` calls, so those calls run
-  on the ragged layout only; the one uniform call left is the sample's (`_check_stacks`, probe and apply), after
-  `_require_uniform_engine_arguments` has refused anything but one array. No other caller (grep of `t3toolbox/` and
-  `tests/`: the only outside call of these readers is `test_sampling_variables`' `_read_setting`, on a ragged frame).
+- (b) `_core_shapes`' sequence branch (C-3) goes (decision 155, after 154 was withdrawn). **Corrected argument:** no
+  uniform path reaches the branch. R1's own uniform reads close it: `_check_stacks` reads each store, `Vc` and each
+  direction whole with `np.shape` in a uniform branch of its own before its `_core_shapes` calls, and `_read_K`
+  returns from its uniform branch before its call; the one uniform call left is the sample's, refused before unless
+  it is one array. **A store given as a sequence is not refused** (the reader checks the sample, the data, the
+  directions, `Vc` and the held variables, not the stores; `frame_form` reads the layout off `frame[0]`): equal padded
+  slices run, because numpy stacks them; ragged cores get numpy's `ValueError` ("inhomogeneous shape") in
+  `_read_setting`, unchanged from part S and the tree before (part S's branch never answered a store: `_read_setting`
+  reads `np.shape(U)` first). The trace (`k5/reach_trace.py`, run on both trees with `k5/reviewer_tools` on the path):
+
+  | case | part S | part R | calls of the branch, S / R |
+  |---|---|---|---|
+  | frame `U`, padded slices, a tuple | runs | runs | 1 / 0 |
+  | frame `L`, a list of slices | runs | runs | 1 / 0 |
+  | the oracle's query, frame `U` a tuple | runs | runs | 1 / 0 |
+  | frame `U`, ragged cores | `ValueError` (numpy's), in `_read_setting` | the same | 0 / 0 |
+  | point `G`, ragged cores | `ValueError` (numpy's), in `_read_setting` | the same | 0 / 0 |
+
+  Pinned by `TestTheUniformBackend::test_a_store_given_as_a_sequence_of_cores` (today's behaviour; the refusal of a
+  store by its container is left to K7).
 - (c) `_data_space_arrays`, `_check_y`, `_check_full_weight` are deleted by R1 (D5): checked, no reference left.
 - (d) The reason for "select, then cast" (F-S1): no library text claimed the old reason (values); the engine's module
   docstring now states the true one (the numbers are the same cast first; the order keeps the junk out of the cast,

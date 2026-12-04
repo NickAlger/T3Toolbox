@@ -38,3 +38,58 @@ tree's `t3toolbox/`, `tests/`, `docs/`, `examples/` but `docs/make.bat`'s line e
   C-R3: the table's behaviour stands (a Python float: the reader's `TypeError`; a 0-d array: the engine's
   `ValueError`): part R narrows decision 151 (a) to the 0-d array; the handover says so, and says that M13's kill is
   the warning (as part S's cast test). Job 2 waits for the word; nothing heavy until then.
+- **Decision 155:** R7 keeps the branch dropped; build notes §4 (b) corrected with the trace (`k5/reach_trace.py`);
+  `new_tests/partR_closer.py.txt` gains `test_a_store_given_as_a_sequence_of_cores` (K7: a store's container refusal).
+  The R steps apply from `BASE=8f420e40`; `tree_final` remade from it.
+- **Light reruns after 155** (`tree_final` from `8f420e40`): the 27 test files naming `sampling_variables` (but
+  `test_dispatch`), each alone, `-n 2`: all pass (`logs/files_155.txt`); the gate tool at `d = 3, 5, 8`: 0 of 16
+  growing, compiled and traced.
+
+## Job 2 (the closer, 2026-12-04; part S committed as `8f420e40`)
+- **On the working tree:** `R1 R2 R3 R4 R5_tests R6 R7 R8_item5` applied (each step script with the repository root);
+  `diff -r` of `t3toolbox/`, `tests/`, `docs/`, `examples/` against `tree_final` (= `BASE=8f420e40 remake.sh` of the
+  same steps): empty. `remake.sh`'s comment names them.
+- **The suite:** `pytest tests/ -v -n 2 -p no:cacheprovider` (python -B, detached), log `job2/suite_v.log`.
+- **Static evidence (on the working tree; records in `k5/partR_records/`):**
+  - surface (`k5/surface_and_imports.py BEFORE AFTER`, `__all__` by `ast`, treeS = `8f420e40`'s library): added
+    `sampling_variables.frame_padded_width`; removed `uniform_fitting.pack_sample`, `ut3_operations.is_packed`,
+    `pack_if_ragged`, `pack_vectors`, `unpack_vectors`. Nothing else.
+  - import edges 382 -> 376: `data_preparation` and `optimizers` -> `packing` added; `ut3_operations` dropped by
+    `data_preparation`, `fitting`, `sampling_variables`, `uniform_fitting`, `ut3_sampling`, `utv_sampling`,
+    `optimizers`; `ut3_operations` -> `packing` gone (the re-export).
+  - `k1/any_table.py --base 8f420e40`: 9 `typ.Any`s left in the signatures part R touched (`_packed_refusal_end`'s
+    `value`; the refuser's six; `computed_names`' `sample`; the engine's return `typ.Tuple[typ.Any, ...]`).
+  - `k1/kept_text_check.py 8f420e40`: every changed statement is part R's (the list in `kept_text.txt`).
+  - `k5/text_scan.py`: 32 lines, the builder's record but for the two lines of the engine's "Junk" paragraph
+    re-flowed by R7's sentence.
+  - `sigscan.py` (part S's closer's): changed signatures are the added and removed private readers and
+    `frame_padded_width`; every call of them in the library matches its signature.
+- **R9 (the build reviewer's preparation, three points; tests and prose only):** `stepR9.py` +
+  `new_tests/partR_review_prep.py.txt`: `test_each_twin_refuses_each_of_its_per_mode_arguments` (every argument of the
+  19 twins beyond the point and the sample, ragged and alone: 18 rows; with T1 (19) and E1/E2 (18) every refusable
+  argument is covered: the scan is the test's table, read against each twin's signature); the reviewer's survivor
+  is `mutants_R.py`'s M16, killed on R9 (no such test before). `TestTheTwinsWithJunk`: `ut3_full_sum` with the junk
+  (measured: one engine call; `inf`/`nan` in its point's padding give the clean sum), its docstring corrected. Prose
+  §0's "Unchanged" paragraph: which words change on the ragged layout (the rules stated once), marked; measured by
+  `scratchpad/.../scripts/ragged_words.py` on both trees. On a copy (`tree_R9`): the two classes pass (22 nodes).
+  To apply to the working tree after the suite.
+- **The suite (R1 to R8_item5 on the working tree):** `2033 passed, 7 skipped, 1 xfailed, 1 warning, 95183
+  subtests passed in 2130.75s`; no red node (`k5/partR_suite_v.log.gz`). Tally against part S's
+  (`k1/tally.py`, `k5/partR_records/tally_S_vs_R.txt`): 2,014 -> 2,041 nodes, 40 differ, each part R's:
+  - new: `TestTheUniformBackend` 24 nodes (the table, the twins, S4/S5, the closer's (e), (f), the stores);
+    `TestPackBatchPacksARaggedBatchOnce` 3 (item 9); `test_import_graph`'s
+    `test_the_uniform_sampling_backend_does_not_import_ut3_operations`; `TestTheOraclesOwnSums::test_inf_and_nan_
+    in_the_padding_reach_no_query` and `TestTheTwinsWithJunk` (item 5, R8); `TestABackendUsersWalk::
+    test_check_pack_sample_unpack` (the walk); `TestTheModule::test_the_packers_are_not_re_exported`.
+  - gone with their subject: `TestTheModule::test_the_re_exports_are_the_same_functions`; renamed:
+    `TestPackedJets::test_a_ragged_sample_is_packed_by_the_engine` -> `..._is_refused_naming_the_packer` (§5.2).
+  - fewer subtests, their uniform-ragged rows gone or moved: `TestTheUniformEdgeOfOne` (3 nodes: the uniform rows of
+    a ragged `y` or full weight, ragged only now: 6->4, 8->4, 4->2); `TestTheUniformTwins` (2 nodes, 13->7: the ragged
+    sample rows, now `TestTheUniformBackend`'s E1/E2 rows, R-10).
+  - **a slip found by the tally:** `TestTheModule::test_it_imports_only_...` and `test_no_backend_module_...` ran as
+    `TestABackendUsersWalk::...` (R5_tests had put the walk's class inside `TestTheModule`): moved in R9.
+- **R9 on the working tree** (`BASE=8f420e40 remake.sh R1 ... R9` = the working tree, `diff -r` empty); its three
+  files alone, `-v -n 2` (`k5/partR_records/R9_test_*.log.gz`): `test_ragged_sequences` 41 passed, 1,023 subtests
+  (+1 node, 18 subtests: the twins' arguments); `test_sampling_typed` 15 / 578 (`TestTheTwinsWithJunk` 18 -> 19:
+  `ut3_full_sum`); `test_packing` 41 / 537 (the two tests back under `TestTheModule`, as in part S's log). The
+  suite's other nodes are untouched by R9 (tests only): no second full suite.

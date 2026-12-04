@@ -9,6 +9,7 @@
   the function).
 - M13: the oracle's sums (``fitting._y_metric_y_terms``) selecting after the metric, as the design names it (the
   same numbers: killed by the warning of ``0 * inf``, item 5's oracle test); and M13b, its selection dropped.
+- M16: the probe Hessian packing a ragged ``c`` itself (the build reviewer's survivor; R9's test).
 - M5i, M5o: item 5's two new tests (``stepR8_item5.py``), each against a mutant it must kill.
 - M14: ``frame_padded_width`` returning ``max(shape)``.
 - M15: the engine's ``_check_data_space`` with ``size_one=('W', 'C')`` for ``y``.
@@ -127,6 +128,11 @@ MUTANTS = [   # (name, file, old, new, tests)
      '''    y = _selected(y, mode_sizes, xnp)                                   # then mask, by selection
     full = None if full is None else _selected(full, mode_sizes, xnp)''', '',
      ['tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_inf_and_nan_in_the_padding_reach_no_query']),
+    ('M16 the probe Hessian packs a ragged c itself', US,   # the build reviewer's survivor (R9's test kills it)
+     "'probing.t3_probe_corewise_hessian')\n    held = sampling_variables.HeldVariables(r=c)",
+     "'probing.t3_probe_corewise_hessian')\n    held = sampling_variables.HeldVariables(r=__import__("
+     "'t3toolbox.backend.packing', fromlist=['p']).pack_vectors(c, x[0].shape[-1]) if isinstance(c, (tuple, list)) "
+     "else c)", [UB + 'test_each_twin_refuses_each_of_its_per_mode_arguments']),
     ('M14 frame_padded_width returning max(shape)', SV, '    return int(np.shape(frame[0])[-1])',
      '    return int(max(frame[-2]))', [UB + 'test_F1_frame_padded_width']),
     ('M15 y checked with size_one (W, C)', SV,

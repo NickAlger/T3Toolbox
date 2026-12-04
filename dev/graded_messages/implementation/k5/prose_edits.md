@@ -112,7 +112,19 @@ of the same tail; `ut3_full_sum` → `t3_operations.t3_sum`; `utv_<kind>` → `<
 
 ### Unchanged, measured (for the record of what a user meets)
 
-The ragged layer's refusals (K3's) and the frontend's (K4's, but for U6) do not change. `ut3_operations.pack_vectors`,
+The ragged layer's refusals (K3's) and the frontend's (K4's, but for U6) do not change. *[Corrected by the part R closer, from the build
+reviewer's preparation, for the reviewer:]* but for the words of `y`, the full weight and the block weight, which are
+the rules stated once on both layouts: on the ragged layout too the engine's own words (`sampling_variables: y (mode
+0) has shape ...`, `the d arrays of a probe y have one pattern ...`, `the full weight (mode 0) has shape ...`, `the d
+arrays of a probe full weight have one pattern ...`, `y of the probe kind has exactly d = 3 arrays ...`, `y of the
+apply kind is one array, of the type of z; got a tuple`, `the block weight of the probe kind at the jet shape ... has
+exactly the block shape ...; got shape ...`) become `packing._check_against_z`'s (`the data y of the probe kind (mode
+0) has shape ...; it is of the type of z, ...`, `the data y of the probe kind: the d arrays have one pattern of size-1
+C axes; ...`, `the full weight of the probe kind ...`, `the data y of the probe kind has exactly d = 3 arrays, one per
+mode: a tuple or a list of length d; got 2 arrays`, `the data y of the apply kind is one array, of the type of z; got a
+tuple of length 1`; these carry no `sampling_variables:` prefix, as the paragraph "The rules stated once" above says)
+and `jets._read_block_weight`'s (`sampling_variables: the block weight has shape (2,); the block weight of the probe
+kind at the jet shape () has exactly the block shape (3,) ...`). The exceptions do not change. `ut3_operations.pack_vectors`,
 `unpack_vectors`, `is_packed`, `pack_if_ragged` and `uniform_fitting.pack_sample` are an `AttributeError` (Python's).
 
 ---

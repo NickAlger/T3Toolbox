@@ -75,3 +75,18 @@
                                 '(d,)+F+W+[K]+C+(N,)', 'got a float; pack it with packing.pack_vectors(c, N=7)',
                      lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('JtJp',),
                                                    held=sv.HeldVariables(Jp=1.0)))
+
+    def test_a_store_given_as_a_sequence_of_cores(self):
+        """Today's behaviour, pinned: a uniform frame's store given as a list of cores is not refused by its container
+        (the refusal by container is left to a later slice, K7). The engine reads each supercore whole: a list of the
+        padded slices runs, bitwise the call with the supercore (numpy stacks equal slices); a list of the ragged cores
+        fails in the reading of the shapes with numpy's ``ValueError`` (its words numpy's, so only the type is
+        asserted), as before part R."""
+        packed_ww = packing.pack_vectors(self.ww, N=7)
+        D, U, L, R = self.uf.data[:4]
+        rest = tuple(self.uf.data[4:])
+        (want,) = sv.sampling_variables('probe', self.uf.data, packed_ww, ('z',))
+        (got,) = sv.sampling_variables('probe', (D, list(U), L, R) + rest, packed_ww, ('z',))
+        self.assertTrue(np.array_equal(got, want))
+        with self.assertRaises(ValueError):
+            sv.sampling_variables('probe', (D, list(self.rf.data[1]), L, R) + rest, packed_ww, ('z',))
