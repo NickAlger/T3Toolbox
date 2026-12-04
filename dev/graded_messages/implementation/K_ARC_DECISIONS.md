@@ -1239,3 +1239,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      the cast gives the same numbers (the selection also discards the `inf` the cast makes), so "select, then cast"
      is not pinned by values; what pins it is numpy's overflow warning in the cast, which the cast test turns into
      a failure.
+148. **K5's part R stands as five step scripts on a scratch copy** (parts T and S applied first): the engine's
+     refusals, `frame_padded_width` and the rules stated once; the 19 twins; `ut3_unscale_coordinates`,
+     `pack_batch`, the oracle, the deletions; the pages; the tests (every node part T left, a new class with every
+     row of the refusal table and each named fix run, the released rows, a backend user's walk). Light runs green
+     but for one node. **A finding about part S, found by part R's builder:** part S's second step added a
+     positional parameter to a private reader of the engine, and a test that calls it by position
+     (`test_sampling_variables::TestDeclaredJetSizes::test_the_shapes_are_those_of_the_table`) is red with parts T
+     and S applied; part S's light runs did not include that file. Part S's closer fixes the test's call in part S
+     and the first full suite run of part S must show nothing else. **Accepted from the builder:** the twins are 19
+     (13 and 6), not the 17 the texts count; replacements for six sentences that K5 makes false and the prose did
+     not cover; the engine's own five-line adapter over `packing`'s rule core (the oracle's cannot be shared without
+     an import cycle); the pages written with plain names where they use no roles. Left to a successor: the steps'
+     annotations of the prose's §1, the mutants, the released rows on the built tree, the gate.

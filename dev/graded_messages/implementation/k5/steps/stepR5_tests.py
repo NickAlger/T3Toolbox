@@ -365,6 +365,15 @@ class TestABackendUsersWalk(unittest.TestCase):
             self.assertTrue(np.allclose(got[tuple(slice(0, s) for s in want.shape)], want))
 ''', 'pk: the re-exports gone; the walk')
 F[PK] = t
+DP = 'tests/test_data_preparation.py'
+t = F[DP]
+t = sub(t, '''                ('U6', ValueError, '%s: scales has shape %s; one scale per coordinate, packed (d, N)'
+                 % (who, (len(x.shape), 2, N)), ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
+''', '''                ('U6 (the backend S3)', ValueError, 'ut3_unscale_coordinates: scales has shape %s; one scale per '
+                 'coordinate, packed: (d, N) = %s' % ((len(x.shape), 2, N), (len(x.shape), N)),
+                 ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
+''', "dp: U6 is the backend's S3")
+F[DP] = t
 IG = 'tests/test_import_graph.py'
 t = F[IG]
 t = sub(t, '''        self.assertEqual(GRAPH['t3toolbox.backend.data_preparation'],

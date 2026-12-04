@@ -1446,3 +1446,26 @@ S-4's exit select); on the base library every new test fails where it tests S (`
 progress table); mutants 25 of 25 killed (`k5/mutants_S_record.txt`). **Not done:** the full suite (waits for the
 orchestrator's word); the slow-tier nodes of S3 (`T3TOOLBOX_SLOW_TESTS=1` on `TestEquivalence` and
 `TestJunkIsNeverRead` only); a recheck if part T's steps change.
+
+## K5 part R: the build (the part R implementer, 2026-12-03; step scripts on a scratch copy, nothing on the working tree)
+
+**Read first:** `K5_partR_BUILD_NOTES.md` (one page: R-1 to R-10, decided; F-R1 for the orchestrator) and
+`k5/partR_progress.md` (the steps and their light runs). **Steps** (`k5/steps/`, after part T's 20 and part S's 3;
+`remake.sh`'s comment gives the order): `stepR1.py` (the engine and `packing._packed_refusal_end`; E1 to E14, F1's
+`frame_padded_width`, D5), `stepR2.py` (the 19 twins), `stepR3.py` (`ut3_unscale_coordinates`, `pack_batch`, the
+oracle, `_W`, the translation, the frontend's texts and U6, the deletions in `ut3_operations`), `stepR4.py` (the three
+pages), `stepR5_tests.py` + `new_tests/partR_uniform_backend.py.txt` (part T's left nodes converted; the refusal
+table `test_ragged_sequences::TestTheUniformBackend`; `pack_batch`'s rows; the walk; the import graph). Scratch
+`scratchpad/k5_partR_build/` (`tree` has its own `git init` with T+S as its first commit: `git diff` shows R;
+`run.sh LOG FILES`, `runfiles.sh FILES` one at a time; `logs/`).
+**What stands on the copy:** R1 to R5, every touched module's doctests and the three pages pass; every touched or new
+test file alone passes but part S's red node (F-R1). **Not done (next):** (1) **prose §1's annotations of the steps**
+(`sampling_steps.py`: `_modes`, `_with_K`, `_weighted_sum`, `w_tilde_step`, `r_step`, `f_step`, `r_block_sumsq_step`,
+`Jp_norm_sq_step`: `typ.Any` → `RaggedOrPacked` where the form passed is the form returned, the written union where it
+is only read; aligned columns, long types with their comment below) as a step `R6`, and the `typ.Any` table (removed:
+the engine's and `computed_names`' `y`, `full_weight`, and the deleted readers'; **added by R1:**
+`_require_uniform_engine_arguments`' `sample`, `y`, `full_weight`, `Vc`, `variations`, `core_directions` (a refuser
+takes any object, as `_check_form`'s `value`), and the prose's `_packed_refusal_end`'s `value`); (2) mutants M10 to
+M15; (3) `released_rows.py` against `released_rows_records.txt` and `k5_sites.py` section A on the built tree; (4) the
+full gate on the orchestrator's word (the suite, the examples, Sphinx `-W` with its `:py:` roles read for the deleted
+names). Nothing left running.
