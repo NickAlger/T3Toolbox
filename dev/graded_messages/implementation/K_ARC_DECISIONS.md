@@ -1359,3 +1359,20 @@ Disk: 19 GB free now (8 GB when the session stopped).
      the array's result); the refusal of a uniform frame's store by its container stays K7's, as in 154. The
      fourth reviewer checks the trace independently. My ruling in 154 took a claim about the built tree from a
      static read without having it traced: a reach claim is settled by a trace before it is ruled on.
+156. **Part R on the working tree (2026-12-04, 06:17 CT): the suite green (2,033 passed, 7 skipped, 1 xfailed,
+     95,183 subtests; 40 nodes differ from part S's log, all part R's), the gate, the slow tier on three files; the
+     floor green but for one node, ruled.** The test added for entry 155 pinned a ragged store on a uniform frame as
+     numpy's `ValueError`; on the local floor's numpy 1.22 a list of ragged cores silently becomes an object array
+     and the engine's reader raises `IndexError` (numpy 1.24 and later raise the `ValueError`; CI's floor leg
+     resolves to 1.26). **Ruled: the test accepts either exception** and says why: it pins that the call errors and
+     is not yet refused by the library, not numpy's choice of type; K7's refusal of a store by its container makes
+     the type the library's own (added to K7's list: the type varies by numpy generation today). **From the fourth
+     reviewer's preparation, built as one more step (`R9`, tests and texts only):** a test that each twin refuses
+     each of its per-mode arguments (18 rows: a mutant in which the probe Hessian twin converts a ragged `c`
+     itself survived every test before it); `ut3_full_sum` given the junk like the other twins (the test's
+     docstring had said it masks by a product: it is one engine call); the prose's "Unchanged" paragraph corrected
+     (the words for `y`, the full weight and the block weight change on the ragged layout too, the rule being
+     stated once). A slip found by reading the tally: a test class nested in another, moved. Row E7's second
+     ending (it tells a probe kind's held `f` about "an apply or entries c") is the signed-off table's wording:
+     left, named for K7 or P19. The closer being at the end of its context, a fresh agent writes the handover from
+     its records.
