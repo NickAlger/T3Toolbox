@@ -15,7 +15,8 @@
    (non-circular). Plus the maximal case per kind, with ``sum_over_samples=False`` on one.
 2. **The packed jet zeros are data** (`TestPackedJets`): a nonzero written into a jet slot that packing filled changes
    the result as the ragged call with that slot added to the input jet; ``pack_vectors`` with ``len_P``.
-3. **Held variables** (`TestHeld`): held variables with garbage padding give the clean result (``f`` included).
+3. **Held variables** (`TestHeld`): held variables with garbage padding give the clean result (``f`` included), finite
+   garbage and ``inf``, ``-inf`` and ``nan``.
 4. **The index** (`TestTheIndex`): a numpy index out of ``[-N_i, N_i)`` raises as on ragged; a negative one counts
    from ``N_i``; entries' one-hot ``'w'`` has the padded length.
 5. **``Kp`` at TT slack** (`TestKpAtTTSlack`): a frame whose masks are a strict subset of its point's; garbage in the
@@ -23,6 +24,12 @@
    permanent negative control); likewise the exit mask.
 6. **The stack check's uniform branch** (`TestTheUniformStackCheck`): a wrong ``d``, a wrong ``N``, a size-1 ``C`` on
    one supercore, each alone.
+7. **Junk is never read** (`TestJunkIsNeverRead`): ``+inf``, ``-inf`` and ``nan`` in the padding of each input alone,
+   and of every input at once, give every output bitwise the call with zero padding; the covering design of 1 runs
+   with that junk too (and, in the slow tier, with ``0``, ``1e3``, ``inf`` and ``nan`` each alone).
+8. **The cast** (`TestTheCast`): a float64 ``1e200`` in the padding of the data of a float32 frame is never cast.
+9. **The dense reference** (`TestAgainstTheDenseReference`): the packed data-space steps against
+   ``sampling_definitions``, which shares no code with the engine.
 
 numpy only; the jit and sharding cases are in ``test_dispatch.py`` and ``test_contractions_sharding.py``.
 """
@@ -32,6 +39,7 @@ import os
 import sys
 import unittest
 import unittest.mock
+import warnings
 
 import numpy as np
 
@@ -39,6 +47,7 @@ import t3toolbox.backend.jets as jets
 import t3toolbox.backend.packing as packing
 import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.backend.ut3_operations as ut3_operations
+import t3toolbox.backend.sampling_definitions as dense
 from t3toolbox.backend.common import prefix_mask
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -46,6 +55,7 @@ import test_sampling_definitions as defs
 
 TOL = 1e-12
 GARBAGE = 1e3
+SLOW = os.environ.get('T3TOOLBOX_SLOW_TESTS')
 D_SITES = 3
 N, nD, nU, rL, rR = (4, 5, 3), (2, 3, 2), (3, 2, 3), (2, 2, 3, 2), (1, 3, 2, 3)     # tails at both ends of L
 SMALLER = dict(nD=(1, 2, 2), nU=(2, 2, 1), rL=(2, 1, 2, 2), rR=(1, 2, 2, 3))          # another element's ranks
@@ -55,6 +65,19 @@ CONFIGS = (((), (), False, False), ((2,), (), False, False), ((), (3,), False, F
 JET_CASES = (((), None), ((2,), (2,)), ((1, 1), (2, 2)), ((1, 2), ((3, 2), (1, 1), (2, 3))))   # (order, F_in)
 BLOCKS = ('V_tilde', 'H_tilde', 'V_tilde_dot', 'H_tilde_dot')
 BLOCK_PAIRS = {'g': ('V_tilde', 'H_tilde'), 'JtJp': ('V_tilde', 'H_tilde'), 'Kp': ('V_tilde_dot', 'H_tilde_dot')}
+
+
+def junk_like(junk, rng, shape):
+    """Junk for padded slots: ``'finite'`` (``GARBAGE`` times a normal draw), ``'hostile'`` (``+inf``, ``-inf`` and
+    ``nan`` in different slots, by the size and sign of a normal draw), or one number everywhere. The draw is made in
+    every case, so the stream after it does not depend on the junk: two cases of one seed differ only in their
+    padding."""
+    z = rng.standard_normal(shape)
+    if isinstance(junk, str) and junk == 'finite':
+        return GARBAGE * z
+    if isinstance(junk, str) and junk == 'hostile':
+        return np.where(z > 0.5, np.inf, np.where(z < -0.5, -np.inf, np.nan))
+    return np.full(shape, float(junk))
 
 
 def ranks_of(c, varying):
@@ -77,10 +100,13 @@ def core_shapes(ranks):
 
 class UniformCase:
     """A uniform call and, per element ``(k, c)``, its ragged twin: random cores of each element's ranks, padded (tight,
-    or one more on every axis), the padding filled with garbage."""
+    or one more on every axis), the padding filled with garbage: ``junk`` (``junk_like``) in the inputs ``junk_in``
+    (their names: ``'D'``, ``'U'``, ``'L'``, ``'R'``, ``'Vc'``, ``'V'``, ``'H'``, ``'D_dot'``, ``'L_dot'``, ``'w'``,
+    ``'y'``, ``'full_weight'``; None: all), zero in the others."""
 
-    def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0):
+    def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0, junk='finite', junk_in=None):
         rng = np.random.default_rng(seed)
+        self.junk, self.junk_in = junk, junk_in
         self.kind, self.C, self.K, self.order, self.call, self.W = kind, C, K, order, call, W
         self.m, self.box = len(order), tuple(n + 1 for n in order)
         d = D_SITES
@@ -104,9 +130,9 @@ class UniformCase:
                                      for name in ('V', 'H', 'D_dot', 'L_dot')}
         self.supercores = {}
         for name in ('D', 'U', 'L', 'R', 'Vc'):
-            self.supercores[name] = self.packed(lambda k, c: self.ragged[c][name], pads[name], (), rng)
+            self.supercores[name] = self.packed(lambda k, c: self.ragged[c][name], pads[name], (), rng, name)
         for name in ('V', 'H', 'D_dot', 'L_dot'):
-            self.supercores[name] = self.packed(lambda k, c: self.ragged[k, c][name], pads[name], K, rng)
+            self.supercores[name] = self.packed(lambda k, c: self.ragged[k, c][name], pads[name], K, rng, name)
         # the masks, from the ragged ranks
         def family(size_of, length, pad):
             ranks = np.zeros((length,) + C, dtype=int)
@@ -126,7 +152,7 @@ class UniformCase:
             sizes = [(F_in if F_in is None or isinstance(F_in[0], int) else F_in[i]) or () for i in range(d)]
             self.ragged_sample = [rng.standard_normal(tuple(sizes[i]) + W + (N[i],)) for i in range(d)]
             packed = np.asarray(packing.pack_vectors(self.ragged_sample, self.Np, len_P=self.m))
-            garbage = GARBAGE * rng.standard_normal(packed.shape)
+            garbage = self.junk_for('w', rng, packed.shape)
             garbage[..., :min(N)] = 0.0
             for i in range(d):
                 packed[i, ..., N[i]:] = garbage[i, ..., N[i]:]                    # the mode padding only
@@ -134,8 +160,8 @@ class UniformCase:
             if kind == 'probe':                         # packed, finite garbage in the mode padding of both
                 self.ragged_y = [rng.standard_normal(self.box + W + C + (N[i],)) for i in range(d)]
                 self.ragged_weight = [0.5 + rng.random(self.box + W + C + (N[i],)) for i in range(d)]
-                self.y, self.weight = (self.garbage_padded(ragged, rng) for ragged in (self.ragged_y,
-                                                                                       self.ragged_weight))
+                self.y, self.weight = (self.garbage_padded(ragged, rng, name)
+                                       for name, ragged in (('y', self.ragged_y), ('full_weight', self.ragged_weight)))
             else:
                 self.ragged_y = self.y = rng.standard_normal(self.box + W + C)
                 self.ragged_weight = self.weight = 0.5 + rng.random(self.box + W + C)
@@ -145,11 +171,15 @@ class UniformCase:
         # drawn last, so that the draws before it are those of M2's cases
         self.block_weight = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + self.box)
 
-    def garbage_padded(self, ragged, rng):
-        """A probe data-space object packed to ``Np``, finite garbage in the mode padding (masked by the engine)."""
+    def junk_for(self, name, rng, shape):
+        """The junk of the input ``name``: the case's, or zero if it is not among ``junk_in``."""
+        return junk_like(self.junk if self.junk_in is None or name in self.junk_in else 0.0, rng, shape)
+
+    def garbage_padded(self, ragged, rng, name='y'):
+        """A probe data-space object packed to ``Np``, garbage in the mode padding (selected away by the engine)."""
         packed = np.asarray(packing.pack_vectors(ragged, self.Np))
         for i in range(D_SITES):
-            packed[i, ..., N[i]:] = GARBAGE * rng.standard_normal(packed[i, ..., N[i]:].shape)
+            packed[i, ..., N[i]:] = self.junk_for(name, rng, packed[i, ..., N[i]:].shape)
         return packed
 
     def at_element(self, value, c):
@@ -159,9 +189,9 @@ class UniformCase:
             return [v[where] for v in value]
         return value[(slice(None),) * len(self.W) + tuple(c)] if self.kind == 'entries' else value[where]
 
-    def packed(self, ragged_of, pad, K, rng):
+    def packed(self, ragged_of, pad, K, rng, name=None):
         """A supercore ``(d,) + K + C + pad`` of the ragged cores, garbage in every slot they do not fill."""
-        out = GARBAGE * rng.standard_normal((D_SITES,) + K + self.C + pad)
+        out = self.junk_for(name, rng, (D_SITES,) + K + self.C + pad)
         for k in (tuple(np.ndindex(*K)) or ((),)):
             for c in self.elements:
                 for i, core in enumerate(ragged_of(k, c)):
@@ -196,7 +226,7 @@ class UniformCase:
         return arguments
 
     def names(self):
-        return tuple(name for name in sv._names(self.kind, self.call) if name != 'w' or self.kind == 'entries')
+        return tuple(sv._names(self.kind, self.call))      # 'w' included: for probe and apply, the echo of the sample
 
     def with_K(self):
         return {rule.name for rule in sv._GRAPHS[self.kind, self.call] if rule.carries_K}
@@ -219,7 +249,8 @@ def compare(test, case, name, value, ragged_by_element, keep_W=False):
     """Compare a uniform output with the ragged ones, element by element and site by site."""
     with_K = case.with_K()
     lead_P = case.m
-    if name == 'w':                                 # entries' one-hot vectors: (d,) + W + (N,), no stack
+    if name == 'w':                                 # the sample as read (its jet slots a prefix, zero after them:
+                                                    # data) or entries' one-hot vectors: (d,) + [F_in] + W + (N,)
         for i, want in enumerate(next(iter(ragged_by_element.values()))):
             check_real_and_zero(test, np.asarray(value)[i], want, 'w %d' % i)
         return
@@ -268,20 +299,22 @@ def run_and_compare(test, case, sum_over_samples=True):
                                                                  names, sum_over_samples=sum_over_samples,
                                                                  **case.ragged_arguments(k, c))))
     for name in names:
+        junk = {} if isinstance(case.junk, str) and case.junk == 'finite' else {'junk': repr(case.junk)}
         with test.subTest(kind=case.kind, call=case.call, C=repr(case.C), K=repr(case.K), order=repr(case.order),
-                          W=repr(case.W), name=name):
+                          W=repr(case.W), name=name, **junk):
             compare(test, case, name, got[name], {key: value[name] for key, value in ragged.items()},
                     keep_W=not sum_over_samples)
 
 
-def covering_cases():
+def covering_cases(junk='finite'):
     cases = []
     for kind in ('probe', 'apply'):
         for (s, config), (j, (order, F_in)) in itertools.product(enumerate(CONFIGS), enumerate(JET_CASES)):
             call = '_manifold' if (s + j) % 2 == 0 else '_corewise'
-            cases.append(UniformCase(kind, *config, order, F_in, call, seed=100 * s + 10 * j))
+            cases.append(UniformCase(kind, *config, order, F_in, call, seed=100 * s + 10 * j, junk=junk))
     for s, config in enumerate(CONFIGS):
-        cases.append(UniformCase('entries', *config, (), None, '_manifold' if s % 2 == 0 else '_corewise', seed=7 + s))
+        cases.append(UniformCase('entries', *config, (), None, '_manifold' if s % 2 == 0 else '_corewise', seed=7 + s,
+                                 junk=junk))
     return cases
 
 
@@ -292,6 +325,21 @@ class TestEquivalence(unittest.TestCase):
         self.assertEqual(len(cases), 81)
         for case in cases:
             run_and_compare(self, case)
+
+    def test_the_covering_design_with_hostile_junk(self):
+        """The covering design with ``+inf``, ``-inf`` and ``nan`` in different padded slots of every input of each
+        call: the engine selects the padding away, so every real block is the ragged one and every padded slot of
+        every output is exactly zero (a non-finite real block fails the tolerance)."""
+        for case in covering_cases(junk='hostile'):
+            run_and_compare(self, case)
+
+    @unittest.skipUnless(SLOW, 'the junk matrix value by value: set T3TOOLBOX_SLOW_TESTS=1 (required at release)')
+    def test_the_covering_design_value_by_value(self):
+        """The covering design with one junk value in every padded slot of every input: ``0``, ``1e3``, ``inf``,
+        ``nan``, each alone, so that a failure is told by value."""
+        for junk in (0.0, 1e3, np.inf, np.nan):
+            for case in covering_cases(junk=junk):
+                run_and_compare(self, case)
 
     def test_the_maximal_case_of_each_kind(self):
         """Forced padding, ranks varying across ``C = (2, 3)``... as far as the generator varies them (every element
@@ -360,6 +408,14 @@ class TestHeld(unittest.TestCase):
 
     def test_held_variables_with_garbage_padding(self):
         """Held ``mu``, ``r`` and ``z`` with garbage in their padding give the clean outputs, ``f`` included."""
+        self.check_held('finite')
+
+    def test_held_variables_with_hostile_padding(self):
+        """Held ``mu``, ``r`` and ``z``, each alone, with ``+inf``, ``-inf`` and ``nan`` in their padding: the clean
+        outputs (a held variable's selection, the only one that reaches its junk)."""
+        self.check_held('hostile')
+
+    def check_held(self, junk):
         case = UniformCase('probe', (2,), (), True, False, (2,), (2,), '_manifold', seed=12)
         names = ('f', 'g', 'z')
         clean = sv.sampling_variables('probe', case.frame, case.sample, names, **case.arguments())
@@ -369,7 +425,7 @@ class TestHeld(unittest.TestCase):
         def dirty(array, real_sizes):               # garbage beyond each index's real size on the last axis
             array = np.array(array)
             for i, size in enumerate(real_sizes):
-                array[i, ..., size:] = GARBAGE * rng.standard_normal(array[i, ..., size:].shape)
+                array[i, ..., size:] = junk_like(junk, rng, array[i, ..., size:].shape)
             return array
         for held in (sv.HeldVariables(mu=dirty(mu, rL)), sv.HeldVariables(r=dirty(r, N)),
                      sv.HeldVariables(z=dirty(z, N))):
@@ -433,7 +489,9 @@ class TestKpAtTTSlack(unittest.TestCase):
     FRAME's masks: then ``Kp`` and the dot variables it reads equal ragged, with zero padding. The masks are layered
     (every input masked on entry, every output on exit; the real blocks are right as long as every OTHER operand is
     masked), so each permanent negative control removes one entry family AND the exit mask: without the directions'
-    masks the frame's padding of ``mu_dot`` is not zero; without the sample's mask on ``N``, that of ``Kp``."""
+    masks the frame's padding of ``mu_dot`` is not zero; without the sample's mask on ``N``, that of ``Kp``. The
+    controls keep finite junk (the case's default): with ``inf`` or ``nan`` there a missing entry selection would fail
+    on the junk itself, not on the padding it leaves, so the controls would test nothing of the layering."""
 
     NAMES = ('Kp', 'mu_dot', 'nu_L_tilde_dot')
     KIND, ORDER, F_IN = 'probe', (2,), (2,)                     # the kind, its jet shape, its input jets' jet sizes
@@ -490,6 +548,137 @@ class TestKpAtTTSlackEntries(TestKpAtTTSlack):
 
     KIND, ORDER, F_IN = 'entries', (), None
     test_without_the_sample_and_exit_masks_the_padding_is_not_zero = None        # not a test: nothing to remove
+
+
+INPUTS = {'_manifold': ('D', 'U', 'L', 'R', 'Vc', 'V', 'H', 'D_dot', 'L_dot'),
+          '_corewise': ('D', 'L', 'D_dot', 'L_dot')}
+
+
+def inputs_of(kind, call):
+    """The inputs of a call that have padding: the stores, ``Vc`` and the directions; the sample of probe and apply;
+    probe's ``y`` and full weight (apply's and entries' data and the entries index have no edge)."""
+    return INPUTS[call] + (('w',) if kind != 'entries' else ()) + (('y', 'full_weight') if kind == 'probe' else ())
+
+
+class TestJunkIsNeverRead(unittest.TestCase):
+    """The selection's property: it never computes on a padded slot, so ``+inf``, ``-inf`` and ``nan`` in the padding
+    give every output BITWISE the call with zero in every padded slot (two cases of one seed, which differ only in
+    their padding, in arrays of one layout). **Each input alone**, every other input's padding zero: a missing
+    selection of that input is then the only way its junk reaches an output (with junk everywhere, the Tucker
+    supercore's selection on ``N`` hides a missing one of the sample's, and every input's hides the others'). Then
+    every input at once, over the stack configurations."""
+
+    def outputs(self, case):
+        return sv.sampling_variables(case.kind, case.frame, case.sample, case.names(), **case.arguments())
+
+    def assert_bitwise(self, got, clean):
+        for a, b in zip(defs_arrays(got), defs_arrays(clean)):
+            self.assertTrue(np.isfinite(a).all(), 'an output is not finite')
+            self.assertEqual((a.shape, a.dtype), (b.shape, b.dtype))
+            self.assertEqual(a.tobytes(), b.tobytes(), 'an output is not bitwise the zero-padded call')
+
+    def test_each_input_alone(self):
+        for kind, call in itertools.product(('probe', 'apply', 'entries'), ('_manifold', '_corewise')):
+            order, F_in = ((), None) if kind == 'entries' else ((2,), (2,))
+            spec = (kind, (2,), (2,), True, False, order, F_in, call)
+            clean = self.outputs(UniformCase(*spec, seed=21, junk=0.0))
+            for name in inputs_of(kind, call):
+                with self.subTest(kind=kind, call=call, input=name):
+                    hostile = UniformCase(*spec, seed=21, junk='hostile', junk_in=(name,))
+                    self.assert_bitwise(self.outputs(hostile), clean)
+
+    def every_input_at_once(self, junk):
+        for kind in ('probe', 'apply', 'entries'):
+            for s, config in enumerate(CONFIGS):
+                order, F_in = ((), None) if kind == 'entries' else JET_CASES[s % len(JET_CASES)]
+                spec = (kind,) + config + (order, F_in, '_manifold' if s % 2 == 0 else '_corewise')
+                with self.subTest(kind=kind, C=repr(config[0]), K=repr(config[1]), force_pad=config[2],
+                                  varying=config[3], junk=repr(junk)):
+                    self.assert_bitwise(self.outputs(UniformCase(*spec, seed=30 + s, junk=junk)),
+                                        self.outputs(UniformCase(*spec, seed=30 + s, junk=0.0)))
+
+    def test_every_input_at_once(self):
+        self.every_input_at_once('hostile')
+
+    @unittest.skipUnless(SLOW, 'the junk values one by one: set T3TOOLBOX_SLOW_TESTS=1 (required at release)')
+    def test_every_input_at_once_value_by_value(self):
+        for junk in (np.inf, np.nan):
+            self.every_input_at_once(junk)
+
+
+class TestTheCast(unittest.TestCase):
+    """The selection comes before the cast (decision 43): a float32 frame, float32 directions and sample, and float64
+    data and full weight with ``1e200`` in their padding. Cast first, ``1e200`` would become ``inf`` in float32 and a
+    product by the mask ``nan``; selected first, it is never cast, so no overflow is even warned of (a selection after
+    the cast would give the same numbers, the selection discarding the ``inf``, but cast the junk: the warning tells
+    the order). ``f``, ``g`` and ``JtJp`` are float32, finite and bitwise the call with zero padding."""
+
+    def test_a_float64_1e200_in_the_padding_of_the_data_of_a_float32_frame(self):
+        case = UniformCase('probe', (2,), (), True, False, (2,), (2,), '_manifold', seed=19)
+        f32 = lambda arrays: tuple(np.asarray(a, dtype=np.float32) for a in arrays)
+        frame = f32(case.frame[:4]) + case.frame[4:]
+        arguments = case.arguments()
+        arguments.update(variations=f32(arguments['variations']), core_directions=f32(arguments['core_directions']),
+                         Vc=np.asarray(arguments['Vc'], dtype=np.float32))
+        sample = np.asarray(case.sample, dtype=np.float32)
+        real = (np.arange(case.Np) < np.asarray(N)[:, None]).reshape((D_SITES,) + (1,) * (case.y.ndim - 2)
+                                                                    + (case.Np,))
+        out = {}
+        for fill in (0.0, 1e200):
+            given = dict(arguments, y=np.where(real, case.y, fill), full_weight=np.where(real, case.weight, fill))
+            self.assertEqual(given['y'].dtype, np.float64)
+            with warnings.catch_warnings():
+                warnings.simplefilter('error')              # 'overflow encountered in cast': the junk was cast
+                out[fill] = sv.sampling_variables('probe', frame, sample, ('f', 'g', 'JtJp'), **given)
+        for a, b in zip(defs_arrays(out[1e200]), defs_arrays(out[0.0])):
+            self.assertEqual(a.dtype, np.float32)
+            self.assertTrue(np.isfinite(a).all())
+            self.assertEqual(a.tobytes(), b.tobytes())
+
+
+class TestAgainstTheDenseReference(unittest.TestCase):
+    """The packed data-space steps (one metric, one flip, one reduction on the packed array) against the dense
+    reference ``sampling_definitions``, which shares no code with the engine (``TestEquivalence``'s oracle, the ragged
+    engine, shares ``jets._metric`` with it). ``f``, ``r_block_sumsq``, ``g`` and ``Jp_norm_sq`` of the probe kind,
+    with both weights, element ``(k, c)`` by element: once with sizes that coincide (``d = 3``, the jet box
+    ``F = (3,)``, ``W = (3,)``, ``K = (3,)``), so that two axes swapped cannot pass, and once with sizes that differ by
+    mode and by axis (the modes' ``N_i``, input jets of sizes of their own, forced padding, ranks varying across
+    ``C``), so that a left-alignment error shows by shape."""
+
+    NAMES = ('f', 'r_block_sumsq', 'g', 'Jp_norm_sq')
+
+    def check(self, case):
+        given = dict(case.arguments(), Vc=None)             # z off the base point (D, L), as the reference reads it:
+                                                            # the case's random stores are not one consistent frame
+        got = dict(zip(self.NAMES, sv.sampling_variables('probe', case.frame, case.sample, self.NAMES, **given)))
+        block_sumsq = 0.0
+        for k in case.directions_k:
+            for c in case.elements:
+                r = case.ragged[k, c]
+                arguments = dict(variations=(r['V'], r['H']), y=case.at_element(case.ragged_y, c),
+                                 block_weight=case.block_weight, full_weight=case.at_element(case.ragged_weight, c))
+                frame, sample = case.ragged_frame(c), case.ragged_sample
+                with self.subTest(order=repr(case.order), k=repr(k), c=repr(c)):
+                    f = dense.f('probe', frame, sample, None, case.order, **arguments)
+                    self.assertLessEqual(defs.relative_error(np.asarray(got['f'])[c], f), TOL)
+                    Jp_norm_sq = dense.Jp_norm_sq('probe', frame, sample, None, case.order, **arguments)
+                    self.assertLessEqual(defs.relative_error(np.asarray(got['Jp_norm_sq'])[k + c], Jp_norm_sq), TOL)
+                    for family, (block, want) in enumerate(zip(got['g'], dense.g('probe', frame, sample, None,
+                                                                                 case.order, **arguments))):
+                        for i in range(D_SITES):
+                            check_real_and_zero(self, np.asarray(block)[(i,) + c], want[i],
+                                                'g family %d site %d' % (family, i))
+                if k == case.directions_k[0]:
+                    block_sumsq = block_sumsq + dense.r_block_sumsq('probe', frame, sample, None, case.order,
+                                                                    **arguments)
+        self.assertLessEqual(defs.relative_error(got['r_block_sumsq'], block_sumsq), TOL)
+
+    def test_sizes_that_coincide(self):
+        self.check(UniformCase('probe', (2,), (3,), False, False, (2,), (2,), '_manifold', W=(3,), seed=40))
+
+    def test_sizes_that_differ_by_mode_and_by_axis(self):
+        self.check(UniformCase('probe', (2,), (2,), True, True, (1, 2), ((3, 2), (1, 1), (2, 3)), '_manifold',
+                               W=(2,), seed=41))
 
 
 class TestTheUniformStackCheck(unittest.TestCase):

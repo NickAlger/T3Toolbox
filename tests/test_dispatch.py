@@ -4198,3 +4198,137 @@ class TestCurvatureJvpOracle(unittest.TestCase):
         self._check('uniform probe at a line', transpose,
                     lambda th, dd: hessian(th, tuple(jnp.moveaxis(a, 0, 1) for a in dd)),
                     (jnp.asarray(Usc), jnp.asarray(Gsc)), dirs_k)
+
+
+def _n_equations(jaxpr):
+    """The equations of a jaxpr, counted recursively through every sub-jaxpr (scan, cond, pjit, custom rules): a
+    per-mode loop nested in a sub-program must show."""
+    total = 0
+    for equation in jaxpr.eqns:
+        total += 1
+        for value in equation.params.values():
+            for item in (value if isinstance(value, (tuple, list)) else (value,)):
+                inner = getattr(item, 'jaxpr', item)
+                if hasattr(inner, 'eqns'):
+                    total += _n_equations(inner)
+    return total
+
+
+def _n_instructions(text):
+    """The instructions of an optimized program's text: its lines ``name = ...``, the ``ROOT`` line included."""
+    import re
+    return sum(1 for line in text.splitlines() if re.match(r'\s+(ROOT\s+)?%?[\w.\-]+ = ', line))
+
+
+@unittest.skipUnless(HAS_JAX, "jax not available")
+class TestTheProgramIsTheSameInD(unittest.TestCase):
+    """The rule that no step loops over the modes in Python (the plan's §1.6), pinned: the program of the uniform engine
+    and of the oracle's query has the same size at ``d = 3`` and ``d = 5``, for every row of the data-space steps (the
+    probe kind's ``f``, ``g``, ``r_block_sumsq``, ``w_tilde``, ``Jp_norm_sq``, ``JtJp``; the entries one-hot ``'w'``;
+    the oracle's sums) and controls with no data-space step. Two counts: the instructions of the OPTIMIZED program
+    (``jax.jit(f).lower(...).compile().as_text()``), which a loop over the modes in a step enlarges, and the equations
+    of the traced program counted recursively, which shows a shape read made slice by slice (XLA removes those from
+    the optimized one). A count, not a number: the counts differ between jax releases, their sameness in ``d`` does
+    not. ``d = 1`` and ``2`` are poor points (XLA simplifies a loop of one trip away)."""
+
+    N = 7
+    CASES = (   # (kind, want, extra): extra in None, 'variations', 'held Jp', 'oracle'
+        ('probe', ('xi',), None), ('probe', ('z',), None),                      # controls: no data-space step
+        ('probe', ('f',), None), ('probe', ('f', 'g'), None), ('probe', ('r_block_sumsq',), None),
+        ('probe', ('w_tilde',), None), ('probe', ('Jp_norm_sq',), 'variations'), ('probe', ('JtJp',), 'variations'),
+        ('probe', ('JtJp',), 'held Jp'), ('probe', ('w',), None),
+        ('apply', ('f', 'g'), None), ('apply', ('Jp_norm_sq', 'JtJp'), 'variations'),
+        ('entries', ('w',), None), ('entries', ('f', 'g'), None),
+        ('probe', ('f', 'g', 'y_block_sumsq', 'f_resolution'), 'oracle'),
+        ('apply', ('f', 'y_block_sumsq'), 'oracle'),
+    )
+
+    def setting(self, d, kind):
+        import t3toolbox.backend.packing as packing
+        import t3toolbox.uniform_manifold as ut3m
+        rng = np.random.default_rng(0)
+        np.random.seed(0)
+        shape = tuple(4 + (i % 3) for i in range(d))
+        x = t3.TuckerTensorTrain.randn(shape, (2,) * d, (1,) + (2,) * (d - 1) + (1,))
+        frame = ut3m.UNIFORM_MANIFOLD.frame(ut3.UniformTuckerTensorTrain.from_t3(x, N=self.N))
+        V, H = ut3m.UNIFORM_MANIFOLD.randn(frame).variations.data[:2]
+        if kind == 'entries':
+            order, block, full = (), None, None
+            sample = np.stack([rng.integers(0, n, size=(3,)) for n in shape])
+            y = rng.standard_normal((3,))
+        else:
+            order = (1,)
+            sample = packing.pack_vectors([rng.standard_normal((2, 3, n)) for n in shape], self.N, len_P=1)
+            y = (packing.pack_vectors([rng.standard_normal((2, 3, n)) for n in shape], self.N) if kind == 'probe'
+                 else rng.standard_normal((2, 3)))
+            block = rng.standard_normal((d, 2) if kind == 'probe' else (2,))
+            full = (packing.pack_vectors([rng.standard_normal((2, 1, n)) for n in shape], self.N)
+                    if kind == 'probe' else None)
+        return frame.data, V, H, sample, y, block, full, order
+
+    def counts(self, kind, want, extra, d):
+        import t3toolbox.backend.sampling_variables as sv
+        frame, V, H, sample, y, block, full, order = self.setting(d, kind)
+        statics = frame[4:]                                 # shape and masks: closed over, host constants
+        if extra == 'oracle':
+            def f(D, U, L, R, w, yy, bw, fw):
+                batch = bfit.LeastSquaresBatch(kind, order, w, yy, block_weight=bw, full_weight=fw)
+                return bfit.LeastSquaresOracle().query((D, U, L, R) + statics, batch, want)[0]
+            extras = ()
+        else:
+            def f(D, U, L, R, w, yy, bw, fw, VV, HH):
+                given = dict(order=order, y=yy, block_weight=bw, full_weight=fw)
+                if extra == 'variations':
+                    given['variations'] = (VV, HH)
+                if extra == 'held Jp':
+                    given.update(held=sv.HeldVariables(Jp=yy), y=None)
+                return sv.sampling_variables(kind, (D, U, L, R) + statics, w, want, **given)
+            extras = (V, H)
+        args = [None if a is None else jnp.asarray(a) for a in tuple(frame[:4]) + (sample, y, block, full) + extras]
+        return (_n_instructions(jax.jit(f).lower(*args).compile().as_text()),
+                _n_equations(jax.make_jaxpr(f)(*args).jaxpr))
+
+    def test_the_counts_are_the_same_at_d_3_and_5(self):
+        for kind, want, extra in self.CASES:
+            with self.subTest(kind=kind, want=','.join(want), extra=extra):
+                self.assertEqual(self.counts(kind, want, extra, 3), self.counts(kind, want, extra, 5))
+        _release_jax_programs()
+
+
+@unittest.skipUnless(HAS_JAX, "jax not available")
+class TestTheGradientThroughTheSelection(unittest.TestCase):
+    """``jax.grad`` of the probe kind's ``f`` on a uniform point with respect to a packed ``y`` and full weight holding
+    ``inf`` in their padding: the selection comes before any arithmetic, so no ``0 * inf`` arises in the backward pass
+    either; the gradient is finite, exactly zero in the padding, and its real block that of the ragged engine's
+    ``jax.grad`` on the ragged data."""
+
+    def test_the_gradient_of_f_is_finite_and_zero_in_the_padding(self):
+        import t3toolbox.backend.packing as packing
+        import t3toolbox.backend.sampling_variables as sv
+        np.random.seed(0)
+        rng = np.random.default_rng(0)
+        shape, N = (4, 5, 3), 6
+        x = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1))
+        point = ut3.UniformTuckerTensorTrain.from_t3(x, N=N).data
+        ww = [rng.standard_normal((3, n)) for n in shape]
+        y = [rng.standard_normal((3, n)) for n in shape]
+        weight = [0.5 + rng.random((3, n)) for n in shape]
+        real = np.broadcast_to((np.arange(N) < np.asarray(shape)[:, None])[:, None, :], (len(shape), 3, N))
+        Y, FW = (jnp.asarray(np.where(real, packing.pack_vectors(v, N), np.inf)) for v in (y, weight))
+
+        def f_uniform(Y, FW):
+            return sv.sampling_variables('probe', point, packing.pack_vectors(ww, N), ('f',), y=Y, full_weight=FW)[0]
+
+        def f_ragged(y, weight):
+            return sv.sampling_variables('probe', x.data, ww, ('f',), y=y, full_weight=weight)[0]
+        uniform = jax.grad(f_uniform, argnums=(0, 1))(Y, FW)
+        ragged = jax.grad(f_ragged, argnums=(0, 1))(tuple(jnp.asarray(v) for v in y),
+                                                     tuple(jnp.asarray(v) for v in weight))
+        for name, packed, modes in zip(('y', 'full weight'), uniform, ragged):
+            packed = np.asarray(packed)
+            with self.subTest(argument=name):
+                self.assertTrue(np.isfinite(packed).all())
+                self.assertFalse(packed[~real].any())
+                for i, mode in enumerate(modes):
+                    self.assertLessEqual(norm(packed[i, :, :shape[i]] - np.asarray(mode)) / norm(np.asarray(mode)),
+                                         1e-12)

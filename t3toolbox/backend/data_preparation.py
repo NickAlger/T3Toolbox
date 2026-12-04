@@ -572,8 +572,9 @@ def ut3_unscale_coordinates(
                  ],                                     # fitted in rescaled coordinates
         scales:  typ.Union[typ.Sequence[NDArray], NDArray],     # len=d, elm_shape=(Ni,); or packed, shape=(d,N)
 ) -> typ.Tuple[
-        NDArray,                                        # tucker_supercore, shape=(d,)+C+(n,N): the last axis scaled
-        NDArray,                                        # tt_supercore, as given
+        NDArray,                                        # tucker_supercore, shape=(d,)+C+(n,N): the last axis scaled,
+                                                        #   its padding zero
+        NDArray,                                        # tt_supercore: its real slots as given, its padding zero
         typ.Tuple[int, ...],                            # shape, as given
         typ.Tuple[NDArray, NDArray],                    # masks, as given
 ]:
@@ -583,13 +584,13 @@ def ut3_unscale_coordinates(
     the scales of its mode, at all modes at once. ``scales`` is the ragged sequence that was given to
     :py:func:`rescale_coordinates`, or the same packed to ``(d, N)``.
 
-    The ranks do not change, so the masks, the shape and the TT supercore are returned as given.
+    The ranks do not change: the masks and the shape are returned as given.
 
-    What holds in the padding. Beyond each mode's size ``Ni`` the scales are set to zero (from ``shape``,
-    whatever a packed ``scales`` holds there), so the padding of the mode axis comes out zero whatever the
-    supercore held, for ragged and for packed scales alike. The padding of the rank axis is multiplied like the
-    rest: zero stays zero and garbage stays garbage, as the uniform contract allows. The real entries do not
-    depend on any padding, of the supercore or of the packed scales.
+    **What holds in the padding.** The scales' padding (beyond each mode's size ``Ni``) and the Tucker supercore's
+    (beyond its rank and its mode sizes, by the masks and the shape it holds) are selected away before anything is
+    computed, so they may hold anything, ``inf`` and ``nan`` included, and the output's padding is exactly zero on
+    both axes. The TT supercore is returned with its real slots as given and its padding selected to zero (the left
+    bonds and the down mask): every padded slot of the output is zero. The real entries depend on no padding.
 
     **``scales`` is not checked here.** Ragged scales of a wrong count or length fail when they are packed, or
     are packed wrongly; :py:func:`check_coordinate_scales` checks the ragged form (the ``unscale_coordinates``
@@ -639,11 +640,27 @@ def ut3_unscale_coordinates(
     xnp, _, _ = get_backend(True, tree_contains_jax((tucker_supercore, scales)))
     d, N = tucker_supercore.shape[0], tucker_supercore.shape[-1]
     scales_dN = ut3_operations.pack_if_ragged(scales, N)
-    dtype = _lowest_precision_dtype(xnp, tucker_supercore, scales_dN)
+    down, left = (np.asarray(mask, dtype=bool) for mask in masks)       # host: (d,)+C+(n,), (d+1,)+C+(r,)
     mode_mask_dN = np.arange(N)[None, :] < np.asarray(shape)[:, None]                   # host: the real coordinates
-    scales_dN = xnp.asarray(scales_dN, dtype=dtype) * mode_mask_dN                      # zero beyond each Ni
-    scales_dCnN = scales_dN.reshape((d,) + (1,) * (tucker_supercore.ndim - 2) + (N,))
+    mode_mask = mode_mask_dN.reshape((d,) + (1,) * (tucker_supercore.ndim - 2) + (N,))
+    scales_dN = _selected(scales_dN, mode_mask_dN)                                      # selected, then cast: junk in
+    tucker_supercore = _selected(tucker_supercore, down[..., None] & mode_mask)         #   any padding is never read
+    tt_supercore = _selected(tt_supercore, left[:-1, ..., None, None] & down[..., None, :, None]
+                             & left[1:, ..., None, None, :])
+    dtype = _lowest_precision_dtype(xnp, tucker_supercore, scales_dN)
+    scales_dCnN = xnp.asarray(scales_dN, dtype=dtype).reshape((d,) + (1,) * (tucker_supercore.ndim - 2) + (N,))
     return xnp.asarray(tucker_supercore, dtype=dtype) * scales_dCnN, tt_supercore, shape, masks
+
+
+def _selected(
+        x:     NDArray,                     # an array of the uniform layout
+        mask:  NDArray,                     # HOST bool, broadcastable to x's shape
+) -> NDArray:                               # x with its padding zero, by selection: x's dtype and array module
+    '''``where(mask, x, 0)``, the zero of ``x``'s dtype, on ``x``'s own array module: nothing is promoted or moved,
+    and nothing of the padding is read into an arithmetic operation (``inf`` and ``nan`` there come out ``0``).'''
+    xnp, _, _ = get_backend(False, is_jax_ndarray(x))
+    x = xnp.asarray(x)
+    return xnp.where(mask, x, xnp.zeros((), dtype=x.dtype))
 
 
 def check_coordinate_scales(

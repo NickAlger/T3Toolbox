@@ -588,7 +588,8 @@ class LeastSquaresOracle(ValueHashedFields):
     full batch's without bias, as ``f`` does. Each batch's sums use that batch's own weights: a validation batch with
     another full weight (or none) gives the ratio under that full weight. On a uniform frame the oracle's own sums of
     the data (``y_block_sumsq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight by
-    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by a product. On a ragged
+    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by selection too: junk in
+    either padding, ``inf`` and ``nan`` included, reaches no output. On a ragged
     frame these sums read the sample by the engine's rule, also when the engine is not asked (``y_block_sumsq`` alone):
     one array, an entries index or packed input jets, is the engine's ``TypeError``, and an index of another count its
     ``ValueError``.

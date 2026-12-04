@@ -598,7 +598,10 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                         self.assertTrue(type(mask_out) is np.ndarray and mask_out.dtype == bool)
                         self.assertTrue(np.array_equal(mask_out, mask_in))
                     self.assertEqual((out[0].shape, out[1].shape), (data[0].shape, data[1].shape))
-                    self.assertIs(out[1], given[1])                                     # the TT supercore as given
+                    _, tt_real = _real_indicators(data)                                 # the TT supercore: its
+                    real = tt_real == 1.0                                               #   real slots as given,
+                    self.assertTrue(np.array_equal(out[1][real], given[1][real]))       #   its padding zero
+                    self.assertFalse(out[1][~real].any())
                     # the mode padding beyond each Ni comes out zero, whatever it held
                     for i, Ni in enumerate(data[2]):
                         self.assertFalse(out[0][i, ..., Ni:].any())
@@ -617,11 +620,43 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                 with self.subTest(case=label, garbage=garbage):
                     self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), self.ragged_dense(x)), TOL)
                     # the docstring's statement: the mode padding comes out zero for packed scales too, whatever
-                    # the supercore and the packed scales held there; within each Ni every entry, rank padding
-                    # included, is the input's times the scale of its coordinate
+                    # the supercore and the packed scales held there; within each Ni the real block (by the down
+                    # mask) is the input's times the scale of its coordinate, and the rank padding is zero
+                    down = np.asarray(data[3][0], dtype=bool)
                     for i, Ni in enumerate(data[2]):
                         self.assertFalse(out[0][i, ..., Ni:].any())
-                        self.assertLessEqual(relerr(out[0][i, ..., :Ni], given[0][i, ..., :Ni] * packed[i, :Ni]), TOL)
+                        real = down[i][..., None]
+                        expected = np.where(real, given[0][i, ..., :Ni] * packed[i, :Ni], 0.0)
+                        self.assertLessEqual(relerr(out[0][i, ..., :Ni], expected), TOL)
+                        self.assertFalse(np.where(real, 0.0, out[0][i, ..., :Ni]).any())
+
+    def test_junk_in_every_padding_reaches_nothing(self):
+        """``+inf``, ``-inf`` and ``nan`` in the padding of the packed scales, of the Tucker supercore (its rank and its
+        mode padding) and of the TT supercore, each alone and all at once: the output is finite and represents the
+        ragged tensor, the TT supercore's real slots are bitwise the input's, and every padded slot of both supercores
+        is exactly zero (the real slots from the masks and the shape it holds, ``_real_indicators``)."""
+        def hostile(shape):
+            z = self.rng.standard_normal(shape)
+            return np.where(z > 0.5, np.inf, np.where(z < -0.5, -np.inf, np.nan))
+        for label, x, data in self.cases():
+            reference = self.ragged_dense(x)
+            tucker_real, tt_real = (real == 1.0 for real in _real_indicators(data))
+            d, N = data[0].shape[0], data[0].shape[-1]
+            scales_real = np.arange(N)[None, :] < np.asarray(data[2])[:, None]
+            packed = np.zeros((d, N))
+            for i, s in enumerate(self.scales):
+                packed[i, :len(s)] = s
+            for where in ('scales', 'tucker', 'tt', 'all'):
+                B = np.where(tucker_real, data[0], hostile(data[0].shape)) if where in ('tucker', 'all') else data[0]
+                G = np.where(tt_real, data[1], hostile(data[1].shape)) if where in ('tt', 'all') else data[1]
+                scales = np.where(scales_real, packed, hostile((d, N))) if where in ('scales', 'all') else packed
+                out = prep.ut3_unscale_coordinates((B, G, data[2], data[3]), scales)
+                with self.subTest(case=label, junk=where):
+                    self.assertTrue(np.isfinite(out[0]).all() and np.isfinite(out[1]).all())
+                    self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), reference), TOL)
+                    self.assertTrue(np.array_equal(out[1][tt_real], data[1][tt_real]))
+                    self.assertFalse(out[0][~tucker_real].any())
+                    self.assertFalse(out[1][~tt_real].any())
 
     def test_the_method_equals_the_function_and_the_ragged_method(self):
         for C, force_pad in _CONFIGS:
