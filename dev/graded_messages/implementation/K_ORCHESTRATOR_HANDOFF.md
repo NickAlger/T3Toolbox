@@ -21,18 +21,15 @@ happened since, and where to pick up:**
     for parts S and R: `k5/partT_LEFT_FOR_PARTS_S_AND_R.txt`).
   - **Part S, the engine: DONE, committed on `k5-wip`** (`8f420e40`; `K5_partS_HANDOVER.md`,
     `K5_partS_REVIEW_r1.md`; entry 153: minors carried to K7).
-  - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: step scripts `R1 R2 R3 R4 R5_tests R6
-    R7 R8_item5`, finished on a scratch copy by its closer** (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`;
-    entries 148, 152; reproduced by `BASE=8f420e40 TREE=<dir> k5/steps/remake.sh R1 ... R8_item5`). **Now
-    (2026-12-04, 04:27 CT):** the third reviewer makes a static first read of it on a copy
-    (`K5_partR_PREREAD.md` when written); a fresh fourth reviewer prepares for the build review
-    (`k5/REVIEWER4_PLAN.md`); the closer waits for my word. **Next:** rule the first read's findings; the closer
-    fixes them as steps on its copy, then job 2: part R on the working tree, the suite `-v -n 2` tallied against
-    `k5/partS_suite_v.log.gz`, the whole gate, the slow tier on three files, the floor, the evidence,
-    `K5_partR_HANDOVER.md` (a fresh agent writes it from `k5/partR_progress.md` if the closer's context is short).
-    Then: back up the unreviewed tree (`k5-partR-unreviewed-backup`), commit the records, the handover to the
-    fourth reviewer (the machine its; first long run before reading), on sign-off commit ("K5 part R: ...") and
-    delete the backup branch.
+  - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: ON THE WORKING TREE, IN REVIEW, NOT
+    COMMITTED** (2026-12-04, 06:28 CT; 29 files under `t3toolbox/`, `tests/`, `docs/`; backed up on the remote as
+    `k5-partR-unreviewed-backup`; reproduced by `BASE=8f420e40 TREE=<dir> k5/steps/remake.sh R1 R2 R3 R4 R5_tests
+    R6 R7 R8_item5 R9`). Handover `K5_partR_HANDOVER.md` (its §10 lists gaps in the records); suite 2,033 passed,
+    95,183 subtests; the gate, the slow tier on three files and the floor green; entries 148 and 152 to 156. **The
+    fourth K5 reviewer has the machine and reviews it** (`k5/REVIEWER4_PLAN.md`; `K5_partR_REVIEW_r1.md` when
+    written; it has context for one round: a fix, if needed, is one more step by a fresh fixer with a bounded
+    orientation and a short second look). **On sign-off:** commit `t3toolbox/`, `tests/`, `docs/` on `k5-wip` ("K5
+    part R: ..."), delete the backup branch, then the squash below.
   - **Then:** squash `k5-wip` onto `graded-messages` (`git switch graded-messages; git merge --squash k5-wip; git
     reset -q -- dev`; commit the code as "K5: ..."; then `git add dev/graded_messages dev/HANDOFF.md` by those two
     paths only and commit the records; check `git diff k5-wip --stat` is empty), push, read CI on both legs with a
