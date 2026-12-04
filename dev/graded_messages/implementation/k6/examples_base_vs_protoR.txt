@@ -1,0 +1,25 @@
+fit_hilbert_from_apply_derivatives base 17s rc=0
+fit_hilbert_from_apply_derivatives protoR 18s rc=0
+fit_hilbert_from_apply_derivatives DIFFERENT
+fit_hilbert_from_apply_derivatives_flat base 14s rc=0
+fit_hilbert_from_apply_derivatives_flat protoR 12s rc=0
+fit_hilbert_from_apply_derivatives_flat DIFFERENT
+fit_hilbert_from_apply_derivatives_topt base 10s rc=0
+fit_hilbert_from_apply_derivatives_topt protoR 10s rc=0
+fit_hilbert_from_apply_derivatives_topt DIFFERENT
+fit_hilbert_uniform_probe_derivatives_newton_cg base 7s rc=0
+fit_hilbert_uniform_probe_derivatives_newton_cg protoR 6s rc=0
+fit_hilbert_uniform_probe_derivatives_newton_cg SAME
+fit_probe_display base 2s rc=0
+fit_probe_display protoR 2s rc=0
+fit_probe_display DIFFERENT
+fit_shared_factors_jetted_probes base 318s rc=0
+fit_shared_factors_jetted_probes protoR 325s rc=0
+fit_shared_factors_jetted_probes SAME
+ALLDONE
+fit_hilbert_from_apply_derivatives_topt: same but for the seconds
+fit_hilbert_uniform_probe_derivatives_newton_cg: same but for the seconds
+fit_probe_display: same but for the seconds
+fit_shared_factors_jetted_probes: same but for the seconds
+
+[exited with code 0]

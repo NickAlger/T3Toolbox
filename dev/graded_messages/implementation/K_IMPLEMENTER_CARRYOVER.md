@@ -1501,3 +1501,32 @@ orchestrator's word: part R from part S's commit by the eight R steps alone.
 **Job 1 done:** `stepR5_tests.py` also converts `test_packed_frontend`'s U6 row (found red by the per-file run).
 `tree_final` is the final remake; every light run on it green (build notes §4); mutants 53/53
 (`k5/mutants_R_record.txt`); released rows `k5/released_rows_records_R.txt`. Nothing running.
+
+## K6: the design (the K6 implementer, 2026-12-04, plan phase, on `533168b7`), at design revision 0
+
+**For a builder with a narrow orientation, read in this order:** `K6_DESIGN_NOTE.md` §0 (summary), §3 (the design: §3.2
+what each new function checks, §3.4 the member), §5 (the tests; §5.2's R table node by node), §7 (parts A, T, R),
+§8 (D1 to D11); `k6/prose_edits.md` §0 (every refusal's words; UNPACK = `packing._ragged_refusal_end`), then §2 (the new
+functions in full: code and docstrings) and §3 (every replacement of part R, in full) as you build.
+
+**The prototype is the build's best draft:** on a `git archive HEAD` copy, `python -B k6/proto_edit.py ROOT A` (part A,
+from the fragments in `k6/proto/`), then `python -B k6/proto_edit_R.py ROOT` (part R's seven steps) and
+`python -B k6/partT_pages_examples.py ROOT` (part T's pages and examples). Each asserts every replacement once. Not in
+the prototype: the tests (part T's 93 calls and part R's nodes are the build's; `k6/partT_compat.py` only fakes the old
+names for measuring), the steps' `remake.sh`. `prose_edits.md` §2 and §3 are generated from the prototype
+(`make_prose_texts.py ROOT_R`, `render_replacements.py ROOT_A`): if the build changes a text, regenerate or edit both.
+
+**Tools** (`k6/`): `k6_sites.py ROOT` (the scan; on the built tree section A must list no call of a deleted name outside
+tests that part R deletes), `today_verdicts.py` (run with `PYTHONPATH` the tree: what each function says),
+`battery.py save FILE` on the commit before / `compare FILE` on the part's tree / `inprocess` on part A (5,620 cases,
+0 differ on the prototype), `refusals.py` (136 rows; it is the draft of §5.1 item 1), `dead_copies.py BASE NEW`,
+`any_count.py BASE NEW`.
+
+**Pitfalls met:** a replacement whose old text ends mid-line leaves a long joined line (four did; the scripts now
+replace whole lines; check `awk 'length>120'` against the tree before); `np.asarray(None).tobytes()` is an address, so a
+comparator must treat `None` apart; a battery whose labels collide silently drops cases (it now asserts unique labels);
+the dead copies are not after a `return` in their block (they are executed with `keep_W=False`): K3's record said
+"dead", the trace says "unread"; the shared-factors example takes 5 minutes here.
+**The records:** prototype runs `k6/red_protoR_compat_nodes.txt` (the 20 nodes red at R through the wrappers),
+`k6/red_protoR_compat_run.txt`, `k6/red_protoR_compat_dispatch.txt`; `k6/examples_base_vs_protoR.txt`. Scratch trees
+deleted; nothing running.
