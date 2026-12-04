@@ -1210,3 +1210,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
      private); the six doctests and two examples that pass a `Jp` or a `z` where a `c` is due; the "one contract on
      a value" paragraph; and whether holding a `c` as `Jp` is then refused or left as the engine's documented
      linear route. Its evidence is cheap: every one of the 18 wrappers bitwise what it returns today.
+145. **Ruled by the maintainer (2026-12-03, 18:08 CT):** "Let's plan it as a slice after K7 and before P17, as
+     recommended. Also, yes to the name frame_padded_width." So: (a) **the seed route for `c` is a slice of its own
+     between K7 and P17** (entry 144; recorded in `PACKING_PLAN.md` §9 and in the orchestrator's handoff; it has its
+     plan phase when it is reached; nothing of it is done inside K5 to K7); (b) **`sampling_variables.
+     frame_padded_width(frame) -> int`** is the public reader of a uniform frame's padded width (K5's part R; a
+     `TypeError` on a ragged frame).

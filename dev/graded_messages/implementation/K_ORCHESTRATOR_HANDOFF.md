@@ -19,6 +19,8 @@ happened since, and where to pick up:**
   engine, before the cast; `inf` and `nan` in the padding of the data; the packers' re-export from `ut3_operations`
   removed; the program-size gate). What K1 to K4 leave for it: `LOG.md`'s entries "K1 complete" to "K4 complete"
   ("Left to later slices"), `K4_partR_HANDOVER.md` §6, and `K_ARC_DECISIONS.md` (search "K5").
+- **Ruled by the maintainer during K5:** the name `sampling_variables.frame_padded_width(frame)` (part R's);
+  **a slice after K7 and before P17 for the seed route of `c`** (entries 144, 145: plan it when K7 is done).
 - **Another session of the maintainer's** reads the library and writes its own documents under `dev/` (entry 138:
   `dev/validator/` is its): stage files by name; leave its files alone.
 - **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
@@ -56,7 +58,7 @@ happened since, and where to pick up:**
   `dev/graded_messages/PACKING_PLAN.md`, revision 5, 972 lines. Eight slices, K0 to K7, before P17.
 - The M arc's logged decisions were ruled in the same session (`M_ARC_DECISIONS.md`, last section). Still pending with
   the maintainer, and not this arc's: the sampling audit's decisions 3 (corewise placement) and 4 (the name
-  "Hessian"). After K7: the small `from_t3` slice, then P17, P18, P19 (P20 is K0 now).
+  "Hessian"). After K7: the small `from_t3` slice and **the seed-route slice for `c`** (added 2026-12-03; `K_ARC_DECISIONS.md` 144, 145; `PACKING_PLAN.md` §9), then P17, P18, P19 (P20 is K0 now).
 - **After K7, with the maintainer (his request, 2026-11-25): an audit of every `typ.Any` in the sampling layer and
   what is downstream**, case by case: why it is there, and whether it can be made strict (`sampling_definitions` is
   exempt, his ruling). The handovers of K1 to K7

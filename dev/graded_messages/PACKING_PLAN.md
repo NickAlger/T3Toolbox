@@ -876,6 +876,15 @@ regions are zero").
   uniform `x0`") is superseded by §1 and §4.3; the weight's rows by §2.
 - **`DATA_METRIC_PLAN.md`:** §2's rule, §3's `data_metric` and §4's "Uniform packing" are superseded by §2 here.
 - **`TARGET_DECISIONS.md`:** a dated note records the rulings of 2026-11-24 and points here and to the notes.
+- **A slice between K7 and P17, added 2026-12-03 (the maintainer's ruling; `implementation/K_ARC_DECISIONS.md` 144,
+  145): the seed route for `c`.** A transpose's and a two-hole's `c` is of type `Y` and is held today by 18 backend
+  wrappers in the engine's `Jp` or `r` slot, of type `Y*` (a chosen contract of P12: correct with no weight, which
+  is how the wrappers call it; `J^T M c` with one). It enters as the seed instead ("enter at the right type";
+  `dev/validator/FOR_THE_REFACTOR.md` item 1 and `dev/validator/DECISIONS.md` ruling 17). The slice has its own
+  plan phase when it is reached; its design settles the engine's seed entry that carries a stack `K` and its public
+  name, a public way to turn a forward-order `c`, the doctests and examples that pass a `Jp` or a `z` where a `c` is
+  due, and whether holding a `c` as `Jp` is then refused. Its evidence: each of the 18 wrappers bitwise what it
+  returns today, on every kind and both layers. It comes with the small `from_t3` slice, in either order.
 - **P17** (examples and pages): its list gains the packing line of every uniform example and the two weights of
   every weighted one. `point_value_and_gradient` takes the batch of §4.3 (the frontend's in the frontend, its `.data` in the backend).
 - **P18** (the dry port): T3Polynomial's per-order weights are a block weight; its per-component weight a full weight with
