@@ -1474,3 +1474,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      converts them: **part R folds them into the converted classes**, keeping every assertion that is not a
      duplicate. Noted: until part R, the frontend's new docstrings say a wrong container for the scales is a
      `TypeError` while `check_coordinate_scales` still raises today's `ValueError` (its change is part R's).
+165. **K6's part T built on a scratch copy** (2026-12-04, 14:54 CT; twelve step scripts; light runs only, while part
+     A is reviewed). The 93 test calls converted; the 34 sites that pass the kind as a variable tabulated (kinds per
+     site, the function each maps to); each converted file run on part A's tree and on part T's with a witness of
+     every call of an old or new K6 function (the arguments' and the result's hashes, per test): no node differs;
+     the witness validated on three planted wrong conversions (one of which passes its test: entries norms sent to
+     the apply face). The `ast` of the 11 converted test files equal to part A's once old and new calls are folded
+     to one form. 17 old-name calls left in the tests, each in a node of part R's table or the converters' entries
+     case (entry 163). **Ruled:** the examples' seven docstring and comment lines that name the old converter are
+     renamed in part T, as the reviewed prose (§4) has them (my brief said "the call lines only": the prose governs:
+     a comment naming a function that part R deletes would be false); the tests' docstrings and comments naming the
+     old functions are part R's.
