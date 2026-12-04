@@ -95,8 +95,8 @@ Values are numpy-only; jax is in `test_dispatch.py`.
 | tally vs K5's final suite | `k1/tally.py k5/partR_final_suite_v.log(.gz) k6/partA_suite_v.log` | 2,042 → 2,063 nodes; 25 differ, each named below |
 | surface | `scratch/surface.py` (every module's `__all__` and t3toolbox imports), base vs A | exactly the 22 new names (eleven backend, eleven in `fitting`) and the one edge `data_preparation → contractions`; nothing removed |
 | `typ.Any` | `any_count.py base tree` | 0 removed, 4 added: `value: typ.Any` of `_is_packed_vectors`, `_require_ragged`, `_require_probe_data`, `_require_one_array` (prose §5: a refuser takes any object to refuse it; K2's `packing` readers the precedent). Left in the headers A writes: none other |
-| gate without the suite | `run_gate.sh --detach -n 2 -l scratchpad/k6_partA/logs/gate doctest-modules doctest-quickstart doctest-pages examples sphinx` | **NOT READ: still running at the handback** (started 13:33 CT; `run_gate.sh wait <logdir>` reads it) |
-| floor (`tttt`) | the new and changed test files, serially | **not run** (waits for the gate: one heavy run at a time) |
+| gate without the suite | `run_gate.sh --detach -n 2 -l scratchpad/k6_partA/logs/gate doctest-modules doctest-quickstart doctest-pages examples sphinx` | doctest-modules **PASS 355 passed**; doctest-quickstart **PASS** (1 file, 0 failed); doctest-pages **PASS** (47 files incl. the other sessions', 0 failed); examples **PASS** (14 examples, 0 failed); Sphinx `-W` **PASS** (0 warning or error lines). *Read by the orchestrator when the gate ended (14:02 CT); the logs are kept as `k6/partA_records/gate_logs.tgz`; the Sphinx output is deleted.* |
+| floor (`tttt`) | the new and changed test files, serially | **not run by the builder** (it had to hand back while the gate ran): *the build reviewer runs the floor as part of its review of part A (the orchestrator's note, 14:05 CT)* |
 
 **The tally's 25 nodes**: 22 new (the 6 + 1 of `test_jets`, the 10 + 1 of `test_data_preparation`, the 4 of
 `test_dispatch`); `TestPublicNames::test_the_public_names_are_these_seven` gone and `::test_the_public_names_are_these`
@@ -135,12 +135,30 @@ subtests, so the tally does not list it. No node is red; no node of today change
 ## 5. What part A leaves to parts T and R
 
 - **T**: the 93 test calls, `test_jax_absent`'s 6 lines, `_derivative_data.py`, the 15 example calls and the two page
-  doctests (prose §4), on A's library. A's new tests already call only the new names. R3 above (the overlap).
+  doctests (prose §4), on A's library. A's new tests already call only the new names: T leaves them alone (R3,
+  ruled).
 - **R**: the deletions (the five functions, the frontend's `rescale_coordinates`, `_require_kind`, `_kind_and_order`,
   `_KINDS`, `_arrays`, `_of_type_of_z`, `_scale_slots`); `_prepare_derivative_data` on `_factorial_scaled` and the
   readers; C1 to C8, D1, D2, M4, S2 of `t3_unscale_coordinates`; the member and the optimizers (S1, n1, n2); the dead
   copies; every text of prose §3 (the module docstrings of `jets`, `data_preparation`, `fitting`); `TestPublicNames`
   to the final eleven; `fitting`'s and `jets`' `__all__` without the old names; R4's window closes there.
+- **R3, ruled (the orchestrator): R folds A's value tests into the converted classes**, keeping every assertion that
+  is not a duplicate. What is not a duplicate of today's tests, and must survive the fold:
+  - `test_jets.py::TestTheKindFirstConverters`: the probe kind in `test_an_analytic_function` (one exponent per
+    coordinate, today apply only); the probe object given as a tuple and as a list, a tuple returned, in
+    `test_slot_by_slot_and_the_round_trip`; `test_the_dtype_is_kept_and_an_integer_array_becomes_the_default_float`
+    (int64 to the default float, a probe object's modes each in its own precision; today one apply row);
+    `test_the_refusals` whole (no T test has these rows).
+  - `test_data_preparation.py::TestTheKindFirstFunctions`: the probe norms given as a tuple; the apply kind in
+    `test_the_weighted_blocks_of_real_data_have_norm_one` (today probe only); the length's forms and the dtype for the
+    probe kind (today apply only); the coordinates with the scales as a tuple; the apply kind in the round trip (today
+    probe only); the apply face's precision row; the whole of
+    `test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays` (the parameters, the backend's
+    arrays per face) and `test_the_counts_of_the_per_mode_arguments_paired_by_index` (no T test has them).
+  - `TestTheRaggedOnlyHelpers`, `TestFrontendReach::test_the_kind_first_names_of_t3toolbox_fitting` and the four
+    `test_dispatch.py` methods stay as they are (R completes the first with its C, D, M4 and S1 rows if it wishes, and
+    the second loses nothing).
+  - With R4: A's frontend test gains the container rows of the scales, with D1's words.
 
 ## 6. What I did not check
 
@@ -150,6 +168,5 @@ subtests, so the tally does not list it. No node is red; no node of today change
 
 ## 7. Left running
 
-**The gate (docs, examples, Sphinx) is still running, detached, at the handback** (logdir
-`scratchpad/k6_partA/logs/gate`): read it with `run_gate.sh wait`, then delete its `sphinx_html` and `sphinx_doctrees`;
-then the floor run. The scratch trees are kept for the review (`scratchpad/k6_partA/base`, `tree`).
+*Nothing (the orchestrator's note, 14:05 CT): the gate ended green and its Sphinx output is deleted; the floor run
+is the build reviewer's.* The scratch trees are kept for the review (`scratchpad/k6_partA/base`, `tree`).
