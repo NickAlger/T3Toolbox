@@ -15,9 +15,13 @@ happened since, and where to pick up:**
   on them. K4's CI is green on both legs (`LOG.md`).
 - **K5, the uniform backend takes packed only: DONE** (2026-12-04, 10:35 CT; `LOG.md`, "K5 complete"; entries
   141 to 158; the side branch `k5-wip` kept local and on the remote as the record of the parts). **If `LOG.md`
-  has no line on K5's CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other
-  pushes while it runs: a push restarts it), and add the line.
-- **The next slice is K6: the remaining helpers** (`PACKING_PLAN.md` §7 "K6"). Start as every slice: a fresh
+  has no line on K5's CI: read CI on both legs for the squash commit on `graded-messages` first**, and add the
+  line. (Done: green on both legs, the examples and the docs.)
+- **K6, the remaining helpers, is in its plan phase (started 2026-12-04, 10:58 CT):** a fresh implementer writes
+  `K6_DESIGN_NOTE.md` and `k6/prose_edits.md`; a fresh reviewer writes `k6/REVIEWER_PRENOTES.md` before seeing the
+  note. When both have reported: commit their files by name, send the note to the reviewer
+  (`K6_DESIGN_REVIEW_r1.md`), rounds until its sign-off, then my approval (decisions the designer marks "for the
+  orchestrator": rule, or take a big one to the maintainer), then the build. (`PACKING_PLAN.md` §7 "K6".) As every slice: a fresh
   implementer orients fully, measures and writes `K6_DESIGN_NOTE.md` with the texts in full (`k6/prose_edits.md`);
   a fresh reviewer writes its own first look before seeing the note; rounds until sign-off; then the build as step
   scripts on a side branch `k6-wip`, tests first where a call form changes. Carried into K6 from earlier slices:

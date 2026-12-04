@@ -1877,3 +1877,6 @@ the builder's trace before it was built (entries 154, 155).
 
 K5's CI (`9bf45937`, read on the records commit `f7520d38` after it, the same code): green on both legs (py3.11 /
 numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs.
+
+K6 started (2026-12-04, 10:58): a fresh implementer orients, measures and writes `K6_DESIGN_NOTE.md` with its texts
+(`k6/prose_edits.md`); a fresh reviewer writes its own first look (`k6/REVIEWER_PRENOTES.md`) before seeing the note.
