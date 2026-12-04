@@ -1395,3 +1395,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      exactly; an E1 row with `y` given). **Carried:** the fixes of rows E8 and E9 name the converters without the
      widths (on a point padded wider than its default ranks the named fix meets E12 next) and E7's second ending:
      K7 or P19; a header slip in a record.
+158. **K5's part R approved and committed on `k5-wip`** (2026-12-04, 10:34 CT), after the fix step `R10` and
+     the reviewer's second look (SIGN OFF, no finding). `R10`: the annotations of `y`, the full weight and the
+     values the steps pass on admit a number where a number runs (the fixer established by a script which functions
+     do: apply and entries, not probe; the reviewer ran a number through each of the 12 annotated parameters); the
+     two comments in `optimizers.py` back in their column; **by my ruling on a case the fixer raised, part R's
+     new signature of `_check_data_space` gives its long type its own group** (the signature page's rule against a
+     staircase; two body comments one column apart on separate statements left as they are); the store test
+     asserts the message is not the library's; three test changes that kill the reviewer's three surviving mutants
+     (the refusal class now asserts that a message ends with its fix, where it asserted containment). The library
+     diff of `R10` is annotations, one import and spaces: the same AST with annotations stripped, the same comment
+     texts. The suite on the tree with `R10`: 2,034 passed, 7 skipped, 1 xfailed, 95,204 subtests. Left for the
+     `typ.Any` audit: `Jp_norm_sq_step`'s `Jp` also runs with a number.
