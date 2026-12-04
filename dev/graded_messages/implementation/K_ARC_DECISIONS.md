@@ -1414,3 +1414,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      longer); its untracked pages are read by the gate's page doctests and by Sphinx, so a failure there is told to
      the maintainer and not fixed by this arc, and the docs steps run on a copy made from the commit when its pages
      are in the way. Written into the agents' brief and the resume file.
+160. **K6's plan phase started** (2026-12-04): the reviewer's first look written before the note
+     (`k6/REVIEWER_PRENOTES.md`), the design note revision 0 and its texts (`K6_DESIGN_NOTE.md`,
+     `k6/prose_edits.md`), the review of the note under way (11:55 CT). Both found that the plan's few lines on K6
+     predate K1 to K5: the six kind-switched helpers (none released) become thirteen functions; the examples' and
+     two pages' call lines must be converted in K6 for the gate; "bitwise against the function it replaces" is a
+     battery kept as a record. **Told to the maintainer:** the plan's ruling on the geometry member
+     `aligned_padded_frame` (four elements always, `timing` always passed) withdraws a sentence of 2026.5.0's
+     documentation ("a member without `timing` keeps working"); proceeding as the plan rules unless he says
+     otherwise, with the change on P19's list. Three decisions the designer marks for the orchestrator (the member's
+     refusal; the refusals beyond the plan's one; `apply_rescale_coordinates` passing `y` through) are ruled after
+     the reviewer's view.
