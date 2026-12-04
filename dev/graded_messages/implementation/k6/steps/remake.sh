@@ -14,7 +14,7 @@
 #   BASE=25b8ef96 TREE=<dir> ./remake.sh T_derivative_data T_sweep_models T_block_sums T_data_preparation T_dispatch \
 #       T_frontend_sampling T_jets T_optimizers_frontend T_sampling_typed T_type_laws T_jax_absent T_pages_examples \
 #       R1_jets R2_data_preparation R3_fitting R4_tensors R5_geometry_optimizers R6_sampling_steps R7_pages \
-#       R8_tests_data_preparation R9_tests_jets R10_tests_texts R11_tests_padded_start
+#       R8_tests_data_preparation R9_tests_jets R10_tests_texts R11_tests_padded_start R12_tests_fold_and_labels
 set -e
 B=$(cd $(dirname $0) && pwd)
 S=${TREE:?remake.sh: give the scratch tree, TREE=DIR (it is deleted and remade)}

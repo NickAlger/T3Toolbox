@@ -76,3 +76,106 @@ subtest-label diff, `surface.py`, `gen_steps.py` the one-off that wrote R1, R2, 
 2. The gate: suite `-v -n 2` (tally against part T's log by node and label: the differences must be those above),
    module doctests, quickstart, pages one by one, examples (six call K6 names), Sphinx `-W`, **the slow tier serially**
    on its three files (`CLAUDE.md`), the floor (`tttt`: the changed test files); then `K6_partR_HANDOVER.md`.
+
+## The closer, job 1 (from 2026-12-04 16:48 CT; scratch copy only, nothing on the working tree)
+
+Scratch: `/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k6_partR_close/`:
+`treeT` (= `BASE=25b8ef96` + the twelve T steps; `diff -r` against the working tree's `tests/`, `docs/`, `examples/`,
+`t3toolbox/` at 16:50: equal but for the other sessions' files, the ignored `docs/_build`, `docs/autoapi`, and
+`docs/make.bat`'s line ends (git's CRLF conversion; equal modulo `\r`)); `treeR11` (+ R1 to R11); `tree` (+ R12);
+`logs/`; `nodes.sh`, `labels.py`, `maplabels.py`.
+
+**Step `stepR12_tests_fold_and_labels.py`** (added to `remake.sh`'s part R command). Proven: remade from `25b8ef96`
+with T, R1 to R12: identical to `tree`; R1 to R12 on `treeT`: identical too.
+
+### 1. The fold, assertion by assertion (`K6_partA_HANDOVER.md` §5 against the folded tests)
+
+Restored: the shape `(d,)+F` (and `F`, `()`) of the norms **for probe data given as a tuple**, in
+`TestEqualizing::test_the_block_norms_are_the_norms_of_the_blocks`, inside its existing subtest (every kind and
+container; no subtest added). Nothing else was missing. Part A's test → where each assertion lives now:
+
+`test_data_preparation.py::TestTheKindFirstFunctions`:
+- `..._norms_of_the_blocks_in_the_block_shape`: ndarray (list, tuple) → `TestEqualizing::test_the_block_norms_are_the_norms_of_the_blocks`;
+  shape: list → `::test_the_block_norms_have_the_block_shape`, tuple → `..._are_the_norms_of_the_blocks` (R12);
+  values per block (list, tuple, three stacks, every jet shape, entries) → `..._are_the_norms_of_the_blocks`;
+  the batch's `check` of the norms and of the equalizing weight → `..._have_the_block_shape` (list); for the tuple
+  not repeated: `check` reads the block weight's shape only (`jets._read_block_weight`), the array is the same
+  type and now has its shape asserted, and A's batch was given the list `y` in both cases.
+- `..._weighted_blocks_of_real_data_have_norm_one` (apply kind) → `TestEqualizing::test_the_weighted_blocks_of_real_data_have_norm_one` (both kinds).
+- `..._rescaled_direction_gives_the_data_of_the_same_tensor` → `TestRescaleDirection::test_the_rescaled_data_are_the_data_of_the_same_tensor`
+  (the same seven cases, both kinds, every assertion; a duplicate once T converted it).
+- `..._length_s_forms_and_the_dtype_of_the_rescaled_direction` (probe face) → `TestRescaleDirection::test_the_length_may_be_a_zero_dimensional_array_or_a_sequence` (both faces, the float32 rows).
+- `..._rescaled_coordinates_give_the_data_...` (scales as a tuple) → `TestRescaleCoordinates::test_the_rescaled_data_are_the_data_of_the_tensor_in_the_new_coordinates`
+  (list and tuple; tuple of `D`; the sample times the scales; the dense reference 1e-11; apply `y` is `y`; probe `y / scales`).
+- `rescale_then_unscale_...` (apply kind) → `TestRescaleCoordinates::test_rescale_then_unscale_gives_back_the_data_in_the_original_coordinates` (both kinds; fitted and back, 1e-11).
+- `..._lower_precision_...` (the apply face's row, float32 scales) → `TestRescaleCoordinates::test_the_result_has_the_lower_precision_of_the_arrays_that_meet` (all four rows).
+- `test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays` → whole, `TestRescaleCoordinates::` same name
+  (parameters; same values, type, `is y`; the wrong scales now the class's table, a superset of A's six rows with
+  the same patterns, plus the container rows with D1's `TypeError`; the widths off the sample; through the checker).
+- `test_the_counts_of_the_per_mode_arguments_paired_by_index` → whole, `TestRescaleCoordinates::` same name (+ the
+  `t3_unscale_coordinates` row and its fix).
+
+`test_jets.py::TestTheKindFirstConverters` (each into `TestDerivativeData`):
+- `test_an_analytic_function` (the probe kind, one exponent per coordinate) → `::test_an_analytic_function`, verbatim.
+- `..._mixed_partial_derivatives_...` → `::test_against_mixed_partial_derivatives_of_a_polynomial_in_two_variables` (both kinds; derivatives per slot, round trip).
+- `..._derivatives_of_the_dense_tensor_s_outputs` → `::test_against_derivatives_of_the_dense_tensor_s_outputs` (all three probe assertions, apply's two; + a tuple returned).
+- `test_slot_by_slot_and_the_round_trip` (probe as tuple and list, a tuple returned) → `::test_slot_by_slot_and_the_round_trip`, verbatim.
+- `test_the_dtype_is_kept_and_an_integer_array_becomes_the_default_float` → moved whole, `::test_the_dtype_of_the_converters_and_an_integer_array_becomes_the_default_float`.
+- `test_the_refusals` → stays in `TestTheKindFirstConverters`.
+
+### 2. Decision 167: the labels and locals of `tests/test_dispatch.py` (records `k6/partR_records/labels_R12.txt`)
+
+`TestDispatch::test_jit_jets_and_data_preparation` (cases of `_jets_and_preparation_cases`; the subtest label is
+`function=<case>` with `dtype`, and `numpy_argument` for each array argument; `<kind>` is `probe` and `apply`, `<o>`
+`(3,)` and `(1, 2)`):
+
+| before | after |
+|---|---|
+| `derivatives_to_taylor/<kind> <o>` | `<kind>_derivatives_to_taylor/<kind> <o>` |
+| `taylor_to_derivatives/<kind> <o>` | `<kind>_taylor_to_derivatives/<kind> <o>` |
+| `data_block_norms/<kind> <o>` | `<kind>_data_block_norms/<kind> <o>` |
+| `rescale_direction/<kind> <o>` | `<kind>_rescale_direction/<kind> <o>` |
+| `rescale_direction, the length an array/<kind> <o>` | `<kind>_rescale_direction, the length an array/<kind> <o>` |
+| `rescale_coordinates/<kind> <o>` | `<kind>_rescale_coordinates/<kind> <o>` |
+| `data_block_norms/entries ()` | `entries_data_block_norms ()` |
+| `rescale_coordinates, no jets/probe` | `probe_rescale_coordinates, no jets` |
+| `data_block_norms, no jets/apply` | `apply_data_block_norms, no jets` |
+
+(27 cases of 63; the form `<name>/<kind> <o>` is the neighbours', e.g. `probe_data_metric/probe (3,)`.)
+
+`TestDispatch::test_one_dispatch_over_all_the_inputs_of_a_call` (label `case=`):
+
+| before | after |
+|---|---|
+| `derivatives_to_taylor` | `probe_derivatives_to_taylor` |
+| `taylor_to_derivatives` | `probe_taylor_to_derivatives` |
+| `data_block_norms` | `probe_data_block_norms` |
+| `rescale_direction, a jax length` | `probe_rescale_direction, a jax length` |
+| `rescale_direction, mixed data` | `probe_rescale_direction, mixed data` |
+| `rescale_direction, one jax length of two` | `apply_rescale_direction, one jax length of two` |
+| `rescale_coordinates, mixed scales` | `probe_rescale_coordinates, mixed scales` |
+
+Locals of `_jets_and_preparation_cases` (span both kinds): `rescale_direction` → `direction_rescalers`,
+`rescale_coordinates` → `coordinate_rescalers` (beside `to_taylor`, `to_derivatives`, `block_norms`). Texts:
+`_kind_first_cases`' docstring "the frontend's two ``rescale_coordinates``" → "the frontend's ``probe_`` and
+``apply_rescale_coordinates``" (re-wrapped); the trailing comment of the length-array case, which made a 123-column
+line 130, moved to a line of its own above it ("the length: traced under jit; closed over in the mixed case"); the
+`data_block_norms` case split over two lines (121 columns otherwise).
+
+Proof (single process): `test_jit_jets_and_data_preparation`, `test_one_dispatch_over_all_the_inputs_of_a_call`,
+`test_jit_the_kind_first_preparation_functions` by `-k`: 3 passed, 452 subtests, before and after; the labels
+before, renamed by this list, are the labels after, node by node (`tools/maplabels_R12.py`). 63 case labels, unique.
+
+**Other test files** (scan for a deleted name as a word, any case): none in a label or a local. Left, as they are:
+the two absence tests of `test_jets.py` (`:870`, `:909`, the names as strings, their subject). **Unsure, left for the
+orchestrator:** the module-level dicts `RESCALE_DIRECTION`, `RESCALE_COORDINATES` (`test_data_preparation.py:61-62`,
+`test_type_laws.py:42-43`) and `FRONTEND_RESCALE_COORDINATES` (`test_data_preparation.py:63`): tables keyed by kind,
+named for the family in capitals like their neighbours `BLOCK_NORMS`, `TO_TAYLOR`; part T's names.
+
+`test_data_preparation.py` whole: 32 passed, 518 subtests, before and after R12 (same nodes and labels).
+`k6_sites.py` on `tree`: section A empty; `test_dispatch.py`'s by-word list now only `check_coordinate_scales` and
+`aligned_padded_frame` (record `k6/partR_records/sites_R12.txt`). Mutants not rerun: no mutant's test is touched
+(`mutants_R.py` runs `test_padded_start`, `TestTheRaggedOnlyHelpers`, `TestTheCarriedRefusals`,
+`TestRescaleCoordinates::`).
+
+**Next (job 2, on the orchestrator's word):** as "Next" above, with the twelve R steps (R12 last).
