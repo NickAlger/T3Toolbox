@@ -19,29 +19,24 @@ happened since, and where to pick up:**
   <steps>`; the script has no default tree):
   - **Part T: DONE, committed on `k5-wip`** (`31bd509d`; `K5_partT_HANDOVER.md`, `K5_partT_REVIEW_r1.md`; 21 nodes left
     for parts S and R: `k5/partT_LEFT_FOR_PARTS_S_AND_R.txt`).
-  - **Part S, the engine (selection masking; single-operation data-space steps; shape reads; junk and gate tests):
-    BEING BROUGHT ONTO THE WORKING TREE by its closer** (steps `S1 S2 S3_tests`, with the closer's three fixes,
-    entry 149; `K5_partS_BUILD_NOTES.md`, `k5/partS_progress.md`). The closer was told part T is committed and is
-    running: the suite `-v -n 2` (a red node is a finding it reports before going on), the gate without its suite,
-    **the slow tier with three files** (`run_gate.sh`'s slow step now includes `tests/test_sampling_uniform.py`:
-    entry 151), the floor with the program-size gate on the floor's jax, part S's evidence, and
-    `K5_partS_HANDOVER.md`. **When its handover comes:** back up the unreviewed tree on the remote (a commit
-    through a temporary index, `git commit-tree`, pushed to `k5-partS-unreviewed-backup`), commit the records by
-    name, and send the handover to **the third K5 reviewer, who is prepared and waiting** (`k5/REVIEWER3_PLAN.md`;
-    its tools `k5/reviewer_tools/r3_*`; about 45% of its context used; told to start its first long run before
-    reading). The handover must list what entry 151 accepted (0-d inputs now a `ValueError`; `ut3_unscale_coordinates`
-    refusing malformed masks in numpy's words, the library's words owed in part R). **On sign-off:** fixes if any as
-    one more step, the suite again if a library or test file changes, commit on `k5-wip` ("K5 part S"), delete the
-    backup branch.
-  - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: step scripts `R1` to `R5_tests`, proven
-    on a scratch copy by light runs** (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`; entry 148). **Next for it,
-    by a successor with a bounded orientation, on a scratch copy while part S is reviewed:** the steps' annotations
-    of the prose's §1 (the builder's "R6"), the mutants M10 to M15, the released rows on the built tree; what part
-    S left to it (the library's own words for `ut3_unscale_coordinates`' malformed masks; dropping part S's
-    core-by-core read of a sequence; the corrected reason for "select, then cast" in the texts; `_data_space_arrays`
-    deleted); then, after part S's commit, part R on the tree with the full gate and `K5_partR_HANDOVER.md`; a
-    reviewer for it (the third, if its context allows; otherwise a fourth, starting its first long run before
-    reading).
+  - **Part S, the engine: ON THE WORKING TREE, IN REVIEW, NOT COMMITTED** (2026-12-04, 02:00 CT; 9 files under
+    `t3toolbox/` and `tests/`; backed up on the remote as `k5-partS-unreviewed-backup`; reproduced by
+    `BASE=31bd509d TREE=<dir> k5/steps/remake.sh S1 S2 S3_tests`). Handover `K5_partS_HANDOVER.md`: suite 2,006
+    passed, 95,078 subtests; gate, slow tier (three files) and floor green; entries 149 and 151 say what it changes
+    and what it leaves to part R. **The third K5 reviewer has the machine and reviews it** (`K5_partS_REVIEW_r1.md`
+    when written). **On sign-off:** fixes if any as one more step (the suite again if a library or test file
+    changes), commit `t3toolbox/` and `tests/` on `k5-wip` ("K5 part S: ..."), delete the backup branch, tell part
+    R's closer the tree and the machine are its (its job 2).
+  - **Part R, the refusals, `frame_padded_width`, the deletions, the texts: step scripts `R1` to `R5_tests`**
+    (`K5_partR_BUILD_NOTES.md`, `k5/partR_progress.md`; entry 148). **A fresh closer works on a scratch copy now
+    (job 1):** what part S handed to part R (the library's own words for `ut3_unscale_coordinates`' malformed
+    masks, with a row added to the refusal table for the reviewer; dropping part S's core-by-core read where
+    unreachable; `_data_space_arrays` deleted; the corrected reason for "select, then cast"; tests pinning the
+    `PackedVectors` rows and the 0-d `ValueError`), the steps' annotations ("R6"), mutants M10 to M15, the released
+    rows, the light runs. It reports and waits for my word; **job 2 after part S's commit:** part R on the tree, the
+    suite, the whole gate, the slow tier, the floor, `K5_partR_HANDOVER.md`. Then a reviewer (the third if its
+    context allows; otherwise a fourth, starting its first long run before reading), the backup branch, the
+    commit ("K5 part R: ...").
   - **Then:** squash `k5-wip` onto `graded-messages` (`git switch graded-messages; git merge --squash k5-wip; git
     reset -q -- dev`; commit the code as "K5: ..."; then `git add dev/graded_messages dev/HANDOFF.md` by those two
     paths only and commit the records; check `git diff k5-wip --stat` is empty), push, read CI on both legs with a
