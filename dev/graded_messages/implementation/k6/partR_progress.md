@@ -179,3 +179,8 @@ named for the family in capitals like their neighbours `BLOCK_NORMS`, `TO_TAYLOR
 `TestRescaleCoordinates::`).
 
 **Next (job 2, on the orchestrator's word):** as "Next" above, with the twelve R steps (R12 last).
+
+**The orchestrator on job 1 (2026-12-04, after 16:56 CT):** accepted as built (the restored assertion, the label
+list, the three small text changes: named in the handover). The unsure case ruled: `RESCALE_DIRECTION`,
+`RESCALE_COORDINATES`, `FRONTEND_RESCALE_COORDINATES` stay (capitalised tables keyed by kind, family names like their
+neighbours). Job 2 waits for the orchestrator's word (part T reviewed and committed first); nothing heavy until then.
