@@ -23,12 +23,19 @@ happened since, and where to pick up:**
   functions beside the old; nothing that ran changes), **T** (the call forms of the tests, the examples and two
   pages, on A's library; the risk: 34 call sites that pass the kind as a variable), **R** (the end state: the
   deletions, the member `aligned_padded_frame`'s four elements and its check, the texts; the design review's
-  minors n1 and n2). **Now:** part A's builder has the machine (scratch-copy proof, then the tree, the suite,
-  `K6_partA_HANDOVER.md`); a fresh build reviewer prepares (`k6/BUILD_REVIEWER_PLAN.md`) and takes part A when its
-  handover comes (back up the unreviewed tree first: a temporary index, `t3toolbox` and `tests` and each changed
-  doc file by name, `git commit-tree`, a branch `k6-partA-unreviewed-backup`). On each sign-off: commit the part on
-  `k6-wip`, delete its backup branch, start the next part's builder (bounded orientation; the reviewer's section
-  of `K6_DESIGN_REVIEW_r2.md` says what each part's review checks first). After part R: squash onto
+  minors n1 and n2). **State (2026-12-04, 15:24 CT): part A is committed (`25b8ef96`; `K6_partA_HANDOVER.md`,
+  `K6_partA_REVIEW_r1.md`; entries 163 to 166). Part T's twelve steps are proven on a scratch copy
+  (`k6/partT_progress.md`) and its builder is putting them on the working tree (the suite, the gate's steps, the
+  floor, `K6_partT_HANDOVER.md`).** When its handover comes: back up the unreviewed tree (a temporary index, each
+  changed file by name, `git commit-tree`, a branch `k6-partT-unreviewed-backup`), commit the records by name, send
+  the handover to the build reviewer (it has context for part T's comparison; its "before" record is its own
+  witness run of part A). On sign-off: commit part T ("K6 part T: ..."), delete the backup branch. **Part R's
+  builder works on a scratch copy meanwhile** (`k6/partR_progress.md`; rulings beyond the note that bind it:
+  entries 163 (3), 164, 165, 166, the design review's n1 and n2); after part T's commit it (or a successor) takes
+  the tree for the full gate with the slow tier, and `K6_partR_HANDOVER.md`. **Part R needs a fresh reviewer:**
+  launch one to prepare while part T is reviewed (the form: `k6/BUILD_REVIEWER_PLAN.md`; first long run before
+  reading). Light runs beside a suite: only with 4 GB free, one process (entry 166).
+  After part R: squash onto
   `graded-messages` as for K5, push, CI on both legs, the log entry, then K7. Carried to K7: `LOG.md`, "K5
   complete", "Carried".
 - **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
