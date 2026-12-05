@@ -1774,3 +1774,69 @@ Disk: 19 GB free now (8 GB when the session stopped).
      helper renamed; one call site with a single masked call; no per-leaf `None`; one test assertion rewritten so
      that it still checks the padding). Implementation: direct edits on the short side branch `corewise-mask`, by
      the plan's implementer; one review by the plan's reviewer; the gate once.
+191. **The maintainer refines the rule for padding in what a function returns** (2026-12-05, 12:45 CT; on the list
+     of known gaps): what is NEW in an output has zero padding; **what is carried through from the input is
+     returned untouched.** A frame bundled with a tangent is carried, not returned: "A user who asks for their
+     tangent vector to be projected does not intend to get a new frame. The projected tangent vector would then be
+     useless for downstream tasks in their tangent space" (equality of frames is sometimes determined exactly). So:
+     `project` on a uniform tangent zeroes the padding of the VARIATIONS it returns and returns the frame it was
+     given, the same object; `retract` returns a new point, everything about it new: zero padding throughout.
+     Measured today: both uniform geometries' `project` return the same frame object (the corewise one returns
+     the very same tangent). **This corrects the fix named in the registry's known-gap rows** ("one selection of
+     the result ... in retract / project"), which read plainly would have selected the frame too: when the fix is
+     ordered, `project` selects the variations only, and its registry row checks the variations' padding and
+     that the frame is the given object. No fix is ordered yet.
+192. **The doubled `allclose`: its history, looked into at the maintainer's request** (2026-12-05, 12:51 CT). Three
+     classes define `allclose` twice: `T3Frame`, `T3Variations` (ragged) and `UT3Variations`. **The older
+     definitions** (`T3Variations` and `UT3Variations`: `bbe0f483`, 2026-06-29, the uniform slice "2c-G2,
+     uniform-native per-element checkers + allclose"; `T3Frame`: `7f9788d5`, 2026-07-10) have a fixed
+     `rtol=1e-9` and the reference `||other||`. **The newer** (`707653d8`, 2026-08-24, cluster 3a-1 of the
+     whole-library review, the explicit-equality ruling: "ONE name, ONE ... semantic with the symmetric
+     atol + rtol*max(norms) reference, safety-aware default rtol") were added ABOVE the older ones in each class.
+     That commit's message lists only three pre-existing `allclose` methods (`T3Tangent`, `UT3Tangent`,
+     `UT3Frame`), which it edited in place, and says "T3Frame gains the ragged twin": its author did not know the
+     other three existed, so it added new ones and left the old. **In Python the later definition in a class body
+     wins: the three OLD ones are live and the three NEW ones are dead code**, in every release since 2026.2.0,
+     whose changelog describes the new semantics for all twelve classes. An `ast` scan of every class in the
+     library finds no other method defined twice. No test tells the two apart. **What differs for a user:** the
+     default tolerance is fixed at 1e-9 where the ruling made it follow the array type (looser for jax's float32),
+     and the reference is one-sided, so `a.allclose(b)` and `b.allclose(a)` can disagree near zero.
+     Recommended to the maintainer: delete the three older definitions (the ruling's intent and the changelog's
+     claim), as a small fix of its own right after the corewise mask mini-arc, which then wires its mask into the
+     surviving `UT3Variations.allclose`; a test that no class defines a method twice; a "Fixed" line for P19.
+193. **The maintainer on the doubled `allclose`** (2026-12-05, 12:53 CT): "Yes, do it as a small fix after the
+     mini-arc." After the corewise mask mini-arc lands: one small fix of its own: the three older definitions
+     deleted (`T3Frame`, `T3Variations`, `UT3Variations`), the mask wiring of `UT3Variations.allclose` on the
+     surviving definition, tests for the symmetric reference and the default tolerance, a test that no class
+     defines a method twice, a "Fixed" line for P19. Light: one implementer, one review, the gate once.
+194. **A survey ordered by the maintainer** (2026-12-05, 12:55 CT): "Please have an agent survey the library looking
+     for cases where a blind reading of the junk-in clean-out rule may have led to unintended or undesirable
+     consequences, similar to the narrowly avoided idea of zeroing a frame that is just carried along." One agent,
+     read-only, on the committed state (the working tree holds the mask mini-arc's uncommitted edits); it measures
+     each finding; report: `JUNK_RULE_SURVEY.md`. Candidates given to it, not conclusions: the engine's `'w'`
+     echo selected on exit; `ut3_unscale_coordinates`' TT supercore (an `assertIs` on it was converted in K5); a
+     frame given by the caller to the local model or the optimizers; the batch's operations; every test whose
+     identity or bitwise assertion was weakened during K2 to K7; the sentences that state the rule.
+195. **The maintainer on process** (2026-12-05, 14:06 CT; the discussion after the arc, begun). His observations: the
+     arc, and above all the K slices, became over-complicated: K7's first design out of proportion; a rule of good
+     hygiene ("generous in what a function accepts, strict in what it returns") codified and then taken too far (a
+     carried frame nearly modified); functions of forty lines of comment and ten of checks around a one-line
+     operation; a task he expected to take "a few slices of a few hours each" taking a week; plan documents so many
+     and scattered that he could not follow the points put to him and is sure he decided some things suboptimally.
+     His diagnosis: "trying too hard to satisfy mis-specified constraints, rather than taking a look at the
+     constraints themselves ... where the constraints came from; their spirit and limitations"; worst after a new
+     agent or a compaction; compounded by his tentative agreements being recorded as hard decisions, and by the
+     required reading that agents copy literally. He has no fixed remedy and warns that a process fix can itself
+     become dogma. **This log is itself part of what he describes: its entries record what was decided and rarely
+     the purpose and the limit; an entry is not thereby a hard constraint.** The orchestrator's reply and what was
+     agreed follow in the conversation; nothing in the process is changed by this entry.
+196. **The corewise mask mini-arc is done on its side branch** (2026-12-05, 14:41 CT; `ecdf0ad4`): the plan, one review of
+     it, the maintainer's two decisions (entry 190), direct edits, the gate once (the suite 2,083 passed, 96,223
+     subtests; the slow tier; the docs on a copy; the floor), one review of the diff (sign off, nothing that had to
+     change), two trims for size (a sentence the orchestrator's brief had put into six docstrings kept in one page
+     only; two redundant assertions). The library diff: about 170 lines added and 90 removed in six files, against
+     a plan's estimate of about 70: the difference is seven signatures rewritten one argument per line and the
+     docstrings that J1 and J2 made false. Left as they are: a `None` leaf in a mask tree is accepted silently;
+     numpy's warning for `inf` in the padding is not silenced. About three hours from the maintainer's word to the
+     commit, most of it the gate's runs. For P19: uniform `corewise_equal` reads the real slots (a change of
+     released behaviour).

@@ -1,0 +1,36 @@
+baseline: 2081 nodes {'PASSED': 2073, 'SKIPPED': 7, 'SUBPASSED': 96163, 'XFAIL': 1}
+new:      2091 nodes {'PASSED': 2083, 'SKIPPED': 7, 'SUBPASSED': 96223, 'XFAIL': 1}
+  tests/test_corewise.py::TestCorewiseMask::test_a_mismatched_mask_raises
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_corewise.py::TestCorewiseMask::test_broadcast_mask
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_corewise.py::TestCorewiseMask::test_equal
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_corewise.py::TestCorewiseMask::test_no_mask_is_todays_code
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_corewise.py::TestCorewiseMask::test_reductions_against_the_real_entries
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_dispatch.py::TestTheCorewiseMask::test_jit_and_grad
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_equality_semantics.py::TestUniformEqualityReadsTheRealSlots::test_a_different_width_is_still_unequal
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_equality_semantics.py::TestUniformEqualityReadsTheRealSlots::test_corewise_equal_ignores_the_padding
+      baseline {}
+      new      {'SUBPASSED': 24, 'PASSED': 1}
+  tests/test_equality_semantics.py::TestUniformEqualityReadsTheRealSlots::test_masked_allclose_ignores_the_padding
+      baseline {}
+      new      {'SUBPASSED': 12, 'PASSED': 1}
+  tests/test_equality_semantics.py::TestUniformEqualityReadsTheRealSlots::test_tangent_reductions_ignore_the_padding
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+      baseline {'SUBPASSED': 37, 'PASSED': 1}
+      new      {'SUBPASSED': 41, 'PASSED': 1}
+11 nodes differ
