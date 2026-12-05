@@ -1555,3 +1555,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
      session's untracked page (`docs/howdoi/index.md:125`, a local id not found in `howdoi/orthogonalize`): not
      this arc's, not fixed, told to the maintainer; on a copy made from the commit and the steps: 0 warnings**
      (entry 159's rule, used for the first time). The built HTML has no role pointing at a deleted name.
+172. **The maintainer's relay of the documentation session's caution** (2026-12-04, 22:16 CT): the warning of entry
+     171 is fixed there; its pages are drafts in progress (seven writers), and a warning under `docs/howdoi/`
+     during that time is likely transient and its own; building from a copy of the commit is the right approach.
+     **Made the rule of this arc:** the gate's docs steps (the page doctests, Sphinx `-W`) are always run on a copy
+     made from the commit plus the part's steps, never on the working tree. Written into the agents' brief and the
+     resume file.
