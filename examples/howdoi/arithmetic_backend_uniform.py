@@ -27,3 +27,13 @@ print(np.isclose(ut3_linalg.ut3_norm(x), np.linalg.norm(X)))
 z, tucker_singular_values, tt_singular_values = ut3_svd.ut3svd(
     ut3_linalg.ut3_add(x, y), max_tucker_ranks=4, max_tt_ranks=3)
 print(z[0].shape, z[1].shape)  # the two supercores
+
+from t3toolbox.backend import ut3_operations
+
+s = ut3_linalg.ut3_add(x, y)  # boundary TT ranks 2
+print(np.isclose(ut3_linalg.ut3_norm(s), np.linalg.norm(X + Y)))        # wrong
+print(np.isclose(ut3_linalg.ut3_inner(s, x), np.sum((X + Y) * X)))      # wrong
+
+s = ut3_operations.ut3_squash_tails(s)
+print(np.isclose(ut3_linalg.ut3_norm(s), np.linalg.norm(X + Y)))
+print(np.isclose(ut3_linalg.ut3_inner(s, x), np.sum((X + Y) * X)))

@@ -237,9 +237,10 @@ Until the guard runs in CI, run both by hand before committing a page.
   one of the tangent classes has `/`.
 - **No function for it.** If a layer has no function for an operation but a short expression does
   the job, put the expression in the cell. If there is no reasonable way, write "none".
-- **No backend constructor.** Where the backend cannot build an input (a frame, gauged random
-  variations), build it in the frontend and take its `.data`, as the exemplar's backend programs
-  do.
+- **No backend constructor.** Look hard before concluding that the backend cannot build an input:
+  it can build frames (`t3_orthogonal_representations`) and random variations
+  (`fv_variations_randn`, then a gauge projection). Where it truly cannot, or where building the
+  input is beside the point of the page, build it in the frontend and take its `.data`.
 - **Length.** As short as covers the task. The exemplar is long because arithmetic exists in
   every cell; a page about a narrower task should be shorter.
 - **Areas under change.** Leave out a part of the API that is being reworked, and tell the

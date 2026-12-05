@@ -1,12 +1,65 @@
 # Library behaviours found while writing the "How do I ...?" pages
 
-**To look into after Part 2 of the graded-messages refactor; fixing them could be part of the
-proposed Part 3** (Nick, 2026-12-04). None is confirmed as a bug or as intended. Each was observed
-by running code against the released library (`main`, 2026.5.0) and the refactor head (`k5-wip`,
-2026-12-04), with the same result on both unless noted.
+**Schedule (Nick's rulings, 2026-12-04):**
+
+- **After Part 1 of the graded-messages refactor, before the planned matcher/validator arc:** the
+  silent wrong answers and the high-priority bug fixes. This promotes them ahead of the rest.
+- **After Part 2, possibly as part of the proposed Part 3:** everything else here.
+
+None is confirmed as a bug or as intended. Each was observed by running code against the released
+library (`main`, 2026.5.0) and the refactor head (`k5-wip`, 2026-12-04), with the same result on
+both unless noted.
+
+**The promoted set.** Silent wrong answers (a call returns a wrong value or a broken object, with
+no error or warning): A, B and C below, and items 3, 4, 6 and 11. On the refactor branch only:
+item 24 (`jet_contract`, documented behaviour). **High-priority bug fixes** (Nick,
+2026-12-04): 12a (`docs/t3svd_minimal_ranks.md` states something false about tolerances), 2 and
+14 (misleading error messages on `x / y` and on `stack` with mismatched ranks), and 22
+(`safety.frames_equal` raises on frame objects).
+
+**To undo on the pages when A and B are fixed** (the drift guard will fail at each, which is the
+reminder):
+
+- `docs/howdoi/arithmetic.md`, section "Uniform supercores": remove the "Squash a sum before
+  taking its norm or an inner product" passage and its code block, and the ", then squash" in the
+  Sum row of the top table. Nick, 2026-12-04: the passage is a stopgap and should be unnecessary
+  after the fix.
+- `docs/howdoi/checking.md`: the passages that show `to_ut3().norm()` returning zero and
+  `ut3_norm` wrong on unsquashed input, and their squash-first advice.
 
 When one of these is fixed, the page that documents it will fail the drift guard, which is the
 prompt to update the page. Those are marked **(on a page)**.
+
+## Most serious: two silent wrong answers on the uniform layer (found 2026-12-04, wave 1)
+
+Both reproduce on the released library (`main`, 2026.5.0) and on the refactor head, were found by
+the writer of `docs/howdoi/checking.md`, reproduced independently by its critic, and reproduced a
+third time by hand. Neither raises or warns.
+
+A. **`UT3Tangent.to_ut3()` returns a uniform T3 whose default `norm()` is 0.** With
+   `ux = UniformTuckerTensorTrain.from_t3(TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))`,
+   `u = UNIFORM_MANIFOLD.randn(UNIFORM_MANIFOLD.frame(ux))`, `t = u.to_ut3()`:
+   `t.norm()` is `0.0` (dense norm 9.77); `t.norm(use_orthogonalization=False)` is right;
+   `t.inner(...)` is wrong; `t.allclose(t)` is `False`; `t.to_dense()` is right;
+   `t.squash_tails().norm()` is right. `t.tt_ranks` reads `[1 6 4 1]`, so the boundary ranks are 1
+   but the masks are evidently not in the form the orthogonalized norm assumes. Same on a 4-mode
+   input (norm 1.8e-15 against 8.92).
+B. **Backend `ut3_linalg.ut3_norm` (default, orthogonalizing) is wrong on the output of
+   `ut3_add`**, which is not tail-squashed: 608.04 against a true 1630.08 for two random T3s of
+   shape `(10, 11, 12)`. Right after `ut3_operations.ut3_squash_tails`, and the frontend
+   `(ux + uy).norm()` is right because the frontend `+` squashes. The critic's narrowing: wrong
+   exactly when a boundary TT mask is not `[True, False, ...]`; gaps on interior edges are
+   harmless; `ut3svd` output is fine (it squashes first).
+
+A and B look like one cause (the orthogonalized uniform norm and inner product assume
+prefix-form boundary masks). Suggested test to add: the exact-mask and garbage-padding tests of
+`docs/contributor/testing_strategy.md`, applied to `ut3_norm` / `ut3_inner` on unsquashed input.
+The checking page shows both and tells the reader to squash first.
+
+C. Related, from the same review: in float32 (jax without x64) `allclose` with its default
+   `rtol=1e-5` returns `False` on correct `t3svd` results of a 4-mode T3 for 8 of 8 seeds (the
+   distance computed in compressed form carries 5e-5 to 9e-5 of roundoff relative to the norm),
+   and the property checkers keep `atol=1e-9` on jax, so `frame.allclose(frame)` can be `False`.
 
 ## Arithmetic
 
@@ -74,8 +127,12 @@ prompt to update the page. Those are marked **(on a page)**.
     "Slices and reshapes")**
 16. `UniformTuckerTensorTrain.sum_stack` takes no `axis`, unlike the ragged one (the source says
     this is deliberate and deferred). **(on a page)**
-17. No backend function makes gauged random variations, so the backend tangent programs take their
-    data from the frontend's `.data`.
+17. (Withdrawn, 2026-12-04.) An earlier note said no backend function makes gauged random
+    variations. The ragged backend can: `fv_operations.fv_variations_randn`, then
+    `tv_operations.tv_orthogonal_gauge_projection`; frames come from
+    `fv_conversions.t3_orthogonal_representations`. What is still missing: a UNIFORM constructor
+    for random variations (the tangent-vectors page fills the supercores by hand), and a backend
+    constructor for corewise-geometry variations.
 18. `backend/t3_operations.py` still contains a commented-out `t3_sum_stack`, next to the live one
     in `t3_linalg`.
 
@@ -117,3 +174,15 @@ prompt to update the page. Those are marked **(on a page)**.
     library message.
 28. `docs/glossary.md` still defines "jet" as order-stacked derivatives; on the branch a jet is
     Taylor coefficients. (The refactor's documentation slice, P19, presumably covers this.)
+
+## Geometries (wave 1, 2026-12-04)
+
+29. **`COREWISE.retract` on a manifold tangent vector returns a wrong point without raising.**
+    `COREWISE.retract(0.001 * u)` with `u = MANIFOLD.randn(MANIFOLD.frame(x))` lands far from
+    `x + 0.001 u` (further than ten times the length of the step), because the corewise retraction
+    adds the variations to the frame's cores, and a manifold frame's cores are not the cores the
+    corewise geometry expects. `MANIFOLD.retract` on a corewise vector does raise, in safe mode.
+    **Nick (2026-12-04): this is an unusual operation; undecided whether to allow it with a
+    warning, raise, or do something else. Look into it later.** A silent wrong answer, but not in
+    the promoted set unless Nick says so. **(on a page: `tangent_vectors.md`, "The two
+    geometries")**

@@ -20,7 +20,7 @@ program in the section its heading links to.
 
 | To compute | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Sum (ranks add) | [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | [`t3_add(x, y)`](#t3toolbox.backend.t3_linalg.t3_add) | [`ut3_add(x, y)`](#t3toolbox.backend.ut3_linalg.ut3_add) |
+| Sum (ranks add) | [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | [`t3_add(x, y)`](#t3toolbox.backend.t3_linalg.t3_add) | [`ut3_add(x, y)`](#t3toolbox.backend.ut3_linalg.ut3_add), then [squash](#uniform-supercores) |
 | Difference (ranks add) | [`x - y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__sub__) | `t3_add(x, t3_scale(y, -1.0))` | `ut3_add(x, ut3_scale(y, -1.0))` |
 | Scalar multiple (ranks unchanged) | [`2.5 * x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), [`x / 4`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__truediv__), [`-x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__neg__) | [`t3_scale(x, 2.5)`](#t3toolbox.backend.t3_linalg.t3_scale) | [`ut3_scale(x, 2.5)`](#t3toolbox.backend.ut3_linalg.ut3_scale) |
 | Shift by a number (each rank + 1) | [`x + 1.5`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__), ragged only | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.t3_linalg.t3_plus_scalar) | none |
@@ -668,11 +668,33 @@ True
 (3, 4, 12) (3, 3, 4, 3)
 ```
 
+The frontend `+` also resets the boundary TT ranks to 1, with
+[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails); `ut3_add` alone does
+not. **Squash a sum before taking its norm or an inner product.** On an unsquashed sum,
+`ut3_norm` and `ut3_inner` return a wrong number without complaint:
+
+```python
+from t3toolbox.backend import ut3_operations
+
+s = ut3_linalg.ut3_add(x, y)  # boundary TT ranks 2
+print(np.isclose(ut3_linalg.ut3_norm(s), np.linalg.norm(X + Y)))        # wrong
+print(np.isclose(ut3_linalg.ut3_inner(s, x), np.sum((X + Y) * X)))      # wrong
+
+s = ut3_operations.ut3_squash_tails(s)
+print(np.isclose(ut3_linalg.ut3_norm(s), np.linalg.norm(X + Y)))
+print(np.isclose(ut3_linalg.ut3_inner(s, x), np.sum((X + Y) * X)))
+```
+
+```text
+False
+False
+True
+True
+```
+
 To go between the two kinds of raw data, use
 [`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) and
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3). The frontend `+` also resets the
-boundary TT ranks to 1, with
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails); `ut3_add` alone does not.
+[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3).
 
 ## Backend: tangent vectors
 

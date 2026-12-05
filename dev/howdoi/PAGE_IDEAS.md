@@ -14,6 +14,19 @@ the right balance; adding more to it would reduce variance at the cost of bias, 
 - convert between ragged and uniform representations? (`ragged_uniform.md`; T3s, tangent
   objects, weights)
 
+## Wave 1 of step 7 (writer and critic pairs), 2026-12-04
+
+- create a T3, read it back, and save it? (`create.md`; items 1 and 2)
+- work with tangent vectors? (`tangent_vectors.md`; item 3)
+- check a result against the dense tensor, and compare two objects? (`checking.md`; item 18)
+
+All three signed off by their critics; the exchanges are in `dev/howdoi/reviews/<page>/`. Nick
+confirmed the mathematics of the passages flagged to him (project versus project oblique, the
+retraction's quadratic error, not expanding a distance into norms and inner products).
+
+Proposed wave 2: 20 (sums and marginals), 19 (outside tools, the flattening half), 7 with 30
+(change ranks).
+
 ## Follow-ups owed to the refactor
 
 - **`ragged_uniform.md`: add packing and unpacking of per-mode vectors** (`PackedVectors`,
