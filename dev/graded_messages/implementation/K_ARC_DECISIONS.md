@@ -1561,3 +1561,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      **Made the rule of this arc:** the gate's docs steps (the page doctests, Sphinx `-W`) are always run on a copy
      made from the commit plus the part's steps, never on the working tree. Written into the agents' brief and the
      resume file.
+173. **K6's part R signed off by its reviewer in round 1** (2026-12-04, 23:14 CT; no blocking or should-fix finding;
+     "K6 can be squashed and pushed as it stands"). Its evidence: the remake equal to the working tree; the suite
+     with the value witness (the closer's numbers); the tally by label (52 nodes differ, each on the list it wrote
+     from the design before seeing the build, or a renamed or folded destination of a listed node, or one of entry
+     170's three, which it checked site by site); **no value moved** (the battery; 359 arrays; 41 rows on the member
+     and the optimizers with a padded start and the cone; **of 13,048 calls of the helpers in the suite with an
+     input part T also recorded, 13,030 identical, the other 18 the designed change of the scales' container from a
+     `ValueError` to a `TypeError`**); 151 of 151 rows, 146 again under `jit`; the member through all three call
+     sites; the fold assertion by assertion; its 20 mutants and the builder's 12; the static checks; Sphinx on a
+     copy, the three changed passages rendered whole; the slow tier serially (81 passed, 28,795 subtests); the
+     floor. **Its one minor is fixed in K6, as one more step (`R13`, texts only):** a docstring and a comment that
+     still say "the frontend's two `rescale_coordinates` functions" in code font, naming a function that no
+     longer exists (the signed-off prose's own words: changed after the sign-off, marked so); I read the step's
+     diff myself in place of a second review round.
