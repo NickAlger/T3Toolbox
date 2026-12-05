@@ -1725,3 +1725,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      always; other values on the real slots by the numerical check of safe mode). For P19, from the builder's scan:
      `docs/numerical_contracts.md`'s row on `fitting.LocalModel` ("checked numerically") and two decision-record
      sentences in the contributor catalog state the old behaviour.
+186. **From part ABC's reviewer's preparation** (2026-12-05, 08:03 CT; on its own remake: all 60 rows that are not
+     known gaps bitwise equal between their clean and junk runs; the junk landing in every padded slot by a check
+     that derives the real regions independently; the registry mutated six ways still killing every one of 19
+     library mutants, so it has no single point of vacuity; the page followed from a new function without a case
+     to a green registry). **Three small points taken, as one more step of part ABC (tests and the page only):**
+     a row for a frame supplied by the caller (`local_model(frame=)`, `newton_cg(start_frame=)`: the same kind of
+     code as the guard part D fixed; it holds today; about two lines); an assertion that every row compares at
+     least one array (a row returning a type the registry does not read would otherwise compare nothing); the
+     page's sentence that every case asserts zero padding made exact (where a row names its padding). **Not
+     taken** (observations): the junk generator's order under plain `unittest`; the helpers' landing test reading
+     one member per helper; an unused counter. Recorded for the backlog with the corewise gap: `UT3Tangent.to_ut3`
+     and the frontend batch's `take` pass padding through (real values equal).

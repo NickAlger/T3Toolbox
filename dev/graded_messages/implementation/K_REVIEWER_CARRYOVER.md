@@ -1326,3 +1326,25 @@ fast path, 0.07 ms). Suite on the frozen tree 2,066 passed / 96,054 subtests; ta
 1 FEWER, all designed; 28 of 28 mutants killed (`b_mutants_D.py`, targets by class); values bitwise on three
 batteries. **Part ABC's "before":** `scratchpad/k7_build_reviewer/runs/F_v.log.gz`, frozen tree `F/`, remake `R/`.
 Nothing of mine is running.
+
+## K7, part ABC's reviewer: prepared (2026-12-05, before part ABC's handover)
+
+A fresh reviewer for part ABC (Claude). **Plan: `k7/PARTABC_REVIEWER_PLAN.md`.** Scratch
+`scratchpad/k7_partABC_reviewer/`: `abc/` = `f832a93a` + D1..D11 + ABC1..3 (no D12, a docstring step), `d/` = without
+ABC, `out/` the records. **My tools (`k7/reviewer_tools/c_*`, `PYTHONPATH=<tree>`, `python -B`):** `c_rows.py` (every
+row clean vs junk, EQ/DIFF; a non-known DIFF is a leak); `c_landing.py` (the junk's landing checked independently: real
+regions as prefix boxes of the ragged cores' shapes; real slots bitwise the clean Env's; the frontend objects hold the
+junked arrays; no input changed by the rows); `c_names.py` (each row reaches the function it is named for: a counter
+wrapped around the target, descriptors kept); `c_registry_self.sh TREE OUT` (mutants of the registry itself x the 16
+door mutants of `k7/mutate.py` and three of mine: `apply`, `phantom`, `tanpad`); `c_enum.py`, `c_extra_rows.py` (the
+frontend's unlisted candidates through the registry's harness); `c_helper_scan.py` (static) and `c_helper_log.py`
+(pytest plugin, `-p c_helper_log` with `C_HELPER_LOG`: who calls which helper, which `junk`, whether junk landed);
+`c_page_follow.sh TREE OUT` (a contributor adds a sampling function and follows the page); `c_suite.sh` (plain `-v`
+suite, detached, PID).
+**On `abc/`:** every non-known row EQ (no leak), the 4 known rows DIFF in their padding only; every row has leaves;
+the landing independent check clean; 64 rows reach their names; the builder's mutant rows reproduce (product_D 45,
+finite 0, no-op writer 45, new utv name 2, known without reason 1); the seed tools 3 of 3 / 0 of 3 on
+`test_zero_reference.py`; the floor (`tttt`) registry 7 passed. Registry self-mutants: `self`, `masks`, `leavestan`,
+`wrongcall` pass on the correct library (its self-checks do not see them), `padtan` is caught (the known row's
+padding check); but under every harness mutant every library mutant is still killed (the finite check backs the
+clean comparison at the doors), and `c_names.py` catches `wrongcall`. Nothing of mine is running.
