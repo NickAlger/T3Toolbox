@@ -1273,3 +1273,23 @@ What a build reviewer inherits:
   failures, the non-finite 45; the no-op junk writer 34 (30 landing subtests and the 4 known rows).
 - Scratch `scratchpad/k7_reviewer2/`: the trees deleted (remake: `git archive HEAD`, then `proto_lib.py` /
   `helpers_hostile.py`); `mut/` keeps the mutant logs. Nothing of mine is running.
+
+### K7 design: signed off (round 3, 2026-12-05); for the fresh build reviewers
+
+`K7_DESIGN_REVIEW_r3.md`: **SIGN OFF** on revision 2. One minor for the builder (n1: `TestTheHelpersJunk` also checks
+the start's Tucker supercore). Two parts on `k7-wip`: **D** (library + its tests) first, then **A+B+C** (registry,
+`tests/_hostile.py`, the helpers, the two `TestKpAtTTSlack` controls, the page). What to rerun first:
+- **Remake the prototype to diff against:** `git archive` the start, then `python -B k7/proto_lib.py TREE` (part D),
+  then `python -B k7/helpers_hostile.py TREE` and copy `k7/proto/test_junk_coverage.py` into `TREE/tests/` (A, B). A
+  built part D should differ from the `proto_lib.py` tree only in the prose-only texts (E7, E8/E9 fixes,
+  `frame_form`'s paragraph, the `Raises` items, the `corewise_equal` docstrings).
+- **Part D:** `k7/members_today.py` (expect `records/members_r2_tD.txt`: one `TypeError` for every reader, the
+  oracle's sums-only query included), `store_refusals.py`, `g1_check.py` (`records/g1_check_r2_tD.txt`),
+  `s4_fixes.py`, and `k7/reviewer_tools/r2_partD.py` (F6 for `f` and `y_block_sumsq` alike; G-1 refused in safe,
+  unsafe and `jit` with "other rank masks").
+- **Part A+B+C:** `k7/r2_registry_mutants.sh TREE OUT` (22 rows equal to `records/r2/r2_registry_mutants.tsv`: 18
+  mutants killed, finite-core control 0, no-op junk writer 44, a helper's junk off 2); `k7/r2_seed_check.sh TREE
+  tests/test_uniform_probing.py OUT` (17 of 17 the same; I checked it fails, 0 of 17, with a module-global counter in
+  `_hostile.rng()`); `test_sampling_uniform.py` whole (27 passed, 2 skipped, 5,357 subtests); the helpers'
+  `test_dispatch.py` tests by `-k` (list in round 2's section above); `TestTheTwinsWithJunk` still present.
+- My round-3 scratch (`scratchpad/k7_reviewer2/r3*`) is deleted; nothing of mine is running.

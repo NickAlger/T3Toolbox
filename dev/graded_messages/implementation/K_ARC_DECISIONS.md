@@ -1683,3 +1683,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      wrongly (frames differing in the padding only, safe mode) and accepts wrongly (frames of other masks, unsafe
      mode and under `jit`): P19's "Fixed" line names both halves. The engine's member check is as small as
      drafted and refuses nothing that runs.
+181. **K7's design signed off in round 3 and approved** (2026-12-05, 04:56 CT; `K7_DESIGN_NOTE.md` revision 2,
+     `k7/prose_edits.md`, `K7_DESIGN_REVIEW_r3.md`). The reviewer remade the prototype: the registry 7 tests, 108
+     subtests, about 2 seconds (22 enumerated names, 35 frontend entries, 64 rows, 4 known gaps); all 18 mutants
+     killed, the controls behaving as they must; the helpers' junk the same forward and in reverse (and not, with
+     the old counter put back: the check can fail); one verdict for a non-array member on every query; the tangent
+     at other rank masks refused in every mode. One minor for the builder (the helpers' landing test also checks
+     the Tucker supercore). **The build: two parts on the side branch `k7-wip`, as step scripts:** part D, the
+     library changes and the tests that pin them (new refusals, the same-frame guard's fix: reviewed alone); then
+     part ABC, the registry, the junk module, the shared helpers, the two controls and the page (tests and one
+     page only). One part would not do: the registry fails on today's library, by the guard's bug.
