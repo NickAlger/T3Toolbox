@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 12:12 CT: K0 to K7 complete; a mini-arc on corewise masks in its plan phase; otherwise paused)
+## 0. RESUME HERE (written 2026-12-05, 14:43 CT: K0 to K7 complete; the corewise mask mini-arc landed; the doubled-allclose fix in progress; otherwise paused)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -29,13 +29,10 @@ happened since, and where to pick up:**
   argument on the corewise functions** ("very simple light edits ... I do not want to see this slice spill over
   into anything complicated"): (a) survey `t3toolbox/corewise.py`; (b) `mask=` on the functions that compare or
   reduce, `None` meaning today's behaviour; (c) wire it in where a uniform object calls them. One implementer and
-  one reviewer, Opus, **medium effort**, no required reading of the tensor class. **State (12:35 CT): the maintainer approved the plan (entry 190: "J1: Yes, compare real slots only. J2:
-  Option B."), with its reviewer's four changes. The implementer is editing directly on the side branch
-  `corewise-mask` (checked out) and then runs the gate once (the suite, the slow tier, the docs steps on a copy,
-  the floor) and writes `corewise_mask/HANDOVER.md`.** When it reports: back up the unreviewed tree (changed
-  files by name; a branch `corewise-mask-unreviewed-backup`), commit the records, one review by the plan's
-  reviewer (the diff; J2 bitwise on finite padding; the tests able to fail; the size against the plan); on sign-off
-  commit ("corewise: an optional mask ..."), squash onto `graded-messages`, push, CI, a line in `LOG.md`. **Then, ordered by the maintainer (entries 192, 193): a small fix of its own, right after the mini-arc lands:
+  one reviewer, Opus, **medium effort**, no required reading of the tensor class. **DONE (entry 196): squashed onto `graded-messages` (`8cea63d9` code, `19d19955` records) and pushed
+  2026-12-05; its CI run is watched (if `LOG.md` has no line on it, read CI and add one).** **IN PROGRESS (14:43 CT), ordered by the maintainer (entries 192, 193), on the short branch `allclose-fix`
+  (checked out): one implementer (Opus, medium effort) editing directly, notes in `allclose_fix/NOTES.md`; then
+  one light review by the mask mini-arc's reviewer; commit, squash, push, CI, a line in `LOG.md`. The fix:
   three classes (`T3Frame`, `T3Variations`, `UT3Variations`) define `allclose` twice and the OLDER definition
   is the live one (since 2026.2.0): delete the three older definitions, put the mask wiring of
   `UT3Variations.allclose` on the surviving one, tests for the symmetric reference and the default tolerance, a

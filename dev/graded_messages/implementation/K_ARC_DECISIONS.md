@@ -1840,3 +1840,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
      numpy's warning for `inf` in the padding is not silenced. About three hours from the maintainer's word to the
      commit, most of it the gate's runs. For P19: uniform `corewise_equal` reads the real slots (a change of
      released behaviour).
+197. **The doubled `allclose` is fixed** (2026-12-05, 15:21 CT; `fb85c74b` on the short branch; entries 192, 193): the three
+     older definitions deleted (39 lines); the mask wiring on the surviving `UT3Variations.allclose`; tests, and a
+     scan test that no class defines a method twice. One fix beyond the order, reported by the implementer and
+     judged minimal by the reviewer: the newer `T3Variations.allclose`, which had never run, did not raise on
+     operands of different stack shapes as its docstring says: three lines. One implementer, one review (sign off,
+     nothing to change; it also ran the three methods under `jit`), the suite once: about forty minutes. For P19:
+     a "Fixed" line (the three methods now behave as the 2026.2.0 notes said).

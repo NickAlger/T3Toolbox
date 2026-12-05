@@ -1990,3 +1990,18 @@ numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs.
 **Paused (2026-12-05, 11:53 CT) at the maintainer's word** (`K_ARC_DECISIONS.md` 183: "Once K7 is complete, please
 pause."): no further slice is started and no agent launched until he says so. Next on his word, before P17: the
 small `from_t3` slice and the seed-route slice for `c`.
+
+### The corewise mask mini-arc (2026-12-05): an optional `mask=` on the corewise functions
+
+Ordered by the maintainer after K7 as light work (`K_ARC_DECISIONS.md` 189, 190, 196; `corewise_mask/PLAN.md`,
+`PLAN_REVIEW.md`, `HANDOVER.md`, `REVIEW.md`): a plan of two pages shown to him, direct edits, one review, the gate
+once. Commit `8cea63d9` on `graded-messages`. `corewise_equal`, `corewise_dot`, `corewise_stack_dot` and the four
+functions built on them take an optional mask; the uniform classes' `corewise_equal` reads the real slots only (a
+change of behaviour documented in 2026.5.0, for P19); the uniform tangent's inner product selects by its masks.
+Suite 2,083 passed, 7 skipped, 1 xfailed, 96,223 subtests. CI green on both legs, the examples and the docs.
+
+### The doubled `allclose` fixed (2026-12-05)
+
+`T3Frame`, `T3Variations` and `UT3Variations` each defined `allclose` twice, the older definition live since
+2026.2.0 (`K_ARC_DECISIONS.md` 192, 193, 197; `allclose_fix/NOTES.md`, `REVIEW.md`). The older definitions are
+deleted; a test fails if a class defines a method twice. Suite 2,088 passed, 7 skipped, 1 xfailed, 96,229 subtests.
