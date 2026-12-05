@@ -1,0 +1,11 @@
+== safe mode
+   (a) junk in the padding                        accepted; the values of the model's own frame, bitwise: True
+   (b) one real slot moved                        refused: trial tangent must live at the model's frame (it is at a different frame); run inside safety.unsafe() to skip 
+   (c) other rank masks (a valid tangent there)   refused: trial tangent must live at the model's frame: its frame has other rank masks, a different tangent space
+== unsafe mode
+   (a) junk in the padding                        accepted; the values of the model's own frame, bitwise: True
+   (b) one real slot moved                        accepted; the values of the model's own frame, bitwise: True
+   (c) other rank masks (a valid tangent there)   refused: trial tangent must live at the model's frame: its frame has other rank masks, a different tangent space
+== under jax.jit (the frame a traced leaf; the masks aux)
+   (a) junk in the padding                        ACCEPTED
+   (c) other rank masks                           refused: trial tangent must live at the model's frame: its frame has other rank masks, a different tangent space
