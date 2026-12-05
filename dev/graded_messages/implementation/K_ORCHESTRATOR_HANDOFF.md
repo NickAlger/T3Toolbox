@@ -29,11 +29,14 @@ happened since, and where to pick up:**
   argument on the corewise functions** ("very simple light edits ... I do not want to see this slice spill over
   into anything complicated"): (a) survey `t3toolbox/corewise.py`; (b) `mask=` on the functions that compare or
   reduce, `None` meaning today's behaviour; (c) wire it in where a uniform object calls them. One implementer and
-  one reviewer, Opus, **medium effort**, no required reading of the tensor class. **State (12:22 CT): the plan (`corewise_mask/PLAN.md`) and its one review
-  (`corewise_mask/PLAN_REVIEW.md`: ready, with four small changes) are written and SHOWN TO THE MAINTAINER, with
-  two judgement calls for him (J1: uniform `corewise_equal` compares the real slots only, a released behaviour
-  changing; J2: whether the uniform tangent's inner product selects instead of multiplying). WAIT FOR HIS WORD
-  before any edit.** After his word: direct edits on a short side branch (no
+  one reviewer, Opus, **medium effort**, no required reading of the tensor class. **State (12:35 CT): the maintainer approved the plan (entry 190: "J1: Yes, compare real slots only. J2:
+  Option B."), with its reviewer's four changes. The implementer is editing directly on the side branch
+  `corewise-mask` (checked out) and then runs the gate once (the suite, the slow tier, the docs steps on a copy,
+  the floor) and writes `corewise_mask/HANDOVER.md`.** When it reports: back up the unreviewed tree (changed
+  files by name; a branch `corewise-mask-unreviewed-backup`), commit the records, one review by the plan's
+  reviewer (the diff; J2 bitwise on finite padding; the tests able to fail; the size against the plan); on sign-off
+  commit ("corewise: an optional mask ..."), squash onto `graded-messages`, push, CI, a line in `LOG.md`. Then
+  report to the maintainer; the pause of entry 183 holds for everything else. After his word: direct edits on a short side branch (no
   step scripts, no parts), one review, the gate (docs steps on a copy), squash, CI. **Also open with him:** the
   list of known padding gaps (given to him 2026-12-05; his rule: what a function returns has zero padding; what an
   object merely holds keeps its junk; no fix ordered yet), and a talk about process, after these two items.
