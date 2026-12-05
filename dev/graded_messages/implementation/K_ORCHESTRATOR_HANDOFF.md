@@ -37,8 +37,10 @@ happened since, and where to pick up:**
   On each handover: back up the unreviewed tree (a temporary index, each changed file by name, a branch
   `k7-part<X>-unreviewed-backup`), commit the records by name, hand to the reviewer (first long run before
   reading); on sign-off commit the part and delete the backup. After part ABC: the log's entry ("K7 complete":
-  the packing sub-arc K0 to K7 is then done), squash onto `graded-messages`, push, CI on both legs. **Then, before
-  P17:** the small `from_t3` slice and **the seed-route slice for `c`** (entries 144, 145;
+  the packing sub-arc K0 to K7 is then done), squash onto `graded-messages`, push, CI on both legs. **THE MAINTAINER'S INSTRUCTION (2026-12-05, 05:21 CT): "Once K7 is complete, please pause." When K7 is
+  squashed, pushed, its CI read and the log written: STOP. Start no further slice, launch no agent; report to him
+  that K7 and the packing sub-arc are complete and wait for his word.** What would come next, only on his word,
+  before P17: the small `from_t3` slice and **the seed-route slice for `c`** (entries 144, 145;
   `dev/validator/FOR_THE_REFACTOR.md` item 1), each with plan and implementation phases. **A lesson for the
   orchestrator (entry 177): weigh a design against the size of its goal before taking it to the maintainer; a
   number measured with the existing guards switched off is not evidence for a new guard.**

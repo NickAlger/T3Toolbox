@@ -1704,3 +1704,6 @@ Disk: 19 GB free now (8 GB when the session stopped).
      stores' refusal is by the rule "not a tuple or a list" on a ragged frame and "not one array" on a uniform one,
      so a generator as a store, which ran in four readers, is refused: P19's line states the rule, not an example.
      Not taken: masking both frames when they are the same object costs nothing measurable.
+183. **The maintainer's instruction** (2026-12-05, 05:21 CT): "Once K7 is complete, please pause." When K7 is
+     squashed, pushed, its CI read and the log's entry written, no further slice is started and no agent launched:
+     I report that K7 and the packing sub-arc K0 to K7 are complete, and wait for his word.
