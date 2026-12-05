@@ -1847,3 +1847,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      operands of different stack shapes as its docstring says: three lines. One implementer, one review (sign off,
      nothing to change; it also ran the three methods under `jit`), the suite once: about forty minutes. For P19:
      a "Fixed" line (the three methods now behave as the 2026.2.0 notes said).
+198. **The maintainer rules on the unscaling's TT supercore, with his reasoning** (2026-12-05, 16:15 CT; the survey's
+     finding 3; a firm decision): **zeroing the junk entries of the TT cores in `ut3_unscale_coordinates` is right;
+     it stays as K5 built it.** His two tests, which are the way to read entry 191's rule: **(1) the contract:**
+     "the tt cores and tucker cores are considered as one unit, representing a single t3, and the expectation of
+     the function is that this t3 will come back modified. The contract of the function is that the returned T3
+     represents a scaled version of the input T3. There is no contract on what that representation is ... In
+     contrast, the expectation of a returned tangent vector is that [it] is represented with respect to the same
+     frame as was given. Since equality of frames is considered by identity in many places, returning numerically
+     different frame supercores would mean that it is a different frame, as far as the library is concerned."
+     **(2) the practical analysis:** "nothing I can see would break if the tt cores are zeroed out (it seems safe),
+     while I can envision many workflows breaking if the frame cores are modified in a tangent vector (unsafe)."
+     So "carried" is not "any array that passes through unchanged": it is what the function's contract promises
+     to hand back as the same thing, and what downstream use depends on being the same. The survey's
+     recommendation on this finding is not taken; my ruling of entry 142 on it stands.
