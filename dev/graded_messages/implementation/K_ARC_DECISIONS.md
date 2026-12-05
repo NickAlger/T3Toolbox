@@ -1530,3 +1530,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      gets the shape's `ValueError` where the layer's rule would make it a `TypeError`; a list or tuple member of
      the sample is accepted while the scales' are refused (the design leaves sample members unchecked: a question,
      not a finding).
+169. **K6's part T approved and committed on `k6-wip`** (2026-12-04, 18:35 CT; signed off in round 1, no finding).
+     The reviewer's evidence: no library line between its frozen trees of A and T; the suite with its witness
+     (2,063 nodes the same by node and subtest label); **the witness per node: 13,530 calls of K6's functions on
+     each side, 0 nodes differing** (184 with the same values through the new names; a call converted to the wrong
+     kind's function would show as another kind or a raise); the old names called at run time only in the 8 nodes
+     the handover lists; the converters' entries case an honest keep (the old function runs and its result is
+     asserted as before); 11 mutants killed before and after the conversion, no kill lost; the two pages and the
+     six examples on both trees; every dict keyed by the kind, and the subprocess scripts the witness cannot reach,
+     read by hand.

@@ -1212,3 +1212,11 @@ the six bars and their checks, entry 167's two points decided, my mutants, what 
 - **Not in the steps as of `f084d718`:** decision 167's renames of `tests/test_dispatch.py`'s labels and local names
   that carry the old functions' names (`'derivatives_to_taylor' + tag`, ...). Expected with the handover.
 - Nothing of mine is running.
+
+### K6, the build reviewer: part T reviewed (2026-12-04)
+
+`K6_partT_REVIEW_r1.md`: **SIGN OFF**, no finding. Suite on T with the witness: 2,055 passed, 95,790 subtests; tally A
+vs T 2,063 SAME by label; witness 0 DIFFER (184 SAME-VALUES, 20 SAME, 13,530 calls each side); old names at run time
+only in handover §3's 8 nodes; kill sets of 11 mutants: none lost. **Part R's "before" for values:**
+`scratchpad/k6_build_reviewer/runs/T.gw*.jsonl`, `runs/T_v.log.gz`, frozen tree `T/`. `b_mutants.py` takes
+`B6M_TARGETS` to override the targets (kill-set comparisons); `b_examples.sh` runs the six examples on two trees.

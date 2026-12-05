@@ -120,6 +120,8 @@ def copy(tree, dest):
 
 
 def main():
+    if os.environ.get('B6M_TARGETS'):                  # override every mutant's targets (a kill-set comparison)
+        MUTANTS[:] = [m[:4] + (os.environ['B6M_TARGETS'],) + m[5:] for m in MUTANTS]
     if sys.argv[1] == 'list':
         for m in MUTANTS:
             print('%s  %-55s  %s' % (m[0], m[5], m[4]))
@@ -150,7 +152,7 @@ def main():
         code, failed, tail = run_pytest(dest, targets_m)
         failed = [f for f in failed if f not in base_failed]      # a node red on the baseline kills nothing
         verdict = 'KILLED' if failed else ('ERROR' if code not in (0, 1, 5) else 'SURVIVED')
-        print('%s %s  %s\n     %s\n     killers: %s' % (mid, verdict, what, tail, failed[:6]), flush=True)
+        print('%s %s  %s\n     %s\n     killers: %s' % (mid, verdict, what, tail, failed), flush=True)
         shutil.rmtree(dest)
 
 
