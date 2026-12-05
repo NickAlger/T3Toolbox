@@ -1625,3 +1625,26 @@ Disk: 19 GB free now (8 GB when the session stopped).
      failing on an unclassified one; its cases asserting that the junk landed, with a clean run that is clean and
      non-finite junk where a mask is held; an identity scan against a bypass of the door; the same-frame fix
      comparing the masks too; a transpose's padding judged by masks derived from the input frame).
+177. **The maintainer on K7's mechanism** (2026-12-05, 03:55 CT; his words: "This feels like an overly complicated
+     solution which arises when trying too hard to satisfy mis-specified constraints ... Automatically preventing
+     drift in the uniform layer padding is a small goal in the grand scheme of the library, but the proposed
+     solution involves a complete restructuring of the way testing is done."). **I agree and withdraw the
+     recommendation of entry 176 for the plugin.** What went wrong in my judgement: I let a proxy become the goal
+     (the share of the suite's engine calls that see junk) and passed on a number that flattered the plugin (six of
+     eight selection mutants surviving) which was measured with the dedicated junk tests switched off: those tests
+     exist, since K5, and are what pins the invariant. **From the goal:** after K5 the invariant lives at a few
+     doors (the engine, the oracle's query, the unscaling), each selecting by its mask on entry and on exit, pinned
+     by dedicated tests and their mutants. What is unguarded is narrow: a new public uniform function with no junk
+     case; code outside the doors that reads padded data given by the caller (the same-frame guard's bug; the
+     frontend methods, the local models and the optimizers see no junk in any test today); an edit on a path the
+     dedicated tests do not run. **The lean design, recommended to him:** (A) one coverage test: a registry of the
+     public uniform sampling surface (the plan's list, enumerated from the modules so that a new name without a
+     case fails, and a short hand-written list of the frontend's entry points), each case run with hostile and
+     with clean padding built by the test itself, real parts bitwise equal and output padding zero; (B) the plan's
+     literal reading: the few shared test helpers hostile by default with a keyword to opt out; (C) the rule
+     written once in the testing page; (D) what never depended on the mechanism (the guard's fix, the refusals,
+     the carried tests). No plugin, nothing wrapped, no classification of every module (that ruling of 176 is
+     withdrawn too: a new module is a stated residual). The second implementer is redirected: it writes the lean
+     design as revision 1 with six measurements for his decision (among them the mutants with the dedicated tests
+     left on, and what the lean design does not catch that the plugin did). His confirmation is pending; nothing
+     is built.
