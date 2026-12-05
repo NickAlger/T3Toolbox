@@ -1999,3 +1999,9 @@ once. Commit `8cea63d9` on `graded-messages`. `corewise_equal`, `corewise_dot`, 
 functions built on them take an optional mask; the uniform classes' `corewise_equal` reads the real slots only (a
 change of behaviour documented in 2026.5.0, for P19); the uniform tangent's inner product selects by its masks.
 Suite 2,083 passed, 7 skipped, 1 xfailed, 96,223 subtests. CI green on both legs, the examples and the docs.
+
+### The doubled `allclose` fixed (2026-12-05)
+
+`T3Frame`, `T3Variations` and `UT3Variations` each defined `allclose` twice, the older definition live since
+2026.2.0 (`K_ARC_DECISIONS.md` 192, 193, 197; `allclose_fix/NOTES.md`, `REVIEW.md`). The older definitions are
+deleted; a test fails if a class defines a method twice. Suite 2,088 passed, 7 skipped, 1 xfailed, 96,229 subtests.
