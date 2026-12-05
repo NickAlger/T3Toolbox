@@ -1817,3 +1817,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      echo selected on exit; `ut3_unscale_coordinates`' TT supercore (an `assertIs` on it was converted in K5); a
      frame given by the caller to the local model or the optimizers; the batch's operations; every test whose
      identity or bitwise assertion was weakened during K2 to K7; the sentences that state the rule.
+195. **The maintainer on process** (2026-12-05, 14:06 CT; the discussion after the arc, begun). His observations: the
+     arc, and above all the K slices, became over-complicated: K7's first design out of proportion; a rule of good
+     hygiene ("generous in what a function accepts, strict in what it returns") codified and then taken too far (a
+     carried frame nearly modified); functions of forty lines of comment and ten of checks around a one-line
+     operation; a task he expected to take "a few slices of a few hours each" taking a week; plan documents so many
+     and scattered that he could not follow the points put to him and is sure he decided some things suboptimally.
+     His diagnosis: "trying too hard to satisfy mis-specified constraints, rather than taking a look at the
+     constraints themselves ... where the constraints came from; their spirit and limitations"; worst after a new
+     agent or a compaction; compounded by his tentative agreements being recorded as hard decisions, and by the
+     required reading that agents copy literally. He has no fixed remedy and warns that a process fix can itself
+     become dogma. **This log is itself part of what he describes: its entries record what was decided and rarely
+     the purpose and the limit; an entry is not thereby a hard constraint.** The orchestrator's reply and what was
+     agreed follow in the conversation; nothing in the process is changed by this entry.
