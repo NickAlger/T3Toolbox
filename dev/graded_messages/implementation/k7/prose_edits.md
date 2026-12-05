@@ -465,3 +465,20 @@ page is done by K7; and the CHANGELOG lines: G-1 "Fixed" (released since 2026.2.
 refusal, in safe mode, of a tangent whose frame differs only in its padding, and the silent acceptance, in unsafe mode
 and under `jit`, of a tangent at a frame of other rank masks; the changed words of
 §0, the new refusals F1 to F6).
+
+## 6. Added after part D's sign-off (2026-12-05; the build review's minor): the guard's two docstrings in `fitting.py`
+
+Step `k7/steps/stepD12_guard_texts.py`, texts only. Since part D the frontend local model's same-frame guard refuses
+other core shapes, mode sizes or rank masks always, and only other values on the real slots by the numerical check.
+
+- The module docstring. Before: "a step at a different frame raises the numerical same-frame guard (skipped under
+  ``safety.unsafe()`` / a jax trace), like :py:class:`~t3toolbox.manifold.T3Tangent`." After: "a step at a different
+  frame is refused by the same-frame guard, like :py:class:`~t3toolbox.manifold.T3Tangent`'s: other core shapes, mode
+  sizes or rank masks always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other
+  values on the real slots by a numerical check (made in safe mode, skipped under ``safety.unsafe()`` and a jax
+  trace)."
+- `LocalModel`'s class docstring. Before: "must be a tangent at :py:attr:`frame` (the same-frame guard, numerical,
+  skipped under ``safety.unsafe()`` and a jax trace)." After: "must be a tangent at :py:attr:`frame`. The same-frame
+  guard refuses other core shapes, mode sizes or rank masks always (a structural check, in safe mode, under
+  ``safety.unsafe()`` and under a jax trace), other values on the real slots by a numerical check (made in safe mode,
+  skipped under ``safety.unsafe()`` and a jax trace)."

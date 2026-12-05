@@ -25,7 +25,7 @@ scratch-copy proof). Records: `k7/partD_progress.md`, `k7/partD_records/`, the s
     cd dev/graded_messages/implementation/k7/steps && BASE=f832a93a TREE=<dir> ./remake.sh D1_fitting \
         D2_sampling_variables D3_jets_data_preparation D4_texts D5_tests_ragged_sequences D6_tests_jets \
         D7_tests_data_preparation D8_tests_fitting D9_tests_sampling_uniform D10_tests_packed_frontend \
-        D11_shapes_first_and_a_number
+        D11_shapes_first_and_a_number D12_guard_texts
 
 `diff -r` of such a tree against the working tree shows only the other sessions' files, `docs/_build`, `docs/_static`
 and `docs/make.bat`'s line endings (a `git archive` export attribute).
@@ -45,6 +45,7 @@ and `docs/make.bat`'s line endings (a `git archive` export attribute).
 | D9 | `tests/test_sampling_uniform.py` | `TestTheCarriedCases`: unequal padded bond widths; the one-hot `'w'` dtype; 0/1 float masks; an entries index at `W = (0,)` | rev 0 §3.4 (b), (d), (e), (f) |
 | D10 | `tests/test_packed_frontend.py` | `test_pickle` rewritten (m3) | note §5 |
 | D11 | `fitting.py`, `backend/sampling_variables.py`, `backend/fitting.py`, two test files | decision 182: (1) the guard compares mode sizes and masks only once the supercores' shapes agree (a frame padded wider keeps "different core shapes", which D1 had turned into "other rank masks"); (2) the reader refuses a member with no axis (a number, a 0-d array) with the engine's own `ValueError` and words, taking `order` for them (the engine passes its own, the oracle the batch's), so that the oracle's own sums refuse it too | decision 182 |
+| D12 | `fitting.py` | texts only (the review's minor, after part D's sign-off): the module docstring and `LocalModel`'s class docstring called the same-frame guard numerical and skipped under `unsafe()`/a trace. Before (module): "a step at a different frame raises the numerical same-frame guard (skipped under ``safety.unsafe()`` / a jax trace), like :py:class:`~t3toolbox.manifold.T3Tangent`." After: "a step at a different frame is refused by the same-frame guard, like :py:class:`~t3toolbox.manifold.T3Tangent`'s: other core shapes, mode sizes or rank masks always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the real slots by a numerical check (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace)." Before (class): "must be a tangent at :py:attr:`frame` (the same-frame guard, numerical, skipped under ``safety.unsafe()`` and a jax trace)." After: "must be a tangent at :py:attr:`frame`. The same-frame guard refuses other core shapes, mode sizes or rank masks always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the real slots by a numerical check (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace)." Proof: applies once after D1-D11 on a copy from `f832a93a`; `fitting.py` parses to the same syntax tree but for these two docstrings; its doctests pass (6); `diff -r` of the copy against the working tree empty. No suite run (texts only). | the review's minor |
 
 The library after D1-D4 equals a `proto_lib.py`-applied tree but for the texts that are prose only
 (`partD_records/lib_vs_proto.diff`): E7, E8/E9 (prose §1.2-1.3, code the prototype does not carry), the docstring
@@ -296,8 +297,16 @@ A frame padded to other widths keeps the words "different core shapes (...)".
 - **Outside the slice (seen, not changed):**
   - the frontend `fitting.LeastSquaresBatch(...)` constructor accepts any member kind (`members_today.py`'s row "RUNS");
     it is checked later by `check` / the model's build;
-  - `fitting.py`'s module docstring still says that a step at a different frame "raises the numerical same-frame
-    guard"; true, though on the uniform layer the guard now also refuses other masks structurally.
+  - (closed by D12) `fitting.py`'s module and class docstrings called the guard numerical.
+  - D12's scan of `t3toolbox/` and `docs/` for other sentences calling the local model's guard purely numerical:
+    in the library, `_require_at_frame`'s own docstring opens with "else a NUMERICAL frame compare" but goes on to
+    state the structural checks (left as it is); the other hits are the tangents' own guards (`manifold.py`,
+    `uniform_manifold.py`: same-frame numerical for `T3Tangent`/`UT3Tangent`, true of them). Pages (P19's, not
+    changed): `docs/numerical_contracts.md` §`fitting.LocalModel`, "**FRAMES** — `p` must live at the model's
+    frame (checked numerically, identity fast path)"; the contributor catalog
+    `docs/contributor/numerical_contract_catalog.md` §`LocalModel (fitting)` ("today `_require_at_frame` identity →
+    `same_frame`") and its "blurs" item 1 ("The same-frame guard is labelled "structural" but is numerical
+    (`fitting._require_at_frame` ...)"), both decision records of 2026.2.0.
 
 ## 8. How to reproduce
 

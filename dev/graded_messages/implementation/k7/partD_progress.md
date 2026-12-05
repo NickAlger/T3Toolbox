@@ -59,4 +59,8 @@ Base: `k7-wip` head `f832a93a` (library, tests, docs, examples = `126b2b90` = K6
     cd dev/graded_messages/implementation/k7/steps && BASE=f832a93a TREE=<dir> ./remake.sh D1_fitting \
         D2_sampling_variables D3_jets_data_preparation D4_texts D5_tests_ragged_sequences D6_tests_jets \
         D7_tests_data_preparation D8_tests_fitting D9_tests_sampling_uniform D10_tests_packed_frontend \
-        D11_shapes_first_and_a_number
+        D11_shapes_first_and_a_number D12_guard_texts
+
+- 07:2x Step D12 (texts only, the review's minor): the module and `LocalModel` class docstrings of `fitting.py` state
+  the guard's structural and numerical parts. Proved on a copy (same AST but the two docstrings; doctests 6 passed),
+  applied, `diff -r` empty. Scan results in the handover §7.

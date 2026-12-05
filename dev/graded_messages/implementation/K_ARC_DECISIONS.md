@@ -1720,3 +1720,8 @@ Disk: 19 GB free now (8 GB when the session stopped).
      (`D12`):** two docstrings of `fitting.py` still call the same-frame guard numerical and skipped under
      `unsafe()` or a trace, which a user could rely on wrongly now that other shapes, mode sizes and rank masks are
      refused always. Not taken: masking both frames when they are one object (0.07 ms a call).
+185. **K7's part D approved and committed on `k7-wip`** (2026-12-05, 07:44 CT; `8293413d`), with the text step `D12`: I
+     read its diff on the tree (the two docstrings now say: other core shapes, mode sizes or rank masks refused
+     always; other values on the real slots by the numerical check of safe mode). For P19, from the builder's scan:
+     `docs/numerical_contracts.md`'s row on `fitting.LocalModel` ("checked numerically") and two decision-record
+     sentences in the contributor catalog state the old behaviour.
