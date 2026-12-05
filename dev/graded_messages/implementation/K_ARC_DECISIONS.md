@@ -1548,3 +1548,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
      coverage); one label that carries a line number of `optimizers.py` moves by the three lines part R adds above
      it. No assertion changed in any of the three. (K5's part S had the same kind of difference: a label carrying a
      line number.)
+171. **K6's part R closed** (2026-12-04, 21:28 CT; `K6_partR_HANDOVER.md`): the gate without its suite green (349
+     module doctests, 48 pages, 14 examples with output equal to part T's but for timings); the slow tier on three
+     files (81 passed, 28,795 subtests); the floor; the battery bitwise against the commit before part A; 151 of
+     151 rows; 12 of 12 mutants. **Sphinx `-W` on the working tree gave one warning, in the documentation
+     session's untracked page (`docs/howdoi/index.md:125`, a local id not found in `howdoi/orthogonalize`): not
+     this arc's, not fixed, told to the maintainer; on a copy made from the commit and the steps: 0 warnings**
+     (entry 159's rule, used for the first time). The built HTML has no role pointing at a deleted name.
