@@ -6,7 +6,8 @@ G1: fitting._require_at_frame masks the uniform frames and compares their mode s
 F14: sampling_variables.frame_form refuses a store in the other layout's container (F1 to F4; O2).
 F5: the sample's members by packing._is_member on the frontend rescalings and the four backend faces (O4, m5),
     through one private reader, jets._require_sample_members.
-F6: the engine's ragged sample read by the same rule (proposed: O5).
+F6: the ragged sample's members by the same rule, in _require_ragged_engine_sample (the engine's entry and the
+    oracle's sums-only route).
 G3: the precondition sentences of affine_jet and the backend batch's data_metric (the texts of prose §1.5).
 S4: the refusals of probe_data_metric and affine_jet that named a PackedVectors' .array (C3, C4, C8).
 Each edit asserts that its old text occurs once."""
@@ -34,8 +35,9 @@ if 'G1' in parts:
     tangent space depends only on the real slots and frames equal up to don't-care padding are the same frame.'''
     if _is_uniform_frame(frame) and isinstance(p.frame, ubv.UT3Frame):
         if p.frame is not frame and (tuple(p.frame.shape) != tuple(frame.shape) or p.frame.masks != frame.masks):
-            raise ValueError("trial tangent must live at the model's frame: its frame has other mode sizes or rank "
-                             'masks (%s vs %s), a different tangent space' % (tuple(p.frame.shape), tuple(frame.shape)))
+            raise ValueError("trial tangent must live at the model's frame: its frame has %s, a different tangent "
+                             'space' % ('other mode sizes (%s vs %s)' % (tuple(p.frame.shape), tuple(frame.shape))
+                                        if tuple(p.frame.shape) != tuple(frame.shape) else 'other rank masks'))
         a, b = ufv_masking.ufv_apply_frame_masks(frame.data), ufv_masking.ufv_apply_frame_masks(p.frame.data)
     else:
         a, b = (frame.data[:4], p.frame.data[:4]) if _is_uniform_frame(frame) else (frame.data, p.frame.data)
@@ -105,13 +107,18 @@ def _require_probe_data(""")
         open(B + p, 'w').write(text)
 
 if 'F6' in parts:
-    edit('backend/sampling_variables.py', """    if setting.kind != 'entries':
-        for i, shape in _core_shapes(sample, uniform):""", """    if setting.kind != 'entries':
-        for i, w in enumerate(() if uniform else sample):      # the ragged sample's members by the layer's rule
+    edit('backend/sampling_variables.py', """    if kind == 'entries' and len(sample) != d:
+        raise ValueError('sampling_variables: the entries index has one member per mode, d = %d; got %d'
+                         % (d, len(sample)))
+""", """    if kind == 'entries' and len(sample) != d:
+        raise ValueError('sampling_variables: the entries index has one member per mode, d = %d; got %d'
+                         % (d, len(sample)))
+    if kind != 'entries':                               # the input jets' members, by the layer's rule (F6)
+        for i, w in enumerate(sample):
             if not packing._is_member(w):
                 raise TypeError('sampling_variables: every input is one array (numpy or jax); w[%d] is a %s'
                                 % (i, type(w).__name__))
-        for i, shape in _core_shapes(sample, uniform):""")
+""")
 
 if 'S4' in parts:
     edit('backend/jets.py', """        raise TypeError('%s: %s is a tuple or a list of d arrays (ragged) or one packed array; got a PackedVectors '

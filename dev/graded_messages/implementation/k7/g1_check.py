@@ -32,8 +32,9 @@ want = model.gn_hessian(t)
 
 
 def with_frame(frame):
-    if frame.masks != F.masks:                                              # a valid tangent at that frame: its own
-        return um.UT3Tangent(frame, um.UNIFORM_MANIFOLD.randn(frame).variations)    # variation masks
+    if frame.masks != F.masks:              # a tangent at that frame, its own variation masks: built under unsafe()
+        with safety.unsafe():               # (m2), so that the guard, not randn's orthogonality check, is what refuses
+            return um.UT3Tangent(frame, um.UNIFORM_MANIFOLD.randn(frame).variations)
     return um.UT3Tangent(frame, t.variations)
 
 
@@ -79,3 +80,17 @@ for mode, ctx in (('safe', None), ('unsafe', safety.unsafe)):
         else:
             with ctx():
                 print('  ', verdict(frame, label))
+
+print('== under jax.jit (the frame a traced leaf; the masks aux)')
+try:
+    import jax
+    for frame, label in ((junk_frame, '(a) junk in the padding'), (mask_frame, '(c) other rank masks')):
+        p = with_frame(frame)
+        try:
+            jax.jit(lambda m, q: m.gn_hessian(q).variations.data[0])(model, p)
+            print('   %-46s %s' % (label, 'ACCEPTED' + (': a tangent of another tangent space'
+                                                          if frame.masks != F.masks else '')))
+        except ValueError as e:
+            print('   %-46s refused: %s' % (label, str(e)[:110]))
+except ImportError:
+    print('   jax absent')

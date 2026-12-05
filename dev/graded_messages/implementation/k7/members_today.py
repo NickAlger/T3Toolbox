@@ -44,6 +44,9 @@ CALLS = {
     'TuckerTensorTrain.apply': lambda s: x.apply(s),
     'LeastSquaresOracle.query (ragged probe batch)':
         lambda s: LeastSquaresOracle().query(x.data, LeastSquaresBatch('probe', (), tuple(s), tuple(y)), ('f',)),
+    'LeastSquaresOracle.query (ragged probe batch, its own sums only: y_block_sumsq)':
+        lambda s: LeastSquaresOracle().query(x.data, LeastSquaresBatch('probe', (), tuple(s), tuple(y)),
+                                             ('y_block_sumsq',)),
     'backend LeastSquaresBatch.check (probe)': lambda s: LeastSquaresBatch('probe', (), tuple(s), tuple(y)).check(),
     'frontend LeastSquaresBatch(...) (probe)': lambda s: fitting.LeastSquaresBatch('probe', (), tuple(s), tuple(y)),
     'prep.probe_rescale_coordinates (backend)': lambda s: prep.probe_rescale_coordinates((), s, y, scales),

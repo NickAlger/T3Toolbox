@@ -1642,3 +1642,16 @@ own command line contains the pattern it `pkill`s kills itself first (write it a
 - The ragged engine's `np.shape` reads a list member as an array, so a list passes its checks and crashes later
   (G-4).
 - A `UniformTuckerTensorTrain`'s `.data[3]` is the pair `(tucker_edge, tt_edge)`, masks that already carry `C`.
+
+**Revision 2** (after review r2; decisions 178 and 180).
+- The lean design is confirmed by the maintainer.
+- `TestTheTwinsWithJunk` is kept.
+- F6 is in `_require_ragged_engine_sample`.
+- The helpers' junk is seeded by the test (`_hostile.rng`).
+- There is no `PRECONDITION` bucket.
+- `TestTheHelpersJunk` is added.
+- The controls' `junk='finite'` is set in their own methods.
+- The tools: `r2_registry_mutants.sh` (every edit asserted) and `r2_seed_check.sh` (one file in two orders).
+- Records are in `k7/records/r2/`.
+- Pitfall: `pytest --collect-only -q -q` prints no node ids; use one `-q`. An empty list then runs the whole `tests/`
+  folder, so the script now refuses an empty list.

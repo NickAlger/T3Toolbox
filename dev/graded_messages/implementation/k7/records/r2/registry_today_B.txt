@@ -1,0 +1,9 @@
+E   ValueError: trial tangent must live at the model's frame (it is at a different frame); run inside safety.unsafe() to skip this numerical check
+E   ValueError: trial tangent must live at the model's frame (it is at a different frame); run inside safety.unsafe() to skip this numerical check
+E   ValueError: trial tangent must live at the model's frame (it is at a different frame); run inside safety.unsafe() to skip this numerical check
+E   ValueError: trial tangent must live at the model's frame (it is at a different frame); run inside safety.unsafe() to skip this numerical check
+SUBFAILED(name="LocalModel.gn_hessian (a user's trial tangent)", row=0) tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+SUBFAILED(name="LocalModel.jacobian (a user's trial tangent)", row=0) tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+SUBFAILED(name="LocalModel.quadratic (a user's trial tangent)", row=0) tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+SUBFAILED(name="LocalModel.retract (a user's trial tangent)", row=0) tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+4 failed, 7 passed, 104 subtests passed in 1.98s

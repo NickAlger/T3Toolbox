@@ -3,7 +3,8 @@
 Written by the K7 implementer (plan phase, 2026-12-05), on `graded-messages` at `126b2b90` (the library is K6's
 `e2dbba9b`); **revision 1** by the second K7 implementer (2026-12-05, after review round 1 and decision 176), on
 `53967d24` (the same library). Every library text here was run on a scratch copy of `git archive HEAD` (never the
-working tree): **`k7/proto_lib.py TREE` applies every library text of §1 that is code** (parts `G1`, `F14`, `F5`, `F6`,
+working tree): **`k7/proto_lib.py TREE` applies every library text of §1 that is code**
+(revision 2; parts `G1`, `F14`, `F5`, `F6`,
 `S4`, `G3`; each edit asserted to apply once), and `k7/helpers_hostile.py TREE` applies design B's helper edits.
 The refusal rows were run by `k7/carried_today.py` (rev 0), `k7/members_today.py`,
 `k7/store_refusals.py`, `k7/g1_check.py` (rev 1; records in `k7/records/`, `_base` for today, `_lib` for the
@@ -108,11 +109,11 @@ sample is refused by the frontend's sampling methods and the checkers (`TypeErro
 runs today only in the six rescaling functions above, which turn it into an array by their arithmetic. A new refusal
 of what runs there: for the orchestrator (decision 176 asked to be told before it is refused; the note's O4).
 
-### The engine's ragged sample: a member that is not an array (G-4; **for the orchestrator: O5**, recommended)
+### The ragged sample: a member that is not an array (G-4; ruled, decisions 179 and 180)
 
 | row | where | condition | exception | words | fix run |
 |---|---|---|---|---|---|
-| F6 | `sampling_variables._check_stacks`, so: the engine, every ragged sampling function (`t3_probe`, `t3_apply`, `tv_probe`, ...), the oracle on a ragged batch | a member of a ragged sample (probe, apply) that is not an array or a number | `TypeError` (today: a list or a tuple **crashes**, `AttributeError` in `contractions.jet_contract`; `None`, a string, a dict the shape's `ValueError` "every input must have the sample stack W ... w[1] has shape ()") | `sampling_variables: every input is one array (numpy or jax); w[<i>] is a <type>` | the member as an array: the call runs, equal to the call on arrays |
+| F6 | `sampling_variables._require_ragged_engine_sample`, so: the engine, every ragged sampling function (`t3_probe`, `t3_apply`, `tv_probe`, ...), the oracle on a ragged batch, **whatever it is asked, its own sums (`y_block_sumsq`) included** | a member of a ragged sample (probe, apply) that is not an array or a number | `TypeError` (today: a list or a tuple **crashes**, `AttributeError` in `contractions.jet_contract`; `None`, a string, a dict the shape's `ValueError` "every input must have the sample stack W ... w[1] has shape ()"; and the oracle's sums-only query **runs** on all five, `records/members_r2_base.txt`) | `sampling_variables: every input is one array (numpy or jax); w[<i>] is a <type>` | the member as an array: the call runs, equal to the call on arrays |
 
 A number member keeps the shape's `ValueError`. The uniform layout's sample is one array, refused on entry already.
 
@@ -218,8 +219,10 @@ different in its padding is refused in safe mode as "at a different frame". **Re
 (`git show v2026.2.0:t3toolbox/fitting.py`, and `v2026.3.0` to `v2026.5.0`: the same line): a CHANGELOG "Fixed"
 line for P19. The fix (m2) also compares the two frames' mode sizes and rank masks first, structurally, as the
 sibling compares its variations' masks: without it, under `safety.unsafe()` or a trace (where the numerical compare
-is skipped) a valid tangent at a frame of other rank masks is accepted (measured, `k7/g1_check.py`: today's tree
-ACCEPTS it in unsafe mode; the fix refuses it in both modes). The docstring's last sentence and the first line of the
+is skipped) a valid tangent at a frame of other rank masks is accepted (measured, `k7/g1_check.py`, records
+`g1_check_r2_*.txt`: today's tree ACCEPTS it in unsafe mode and under `jax.jit`; the fix refuses it in safe mode,
+unsafe mode and under `jit`). A difference of rank masks is structural, as the house philosophy has it: the masks are
+the uniform layer's ranks, host numpy, valid under `jit`. The docstring's last sentence and the first line of the
 body become (as run: `k7/proto_lib.py`, part `G1`):
 
 ```python
@@ -229,8 +232,9 @@ body become (as run: `k7/proto_lib.py`, part `G1`):
     tangent space depends only on the real slots and frames equal up to don't-care padding are the same frame.'''
     if _is_uniform_frame(frame) and isinstance(p.frame, ubv.UT3Frame):
         if p.frame is not frame and (tuple(p.frame.shape) != tuple(frame.shape) or p.frame.masks != frame.masks):
-            raise ValueError("trial tangent must live at the model's frame: its frame has other mode sizes or rank "
-                             'masks (%s vs %s), a different tangent space' % (tuple(p.frame.shape), tuple(frame.shape)))
+            raise ValueError("trial tangent must live at the model's frame: its frame has %s, a different tangent "
+                             'space' % ('other mode sizes (%s vs %s)' % (tuple(p.frame.shape), tuple(frame.shape))
+                                        if tuple(p.frame.shape) != tuple(frame.shape) else 'other rank masks'))
         a, b = ufv_masking.ufv_apply_frame_masks(frame.data), ufv_masking.ufv_apply_frame_masks(p.frame.data)
     else:
         a, b = (frame.data[:4], p.frame.data[:4]) if _is_uniform_frame(frame) else (frame.data, p.frame.data)
@@ -290,19 +294,23 @@ Called: in `fitting._sample_widths` in place of its own loop (the frontend's two
 ``TypeError``), or a number (a ``ValueError``)" where it lists its structural refusals (`_sample_widths`'s docstring:
 "each member by ``jets._require_sample_members``").
 
-### 1.7 `backend/sampling_variables.py::_check_stacks` (F6; O5, if ruled so)
+### 1.7 `backend/sampling_variables.py::_require_ragged_engine_sample` (F6; S2 of review r2)
 
-Before the sample's shape loop (as run: `k7/proto_lib.py`, part `F6`):
+After the entries index's count check, at the end of the function (as run: `k7/proto_lib.py`, part `F6`; not in
+`_check_stacks`, which is removable pending O-18 and which the oracle's sums-only route does not call):
 
 ```python
-    if setting.kind != 'entries':
-        for i, w in enumerate(() if uniform else sample):      # the ragged sample's members by the layer's rule
+    if kind != 'entries':                               # the input jets' members, by the layer's rule (F6)
+        for i, w in enumerate(sample):
             if not packing._is_member(w):
                 raise TypeError('sampling_variables: every input is one array (numpy or jax); w[%d] is a %s'
                                 % (i, type(w).__name__))
 ```
 
-The engine's `Raises` (`TypeError` item) gains "``, or a member of a ragged sample that is not an array``".
+Its docstring's "its members are read after" becomes "the input jets' members by ``packing._is_member`` (a
+``TypeError``), the entries index's after (``_require_index_members``)". The engine's `Raises` (`TypeError` item)
+gains "``, or a member of a ragged sample that is not an array``". The entries index is untouched (its members may be
+lists, K3).
 
 ### 1.8 The two refusals that named a `PackedVectors`' `.array` (S4: C3, C4c, C8)
 
@@ -390,7 +398,7 @@ against it:
 
 - **A function that takes uniform objects or packed data** either hands them to a door untouched, or selects their
   padding away itself (`where(mask, x, 0)`, never `x * mask` on data), or states "zero padding in" as its
-  precondition in its docstring ("It holds no masks: ...") and is registered as such. Its outputs' padding is zero.
+  precondition in its docstring ("It holds no masks: ..."). Its outputs' padding is zero.
 - **A new public name** of `ut3_sampling` or `utv_sampling`, or a new frontend entry point that takes padded objects,
   gets a case in `tests/test_junk_coverage.py` in the same change (the test fails for the first kind until it does;
   the second kind is the author's to add, and the reviewer's to ask for). A case is a few lines: the call on an
@@ -408,9 +416,11 @@ against it:
 ### 2.3 The checklist (`:160-171`): item 3 becomes
 
 ```
-3. **garbage-padded-input** robustness (clean == dirty): the op gets a case in `tests/test_junk_coverage.py` (a new
-   name of `ut3_sampling` / `utv_sampling` fails until it has one), and its tests build their inputs with the
-   hostile helpers (`tests/_hostile.py`) or junk them themselves;
+3. **garbage-padded-input** robustness (clean == dirty), for every uniform op: finite garbage where the op masks by a
+   product (the rest of the uniform library), `inf`/`nan` where it selects (the sampling layer); its tests build
+   their inputs with the hostile helpers (`tests/_hostile.py`) or junk them themselves. A sampling name or a frontend
+   entry point that takes padded objects also gets a case in `tests/test_junk_coverage.py` (a new name of
+   `ut3_sampling` / `utv_sampling` fails until it has one);
 ```
 
 ---
@@ -419,15 +429,18 @@ against it:
 
 ### 3.1 `tests/test_junk_coverage.py` (new)
 
-The module docstring of `k7/proto/test_junk_coverage.py` (revision 1, lean), as it stands. It absorbs
-`test_sampling_typed.py::TestTheTwinsWithJunk` (K5's `R8_item5`): that class and its `hostile` helper are deleted, and
-its one check the registry did not have, that its rows are exactly the two modules' `__all__`, is
-`TestTheRegistry.test_every_name_has_a_case`.
+The module docstring of `k7/proto/test_junk_coverage.py` (revision 2), as it stands; it also holds
+`TestTheHelpersJunk` (design B's guard). `test_sampling_typed.py::TestTheTwinsWithJunk` (K5's `R8_item5`) is kept:
+it compares the 19 twins with their ragged twins at a stack (`C = (2,)`, `K = (2,)`) under hostile junk; the registry
+compares clean with junk, unstacked, and adds the frontend (review r2 S1).
 
 ### 3.2 `tests/_hostile.py` (new)
 
-The module docstring of `k7/proto/_hostile.py`, as it stands. Its functions: `rng`, `junk_like`, `dirty`, `edge`,
-`packed`, `packed_vectors`, `point_pair`.
+The module docstring of `k7/proto/_hostile.py` (revision 2), as it stands. Its functions: `rng` (a generator keyed to
+the current test: its id and a counter reset when the test changes; S3), `junk_like` and `dirty` (an optional explicit
+generator: the registry passes its own), `edge`, `packed`, `packed_vectors`, `point_pair`. `UniformCase`'s default
+becomes `'hostile'`; `TestKpAtTTSlack`'s two negative controls build their own case with `junk='finite'` in the
+control methods (m8), the class's `setUp` staying at the default.
 
 ### 3.3 The helpers' new keyword
 
@@ -448,5 +461,7 @@ four backend rescalings keep their signatures. The new private `jets._require_sa
 The tests' bodies (the note's §5 describes each; the prototypes are drafts); the opt-out reasons of each test node
 (the note's §5.2 table gives each node's category and words); P19's pages (the equivalence contract's sentence on what
 the padding may hold is already K5's; `testing_strategy.md`'s new sections are written here, so P19's line for that
-page is done by K7; and the CHANGELOG lines: G-1 "Fixed" (released since 2026.2.0), the changed words of
-§0, the new refusals F1 to F5c (and F6 if ruled)).
+page is done by K7; and the CHANGELOG lines: G-1 "Fixed" (released since 2026.2.0), naming both halves: the false
+refusal, in safe mode, of a tangent whose frame differs only in its padding, and the silent acceptance, in unsafe mode
+and under `jit`, of a tangent at a frame of other rank masks; the changed words of
+§0, the new refusals F1 to F6).

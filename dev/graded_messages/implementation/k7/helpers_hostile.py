@@ -68,4 +68,16 @@ edit('_derivative_data.py', '''    if isinstance(value, (tuple, list)):
 ''')
 edit('test_sampling_uniform.py', "W=(3,), seed=0, junk='finite', junk_in=None):",
      "W=(3,), seed=0, junk='hostile', junk_in=None):")
+for name in ('test_without_the_directions_and_exit_masks_the_padding_is_not_zero',
+             'test_without_the_sample_and_exit_masks_the_padding_is_not_zero'):     # m8: the controls alone keep finite
+    p = os.path.join(tree, 'tests', 'test_sampling_uniform.py')                     # junk (the class's setUp does not)
+    s = open(p).read()
+    old = '    def %s(self):\n' % name
+    assert s.count(old) == 1, name
+    at = s.index(old)
+    body = s.index('"""', s.index('"""', at) + 3) + 4                        # after the docstring's closing line
+    s = s[:body] + ('        self.case = UniformCase(self.KIND, (2,), (), True, True, self.ORDER, self.F_IN, '
+                    "'_manifold', seed=16,\n                                junk='finite')   # a negative control: "
+                    'finite junk (K5 F8)\n') + s[body:]
+    open(p, 'w').write(s)
 print('design B applied to', tree)

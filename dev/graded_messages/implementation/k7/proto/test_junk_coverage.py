@@ -8,15 +8,15 @@ and the three other doors (the engine, the oracle's ``query`` on a uniform frame
 public name there with no case fails :py:meth:`TestTheRegistry.test_every_name_has_a_case`, so a new uniform sampling
 function meets junk at birth. ``FRONTEND`` is a short hand-written list of the frontend's entry points that take
 padded objects (the uniform tensor's and tangent's sampling methods, the uniform local model's operations, the
-optimizers on a uniform point); each has a case too. ``PRECONDITION``: a raw function that holds no masks, its
-precondition stated in its docstring (checked) and a case on zero padding.
+optimizers on a uniform point); each has a case too.
 
 **A case** runs one call twice, on an ``Env`` of clean inputs and on the same inputs with junk in every padded slot:
 ``+inf``, ``-inf`` and ``nan`` in the data, and in the cores where a mask is held (so a product mask is told from a
 selection); finite junk in the cores of a call that runs the rest of the uniform library (the users' contract). The
 real slots of every input and output are derived from the RAGGED inputs (the library's converter applied to cores of
 ones), never from an output's own masks; the test asserts that its junk landed in every padded slot. Then: the same
-outputs, bitwise (``array_equal``), finite, and every output's padding exactly zero. A **known** row is a case that
+outputs, bitwise (``array_equal``), finite, and, where the row names its output's padding, that padding exactly zero
+(an engine or oracle row names none: its outputs are held equal to the clean run's). A **known** row is a case that
 does not hold yet, with its reason, its fix and its owner: it runs, its real slots must agree, and it fails when its
 padding becomes zero (move it to a case).
 """
@@ -48,26 +48,13 @@ import t3toolbox.backend.optimizers as bopt
 import t3toolbox.backend.jets as jets
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
 
+import _hostile
+from _hostile import edge
+
 # ------------------------------------------------------------------ the inputs, clean and with junk
-def junk_like(rng, shape, which):
-    z = rng.standard_normal(shape)
-    if which == 'finite':
-        return 1e3 * np.where(np.abs(z) < 1e-3, 1.0, z)          # never zero
-    return np.where(z > 0.5, np.inf, np.where(z < -0.5, -np.inf, np.nan))
-
-
-def dirty(x, real, rng, which):
-    """``x`` with junk where ``real`` is False, in a copy of its own layout (for the bitwise comparison)."""
-    if which is None:
-        return x
-    out = np.array(x, copy=True)
-    out[~real] = junk_like(rng, out.shape, which)[~real]
-    return out
-
-
-def edge(xshape, sizes):
-    m = np.arange(xshape[-1]) < np.asarray(sizes).reshape(-1, 1)
-    return np.broadcast_to(m.reshape(m.shape[:1] + (1,) * (len(xshape) - 2) + m.shape[-1:]), xshape)
+def dirty(x, real, generator, which):
+    """``x`` with junk where ``real`` is False (``_hostile.dirty``, with this test's own generator)."""
+    return _hostile.dirty(x, real, which, generator)
 
 
 def ones_like_cores(data):
@@ -142,6 +129,7 @@ class Env:
         self.batch = LeastSquaresBatch('probe', (), self.ww, self.y_probe)
         self.apply_batch = LeastSquaresBatch('apply', (), self.ww, self.y_apply)
         self.fbatch = fitting.LeastSquaresBatch('probe', (), self.pww, self.py)
+        self.ww_ragged, self.y_ragged = ww, y
 
 
 _ENVS = {}
@@ -180,11 +168,14 @@ def _trial(e):
     stores = [np.array(a, copy=True) for a in F_.data[:4]]
     if e.cores is not None:
         stores = [dirty(a, r, np.random.default_rng(7), e.cores) for a, r in zip(stores, real)]
+        e.trial_landed = [('trial.frame.' + k, a, r) for k, a, r in zip('DULR', stores, real)]
     frame = dataclasses.replace(F_, down_tucker_supercore=stores[0], up_tt_supercore=stores[1],
                                 left_tt_supercore=stores[2], right_tt_supercore=stores[3])
     V, H = (np.array(a, copy=True) for a in g.variations.data[:2])
     if e.cores is not None:
         V, H = (dirty(a, r, np.random.default_rng(8), e.cores) for a, r in zip((V, H), e.real['variations']))
+        e.trial_landed += [('trial.variations.V', V, e.real['variations'][0]),
+                           ('trial.variations.H', H, e.real['variations'][1])]
     return m, um.UT3Tangent(frame, dataclasses.replace(g.variations, tucker_variations=V, tt_variations=H))
 
 
@@ -248,6 +239,9 @@ FRONTEND = {   # hand-written: the frontend's entry points that take padded obje
     'LocalModel.objective_value': [case(lambda e: _model(e).objective_value, cores=F)],
     'LocalModel.residual': [case(lambda e: _model(e).residual, 'pv', cores=F)],
     'LocalModel.gradient': [case(lambda e: _model(e).gradient, 'tangent', cores=F)],
+    'LocalModel.hessian (exact)': [case(lambda e: (lambda m: m.hessian(m.gradient))(
+        fitting.local_model(um.UNIFORM_MANIFOLD, LeastSquaresOracle(), e.fbatch, e.ux, hessian='exact')), 'tangent',
+        cores=F)],
     'LocalModel.gn_hessian (a user\'s trial tangent)': [
         case(lambda e: (lambda m, p: m.gn_hessian(p))(*_trial(e)), 'tangent', cores=F)],
     'LocalModel.quadratic (a user\'s trial tangent)': [case(lambda e: (lambda m, p: m.quadratic(p))(*_trial(e)),
@@ -273,17 +267,20 @@ FRONTEND = {   # hand-written: the frontend's entry points that take padded obje
     'UNIFORM_COREWISE.project': [case(lambda e: um.UNIFORM_COREWISE.project(e.ut), 'tangent', cores=F,
                                       known=KNOWN_G2)],
 }
-for _name in ('entries', 'apply', 'probe', 'probe_corewise_tangent', 'apply_corewise_tangent', 'entries_corewise_tangent',
-              'probe_corewise_transpose', 'apply_corewise_transpose', 'entries_corewise_transpose',
-              'probe_corewise_hessian', 'apply_corewise_hessian', 'entries_corewise_hessian'):
-    _args = {'entries': 'e.index', 'apply': 'e.pww', 'probe': 'e.pww'}[_name.split('_')[0]]
-    _extra = {'tangent': ', e.cd', 'transpose': ', e.pc' if _name.startswith('probe') else ', e.c_one',
-              'hessian': (', e.pc, e.cd' if _name.startswith('probe') else ', e.c_one, e.cd')}.get(
-        _name.rsplit('_', 1)[-1], '')
-    _pad = 'pv' if _name in ('probe', 'probe_corewise_tangent') else ('point' if _name.endswith(('transpose', 'hessian'))
-                                                                      else None)
+_TENSOR_ROWS = {   # method: (its arguments from the Env, the output's padding)
+    'entries': (lambda e: (e.index,), None), 'apply': (lambda e: (e.pww,), None), 'probe': (lambda e: (e.pww,), 'pv'),
+    'probe_corewise_tangent': (lambda e: (e.pww, e.cd), 'pv'), 'apply_corewise_tangent': (lambda e: (e.pww, e.cd), None),
+    'entries_corewise_tangent': (lambda e: (e.index, e.cd), None),
+    'probe_corewise_transpose': (lambda e: (e.pww, e.pc), 'point'),
+    'apply_corewise_transpose': (lambda e: (e.pww, e.c_one), 'point'),
+    'entries_corewise_transpose': (lambda e: (e.index, e.c_one), 'point'),
+    'probe_corewise_hessian': (lambda e: (e.pww, e.pc, e.cd), 'point'),
+    'apply_corewise_hessian': (lambda e: (e.pww, e.c_one, e.cd), 'point'),
+    'entries_corewise_hessian': (lambda e: (e.index, e.c_one, e.cd), 'point'),
+}
+for _name, (_args, _pad) in _TENSOR_ROWS.items():
     FRONTEND['UniformTuckerTensorTrain.' + _name] = [
-        case(eval('lambda e: e.ux.%s(%s%s)' % (_name, _args, _extra)), _pad)]   # noqa: S307 (a fixed table)
+        case(lambda e, _name=_name, _args=_args: getattr(e.ux, _name)(*_args(e)), _pad)]
 for _name, _call, _pad in (
         ('probe', lambda e: e.ut.probe(e.pww), 'pv'), ('apply', lambda e: e.ut.apply(e.pww), None),
         ('entries', lambda e: e.ut.entries(e.index), None),
@@ -291,10 +288,6 @@ for _name, _call, _pad in (
         ('apply_transpose', lambda e: um.UT3Tangent.apply_transpose(e.ufr, e.pww, e.c_one), 'tangent'),
         ('entries_transpose', lambda e: um.UT3Tangent.entries_transpose(e.ufr, e.index, e.c_one), 'tangent')):
     FRONTEND['UT3Tangent.' + _name] = [case(_call, _pad)]
-PRECONDITION = {'jets.probe_data_metric': jets.probe_data_metric, 'jets.affine_jet': jets.affine_jet,
-                'LeastSquaresBatch.data_metric (backend)': LeastSquaresBatch.data_metric}
-
-
 def surface():
     """The enumerated surface: the two sampling modules' ``__all__``, and the three other doors."""
     return ({'ut3_sampling.' + n for n in ut3s.__all__} | {'utv_sampling.' + n for n in utvs.__all__}
@@ -367,26 +360,30 @@ class TestTheRegistry(unittest.TestCase):
                     self.assertEqual(set(row.known), {'reason', 'fix', 'owner'}, name)
                     self.assertTrue(all(v.strip() for v in row.known.values()), name)
 
-    def test_the_preconditions_are_stated(self):
-        for name, function in PRECONDITION.items():
-            with self.subTest(name=name):
-                doc = ' '.join(inspect.getdoc(function).split())
-                self.assertIn('It holds no masks', doc)
-                self.assertIn('zero padding', doc)
-
 
 class TestJunkCases(unittest.TestCase):
 
     def test_the_junk_landed(self):
         """Every input the cases read has junk in every padded slot (non-finite: inf, -inf and nan all present;
         finite: nonzero), and the clean inputs none."""
-        self.assertEqual(env(None, None).landed, [])
+        clean = env(None, None)
+        self.assertEqual(clean.landed, [])
+        for name, (a, real) in {'point.B': (clean.u[0], clean.real['point'][0]),
+                                'frame.D': (clean.uf[0], clean.real['frame'][0]), 'sample': (clean.ww, None),
+                                'y': (clean.y_probe, None)}.items():
+            with self.subTest(clean=name):
+                real = edge(a.shape, clean.shape) if real is None else real
+                self.assertTrue(np.all(a[~real] == 0))                 # the clean run's padding is the library's zeros
         for cores in ('hostile', F):
             e = env('hostile', cores)
             self.assertEqual({name for name, *_ in e.landed}, {
                 'point.B', 'point.G', 'direction.B', 'direction.G', 'frame.D', 'frame.U', 'frame.L', 'frame.R',
                 'variations.V', 'variations.H', 'sample', 'c', 'scales', 'y', 'full_weight'})
-            for name, a, real, which in e.landed:
+            landed = list(e.landed)
+            if cores == F:                                            # the trial tangent's own junk (finite cores:
+                _trial(e)                                             # the local model's rows)
+                landed += [(name, a, real, e.cores) for name, a, real in e.trial_landed]
+            for name, a, real, which in landed:
                 with self.subTest(cores=cores, input=name):
                     pad = a[~real]
                     self.assertGreater(pad.size, 0, 'no padding to junk')
@@ -408,10 +405,28 @@ class TestJunkCases(unittest.TestCase):
                 with self.subTest(name=name, row=k):
                     run_case(self, name, row)
 
-    def test_a_precondition_function_on_zero_padding(self):
+
+class TestTheHelpersJunk(unittest.TestCase):
+    """Design B's guard: each shared helper puts junk in the padding of what it builds, by default (a helper whose
+    junk defaults to off fails here)."""
+
+    def test_each_helper_junks_its_padding(self):
+        import _fits
+        import _derivative_data
+        from test_sampling_uniform import UniformCase
         e = env(None, None)
-        out = jets.probe_data_metric((), e.y_probe, None, None, None)
-        self.assertTrue(np.all(out[~edge(out.shape, e.shape)] == 0))
+        ragged = _fits.fit(None, 'probe', e.ww_ragged, e.y_ragged)
+        fit, start = _fits.uniform(ragged, e.ux)
+        front = _fits.frontend_batch(ragged.batch, e.ux)
+        rows = {'_fits.uniform (the batch)': (fit.batch.y, edge(np.shape(fit.batch.y), e.shape)),
+                '_fits.uniform (the start)': (start[1], e.real['point'][1]),
+                '_fits.frontend_batch': (front.y.array, edge(np.shape(front.y.array), e.shape)),
+                '_derivative_data._packed': ((lambda p: (p.array, edge(p.array.shape, e.shape)))(
+                    _derivative_data._packed(e.y_ragged, e.N)))}
+        for name, (a, real) in rows.items():
+            with self.subTest(helper=name):
+                self.assertTrue(np.all(np.asarray(a)[~real] != 0))
+        self.assertEqual(inspect.signature(UniformCase).parameters['junk'].default, 'hostile')   # its own junk: its tests
 
 
 def case_count():

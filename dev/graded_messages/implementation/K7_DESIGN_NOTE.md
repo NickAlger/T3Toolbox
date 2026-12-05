@@ -1,18 +1,14 @@
 # K7 design note: the guards (a junk-in coverage test; hostile shared helpers; the rule for new code)
 
-> **Status: revision 1 (2026-12-05, the second K7 implementer, plan phase), on `graded-messages` at `53967d24` (the
-> library is K6's `e2dbba9b`, unchanged since `126b2b90`). A note for the maintainer to decide from, not yet a design
-> to build.** Revision 0 (git `2456e5c4`) proposed a `conftest.py` plugin that wraps the library in every test; the
-> maintainer answered O1 against it (preventing drift in the padding is a small goal; the plugin restructures how all
-> testing is done) and the orchestrator withdrew the recommendation. This revision writes up the **lean design** he
-> asked for (§2), measures it (§0), says plainly what it does not catch that the plugin did (§3), and keeps the plugin
-> as one paragraph under "Considered and not recommended" (§4). The library part (D) is unchanged by the choice and
-> was revised after review round 1 (`K7_DESIGN_REVIEW_r1.md`; decision 176; `K7_DESIGN_RESPONSE_r1.md`). Texts:
-> `k7/prose_edits.md` (revision 1). Nothing under `t3toolbox/`, `tests/`, `docs/`, `examples/` is changed. Runs: on
-> scratch copies of `git archive HEAD` only, one single-process run at a time, `test_dispatch.py` never run; nothing
-> left running.
+> **Status: revision 2 (2026-12-05, the second K7 implementer, plan phase), on `graded-messages` (the library is K6's
+> `e2dbba9b`, unchanged since `126b2b90`).** The maintainer confirmed the lean design (decision 178: "This sounds
+> about right"); review round 2 (`K7_DESIGN_REVIEW_r2.md`: three should-fix findings, ten minors) is answered in
+> `K7_DESIGN_RESPONSE_r2.md`, every finding taken (decision 180). Revision 0 (git `2456e5c4`) proposed a `conftest.py`
+> plugin; it is the paragraph of §4. Texts: `k7/prose_edits.md`. Nothing under `t3toolbox/`, `tests/`, `docs/`,
+> `examples/` is changed. Runs: on scratch copies of `git archive HEAD` only, one single-process run at a time,
+> `test_dispatch.py` never run whole; nothing left running.
 
-## 0. The six measurements (scripts in `k7/`, records in `k7/records/lean/`)
+## 0. The six measurements (scripts in `k7/`, records in `k7/records/lean/` and, for revision 2, `k7/records/r2/`)
 
 1. **Today's suite, its dedicated junk tests left ON, against "one input's entry selection removed"**
    (`lean_mutants.sh`: every file but `test_dispatch.py`, `-x`, today's library; record `suite_mutants.tsv`):
@@ -24,18 +20,21 @@
    `test_oracle_data_space.py`'s inf/nan test, the unscaling's in `test_data_preparation.py`'s junk test. **Revision
    0's "6 of 8 survive" was measured with these tests deselected**: it said what the rest of the suite sees, not what
    the suite catches. The suite catches every door mutant tried.
-2. **Design A's registry, alone, against the same mutants** (on part D's library; record `registry_mutants.tsv`):
-   **all 18 killed**: the selection of `y` (11 failing reports), `w` (44), `full_weight` (2), `D` (47), `U` (16), `L`
-   (48), `R` (16), `V` (7), `H` (7), `D_dot` (13), `L_dot` (13), `Vc` (1), the held variables (6); **the exit
-   selection** (2, through the engine's `'w'` echo); the oracle's selection of `y` (1); `ut3_unscale_coordinates`' of
-   the scales (2); a product mask everywhere (58); **a product mask on the store `D` alone (45; with the cores' junk
-   forced finite, 0: the non-finite core junk is what tells a product from a selection)**. Its own control, a junk
-   writer that writes nothing: 34 failures (the landing check and the 4 known rows). The unmutated tree: 0.
+2. **Design A's registry, alone, against the same mutants** (on part D's library with design B; every edit,
+   library and test-side, asserted to apply once: `r2_registry_mutants.sh`, record `r2/r2_registry_mutants.tsv`): **all
+   18 killed**: the selection of `y` (12 failing reports), `w` (45), `full_weight` (2), `D` (47), `U` (16), `L` (48),
+   `R` (16), `V` (7), `H` (7), `D_dot` (13), `L_dot` (13), `Vc` (1), the held variables (6); **the exit selection** (2,
+   through the engine's `'w'` echo); the oracle's selection of `y` (1); `ut3_unscale_coordinates`' of the scales (2);
+   a product mask everywhere (59); **a product mask on the store `D` alone (45; with the cores' junk forced finite,
+   0: the non-finite core junk is what tells a product from a selection)**. Its own controls: the junk writer writing
+   nothing, 44 failures (the landing checks and the 4 known rows); `_fits.uniform`'s junk defaulting to off, 2
+   (the helpers' landing test). The unmutated tree: 0. (Revision 1's finite-core row came from a hand edit, not from
+   the tool it cited, whose `sed` matched a line of the withdrawn draft: review r2 m1.)
 3. **The same-frame bug, found by the registry on today's library** (record `registry_today.txt`): the four rows that
    hand the frontend uniform `LocalModel` a user's trial tangent whose frame has junk in its padding (`gn_hessian`,
    `quadratic`, `jacobian`, `retract`) fail with `ValueError: trial tangent must live at the model's frame (it is at a
-   different frame)`; on part D's library they pass (record `registry_partD.txt`). (Today's run also fails the two
-   unstated preconditions, G-3: 6 failures in all.)
+   different frame)`: on today's library with design B, 4 failed of 7 tests, 104 subtests passing (revision 2, record
+   `r2/registry_today_B.txt`); on part D's library all pass (record `r2/registry_partD_B.txt`).
 4. **Design B, the shared helpers hostile** (`helpers_hostile.py`; record `helpers_hostile.txt`): the four helpers made
    hostile on today's library, the 14 files that use them run one at a time (`helpers_runs.sh`; `test_dispatch.py`,
    which has 6 `F.uniform` and 2 `UniformCase` sites, not run):
@@ -52,9 +51,14 @@
      helpers) failed 4 nodes; the 4 shared helpers alone fail only the 5 controls;
    - **G-1 is not found by B** (`test_fitting.py` builds its trial tangents inline); A's trial-tangent rows find it
      (measurement 3).
-5. **The size of A**: 22 enumerated names (the 19 twins, the engine, the oracle's `query`, `ut3_unscale_coordinates`)
-   and 34 hand-listed frontend entries; 63 case rows (several names have two or more), 4 of them known; 8 tests, 96
-   subtests, **2.0 s**.
+   - **`test_dispatch.py`'s 21 tests that use the helpers** (the reviewer's scan, run by `-k`): 21 pass (review r2).
+   - **Revision 2:** the five controls take `junk='finite'` in their own two test methods, the class's `setUp`
+     staying hostile (m8): `test_sampling_uniform.py` then passes whole: 27 passed, 2 skipped, 5,357 subtests, 56 s (record `r2/m8_test_sampling_uniform.txt`). The helpers' junk is seeded by the
+     test (S3): `test_uniform_probing.py` run in its order and in the reverse order gives every test the same junk:
+     17 of 17 tests with junk, 0 differing (`r2_seed_check.sh`, record `r2/seed_check.txt`).
+5. **The size of A** (revision 2): 22 enumerated names (the 19 twins, the engine, the oracle's `query`,
+   `ut3_unscale_coordinates`) and 35 hand-listed frontend entries; 64 case rows (several names have two or more), 4
+   of them known; 7 tests, 108 subtests, **2.0 s** on part D's library with B.
 6. **What the lean design does not catch that the plugin did**: §3.
 
 ---
@@ -85,25 +89,28 @@ prose §3.1).
   the uniform tangent's 6; `PackedVectors.unpack`; the frontend batch's `data_metric`; the uniform `LocalModel`'s
   operations, four of them on a user's trial tangent; the four optimizers on a uniform point;
   `UNIFORM_COREWISE.project`.
-  `PRECONDITION`: `probe_data_metric`, `affine_jet`, the backend batch's `data_metric`: their docstrings must state "It
-  holds no masks" and "zero padding" (G-3's two sentences make it true), and a case on zero padding.
+  The exact local model has one row (`hessian='exact'`, m10). No precondition bucket (m4): G-3's two sentences are
+  stated in the library; nothing enumerates such functions, so a bucket would check only the three it lists.
 - **A case** is a call on an `Env` of inputs, made twice by the test itself: clean, and with junk in every padded slot.
   The junk is `+inf`, `-inf`, `nan` in the data and in the cores where a mask is held (the twins, the engine, the
   oracle, the unscaling, the frontend's sampling methods), so that a product is told from a selection; finite junk in
   the cores of calls that run the rest of the uniform library (the local model, the optimizers, the geometry), the
   users' contract. The real slots of every input and output are **derived from the ragged inputs** (the library's
   converter applied to cores of ones), never read from an output's own masks or the engine's tables (m6).
-  `test_the_junk_landed` asserts the fifteen inputs junked in every padded slot, `inf`, `-inf`, `nan` all present
-  where hostile, and the clean inputs not (S2). The outputs: bitwise equal (`array_equal`), finite, and exactly zero
-  in their padding. A **known** row is a case that does not hold yet, with its reason, its fix and its owner (checked
+  `test_the_junk_landed` asserts the fifteen inputs and the trial tangent's frame and variations junked in every
+  padded slot, `inf`, `-inf`, `nan` all present where hostile, and the clean inputs' padding zero (S2, m9). The
+  outputs: bitwise equal (`array_equal`) and finite; and where the row names its output's padding, that padding
+  exactly zero (an engine or oracle row names none: its outputs are held equal to the clean run's, m9). The junk
+  comes from `tests/_hostile.py`'s functions with the test's own generator (one junk module, m5); the tensor-method
+  rows are a table of argument lambdas (no `eval`, m5). A **known** row is a case that does not hold yet, with its
+  reason, its fix and its owner (checked
   present, m7): it runs, its real slots must agree, and it fails when its padding becomes zero ("move it to a case").
   Four today, all G-2: the uniform corewise optimizers (`newton_cg`, `gradient_descent`, `adam`) and
   `UNIFORM_COREWISE.project`; the fix named (one selection of the result in the corewise retraction and projection);
   the owner the backlog's audit of the uniform retractions.
-- **It absorbs `TestTheTwinsWithJunk`**: that class and its `hostile` helper (which finds the padding by `a == 0`) are
-  deleted; their enumeration over `__all__` is the registry's, their comparison with the ragged twin is replaced by
-  clean-against-junk bitwise (clean-against-ragged is `test_sampling_typed.py`'s `TestEachTwin` and the covering
-  design's already).
+- **`TestTheTwinsWithJunk` stays** (S1): it compares each of the 19 twins with its ragged twin, at a stack `C = (2,)`
+  and `K = (2,)`, under hostile junk; the registry compares clean with junk, unstacked, and adds the frontend. Two
+  tests, two jobs: the twins' values at a stack against the ragged layer, and every name's junk-in at its door.
 - **Not** a classification of every module (decision 176's ruling on S1 withdrawn by the orchestrator): a new module
   of uniform functions is a stated residual, a sentence of the rule (C).
 - No frame at TT slack is needed: the engine's `'w'` echo kills the exit mutant already (measurement 2);
@@ -114,8 +121,12 @@ prose §3.2, §3.3). `UniformCase`'s default junk `'finite'` → `'hostile'`; `_
 `inf`/`nan`, the start's supercores finite junk), `_fits.frontend_batch` (the packed members), and
 `_derivative_data._packed` (every per-mode value the derivative helpers' uniform calls pack) put junk in the padding
 by default, each with `junk=True` that a test whose subject is the zeros sets `False`. The junk comes from one small
-module, `tests/_hostile.py` (its own table of the padding by masks and mode sizes, a private generator). Nothing is
-wrapped; what a direct constructor call returns does not change; no stack inspection. The tests each helper serves and
+module, `tests/_hostile.py` (its own table of the padding by masks and mode sizes), **drawn from a generator keyed
+to the current test** (its id and a counter reset when the test changes: the same junk alone, in any order, under
+xdist; S3). `TestKpAtTTSlack`'s two negative controls take `junk='finite'` in their own methods (m8).
+`TestTheHelpersJunk` asserts that each helper's output holds junk in every padded slot, and that `UniformCase`'s
+default is `'hostile'` (m6): a helper whose junk defaults to off fails. Nothing is wrapped; what a direct constructor
+call returns does not change; no stack inspection. The tests each helper serves and
 what fails: §0 measurement 4.
 
 **C. The rule for new uniform code and its tests**, written once in `docs/contributor/testing_strategy.md` (prose
@@ -123,12 +134,18 @@ what fails: §0 measurement 4.
 padding in" and is registered so; a new sampling name or frontend entry point gets a registry case in the same
 change; a test of uniform code builds its inputs with the hostile helpers or junks them itself, and compares real
 slots only; and what is not covered automatically. The page's "finite garbage" precision is corrected (stale since
-K5) and checklist item 3 rewritten (prose §2.1, §2.3).
+K5) and checklist item 3 rewritten for every uniform op, the registry for a sampling name or a frontend entry point
+(prose §2.1, §2.3; m7).
 
 **D. What never depended on the mechanism** (decision 176), revised after review round 1, each drafted as code in
 `k7/proto_lib.py` (parts `G1`, `F14`, `F5`, `F6`, `S4`, `G3`) and its texts in prose §0 and §1:
-- **G-1 with m2**: the frontend `LocalModel`'s same-frame guard compares the frames' mode sizes and rank masks first
-  (structural), then the frames masked (prose §1.4; §6). Released in its unmasked form since 2026.2.0.
+- **G-1 with m2**: the frontend `LocalModel`'s same-frame guard compares the frames' mode sizes and rank masks first,
+  then the frames masked (prose §1.4; §6). **A difference of rank masks is structural** (the masks are the uniform
+  layer's ranks, host numpy, valid under `jit`; the sibling `_check_same_tangent_space` refuses it always): the fix
+  refuses it in safe mode, in unsafe mode and under `jit` (measured, `k7/g1_check.py`, records
+  `g1_check_r2_*.txt`), with the words "its frame has other rank masks" (or "other mode sizes (...)" when those
+  differ). The regression test builds its tangent at the other masks under `unsafe()`, so that the guard, not
+  `randn`'s orthogonality check, is what refuses, and calls the model in the three modes.
 - **The stores refused by their container** (F1 to F4; O2, S5), on every reader that reaches `frame_form` (the engine,
   the twins, `frame_shape`, `frame_stack_shape`, `frame_padded_width`, the oracle, the geometries, the frontend
   `LocalModel.frame`); a jax array or a tracer as a store reads as one array; K5's pinned test changes knowingly.
@@ -143,21 +160,24 @@ K5) and checklist item 3 rewritten (prose §2.1, §2.3).
 - **The carried tests** (rev 0 §3.4): unequal padded bond widths against ragged (kills the swap of decision 153); the
   one-hot `'w'`'s dtype; 0/1 float masks; an entries index at `W = (0,)`; E7 to E9's words with each named fix run to
   its end.
-- **F6** (G-4; for the orchestrator, O5): the engine's ragged sample read by the same member rule (today a list member
-  crashes it).
+- **F6** (G-4; ruled, decision 180): the ragged sample's members read by the same rule **in
+  `_require_ragged_engine_sample`** (S2), which the engine calls on entry and the oracle's sums-only route calls
+  without the engine, so a batch gets one verdict whatever is asked of it (measured: a list member refused for `f`
+  and for `y_block_sumsq` alike, `k7/records/members_r2_tD.txt`; today `y_block_sumsq` runs on it).
 
 ## 3. What the lean design does not catch that the plugin did
 
 Concretely, for the maintainer to weigh:
 - **A new test of an existing function, written inline with the library's constructors, exercises it only with clean
   padding.** The plugin would have junked it; the lean design relies on the author using the helpers (C) and on the
-  registry's one case per function. Measured today: the inline builds are three quarters of the build *sites* (the
-  reviewer: 836 of 1,090), but the helpers already carry most of the *volume* (57% of uniform engine calls under the
-  reviewer's broader helpers-only run, against 59% with every test-side build junked).
+  registry's one case per function. The inline builds are three quarters of the build *sites* (round 1's reviewer:
+  836 of 1,090). (Round 1's helpers-only run, which junked every test-side function not named `test*`, 142 helpers,
+  reached 57% of uniform engine calls; the four shared helpers' exposure is not measured.)
 - **An edit on a path that neither a registered case nor a helper-built test runs**: a new branch of a frontend method
   taken only for a stacked point, a new optional argument, a code path of the optimizers that the registry's
   two-iteration runs do not reach. The plugin's door junked every call the suite made, the library's internal calls
-  included; the lean design junks the registry's 63 calls and whatever the helper-built tests make.
+  included; the lean design junks the registry's 64 calls and whatever the helper-built tests make. The registry's
+  rows are unstacked, at order `()`, and the local model and optimizers run the probe kind only.
 - **Code outside the doors that a registered case does not reach.** G-1 was found by the plugin's layer 1; the
   registry finds it too (measurement 3), but only because it has a row that hands the local model a user's tangent:
   the next guard of its kind is found only if someone writes its row.
@@ -190,23 +210,26 @@ exposure downstream, which A's frontend list and B's helpers now cover by explic
 
 **New and changed tests.**
 - `tests/test_junk_coverage.py` (A).
-- `tests/_hostile.py` and the four helpers' `junk=True` (B), with the dispositions of measurement 4.
-- `TestTheTwinsWithJunk` deleted (absorbed by A).
+- `tests/_hostile.py` and the four helpers' `junk=True` (B), with `TestTheHelpersJunk` (in the registry's file, m6);
+  `TestKpAtTTSlack`'s two controls take `junk='finite'` in their own methods (m8).
+- `TestTheTwinsWithJunk` kept (S1).
 - Part D's rows (rev 0 §5.1 items 3 to 9, and their revision-1 forms in `K7_DESIGN_RESPONSE_r1.md`), each refusal with
   its whole message and its fix run to its end:
   - the store refusals, with one row through `frame_stack_shape` and one with jax stores;
   - E7 to E9;
-  - F5, F5b, F5c on all six faces, and F6 if ruled;
+  - F5, F5b, F5c on all six faces; F6 through the engine, `t3_probe` and **the oracle's sums-only query**
+    (`y_block_sumsq`) (S2);
   - G-1's regression: junk in the trial tangent's padding accepted, bitwise; a moved real slot refused in safe mode;
-    other masks refused in safe and unsafe mode (`k7/g1_check.py` is the draft);
+    a tangent at other masks, built under `unsafe()`, refused in safe mode, unsafe mode and under `jax.jit`, with the
+    words "other rank masks" (`k7/g1_check.py` is the draft; m2);
   - `W = (0,)`, bond widths, `'w'`'s dtype, float masks;
   - the S4 rows run on hostile `PackedVectors`;
   - `test_packed_frontend.py::TestPackedVectors::test_pickle` (m3) rewritten to compare real slots and bytes;
   - `test_ragged_sequences.py::test_a_store_given_as_a_sequence_of_cores` replaced.
 
 **Mutants for the build** (each in a scratch copy):
-- the 18 of measurement 2, against the registry alone;
-- a junk writer that writes nothing, against `test_the_junk_landed`;
+- the 18 of measurement 2 and its two controls, against the registry alone, every edit (test-side included) asserted
+  to apply once (`k7/r2_registry_mutants.sh` is the form; m1);
 - a name added to `ut3_sampling.__all__`;
 - `_require_at_frame` without the masking, and without the mask compare;
 - `frame_form` without one layout's check;
@@ -214,7 +237,8 @@ exposure downstream, which A's frontend list and B's helpers now cover by explic
 - E8 and E9 without the widths;
 - the reader's TT widths swapped;
 - `_masked` without `dtype=bool`;
-- a helper whose `junk` defaults to `False`, against a row of the helper that asserts its junk landed.
+- F6 placed in `_check_stacks` instead (the sums-only query must still refuse);
+- one helper-built file run in two orders: the same junk per test (`k7/r2_seed_check.sh`; S3).
 
 **Parts.**
 1. **Part D:** the library and the tests that pin it. Gate: the suite, the tally against K6's log, the module doctests,
@@ -223,14 +247,17 @@ exposure downstream, which A's frontend list and B's helpers now cover by explic
    from the commit, the examples, the slow tier's three files, the floor environment on the changed files) and the
    mutants.
 
-There is no on/off gate. Nothing is built before the maintainer's final word on the lean design.
+There is no on/off gate.
 
 ## 6. The library findings (rev 0 §2.3, revised)
 
 - **G-1**: `fitting._require_at_frame` compares uniform frames unmasked, so a tangent whose frame differs only in its
   padding is refused in safe mode. It does not compare the masks either: under `safety.unsafe()` it **accepts** a
-  valid tangent at a frame of other rank masks (`k7/g1_check.py`; records `k7/records/g1_check_*.txt`). Released in
-  this form since 2026.2.0 (the same line at `v2026.2.0` through `v2026.5.0`): a CHANGELOG "Fixed" line for P19.
+  valid tangent at a frame of other rank masks, and so does a trace (`k7/g1_check.py`; records
+  `k7/records/g1_check_r2_*.txt`). Released in this form since 2026.2.0 (the same line at `v2026.2.0` through
+  `v2026.5.0`). **P19's CHANGELOG "Fixed" line names both halves**: the false refusal, in safe mode, of a tangent whose
+  frame differs from the model's only in its padding; and the silent acceptance, in unsafe mode and under `jit`, of
+  a tangent at a frame of other rank masks (a tangent of another tangent space).
 - **G-2**: the uniform corewise geometry passes its input's padding through (an identity `project`, an additive
   `retract`), so the corewise optimizers return the start's junk; the real slots bitwise right. Known rows.
 - **G-3**: `affine_jet` and the backend batch's `data_metric` do not state the "zero padding in" precondition the plan
@@ -244,14 +271,9 @@ There is no on/off gate. Nothing is built before the maintainer's final word on 
 
 ## 7. Open points
 
-- **O1 (the maintainer).** The lean design of §2, for his final word. The plugin is withdrawn (§4).
-- **O2, O3 (ruled, decision 176).** Built as ruled (§2 D).
-- **O4 (ruled with m5; one point to confirm).** A list member of a sample runs today only in the six rescalings (their
-  arithmetic makes it an array); everywhere a sample is sampled it is refused (the frontend) or crashes (the engine).
-  So the refusal takes away no sampling call, but it refuses a call that runs today: decision 176 asked to be told
-  first. Recommended: refuse.
-- **O5 (new).** F6, the engine's ragged sample by the member rule (G-4): recommended in part D beside F5; it refuses
-  only what crashes today or what fails with a shape's words.
+None. O1 is decided (the lean design, decision 178); O2 to O5 are ruled (decisions 176, 179, 180): the stores by
+their container, the corewise padding as known rows, a non-array sample member refused on the six rescalings, and F6
+in `_require_ragged_engine_sample`.
 
 ## Working files (`dev/graded_messages/implementation/k7/`)
 
@@ -260,7 +282,7 @@ There is no on/off gate. Nothing is built before the maintainer's final word on 
 | `proto/test_junk_coverage.py` | design A's draft (the lean registry) |
 | `proto/_hostile.py`, `helpers_hostile.py TREE` | design B's draft: the junk module, and the helper edits applied to a scratch tree (with `K7_HELPER_LOG`: which tests each helper serves) |
 | `proto_lib.py TREE [PARTS]` | design D's library code, applied to a scratch tree (parts `G1`, `F14`, `F5`, `F6`, `S4`, `G3`), each edit asserted once |
-| `lean_mutants.sh BASE LTREE OUT`, `helpers_runs.sh TREE OUT` | measurements 1 and 2 (each mutant against today's suite, `-x`, junk tests included, and against the registry); measurement 4 (the helpers' files on a `helpers_hostile.py` tree) |
+| `lean_mutants.sh BASE LTREE OUT`, `helpers_runs.sh TREE OUT`, `r2_registry_mutants.sh TREE OUT`, `r2_seed_check.sh TREE FILE OUT` (+ `r2_seed_check.py`) | measurements 1 and 2 (each mutant against today's suite, `-x`, junk tests included, and against the registry); measurement 4 (the helpers' files on a `helpers_hostile.py` tree); revision 2's asserted mutants; S3's two orders |
 | `members_today.py`, `store_refusals.py`, `frame_form_trace.py`, `g1_check.py`, `s4_fixes.py` | part D's evidence: a sample's members through fourteen readers; a mixed frame through every reader, the fixes, jax and a tracer; who calls `frame_form`; the same-frame guard today and fixed; the S4 fixes on hostile objects |
 | `proto/plugin_withdrawn/`, `b1_runs.sh`, `m1_runs.sh`, `m1_variant.py`, `meta_mutants.sh`, `install_proto.sh`, `run_plugin_matrix.sh`, `all_runs.sh` | the withdrawn plugin's revision-1 drafts and their measurements (§4) |
 | rev 0's tools (`k7_shim.py`, `run_matrix.sh`, `analyze.py`, `k7_census.py`, `mutate.py`, `mutants.sh`, `carried_today.py`, `bond_widths.py`, `downstream_probe.py`, `door_cost.py`, `surface.py`) | revision 0's measurements, cited above as "rev 0" (revision 0 of this note is git `2456e5c4`) |

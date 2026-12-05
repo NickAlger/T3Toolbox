@@ -1,0 +1,22 @@
+none	0	7 passed, 108 subtests passed in 2.06s
+y	12	12 failed, 7 passed, 96 subtests passed in 2.92s
+w	45	45 failed, 7 passed, 63 subtests passed in 3.46s
+full_weight	2	2 failed, 7 passed, 106 subtests passed in 2.12s
+D	47	47 failed, 7 passed, 61 subtests passed in 2.93s
+U	16	16 failed, 7 passed, 92 subtests passed in 2.44s
+L	48	48 failed, 7 passed, 60 subtests passed in 2.88s
+R	16	16 failed, 7 passed, 92 subtests passed in 2.33s
+V	7	7 failed, 7 passed, 101 subtests passed in 2.09s
+H	7	7 failed, 7 passed, 101 subtests passed in 2.16s
+D_dot	13	13 failed, 7 passed, 95 subtests passed in 2.24s
+L_dot	13	13 failed, 7 passed, 95 subtests passed in 2.39s
+Vc	1	1 failed, 7 passed, 107 subtests passed in 2.18s
+held	6	6 failed, 7 passed, 102 subtests passed in 2.08s
+exit	2	2 failed, 7 passed, 106 subtests passed in 2.19s
+oracle	1	1 failed, 7 passed, 107 subtests passed in 2.15s
+unscale	2	2 failed, 7 passed, 106 subtests passed in 2.23s
+product	59	59 failed, 7 passed, 1 warning, 49 subtests passed in 4.14s
+product_D	45	45 failed, 7 passed, 63 subtests passed in 2.85s
+product_D_finite	0	7 passed, 108 subtests passed in 1.95s
+dirty_noop	44	44 failed, 7 passed, 64 subtests passed in 2.72s
+helper_junk_off	2	2 failed, 7 passed, 106 subtests passed in 2.15s

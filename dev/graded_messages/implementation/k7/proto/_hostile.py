@@ -6,21 +6,29 @@ The helpers that build uniform objects or packed data for many tests put junk in
 ``+inf``, ``-inf`` and ``nan`` in packed data (its padding may hold anything), finite junk in the supercores of a
 point (the users' contract: the padding of cores is finite). A test whose subject is the zeros passes ``junk=False``
 to the helper. The real slots are read off each object's own masks and mode sizes by this module's table, never the
-engine's. The junk is drawn from a private generator (never the global stream the tests seed): each call of
-``rng()`` gives the next of a fixed sequence, so a run is reproducible."""
-import itertools
+engine's. The junk is drawn from a private generator keyed to the current test (``rng``), never from the global
+stream the tests seed."""
+import os
+import zlib
 
 import numpy as np
 
-_COUNTER = itertools.count()
+_DRAWS = ['', 0]                                             # the test the draws belong to, and its draw counter
 
 
 def rng():
-    return np.random.default_rng([20261205, next(_COUNTER)])
+    """The next generator of the current test: keyed to the test's id (``PYTEST_CURRENT_TEST``, its phase stripped)
+    and a counter reset when the test changes, so the junk a test sees is the same alone, in any order, and under
+    xdist. Never the global ``np.random`` stream (that would shift what the tests draw after it)."""
+    test = os.environ.get('PYTEST_CURRENT_TEST', '').rsplit(' (', 1)[0]
+    if test != _DRAWS[0]:
+        _DRAWS[0], _DRAWS[1] = test, 0
+    _DRAWS[1] += 1
+    return np.random.default_rng([20261205, zlib.crc32(test.encode()), _DRAWS[1]])
 
 
-def junk_like(shape, kind, dtype):
-    z = rng().standard_normal(shape)
+def junk_like(shape, kind, dtype, generator=None):
+    z = (generator or rng()).standard_normal(shape)
     if kind == 'hostile':
         out = np.where(z > 0.5, np.inf, np.where(z < -0.5, -np.inf, np.nan))
     else:
@@ -28,18 +36,22 @@ def junk_like(shape, kind, dtype):
     return out.astype(dtype)
 
 
-def dirty(x, real, kind):
-    """``x`` with junk where ``real`` is False (a new array of ``x``'s dtype and module)."""
+def dirty(x, real, kind, generator=None):
+    """``x`` with junk where ``real`` is False (a new array of ``x``'s dtype and module); ``kind`` None: ``x``."""
+    if kind is None:
+        return x
     if x is None or not np.issubdtype(np.dtype(x.dtype), np.inexact):
         return x
     real = np.broadcast_to(real, x.shape)
     if real.all():
         return x
-    junk = junk_like(x.shape, kind, np.dtype(x.dtype))
+    junk = junk_like(x.shape, kind, np.dtype(x.dtype), generator)
     if type(x).__module__.split('.')[0] in ('jax', 'jaxlib'):
         import jax.numpy as jnp
         return jnp.where(real, x, junk)
-    return np.where(real, np.asarray(x), junk)
+    out = np.array(x, copy=True)                          # x's own layout (K5's rule for a bitwise comparison)
+    out[~real] = junk[~real]
+    return out
 
 
 def edge(xshape, sizes):
