@@ -1,0 +1,41 @@
+"""How do I weight a Tucker tensor train or a tangent vector?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/weights.html
+(source: docs/howdoi/weights.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Tangent vectors ---
+
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+w = t3t.T3Weights(tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
+                  tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks))
+fw = t3t.T3FrameWeights.from_t3weights(w)  # a metric on tangent coordinates at x
+frame = t3t.MANIFOLD.frame(x)
+u = t3t.MANIFOLD.randn(frame)              # two tangent vectors at x
+v = t3t.MANIFOLD.randn(frame)
+
+print(fw.down_ranks, fw.up_ranks, fw.left_ranks, fw.right_ranks)
+print(fw.is_consistent_with(u))
+
+# --- What the metric does ---
+
+uw, vw = u.absorb_weights(fw), v.absorb_weights(fw)
+print(np.isclose(u.weighted_norm(fw), uw.corewise_norm(), atol=0))
+print(np.isclose(u.weighted_inner(v, fw), uw.corewise_inner(vw), atol=0))
+print(t3t.fv_absorb_weights(u.variations, fw).corewise_equal(uw.variations))
+
+total = 0.0
+for V, H, dn, up, lf, rt in zip(*u.variations.data, *fw.data):
+    total += np.sum((up[:, None] * V) ** 2)
+    total += np.sum((lf[:, None, None] * dn[None, :, None] * rt[None, None, :] * H) ** 2)
+print(np.isclose(u.weighted_norm(fw), np.sqrt(total), atol=0))
+
+ones = t3t.T3FrameWeights(*(tuple(np.ones_like(a) for a in f) for f in fw.data))
+print(np.isclose(u.weighted_norm(ones), np.linalg.norm(u.to_dense()), atol=0))
+
+print(uw.is_gauged(), t3t.MANIFOLD.project_oblique(uw).is_gauged())

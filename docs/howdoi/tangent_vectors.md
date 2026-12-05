@@ -8,7 +8,7 @@ The T3s of fixed ranks form a smooth manifold, and a tangent vector at a point `
 ([Frames and variations](../frame_variations.md) explains both). Make the frame with
 `MANIFOLD.frame(x)`, make vectors with `MANIFOLD.randn` or by projecting a tensor with
 `MANIFOLD.project_ambient`, and step back onto the manifold with `MANIFOLD.retract`. Keep the
-variations **gauged**: inner products and norms are correct only then.
+variations **gauged**: inner products and norms rely on it.
 
 The table gives every operation in every layer, and each column is run as a complete program in
 the sections its heading links to.
@@ -272,8 +272,10 @@ Complete program: [tangent_vectors_gauge.py](../../examples/howdoi/tangent_vecto
 
 The variations have more coordinates than the tangent space has dimensions, so many variations
 represent the same tangent vector. The **gauge conditions** pick one of them. Variations that meet
-them are **gauged**, and only for gauged variations does the coordinate inner product equal the
-inner product of the tensors.
+them are **gauged**, and for gauged variations the coordinate inner product equals the inner
+product of the tensors; for variations in general it does not. (A
+[reversed vector](modes.md#tangent-vectors) meets the mirror image of these conditions, which also
+gives the right inner product, but `is_gauged` says `False`.)
 
 Vectors from `MANIFOLD.randn`, `MANIFOLD.project` and `MANIFOLD.project_ambient` are gauged, and so
 are their sums and multiples. Vectors from `T3Tangent.unit`, `from_vector`, `COREWISE.randn` or

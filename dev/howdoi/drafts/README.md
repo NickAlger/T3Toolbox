@@ -14,3 +14,10 @@ Pages that are written but not yet in `docs/howdoi/`.
   **To do when we come back to it (Nick, 2026-12-04):** add one or two examples with unusual
   group lengths, a group of more than one axis and an empty group, to show that the engine
   handles them with the same string. The page is otherwise good.
+- `weights_singular_values/weights_with_singular_values.md`: the weights page as signed off by
+  its critic on 2026-12-04, before the singular-value material was removed at Nick's ruling. It
+  has the sections "Singular values as weights" and "Use the frame the singular values belong
+  to", the `from_t3svd` rows, and the finding that the reciprocal blows up when a lossless
+  `t3svd()` keeps a zero singular value. To be mined when the Grasedyck-Kramer ideas are
+  revisited; its mathematics has not been checked by Nick.
+- `slab_compression/compress_slabs.py`: see `dev/howdoi/FEATURE_IDEAS.md`.

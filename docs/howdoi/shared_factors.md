@@ -1,0 +1,939 @@
+# How do I use shared Tucker factors?
+
+[← All "How do I ...?" pages](index.md)
+
+Tie the Tucker factors of several modes together: those modes then use **one** factor, the same
+array. Say which modes are tied with a `sharing` spec, one hashable label per mode: modes with
+equal labels share a factor, so `(0, 0, 1)` ties modes 0 and 1 and leaves mode 2 alone. Tied modes
+need equal mode sizes. Enter the shared format with
+[`x.share(sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.share), then pass `sharing=`
+to every operation that could untie it: rounding, rank changes, and, for tangent vectors, the
+geometry [`shared_manifold(sharing)`](#t3toolbox.shared_geometry.shared_manifold) in place of
+`MANIFOLD`. A shared T3 is an ordinary `TuckerTensorTrain`; what sharing buys is fewer degrees of
+freedom and one basis informed by all the tied modes, not a smaller object.
+
+The tables give each operation in each layer, and each column is run as a complete program in the
+section its heading links to. Frontend: `x`, `frame`, `u` are objects, and the spelling is the same
+for ragged and uniform objects except where marked. Backend: they are the raw data (`.data`), and
+`groups = validate_sharing(sharing, shape)`.
+
+**Tucker tensor trains**
+
+| To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores-and-frames) |
+|---|---|---|---|
+| Enter the shared format | [`x.share(sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.share), ragged only | [`t3_share_tucker_factors(x, sharing, ...)`](#t3toolbox.backend.t3_svd.t3_share_tucker_factors) | none; share the ragged data, then [`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) |
+| Are the factors tied? | [`x.has_shared_tucker_factors(sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors) | [`t3_tucker_factors_shared(x, sharing)`](#t3toolbox.backend.sharing.t3_tucker_factors_shared), [`t3_sharing_residual(x, sharing)`](#t3toolbox.backend.sharing.t3_sharing_residual) | [`ut3_tucker_factors_shared(x, sharing)`](#t3toolbox.backend.sharing.ut3_tucker_factors_shared), [`ut3_sharing_residual(x, sharing)`](#t3toolbox.backend.sharing.ut3_sharing_residual) |
+| Tie nearly-tied factors by averaging | none; ragged: `TuckerTensorTrain(*t3_tie_tucker_factors(x.data, sharing))`; `geom.frame(x)` ties as a side effect | [`t3_tie_tucker_factors(x, sharing)`](#t3toolbox.backend.sharing.t3_tie_tucker_factors) | [`ut3_tie_tucker_factors(x, sharing)`](#t3toolbox.backend.sharing.ut3_tie_tucker_factors) |
+| Round, and get the group spectrum | [`x.t3svd(sharing=sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.t3_svd.t3svd) | [`ut3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.ut3_svd.ut3svd) |
+| Minimal ranks | [`TuckerTensorTrain.get_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks) | [`compute_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.backend.ranks.compute_minimal_ranks) | the same, rank arrays |
+| Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left', sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.ut3_svd.ut3_rank_adjustment_sweep) |
+| Raise the ranks, same tensor | [`x.resize(x.shape, n, r, sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only | [`tucker_change_core_shapes`](#t3toolbox.backend.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.tt_operations.tt_change_core_shapes), then `t3_tie_tucker_factors` | none; convert to ragged |
+| Which ranks to raise next | [`x.continuation_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks), ragged and unstacked only | [`compute_continuation_ranks(shape, ss_tucker, ss_tt, sharing=sharing)`](#t3toolbox.backend.ranks.compute_continuation_ranks) | none; convert to ragged |
+| Degrees of freedom | [`manifold_dim(x.structure, sharing=sharing)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, n, r, sharing=sharing)`](#t3toolbox.backend.ranks.compute_manifold_dim) | the same, one call per stack element |
+
+**Tangent vectors.** `geom = shared_manifold(sharing)`; on uniform objects,
+`geom = shared(UNIFORM_MANIFOLD, sharing)`, and the corewise twins are `shared_corewise(sharing)` and
+`shared(UNIFORM_COREWISE, sharing)`. In the backend, `sd` is the frame's companion data.
+
+| To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frames-and-variations) | [Uniform backend](#uniform-supercores-and-frames) |
+|---|---|---|---|
+| Frame at `x` | [`geom.frame(x)`](#t3toolbox.shared_geometry.SharedGeometry.frame) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.fv_conversions.t3_orthogonal_representations), then `sd =` [`fv_shared_frame_data(frame, groups)`](#t3toolbox.backend.sharing.fv_shared_frame_data) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.ufv_conversions.ut3_orthogonal_representations), then `sd =` [`ufv_shared_frame_data(frame, groups)`](#t3toolbox.backend.sharing.ufv_shared_frame_data) |
+| Random tied vector | [`geom.randn(frame)`](#t3toolbox.shared_geometry.SharedGeometry.randn) | random variations, then the next row | random supercores, then the next row |
+| Tie a vector (orthogonal projection) | [`geom.project(g)`](#t3toolbox.shared_geometry.SharedGeometry.project) | [`tv_orthogonal_gauge_projection(frame, g, shared_data=sd)`](#t3toolbox.backend.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g, shared_data=sd)`](#t3toolbox.backend.utv_operations.utv_orthogonal_gauge_projection) |
+| Is a vector tied? | `geom.project(u)` equals `u` | [`fv_tied_variations_residual(u, sd)`](#t3toolbox.backend.sharing.fv_tied_variations_residual) | [`ufv_tied_variations_residual(u, sd)`](#t3toolbox.backend.sharing.ufv_tied_variations_residual) |
+| Project a T3 or a dense tensor | [`geom.project_ambient(frame, y)`](#t3toolbox.shared_geometry.SharedGeometry.project_ambient) (dense: ragged only) | [`tv_project_t3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.tv_operations.tv_project_t3_onto_tangent_space), [`tv_project_dense_onto_tangent_space`](#t3toolbox.backend.tv_operations.tv_project_dense_onto_tangent_space) | [`utv_project_ut3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.utv_operations.utv_project_ut3_onto_tangent_space) |
+| Inner product, norm | [`geom.inner(u, v)`](#t3toolbox.shared_geometry.SharedGeometry.inner), [`geom.norm(u)`](#t3toolbox.shared_geometry.SharedGeometry.norm): unchanged by sharing | as without sharing ([Arithmetic](arithmetic.md#tangent-vectors)) | as without sharing |
+| Step to a new point, keeping the ties | [`geom.retract(u)`](#t3toolbox.shared_geometry.SharedGeometry.retract) | [`tv_retract(frame, u, shared_data=sd)`](#t3toolbox.backend.tv_operations.tv_retract) | [`utv_retract(frame, u, shared_data=sd)`](#t3toolbox.backend.utv_operations.utv_retract) |
+| A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.variations.data, shared_data=`[`geom.shared_frame_data(frame)`](#t3toolbox.shared_geometry.SharedGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u, shared_data=sd)`](#t3toolbox.backend.utv_operations.utv_to_ut3) |
+| Move a vector to another tangent space | [`geom.transport(u, new_frame)`](#t3toolbox.shared_geometry.SharedGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u), shared_data=new_sd)` |
+| Corewise geometry: tie a vector | [`shared_corewise(sharing).project(g)`](#t3toolbox.shared_geometry.shared_corewise) | [`fv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.sharing.fv_share_tucker_variations_corewise) | [`ufv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.sharing.ufv_share_tucker_variations_corewise) |
+
+An optimizer takes a shared geometry wherever it takes `MANIFOLD`, and keeps every iterate tied
+([Optimizing over shared factors](../sharing.md#optimizing-over-shared-factors)).
+
+The sections build up from the simplest case: [Tucker tensor trains](#tucker-tensor-trains),
+[when sharing fits](#when-sharing-fits), [stacked](#stacked-tucker-tensor-trains) and
+[uniform](#uniform-tucker-tensor-trains) T3s, [tangent vectors](#tangent-vectors), then the
+[backend](#backend).
+
+## Tucker tensor trains
+
+Complete program: [shared_factors_t3.py](../../examples/howdoi/shared_factors_t3.py)
+
+Modes 0 and 1 have the same size, so they can share a factor:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+sharing = (0, 0, 1)  # modes 0 and 1 share a factor; mode 2 has its own
+x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1))  # shape, Tucker ranks, TT ranks
+X = x.to_dense()  # a dense copy, used only to check the results
+```
+
+### Enter the shared format
+
+[`share`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.share) finds, for each group, the basis
+that serves all its modes best, and rounds to the ranks you ask for. The tied factor is one array,
+used at every mode of the group, and
+[`has_shared_tucker_factors`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors)
+checks the tie:
+
+```python
+xs = x.share(sharing, max_tucker_ranks=3)
+print(xs.ranks)
+print(xs.tucker_cores[0] is xs.tucker_cores[1])
+print(bool(x.has_shared_tucker_factors(sharing)), bool(xs.has_shared_tucker_factors(sharing)))
+print(f'relative error {np.linalg.norm(xs.to_dense() - X) / np.linalg.norm(X):.2f}')
+```
+
+```text
+((3, 3, 2), (1, 2, 2, 1))
+True
+False True
+relative error 0.28
+```
+
+The error is the price of tying: `x` has unrelated factors at modes 0 and 1, and one basis of
+three vectors cannot serve both. With no cap, `share` is lossless and the group's rank grows to
+hold both factors. A tolerance (`rtol`, `atol`) selects the rank instead, as in
+[rounding](rounding.md#choose-ranks-from-the-singular-values):
+
+```python
+xl = x.share(sharing)
+print(xl.ranks, xl.allclose(x))
+```
+
+```text
+((6, 6, 2), (1, 2, 2, 1)) True
+```
+
+Sharing ties the factors, not the tensor's entries: a shared T3 need not be symmetric in its tied
+modes, because the TT cores stay free.
+
+```python
+Z = xs.to_dense()
+print(np.allclose(Z, Z.transpose(1, 0, 2)))
+```
+
+```text
+False
+```
+
+`has_shared_tucker_factors` raises, rather than returning `False`, when the ranks within a group
+differ, since such factors cannot be one array:
+
+```python
+y = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 4, 2), (1, 2, 2, 1))
+try:
+    y.has_shared_tucker_factors(sharing)
+except ValueError:
+    print('unequal Tucker ranks in a group raise ValueError')
+```
+
+```text
+unequal Tucker ranks in a group raise ValueError
+```
+
+### Round and read the group spectrum
+
+[`t3svd(sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) rounds with one
+basis per group. Plain `t3svd` treats each mode on its own, and here it unties the group:
+
+```python
+y, _, _ = xs.t3svd(sharing=sharing, max_tucker_ranks=2)
+print(y.ranks, y.tucker_cores[0] is y.tucker_cores[1])
+
+untied, _, _ = xs.t3svd()
+print(untied.ranks)
+```
+
+```text
+((2, 2, 2), (1, 2, 2, 1)) True
+((2, 3, 2), (1, 2, 2, 1))
+```
+
+At a tied mode it reports the **group spectrum**: the singular values of the group's
+matricizations placed side by side, the same array at every mode of the group.
+[What the group spectrum is](../sharing.md#what-the-group-spectrum-is) explains why this is the
+right spectrum for a shared factor. Its squares sum to `k` times the squared norm, for a group of
+`k` modes:
+
+```python
+_, ss_tucker, ss_tt = xs.t3svd(sharing=sharing)  # lossless: the full spectra
+print(np.array_equal(ss_tucker[0], ss_tucker[1]))
+
+Xs = xs.to_dense()
+side_by_side = np.concatenate([Xs.reshape(10, -1), Xs.transpose(1, 0, 2).reshape(10, -1)], axis=1)
+print(np.allclose(ss_tucker[0], np.linalg.svd(side_by_side, compute_uv=False)[:3]))
+print(np.isclose(np.sum(ss_tucker[0] ** 2), 2 * np.sum(Xs ** 2)))
+```
+
+```text
+True
+True
+True
+```
+
+`t3svd(sharing=...)` needs factors that are already tied. In safe mode (the default) it checks, and
+raises on untied input; enter with `share` first:
+
+```python
+try:
+    x.t3svd(sharing=sharing)
+except ValueError:
+    print('untied factors: t3svd(sharing=...) raises ValueError')
+```
+
+```text
+untied factors: t3svd(sharing=...) raises ValueError
+```
+
+### Ranks with shared factors
+
+Without sharing, a Tucker rank can be at most `r[i] * r[i+1]`. A shared basis vector is useless
+only if it is useless for every mode of its group, so for a group these limits add up. Here
+`r[0] * r[1] = 2` at mode 0, but the group can use rank 3. The property
+[`minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks) knows nothing of
+sharing; pass `sharing=` to
+[`get_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks):
+
+```python
+print(xs.minimal_ranks, xs.has_minimal_ranks)  # per-mode limits: not what you want here
+print(t3t.TuckerTensorTrain.get_minimal_ranks(xs.shape, *xs.ranks, sharing=sharing))
+```
+
+```text
+((2, 3, 2), (1, 2, 2, 1)) False
+((3, 3, 2), (1, 2, 2, 1))
+```
+
+The same holds for
+[`rank_adjustment_sweep`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep):
+without `sharing=` it cuts mode 0 to rank 2 and unties the group. Both keep the tensor:
+
+```python
+a = xs.rank_adjustment_sweep('right_to_left')
+b = xs.rank_adjustment_sweep('right_to_left', sharing=sharing)
+print(a.ranks, a.allclose(xs))
+print(b.ranks, b.allclose(xs), b.tucker_cores[0] is b.tucker_cores[1])
+```
+
+```text
+((2, 3, 2), (1, 2, 2, 1)) True
+((3, 3, 2), (1, 2, 2, 1)) True True
+```
+
+To grow the ranks, [`continuation_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks)
+treats a group as one edge, with one decision for all its modes, and
+[`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) pads the shared factor once.
+Without `sharing=`, `resize` pads each mode separately: the values stay equal, but the factors are
+no longer one array:
+
+```python
+n, r = xs.continuation_ranks(sharing=sharing)
+print(n, r)
+
+x0 = xs.resize(xs.shape, n, r, sharing=sharing)
+print(x0.allclose(xs), x0.tucker_cores[0] is x0.tucker_cores[1])
+
+z = xs.resize(xs.shape, n, r)  # no sharing=
+print(z.tucker_cores[0] is z.tucker_cores[1], bool(z.has_shared_tucker_factors(sharing)))
+```
+
+```text
+(4, 4, 3) (1, 3, 3, 1)
+True True
+False True
+```
+
+[`oversampled_ranks(p, sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks)
+also takes `sharing=`, on ragged and uniform T3s. For a frame at the grown point,
+`T3Frame.padded(x, n, r, sharing=sharing)` or `UT3Frame.padded`
+([Frames for a grown point](ranks.md#frames-for-a-grown-point)).
+
+## When sharing fits
+
+Complete program: [shared_factors_when.py](../../examples/howdoi/shared_factors_when.py)
+
+Share factors when the tied modes live in the same space, for example the two inputs of a
+symmetric function. Then one basis serves both at no cost in rank or accuracy, and the shared T3
+has fewer degrees of freedom: [`manifold_dim(..., sharing=...)`](#t3toolbox.manifold.manifold_dim)
+counts them. When the ranks are minimal both without and with sharing, as here, a group of `k`
+modes with rank `n` and mode size `N` saves `(k - 1) * n * (N - n)`, here `5 * (10 - 5) = 25`.
+(When they are not, compare the two counts instead: in the [first example](#ranks-with-shared-factors)
+the unshared count is taken at a lower rank at mode 0, and the saving is smaller.)
+
+```python
+import numpy as np
+import t3toolbox as t3t
+import t3toolbox.manifold as t3m
+
+sharing = (0, 0, 1)
+i, j, k = np.ogrid[0:10, 0:10, 0:12]
+T = 1.0 / (1 + i + j + 0.5 * k)  # symmetric in i and j
+
+
+def error(y, T):  # relative error of a T3 y against a dense T
+    return np.linalg.norm(y.to_dense() - T) / np.linalg.norm(T)
+
+
+x, ss_tucker, _ = t3t.TuckerTensorTrain.t3svd_dense(T, rtol=1e-4)
+xs = x.share(sharing, rtol=1e-4)
+print(x.ranks, xs.ranks)
+print(x.has_minimal_ranks, t3t.TuckerTensorTrain.get_minimal_ranks(xs.shape, *xs.ranks, sharing=sharing) == xs.ranks)
+print(t3m.manifold_dim(x.structure), t3m.manifold_dim(xs.structure, sharing=sharing))
+print(np.isclose(error(xs, T), error(x, T), rtol=1e-3))  # the same accuracy
+```
+
+```text
+((5, 5, 5), (1, 5, 5, 1)) ((5, 5, 5), (1, 5, 5, 1))
+True True
+210 185
+True
+```
+
+For a tensor symmetric in the `k` modes of a group, the group spectrum is the single-mode spectrum
+times `sqrt(k)` (here `sqrt(2)`), since the `k` matricizations are the same matrix:
+
+```python
+_, ss_shared, _ = xs.t3svd(sharing=sharing)
+print(np.allclose(ss_shared[0], np.sqrt(2) * ss_tucker[0][:5], rtol=1e-3))
+```
+
+```text
+True
+```
+
+When the modes do not share a space, one basis has to hold both, and at the same tolerance the
+shared T3 is less accurate. Sometimes, as here, the group also needs more rank, which cancels the
+saving. Mode 1 varies four times faster than mode 0:
+
+```python
+T2 = 1.0 / (1 + i + 4 * j + 0.5 * k)
+x2, _, _ = t3t.TuckerTensorTrain.t3svd_dense(T2, rtol=1e-4)
+x2s = x2.share(sharing, rtol=1e-4)
+print(x2.ranks, x2s.ranks)
+print(t3m.manifold_dim(x2.structure), t3m.manifold_dim(x2s.structure, sharing=sharing))
+print(error(x2s, T2) > error(x2, T2))
+```
+
+```text
+((5, 4, 5), (1, 5, 5, 1)) ((5, 5, 5), (1, 5, 5, 1))
+184 185
+True
+```
+
+## Stacked Tucker tensor trains
+
+Complete program: [shared_factors_stacked.py](../../examples/howdoi/shared_factors_stacked.py)
+
+A stack of T3s has one sharing spec for all its elements, and the check gives one answer per
+element. Caps work on a stack; a tolerance raises, because the elements could need different
+ranks:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+sharing = (0, 0, 1)
+xs = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1), stack_shape=(4,))
+
+ys = xs.share(sharing, max_tucker_ranks=3)
+print(ys.stack_shape, ys.ranks)
+print(ys.has_shared_tucker_factors(sharing))
+
+try:
+    xs.share(sharing, rtol=1e-3)
+except ValueError:
+    print('rtol on a stack raises ValueError')
+```
+
+```text
+(4,) ((3, 3, 2), (1, 2, 2, 1))
+[ True  True  True  True]
+rtol on a stack raises ValueError
+```
+
+## Uniform Tucker tensor trains
+
+Complete program: [shared_factors_uniform.py](../../examples/howdoi/shared_factors_uniform.py)
+
+A uniform T3 has no `share`, `resize` or `continuation_ranks`: share the ragged T3, then convert.
+The tie survives the conversion, and the uniform
+[`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd) and
+[`rank_adjustment_sweep`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep)
+take `sharing=` and agree with the ragged ones. The singular values come as one padded array with
+a row per mode, and the group spectrum is the same row at both tied modes:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+sharing = (0, 0, 1)
+x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(sharing, max_tucker_ranks=3)
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+print(ux.has_shared_tucker_factors(sharing))
+
+uy, ss_tucker, ss_tt = ux.t3svd(sharing=sharing, max_tucker_ranks=2)
+y, _, _ = x.t3svd(sharing=sharing, max_tucker_ranks=2)
+print(uy.tucker_ranks, np.allclose(uy.to_dense(), y.to_dense()))
+print(ss_tucker.shape, np.array_equal(ss_tucker[0], ss_tucker[1]))
+
+uz = ux.rank_adjustment_sweep('right_to_left', sharing=sharing)
+print(uz.tucker_ranks, np.allclose(uz.to_dense(), ux.to_dense()))
+```
+
+```text
+True
+[2 2 2] True
+(3, 2) True
+[3 3 2] True
+```
+
+The shared geometry wraps the uniform geometry too:
+`shared(UNIFORM_MANIFOLD, sharing)` takes and returns uniform objects, and its retraction keeps
+the tie:
+
+```python
+geom = t3t.shared(t3t.UNIFORM_MANIFOLD, sharing)
+frame = geom.frame(ux)
+u = geom.randn(frame)
+uw = geom.retract(0.1 * u)
+print(type(frame).__name__, type(u).__name__, uw.has_shared_tucker_factors(sharing))
+```
+
+```text
+UT3Frame UT3Tangent True
+```
+
+## Tangent vectors
+
+Complete program: [shared_factors_tangent.py](../../examples/howdoi/shared_factors_tangent.py)
+
+The shared T3s of fixed ranks form a smaller manifold inside the manifold of all T3s of those
+ranks. [`shared_manifold(sharing)`](#t3toolbox.shared_geometry.shared_manifold), short for
+[`shared(MANIFOLD, sharing)`](#t3toolbox.shared_geometry.shared), is its geometry: use it wherever
+you would use `MANIFOLD` ([Tangent vectors](tangent_vectors.md)). Its frame is the ordinary
+`T3Frame`, and its vectors are ordinary `T3Tangent`s that are **tied**: they move the group's
+factors together.
+
+```python
+import numpy as np
+import t3toolbox as t3t
+import t3toolbox.manifold as t3m
+from t3toolbox.backend import tv_operations
+
+np.random.seed(0)
+sharing = (0, 0, 1)
+x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(sharing, max_tucker_ranks=3)
+
+geom = t3t.shared_manifold(sharing)
+frame = geom.frame(x)
+u = geom.randn(frame)  # a random tied vector
+print(geom, type(frame).__name__, type(u).__name__)
+print(u.is_gauged())
+```
+
+```text
+SharedGeometry(MANIFOLD, sharing=(0, 0, 1)) T3Frame T3Tangent
+True
+```
+
+### Count the dimensions
+
+[`manifold_dim(..., sharing=...)`](#t3toolbox.manifold.manifold_dim) is the dimension of the
+shared tangent space. The vector's own
+[`tangent_space_dimension`](#t3toolbox.manifold.T3Tangent.tangent_space_dimension) counts the
+unshared one, which is larger. Random tied vectors span exactly the shared dimension:
+
+```python
+us = geom.randn(frame, stack_shape=(100,))  # 100 tied vectors
+spanned = np.linalg.matrix_rank(us.to_dense().reshape(100, -1), tol=1e-8)
+print(spanned, t3m.manifold_dim(x.structure, sharing=sharing), u.tangent_space_dimension)
+```
+
+```text
+55 55 69
+```
+
+### Tie a vector, or project a tensor
+
+[`geom.project`](#t3toolbox.shared_geometry.SharedGeometry.project) is the orthogonal projection
+onto the tied vectors: it moves a vector of the unshared tangent space as little as possible, in
+the Hilbert-Schmidt metric of the tensors.
+[`geom.project_ambient`](#t3toolbox.shared_geometry.SharedGeometry.project_ambient) projects a T3
+or a dense tensor straight onto them. Inner products and norms are those of the base geometry:
+
+```python
+g = t3m.MANIFOLD.randn(frame)  # an untied vector
+p = geom.project(g)
+G, P, U = g.to_dense(), p.to_dense(), u.to_dense()
+print(np.allclose(geom.project(p).to_dense(), P))  # p is tied
+print(np.isclose(np.sum((G - P) * U), 0.0))         # G - P is orthogonal to the tied vector u
+
+Y = np.random.randn(10, 10, 12)
+q = geom.project_ambient(frame, Y)
+print(np.allclose(geom.project(q).to_dense(), q.to_dense()))
+print(np.isclose(geom.inner(u, p), np.sum(U * P)))
+```
+
+```text
+True
+True
+True
+True
+```
+
+### Retract and transport
+
+[`geom.retract`](#t3toolbox.shared_geometry.SharedGeometry.retract) steps from `x` along a tied
+vector and lands on a shared T3 at the ranks of `x`. `MANIFOLD.retract` would round each mode on
+its own and untie the group:
+
+```python
+x_new = geom.retract(0.1 * u)
+print(x_new.ranks, x_new.tucker_cores[0] is x_new.tucker_cores[1])
+print(bool(t3m.MANIFOLD.retract(0.1 * u).has_shared_tucker_factors(sharing)))
+
+def gap(t):  # distance between the retraction and x + t * u
+    return np.linalg.norm(geom.retract(t * u).to_dense() - x.to_dense() - t * U)
+print(gap(1e-3) < gap(1e-2) / 50)  # shrinks like t ** 2: they agree to first order
+```
+
+```text
+((3, 3, 2), (1, 2, 2, 1)) True
+False
+True
+```
+
+`u.to_t3()` gives the T3 of a tied vector with untied factors: its group ranks even differ. The
+backend [`tv_to_t3`](#t3toolbox.backend.tv_operations.tv_to_t3) with the frame's companion data
+builds it tied (with `include_shift=True`, the point `x + u`):
+
+```python
+print(u.to_t3().tucker_ranks)
+
+sd = geom.shared_frame_data(frame)
+tied = t3t.TuckerTensorTrain(*tv_operations.tv_to_t3(frame.data, u.variations.data, shared_data=sd))
+print(tied.tucker_ranks, tied.tucker_cores[0] is tied.tucker_cores[1], np.allclose(tied.to_dense(), U))
+```
+
+```text
+(5, 6, 4)
+(6, 6, 4) True True
+```
+
+[`geom.transport`](#t3toolbox.shared_geometry.SharedGeometry.transport) moves a vector to the
+tangent space at the new point, tied there:
+
+```python
+new_frame = geom.frame(x_new)
+v = geom.transport(u, new_frame)
+print(v.is_gauged(), np.allclose(geom.project(v).to_dense(), v.to_dense()))
+```
+
+```text
+True True
+```
+
+### What the shared geometry checks
+
+In safe mode, the manifold geometry's `retract` raises on an untied vector, so that a vector is
+never tied behind your back (the corewise one ties it itself). `frame` behaves the other way: it ties untied factors silently by averaging them, so the
+frame can sit at a different point than the one you passed:
+
+```python
+try:
+    geom.retract(g)
+except ValueError:
+    print('retract of an untied vector raises ValueError')
+
+y = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1))  # untied
+print(geom.frame(y).to_t3().allclose(y))
+```
+
+```text
+retract of an untied vector raises ValueError
+False
+```
+
+[Shared Tucker factors](../sharing.md) lists every check, and
+[Tangent vectors](tangent_vectors.md#what-safe-mode-checks) the ones the base geometry makes.
+
+### The corewise geometry
+
+[`shared_corewise(sharing)`](#t3toolbox.shared_geometry.shared_corewise) wraps `COREWISE`, where
+a vector is a plain change of the cores. There, tying a vector averages the group's Tucker
+variations, and the retraction adds the vector to the cores:
+
+```python
+cgeom = t3t.shared_corewise(sharing)
+cframe = cgeom.frame(x)
+c = cgeom.project(t3t.COREWISE.randn(cframe))
+dB = c.variations.tucker_variations
+print(np.allclose(dB[0], dB[1]))
+
+x_c = cgeom.retract(c)
+print(x_c.tucker_cores[0] is x_c.tucker_cores[1])
+print(np.allclose(x_c.tucker_cores[0], x.tucker_cores[0] + dB[0]))
+```
+
+```text
+True
+True
+True
+```
+
+## Backend
+
+Every method above delegates to a plain function on raw arrays. The sharing functions are in
+[`t3toolbox.backend.sharing`](#t3toolbox.backend.sharing).
+[`validate_sharing`](#t3toolbox.backend.sharing.validate_sharing) turns a spec into the groups of
+modes that some functions take. The backend checks no numerical preconditions: a function that
+needs tied factors gives a wrong answer on untied ones, without an error.
+
+### Ragged cores
+
+Complete program: [shared_factors_backend_t3.py](../../examples/howdoi/shared_factors_backend_t3.py)
+
+[`t3_share_tucker_factors`](#t3toolbox.backend.t3_svd.t3_share_tucker_factors) returns the shared
+data and its singular values, like [`t3svd`](#t3toolbox.backend.t3_svd.t3svd):
+
+```python
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend import ranks, sharing, t3_operations, t3_svd, tt_operations
+from t3toolbox.backend.t3_conversions import t3_to_dense
+
+np.random.seed(0)
+shape, labels = (10, 10, 12), (0, 0, 1)
+x = t3t.TuckerTensorTrain.randn(shape, (3, 3, 2), (1, 2, 2, 1)).data
+print(sharing.validate_sharing(labels, shape))
+
+xs, ss_tucker, ss_tt = t3_svd.t3_share_tucker_factors(x, labels, max_tucker_ranks=3)
+tucker_cores, tt_cores = xs
+print([B.shape for B in tucker_cores], tucker_cores[0] is tucker_cores[1])
+print(bool(sharing.t3_tucker_factors_shared(x, labels)), bool(sharing.t3_tucker_factors_shared(xs, labels)))
+print(float(sharing.t3_sharing_residual(xs, labels)))
+```
+
+```text
+((0, 1), (2,))
+[(3, 10), (3, 10), (2, 12)] True
+False True
+0.0
+```
+
+[`t3svd(x, sharing=...)`](#t3toolbox.backend.t3_svd.t3svd) does not check that the factors are
+tied. On untied factors it changes the tensor, so check first, or tie with
+[`t3_tie_tucker_factors`](#t3toolbox.backend.sharing.t3_tie_tucker_factors), which averages each
+group's factors (it changes the tensor too, unless they were tied already):
+
+```python
+y, _, _ = t3_svd.t3svd(x, sharing=labels)  # x is untied
+print(np.allclose(t3_to_dense(y), t3_to_dense(x)))
+
+xt = sharing.t3_tie_tucker_factors(x, labels)
+print(xt[0][0] is xt[0][1], bool(sharing.t3_tucker_factors_shared(xt, labels)))
+```
+
+```text
+False
+True True
+```
+
+On tied data, the rounding, the rank functions and a resize that keeps the tie:
+
+```python
+y, ss_tucker, ss_tt = t3_svd.t3svd(xs, sharing=labels, max_tucker_ranks=2)
+print([B.shape for B in y[0]], y[0][0] is y[0][1])
+
+z = t3_svd.t3_rank_adjustment_sweep(xs, 'right_to_left', sharing=labels)
+print([B.shape for B in z[0]], np.allclose(t3_to_dense(z), t3_to_dense(xs)))
+
+n, r = (3, 3, 2), (1, 2, 2, 1)
+print(ranks.compute_minimal_ranks(shape, n, r), ranks.compute_minimal_ranks(shape, n, r, sharing=labels))
+print(ranks.compute_manifold_dim(shape, n, r, sharing=labels))
+
+_, ss_tucker, ss_tt = t3_svd.t3svd(xs, sharing=labels)  # lossless: the full spectra
+new_n, new_r = ranks.compute_continuation_ranks(shape, ss_tucker, ss_tt, sharing=labels)
+print(new_n, new_r)
+
+grown = sharing.t3_tie_tucker_factors(
+    (t3_operations.tucker_change_core_shapes(tucker_cores, shape, new_n),
+     tt_operations.tt_change_core_shapes(tt_cores, new_n, new_r)), labels)
+print([B.shape for B in grown[0]], grown[0][0] is grown[0][1], np.allclose(t3_to_dense(grown), t3_to_dense(xs)))
+```
+
+```text
+[(2, 10), (2, 10), (2, 12)] True
+[(3, 10), (3, 10), (2, 12)] True
+((2, 3, 2), (1, 2, 2, 1)) ((3, 3, 2), (1, 2, 2, 1))
+55
+(4, 4, 3) (1, 3, 3, 1)
+[(4, 10), (4, 10), (3, 12)] True True
+```
+
+### Ragged frames and variations
+
+Complete program: [shared_factors_backend_tangent.py](../../examples/howdoi/shared_factors_backend_tangent.py)
+
+The shared geometry needs, besides the frame, a companion computed from it once:
+[`fv_shared_frame_data(frame, groups)`](#t3toolbox.backend.sharing.fv_shared_frame_data). Pass it
+as `shared_data=` to the gauge projection, which then ties, and to the retraction, which then
+keeps the tie. Its `svd_s` holds the group spectrum of each group of two or more modes:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+import t3toolbox.corewise as cw
+from t3toolbox.backend import fv_operations, sharing, tv_operations
+from t3toolbox.backend.fv_conversions import t3_orthogonal_representations
+from t3toolbox.backend.t3_conversions import t3_to_dense
+
+np.random.seed(0)
+labels = (0, 0, 1)
+x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(labels, max_tucker_ranks=3).data
+groups = sharing.validate_sharing(labels, (10, 10, 12))
+
+frame, _ = t3_orthogonal_representations(x)
+sd = sharing.fv_shared_frame_data(frame, groups)
+print([s.shape for s in sd.svd_s])
+
+g = fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(frame))  # untied, not gauged
+u = tv_operations.tv_orthogonal_gauge_projection(frame, g, shared_data=sd)
+print(sharing.fv_tied_variations_residual(g, sd) > 0.1, sharing.fv_tied_variations_residual(u, sd) < 1e-12)
+print(tv_operations.tv_gauge_residual(frame, u) < 1e-12)
+
+step = (tuple(0.1 * V for V in u[0]), tuple(0.1 * H for H in u[1]))
+x_new = tv_operations.tv_retract(frame, step, shared_data=sd)
+print(x_new[0][0] is x_new[0][1], bool(sharing.t3_tucker_factors_shared(x_new, labels)))
+
+shifted = tv_operations.tv_to_t3(frame, u, include_shift=True, shared_data=sd)  # x + u, tied
+print(shifted[0][0] is shifted[0][1], np.allclose(t3_to_dense(shifted), t3_to_dense(x) + tv_operations.tv_to_dense(frame, u)))
+```
+
+```text
+[(3,)]
+True True
+True
+True True
+True True
+```
+
+Projecting a T3 works the same way:
+
+```python
+y = t3t.TuckerTensorTrain.randn((10, 10, 12), (2, 2, 2), (1, 2, 2, 1)).data
+p = tv_operations.tv_project_t3_onto_tangent_space(frame, y, shared_data=sd)
+print(sharing.fv_tied_variations_residual(p, sd) < 1e-12)
+```
+
+```text
+True
+```
+
+In the corewise geometry a vector is a change of the cores, shaped like them, and tying it needs
+only the groups.
+[`fv_share_tucker_variations_corewise`](#t3toolbox.backend.sharing.fv_share_tucker_variations_corewise)
+averages the group's Tucker variations. The retraction adds the vector to the cores; tie the sum,
+as the frontend does:
+
+```python
+gc = (tuple(np.random.randn(*B.shape) for B in x[0]), tuple(np.random.randn(*G.shape) for G in x[1]))
+c = sharing.fv_share_tucker_variations_corewise(gc, groups)
+print(np.allclose(c[0][0], c[0][1]))
+
+x_c = sharing.t3_tie_tucker_factors(cw.corewise_add(x, c), labels)
+print(x_c[0][0] is x_c[0][1], np.allclose(x_c[0][0], x[0][0] + c[0][0]))
+```
+
+```text
+True
+True True
+```
+
+### Uniform supercores and frames
+
+Complete program: [shared_factors_backend_uniform.py](../../examples/howdoi/shared_factors_backend_uniform.py)
+
+The uniform functions mirror the ragged ones. Uniform variations are built as on
+[the tangent-vector page](tangent_vectors.md#backend-uniform-frames-and-variations): fill the
+supercores of the variations `ut3_orthogonal_representations` returns.
+
+```python
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend import sharing, ufv_conversions, ufv_masking, ut3_svd, utv_operations
+from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense
+
+np.random.seed(0)
+labels = (0, 0, 1)
+x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1))
+ux = t3_to_ut3(x.share(labels, max_tucker_ranks=3).data)
+groups = sharing.validate_sharing(labels, ux[2])
+print(sharing.ut3_tucker_factors_shared(ux, labels), sharing.ut3_tucker_factors_shared(t3_to_ut3(x.data), labels))
+print(sharing.ut3_tucker_factors_shared(sharing.ut3_tie_tucker_factors(t3_to_ut3(x.data), labels), labels))
+
+uy, ss_tucker, ss_tt = ut3_svd.ut3svd(ux, sharing=labels, max_tucker_ranks=2)
+print(uy[3][0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
+uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
+print(uz[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uz), ut3_to_dense(ux)))
+
+frame, v = ufv_conversions.ut3_orthogonal_representations(ux)
+sd = sharing.ufv_shared_frame_data(frame, groups)
+g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]  # untied, not gauged
+u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
+print(sharing.ufv_tied_variations_residual(u, sd) < 1e-12)
+
+ux_new = utv_operations.utv_retract(frame, (0.1 * u[0], 0.1 * u[1]) + u[2:], shared_data=sd)
+print(sharing.ut3_tucker_factors_shared(ux_new, labels))
+```
+
+```text
+True False
+True
+[2 2 2] True
+[3 3 2] True
+True
+True
+```
+
+The corewise frame is [`ut3_corewise_frame(x)`](#t3toolbox.backend.ufv_conversions.ut3_corewise_frame).
+Corewise variations have the supercores' shapes, and
+[`ufv_variation_masks`](#t3toolbox.backend.ufv_masking.ufv_variation_masks) gives their masks from
+the frame's. Tie them, then retract with
+[`utv_corewise_retract`](#t3toolbox.backend.utv_operations.utv_corewise_retract):
+
+```python
+corewise_frame = ufv_conversions.ut3_corewise_frame(ux)
+gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape), ux[2],
+      ufv_masking.ufv_variation_masks(corewise_frame[5]))
+c = sharing.ufv_share_tucker_variations_corewise(gc, groups)
+print(np.allclose(c[0][0], c[0][1]))
+
+ux_c = utv_operations.utv_corewise_retract(corewise_frame, c)
+print(sharing.ut3_tucker_factors_shared(ux_c, labels))
+```
+
+```text
+True
+True
+```
+
+## See also
+
+- [Shared Tucker factors](../sharing.md): the format, the grouped rounding, the group spectrum,
+  optimizing over shared factors, and weights with sharing.
+- [Rounding](rounding.md): `t3svd`, its truncation options and singular values.
+- [Ranks](ranks.md): raising ranks, minimal ranks, and frames for a grown point.
+- [Tangent vectors](tangent_vectors.md): frames, gauges, projections and retractions.
+- [All "How do I ...?" pages](index.md)
+
+## API reference
+
+Everything used on this page.
+
+[`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain):
+[`share`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.share),
+[`has_shared_tucker_factors`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors),
+[`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd),
+[`t3svd_dense`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense),
+[`get_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks),
+[`minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks),
+[`has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks),
+[`rank_adjustment_sweep`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep),
+[`continuation_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks),
+[`oversampled_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks),
+[`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize),
+[`randn`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn),
+[`allclose`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose),
+[`to_dense`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense),
+[`data`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data)
+
+[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
+[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
+[`has_shared_tucker_factors`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.has_shared_tucker_factors),
+[`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd),
+[`rank_adjustment_sweep`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep)
+
+Geometries. [`shared`](#t3toolbox.shared_geometry.shared),
+[`shared_manifold`](#t3toolbox.shared_geometry.shared_manifold),
+[`shared_corewise`](#t3toolbox.shared_geometry.shared_corewise) return a
+[`SharedGeometry`](#t3toolbox.shared_geometry.SharedGeometry):
+[`frame`](#t3toolbox.shared_geometry.SharedGeometry.frame),
+[`randn`](#t3toolbox.shared_geometry.SharedGeometry.randn),
+[`project`](#t3toolbox.shared_geometry.SharedGeometry.project),
+[`project_ambient`](#t3toolbox.shared_geometry.SharedGeometry.project_ambient),
+[`inner`](#t3toolbox.shared_geometry.SharedGeometry.inner),
+[`norm`](#t3toolbox.shared_geometry.SharedGeometry.norm),
+[`retract`](#t3toolbox.shared_geometry.SharedGeometry.retract),
+[`transport`](#t3toolbox.shared_geometry.SharedGeometry.transport),
+[`shared_frame_data`](#t3toolbox.shared_geometry.SharedGeometry.shared_frame_data).
+[`manifold_dim`](#t3toolbox.manifold.manifold_dim),
+[`MANIFOLD`](#t3toolbox.manifold.MANIFOLD), [`COREWISE`](#t3toolbox.manifold.COREWISE),
+[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD),
+[`T3Tangent.tangent_space_dimension`](#t3toolbox.manifold.T3Tangent.tangent_space_dimension),
+[`T3Tangent.is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged),
+[`T3Frame.padded`](#t3toolbox.frame_variations_format.T3Frame.padded),
+[`UT3Frame.padded`](#t3toolbox.uniform_frame_variations_format.UT3Frame.padded),
+[`UNIFORM_COREWISE`](#t3toolbox.uniform_manifold.UNIFORM_COREWISE),
+[`UniformTuckerTensorTrain.oversampled_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.oversampled_ranks)
+
+Backend. [`sharing`](#t3toolbox.backend.sharing):
+[`validate_sharing`](#t3toolbox.backend.sharing.validate_sharing),
+[`t3_tucker_factors_shared`](#t3toolbox.backend.sharing.t3_tucker_factors_shared),
+[`t3_sharing_residual`](#t3toolbox.backend.sharing.t3_sharing_residual),
+[`t3_tie_tucker_factors`](#t3toolbox.backend.sharing.t3_tie_tucker_factors),
+[`fv_shared_frame_data`](#t3toolbox.backend.sharing.fv_shared_frame_data),
+[`fv_tied_variations_residual`](#t3toolbox.backend.sharing.fv_tied_variations_residual),
+[`fv_share_tucker_variations_corewise`](#t3toolbox.backend.sharing.fv_share_tucker_variations_corewise),
+[`ut3_tucker_factors_shared`](#t3toolbox.backend.sharing.ut3_tucker_factors_shared),
+[`ut3_sharing_residual`](#t3toolbox.backend.sharing.ut3_sharing_residual),
+[`ut3_tie_tucker_factors`](#t3toolbox.backend.sharing.ut3_tie_tucker_factors),
+[`ufv_shared_frame_data`](#t3toolbox.backend.sharing.ufv_shared_frame_data),
+[`ufv_tied_variations_residual`](#t3toolbox.backend.sharing.ufv_tied_variations_residual),
+[`ufv_share_tucker_variations_corewise`](#t3toolbox.backend.sharing.ufv_share_tucker_variations_corewise).
+[`t3_svd`](#t3toolbox.backend.t3_svd):
+[`t3_share_tucker_factors`](#t3toolbox.backend.t3_svd.t3_share_tucker_factors),
+[`t3svd`](#t3toolbox.backend.t3_svd.t3svd),
+[`t3_rank_adjustment_sweep`](#t3toolbox.backend.t3_svd.t3_rank_adjustment_sweep).
+[`ut3_svd`](#t3toolbox.backend.ut3_svd):
+[`ut3svd`](#t3toolbox.backend.ut3_svd.ut3svd),
+[`ut3_rank_adjustment_sweep`](#t3toolbox.backend.ut3_svd.ut3_rank_adjustment_sweep).
+[`ranks`](#t3toolbox.backend.ranks):
+[`compute_minimal_ranks`](#t3toolbox.backend.ranks.compute_minimal_ranks),
+[`compute_manifold_dim`](#t3toolbox.backend.ranks.compute_manifold_dim),
+[`compute_continuation_ranks`](#t3toolbox.backend.ranks.compute_continuation_ranks).
+[`t3_operations.tucker_change_core_shapes`](#t3toolbox.backend.t3_operations.tucker_change_core_shapes),
+[`tt_operations.tt_change_core_shapes`](#t3toolbox.backend.tt_operations.tt_change_core_shapes).
+[`fv_conversions.t3_orthogonal_representations`](#t3toolbox.backend.fv_conversions.t3_orthogonal_representations),
+[`ufv_conversions.ut3_orthogonal_representations`](#t3toolbox.backend.ufv_conversions.ut3_orthogonal_representations),
+[`ufv_conversions.ut3_corewise_frame`](#t3toolbox.backend.ufv_conversions.ut3_corewise_frame),
+[`ufv_masking.ufv_variation_masks`](#t3toolbox.backend.ufv_masking.ufv_variation_masks).
+[`corewise.corewise_add`](#t3toolbox.corewise.corewise_add).
+[`fv_operations`](#t3toolbox.backend.fv_operations):
+[`fv_variations_randn`](#t3toolbox.backend.fv_operations.fv_variations_randn),
+[`fv_variation_shapes`](#t3toolbox.backend.fv_operations.fv_variation_shapes).
+[`tv_operations`](#t3toolbox.backend.tv_operations):
+[`tv_orthogonal_gauge_projection`](#t3toolbox.backend.tv_operations.tv_orthogonal_gauge_projection),
+[`tv_gauge_residual`](#t3toolbox.backend.tv_operations.tv_gauge_residual),
+[`tv_retract`](#t3toolbox.backend.tv_operations.tv_retract),
+[`tv_to_t3`](#t3toolbox.backend.tv_operations.tv_to_t3),
+[`tv_to_dense`](#t3toolbox.backend.tv_operations.tv_to_dense),
+[`tv_project_t3_onto_tangent_space`](#t3toolbox.backend.tv_operations.tv_project_t3_onto_tangent_space),
+[`tv_project_dense_onto_tangent_space`](#t3toolbox.backend.tv_operations.tv_project_dense_onto_tangent_space).
+[`utv_operations`](#t3toolbox.backend.utv_operations):
+[`utv_orthogonal_gauge_projection`](#t3toolbox.backend.utv_operations.utv_orthogonal_gauge_projection),
+[`utv_retract`](#t3toolbox.backend.utv_operations.utv_retract),
+[`utv_to_ut3`](#t3toolbox.backend.utv_operations.utv_to_ut3),
+[`utv_corewise_retract`](#t3toolbox.backend.utv_operations.utv_corewise_retract),
+[`utv_project_ut3_onto_tangent_space`](#t3toolbox.backend.utv_operations.utv_project_ut3_onto_tangent_space).
+[`t3_conversions.t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense),
+[`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
+[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3),
+[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense)

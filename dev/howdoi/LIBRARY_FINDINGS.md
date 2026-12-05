@@ -15,7 +15,9 @@ no error or warning): A, B and C below, and items 3, 4, 6 and 11. On the refacto
 item 24 (`jet_contract`, documented behaviour). Found in wave 2, on both exports: items 30
 (`align_padded` with non-minimal old ranks), 31 (`from_vector` on a too-long vector), 32
 (`assume_orthogonal` with boundary TT ranks above 1) and 33 (a gradient of other ranks through
-`tree_map` / optax). **High-priority bug fixes** (Nick,
+`tree_map` / optax). Found in wave 3, on both exports: items 82 (`from_t3` with `n` / `r` below
+the ranks truncates), 83 (`randn` with rank sequences of the wrong length), 84 (`x + ux`, a ragged
+T3 plus a uniform one) and 85 (`MANIFOLD.frame(ux)`). **High-priority bug fixes** (Nick,
 2026-12-04): 12a (`docs/t3svd_minimal_ranks.md` states something false about tolerances), 2 and
 14 (misleading error messages on `x / y` and on `stack` with mismatched ranks), and 22
 (`safety.frames_equal` raises on frame objects).
@@ -51,6 +53,11 @@ A. **`UT3Tangent.to_ut3()` returns a uniform T3 whose default `norm()` is 0.** W
    middle (index `r/2`, e.g. `[0,0,0,1,0,0]`). `norm` is 0 on every input tried (d = 2, 3, 4,
    stacked), also with `to_ut3(include_shift=True)`. `t.allclose(t)` is `False` because the
    difference norm is roundoff while the reference norm is 0.
+   *Wave 3 (reproducible critique r2 #1; re-run on both exports):* two uniform tangent vectors
+   that are one tensor compare unequal: `x` of shape `(6, 7, 8, 9)`, `z = x.t3svd()[0]`,
+   `u = UNIFORM_MANIFOLD.randn(frame(ux))`, `m = UNIFORM_MANIFOLD.transport(u, frame(uz))`:
+   dense equal, `u.to_ut3().allclose(m.to_ut3())` is `False`, after `squash_tails()` `True`.
+   **(on a page: `reproducible.md`, the squashed spelling)**
 B. **Backend `ut3_linalg.ut3_norm` (default, orthogonalizing) is wrong on the output of
    `ut3_add`**, which is not tail-squashed: 608.04 against a true 1630.08 for two random T3s of
    shape `(10, 11, 12)`. Right after `ut3_operations.ut3_squash_tails`, and the frontend
@@ -93,6 +100,8 @@ C. Related, from the same review: in float32 (jax without x64) `allclose` with i
    raises `TypeError`; `x + X` and `x * X` return dense arrays.)
 5. On `UniformTuckerTensorTrain`, `x + scalar`, `x + dense` and `x + T3` raise `AttributeError`,
    not `TypeError`. `inner(dense)` raises `AttributeError`.
+   *Wave 3 (errors writer 6):* `ux + x` and `ux.inner(x)` give `AttributeError: 'TuckerTensorTrain'
+   object has no attribute 'N'`; `x.inner(ux)` a clear `NotImplementedError`. More in item 109.
 6. Uniform `inner` does not check `stack_shape`: a stacked `.inner(unstacked)` silently
    broadcasts. The ragged `inner` raises.
 7. `UT3Tangent` and `T3Variations` (and `UT3Variations`) have no `/`; `T3Tangent` does. The pages
@@ -128,6 +137,10 @@ C. Related, from the same review: in float32 (jax without x64) `allclose` with i
     The same paragraph near line 122 ("Tolerance-based rounding does not exhibit it") should be
     checked too. The rounding page says "a tolerance occasionally does". Found 2026-12-04 while
     checking the rounding page's bounds against the library's.
+    *Wave 3 (compress writer; critique r1 #3):* a tolerance with a cap is not minimal either:
+    `t3svd_dense(T, rtol=1e-8, max_tt_ranks=4)` on the compress page's 4-mode function gives Tucker
+    ranks `(5, 5, 5, 4)`, TT `(1, 4, 4, 4, 1)`, `has_minimal_ranks == False` (writer's run, not
+    re-run). With both, each edge gets at most the smaller of the two ranks, sometimes less.
 12b. The rounding page states two things the library's docs and tests do not: the lower bound
     "error >= largest discarded tail", and "within `sqrt(2d - 1)` of the best approximation at
     those ranks". Both follow from Eckart-Young plus the tested upper bound
@@ -142,6 +155,12 @@ C. Related, from the same review: in float32 (jax without x64) `allclose` with i
 14. `TuckerTensorTrain.stack((a, c))` with different ranks fails inside numpy ("setting an array
     element with a sequence ... inhomogeneous shape") rather than with a library message. The
     uniform `stack` gives a clear one.
+    *Wave 3 (errors writer 12, 14; critique r1 #2; re-run on both exports, both envs):* the message
+    depends on numpy and on the input. numpy 2.4: always `inhomogeneous shape`. numpy 1.22 (`tttt`):
+    `stack((x, x + x))` gives `Inconsistent TuckerTensorTrain. tt_cores[0] has less than 3 indices.
+    shape=(2,)`; `stack((x, y2))` (ranks `(2,3,2),(1,2,2,1)`) gives `could not broadcast input array
+    from shape (3,3) into shape (1,)`; a stacked 4-mode pair `... from shape (2,3,5) into shape
+    (2,)`. **(on a page: `errors.md`, the table quotes all three)**
 15. No class supports indexing (`xs[1, 2]` raises `TypeError`), slicing or reshaping of the stack.
     You rebuild from the cores, or go through `unstack()[i][j]`. **(on a page: `stacking.md`,
     "Slices and reshapes")**
@@ -175,6 +194,11 @@ C. Related, from the same review: in float32 (jax without x64) `allclose` with i
     'to_tensor_train'`, and `t3_to_tensor_train(ut3_to_t3(x))` raises numpy's inhomogeneous-shape
     `ValueError`; restack first with `TuckerTensorTrain.stack` / `t3_stack`. **(on a page:
     `tensor_trains.md`)**
+    *Wave 3 (modes critique r1 #1; re-run on both exports):* so the ragged route for segmenting or
+    joining a stacked uniform T3 fails: `ux.to_t3().segment(1, 3)` gives `AttributeError: 'tuple'
+    object has no attribute 'segment'`, `t3_to_ut3(t3_concatenate([ut3_to_t3(x), ut3_to_t3(y)]))`
+    `... no attribute 'shape'`. There is no uniform segment or join. **(on a page: `modes.md`, a
+    supercore slice and a supercore join)**
 21. There is no backend function that converts a whole tangent vector between ragged and uniform.
     A backend user must read `N, nD, nU, rL, rR` off the frame supercores' shapes and pass them to
     `t3variations_to_ut3variations`. `from_t3tangent` does this internally; by the project's
@@ -283,6 +307,10 @@ were reproduced by hand on both exports before being listed.
     'int' has no len()`. The uniform `randn` / `zeros` accept numbers, and a number for the TT ranks
     sets the boundary ranks too (`[3 3 3 3]`). `UniformTuckerTensorTrain.ones` takes no ranks at all
     (`(shape, stack_shape=(), use_jax=False)`). Reported: create writer 4; critique r1 #10, r2 #1.
+    *Wave 3:* `TuckerTensorTrain.ones` takes no ranks either. Rank sequences of the wrong length:
+    item 83. Numbers: `randn(shape, (3,5,2), 3)` gives `'int' object is not subscriptable`;
+    `stack_shape=4` gives `unsupported operand type(s) for +: 'int' and 'tuple'` (`randn`, `ones`)
+    and `'int' object is not iterable` (`MANIFOLD.randn`). (errors writer 3; critique r1 #11)
 38. `from_canonical` returns boundary TT ranks equal to the CP rank (`(4, 4, 4, 4)` for 4 terms),
     so `has_minimal_ranks` is `False`; the docstring example shows it. **(on a page: `create.md`,
     with `squash_tails`)** Reported: create writer 6; critique r1 #9.
@@ -349,6 +377,11 @@ were reproduced by hand on both exports before being listed.
     them. (Under `jit`, `MANIFOLD.inner` on ungauged variations returns the coordinate inner
     product with no error: by design, checks skip under a trace; shown on `numpy_jax.md`.)
     Reported: numpy_jax writer 5, 6; critique r1 #7.
+    *Wave 3 (safety writer 4; critique r1 #2, r2):* under `grad` / `vmap` a check is skipped if any
+    one operand is traced: with `g = COREWISE.randn(frame)` (ungauged),
+    `jax.grad(lambda s: MANIFOLD.inner(s * u, g))(1.0)` returns, while
+    `jax.grad(lambda c: c * MANIFOLD.inner(u, g))(1.0)` raises. As documented in
+    `safety._inside_jax_trace`. **(on a page: `safety.md`, in prose)**
 
 ### Checking and comparing
 
@@ -484,3 +517,278 @@ core's norm is the tensor's norm and its SVD at each edge gives the tensor's sin
 holds for every T3, minimal ranks or not: 7968 norm checks and 15936 singular-value comparisons
 on both exports, no failures. The orthogonalization never pads; a rank the shapes cannot support
 shrinks. Numerically redundant rank is kept and appears as trailing zero singular values.
+
+## Wave 3: the seven pages written after wave 2 (2026-12-04)
+
+From the writer notes, critiques and responses of `weights`, `safety`, `shared_factors`, `modes`,
+`errors`, `compress` and `reproducible`. Every candidate silent wrong answer was re-run on both
+exports (scripts in the session scratchpad, `findings3/`); results were identical on both unless
+noted. Items 86, 87, 95, 102, 103 and 115 are silent too, but are the caller's contract or by design,
+so they are not in the promoted set.
+
+### Silent wrong answers
+
+82. **`UniformTuckerTensorTrain.from_t3(x, n=3)` with a Tucker rank 5 truncates the cores, no
+    error.** Ranks `[3 3 2]`, dense not equal to `x`; `from_t3(x, r=2)` likewise (`[1 2 2 1]`).
+    Backend `t3_to_ut3` is the same (its signature comment says "pass to force a larger pad").
+    `N` too small does raise. The `stack` error message suggests `from_t3(x, n=, r=)`. **(on a page:
+    `errors.md`, prints `False`)** Reported: errors writer 15; critique r1 #8.
+83. **`TuckerTensorTrain.randn` with rank sequences of the wrong length makes another T3.** It takes
+    `d` from the Tucker ranks: `randn((10,11,12), (3,5), (1,3,2,1))` has shape `(10, 11)`, TT ranks
+    `(1, 3, 2)`; an extra TT rank or a longer shape is dropped. `IndexError: tuple index out of
+    range` for `d` TT ranks, a shorter shape, or Tucker and TT ranks swapped. `zeros` checks all of
+    these (`Wrong number of TT ranks.` / `Wrong number of Tucker ranks.`); the uniform `randn` gives
+    `rank spec has shape (3,), expected ...`. **(on a page: `errors.md`)** Reported: errors writer
+    1, 2; critique r1 #1.
+84. **`x + ux`, `x - ux`, `x * ux` (ragged T3 with a uniform one) return a broken T3.** The scalar
+    branch: `x + ux` has ranks `((4,6,3),(2,4,3,2))`, as `x + 1.5`; `x * ux` keeps `x`'s ranks; one
+    Tucker core has dtype `object`. Fails later: `to_dense()` `TypeError: unsupported operand
+    type(s) for +: 'float' and 'UniformTuckerTensorTrain'` (numpy 1.22: `invalid data type for
+    einsum`), `norm()` `UFuncTypeError`. Same mechanism as item 3. **(on a page: `errors.md`)**
+    Reported: errors writer 4; critique r1 #5, r2.
+85. **`MANIFOLD.frame(ux)` returns the frame of `x` zero-padded to the padded size.** For `x` of
+    shape `(10, 11, 12)`, the frame has shape `(12, 12, 12)`; its T3 equals `X` zero-padded, and
+    `MANIFOLD.randn` on it runs. The reverse, `UNIFORM_MANIFOLD.frame(x)`, raises `ValueError: not
+    enough values to unpack (expected 4, got 2)`. **(on a page: `errors.md`)** Reported: errors
+    writer 5; critique r1 #5.
+
+### Weights
+
+86. Reciprocal weights after a lossless `t3svd()` that kept a zero singular value. With
+    `zr, a, b = z.t3svd()`, `t3_weighted_norm(zr, T3Weights(a, b).reciprocal())`: for `z = x` it is
+    8.17e-14; for `x.resize(..., (4,6,3), (1,4,3,1))` and `x + 0*y` it raises `LinAlgError: SVD did
+    not converge` (inf weights); for `0.5*(x + x)`, the same tensor as `x`, it returns 5.2e69 (min
+    σ 6.6e-32), no warning. `t3svd(rtol=1e-10)` first gives 8.17e-14 in all three; `σ` and `sqrt(σ)`
+    are unaffected. The page's advice (round with a tolerance first) makes this the caller's
+    contract. **(on a page: `weights.md`)** Reported: weights critique r1 #4, r2 #7, r3.
+87. `from_t3svd(x)` weights on the cores of an unrounded `x`. On a minimal-rank random `x`,
+    `s.is_consistent_with(x)` is `True` and `t3_weighted_norm(x, s)` is 9.0e20 against 9.6e22 on
+    `x.t3svd()[0]` (same tensor). The checks compare only the widths and the stack: a non-minimal
+    `x + y` raises (`weight widths do not match the train ranks`), a wrong gauge passes. Caller's
+    mistake; the `from_t3svd` docstring speaks of the gauge only for the tangent metric. **(on a page:
+    `weights.md`)** Reported: weights critique r1 #2; writer 7. Docs that model it: item 91.
+88. Weight stacks. `T3Weights.from_t3svd(xs).unstack()[1].is_consistent_with(xs)` is `False`, while
+    `t3_weighted_norm` / `t3_absorb_weights` accept and broadcast it (the frontend guard allows stack
+    `()`, the backend `t3_weights_consistent` wants the exact stack; reproduced). An unstacked
+    `T3FrameWeights` on a `C`-stacked tangent raises instead. `fv_absorb_weights` on bare variations
+    accepts a `K + C` metric (nothing to check against). **(on a page)** Reported: weights writer 1;
+    critique r1 #8, #9.
+89. `uw.concatenate(uwy).is_consistent_with(ux + uy)` is `False`: the frontend uniform `+` squashes
+    the boundary TT ranks, the concatenated weights keep 2; they fit the backend `ut3_add`. So the
+    `+` / `concatenate` duality holds on ragged only. **(on a page)** Reported: weights writer 2.
+90. Uniform weights divided by hand (`1.0 / uwpad.tucker_weight_supercore`, so inf in the padding)
+    make `ut3_weighted_norm` raise `LinAlgError: SVD did not converge`, not give `nan` (writer's run).
+    The ragged backend has no reciprocal or square-root function for weights; the uniform one has
+    `ut3_reciprocal_weights` / `ufv_reciprocal_weights`. Reported: weights writer 4, 5.
+91. Docs and docstrings that model the pairings item 87 and the weights page warn against:
+    `docs/weighting.md` lines 33-34 (`from_t3svd(x)` absorbed into an unrounded `x`, commented "a
+    minimal-rank point") and its uniform example; the `T3Weights` and `UT3Weights` class docstrings;
+    the `T3Tangent.absorb_weights` and `UT3FrameWeights` docstrings (a singular-value metric on the
+    default frame, `t3_orthogonal_representations(x)`, which weighting.md calls the wrong gauge);
+    `docs/howdoi/ragged_uniform.md#weights`. On `MANIFOLD.frame(x)` the plain-σ weighted norm differs
+    from the `t3svd` frame's by 7-40%, the reciprocal's by 7.8e-9 to 2e-2. Reported: weights writer
+    3, 7, 8; critique r1 #1, r2.
+
+### Safety
+
+92. The gauge-scale surprise. `u, v = MANIFOLD.randn(fr), MANIFOLD.randn(fr)`, `un = u + 1e-10 * v`,
+    then `with t3t.unsafe(): d = un - u`: back in safe mode `d.is_gauged()` is `False`
+    (`gauge_residual` 8.4e-8, against 8e-18 when built in safe mode, same coordinates) and
+    `MANIFOLD.norm(d)` raises. At `1e-8` it passed here (residual 6.6e-10) and fails on 4 of 9
+    inputs (critique); at `1e-6` never. Also for a difference built under `jit` or rebuilt by
+    `tree_map`. Documented (numerical_contracts.md, "The gauge-check scale"); a false refusal, not a
+    wrong value. **(on a page: `safety.md`)** Reported: safety writer 1; critique r1 #5, r2.
+93. `is_orthogonal` / `is_gauged` keep `atol=1e-9` inside `safe(rtol_numpy=1e-6)` and on jax
+    arrays, while `allclose` and the safe-mode checks follow the ambient tolerance: `MANIFOLD.project`
+    succeeds on a frame with orthogonality residual 3.6e-7 and its result is not `is_gauged()`.
+    `has_shared_tucker_factors` has its own `rtol=1e-9`. **(on a page)** Reported: safety writer 2;
+    critique r1 #3.
+94. The controls. `safe()` with no arguments resets to the defaults, not to an enclosing
+    `safe(rtol_numpy=1e-6)`. `safe(None, None)` is not unsafe mode: `current_safety()` shows `None`
+    tolerances and the first check raises `TypeError: '<=' not supported between instances of
+    'float' and 'NoneType'` (reproduced). `set_default_safety` inside a `with` block is undone on exit;
+    a thread started inside `unsafe()` runs in safe mode (documented). **(on a page)** Reported:
+    safety writer 3, 5; critique r1 #7.
+95. In unsafe mode `u + v` at frames of two points with the same ranks returns
+    `T3Tangent(u.frame, u_var + v_var)`, not `U + V`; by design. **(on a page: `safety.md`)**
+    Reported: safety writer 6.
+96. `docs/numerical_contracts.md` line 169 lists `resize(…, sharing=…)` as "(ragged and uniform)";
+    `UniformTuckerTensorTrain` has no `resize` (nor `continuation_ranks`, `share`) in either export.
+    Reported: safety writer 7; critique r1 (disagreements).
+
+### Shared factors
+
+97. `minimal_ranks` / `has_minimal_ranks` ignore sharing:
+    `randn((10,10,12), (3,3,2), (1,2,2,1)).share((0,0,1), max_tucker_ranks=3)` has ranks
+    `((3,3,2),(1,2,2,1))` and `has_minimal_ranks == False`, while
+    `get_minimal_ranks(..., sharing=)` returns those ranks. No `sharing=` on the property. **(on a
+    page: `shared_factors.md`)** Reported: shared_factors writer 2; critique r1.
+98. `u.tangent_space_dimension` of a tangent of `shared_manifold((0,0,1))` at that point is 69, the
+    unshared count; `manifold_dim(x.structure, sharing=)` and the span of 150 random tied vectors
+    are 55 (reproduced). The docstring says "the fixed-rank manifold dimension", and the tangent
+    does not carry the sharing, so not counted as wrong. **(on a page)** Reported: shared_factors
+    writer 5; critique r1.
+99. `u.to_t3()` (and `include_shift=True`) of a tied vector is the right tensor with untied factors:
+    here Tucker ranks `(5, 6, 4)`, so `has_shared_tucker_factors` raises `ValueError` (group ranks
+    differ); on other inputs the ranks agree and it returns `False`. `T3Tangent.to_t3` has no
+    `shared_data`; the backend `tv_to_t3(..., shared_data=geom.shared_frame_data(frame))` ties.
+    **(on a page)** Reported: shared_factors writer 8; critique r1 #3, r2.
+100. Silent ties and unties (documented or by design): `shared_manifold(s).frame(y)` ties an untied
+    `y` by group mean (`frame.to_t3().allclose(y)` is `False`); plain `t3svd()`,
+    `rank_adjustment_sweep()`, `resize()` and `MANIFOLD.retract` untie a tied T3;
+    `shared_corewise(s).retract` ties an untied vector without a check.
+    `has_shared_tucker_factors` raises rather than returning `False` when group ranks differ.
+    **(on a page)** Reported: shared_factors writer 1, 3, 4; critique r1 #9; safety critique r1 #1.
+101. `shared_corewise(s).transport` exists as an attribute (`hasattr` is `True`) but calling it
+    raises `AttributeError: transport is a manifold-geometry operation` (the safety critique and
+    response each saw half of this).
+102. The backend's grouped `t3_svd.t3svd(y.data, sharing=(0,0,1))` on an untied `y` returns a
+    different tensor, no error (reproduced): the backend never checks, by design; the check is
+    `backend.sharing.t3_sharing_residual`. **(on pages: `shared_factors.md`, `safety.md`)**
+    Reported: shared_factors writer 6; safety critique r1 #4.
+103. `fv_share_tucker_variations_corewise(u.variations.data, groups)` with manifold variations
+    raises numpy's `operands could not be broadcast together with shapes (4,10) (2,10)`; the
+    uniform twin runs silently (the padded shapes agree) and averages slices of different real
+    widths (reproduced). Both want corewise variations; neither says so. Reported: shared_factors
+    writer 7.
+104. No uniform `share`, `resize` or `continuation_ranks`; no frontend tie for uniform T3s:
+    `UniformTuckerTensorTrain(*ut3_tie_tucker_factors(ux.data, s))` raises `AttributeError: 'tuple'
+    object has no attribute 'data'` (the masks must be wrapped in `UT3Masks`; item 110).
+    Reported: shared_factors writer 9; critique r1 #5.
+
+### Modes
+
+105. `UniformTuckerTensorTrain.from_t3(s)` / `t3_to_ut3(s)` squash by default: a segment
+    `x.segment(0, 2)` with TT ranks `(1, 3, 2)` becomes `[1 3 1]`. The dense tensor is unchanged
+    (reproduced), but the open bond is summed and the piece no longer joins;
+    `squash_tails=False` keeps `[1 3 2]`. **(on a page: `modes.md`)** Reported: modes writer 1.
+106. A reversed tangent vector is not gauged: `MANIFOLD.randn(MANIFOLD.frame(x)).reverse()
+    .is_gauged()` is `False` (residual 0.16; 0.16 to 0.30 in the critique), so `MANIFOLD.norm`
+    raises in safe mode; `UT3Tangent.reverse` the same. Yet under `unsafe()` its coordinate
+    `MANIFOLD.inner` / `norm` match the dense values to 5e-16 (8 cases, d = 3, 4, reproduced): the
+    refusal is stricter than needed here. **(on a page: `modes.md`, `project_oblique`)** Reported:
+    modes writer 2; critique r1.
+107. `x.segment(1, 10)` on 3 modes clamps to modes 1..2 (slice semantics); `x.segment(5, 10)`
+    raises `Empty TuckerTensorTrain not supported. 0 = len(tucker_cores)`. The frontend `segment`
+    needs both arguments, the backend `t3_segment` accepts `None`. `t3_concatenate`'s message names
+    the pieces `x` and `y` for any number of pieces. Reported: modes writer 5, 6, 7.
+108. Missing or mismatched: no backend reverse for ragged T3 data or variations; no `reverse` on
+    `UT3Weights` / `UT3FrameWeights`; `T3Weights.concatenate` (direct sum, the weights of `x + y`)
+    shares its name with mode concatenation; `T3Frame.reverse()` of the frame at `x` is `allclose`
+    but not `corewise_equal` to `MANIFOLD.frame(x.reverse())`. Stale docstring:
+    `UT3Tangent.reverse` says it "will commute with `to_dense` ... once the doubled-rank conversion
+    lands"; it already does. Reported: modes writer 3, 4, 8, 9.
+
+### Errors and messages
+
+109. Mixing ragged and uniform (extends item 5): `uu + u` (uniform tangent plus ragged) gives
+    `'T3Variations' object has no attribute 'masks'`; `u + uu` `'int' object has no attribute
+    'shape'`; `MANIFOLD.randn(uframe)` `'UT3Frame' object has no attribute 'variation_shapes'`;
+    `UNIFORM_MANIFOLD.randn(frame)` `'T3Frame' object has no attribute 'masks'`; `ux * x` `Cannot
+    multiply: the array has shape (1, 5, 12), expected stack_shape + shape = (10, 11, 12)`
+    (reproduced), which reads like `x * X` with a wrong-shape `X` (that call: `... has shape
+    (12, 11, 10) ...`; `x + X.T` says `inconsistent shapes`). **(on a page: `errors.md`)** Reported:
+    errors writer 6; critique r1 #11, r2 #1.
+110. Constructors given the wrong things: `T3Tangent(frame, x)` gives `'TuckerTensorTrain' object
+    has no attribute 'variation_shapes'`; `T3Tangent(frame.data, v.data)` `'tuple' object has no
+    attribute 'validate'`; `UniformTuckerTensorTrain(*ux.data)` `'tuple' object has no attribute
+    'data'` (needs `UT3Masks`, which is not exported as `t3t.UT3Masks`; it is
+    `t3toolbox.uniform_tucker_tensor_train.UT3Masks`; same for `UT3Frame`, `UT3Variations`);
+    `TuckerTensorTrain(x.tt_cores, x.tucker_cores)` `tt_cores[0] has less than 3 indices.
+    shape=(3, 10)`. **(on a page: `errors.md`, `modes.md`)** Reported: errors writer 7, 9; critique
+    r1 #4; modes critique r1 #7.
+111. Tangent messages: vectors at frames of other ranks give `different tangent spaces: their
+    frames have different core shapes` followed by every core shape of both frames (one very long
+    line); the same as a `K` / `C` stack mix-up (`u_k + u_c`). **(on a page: `errors.md`)**
+    Reported: errors writer 8; critique r1 #3.
+112. The backend validates almost nothing: `t3_from_tensor_train` accepts cores stored as
+    `(N, r_left, r_right)` and returns cores the frontend rejects; `t3_to_dense` of transposed Tucker
+    cores and `t3_add` of different shapes raise numpy's errors. `t3_add` / `t3_inner_product` of
+    different stacks do raise the library's `stack_shape mismatch`. No backend validator; building
+    the class is the check. **(on a page: `errors.md`)** Reported: errors writer 10; critique r1 #9.
+113. Smaller: `x == x` is `True` (identity shortcut in `ExplicitEquality.__eq__`, deliberate) while
+    `x == y` raises; `T3Tangent.structure` reports the frame stack `C`, not the tangent's `K + C`.
+    Reported: errors writer 11, 13.
+
+### Compressing
+
+114. No frontend for a dense TT-SVD or Tucker SVD (`dense_ttsvd`, `dense_tucker_svd` are backend
+    only), and their rank arguments are `min_ranks` / `max_ranks`, while `dense_t3svd` takes
+    `max_tucker_ranks` / `max_tt_ranks` and no minimum. Nothing warns when a tolerance below the
+    noise gives a T3 larger than the array (`t3svd_dense(T + 1e-3 * noise, rtol=1e-4)`: `data_size`
+    348181, `T.size` 212520). **(the last on a page: `compress.md`)** Reported: compress writer.
+
+### Reproducibility
+
+115. No random constructor takes a `seed` or `rng`: all draw from numpy's global state through
+    `backend.common.randn`, also with `use_jax=True` (numpy draws, then converted; source comment
+    "should convert this to pure jax"). One seed gives a different tensor per layout (uniform and
+    stacked `randn` draw whole padded or stacked cores). `T3Tangent(MANIFOLD.frame(x.t3svd()[0]),
+    u.variations)` with `u` at `MANIFOLD.frame(x)` is silently another tensor (the two frames differ
+    by an orthogonal change of basis per edge, not only signs; `frames_equal` is `False`): the
+    constructor cannot know, so the caller's contract; `transport` is the fix, and `u.allclose` of
+    the transported vector raises (compare with `to_t3()`). **(on a page: `reproducible.md`)**
+    Reported: reproducible writer; critique r1 #3, #5, #7.
+
+## Open design question: a guard on reciprocal weights (recorded 2026-12-04; NOT in the promoted set)
+
+`T3Weights.reciprocal()` is `1.0 / w` on every edge, and the uniform and frame-weight versions
+(`ut3_reciprocal_weights`, `ufv_reciprocal_weights`) guard only the padding. Their docstrings say
+the real slots are deliberately unprotected: a zero singular value gives `inf`, and clamping it
+silently would hide a rank-deficient point. The consequence, found by the weights page's critic:
+after a lossless `t3svd()` that keeps a zero singular value, the reciprocal weighted norm raises
+`LinAlgError` (input padded with `resize`, or `x + 0*y`) or is off by an enormous factor
+(`x + x`). The page shows this and tells the reader to round with a tolerance first.
+
+Nick recalled the intended form as `1 / max(eps, sigma)`. That is not implemented. Candidates:
+
+| Guard | At `sigma = 0` | Character |
+|---|---|---|
+| `1 / max(eps, sigma)` | `1 / eps` | a hard cap; the metric stays positive definite |
+| `1 / sqrt(sigma^2 + eps^2)` | `1 / eps` | a smooth version of the same |
+| `sigma / (sigma^2 + eps^2)` | `0` | Tikhonov; `backend/linalg.py::filtered_reciprocal` already computes it (used by `damped_pseudo_inverse` in the lift and tied-solve code), but it sends null directions to zero weight, which makes a metric singular |
+
+**Nick's ruling (2026-12-04): record it as an open design question for now.** How to use
+singular-value regularizers properly is still an open research question. The original
+Grasedyck-Kramer paper has a very specific approach, for tensor completion inside a rank-adaptive
+ALS scheme. Nick has ideas for making it work more generally, but that is a big task and low
+priority at present. The `SingularValueRegularizer` remains deferred.
+
+If a guard is added, `docs/howdoi/weights.md` will fail its drift guard where it shows the
+blow-up, which is the prompt to update it.
+
+Addition to item 92 (the gauge-scale surprise), measured 2026-12-04 over 20 seeds on both exports,
+shape `(10, 11, 12)`: the difference `un - u` built in unsafe mode, with `un = u + eps * v`, fails
+`is_gauged()` in 0 of 20 seeds at `eps = 1e-7`, 9 of 20 at `1e-8`, and 20 of 20 at `1e-9` and
+`1e-10`. It is a false refusal in safe mode, not a wrong value.
+
+## The gauge an operation needs against the gauge it checks (scout, 2026-12-04)
+
+Full catalogue: `dev/howdoi/reviews/gauge_requirements_scout.md` (every operation that takes a
+tangent vector or a frame-and-variations pair, classed as needing no gauge, any gauge, or the
+library's own gauge, with what safe mode checks). Asked for by Nick after `T3Tangent.reverse()`
+turned out to give a vector in the MIRRORED gauge: the library's gauge makes each TT variation but
+the last orthogonal to the left core; the mirrored one makes each but the first orthogonal to the
+right core; the Tucker condition is the same in both. Nick confirmed the explanation.
+
+Mismatches between need and check, none decided:
+
+116. **Stricter than needed:** `MANIFOLD.inner` / `norm` (and the uniform and shared twins) need
+     only that both operands are in the same gauge, library or mirrored, but refuse a
+     mirrored-gauge vector in safe mode. (Extends item 106.)
+117. **Looser than needed:** an inner product of a library-gauged vector with a mirrored-gauged one
+     is wrong by 8 to 83 percent. Safe mode refuses it (correctly, though for the wrong stated
+     reason); in unsafe mode it is silent.
+118. **Looser:** tangent `allclose` checks only that the frames match, so it says `False` for one
+     tangent vector held in two gauges. (Extends the note on tangent `allclose` in item C's area.)
+119. **Looser:** the weighted metrics (`weighted_norm`, `weighted_inner`, `absorb_weights`) check
+     nothing about the gauge, and their value changes with the representative.
+120. `tv_align_padded_frame`'s docstring says "gauged or not", but its result depends on the
+     representative (its loop is unaffected). Needs Nick's call on which is meant.
+121. `MANIFOLD.project` (the orthogonal gauge projection) is the identity only on the library's
+     gauge: it changed a mirrored-gauge vector by 22 to 57 percent. Correct by definition, but a
+     trap after `reverse()`.
+
+A check that accepts both gauges would cost the same as `tv_gauge_residual`. The two gauges are
+the ends of a family of "centre-k" gauges; all five at `d = 5` gave correct inner products. The
+library has no notion of this today.

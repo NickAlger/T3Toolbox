@@ -26,7 +26,7 @@ retraction's quadratic error, not expanding a distance into norms and inner prod
 
 Nick signed off all three on 2026-12-04; committed to `howdoi-docs`.
 
-## Wave 2 of step 7 (six pairs), started 2026-12-04
+## Wave 2 of step 7 (six pairs), 2026-12-04: all six signed off by Nick and committed
 
 - `marginals.md`: sum, average or marginalize over modes, or integrate against weights? (item 20)
 - `outside_tools.md`: hand a T3 or a tangent vector to an outside tool? (item 19, the flattening
@@ -37,9 +37,24 @@ Nick signed off all three on 2026-12-04; committed to `howdoi-docs`.
 - `tensor_trains.md`: move between tensor trains and T3s, or port code from another tensor-train
   library? (item 22)
 
-Left for a later wave: 6 (weights), 8 (safety checks), 9 (shared factors, the non-fitting half),
-21 (segment, reverse, concatenate), 23 (fix a shape or rank error), 24 (compress to an accuracy),
-26 (own jit function on uniform T3s), 31 (reproducibility), and 25, 27, 29.
+## Wave 3 of step 7 (seven pairs), 2026-12-04/05: all seven signed off by Nick and committed
+
+- `weights.md`: weight a T3 or a tangent vector? (item 6)
+- `safety.md`: turn the numerical safety checks on and off? (item 8)
+- `shared_factors.md`: use shared Tucker factors? (item 9, the half that needs no fitting)
+- `modes.md`: take some of the modes, reverse them, or join two T3s? (item 21)
+- `errors.md`: fix a shape or rank error? (item 23)
+- `compress.md`: compress a dense tensor or a sampled function to an accuracy? (item 24)
+- `reproducible.md`: make my results reproducible? (item 31; short)
+
+Nick's rulings on the rest (2026-12-04):
+
+- 26 (own jit function on uniform T3s) and 27 (a backend function for both NumPy and JAX): hold
+  until after Part 2, in case that changes them.
+- 29 (batched SVD helpers): more of a contributor document; defer for consideration after Part 2;
+  it may not take the form of a how-do-I page.
+- 25 (memory and cost): defer until after Part 2.
+- 15 (contractions): leave for now; pick it up from the draft in `dev/howdoi/drafts/` after Part 1.
 
 ## Follow-ups owed to the refactor
 
@@ -49,6 +64,16 @@ Left for a later wave: 6 (weights), 8 (safety checks), 9 (shared factors, the no
   is still changing (K6, the seed-route slice, P17).
 - **Library behaviours the writers turned up**: `dev/howdoi/LIBRARY_FINDINGS.md`. Look into them
   after Part 2 of the refactor; possibly part of the proposed Part 3 (Nick, 2026-12-04).
+- **`shared_factors.md`: add fitting with shared factors after Part 2** (Nick, 2026-12-04:
+  "fitting is a big reason to do the sharing"). The page written in wave 3 covers making shared
+  T3s, ranks, and the shared geometry's tangent operations, and leaves fitting out because the
+  fitting layer is being reworked.
+- **`weights.md`: re-add weights built from singular values** when the Grasedyck-Kramer ideas
+  are revisited (Nick, 2026-12-04). How singular-value weights interact with the gauge is an
+  under-developed area he has not thought through, so the material was removed from the page.
+  The full earlier page, with that material, is kept in
+  `dev/howdoi/drafts/weights_singular_values/`; the related open design question (a guard on
+  reciprocal weights) is in `LIBRARY_FINDINGS.md`.
 - Wiring owed once the refactor allows edits outside `docs/howdoi/`: run the drift guard in CI,
   link the landing page from `docs/index.rst` and the contributor page from
   `docs/contributor_guide.rst` (and drop their `orphan` marks).

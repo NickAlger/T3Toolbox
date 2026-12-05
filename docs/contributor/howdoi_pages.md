@@ -243,6 +243,8 @@ Until the guard runs in CI, run both by hand before committing a page.
   it can build frames (`t3_orthogonal_representations`) and random variations
   (`fv_variations_randn`, then a gauge projection). Where it truly cannot, or where building the
   input is beside the point of the page, build it in the frontend and take its `.data`.
+- **No new algorithms.** A page documents what the library does. If the task needs something the
+  library does not have, say so in a sentence and report it to the maintainers as a feature idea.
 - **Length.** As short as covers the task. The exemplar is long because arithmetic exists in
   every cell; a page about a narrower task should be shorter.
 - **Areas under change.** Leave out a part of the API that is being reworked, and tell the

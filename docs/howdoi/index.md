@@ -178,6 +178,100 @@ toctree entry: `tensor_trains`
 
 toctree entry: `outside_tools`
 
+**... compress a dense tensor, or a function sampled on a grid, to a given accuracy?** → [Compressing](compress.md)
+
+- [sample a function on a grid and compress it to a tolerance](compress.md#compress-a-function-sampled-on-a-grid)
+- [what compresses well, and what does not](compress.md#smooth-and-rough-data)
+- [choose the tolerance, and what the error guarantee is](compress.md#choose-the-accuracy)
+- [cap the ranks when memory is the limit](compress.md#cap-the-ranks-instead)
+- [save the result, or convert it to uniform](compress.md#after-compressing)
+- [compress a stack of arrays](compress.md#stacked-arrays)
+- [what to do when the array does not fit in memory](compress.md#when-the-array-does-not-fit-in-memory)
+- do it with the [backend functions](compress.md#backend), or compress to a
+  [tensor train or a Tucker decomposition instead](compress.md#other-formats)
+
+toctree entry: `compress`
+
+**... take some of the modes of a T3, reverse their order, or join two T3s?** → [Modes](modes.md)
+
+- [take a run of consecutive modes (a segment), and what it represents](modes.md#take-some-of-the-modes)
+- [join T3s end to end: the outer product](modes.md#join-t3s-end-to-end)
+- [split a T3 and join it again](modes.md#split-and-join-again)
+- [reverse the mode order](modes.md#reverse-the-mode-order)
+- [permute, insert, restrict or fix a mode](modes.md#other-changes-to-the-modes)
+- do the same with [stacked T3s](modes.md#stacked-tucker-tensor-trains),
+  [uniform T3s](modes.md#uniform-tucker-tensor-trains) or
+  [tangent vectors](modes.md#tangent-vectors)
+- do it all with the backend functions, for [T3s](modes.md#backend-tucker-tensor-trains) or
+  [tangent vectors](modes.md#backend-tangent-vectors)
+
+toctree entry: `modes`
+
+**... weight a Tucker tensor train or a tangent vector?** → [Weights](weights.md)
+
+- [see what an edge weight does to a T3](weights.md#what-a-weight-does), and take
+  [weighted norms and inner products](weights.md#weighted-norms-and-inner-products)
+- [take the reciprocal or the square root of weights](weights.md#reciprocal-and-square-root)
+- [weight a sum or an elementwise product](weights.md#weights-for-sums-and-products)
+- [put a metric on the coordinates of a tangent vector](weights.md#what-the-metric-does)
+- weight [stacked objects](weights.md#stacked-weights) or
+  [uniform objects](weights.md#uniform-objects), and mind [the padding](weights.md#the-padding)
+- do it all with the backend functions, [ragged](weights.md#backend-ragged) or
+  [uniform](weights.md#backend-uniform)
+
+(toctree entry: `weights`)
+
+**... use shared Tucker factors?** → [Shared factors](shared_factors.md)
+
+- [tie the factors of several modes into one](shared_factors.md#enter-the-shared-format)
+- [round a shared T3 and read the group spectrum](shared_factors.md#round-and-read-the-group-spectrum)
+- [find minimal ranks and grow the ranks without untying](shared_factors.md#ranks-with-shared-factors)
+- [decide whether sharing fits your tensor](shared_factors.md#when-sharing-fits)
+- [make, project and retract tied tangent vectors](shared_factors.md#tangent-vectors)
+- do the same with [stacked T3s](shared_factors.md#stacked-tucker-tensor-trains) or
+  [uniform T3s](shared_factors.md#uniform-tucker-tensor-trains)
+- do it all with the backend functions, for [T3s](shared_factors.md#ragged-cores),
+  [tangent vectors](shared_factors.md#ragged-frames-and-variations) or
+  [uniform data](shared_factors.md#uniform-supercores-and-frames)
+
+**... turn the numerical safety checks on and off?** → [Safety checks](safety.md)
+
+- [skip the checks in a block, turn them back on, or set the mode for a whole script](safety.md#turn-the-checks-off-and-on)
+- [see what each operation checks](safety.md#what-each-operation-checks), and
+  [which problems raise in every mode](safety.md#structural-problems-always-raise)
+- [change the tolerances](safety.md#tolerances), and what happens [on jax arrays and under jit](safety.md#jax-arrays-and-jit)
+- [know when turning the checks off is reasonable](safety.md#when-to-turn-the-checks-off)
+- do the same with [uniform objects](safety.md#uniform-objects), or write your own checks with the
+  backend functions, for [ragged](safety.md#backend-check-it-yourself) or
+  [uniform](safety.md#uniform-backend) data
+
+(toctree entry: `safety`)
+
+**... fix a shape or rank error?** → [Shape and rank errors](errors.md)
+
+- [find your error message, its cause and the fix](errors.md#how-do-i-fix-a-shape-or-rank-error)
+- [look at the shape, ranks and stack shapes of an object](errors.md#look-at-an-object)
+- [read the shape comment in a signature](errors.md#read-the-shape-comment-in-a-signature)
+- [build a T3 from your own cores](errors.md#build-a-t3-from-cores), and
+  [give ranks to a constructor](errors.md#ranks-for-a-constructor)
+- [combine or stack T3s of different shapes or ranks](errors.md#combine-two-t3s)
+- [mix ragged and uniform objects](errors.md#ragged-and-uniform-together)
+- [tangent vectors at different frames, or with confused stacks](errors.md#tangent-vectors)
+- [check raw backend data](errors.md#backend-raw-data)
+
+**... make my results reproducible?** → [Reproducibility](reproducible.md)
+
+- [seed the random constructors, and why one draw depends on the ones before it](reproducible.md#seed-the-random-state)
+- [draw from your own generator instead of the global state](reproducible.md#use-your-own-generator)
+- [seed jax arrays, or use jax keys](reproducible.md#jax-arrays)
+- [what is the same on another machine, and what is not](reproducible.md#on-another-machine)
+- [keep a tangent vector with its own frame](reproducible.md#a-tangent-vector-needs-its-own-frame), and
+  [keep a result exactly](reproducible.md#keep-a-result-exactly)
+- do it all with the backend functions, for [ragged](reproducible.md#backend-ragged-cores) or
+  [uniform](reproducible.md#backend-uniform-supercores) data
+
+toctree entry: `reproducible`
+
 ```{toctree}
 :hidden:
 
@@ -194,4 +288,11 @@ orthogonalize
 tensor_trains
 numpy_jax
 outside_tools
+compress
+modes
+weights
+shared_factors
+safety
+errors
+reproducible
 ```
