@@ -1603,3 +1603,42 @@ machine); `--tb=line` loses the line number in the junit text (rerun the node wi
 `vars()` includes dataclass fields (the enumeration excludes them); `UT3Tangent.from_t3tangent` and `zeros` are
 staticmethods, `UniformTuckerTensorTrain.from_t3` too (a wrapper must keep the kind of descriptor); a watcher whose
 own command line contains the pattern it `pkill`s kills itself first (write it as a script file).
+
+## K7: the design, revision 1 (the second K7 implementer, 2026-12-05, plan phase, on `53967d24`)
+
+**What stands.**
+- `K7_DESIGN_NOTE.md` revision 1 is **the lean design** (A: a junk-in coverage test, nothing wrapped; B: the shared
+  helpers hostile by default; C: the rule in `testing_strategy.md`; D: the library part). The maintainer answered O1
+  against rev 0's plugin mid-revision, and the orchestrator withdrew it and the S1 module classification. The note is
+  for the maintainer's final word, not yet to build.
+- `K7_DESIGN_RESPONSE_r1.md`, finding by finding. `k7/prose_edits.md` revision 1: §0 refusal rows (F1 to F4 per
+  reader, F5/F5b/F5c, F6, C3/C4c/C8), §1 every library text, §2 the page sections of the lean design, §3 the test
+  modules.
+
+**For a builder, read in this order.** Note §0 (the six measurements), §2 (A to D), §5 (tests, mutants, parts), §7
+(open points). Then prose §0, §1, §2.
+
+**The drafts.**
+- `k7/proto_lib.py TREE [PARTS]` is part D's library code (parts `G1`, `F14`, `F5`, `F6`, `S4`, `G3`). Each edit is
+  asserted once; prose §1 is the same text.
+- `k7/proto/test_junk_coverage.py` is design A (green on part D's library, 2 s).
+- `k7/proto/_hostile.py` and `k7/helpers_hostile.py TREE` are design B.
+
+**The tools.**
+- `lean_mutants.sh` (measurements 1 and 2), `helpers_runs.sh` (measurement 4);
+- `members_today.py`, `store_refusals.py`, `frame_form_trace.py` (a pytest plugin: `-p frame_form_trace`),
+  `g1_check.py`, `s4_fixes.py` (part D's evidence; run each with `PYTHONPATH` = the tree, on today's and on a
+  `proto_lib.py` tree);
+- records in `k7/records/` (`lean/` for this revision's measurements).
+- **Withdrawn, kept as record:** `k7/proto/plugin_withdrawn/` (the plugin with B1 and S3 answered, its test, the
+  rev-1 module-classifying meta-test), `b1_runs.sh`, `m1_runs.sh`, `m1_variant.py`, `meta_mutants.sh`,
+  `install_proto.sh`, `run_plugin_matrix.sh`, `all_runs.sh`, records `b1/`, `m1/`, `meta_mutants.tsv`.
+
+**Pitfalls met.**
+- `rm -rf $S/$t` is refused by the harness; write `"${S:?}/${t:?}"`.
+- `git mv -k` stages a rename: unstage with `git restore --staged` (no agent stages).
+- A `sed` that silently does not match makes a "survives" measurement worthless: count the edited marker before
+  running (it happened once here, caught).
+- The ragged engine's `np.shape` reads a list member as an array, so a list passes its checks and crashes later
+  (G-4).
+- A `UniformTuckerTensorTrain`'s `.data[3]` is the pair `(tucker_edge, tt_edge)`, masks that already carry `C`.

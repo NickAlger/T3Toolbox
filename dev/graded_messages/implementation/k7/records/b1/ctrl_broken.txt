@@ -1,0 +1,311 @@
+SUBFAILED(kind='probe', order=()) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tangent
+SUBFAILED(kind='probe', order=(2,)) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tangent
+SUBFAILED(kind='apply', order=()) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tangent
+SUBFAILED(kind='apply', order=(2,)) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tangent
+SUBFAILED(kind='entries', order=()) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tangent
+SUBFAILED(kind='probe', order=()) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tensor_train
+SUBFAILED(kind='probe', order=(2,)) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tensor_train
+SUBFAILED(kind='apply', order=()) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tensor_train
+SUBFAILED(kind='apply', order=(2,)) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tensor_train
+SUBFAILED(kind='entries', order=()) tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tensor_train
+SUBFAILED(kind='probe', order=(), sample='ragged') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+SUBFAILED(kind='probe', order=(), sample='packed') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+SUBFAILED(kind='probe', order=(2,), sample='ragged') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+SUBFAILED(kind='probe', order=(2,), sample='packed') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+SUBFAILED(kind='apply', order=(), sample='ragged') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+SUBFAILED(kind='apply', order=(), sample='packed') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+SUBFAILED(kind='apply', order=(2,), sample='ragged') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+SUBFAILED(kind='apply', order=(2,), sample='packed') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+SUBFAILED(kind='entries', order=(), sample='ragged') tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+FAILED tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences
+FAILED tests/test_frontend_sampling.py::TestTheChecks::test_entries_takes_no_order_and_converts_a_nested_list
+SUBFAILED(kind='probe') tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_symmetric
+SUBFAILED(kind='apply') tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_symmetric
+SUBFAILED(kind='entries') tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_symmetric
+SUBFAILED(kind='probe', order=()) tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_the_derivative_of_the_transpose_by_an_exact_polynomial_fit
+SUBFAILED(kind='probe', order=(2,)) tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_the_derivative_of_the_transpose_by_an_exact_polynomial_fit
+SUBFAILED(kind='apply', order=()) tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_the_derivative_of_the_transpose_by_an_exact_polynomial_fit
+SUBFAILED(kind='apply', order=(2,)) tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_the_derivative_of_the_transpose_by_an_exact_polynomial_fit
+SUBFAILED(kind='entries', order=()) tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_the_derivative_of_the_transpose_by_an_exact_polynomial_fit
+SUBFAILED(kind='probe') tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default
+SUBFAILED(kind='apply') tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default
+SUBFAILED(kind='entries') tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default
+SUBFAILED(kind='probe', order=1) tests/test_frontend_sampling.py::TestTheDerivativeConversion::test_against_an_exact_polynomial_derivative
+SUBFAILED(kind='probe', order=2) tests/test_frontend_sampling.py::TestTheDerivativeConversion::test_against_an_exact_polynomial_derivative
+SUBFAILED(kind='probe', order=3) tests/test_frontend_sampling.py::TestTheDerivativeConversion::test_against_an_exact_polynomial_derivative
+SUBFAILED(kind='probe', order=4) tests/test_frontend_sampling.py::TestTheDerivativeConversion::test_against_an_exact_polynomial_derivative
+SUBFAILED(kind='apply', order=1) tests/test_frontend_sampling.py::TestTheDerivativeConversion::test_against_an_exact_polynomial_derivative
+SUBFAILED(kind='apply', order=2) tests/test_frontend_sampling.py::TestTheDerivativeConversion::test_against_an_exact_polynomial_derivative
+SUBFAILED(kind='apply', order=3) tests/test_frontend_sampling.py::TestTheDerivativeConversion::test_against_an_exact_polynomial_derivative
+SUBFAILED(kind='apply', order=4) tests/test_frontend_sampling.py::TestTheDerivativeConversion::test_against_an_exact_polynomial_derivative
+FAILED tests/test_frontend_sampling.py::TestNoSymmetricProblem::test_swapping_the_sample_and_the_residual_changes_the_result
+SUBFAILED(kind='probe', function='tv') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='t3 corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='t3 corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='utv') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='ut3 corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='ut3 corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='T3Tangent') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='UT3Tangent') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='TT corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='TT corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='UTT corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='probe', function='UTT corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='tv') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='t3 corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='t3 corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='utv') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='ut3 corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='ut3 corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='T3Tangent') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='UT3Tangent') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='TT corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='TT corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='UTT corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='apply', function='UTT corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='tv') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='t3 corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='t3 corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='utv') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='ut3 corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='ut3 corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='T3Tangent') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='UT3Tangent') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='TT corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='TT corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='UTT corewise transpose') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+SUBFAILED(kind='entries', function='UTT corewise hessian') tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+FAILED tests/test_transposes_typed.py::TestTheInputLaw::test_all_42 - Asserti...
+SUBFAILED(order=(2,), kind='probe', function='tv') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='t3 corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='t3 corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='utv') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='ut3 corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='ut3 corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='T3Tangent') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='UT3Tangent') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='TT corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='TT corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='UTT corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='probe', function='UTT corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='tv') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='t3 corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='t3 corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='utv') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='ut3 corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='ut3 corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='T3Tangent') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='UT3Tangent') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='TT corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='TT corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='UTT corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(2,), kind='apply', function='UTT corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='tv') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='t3 corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='t3 corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='utv') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='ut3 corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='ut3 corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='T3Tangent') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='UT3Tangent') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='TT corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='TT corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='UTT corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='probe', function='UTT corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='tv') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='t3 corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='t3 corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='utv') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='ut3 corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='ut3 corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='T3Tangent') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='UT3Tangent') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='TT corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='TT corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='UTT corewise transpose') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+SUBFAILED(order=(1, 1), kind='apply', function='UTT corewise hessian') tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+FAILED tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+FAILED tests/test_transposes_typed.py::TestTheGradientOfAWeightedFit::test_every_kind
+FAILED tests/test_fitting.py::TestLocalModel::test_caching - _hostile_padding...
+SUBFAILED(kind='apply', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='apply', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='apply', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='apply', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='entries', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='entries', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='entries', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='entries', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='probe', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='probe', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='probe', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(kind='probe', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_dense_truth
+SUBFAILED(geom='ManifoldGeometry', kind='apply_derivatives') tests/test_fitting.py::TestLocalModel::test_derivative_models
+SUBFAILED(geom='ManifoldGeometry', kind='entries_derivatives') tests/test_fitting.py::TestLocalModel::test_derivative_models
+SUBFAILED(geom='ManifoldGeometry', kind='probe_derivatives') tests/test_fitting.py::TestLocalModel::test_derivative_models
+SUBFAILED(geom='CorewiseGeometry', kind='apply_derivatives') tests/test_fitting.py::TestLocalModel::test_derivative_models
+SUBFAILED(geom='CorewiseGeometry', kind='entries_derivatives') tests/test_fitting.py::TestLocalModel::test_derivative_models
+SUBFAILED(geom='CorewiseGeometry', kind='probe_derivatives') tests/test_fitting.py::TestLocalModel::test_derivative_models
+SUBFAILED(kind='apply', geom='manifold') tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric
+SUBFAILED(kind='apply', geom='corewise') tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric
+SUBFAILED(kind='entries', geom='manifold') tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric
+SUBFAILED(kind='entries', geom='corewise') tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric
+SUBFAILED(kind='probe', geom='manifold') tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric
+SUBFAILED(kind='probe', geom='corewise') tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric
+SUBFAILED(kind='apply', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='apply', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='apply', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='apply', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='entries', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='entries', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='entries', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='entries', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='probe', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='probe', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='probe', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='probe', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic
+SUBFAILED(kind='apply', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='apply', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='apply', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='apply', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='entries', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='entries', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='entries', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='entries', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='probe', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='probe', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='probe', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='probe', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint
+SUBFAILED(kind='apply', C=()) tests/test_fitting.py::TestLocalModel::test_matched_pair
+SUBFAILED(kind='apply', C=(2,)) tests/test_fitting.py::TestLocalModel::test_matched_pair
+SUBFAILED(kind='entries', C=()) tests/test_fitting.py::TestLocalModel::test_matched_pair
+SUBFAILED(kind='entries', C=(2,)) tests/test_fitting.py::TestLocalModel::test_matched_pair
+SUBFAILED(kind='probe', C=()) tests/test_fitting.py::TestLocalModel::test_matched_pair
+SUBFAILED(kind='probe', C=(2,)) tests/test_fitting.py::TestLocalModel::test_matched_pair
+SUBFAILED(kind='apply', C=()) tests/test_fitting.py::TestLocalModel::test_matches_established_corewise
+SUBFAILED(kind='apply', C=(2,)) tests/test_fitting.py::TestLocalModel::test_matches_established_corewise
+SUBFAILED(kind='entries', C=()) tests/test_fitting.py::TestLocalModel::test_matches_established_corewise
+SUBFAILED(kind='entries', C=(2,)) tests/test_fitting.py::TestLocalModel::test_matches_established_corewise
+SUBFAILED(kind='probe', C=()) tests/test_fitting.py::TestLocalModel::test_matches_established_corewise
+SUBFAILED(kind='probe', C=(2,)) tests/test_fitting.py::TestLocalModel::test_matches_established_corewise
+FAILED tests/test_fitting.py::TestLocalModel::test_matches_established_manifold
+SUBFAILED(kind='apply', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='apply', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='apply', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='apply', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='entries', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='entries', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='entries', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='entries', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='probe', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='probe', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='probe', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='probe', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_razor_self_containment
+SUBFAILED(kind='apply', geom='manifold') tests/test_fitting.py::TestLocalModel::test_regularizer
+SUBFAILED(kind='apply', geom='corewise') tests/test_fitting.py::TestLocalModel::test_regularizer
+SUBFAILED(kind='entries', geom='manifold') tests/test_fitting.py::TestLocalModel::test_regularizer
+SUBFAILED(kind='entries', geom='corewise') tests/test_fitting.py::TestLocalModel::test_regularizer
+SUBFAILED(kind='probe', geom='manifold') tests/test_fitting.py::TestLocalModel::test_regularizer
+SUBFAILED(kind='probe', geom='corewise') tests/test_fitting.py::TestLocalModel::test_regularizer
+SUBFAILED(kind='apply', C=()) tests/test_fitting.py::TestLocalModel::test_residual
+SUBFAILED(kind='apply', C=(2,)) tests/test_fitting.py::TestLocalModel::test_residual
+SUBFAILED(kind='entries', C=()) tests/test_fitting.py::TestLocalModel::test_residual
+SUBFAILED(kind='entries', C=(2,)) tests/test_fitting.py::TestLocalModel::test_residual
+SUBFAILED(kind='probe', C=()) tests/test_fitting.py::TestLocalModel::test_residual
+SUBFAILED(kind='probe', C=(2,)) tests/test_fitting.py::TestLocalModel::test_residual
+SUBFAILED(kind='apply', geom='manifold') tests/test_fitting.py::TestLocalModel::test_same_frame_guard
+SUBFAILED(kind='apply', geom='corewise') tests/test_fitting.py::TestLocalModel::test_same_frame_guard
+SUBFAILED(kind='entries', geom='manifold') tests/test_fitting.py::TestLocalModel::test_same_frame_guard
+SUBFAILED(kind='entries', geom='corewise') tests/test_fitting.py::TestLocalModel::test_same_frame_guard
+SUBFAILED(kind='probe', geom='manifold') tests/test_fitting.py::TestLocalModel::test_same_frame_guard
+SUBFAILED(kind='probe', geom='corewise') tests/test_fitting.py::TestLocalModel::test_same_frame_guard
+SUBFAILED(kind='apply', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='apply', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='apply', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='apply', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='entries', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='entries', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='entries', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='entries', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='probe', geom='manifold', C=()) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='probe', geom='manifold', C=(2,)) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='probe', geom='corewise', C=()) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(kind='probe', geom='corewise', C=(2,)) tests/test_fitting.py::TestLocalModel::test_two_form_consistency
+SUBFAILED(geom='UniformManifoldGeometry') tests/test_fitting.py::TestLocalModel::test_uniform_regularizer
+SUBFAILED(geom='UniformCorewiseGeometry') tests/test_fitting.py::TestLocalModel::test_uniform_regularizer
+SUBFAILED(kind='apply_derivatives') tests/test_fitting.py::TestResidualWeighting::test_apply_entries_order_only
+SUBFAILED(kind='entries_derivatives') tests/test_fitting.py::TestResidualWeighting::test_apply_entries_order_only
+SUBFAILED(geom='ManifoldGeometry') tests/test_fitting.py::TestResidualWeighting::test_plain_probe_per_mode
+SUBFAILED(geom='CorewiseGeometry') tests/test_fitting.py::TestResidualWeighting::test_plain_probe_per_mode
+SUBFAILED(geom='ManifoldGeometry') tests/test_fitting.py::TestResidualWeighting::test_probe_derivatives_full_matrix
+SUBFAILED(geom='CorewiseGeometry') tests/test_fitting.py::TestResidualWeighting::test_probe_derivatives_full_matrix
+FAILED tests/test_fitting.py::TestPerModeWeightRowCount::test_over_long_is_rejected
+SUBFAILED(kind='apply', geom='manifold', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='apply', geom='corewise', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='entries', geom='manifold', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='entries', geom='corewise', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe', geom='manifold', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe', geom='corewise', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe', geom='manifold', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe', geom='corewise', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='apply_derivatives', geom='manifold', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='apply_derivatives', geom='corewise', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='entries_derivatives', geom='manifold', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='entries_derivatives', geom='corewise', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe_derivatives', geom='manifold', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe_derivatives', geom='corewise', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe_derivatives', geom='manifold', wshape=(3, 3)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe_derivatives', geom='corewise', wshape=(3, 3)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(geom='manifold', kind='apply', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='entries', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='probe', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='probe', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='apply_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='entries_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='probe_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='probe_derivatives', wshape=(3, 3)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='corewise', kind='apply', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='corewise', kind='entries', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='corewise', kind='probe', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='corewise', kind='probe', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='corewise', kind='apply_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='corewise', kind='entries_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='corewise', kind='probe_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='corewise', kind='probe_derivatives', wshape=(3, 3)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+FAILED tests/test_fitting.py::TestUniformLayerLocalModel::test_same_frame_guard
+FAILED tests/test_fitting.py::TestFactoryValidation::test_mismatches_are_named_value_errors
+SUBFAILED(case='minimal') tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization
+SUBFAILED(case='stacked') tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization
+SUBFAILED(case='shared') tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization
+SUBFAILED(case='tucker_slack') tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization
+SUBFAILED(case='tt_slack') tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization
+FAILED tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_gauss_newton_regularized_numbers_unchanged
+FAILED tests/test_fitting.py::TestExactLocalModel::test_curvature_damping_reaches_the_lift_and_is_rejected_where_it_does_nothing
+FAILED tests/test_fitting.py::TestExactLocalModel::test_d1_manifold_is_gauss_newton
+FAILED tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model
+FAILED tests/test_fitting.py::TestExactLocalModel::test_every_kind_builds_exact
+FAILED tests/test_fitting.py::TestExactLocalModel::test_gradient_is_the_gauss_newton_gradient_bitwise
+SUBFAILED(case='minimal') tests/test_fitting.py::TestExactLocalModel::test_hessian_against_a_finite_difference_of_the_riemannian_gradient
+SUBFAILED(case='d4') tests/test_fitting.py::TestExactLocalModel::test_hessian_against_a_finite_difference_of_the_riemannian_gradient
+SUBFAILED(case='regularized') tests/test_fitting.py::TestExactLocalModel::test_hessian_against_a_finite_difference_of_the_riemannian_gradient
+FAILED tests/test_fitting.py::TestExactLocalModel::test_hessian_quadratic_and_evaluate_are_mode_dependent
+SUBFAILED(case='minimal') tests/test_fitting.py::TestExactLocalModel::test_matches_the_backend_exact_local_model
+SUBFAILED(case='tucker_slack') tests/test_fitting.py::TestExactLocalModel::test_matches_the_backend_exact_local_model
+SUBFAILED(case='tt_slack') tests/test_fitting.py::TestExactLocalModel::test_matches_the_backend_exact_local_model
+SUBFAILED(case='d4_omega') tests/test_fitting.py::TestExactLocalModel::test_matches_the_backend_exact_local_model
+SUBFAILED(case='regularized') tests/test_fitting.py::TestExactLocalModel::test_matches_the_backend_exact_local_model
+SUBFAILED(case='corewise') tests/test_fitting.py::TestExactLocalModel::test_matches_the_backend_exact_local_model
+FAILED tests/test_fitting.py::TestExactLocalModel::test_mode_is_derived - _ho...
+FAILED tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+SUBFAILED(case='manifold') tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models
+SUBFAILED(case='corewise') tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models
+SUBFAILED(case='shared_manifold') tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models
+SUBFAILED(case='shared_corewise') tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models
+FAILED tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models
+FAILED tests/test_fitting.py::TestExactLocalModel::test_shared_corewise_matches_the_backend
+SUBFAILED(case='shareable') tests/test_fitting.py::TestExactLocalModel::test_shared_manifold_matches_the_backend
+SUBFAILED(case='ceiling') tests/test_fitting.py::TestExactLocalModel::test_shared_manifold_matches_the_backend
+SUBFAILED(case='all_modes') tests/test_fitting.py::TestExactLocalModel::test_shared_manifold_matches_the_backend
+FAILED tests/test_fitting.py::TestExactLocalModel::test_shared_uniform_matches_the_backend_exact_local_model
+FAILED tests/test_fitting.py::TestExactLocalModel::test_uniform_matches_the_backend_exact_local_model
+FAILED tests/test_fitting.py::TestFiniteDifferenceHessianCheckInSafeMode::test_fd_minus_exact_hessian_passes_safe_mode
+310 failed, 35 passed, 149 subtests passed in 2.75s

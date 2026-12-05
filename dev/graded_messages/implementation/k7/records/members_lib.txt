@@ -1,0 +1,84 @@
+== probing.t3_probe
+   None   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a NoneType
+   str    TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a str
+   list   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a list
+   tuple  TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a tuple
+   dict   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a dict
+== apply.t3_apply
+   None   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a NoneType
+   str    TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a str
+   list   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a list
+   tuple  TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a tuple
+   dict   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a dict
+== sampling_variables (ragged probe, z)
+   None   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a NoneType
+   str    TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a str
+   list   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a list
+   tuple  TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a tuple
+   dict   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a dict
+== packing.check_vectors
+   None   TypeError: check_vectors() missing 1 required positional argument: 'shape'
+   str    TypeError: check_vectors() missing 1 required positional argument: 'shape'
+   list   TypeError: check_vectors() missing 1 required positional argument: 'shape'
+   tuple  TypeError: check_vectors() missing 1 required positional argument: 'shape'
+   dict   TypeError: check_vectors() missing 1 required positional argument: 'shape'
+== TuckerTensorTrain.probe
+   None   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a NoneType
+   str    TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a str
+   list   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a list
+   tuple  TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a tuple
+   dict   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a dict
+== TuckerTensorTrain.apply
+   None   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a NoneType
+   str    TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a str
+   list   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a list
+   tuple  TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a tuple
+   dict   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a dict
+== LeastSquaresOracle.query (ragged probe batch)
+   None   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a NoneType
+   str    TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a str
+   list   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a list
+   tuple  TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a tuple
+   dict   TypeError: sampling_variables: every input is one array (numpy or jax); w[1] is a dict
+== backend LeastSquaresBatch.check (probe)
+   None   TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+   str    TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+   list   TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+   tuple  TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+   dict   TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+== frontend LeastSquaresBatch(...) (probe)
+   None   RUNS -> 
+   str    RUNS -> 
+   list   RUNS -> 
+   tuple  RUNS -> 
+   dict   RUNS -> 
+== prep.probe_rescale_coordinates (backend)
+   None   TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a NoneType
+   str    TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a str
+   list   TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a list
+   tuple  TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a tuple
+   dict   TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a dict
+== prep.apply_rescale_coordinates (backend)
+   None   TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a NoneType
+   str    TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a str
+   list   TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a list
+   tuple  TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a tuple
+   dict   TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a dict
+== prep.probe_rescale_direction (backend)
+   None   TypeError: probe_rescale_direction: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a NoneType
+   str    TypeError: probe_rescale_direction: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a str
+   list   TypeError: probe_rescale_direction: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a list
+   tuple  TypeError: probe_rescale_direction: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a tuple
+   dict   TypeError: probe_rescale_direction: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a dict
+== fitting.probe_rescale_coordinates (frontend)
+   None   TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a NoneType
+   str    TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a str
+   list   TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a list
+   tuple  TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a tuple
+   dict   TypeError: probe_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a dict
+== fitting.apply_rescale_coordinates (frontend)
+   None   TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a NoneType
+   str    TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a str
+   list   TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a list
+   tuple  TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a tuple
+   dict   TypeError: apply_rescale_coordinates: sample (mode 1) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a dict

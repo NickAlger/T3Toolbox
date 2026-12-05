@@ -1652,3 +1652,19 @@ Disk: 19 GB free now (8 GB when the session stopped).
      coverage test (the registry), the shared test helpers hostile by default with an opt-out, the rule in the
      testing page, and the items that never depended on the mechanism. No plugin. The design proceeds on it:
      revision 1 by the second implementer, round 2 by a fresh reviewer, my approval, the build.
+179. **K7's design, revision 1, on the lean design** (2026-12-05, 04:26 CT; `K7_DESIGN_NOTE.md`, about 250 lines;
+     `K7_DESIGN_RESPONSE_r1.md`). **The measurements the maintainer's question called for:** (1) today's suite, with
+     its dedicated junk tests left on, kills all 18 mutants (each of the 13 inputs' entry selections, the exit
+     selection, the oracle's and the unscaling's selections, a product mask): revision 0's "6 of 8 survive" was
+     measured with those tests deselected; (2) the registry alone kills all 18 too (a product mask on one store
+     only because its core junk is non-finite: with finite junk, 0 failures; a junk writer that writes nothing
+     fails 34 rows); (3) the registry finds the same-frame bug on today's library; (4) the four shared helpers
+     made hostile: 5 nodes fail, all negative controls that need finite junk written at their fixture; (5) the
+     registry: 22 enumerated names and 34 hand-listed frontend entries, 63 rows of which 4 are known gaps, 2.0
+     seconds; (6) what it misses that the plugin caught, stated. **Ruled on the implementer's two points:** a list
+     as a member of a sample is refused on the rescalings (it runs today only there, where the arithmetic turns it
+     into an array; nowhere a sample is sampled does it run); **the ragged engine, `t3_probe`, `t3_apply` and the
+     oracle crash on a list or tuple member of a sample (an `AttributeError` deep in a contraction): the member
+     rule is applied in the engine's stack check, in K7**, a crash becoming the library's `TypeError`, if the
+     reviewer finds it as small as it is drafted. For P19: the same-frame guard has shipped unmasked since
+     2026.2.0: a "Fixed" line. Round 2 goes to a fresh reviewer.

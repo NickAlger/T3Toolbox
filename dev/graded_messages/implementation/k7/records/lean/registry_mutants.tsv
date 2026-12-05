@@ -1,0 +1,21 @@
+none	0	8 passed, 96 subtests passed in 2.00s
+y	11	11 failed, 8 passed, 85 subtests passed in 3.06s
+w	44	44 failed, 8 passed, 52 subtests passed in 3.84s
+full_weight	2	2 failed, 8 passed, 94 subtests passed in 2.04s
+D	47	47 failed, 8 passed, 49 subtests passed in 3.00s
+U	16	16 failed, 8 passed, 80 subtests passed in 2.30s
+L	48	48 failed, 8 passed, 48 subtests passed in 3.01s
+R	16	16 failed, 8 passed, 80 subtests passed in 2.45s
+V	7	7 failed, 8 passed, 89 subtests passed in 2.20s
+H	7	7 failed, 8 passed, 89 subtests passed in 2.13s
+D_dot	13	13 failed, 8 passed, 83 subtests passed in 2.29s
+L_dot	13	13 failed, 8 passed, 83 subtests passed in 2.29s
+Vc	1	1 failed, 8 passed, 95 subtests passed in 1.98s
+held	6	6 failed, 8 passed, 90 subtests passed in 2.15s
+exit	2	2 failed, 8 passed, 94 subtests passed in 2.06s
+oracle	1	1 failed, 8 passed, 95 subtests passed in 2.10s
+unscale	2	2 failed, 8 passed, 94 subtests passed in 2.11s
+product	58	58 failed, 8 passed, 38 subtests passed in 4.06s
+product_D	45	45 failed, 8 passed, 51 subtests passed in 3.06s
+dirty_noop	34	34 failed (the landing check: 15 inputs x 2 junk kinds; and the 4 KNOWN rows "now hold")
+product_D_finite	0	8 passed, 96 subtests passed (only D masked by a product, the core junk forced finite: survives)

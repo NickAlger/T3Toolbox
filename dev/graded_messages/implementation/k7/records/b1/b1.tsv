@@ -1,0 +1,6 @@
+ctrl_door	0	0	60 passed, 534 subtests passed in 25.96s
+V_door	0	32	32 failed, 59 passed, 6 warnings, 503 subtests passed in 23.06s
+V_broken	614	310	310 failed, 35 passed, 149 subtests passed in 2.62s
+ctrl_broken	614	310	310 failed, 35 passed, 149 subtests passed in 2.75s
+V_off	0	0	60 passed, 534 subtests passed in 24.89s
+DONE
