@@ -1765,3 +1765,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      scripts, no parts. **His rule for padding, for the list of known gaps (his second item):** a function that
      returns something returns it with zero padding in the junk slots; an object that only holds what the user
      gave keeps it with whatever junk it came with. His third item (process) after these two.
+190. **The maintainer on the corewise mask plan** (2026-12-05, 12:35 CT): "J1: Yes, compare real slots only. J2:
+     Option B." So: uniform `corewise_equal` compares the real slots only (a change of behaviour released in
+     2026.5.0, for P19's list; bitwise comparison including padding stays available on the supercores); the uniform
+     tangent's inner product (`utv_corewise_inner`) selects where it multiplied, keeping its reduction (bitwise
+     unchanged on finite padding, so no optimizer number moves; the tangent's `allclose`, `corewise_inner` and
+     `corewise_norm` then agree with the variations'). The plan is approved with its reviewer's four changes (the
+     helper renamed; one call site with a single masked call; no per-leaf `None`; one test assertion rewritten so
+     that it still checks the padding). Implementation: direct edits on the short side branch `corewise-mask`, by
+     the plan's implementer; one review by the plan's reviewer; the gate once.
