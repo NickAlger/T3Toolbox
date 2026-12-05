@@ -1655,3 +1655,23 @@ own command line contains the pattern it `pkill`s kills itself first (write it a
 - Records are in `k7/records/r2/`.
 - Pitfall: `pytest --collect-only -q -q` prints no node ids; use one `-q`. An empty list then runs the whole `tests/`
   folder, so the script now refuses an empty list.
+
+## K7 part D: built (the part D implementer, 2026-12-05; on the working tree, uncommitted)
+
+**What stands:** D1 to D11 on the working tree (from `f832a93a`; `k7/steps/remake.sh` reproduces it, `BASE=` and
+`TREE=` both required); `K7_partD_HANDOVER.md` (the evidence, every node of the tally named, every changed message old
+and new); `k7/partD_progress.md`; records in `k7/partD_records/` (suite log, tallies, gate, floor, mutants, battery,
+evidence, `d11/`). Tools: `k7/mutants_D.py TREE PYTHON` (24 mutants, every edit asserted), `k7/battery_D.py save|compare
+FILE` (K6's battery's kind-first calls + engine/oracle/LocalModel cases, bitwise). Step D11 is decision 182 (the guard's
+shapes first; a number member refused on the sums-only route; the reader takes `order`).
+
+**For part A+B+C:** the registry's G-1 rows should now pass (the guard masks and compares masks; a wider frame keeps
+"different core shapes"). `test_sampling_uniform.py` gained `TestTheCarriedCases` and `ragged_shape_match` at its end,
+and five imports (t3, t3m, ut3, ufv_conversions, ut3_conversions); part B's `UniformCase` edits do not touch them.
+`test_ragged_sequences.py` gained a module helper `_leaves`.
+
+**Pitfalls met:** `LeastSquaresOracle.query` returns `(values, held)`, not the values; the harness refuses
+`rm -f $S/...` (write `"${S:?}"/...`); a foreground wait is moved to the background after 180 s, so wait on a
+background task's notification; `run_gate.sh` finds its repository from its own path, so for a docs copy, copy
+`run_gate.sh` and `timed.py` into `<copy>/dev/graded_messages/implementation/`; `git archive` gives `docs/make.bat`
+other line endings (a `diff -r` shows it, not a finding).

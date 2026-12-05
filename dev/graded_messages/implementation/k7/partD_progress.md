@@ -30,8 +30,10 @@ Base: `k7-wip` head `f832a93a` (library, tests, docs, examples = `126b2b90` = K6
   `docs/_static`, and `docs/make.bat`'s line endings from `git archive`).
 - The suite `-v -n 2` started on the working tree (log: scratch `suite_v.log`; to be gzipped to
   `partD_records/suite_v.log.gz`).
-- Next: tally against `k6/partR_suite_v.log.gz`; the gate without its suite (docs steps on an archive copy + steps);
-  floor on the changed test files; slow tier; handover.
+- DONE (07:10): suite 2066 passed / 0 failed, 23 nodes differ, all named; gate on the tree (modules 349, quickstart,
+  examples 14) and on a copy (pages 47, Sphinx -W 0 warnings); floor (six files) green; slow tier 85 passed;
+  surface: no `__all__` change, one import edge (fitting -> backend.ufv_masking). `K7_partD_HANDOVER.md` written;
+  carryover entry added. Scratch trees deleted; nothing running.
 
 ## The steps (`k7/steps/`)
 
