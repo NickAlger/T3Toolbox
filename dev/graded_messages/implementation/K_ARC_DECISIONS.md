@@ -1737,3 +1737,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      taken** (observations): the junk generator's order under plain `unittest`; the helpers' landing test reading
      one member per helper; an unused counter. Recorded for the backlog with the corewise gap: `UT3Tangent.to_ut3`
      and the frontend batch's `take` pass padding through (real values equal).
+187. **K7's part ABC approved and committed on `k7-wip`** (2026-12-05, 11:22 CT; `955290e5`; signed off in round 1,
+     no finding). The reviewer's evidence: the remake equal to the frozen tree, no library line changed; the suite
+     with the last step (2,073 passed, 96,165 subtests); the tally against part D's reviewed run (every node the
+     same, the registry's 7 tests new; one test's labels carrying the junk kind: its real inputs unchanged, its
+     padding now non-finite, so it tests more and loses nothing); the registry restoring the global random state
+     exactly; **62 rows bitwise equal clean against junk, the 4 known rows differing in their padding only: no
+     leak**; its own landing check; all 66 rows calling the function they name; the builder's 29 mutant rows at
+     their counts; the registry mutated itself still killing every library mutant; the seed check; the page
+     followed as a contributor would; the slow tier, the docs on a copy, the floor. **K7 is complete on the side
+     branch: D `8293413d`, ABC `955290e5`. With it the packing sub-arc, slices K0 to K7, is complete.**

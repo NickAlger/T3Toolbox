@@ -1348,3 +1348,11 @@ finite 0, no-op writer 45, new utv name 2, known without reason 1); the seed too
 `wrongcall` pass on the correct library (its self-checks do not see them), `padtan` is caught (the known row's
 padding check); but under every harness mutant every library mutant is still killed (the finite check backs the
 clean comparison at the doors), and `c_names.py` catches `wrongcall`. Nothing of mine is running.
+
+### K7, part ABC's reviewer: part ABC reviewed (2026-12-05)
+
+`K7_partABC_REVIEW_r1.md`: **SIGN OFF**, no finding, two observations. Suite on the frozen tree `F/` (with ABC4) 2,073
+passed / 96,165 subtests; tally against part D's reviewed run: SAME 2,073, NEW 7, CASES-DIFFER 1 (the maximal case's
+labels gain the hostile kind: the same real inputs, now selection-proved); slow tier 85 / 28,831; docs on the remake
+PASS; floor green on three files; all mutant rows as the handover's; no non-known row differs clean vs junk. Records
+in `scratchpad/k7_partABC_reviewer/` (`runs/`, `out/`). Nothing of mine is running.

@@ -10,7 +10,7 @@ from t3toolbox.backend.fitting import LeastSquaresOracle
 OWNERS = {'ut3_sampling': J.ut3s, 'utv_sampling': J.utvs, 'sampling_variables': sv, 'data_preparation': prep,
           'LeastSquaresOracle': LeastSquaresOracle, 'UniformTuckerTensorTrain': ut3.UniformTuckerTensorTrain,
           'UT3Tangent': um.UT3Tangent, 'PackedVectors': ut3.PackedVectors, 'LeastSquaresBatch': fitting.LeastSquaresBatch,
-          'LocalModel': fitting.LocalModel, 'optimizers': fopt, 'UNIFORM_COREWISE': type(um.UNIFORM_COREWISE)}
+          'LocalModel': fitting.LocalModel, 'optimizers': fopt, 'fitting': fitting, 'UNIFORM_COREWISE': type(um.UNIFORM_COREWISE)}
 def wrapped(raw, hits):
     def wrap(f):
         @functools.wraps(f)
