@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-04, 23:16 CT, when K6 was squashed and pushed)
+## 0. RESUME HERE (written 2026-12-05, 03:25 CT, in K7's plan phase, a decision with the maintainer)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -21,17 +21,19 @@ happened since, and where to pick up:**
   side branch `k6-wip` kept local and on the remote as the record of the parts). **If `LOG.md` has no line on K6's
   CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other pushes while it runs),
   and add the line.
-- **K7, the guards, is in its plan phase (started 2026-12-04, 23:41 CT):** a fresh implementer writes
-  `K7_DESIGN_NOTE.md` and `k7/prose_edits.md`; a fresh reviewer writes `k7/REVIEWER_PRENOTES.md` before seeing the
-  note; both flip the test fixtures to hostile padding on scratch copies and were told to report a genuine leak at
-  once. When both have reported: commit their files by name, send the note to the reviewer
-  (`K7_DESIGN_REVIEW_r1.md`), rounds until sign-off, my approval, the build. (`PACKING_PLAN.md` §7 "K7".) As every slice: a fresh implementer
-  orients fully, measures and writes `K7_DESIGN_NOTE.md` with its texts in full (`k7/prose_edits.md`); a fresh
-  reviewer writes its own first look before the note exists (`k7/REVIEWER_PRENOTES.md`: K6 showed what that is
-  worth); rounds until sign-off; my approval; then the build as step scripts on a side branch `k7-wip`. **What
-  earlier slices carried into K7 is in `LOG.md`: "K5 complete" and "K6 complete", each under "Carried"** (among
-  them: refusing a uniform frame's store by its container; an index at `W = (0,)`; hostile fixtures with an
-  opt-out for `TestKpAtTTSlack`'s controls; a test with unequal padded bond widths; the fixes of rows E8, E9, E7).
+- **K7, the guards, is in its plan phase** (`K7_DESIGN_NOTE.md` revision 0; `k7/REVIEWER_PRENOTES.md`;
+  `K7_DESIGN_REVIEW_r1.md`: NOT YET; entries 175, 176 are my rulings). **State (2026-12-05, 03:25 CT): a second
+  implementer revises the note to revision 1 with `K7_DESIGN_RESPONSE_r1.md`; then a FRESH reviewer makes round 2**
+  (both first agents are out of context; the reviewer's carry-over says what to rerun first). **One decision is
+  with the maintainer and not answered: how the hostile default is delivered** (the design: a test-only plugin
+  installed from `conftest.py` that wraps the library in every test run: junk padding in what a test builds, and
+  `inf`/`nan` written into the padding of every input at the engine's, the oracle's and the unscaling's doors;
+  recommended by the designer, the reviewer and me under the reviewer's conditions; the alternatives: helpers
+  only, an explicit conversion of about 750 call sites, the door alone, a plain and a hostile run in CI). **Until
+  he answers, nothing of the fixtures is built**; the note is revised on the recommended option, marked
+  provisional; the parts independent of it (the same-frame guard's fix, the refusals, the meta-test, the carried
+  tests) may be built once the design is signed off and approved. Then, as every slice: the build as step scripts
+  on a side branch `k7-wip`; the docs steps of the gate on a copy made from the commit (entry 172).
 - **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
   slice for `c`** (entries 144, 145), then P17, P18, P19.
 - **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which
