@@ -925,8 +925,9 @@ class LocalModel:
 
     @ft.cached_property
     def frame(self):
-        '''The frontend frame the tangents live at, derived from the backend frame: ``T3Frame(D, U, L, R)`` /
-        ``UT3Frame``; on a corewise geometry the ``(B, G, G, G)`` frame of the point.'''
+        '''The frontend frame the tangents live at: the caller's own object when :py:func:`local_model` was given
+        ``frame=``, else derived from the backend frame: ``T3Frame(D, U, L, R)`` / ``UT3Frame``; on a corewise geometry
+        the ``(B, G, G, G)`` frame of the point.'''
         return _frontend_frame(self.backend.frame)
 
     @property
@@ -1244,7 +1245,10 @@ def local_model(
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
     bmodel = bopt.local_model(geom, oracle, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
                               frame=frame_data, centers=centers)
-    return LocalModel(geometry, bmodel)
+    model = LocalModel(geometry, bmodel)
+    if frame is not None:                    # the caller's frame, carried: seed the cached property with the object
+        model.__dict__['frame'] = frame
+    return model
 
 
 if jax_available:
@@ -1253,7 +1257,7 @@ if jax_available:
     # Register LocalModel as a jax pytree: the backend model is the one child (a registered pytree: its data are
     # leaves, its geometry, oracle and regularizer aux, value-hashed), the frontend geometry the aux. The frontend
     # frame is derived from the backend frame, so a model crossing a jit boundary does not recompile when the
-    # frame changes.
+    # frame changes (a caller's frame given to local_model is carried only by the eager model; rebuilt, it is derived).
     jax.tree_util.register_pytree_node(
         LocalModel,
         lambda m: ((m.backend,), m.geometry),

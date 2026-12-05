@@ -792,6 +792,78 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
             self.refused(lambda: self.model.gn_hessian(p), words)
 
 
+class TestTheCallersFrameIsCarried(unittest.TestCase):
+    '''``local_model(frame=F)`` keeps the caller's frame: ``model.frame is F``, and the tangents the model returns are
+    at ``F`` (before, a new frame object over the same arrays). The values are bitwise those of a model whose frame is
+    derived; with no frame given the frame is derived as before; a model rebuilt from its pytree (and one under
+    ``jit``) has a derived frame, equal to ``F``, and a tangent at ``F`` still passes its guard. Ragged and uniform.'''
+
+    SHAPE = (4, 5, 3)
+
+    def cases(self):
+        np.random.seed(0)
+        x = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1))
+        ww = [np.random.randn(9, n) for n in self.SHAPE]
+        batch = LeastSquaresBatch('apply', (), ww, x.apply(ww) - np.random.randn(9))
+        ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        return [('ragged', t3m.MANIFOLD, x, batch), ('uniform', ut3m.UNIFORM_MANIFOLD, ux, batch.pack(N=ux.N))]
+
+    def models(self, geometry, x, batch):
+        F_ = geometry.frame(x)
+        given = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, frame=F_)
+        derived = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, frame=F_)
+        derived.__dict__.pop('frame', None)                   # the same backend model, its frame derived
+        return F_, given, derived
+
+    @staticmethod
+    def raw(tangent):
+        return tangent.variations.supercores if isinstance(tangent, ut3m.UT3Tangent) else tangent.variations.data
+
+    def test_the_model_and_its_tangents_are_at_the_callers_frame(self):
+        for name, geometry, x, batch in self.cases():
+            with self.subTest(layer=name):
+                F_, model, _ = self.models(geometry, x, batch)
+                p = geometry.randn(F_)
+                self.assertIs(model.frame, F_)
+                self.assertIs(model.gradient.frame, F_)
+                self.assertIs(model.gn_hessian(p).frame, F_)
+
+    def test_values_bitwise_those_of_a_derived_frame(self):
+        for name, geometry, x, batch in self.cases():
+            with self.subTest(layer=name):
+                F_, given, derived = self.models(geometry, x, batch)
+                self.assertIsNot(derived.frame, F_)
+                p = geometry.randn(F_)
+                q = (ut3m.UT3Tangent(derived.frame, p.variations) if name == 'uniform'
+                     else t3m.T3Tangent(derived.frame, p.variations))
+                self.assertTrue(np.array_equal(given.objective_value, derived.objective_value))
+                self.assertTrue(cw.corewise_equal(self.raw(given.gradient), self.raw(derived.gradient)))
+                self.assertTrue(cw.corewise_equal(self.raw(given.gn_hessian(p)), self.raw(derived.gn_hessian(q))))
+
+    def test_no_frame_given_the_frame_is_derived(self):
+        for name, geometry, x, batch in self.cases():
+            with self.subTest(layer=name):
+                model = fitting.local_model(geometry, LeastSquaresOracle(), batch, x)
+                self.assertIsInstance(model.frame, ubv.UT3Frame if name == 'uniform' else bvf.T3Frame)
+                self.assertIs(model.gradient.frame, model.frame)
+                self.assertTrue(model.frame.corewise_equal(geometry.frame(x)))
+
+    @unittest.skipUnless(jax_available, 'jax is not installed')
+    def test_rebuilt_from_its_pytree_the_frame_is_derived(self):
+        import jax
+        for name, geometry, x, batch in self.cases():
+            with self.subTest(layer=name):
+                F_, model, _ = self.models(geometry, x, batch)
+                p = geometry.randn(F_)
+                leaves, treedef = jax.tree_util.tree_flatten(model)
+                rebuilt = jax.tree_util.tree_unflatten(treedef, leaves)
+                self.assertIsNot(rebuilt.frame, F_)
+                self.assertTrue(rebuilt.frame.corewise_equal(F_))
+                self.assertTrue(cw.corewise_equal(self.raw(rebuilt.gn_hessian(p)), self.raw(model.gn_hessian(p))))
+                value = jax.jit(lambda m, t: m.gn_quadratic(t))(model, p)          # the guard under a trace
+                self.assertTrue(np.allclose(np.asarray(value), model.gn_quadratic(p), rtol=1e-4))
+
+
 class TestFactoryValidation(unittest.TestCase):
     """Review 2026-08-22 (C13), in the new form: ``local_model`` checks the batch against the point up front
     (``batch.check``), each mismatch a ``ValueError``."""
