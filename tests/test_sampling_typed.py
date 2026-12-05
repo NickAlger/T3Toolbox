@@ -55,6 +55,9 @@ KINDS = ('probe', 'apply', 'entries')
 BACKEND = {'probe': bprobing, 'apply': bapply, 'entries': bentries}
 JET_ORDERS = {(2,): (0.7,), (1, 1): (0.7, 1.9)}
 FACTORIAL_ORDERS = {(2,): (0.7,), (2, 1): (0.7, 1.9)}        # some k! != 1: the converters are not the identity
+TO_TAYLOR = {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}
+TO_DERIVATIVES = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}
+BLOCK_NORMS = {'probe': prep.probe_data_block_norms, 'apply': prep.apply_data_block_norms}
 
 
 def box(order):
@@ -265,8 +268,8 @@ class TestTheHelpers(Fixture):
             shapes = [F + W + (n,) for n in SHAPE] if kind == 'probe' else [F + W]
             pick = (lambda a: a) if kind == 'probe' else (lambda a: a[0])
             r, c = pick([self.rng.standard_normal(s) for s in shapes]), pick([self.rng.standard_normal(s) for s in shapes])
-            to_t = lambda v: jets.derivatives_to_taylor(kind, order, v)
-            to_d = lambda v: jets.taylor_to_derivatives(kind, order, v)
+            to_t = lambda v: TO_TAYLOR[kind](order, v)
+            to_d = lambda v: TO_DERIVATIVES[kind](order, v)
             with self.subTest(kind=kind, order=order):
                 for convert in (to_t, to_d):
                     assert_law(self, convert, (r,), (law.P(r),), law.P, rtol=1e-14)
@@ -298,7 +301,7 @@ class TestTheHelpers(Fixture):
             with self.subTest(kind=kind, order=order):
                 assert_law(self, convert, (block,), (law.P_star(block, lead=lead),), lambda b: law.P_star(b, lead=lead),
                            rtol=1e-14)
-                r_d = jets.taylor_to_derivatives(kind, order, r)
+                r_d = TO_DERIVATIVES[kind](order, r)
                 self.assertAlmostEqual(misfit_by_the_metric(kind, order, convert(block), r),
                                        misfit_by_hand(kind, block, r_d), places=10)
                 prepare = jets.prepare_probe_derivative_data if kind == 'probe' else jets.prepare_apply_derivative_data
@@ -316,7 +319,7 @@ class TestTheHelpers(Fixture):
             shapes = [F + W + (n,) for n in SHAPE] if kind == 'probe' else [F + W]
             pick = (lambda a: a) if kind == 'probe' else (lambda a: a[0])
             y, r = (pick([self.rng.standard_normal(s) for s in shapes]) for _ in range(2))
-            norms = lambda y: prep.data_block_norms(kind, order, y)
+            norms = lambda y: BLOCK_NORMS[kind](order, y)
             equalize = lambda b: prep.equalizing_weight(b, floor=1e-12)
             recipe = lambda y: equalize(norms(y))                       # a block weight, passed as it is
             with self.subTest(kind=kind, order=order):

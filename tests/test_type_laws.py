@@ -38,6 +38,8 @@ from _typing_laws import JetLaw, InputLaw, assert_law, law_error
 SHAPE = (4, 5, 6)
 W, C = (3,), (2,)
 ORDERS = {(2,): (0.7,), (1, 1): (0.7, 1.9), (2, 1): (0.7, 1.9)}
+RESCALE_DIRECTION = {'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}
+RESCALE_COORDINATES = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}
 
 
 def box(order):
@@ -125,7 +127,7 @@ class TestRescalings(unittest.TestCase):
             sample = jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq)
             for kind, forward in (('probe', probing.t3_probe), ('apply', bapply.t3_apply)):
                 z = forward(self.x, sample, order=order)
-                moved_sample, moved_y = prep.rescale_direction(kind, order, sample, z, ell)
+                moved_sample, moved_y = RESCALE_DIRECTION[kind](order, sample, z, ell)
                 with self.subTest(kind=kind, order=order):
                     for a, b in zip(moved_sample, law.inputs(sample)):        # the sample: the jet law
                         self.assertLessEqual(np.linalg.norm(a - b) / np.linalg.norm(b), 1e-14)
@@ -140,7 +142,7 @@ class TestRescalings(unittest.TestCase):
             sample = (ww if not order else jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq))
             for kind, forward, move_z in (('probe', probing.t3_probe, law.V_star), ('apply', bapply.t3_apply, lambda z: z)):
                 z = forward(self.x, sample, order=order)
-                moved_sample, moved_y = prep.rescale_coordinates(kind, order, sample, z, law.deltas)
+                moved_sample, moved_y = RESCALE_COORDINATES[kind](order, sample, z, law.deltas)
                 with self.subTest(kind=kind, order=order):
                     self.assertLessEqual(law_error(lambda s: s, (sample,), (moved_sample,), law.inputs), 1e-14)
                     self.assertLessEqual(law_error(lambda y: y, (z,), (moved_y,), move_z), 1e-14)

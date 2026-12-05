@@ -305,7 +305,9 @@ class TestNoWeight(unittest.TestCase):
                     with self.subTest(kind=kind, order=order, name='y_block_sumsq'):
                         (ybs,), _ = LeastSquaresOracle().query(frame, LeastSquaresBatch(kind, order, sample, y),
                                                                           ('y_block_sumsq',))
-                        ref = data_preparation.data_block_norms(kind, order, y) ** 2
+                        ref = (data_preparation.entries_data_block_norms(y) if kind == 'entries' else
+                               {'probe': data_preparation.probe_data_block_norms,
+                                'apply': data_preparation.apply_data_block_norms}[kind](order, y)) ** 2
                         self.assertLess(relerr(ybs, ref), 1e-14)
 
 

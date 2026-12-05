@@ -165,7 +165,8 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
                                      for i in range(d))
         Jp_lib = [Jp_lib[i][..., :shape[i]] for i in range(d)]
     if kind.endswith('_derivatives'):        # the model's J p is in Taylor coefficients; the oracle's in derivatives
-        Jp_lib = jets.taylor_to_derivatives('probe' if kind.startswith('probe') else 'apply', (order,), Jp_lib)
+        Jp_lib = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[
+            'probe' if kind.startswith('probe') else 'apply']((order,), Jp_lib)
     Jp_hand = O.S(kind, dense_of(Pp), sample, order)
     Jq_hand = O.S(kind, dense_of(Pq), sample, order)
     res['jacobian'] = rel_list(Jp_lib, Jp_hand) if kind.startswith('probe') else rel(Jp_lib, Jp_hand)

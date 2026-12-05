@@ -107,6 +107,8 @@ CASES = [(kind, order, W, extra)
          for kind in ('probe', 'apply', 'entries')
          for order in (JET_SHAPES if kind != 'entries' else ((),))
          for W, extra in (((7,), ()), ((), ()), ((2, 3), ()), ((7,), (2, 3)))]     # extra: the stacks K + C
+TO_TAYLOR = {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}
+TO_DERIVATIVES = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}
 
 
 def dual_by_loops(jet, block, full, order):
@@ -454,13 +456,13 @@ class TestDerivativeData(unittest.TestCase):
         a, b = 1.7, -0.6
         derivatives = np.array([[a ** t] for t in range(7)])
         taylor = np.array([[a ** t / math.factorial(t)] for t in range(7)])
-        self.assertLessEqual(relerr(jets.derivatives_to_taylor('apply', (6,), derivatives), taylor), TOL)
-        self.assertLessEqual(relerr(jets.taylor_to_derivatives('apply', (6,), taylor), derivatives), TOL)
+        self.assertLessEqual(relerr(jets.apply_derivatives_to_taylor((6,), derivatives), taylor), TOL)
+        self.assertLessEqual(relerr(jets.apply_taylor_to_derivatives((6,), taylor), derivatives), TOL)
         derivatives = np.array([[a ** k1 * b ** k2 for k2 in range(5)] for k1 in range(4)])
         taylor = np.array([[a ** k1 * b ** k2 / (math.factorial(k1) * math.factorial(k2)) for k2 in range(5)]
                            for k1 in range(4)])
-        self.assertLessEqual(relerr(jets.derivatives_to_taylor('apply', (3, 4), derivatives), taylor), TOL)
-        self.assertLessEqual(relerr(jets.taylor_to_derivatives('apply', (3, 4), taylor), derivatives), TOL)
+        self.assertLessEqual(relerr(jets.apply_derivatives_to_taylor((3, 4), derivatives), taylor), TOL)
+        self.assertLessEqual(relerr(jets.apply_taylor_to_derivatives((3, 4), taylor), derivatives), TOL)
 
     def test_against_mixed_partial_derivatives_of_a_polynomial_in_two_variables(self):
         """A known polynomial ``p(s_1, s_2) = sum_k c[k] s_1^k_1 s_2^k_2`` (a matrix of coefficients per sample):
@@ -474,9 +476,8 @@ class TestDerivativeData(unittest.TestCase):
             coefficients = random_jet(rng, kind, order, (2,))
             with self.subTest(kind=kind):
                 for c_FX, derivatives_FX, taylor_FX in zip(
-                        per_mode(kind, coefficients), per_mode(kind, jets.taylor_to_derivatives(kind, order, coefficients)),
-                        per_mode(kind, jets.derivatives_to_taylor(kind, order,
-                                                                  jets.taylor_to_derivatives(kind, order, coefficients)))):
+                        per_mode(kind, coefficients), per_mode(kind, TO_DERIVATIVES[kind](order, coefficients)),
+                        per_mode(kind, TO_TAYLOR[kind](order, TO_DERIVATIVES[kind](order, coefficients)))):
                     for k in np.ndindex(*F):
                         mixed = np.polynomial.polynomial.polyder(c_FX, m=k[0], axis=0)
                         mixed = np.polynomial.polynomial.polyder(mixed, m=k[1], axis=1)
@@ -495,26 +496,28 @@ class TestDerivativeData(unittest.TestCase):
         order = (3,)                                                # the outputs have degree d = 3 in s (probe: 2)
         apply_derivatives = interpolated_derivatives(lambda s: bapply.dense_apply(T, along(s)), 3, D + 2)
         apply_taylor = bapply.dense_apply(T, jets.affine_jet(ww, pp), order)
-        self.assertLessEqual(relerr(jets.derivatives_to_taylor('apply', order, apply_derivatives), apply_taylor), 1e-11)
-        self.assertLessEqual(relerr(jets.taylor_to_derivatives('apply', order, apply_taylor), apply_derivatives), 1e-11)
+        self.assertLessEqual(relerr(jets.apply_derivatives_to_taylor(order, apply_derivatives), apply_taylor), 1e-11)
+        self.assertLessEqual(relerr(jets.apply_taylor_to_derivatives(order, apply_taylor), apply_derivatives), 1e-11)
         probe_taylor = probing.dense_probe(T, jets.affine_jet(ww, pp), order)
         probe_derivatives = [interpolated_derivatives(lambda s: probing.dense_probe(T, along(s))[i], 3, D + 2)
                              for i in range(D)]
-        converted = jets.derivatives_to_taylor('probe', order, probe_derivatives)
+        converted = jets.probe_derivatives_to_taylor(order, probe_derivatives)
         self.assertEqual(type(converted), tuple)
         for i in range(D):
             self.assertLessEqual(relerr(converted[i][:3], probe_taylor[i][:3]), 1e-11)
             self.assertLessEqual(np.linalg.norm(converted[i][3]), 1e-11 * np.linalg.norm(probe_taylor[i][0]))
-            self.assertLessEqual(relerr(jets.taylor_to_derivatives('probe', order, probe_taylor)[i][:3],
+            self.assertLessEqual(relerr(jets.probe_taylor_to_derivatives(order, probe_taylor)[i][:3],
                                         probe_derivatives[i][:3]), 1e-11)
 
     def test_slot_by_slot_and_the_round_trip(self):
         rng = np.random.default_rng(7)
+        to_taylor = dict(TO_TAYLOR, entries=lambda order, y: jets.derivatives_to_taylor('entries', order, y))
+        to_derivatives = dict(TO_DERIVATIVES, entries=lambda order, y: jets.taylor_to_derivatives('entries', order, y))
         for kind, order, W, extra in CASES:
             jet = random_jet(rng, kind, order, W, extra)
-            taylor = jets.derivatives_to_taylor(kind, order, jet)
-            derivatives = jets.taylor_to_derivatives(kind, order, jet)
-            back = jets.taylor_to_derivatives(kind, order, taylor)
+            taylor = to_taylor[kind](order, jet)
+            derivatives = to_derivatives[kind](order, jet)
+            back = to_derivatives[kind](order, taylor)
             with self.subTest(kind=kind, order=order, W=W, extra=extra):
                 self.assertIsInstance(taylor, tuple if kind == 'probe' else (np.ndarray, np.generic))
                 for x_FX, taylor_FX, derivatives_FX, back_FX in zip(per_mode(kind, jet), per_mode(kind, taylor),
@@ -563,9 +566,9 @@ class TestDerivativeData(unittest.TestCase):
         y32 = np.ones((4, 3), dtype=np.float32)
         y, block, validation = jets.prepare_apply_derivative_data((3,), y32, validation=y32)
         self.assertEqual((y.dtype, block.dtype, validation.dtype), (np.float32,) * 3)
-        self.assertEqual(jets.taylor_to_derivatives('apply', (3,), y32).dtype, np.float32)
+        self.assertEqual(jets.apply_taylor_to_derivatives((3,), y32).dtype, np.float32)
         self.assertEqual(jets.derivative_block_weight_to_taylor((3,), np.ones(4, dtype=np.float32)).dtype, np.float32)
-        self.assertEqual(jets.taylor_to_derivatives('apply', (1, 2), np.ones((2, 3), dtype=np.float32)).dtype, np.float32)
+        self.assertEqual(jets.apply_taylor_to_derivatives((1, 2), np.ones((2, 3), dtype=np.float32)).dtype, np.float32)
         with self.assertRaisesRegex(ValueError, 'unknown sampling kind'):
             jets.derivatives_to_taylor('probe_derivatives', (3,), y32)
 

@@ -57,6 +57,10 @@ SHAPE = (4, 5, 6)           # the mode sizes N_i
 D = len(SHAPE)
 STRUCTURE = (SHAPE, (2, 3, 2), (1, 2, 2, 1))
 JET_SHAPES = ((), (1,), (3,), (1, 2))
+BLOCK_NORMS = {'probe': prep.probe_data_block_norms, 'apply': prep.apply_data_block_norms}   # entries: no jet shape
+RESCALE_DIRECTION = {'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}
+RESCALE_COORDINATES = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}
+FRONTEND_RESCALE_COORDINATES = {'probe': fitting.probe_rescale_coordinates, 'apply': fitting.apply_rescale_coordinates}
 
 
 def relerr(a, b):
@@ -109,7 +113,7 @@ class TestEqualizing(unittest.TestCase):
                     y = random_data(rng, kind, order, W)
                     sample = (tuple(rng.integers(0, N, size=W) for N in SHAPE) if kind == 'entries'
                               else [rng.standard_normal(F_of(order) + W + (N,)) for N in SHAPE])
-                    norms = prep.data_block_norms(kind, order, y)
+                    norms = prep.entries_data_block_norms(y) if kind == 'entries' else BLOCK_NORMS[kind](order, y)
                     with self.subTest(kind=kind, order=order, W=W):
                         self.assertEqual(norms.shape, ((D,) if kind == 'probe' else ()) + F_of(order))
                         for blocks in (norms, prep.equalizing_weight(norms)):
@@ -120,7 +124,7 @@ class TestEqualizing(unittest.TestCase):
         for kind in ('probe', 'apply', 'entries'):
             for order in (JET_SHAPES if kind != 'entries' else ((),)):
                 y = random_data(rng, kind, order, (2, 3))
-                norms = prep.data_block_norms(kind, order, y)
+                norms = prep.entries_data_block_norms(y) if kind == 'entries' else BLOCK_NORMS[kind](order, y)
                 rows = [norms[i] for i in range(D)] if kind == 'probe' else [norms]
                 with self.subTest(kind=kind, order=order):
                     for norms_F, y_FX in zip(rows, per_mode(kind, y)):
@@ -132,7 +136,7 @@ class TestEqualizing(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'the entries kind has no jets'):
             prep.data_block_norms('entries', (1,), np.zeros((2, 7)))
         with self.assertRaisesRegex(TypeError, 'order is the jet shape'):
-            prep.data_block_norms('apply', 1, np.zeros((2, 7)))
+            prep.apply_data_block_norms(1, np.zeros((2, 7)))
 
     def test_the_equalizing_weight_is_the_filtered_inverse(self):
         rng = np.random.default_rng(2)
@@ -174,7 +178,7 @@ class TestEqualizing(unittest.TestCase):
         self.assertTrue(np.isposinf(weight).all())
         self.assertTrue(type(single) is np.ndarray and single.shape == () and np.isposinf(single))
         # a 0-dimensional input (the apply kind with no jets) gives a 0-dimensional array, not a numpy scalar
-        weight = prep.equalizing_weight(prep.data_block_norms('apply', (), np.array([3.0, 4.0])))
+        weight = prep.equalizing_weight(prep.apply_data_block_norms((), np.array([3.0, 4.0])))
         self.assertTrue(type(weight) is np.ndarray and weight.shape == ())
         self.assertLessEqual(abs(float(weight) - 0.2), TOL)
 
@@ -186,10 +190,10 @@ class TestEqualizing(unittest.TestCase):
         qq = [1e-1 * rng.standard_normal((7, N)) for N in SHAPE]
         for order, sample in (((2,), jets.affine_jet(ww, pp)), ((1, 1), jets.affine_jet(ww, pp, qq))):
             y = probing.dense_probe(T, sample, order)
-            weight = prep.equalizing_weight(prep.data_block_norms('probe', order, y))
+            weight = prep.equalizing_weight(prep.probe_data_block_norms(order, y))
             weighted = [weight[i].reshape(F_of(order) + (1, 1)) * y[i] for i in range(D)]
             with self.subTest(order=order):
-                self.assertLessEqual(np.abs(prep.data_block_norms('probe', order, weighted) - 1.0).max(), TOL)
+                self.assertLessEqual(np.abs(prep.probe_data_block_norms(order, weighted) - 1.0).max(), TOL)
 
 
 class TestRescaleDirection(unittest.TestCase):
@@ -212,7 +216,7 @@ class TestRescaleDirection(unittest.TestCase):
         for kind in ('probe', 'apply'):
             for order, sample, length, lengths in self.cases(rng):
                 y = dense_sample(kind, T, sample, order)
-                sample_scaled, y_scaled = prep.rescale_direction(kind, order, sample, y, length)
+                sample_scaled, y_scaled = RESCALE_DIRECTION[kind](order, sample, y, length)
                 with self.subTest(kind=kind, order=order, length=str(length)):
                     self.assertEqual((type(sample_scaled), len(sample_scaled)), (tuple, D))
                     for w_scaled, w in zip(sample_scaled, sample):
@@ -233,8 +237,8 @@ class TestRescaleDirection(unittest.TestCase):
         rng = np.random.default_rng(5)
         for order, lengths in (((3,), 7.0), ((1, 2), (7.0, 0.5))):
             sample, y = random_sample(rng, 'probe', order), random_data(rng, 'probe', order)
-            _, y_scaled = prep.rescale_direction('probe', order, sample, y, lengths)
-            before, after = prep.data_block_norms('probe', order, y), prep.data_block_norms('probe', order, y_scaled)
+            _, y_scaled = prep.probe_rescale_direction(order, sample, y, lengths)
+            before, after = prep.probe_data_block_norms(order, y), prep.probe_data_block_norms(order, y_scaled)
             factor = np.ones(F_of(order))
             for k in np.ndindex(*F_of(order)):
                 factor[k] = slot_factor(np.broadcast_to(lengths, (len(order),)), k)
@@ -244,36 +248,36 @@ class TestRescaleDirection(unittest.TestCase):
     def test_the_length_may_be_a_zero_dimensional_array_or_a_sequence(self):
         rng = np.random.default_rng(14)
         sample, y = random_sample(rng, 'apply', (2,)), random_data(rng, 'apply', (2,))
-        sample_a, y_a = prep.rescale_direction('apply', (2,), sample, y, 3.0)
+        sample_a, y_a = prep.apply_rescale_direction((2,), sample, y, 3.0)
         for length in (np.asarray(3.0), [3.0], (3.0,), np.array([3.0])):
-            sample_b, y_b = prep.rescale_direction('apply', (2,), sample, y, length)
+            sample_b, y_b = prep.apply_rescale_direction((2,), sample, y, length)
             with self.subTest(length=repr(length)):
                 self.assertTrue(np.array_equal(y_a, y_b) and all(np.array_equal(a, b) for a, b in zip(sample_a, sample_b)))
-        sample_c, y_c = prep.rescale_direction('apply', (2,), sample, y.astype(np.float32), np.asarray(3.0))
+        sample_c, y_c = prep.apply_rescale_direction((2,), sample, y.astype(np.float32), np.asarray(3.0))
         self.assertEqual((y_c.dtype, sample_c[0].dtype), (np.float32, np.float64))      # each in its own array's dtype
         for bad in ((2.0, 3.0), np.ones((1, 1)), [[2.0]]):
             with self.subTest(bad=repr(bad)):
                 with self.assertRaisesRegex(ValueError, 'length is one number, or one per jet variable'):
-                    prep.rescale_direction('apply', (2,), sample, y, bad)
+                    prep.apply_rescale_direction((2,), sample, y, bad)
         with self.assertRaisesRegex(ValueError, 'length is one number, or one per jet variable'):
-            prep.rescale_direction('apply', (1, 2), random_sample(rng, 'apply', (1, 2)),
-                                   random_data(rng, 'apply', (1, 2)), (2.0, 3.0, 4.0))
+            prep.apply_rescale_direction((1, 2), random_sample(rng, 'apply', (1, 2)),
+                                         random_data(rng, 'apply', (1, 2)), (2.0, 3.0, 4.0))
 
     def test_no_jets_entries_an_unknown_kind_and_an_integer_order_raise(self):
         rng = np.random.default_rng(6)
         with self.assertRaisesRegex(ValueError, 'at least one jet variable'):
-            prep.rescale_direction('apply', (), random_sample(rng, 'apply', ()), np.zeros(7), 2.0)
+            prep.apply_rescale_direction((), random_sample(rng, 'apply', ()), np.zeros(7), 2.0)
         with self.assertRaisesRegex(ValueError, 'the entries kind has no jets'):
             prep.rescale_direction('entries', (), random_sample(rng, 'entries', ()), np.zeros(7), 2.0)
         with self.assertRaisesRegex(ValueError, 'unknown sampling kind'):
             prep.rescale_direction('apply_derivatives', (1,), random_sample(rng, 'apply', (1,)), np.zeros((2, 7)), 2.0)
         with self.assertRaisesRegex(TypeError, 'order is the jet shape'):
-            prep.rescale_direction('apply', 1, random_sample(rng, 'apply', (1,)), np.zeros((2, 7)), 2.0)
+            prep.apply_rescale_direction(1, random_sample(rng, 'apply', (1,)), np.zeros((2, 7)), 2.0)
 
     def test_the_dtype_is_kept(self):
         rng = np.random.default_rng(7)
         sample32 = [w.astype(np.float32) for w in random_sample(rng, 'apply', (2,))]
-        sample_scaled, y_scaled = prep.rescale_direction('apply', (2,), sample32, np.ones((3, 7), dtype=np.float32), 3.0)
+        sample_scaled, y_scaled = prep.apply_rescale_direction((2,), sample32, np.ones((3, 7), dtype=np.float32), 3.0)
         self.assertEqual({w.dtype for w in sample_scaled} | {y_scaled.dtype}, {np.dtype(np.float32)})
 
 
@@ -295,7 +299,7 @@ class TestRescaleCoordinates(unittest.TestCase):
             for order in ((), (2,), (1, 2)):
                 sample = random_sample(rng, kind, order)
                 y = dense_sample(kind, dense, sample, order)
-                sample_rescaled, y_rescaled = prep.rescale_coordinates(kind, order, sample, y, self.scales)
+                sample_rescaled, y_rescaled = RESCALE_COORDINATES[kind](order, sample, y, self.scales)
                 with self.subTest(kind=kind, order=order):
                     self.assertEqual((type(sample_rescaled), len(sample_rescaled)), (tuple, D))
                     for i in range(D):                                          # every slot of every input jet
@@ -316,7 +320,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         for order in ((), (2,), (1, 2)):
             sample = random_sample(rng, 'probe', order)
             y = dense_sample('probe', self.x.to_dense(), sample, order)
-            sample_rescaled, y_rescaled = prep.rescale_coordinates('probe', order, sample, y, self.scales)
+            sample_rescaled, y_rescaled = prep.probe_rescale_coordinates(order, sample, y, self.scales)
             # x_rescaled fits the rescaled problem exactly (checked through the frontend's own probe with no jets) ...
             if order == ():
                 for a, b in zip(self.x_rescaled.probe(list(sample_rescaled)), y_rescaled):
@@ -403,7 +407,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         broadcast = [s[0], np.array([3.0]), s[2]]
         with self.assertRaises(ValueError):
             prep.check_coordinate_scales(broadcast, SHAPE)
-        scaled, _ = prep.rescale_coordinates('apply', (), ww, np.zeros(7), broadcast)
+        scaled, _ = prep.apply_rescale_coordinates((), ww, np.zeros(7), broadcast)
         self.assertLessEqual(relerr(scaled[1], 3.0 * ww[1]), TOL)
         self.assertLessEqual(relerr(prep.t3_unscale_coordinates(self.x.data, broadcast)[0][1],
                                     3.0 * self.x.tucker_cores[1]), TOL)
@@ -420,17 +424,17 @@ class TestRescaleCoordinates(unittest.TestCase):
                 with self.subTest(kind=kind, order=order):
                     for bad, pattern in self.wrong_scales():
                         with self.assertRaisesRegex(ValueError, pattern):
-                            fitting.rescale_coordinates(kind, order, sample, y, bad)
+                            FRONTEND_RESCALE_COORDINATES[kind](order, sample, y, bad)
                         with safety.unsafe():                                       # structural: both modes
                             with self.assertRaisesRegex(ValueError, pattern):
-                                fitting.rescale_coordinates(kind, order, sample, y, bad)
-                    reference = prep.rescale_coordinates(kind, order, sample, y, self.scales)
+                                FRONTEND_RESCALE_COORDINATES[kind](order, sample, y, bad)
+                    reference = RESCALE_COORDINATES[kind](order, sample, y, self.scales)
                     for mode in ('safe', 'unsafe'):
                         if mode == 'safe':
-                            out = fitting.rescale_coordinates(kind, order, sample, y, self.scales)
+                            out = FRONTEND_RESCALE_COORDINATES[kind](order, sample, y, self.scales)
                         else:
                             with safety.unsafe():
-                                out = fitting.rescale_coordinates(kind, order, sample, y, tuple(self.scales))
+                                out = FRONTEND_RESCALE_COORDINATES[kind](order, sample, y, tuple(self.scales))
                         flat = lambda value: sum((flat(v) for v in value), []) if isinstance(value, (tuple, list)) else [value]
                         self.assertEqual(len(flat(out)), len(flat(reference)))
                         for a, b in zip(flat(out), flat(reference)):
@@ -444,7 +448,7 @@ class TestRescaleCoordinates(unittest.TestCase):
             prep.rescale_coordinates('apply', (), ww, np.zeros(7), bad)
         # the mode sizes are read off the sample: scales right for another tensor are refused
         with self.assertRaisesRegex(ValueError, r'scales\[0\] has shape \(5,\); expected \(N_0,\) = \(4,\)'):
-            fitting.rescale_coordinates('apply', (), ww, np.zeros(7), [np.ones(5), np.ones(5), np.ones(6)])
+            fitting.apply_rescale_coordinates((), ww, np.zeros(7), [np.ones(5), np.ones(5), np.ones(6)])
         # a kind the backend function refuses: its error, not the checker's
         with self.assertRaisesRegex(ValueError, "is for 'probe' and 'apply'"):
             fitting.rescale_coordinates('entries', (), np.zeros((D, 7), dtype=int), np.zeros(7), s[:2])
@@ -453,7 +457,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         # it goes through the backend checker
         with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
             with self.assertRaisesRegex(ValueError, 'the checker'):
-                fitting.rescale_coordinates('apply', (), ww, np.zeros(7), s)
+                fitting.apply_rescale_coordinates((), ww, np.zeros(7), s)
 
     def test_the_methods_raise_on_scales_of_the_wrong_form(self):
         """Structural, so always an error. The ragged method checks its ragged scales through the backend checker:
@@ -503,14 +507,14 @@ class TestRescaleCoordinates(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'the entries kind has no jets'):
             prep.rescale_coordinates('entries', (1,), index, np.zeros(7), self.scales)
         with self.assertRaisesRegex(TypeError, 'order is the jet shape'):
-            prep.rescale_coordinates('probe', 0, random_sample(self.rng, 'probe', ()), np.zeros(7), self.scales)
+            prep.probe_rescale_coordinates(0, random_sample(self.rng, 'probe', ()), np.zeros(7), self.scales)
         with self.assertRaisesRegex(TypeError, 'order is the jet shape'):
             fitting.rescale_coordinates('probe', 0, random_sample(self.rng, 'probe', ()), np.zeros(7), self.scales)
 
     def test_the_result_has_the_lower_precision_of_the_arrays_that_meet(self):
         ww = [np.ones((7, N), dtype=np.float32) for N in SHAPE]
         y = [np.ones((7, N)) for N in SHAPE]
-        ww_rescaled, y_rescaled = prep.rescale_coordinates('probe', (), ww, y, self.scales)       # scales: float64
+        ww_rescaled, y_rescaled = prep.probe_rescale_coordinates((), ww, y, self.scales)          # scales: float64
         self.assertEqual({w.dtype for w in ww_rescaled}, {np.dtype(np.float32)})
         self.assertEqual({a.dtype for a in y_rescaled}, {np.dtype(np.float64)})
         scales32 = [s.astype(np.float32) for s in self.scales]

@@ -499,6 +499,11 @@ class TestDispatch(unittest.TestCase):
         at the jet shapes ``(3,)`` and ``(1, 2)``; the entries kind with no jets."""
         import t3toolbox.backend.jets as jets
         import t3toolbox.backend.data_preparation as prep
+        to_taylor = {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}
+        to_derivatives = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}
+        block_norms = {'probe': prep.probe_data_block_norms, 'apply': prep.apply_data_block_norms}
+        rescale_direction = {'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}
+        rescale_coordinates = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2, 2)
         f = lambda a: np.asarray(a, dtype=dtype)
@@ -536,17 +541,22 @@ class TestDispatch(unittest.TestCase):
                      (y, blocks)),
                     ('prepare_%s_derivative_data, no weight' % label + tag,
                      lambda y, fn=getattr(jets, 'prepare_%s_derivative_data' % label), order=order: fn(order, y)[:2], (y,)),
-                    ('derivatives_to_taylor' + tag, lambda y, kind=label, order=order: jets.derivatives_to_taylor(kind, order, y), (y,)),
-                    ('taylor_to_derivatives' + tag, lambda y, kind=label, order=order: jets.taylor_to_derivatives(kind, order, y), (y,)),
-                    ('data_block_norms' + tag, lambda y, kind=label, order=order: prep.data_block_norms(kind, order, y), (y,)),
+                    ('derivatives_to_taylor' + tag,
+                     lambda y, kind=label, order=order: to_taylor[kind](order, y), (y,)),
+                    ('taylor_to_derivatives' + tag,
+                     lambda y, kind=label, order=order: to_derivatives[kind](order, y), (y,)),
+                    ('data_block_norms' + tag, lambda y, kind=label, order=order: block_norms[kind](order, y), (y,)),
                     ('equalizing_weight' + tag, lambda blocks: prep.equalizing_weight(blocks), (blocks,)),
                     ('rescale_direction' + tag,
-                     lambda sample, y, kind=label, order=order: prep.rescale_direction(kind, order, sample, y, 3.0), (sample, y)),
+                     lambda sample, y, kind=label, order=order: rescale_direction[kind](order, sample, y, 3.0),
+                     (sample, y)),
                     ('rescale_direction, the length an array' + tag,      # traced under jit; closed over in the mixed case
-                     lambda sample, y, length, kind=label, order=order: prep.rescale_direction(kind, order, sample, y, length),
+                     lambda sample, y, length, kind=label, order=order:
+                     rescale_direction[kind](order, sample, y, length),
                      (sample, y, lengths)),
                     ('rescale_coordinates' + tag,
-                     lambda sample, y, scales, kind=label, order=order: prep.rescale_coordinates(kind, order, sample, y, scales),
+                     lambda sample, y, scales, kind=label, order=order:
+                     rescale_coordinates[kind](order, sample, y, scales),
                      (sample, y, scales)),
                 ]
             packed = f(rng.standard_normal((3,) + F + W + (5,)))          # a probe jet packed for the uniform layout
@@ -561,11 +571,12 @@ class TestDispatch(unittest.TestCase):
         cases += [
             ('entries_data_metric ()', lambda y, block: jets.entries_data_metric(y, block, None, 2.0),
              (y_entries, f(2.0))),
-            ('data_block_norms/entries ()', lambda y: prep.data_block_norms('entries', (), y), (y_entries,)),
+            ('data_block_norms/entries ()', lambda y: prep.entries_data_block_norms(y), (y_entries,)),
             ('rescale_coordinates, no jets/probe',
-             lambda ww, y, scales: prep.rescale_coordinates('probe', (), ww, y, scales),
+             lambda ww, y, scales: prep.probe_rescale_coordinates((), ww, y, scales),
              (ww, [f(rng.standard_normal(W + (n,))) for n in shape], scales)),
-            ('data_block_norms, no jets/apply', lambda y: prep.data_block_norms('apply', (), y), (f(rng.standard_normal(W)),)),
+            ('data_block_norms, no jets/apply', lambda y: prep.apply_data_block_norms((), y),
+             (f(rng.standard_normal(W)),)),
             ('t3_unscale_coordinates', lambda cores, scales: prep.t3_unscale_coordinates(cores, scales), (cores, scales)),
         ]
         return cases
@@ -716,16 +727,16 @@ class TestDispatch(unittest.TestCase):
                                                                                                 mixed),
             'prepare_apply_derivative_data, a jax block weight': jets.prepare_apply_derivative_data(
                 order, y[0][..., 0], jnp.asarray(blocks[0]))[:2],
-            'derivatives_to_taylor': jets.derivatives_to_taylor('probe', order, mixed),
-            'taylor_to_derivatives': jets.taylor_to_derivatives('probe', order, mixed),
-            'data_block_norms': prep.data_block_norms('probe', order, mixed),
+            'derivatives_to_taylor': jets.probe_derivatives_to_taylor(order, mixed),
+            'taylor_to_derivatives': jets.probe_taylor_to_derivatives(order, mixed),
+            'data_block_norms': prep.probe_data_block_norms(order, mixed),
             'rescale_direction, a jax length': (lambda out: (out[0][1], out[1]))(
-                prep.rescale_direction('probe', order, line, y, jnp.asarray(2.0))),
+                prep.probe_rescale_direction(order, line, y, jnp.asarray(2.0))),
             'rescale_direction, mixed data': (lambda out: (out[0][1], out[1]))(
-                prep.rescale_direction('probe', order, line, mixed, 2.0)),
-            'rescale_direction, one jax length of two': prep.rescale_direction('apply', (1, 2), plane, y_plane,
-                                                                               [2.0, jnp.asarray(3.0)]),
-            'rescale_coordinates, mixed scales': prep.rescale_coordinates('probe', order, line, y, jscales),
+                prep.probe_rescale_direction(order, line, mixed, 2.0)),
+            'rescale_direction, one jax length of two': prep.apply_rescale_direction((1, 2), plane, y_plane,
+                                                                                     [2.0, jnp.asarray(3.0)]),
+            'rescale_coordinates, mixed scales': prep.probe_rescale_coordinates(order, line, y, jscales),
             't3_unscale_coordinates, mixed scales': prep.t3_unscale_coordinates(
                 (x[0], x[1]), [0.5 + rng.random(N) if i else jnp.ones(N) for i, N in enumerate(STRUCT[0])])[0],
         }
@@ -773,8 +784,8 @@ class TestDispatch(unittest.TestCase):
                         jets.apply_jet_to_dual_jet((2,), jet, jnp.asarray([1.0, 2.0, 3.0]), None),
                         jets.probe_jet_to_dual_jet((2,), [jet, jnp.asarray(jet)], None, None)[0],
                         jets.apply_data_metric((2,), jet, None, jnp.asarray([[1.0], [2.0], [3.0]]), None),
-                        prep.rescale_direction('apply', (2,), [np.stack([jet, jet])], jet, jnp.asarray(2.0))[1],
-                        prep.rescale_coordinates('apply', (), [jet], jet, [jnp.ones(4)])[0][0])
+                        prep.apply_rescale_direction((2,), [np.stack([jet, jet])], jet, jnp.asarray(2.0))[1],
+                        prep.apply_rescale_coordinates((), [jet], jet, [jnp.ones(4)])[0][0])
             for out in outs:
                 self.assertTrue(common.is_jax_ndarray(out))
                 self.assertEqual(out.dtype, np.float32)
@@ -800,8 +811,10 @@ class TestDispatch(unittest.TestCase):
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for kind, y in (('probe', [rng.standard_normal((3,) + W + (n,)) for n in shape]),
                         ('apply', rng.standard_normal((3,) + W))):
-            fn = lambda line, y, scales: fitting.rescale_coordinates(kind, order, line, y, scales)
-            reference = prep.rescale_coordinates(kind, order, line, y, scales)
+            fn = lambda line, y, scales: {'probe': fitting.probe_rescale_coordinates,
+                                          'apply': fitting.apply_rescale_coordinates}[kind](order, line, y, scales)
+            reference = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}[kind](
+                order, line, y, scales)
             jargs = to_jax((line, y, scales))
             with self.subTest(kind=kind):
                 self.assert_jit_jax(fn, *jargs)

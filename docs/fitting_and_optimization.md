@@ -52,9 +52,10 @@ the least-squares well conditioned):
 >>> order, rng = 2, np.random.default_rng(0)
 >>> data  = A.apply(ww)                          # the apply measurements,        shape W
 >>> pdata = A.probe(ww)                          # the probe measurements,        len=d
->>> from t3toolbox.fitting import affine_jet, taylor_to_derivatives
->>> derivative_data = lambda kind, X, ww, pp, n: taylor_to_derivatives(       # the derivatives along w + s p,
-...     kind, (n,), getattr(X, kind)(affine_jet(ww, pp), (n,)))               #   the old optimizers' data form
+>>> from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives, probe_taylor_to_derivatives
+>>> to_derivatives = {'apply': apply_taylor_to_derivatives, 'probe': probe_taylor_to_derivatives}
+>>> derivative_data = lambda kind, X, ww, pp, n: to_derivatives[kind](       # the derivatives along w + s p,
+...     (n,), getattr(X, kind)(affine_jet(ww, pp), (n,)))                    #   the old optimizers' data form
 >>> jets  = derivative_data('apply', A, ww, pp, order)   # the apply-derivative jets, shape (order+1,)+W
 >>> x0 = t3.TuckerTensorTrain.zeros(shape, tucker_ranks, tt_ranks)
 

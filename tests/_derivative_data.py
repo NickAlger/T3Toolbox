@@ -38,7 +38,7 @@ def _scale(kind, n, value):
     if kind == 'probe' and packing.form_of(value) == 'packed':
         f = _factorials(n).reshape((1, n + 1) + (1,) * (np.ndim(value) - 2))
         return value * f
-    return jets.taylor_to_derivatives(kind, (n,), value)
+    return {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[kind]((n,), value)
 
 
 def _jet(kind, sample, pp, shape):
