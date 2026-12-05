@@ -2009,3 +2009,9 @@ deleted; a test fails if a class defines a method twice. Suite 2,088 passed, 7 s
 The doubled-`allclose` fix's CI (`ba58cc4a`): green on both legs (py3.11 / numpy 2 / jax; py3.9 / numpy 1 / jax
 0.4.30), the examples and the docs. **Paused again (2026-12-05), waiting on the maintainer:** the survey
 `JUNK_RULE_SURVEY.md` and the process discussion (`K_ARC_DECISIONS.md` 194, 195).
+
+### `local_model(frame=F)` keeps the caller's frame (2026-12-05)
+
+From the survey of the junk rule (`JUNK_RULE_SURVEY.md`, finding 5; `K_ARC_DECISIONS.md` 199, 201, 202;
+`carried_frame/LOOK.md`): three lines in `fitting.local_model`. Suite 2,092 passed, 7 skipped, 1 xfailed, 96,237
+subtests.

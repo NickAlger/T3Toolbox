@@ -1871,3 +1871,30 @@ Disk: 19 GB free now (8 GB when the session stopped).
      that should bind future decisions going forward." Neither is to be quoted to an agent or a later slice as a
      binding rule. Done as one light piece: the smallest change for the local model looked into first (why P16
      derives the model's frame from the backend's tuple), then direct edits, one review, the gate once.
+200. **The maintainer orders the padding gaps fixed** (2026-12-05, 16:40 CT): "Yes, fix the padding gaps now as a small
+     fix." By his rule (entries 191, 198): the uniform corewise `retract` returns a new point with zero padding
+     (and so the corewise optimizers' results); the uniform corewise `project` returns the variations with zero
+     padding and the frame it was given, the same object; `UT3Tangent.to_ut3` returns a new tensor with zero
+     padding. The registry's four known-gap rows then become ordinary rows (so the rewording of their fix text,
+     planned to ride with the carried-frame piece, is dropped there and done here). The frontend batch's `take`
+     holds what the caller gave and is left. Light: look first, direct edits, one review, the gate once (with the
+     slow tier: the corewise retraction is on the optimizers' path), after the carried-frame piece lands.
+201. **The two small pieces, looked into before any edit** (2026-12-05, 16:53 CT). *The local model keeping the
+     caller's frame:* three lines in `fitting.local_model`: when a frame is given, the model's cached `frame`
+     property is seeded with the caller's object (no field added; P16 had rejected a stored frame because it would
+     be held and traced twice); after a pytree round trip the frame is derived again, as today. It went ahead
+     without going back to the maintainer, being three lines and adding no field; he was told the idiom (a write
+     into the instance's `__dict__`). `model.batch`, also rebuilt on every access, is left: a separate decision.
+     *The padding gaps:* about twenty library lines: a shared selection helper; the corewise retraction selected
+     (backend and `utv_corewise_retract`); the corewise `project` returning the given frame object with selected
+     variations, on the frontend and (for a backend user) in the backend; `utv_to_ut3` selected (it concatenates:
+     the brief's "multiplies" was wrong). With clean padding in, the corewise optimizers' iterates are bitwise the
+     same on a prototype, numpy and jax under `jit`. One existing test changes on purpose
+     (`test_project_is_identity`: the result is no longer the very tangent given; its frame is). **Found and not
+     touched, for the maintainer:** `UNIFORM_COREWISE.randn` leaves random values in the variations' padding.
+202. **The local model keeps the caller's frame: done** (2026-12-05, 17:18 CT; entries 199, 201): three lines in
+     `fitting.local_model`, a clause in two texts, four tests on both layers. The suite once (2,092 passed, 96,237
+     subtests: the last run plus the four tests); the changed test file on the floor. **Reviewed by the
+     orchestrator reading the diff and the tests, without a reviewing agent**: a change of three lines whose
+     prototype had been measured did not need one. For P19: one sentence for the release notes
+     (`carried_frame/LOOK.md`).

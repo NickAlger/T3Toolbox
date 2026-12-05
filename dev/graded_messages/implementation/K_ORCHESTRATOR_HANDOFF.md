@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 15:21 CT: K0 to K7 complete; the corewise mask mini-arc and the doubled-allclose fix landed; PAUSED, waiting on the maintainer)
+## 0. RESUME HERE (written 2026-12-05, 16:38 CT: K0 to K7 complete; small pieces ordered by the maintainer one at a time; otherwise paused)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -32,8 +32,15 @@ happened since, and where to pick up:**
   one reviewer, Opus, **medium effort**, no required reading of the tensor class. **DONE (entry 196): squashed onto `graded-messages` (`8cea63d9` code, `19d19955` records) and pushed
   2026-12-05; its CI run is watched (if `LOG.md` has no line on it, read CI and add one).** **The doubled `allclose` is fixed (entries 192, 193, 197): squashed onto `graded-messages` (`ba58cc4a`
   code, `20c76446` records) and pushed 2026-12-05, 15:21 CT; its CI run is watched (if `LOG.md` has no line on its
-  CI, read CI and add one; hold other pushes to `graded-messages` while it runs).** **Nothing else is in progress
-  and no agent is running.** **With the maintainer, unanswered:** (1) the survey `JUNK_RULE_SURVEY.md` (nine
+  CI, read CI and add one; hold other pushes to `graded-messages` while it runs).** **In progress (16:38 CT), agreed by the maintainer with MEDIUM confidence (entry 199; not a rule for later
+  work): on the short branch `carried-frame`, one implementer (Opus, medium effort) first LOOKS and reports the
+  smallest change that makes `local_model(frame=my_frame)` keep the caller's frame object
+  (`carried_frame/LOOK.md`); I then decide whether it goes ahead or goes to the maintainer (it goes to him if it
+  is more than a few lines or argues against the project's minimal dataclasses); a trivial second item rides
+  along (the registry's known-gap rows name the fix by his rule: `retract` zeroes everything, `project` zeroes
+  the variations and returns the given frame). Then direct edits, one light review, the gate once, squash, CI.
+  The maintainer's answers of entries 198 (firm: the unscaling's TT cores are rightly zeroed) and 199 (tentative:
+  leave the engine's `'w'` echo and the held variable as they are).** **With the maintainer, unanswered:** (1) the survey `JUNK_RULE_SURVEY.md` (nine
   findings: carried objects that come back altered: the engine's `'w'` echo on the uniform layout,
   `ut3_unscale_coordinates`' TT supercore, a frame given to `local_model(frame=)`; K7's registry demanding that
   carried outputs be cleaned; the wording of the rule in 14 places): nothing changes without his word; the one
