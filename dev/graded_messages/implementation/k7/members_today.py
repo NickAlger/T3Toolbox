@@ -26,7 +26,8 @@ scales = [0.5 + np.random.rand(n) for n in shape]
 frame = t3m.MANIFOLD.frame(x)
 
 MEMBERS = {'None': None, 'str': 'abc', 'list': list(ww[1]) if False else ww[1].tolist(),
-           'tuple': tuple(map(tuple, ww[1].tolist())), 'dict': {'a': 1}}
+           'tuple': tuple(map(tuple, ww[1].tolist())), 'dict': {'a': 1},
+           'number': 3.0, '0-d': np.array(3.0)}            # K7 part D, decision 182: a number, and a 0-d array
 
 
 def with_member(member):

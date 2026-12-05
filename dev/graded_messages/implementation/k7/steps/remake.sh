@@ -5,7 +5,10 @@
 # end, unchanged since 126b2b90), in this order:
 #   BASE=f832a93a TREE=<dir> ./remake.sh D1_fitting D2_sampling_variables D3_jets_data_preparation D4_texts \
 #       D5_tests_ragged_sequences D6_tests_jets D7_tests_data_preparation D8_tests_fitting \
-#       D9_tests_sampling_uniform D10_tests_packed_frontend
+#       D9_tests_sampling_uniform D10_tests_packed_frontend D11_shapes_first_and_a_number
+# Part ABC (tests and one page only), after part D: part D's steps as above, then
+#       ABC1_new_test_modules ABC2_helpers ABC3_page
+#   (once part D is committed: BASE=<that commit> TREE=<dir> ./remake.sh ABC1_new_test_modules ABC2_helpers ABC3_page).
 # The archive holds t3toolbox, tests, docs, examples, README.md, pyproject.toml and CHANGELOG.md (docs/release_notes.md
 # includes ../CHANGELOG.md, so a Sphinx build of the copy needs it).
 set -e

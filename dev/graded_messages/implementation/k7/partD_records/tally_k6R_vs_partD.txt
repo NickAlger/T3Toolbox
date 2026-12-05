@@ -1,0 +1,72 @@
+baseline: 2055 nodes {'PASSED': 2047, 'SKIPPED': 7, 'SUBPASSED': 95856, 'XFAIL': 1}
+new:      2074 nodes {'PASSED': 2066, 'SKIPPED': 7, 'SUBPASSED': 96054, 'XFAIL': 1}
+  tests/test_data_preparation.py::TestTheRaggedOnlyHelpers::test_every_refusal_with_its_words_and_its_fix
+      baseline {'SUBPASSED': 129, 'PASSED': 1}
+      new      {'SUBPASSED': 163, 'PASSED': 1}
+  tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_differing_only_in_its_padding_is_the_model_s_frame
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_differing_only_in_its_padding_under_jit
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_moved_on_a_real_slot_is_refused_in_safe_mode_only
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_of_other_mode_sizes_is_refused_in_every_mode
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_of_other_rank_masks_is_refused_in_every_mode
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_of_other_rank_masks_is_refused_under_jit
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_padded_wider_keeps_the_words_of_core_shapes
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_jets.py::TestTheCarriedRefusals::test_every_refusal_with_its_words_and_its_fix
+      baseline {'SUBPASSED': 35, 'PASSED': 1}
+      new      {'SUBPASSED': 34, 'PASSED': 1}
+  tests/test_jets.py::TestTheCarriedRefusals::test_the_named_fixes_on_hostile_PackedVectors
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_a_number_keeps_the_engine_s_value_error_on_every_query
+      baseline {}
+      new      {'SUBPASSED': 23, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_a_traced_sample_runs_under_jit
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_an_entries_index_member_may_still_be_a_list
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_each_reader_refuses_it_and_the_fix_runs
+      baseline {}
+      new      {'SUBPASSED': 35, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_members_of_one_axis_at_W_empty_still_run
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_E8_E9_the_fix_names_the_frame_s_widths
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_F1_a_jax_array_or_a_tracer_as_a_store_is_one_array
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_F1_to_F4_a_store_in_the_other_layout_s_form
+      baseline {}
+      new      {'SUBPASSED': 53, 'PASSED': 1}
+  tests/test_ragged_sequences.py::TestTheUniformBackend::test_a_store_given_as_a_sequence_of_cores
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_sampling_uniform.py::TestTheCarriedCases::test_an_entries_index_at_W_0
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestTheCarriedCases::test_float_0_1_masks_are_the_boolean_masks
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestTheCarriedCases::test_the_uniform_one_hot_w_is_in_the_result_dtype
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestTheCarriedCases::test_unequal_padded_bond_widths
+      baseline {}
+      new      {'SUBPASSED': 24, 'PASSED': 1}
+23 nodes differ

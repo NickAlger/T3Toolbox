@@ -1,0 +1,22 @@
+### base
+== uniform frame, U a generator
+  engine z             IndexError: tuple index out of range
+  frame_shape          RUNS
+  frame_stack_shape    RUNS
+  frame_padded_width   RUNS
+== ragged frame, U a generator
+  engine z             RUNS
+  frame_shape          RUNS
+  frame_stack_shape    RUNS
+  frame_padded_width   TypeError: frame_padded_width: a ragged frame or point has no padded width (its per-mode objects are 
+### d11
+== uniform frame, U a generator
+  engine z             TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is
+  frame_shape          TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is
+  frame_stack_shape    TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is
+  frame_padded_width   TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is
+== ragged frame, U a generator
+  engine z             TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is 
+  frame_shape          TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is 
+  frame_stack_shape    TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is 
+  frame_padded_width   TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is 

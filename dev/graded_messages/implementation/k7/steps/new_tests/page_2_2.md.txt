@@ -1,0 +1,43 @@
+## Junk in the padding: where it is checked, and the rule for new code
+
+The uniform layer's guarantee is G2: a function that holds the masks reads none of an input's padding, and every
+output's padding is exactly zero. Since the sampling layer selects, the guarantee lives at three doors -- the engine
+(`sampling_variables`), the oracle's `query` and `ut3_unscale_coordinates` -- which select every input on entry and
+every output on exit. Everything else in the sampling layer hands its padded arrays to one of them. The risk is that
+new code comes to rely on zero padding because every test fed it the library's canonical objects. Four things guard
+against it:
+
+1. **The doors' own tests**: every input of the engine junked alone and all together (`test_sampling_uniform.py`'s
+   covering design with hostile junk, `TestJunkIsNeverRead`, `TestHeld`, `TestKpAtTTSlack`), the oracle's and the
+   unscaling's junk rows, and the slow tier's junk matrix.
+2. **The junk-in coverage test** (`tests/test_junk_coverage.py`): one case for every public name of the uniform
+   sampling surface -- enumerated from `ut3_sampling.__all__`, `utv_sampling.__all__` and the three doors, so that a
+   new name with no case fails -- and for a hand-written list of the frontend's entry points that take padded objects
+   (the uniform tensor's and tangent's sampling methods, the uniform local model's operations, the optimizers on a
+   uniform point). Each case calls the function twice, on clean inputs and on the same inputs with junk in every
+   padded slot (`+inf`, `-inf`, `nan` in data, and in cores where a mask is held, so that a product is told from a
+   selection; finite junk in the cores of code that masks by a product), and asserts the outputs bitwise equal,
+   finite, and zero in their padding, judged by real regions derived from the ragged inputs. A case that does not
+   hold yet is a *known* row, with its reason, its fix and its owner.
+3. **The shared helpers build hostile objects by default**: `UniformCase`, `_fits.uniform`, `_fits.frontend_batch`
+   and `_derivative_data`'s packing put junk in the padding (`tests/_hostile.py`); a test whose subject is the zeros
+   passes `junk=False`.
+4. **The rule below**, for whoever writes new uniform code or a test of it.
+
+**The rule for new uniform code and its tests.**
+
+- **A function that takes uniform objects or packed data** either hands them to a door untouched, or selects their
+  padding away itself (`where(mask, x, 0)`, never `x * mask` on data), or states "zero padding in" as its
+  precondition in its docstring ("It holds no masks: ..."). Its outputs' padding is zero.
+- **A new public name** of `ut3_sampling` or `utv_sampling`, or a new frontend entry point that takes padded objects,
+  gets a case in `tests/test_junk_coverage.py` in the same change (the test fails for the first kind until it does;
+  the second kind is the author's to add, and the reviewer's to ask for). A case is a few lines: the call on an
+  `Env`.
+- **A test of uniform code builds its inputs with the shared helpers, or puts junk in their padding itself**
+  (`_hostile.packed`, `_hostile.point_pair`); one that calls `UniformTuckerTensorTrain.from_t3` or
+  `PackedVectors.pack` directly gets the library's zeros, and so tests only the canonical case. It compares real
+  slots (`unpack()`, the masks), never the padding of two objects made separately, and never builds its reference
+  from the padded object it checks, nor finds the padding by `a == 0`.
+- **Not covered automatically**, and so the reviewer's to ask about: a new module of uniform functions outside the
+  two sampling modules (it is not enumerated); a test of an existing function written with the library's
+  constructors (clean padding only); an edit on a path that neither a registered case nor a helper-built test runs.

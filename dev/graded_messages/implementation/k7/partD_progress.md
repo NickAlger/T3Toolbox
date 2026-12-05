@@ -17,8 +17,21 @@ Base: `k7-wip` head `f832a93a` (library, tests, docs, examples = `126b2b90` = K6
   - no value moves: `k7/battery_D.py` (K6's battery's kind-first calls + engine/oracle/local-model cases), 5,657 cases,
     0 differ, 0 raised (`battery_D_base_vs_built.txt`);
   - `k7/mutants_D.py`: 22 mutants, 22 killed, the unmutated tree passing (`mutants_D.txt`).
-- Next: apply to the working tree, `diff -r`, the full suite `-v -n 2`, tally against `k6/partR_suite_v.log.gz`; the
-  gate without its suite (docs steps on an archive copy + steps); floor on the changed test files; slow tier.
+- 05:2x The orchestrator accepted the proof and ruled step D11 (decision 182): the guard compares masks only once the
+  supercores' shapes agree (a frame padded wider keeps "different core shapes"); the reader refuses a number member
+  (engine's words) so the oracle's own sums refuse it too. The first suite run was stopped.
+- D11 built and re-proved on `d11/` (records `partD_records/d11/`): G-1 and F6 tests green; `members_today.py`
+  extended with a number and a 0-d array (base: the sums-only query RUNS on both; D11: the engine's ValueError);
+  g1_check / store_refusals / s4_fixes still the records; doctests 65; test_fitting and test_ragged_sequences alone
+  green; battery 5,657 / 0 differ; mutants 24 / 24 killed (`partD_records/mutants_D.txt`, D11a, D11b added).
+  A generator as a store: ran in four readers before (and the ragged engine's `z`), refused now
+  (`partD_records/d11/generator_store.txt`).
+- D1-D11 applied to the WORKING TREE; `diff -r` against `d11/`: none (but the other sessions' files, `docs/_build`,
+  `docs/_static`, and `docs/make.bat`'s line endings from `git archive`).
+- The suite `-v -n 2` started on the working tree (log: scratch `suite_v.log`; to be gzipped to
+  `partD_records/suite_v.log.gz`).
+- Next: tally against `k6/partR_suite_v.log.gz`; the gate without its suite (docs steps on an archive copy + steps);
+  floor on the changed test files; slow tier; handover.
 
 ## The steps (`k7/steps/`)
 
@@ -43,4 +56,5 @@ Base: `k7-wip` head `f832a93a` (library, tests, docs, examples = `126b2b90` = K6
 
     cd dev/graded_messages/implementation/k7/steps && BASE=f832a93a TREE=<dir> ./remake.sh D1_fitting \
         D2_sampling_variables D3_jets_data_preparation D4_texts D5_tests_ragged_sequences D6_tests_jets \
-        D7_tests_data_preparation D8_tests_fitting D9_tests_sampling_uniform D10_tests_packed_frontend
+        D7_tests_data_preparation D8_tests_fitting D9_tests_sampling_uniform D10_tests_packed_frontend \
+        D11_shapes_first_and_a_number

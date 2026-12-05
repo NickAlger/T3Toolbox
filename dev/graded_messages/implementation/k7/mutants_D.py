@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """K7 part D's mutants (K7_DESIGN_NOTE.md §5 "Mutants for the build"): one per change of part D, in the form of
 ``k6/mutants_A.py``. Each is applied to TREE in place (a scratch tree remade with part D's steps D1 to D10), every
-edit asserted to apply exactly once, the named tests run, the files restored.
+edit asserted to apply exactly once, the named tests run, the files restored. D11a and D11b are step D11's
+(decision 182).
 
     python3 -B mutants_D.py TREE PYTHON [NAME ...]
 
@@ -34,7 +35,14 @@ F6_CHECK = """    if kind != 'entries':                               # the inpu
             if not packing._is_member(w):
                 raise TypeError('sampling_variables: every input is one array (numpy or jax); w[%d] is a %s'
                                 % (i, type(w).__name__))
+            if np.ndim(w) == 0:                         # a number: the words of _check_stacks' rank check
+                raise ValueError('sampling_variables: every input must have the sample stack W, read off w[0]: w[%d] '
+                                 'has shape (), where W = %s, so %d jet axes, W and the mode edge are expected'
+                                 % (i, tuple(np.shape(sample[0])[len(order):-1]), len(order)))
 """
+COND = ('(tuple(p.frame.shape) != tuple(frame.shape)\n'
+        '                                                     or p.frame.masks != frame.masks):')
+NUMBER = F6_CHECK[F6_CHECK.index('            if np.ndim(w) == 0:'):]
 
 
 def rescaling_without_members(fn, next_line):
@@ -44,15 +52,17 @@ def rescaling_without_members(fn, next_line):
 
 
 MUTANTS = [   # (name, file, [(old, new), ...], tests)
+    ('D11a the guard compares the masks before the supercores\' shapes (the words for a wider frame)', FI,
+     [('        if p.frame is not frame and same_shapes and (tuple(p.frame.shape) != tuple(frame.shape)\n',
+       '        if p.frame is not frame and (tuple(p.frame.shape) != tuple(frame.shape)\n')], G1T),
+    ('D11b the reader without the number check (the oracle\'s own sums run on it)', SV, [(NUMBER, '')], F6T),
     ('G1a the guard compares the frames unmasked', FI,
      [('        a, b = ufv_masking.ufv_apply_frame_masks(frame.data), ufv_masking.ufv_apply_frame_masks(p.frame.data)\n',
        '        a, b = frame.data[:4], p.frame.data[:4]\n')], G1T),
     ('G1b the guard without the rank masks\' compare', FI,
-     [('        if p.frame is not frame and (tuple(p.frame.shape) != tuple(frame.shape) or p.frame.masks != frame.masks):',
-       '        if p.frame is not frame and (tuple(p.frame.shape) != tuple(frame.shape)):')], G1T),
+     [(COND, '(tuple(p.frame.shape) != tuple(frame.shape)):')], G1T),
     ('G1c the guard without the mode sizes\' compare', FI,
-     [('        if p.frame is not frame and (tuple(p.frame.shape) != tuple(frame.shape) or p.frame.masks != frame.masks):',
-       '        if p.frame is not frame and (p.frame.masks != frame.masks):')], G1T),
+     [(COND, '(p.frame.masks != frame.masks):')], G1T),
     ('F14u frame_form without the uniform layout\'s store check', SV,
      [('        if uniform and not is_ndarray(store):', '        if False and uniform and not is_ndarray(store):')],
      STORES),
