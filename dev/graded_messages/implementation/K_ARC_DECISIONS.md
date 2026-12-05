@@ -1871,3 +1871,11 @@ Disk: 19 GB free now (8 GB when the session stopped).
      that should bind future decisions going forward." Neither is to be quoted to an agent or a later slice as a
      binding rule. Done as one light piece: the smallest change for the local model looked into first (why P16
      derives the model's frame from the backend's tuple), then direct edits, one review, the gate once.
+200. **The maintainer orders the padding gaps fixed** (2026-12-05, 16:40 CT): "Yes, fix the padding gaps now as a small
+     fix." By his rule (entries 191, 198): the uniform corewise `retract` returns a new point with zero padding
+     (and so the corewise optimizers' results); the uniform corewise `project` returns the variations with zero
+     padding and the frame it was given, the same object; `UT3Tangent.to_ut3` returns a new tensor with zero
+     padding. The registry's four known-gap rows then become ordinary rows (so the rewording of their fix text,
+     planned to ride with the carried-frame piece, is dropped there and done here). The frontend batch's `take`
+     holds what the caller gave and is left. Light: look first, direct edits, one review, the gate once (with the
+     slow tier: the corewise retraction is on the optimizers' path), after the carried-frame piece lands.
