@@ -1317,3 +1317,12 @@ Reviewer of K7's build (Claude), a fresh agent: part D, then part ABC as far as 
   Values: `k5/reviewer_tools/k5_values.py` base vs lib 550 BITWISE; `k6/reviewer_tools/k6_today.py record` base vs lib
   384 arrays bytewise equal, the text differing only in C3/C8's words (its `compare` pairs old/new names: use a plain
   diff of the two records after K6). Nothing of mine is running.
+
+### K7, the build reviewer: part D reviewed (2026-12-05)
+
+`K7_partD_REVIEW_r1.md`: **SIGN OFF**, one minor (m1: `fitting.py`'s module and `LocalModel` docstrings call the
+guard numerical/skipped under `unsafe()`; change both in K7) and one observation (o1: the guard masks before the `is`
+fast path, 0.07 ms). Suite on the frozen tree 2,066 passed / 96,054 subtests; tally against K6R: 20 NEW, 1 GONE, 1 MORE,
+1 FEWER, all designed; 28 of 28 mutants killed (`b_mutants_D.py`, targets by class); values bitwise on three
+batteries. **Part ABC's "before":** `scratchpad/k7_build_reviewer/runs/F_v.log.gz`, frozen tree `F/`, remake `R/`.
+Nothing of mine is running.

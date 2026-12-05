@@ -1707,3 +1707,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
 183. **The maintainer's instruction** (2026-12-05, 05:21 CT): "Once K7 is complete, please pause." When K7 is
      squashed, pushed, its CI read and the log's entry written, no further slice is started and no agent launched:
      I report that K7 and the packing sub-arc K0 to K7 are complete, and wait for his word.
+184. **K7's part D signed off by its reviewer in round 1** (2026-12-05, 07:42 CT; no blocking or should-fix finding).
+     Its evidence: the remake equal to the working tree; the suite on a frozen copy (2,066 passed, 96,054 subtests;
+     by label 2,052 nodes the same, 20 new, K5's pinned store test replaced, 34 rows added to one test, one
+     duplicate row dropped: checked a true duplicate); **the guard on a matrix of 834 rows, every row as designed**
+     (junk in a frame's padding, a value copy and a stacked tangent accepted in all three modes with the model's
+     own values; a moved real slot refused in safe mode only; other rank masks and other mode sizes refused in
+     every mode; a frame padded wider keeping its old words; the ragged guard unchanged; no cost measurable);
+     **388 refusal rows by their whole messages, all 38 named fixes run to their end**; 1,396 malformed calls
+     (nothing that failed now runs; everything newly refused under the designed rules); no value moved (550 and
+     384 arrays; the builder's 5,657 cases rerun); 28 of 28 mutants. **Its minor is fixed in K7 as one text step
+     (`D12`):** two docstrings of `fitting.py` still call the same-frame guard numerical and skipped under
+     `unsafe()` or a trace, which a user could rely on wrongly now that other shapes, mode sizes and rank masks are
+     refused always. Not taken: masking both frames when they are one object (0.07 ms a call).
