@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/marginals.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_operations, ut3_conversions, ut3_linalg, ut3_sampling, utv_operations
+from t3toolbox.backend import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, ut3_sampling, utv_operations
 from t3toolbox.backend.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -42,3 +42,8 @@ u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 
 print(np.isclose(ut3_sampling.ut3_full_sum(utv_operations.utv_to_ut3(frame, u)), U.sum()))
+
+integral = np.einsum('ijk,i,j,k->', U, *ws)
+t = utv_operations.utv_to_ut3(frame, u)
+print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))  # wrong: not squashed
+print(np.isclose(ut3_linalg.ut3_inner(ut3_operations.ut3_squash_tails(t), W), integral))

@@ -12,7 +12,10 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-weights = t3t.T3Weights.from_t3svd(x)  # the singular values on every edge
+weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
+    tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
+    tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
+)
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 uw = t3t.UT3Weights.from_t3weights(weights, n=ux.n, r=ux.r)

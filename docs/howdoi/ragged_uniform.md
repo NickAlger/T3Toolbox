@@ -144,12 +144,12 @@ ValueError: Cannot add UniformTuckerTensorTrains with different padded mode widt
 
 ### Boundary TT ranks
 
-By default `from_t3` first sums the outer TT ranks down to 1 (`squash_tails=True`). The tensor is
+By default `from_t3` first sums the boundary TT ranks down to 1 (`squash_tails=True`). The tensor is
 the same, but then the cores that come back differ from the ones that went in. Pass
 `squash_tails=False` to keep them:
 
 ```python
-w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 3))  # outer TT ranks 2 and 3
+w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 3))  # boundary TT ranks 2 and 3
 W = w.to_dense()
 
 w1 = t3t.UniformTuckerTensorTrain.from_t3(w).to_t3()
@@ -196,7 +196,7 @@ True
 ```
 
 The tuple is there because a uniform stack can hold T3s of **different ranks**, which no ragged
-stacked T3 can. Build one with
+stacked T3 can ([more](stacking.md#ranks-may-vary-across-a-uniform-stack)). Build one with
 [`UniformTuckerTensorTrain.stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack),
 after padding every element to the same sizes:
 
@@ -344,7 +344,10 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-weights = t3t.T3Weights.from_t3svd(x)  # the singular values on every edge
+weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
+    tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
+    tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
+)
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 uw = t3t.UT3Weights.from_t3weights(weights, n=ux.n, r=ux.r)
@@ -392,7 +395,8 @@ True
 True
 ```
 
-[Edge weighting](../weighting.md) describes both kinds of weights.
+[Edge weighting](../weighting.md) describes both kinds of weights, and
+[How do I weight a Tucker tensor train or a tangent vector?](weights.md) shows them in use.
 
 ## Backend: Tucker tensor trains
 
@@ -500,7 +504,10 @@ Weights have no `shape`. Uniform weights are `(tucker_weights, tt_weights, masks
 frame weights `(down, up, left, right, masks)`, one padded vector per edge:
 
 ```python
-weights = t3t.T3Weights.from_t3svd(x)
+weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
+    tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
+    tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
+)
 w = weights.data                                                  # (tucker_weights, tt_weights)
 fw = t3t.T3FrameWeights.from_t3weights(weights).data              # (down, up, left, right)
 
@@ -522,6 +529,11 @@ True True
 
 ## See also
 
+- [How do I do arithmetic with Tucker tensor trains?](arithmetic.md): what the uniform layer computes without converting.
+- [How do I work with stacked objects?](stacking.md#stacked-uniform-tucker-tensor-trains): uniform stacks, and ranks that vary across them.
+- [How do I work with tangent vectors?](tangent_vectors.md#uniform-tangent-vectors): uniform tangent vectors.
+- [How do I weight a Tucker tensor train or a tangent vector?](weights.md#uniform-objects): uniform weights.
+- [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md#uniform-objects-under-jit): uniform objects under jit.
 - [The uniform equivalence contract](../uniform_equivalence_contract.md): what the uniform layer
   promises.
 - [Uniform masks vs ranks](../uniform_masks_vs_ranks.md): how the masks behave.
@@ -529,7 +541,6 @@ True True
 - [Why the core index leads the supercore](../uniform_supercore_layout.md): the supercore layout.
 - [Frames and variations](../frame_variations.md): the four rank stores of a frame.
 - [Edge weighting](../weighting.md): weights on both layers.
-- [Arithmetic](arithmetic.md): what the uniform layer computes without converting.
 - [All "How do I ...?" pages](index.md)
 
 ## API reference
@@ -585,7 +596,6 @@ Geometries: [`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
 [`UNIFORM_MANIFOLD.randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn)
 
 Weights. [`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights):
-[`from_t3svd`](#t3toolbox.tucker_tensor_train.T3Weights.from_t3svd),
 [`allclose`](#t3toolbox.tucker_tensor_train.T3Weights.allclose);
 [`t3_weighted_norm`](#t3toolbox.tucker_tensor_train.t3_weighted_norm).
 [`UT3Weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights):

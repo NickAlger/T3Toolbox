@@ -268,7 +268,7 @@ tt_cores[0] has less than 3 indices. shape=(3, 3)
 (1, 3, 2, 1) True
 ```
 
-The boundary ranks need not be 1: a T3 with outer TT ranks above 1 is valid, and sums over both
+The boundary ranks need not be 1: a T3 with boundary TT ranks above 1 is valid, and sums over both
 boundary indices. [`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails)
 makes them 1 without changing the tensor ([Conventions](tensor_trains.md#conventions)).
 
@@ -446,7 +446,7 @@ stack raises ValueError
 
 Bring them to the same ranks. [`t3svd`](rounding.md) removes rank that does not change the tensor,
 and [`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) pads with zeros up to
-common ranks, also without changing the tensor:
+common ranks, also without changing the tensor ([more](ranks.md#raise-the-ranks)):
 
 ```python
 s_rounded, _, _ = s.t3svd(rtol=1e-10)
@@ -883,9 +883,10 @@ gives the variation supercore shapes.
 
 - [How to read T3Toolbox signatures](../reading_signatures.md): the shape comments in full.
 - [How do I create a Tucker tensor train, read it back, and save it?](create.md)
-- [How do I move between tensor trains and Tucker tensor trains?](tensor_trains.md): core layouts
+- [How do I move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?](tensor_trains.md): core layouts
   in other libraries.
 - [How do I work with stacked objects?](stacking.md)
+- [How do I change the ranks of a Tucker tensor train?](ranks.md): `resize` to common ranks.
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [How do I work with tangent vectors?](tangent_vectors.md)
 - [How do I check a result against the dense tensor, and compare two objects?](checking.md)

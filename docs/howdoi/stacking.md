@@ -330,7 +330,7 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 tuple (2, 4, 2) (1, 2, 2, 1)
 ```
 
-[How do I convert between ragged and uniform?](ragged_uniform.md#stacked-tucker-tensor-trains)
+[How do I convert between ragged and uniform representations?](ragged_uniform.md#stacked-tucker-tensor-trains)
 shows how stacks convert.
 
 Norms and inner products are per element, as for ragged stacks. The uniform
@@ -357,7 +357,8 @@ sum_stack(axis=0) raises TypeError
 To sum over some stack axes only, convert to ragged T3s, or unstack and restack. A stacked uniform
 T3 cannot be `jax.vmap`ped over its stack;
 [Batching and stacking](../batching_and_stacking.md#7-jax-pytrees-and-vmap--how-batching-meets-autodiff)
-explains why and what to do instead.
+explains why and what to do instead, and [vmap and the stack](numpy_jax.md#vmap-and-the-stack)
+shows the failure and the stack used in its place.
 
 ## Stacked tangent vectors
 
@@ -770,11 +771,13 @@ True
 
 ## See also
 
+- [How do I do arithmetic with Tucker tensor trains?](arithmetic.md#stacked-tucker-tensor-trains): operations on stacks, element by element.
+- [How do I round a Tucker tensor train with t3svd?](rounding.md#stacked-tucker-tensor-trains): rounding a stack with `t3svd`.
+- [How do I convert between ragged and uniform representations?](ragged_uniform.md#stacked-tucker-tensor-trains): how stacks convert.
+- [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md#vmap-and-the-stack): `jax.vmap` and the stack.
+- [How do I fix a shape or rank error?](errors.md#combine-two-t3s): the errors stacks raise.
 - [Batching and stacking](../batching_and_stacking.md): the full reference for stack axes, including
   the probe stack of the sampling operations and `jax.vmap`.
-- [Arithmetic](arithmetic.md): operations on stacks, element by element.
-- [Rounding](rounding.md): rounding a stack with `t3svd`.
-- [Converting between ragged and uniform](ragged_uniform.md): how stacks convert.
 - [Uniform ranks and varieties](../uniform_ranks_and_varieties.md): why ranks may vary across a
   uniform stack.
 - [Frames and variations](../frame_variations.md): how tangent vectors are stored.

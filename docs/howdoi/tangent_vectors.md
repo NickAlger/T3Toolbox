@@ -195,7 +195,7 @@ T3Frame(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1)) (4,)
 index is `(use_tt_coordinate, i, within_index)`: which family (Tucker or TT variations), which core,
 which entry. Unit vectors span the tangent space but are not gauged.
 [`to_vector`](#t3toolbox.manifold.T3Tangent.to_vector) and
-[`from_vector`](#t3toolbox.manifold.T3Tangent.from_vector) (ragged only) flatten the coordinates and
+[`from_vector`](#t3toolbox.manifold.T3Tangent.from_vector) (ragged only; [more](outside_tools.md#tangent-vectors-as-flat-vectors)) flatten the coordinates and
 rebuild a vector from them, which is not gauged either unless the coordinates came from a gauged
 vector:
 
@@ -382,6 +382,8 @@ ValueError: ManifoldGeometry.project requires an orthogonal frame (the manifold 
 [Numerical contracts](../numerical_contracts.md) lists what every operation checks, and
 [the arithmetic page](arithmetic.md#inner-products-and-norms-gauge-first) shows the wrong number an
 inner product of ungauged vectors gives when the check is off.
+[How do I turn the numerical safety checks on and off?](safety.md) shows how to turn them off and
+on.
 
 ## Retract and transport
 
@@ -433,7 +435,7 @@ print(f'{error(0.01) / error(0.1):.2f}')
 0.01
 ```
 
-[How do I round a T3?](rounding.md#tangent-vectors) shows that `retract` is `t3svd` of `x + u`.
+[How do I round a Tucker tensor train with t3svd?](rounding.md#tangent-vectors) shows that `retract` is `t3svd` of `x + u`.
 
 ### Transport
 
@@ -480,7 +482,7 @@ u + (vector at other_frame) raises ValueError
 True
 ```
 
-[How do I check a result against the dense tensor, and compare two objects?](checking.md#compare-two-tangent-vectors)
+[How do I check a result against the dense tensor, and compare two objects?](checking.md#check-the-properties-operations-rely-on)
 shows how to test whether two frames are the same.
 
 ### Normalize
@@ -837,7 +839,9 @@ True
 The uniform corewise frame is
 [`ut3_corewise_frame(x)`](#t3toolbox.backend.ufv_conversions.ut3_corewise_frame), and its
 retraction is [`utv_corewise_retract(frame, g)`](#t3toolbox.backend.utv_operations.utv_corewise_retract).
-There is no backend constructor for its variations, so build them in the frontend and take `.data`:
+Its variations have the supercores' shapes, and
+[`ufv_variation_masks`](#t3toolbox.backend.ufv_masking.ufv_variation_masks) gives their masks from
+the frame's; for brevity this program builds them in the frontend and takes `.data`:
 
 ```python
 corewise_frame = t3t.UNIFORM_COREWISE.frame(t3t.UniformTuckerTensorTrain.from_t3(
@@ -857,12 +861,17 @@ True
   scaling, inner products and norms of tangent vectors.
 - [How do I work with stacked objects?](stacking.md#stacked-tangent-vectors): the frame stack `C`
   and the tangent stack `K`.
-- [How do I convert between ragged and uniform representations?](ragged_uniform.md#tangent-vectors)
-- [How do I round a T3?](rounding.md#tangent-vectors): retraction as rounding.
-- [How do I create a Tucker tensor train, read it back, and save it?](create.md#tangent-vectors): build a tangent vector from
-  your own cores, and save and load one.
+- [How do I turn the numerical safety checks on and off?](safety.md): what each operation checks, and
+  how to skip the checks.
 - [How do I check a result against the dense tensor, and compare two objects?](checking.md#check-the-properties-operations-rely-on): the checkers for
   orthogonality and the gauge, and comparing frames.
+- [How do I round a Tucker tensor train with t3svd?](rounding.md#tangent-vectors): retraction as rounding.
+- [How do I convert between ragged and uniform representations?](ragged_uniform.md#tangent-vectors)
+- [How do I create a Tucker tensor train, read it back, and save it?](create.md#tangent-vectors): build a tangent vector from
+  your own cores, and save and load one.
+- [How do I hand a T3 or a tangent vector to an outside tool?](outside_tools.md#tangent-vectors-as-flat-vectors): tangent vectors as flat vectors, for scipy and optax.
+- [How do I use shared Tucker factors?](shared_factors.md#tangent-vectors): tied tangent vectors.
+- [How do I weight a Tucker tensor train or a tangent vector?](weights.md#tangent-vectors): a metric on the coordinates.
 - [Frames and variations](../frame_variations.md): how a tangent vector is stored, the gauge, and
   the four rank stores.
 - [Numerical contracts](../numerical_contracts.md): what each operation checks in safe mode.
@@ -981,6 +990,8 @@ Backend, uniform. [`ufv_conversions`](#t3toolbox.backend.ufv_conversions):
 [`ufv_operations`](#t3toolbox.backend.ufv_operations):
 [`ufv_frame_orthogonality_residual`](#t3toolbox.backend.ufv_operations.ufv_frame_orthogonality_residual),
 [`ufv_variation_shapes`](#t3toolbox.backend.ufv_operations.ufv_variation_shapes).
+[`ufv_masking`](#t3toolbox.backend.ufv_masking):
+[`ufv_variation_masks`](#t3toolbox.backend.ufv_masking.ufv_variation_masks).
 [`utv_operations`](#t3toolbox.backend.utv_operations):
 [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.utv_operations.utv_orthogonal_gauge_projection),
 [`utv_oblique_gauge_projection`](#t3toolbox.backend.utv_operations.utv_oblique_gauge_projection),

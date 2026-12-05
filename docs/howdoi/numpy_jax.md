@@ -96,7 +96,8 @@ False float32
 ```
 
 A constructor has no array to follow, so it takes `use_jax`. It draws from numpy's global random
-state either way, so `np.random.seed` makes jax draws reproducible too:
+state either way, so `np.random.seed` makes jax draws reproducible too
+([more](reproducible.md#jax-arrays)):
 
 ```python
 np.random.seed(0)
@@ -148,7 +149,8 @@ True
 
 Complete program: [numpy_jax_jit.py](../../examples/howdoi/numpy_jax_jit.py)
 
-T3s are jax pytrees: their cores are the leaves. Pass them to a jitted function and return them
+T3s are jax pytrees: their cores are the leaves
+([what the leaves of each class are](outside_tools.md#pytrees-for-jax)). Pass them to a jitted function and return them
 from it. Here the list `traces` counts how often jax traces (compiles) the function, since the
 Python body runs only while tracing:
 
@@ -434,6 +436,7 @@ jit: False
 Run the function once without jit while you develop it, or check inputs eagerly with
 [`is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged) and
 [`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal).
+[Jax arrays and jit](safety.md#jax-arrays-and-jit) says when checks run under `grad` and `vmap`.
 
 ## vmap and the stack
 
@@ -622,8 +625,11 @@ way and compiled once.
 
 ## See also
 
-- [How do I create a Tucker tensor train?](create.md): the constructors and `use_jax`.
-- [How do I check a result?](checking.md#float32-and-jax): float32 precision and tolerances.
+- [How do I create a Tucker tensor train, read it back, and save it?](create.md): the constructors and `use_jax`.
+- [How do I check a result against the dense tensor, and compare two objects?](checking.md#float32-and-jax): float32 precision and tolerances.
+- [How do I turn the numerical safety checks on and off?](safety.md#jax-arrays-and-jit): the checks on jax arrays and under jit.
+- [How do I hand a T3 or a tangent vector to an outside tool?](outside_tools.md#pytrees-for-jax): the classes as pytrees, and optax.
+- [How do I make my results reproducible?](reproducible.md#jax-arrays): random jax arrays.
 - [How do I work with stacked objects?](stacking.md): batching without `vmap`.
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [How do I work with tangent vectors?](tangent_vectors.md): what safe mode checks.

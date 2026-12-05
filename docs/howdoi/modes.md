@@ -240,7 +240,7 @@ True
 ```
 
 To pad a mode with zeros or cut it off at the end, use `resize`
-([How do I change the ranks?](ranks.md#change-the-mode-sizes)).
+([How do I change the ranks of a Tucker tensor train?](ranks.md#change-the-mode-sizes)).
 
 ### Stacked Tucker tensor trains
 
@@ -442,8 +442,8 @@ True
 
 Complete program: [modes_backend_uniform.py](../../examples/howdoi/modes_backend_uniform.py)
 
-A uniform T3 is `(tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))`, with the mode
-index first in every array. Segments and joins are slices and concatenations of these arrays, so
+A uniform T3 is `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
+with the mode index first in every array. Segments and joins are slices and concatenations of these arrays, so
 they work on a stack and keep the padded sizes. A segment slices all of them; the TT mask has one
 row per bond, `d + 1` in all, so it takes `b + 1`. Use indices `0 <= a < b <= d`: negative indices
 and `None` do not work here as they do in `t3_segment`.
@@ -568,12 +568,10 @@ True
 
 ## See also
 
-- [How do I sum, average or marginalize over modes?](marginals.md): removing a mode by summing over
-  it.
-- [How do I change the ranks?](ranks.md#change-the-mode-sizes): padding or cutting a mode with
+- [How do I sum, average or marginalize over modes, or integrate against weights?](marginals.md): removing a mode by summing over it.
+- [How do I change the ranks of a Tucker tensor train?](ranks.md#change-the-mode-sizes): padding or cutting a mode with
   `resize`.
-- [How do I move between tensor trains and Tucker tensor trains?](tensor_trains.md#conventions):
-  the order of the modes and the boundary ranks, when porting code.
+- [How do I move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?](tensor_trains.md#conventions): the order of the modes and the boundary ranks, when porting code.
 - [How do I work with tangent vectors?](tangent_vectors.md#the-gauge): the gauge.
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [All "How do I ...?" pages](index.md)

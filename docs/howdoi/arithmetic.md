@@ -213,13 +213,13 @@ print(d.t3svd()[0].tucker_ranks, d.t3svd(rtol=1e-10)[0].tucker_ranks)
 (6, 10, 4) (3, 5, 2)
 ```
 
-[How do I round a Tucker tensor train?](rounding.md) covers rounding in full: choosing ranks from
+[How do I round a Tucker tensor train with t3svd?](rounding.md) covers rounding in full: choosing ranks from
 the singular values, error bounds, and every layer.
 
 ### What raises
 
 There is no T3 divided by a T3 (the elementwise reciprocal of a low-rank tensor is not low rank),
-no power, and no `==`. A number on the left of `+` or `-` also raises, which breaks the builtin
+no power, and no `==` ([use `allclose` or `corewise_equal`](checking.md#compare-two-t3s)). A number on the left of `+` or `-` also raises, which breaks the builtin
 `sum` unless you give it a T3 to start from:
 
 ```python
@@ -336,7 +336,7 @@ True
 True True
 ```
 
-The ranks still add, and so do the padded widths `n` and `r`:
+The ranks still add, and so do the padded sizes `n` and `r`:
 
 ```python
 print(ux)
@@ -373,7 +373,7 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=4, r=3)
 ```
 
 [How do I convert between ragged and uniform representations?](ragged_uniform.md) covers
-`from_t3`, `to_t3` and the padded widths. [Uniform masks vs ranks](../uniform_masks_vs_ranks.md)
+`from_t3`, `to_t3` and the padded sizes. [Uniform masks vs ranks](../uniform_masks_vs_ranks.md)
 explains how the ranks of a uniform T3 behave under `+`.
 
 ## Tangent vectors
@@ -436,8 +436,8 @@ True
 True
 ```
 
-They are computed from the stored coordinates, which is correct only when both vectors are
-**gauged**. Vectors from `MANIFOLD.randn` and `MANIFOLD.project` are gauged, and so are their sums
+They are computed from the stored coordinates, which is correct for **gauged** vectors; for vectors
+in general it is not. Vectors from `MANIFOLD.randn` and `MANIFOLD.project` are gauged, and so are their sums
 and multiples. A vector built another way may not be. `MANIFOLD.inner` then raises. Where the
 check is off, inside [`unsafe()`](#t3toolbox.safety.unsafe) or under `jit`, it returns a wrong
 number instead:
@@ -475,6 +475,7 @@ True
 ```
 
 [Numerical contracts](../numerical_contracts.md) lists what each operation checks.
+[How do I turn the numerical safety checks on and off?](safety.md) shows when the checks run.
 
 ### Add a tangent vector to a T3
 
@@ -513,6 +514,8 @@ True
 ```
 
 [Frames and variations](../frame_variations.md) describes how a tangent vector is stored.
+[How do I work with tangent vectors?](tangent_vectors.md#retract-and-transport) covers retraction
+and transport.
 
 ### Uniform tangent vectors
 
@@ -822,9 +825,13 @@ True
 
 ## See also
 
-- [How do I round a Tucker tensor train?](rounding.md)
+- [How do I round a Tucker tensor train with t3svd?](rounding.md)
+- [How do I work with tangent vectors?](tangent_vectors.md): frames, the gauge, retraction and transport.
+- [How do I check a result against the dense tensor, and compare two objects?](checking.md): `allclose`, distances, and why `==` raises.
 - [How do I work with stacked objects?](stacking.md)
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
+- [How do I weight a Tucker tensor train or a tangent vector?](weights.md): weighted norms and inner products.
+- [How do I turn the numerical safety checks on and off?](safety.md): the gauge check, and when it is skipped.
 - [T3-SVD and minimal ranks](../t3svd_minimal_ranks.md): why rounding leaves the ranks it does.
 - [Choosing a `t3m` method](../t3m_methods.md): truncated elementwise products.
 - [Edge weighting](../weighting.md): weighted norms and inner products.

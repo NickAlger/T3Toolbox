@@ -43,7 +43,7 @@ except ValueError as e:
 
 # --- Boundary TT ranks ---
 
-w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 3))  # outer TT ranks 2 and 3
+w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 3))  # boundary TT ranks 2 and 3
 W = w.to_dense()
 
 w1 = t3t.UniformTuckerTensorTrain.from_t3(w).to_t3()

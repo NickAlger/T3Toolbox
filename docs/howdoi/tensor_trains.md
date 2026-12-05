@@ -611,10 +611,15 @@ print([G.shape for G in tt_rounded], np.allclose(dense(tt_rounded), 2 * T))
 
 ## See also
 
-- [How do I create a Tucker tensor train?](create.md): the other constructors, including
+- [How do I create a Tucker tensor train, read it back, and save it?](create.md): the other constructors, including
   `from_canonical` and `t3svd_dense`.
-- [How do I round a Tucker tensor train?](rounding.md)
+- [How do I compress a dense tensor, or a function sampled on a grid, to a given accuracy?](compress.md#other-formats): compress a dense array to a
+  tensor train or a Tucker decomposition.
+- [How do I round a Tucker tensor train with t3svd?](rounding.md)
 - [How do I orthogonalize a Tucker tensor train?](orthogonalize.md)
+- [How do I take some of the modes of a Tucker tensor train, reverse their order, or join two T3s?](modes.md): reverse the mode order, and join or split T3s.
+- [How do I fix a shape or rank error?](errors.md): the errors a wrong core layout
+  raises.
 - [How do I do arithmetic with Tucker tensor trains?](arithmetic.md)
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [How do I work with stacked objects?](stacking.md)

@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/marginals.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_linalg, t3_operations, tv_operations
+from t3toolbox.backend import t3_conversions, t3_linalg, t3_operations, tv_operations
 from t3toolbox.backend.t3_conversions import t3_to_dense
 
 np.random.seed(0)
@@ -25,7 +25,7 @@ ws = [np.random.rand(N) for N in X.shape]
 xw = (tuple(B * w for B, w in zip(x[0], ws)), x[1])
 print(np.isclose(t3_operations.t3_sum(xw), np.einsum('ijk,i,j,k->', X, *ws)))
 
-W = t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws]).data  # rank-1 weights, built in the frontend
+W = t3_conversions.t3_from_canonical([w[None, :] for w in ws])  # rank-1 weights as raw cores
 print(np.isclose(t3_linalg.t3_inner_product(x, W), np.einsum('ijk,i,j,k->', X, *ws)))
 
 point = t3t.MANIFOLD.frame(x_object)

@@ -30,7 +30,10 @@ frame2 = ufv_conversions.ut3frame_to_t3frame(uframe)
 u2 = ufv_conversions.ut3variations_to_t3variations(uu)
 print(np.allclose(tv_operations.tv_to_dense(frame2, u2), U))
 
-weights = t3t.T3Weights.from_t3svd(x)
+weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
+    tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
+    tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
+)
 w = weights.data                                                  # (tucker_weights, tt_weights)
 fw = t3t.T3FrameWeights.from_t3weights(weights).data              # (down, up, left, right)
 

@@ -827,11 +827,12 @@ True
 
 ## See also
 
+- [How do I round a Tucker tensor train with t3svd?](rounding.md): `t3svd`, its truncation options and singular values.
+- [How do I change the ranks of a Tucker tensor train?](ranks.md): raising ranks, minimal ranks, and frames for a grown point.
+- [How do I work with tangent vectors?](tangent_vectors.md): frames, gauges, projections and retractions.
+- [How do I turn the numerical safety checks on and off?](safety.md): the checks, and how to turn them off.
 - [Shared Tucker factors](../sharing.md): the format, the grouped rounding, the group spectrum,
   optimizing over shared factors, and weights with sharing.
-- [Rounding](rounding.md): `t3svd`, its truncation options and singular values.
-- [Ranks](ranks.md): raising ranks, minimal ranks, and frames for a grown point.
-- [Tangent vectors](tangent_vectors.md): frames, gauges, projections and retractions.
 - [All "How do I ...?" pages](index.md)
 
 ## API reference

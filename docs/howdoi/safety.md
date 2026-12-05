@@ -201,7 +201,7 @@ Complete program: [safety_checks.py](../../examples/howdoi/safety_checks.py)
 The [table above](#how-do-i-turn-the-numerical-safety-checks-on-and-off) lists the operations that
 check. [How do I work with tangent vectors?](tangent_vectors.md#what-safe-mode-checks) shows the
 orthogonal-frame check, and [the arithmetic page](arithmetic.md#inner-products-and-norms-gauge-first)
-the gauge check, each with the wrong number it prevents. [Numerical contracts](../numerical_contracts.md)
+the gauge check with the wrong number it prevents. [Numerical contracts](../numerical_contracts.md)
 gives the reasons, and lists the checks of the fitting layer.
 
 The tied-factor check guards the operations on [shared Tucker factors](../sharing.md). A grouped
@@ -241,7 +241,9 @@ True
 [`has_shared_tucker_factors`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors)
 tests the factors yourself, with its own `rtol=1e-9`, not the safety tolerance. The checkers for the
 other properties (`is_orthogonal`, `is_gauged`, `frames_equal`) are shown in
-[Check the properties operations rely on](checking.md#check-the-properties-operations-rely-on).
+[Check the properties operations rely on](checking.md#check-the-properties-operations-rely-on),
+and those of the shared geometry in
+[What the shared geometry checks](shared_factors.md#what-the-shared-geometry-checks).
 
 ## Tolerances
 
@@ -572,8 +574,10 @@ Complete program: [safety_backend_uniform.py](../../examples/howdoi/safety_backe
 
 The uniform residuals are
 [`ufv_frame_orthogonality_residual`](#t3toolbox.backend.ufv_operations.ufv_frame_orthogonality_residual)
-and [`utv_gauge_residual`](#t3toolbox.backend.utv_operations.utv_gauge_residual). Mask the frames
-before `frames_equal`, so that the padding is ignored (on the unmasked data it raises); for tied
+and [`utv_gauge_residual`](#t3toolbox.backend.utv_operations.utv_gauge_residual). `frames_equal` takes the
+four supercores and compares them padding included (the full frame data raises), so pass it each
+frame through [`ufv_apply_frame_masks`](#t3toolbox.backend.ufv_masking.ufv_apply_frame_masks),
+which returns the four supercores with the padding zeroed; for tied
 factors use [`ut3_sharing_residual`](#t3toolbox.backend.sharing.ut3_sharing_residual):
 
 ```python
@@ -612,6 +616,9 @@ True
 - [How do I check a result against the dense tensor, and compare two objects?](checking.md): the
   checkers.
 - [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md)
+- [How do I use shared Tucker factors?](shared_factors.md#what-the-shared-geometry-checks): the tied-factor checks.
+- [How do I fix a shape or rank error?](errors.md): the structural errors, which
+  raise in every mode.
 - [Numerical contracts](../numerical_contracts.md): every check, with the reasons, and what is
   deliberately not checked.
 - [Shared Tucker factors](../sharing.md)

@@ -16,7 +16,7 @@ and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
 | Round losslessly | [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x)`](#t3toolbox.backend.t3_svd.t3svd) | [`ut3svd(x)`](#t3toolbox.backend.ut3_svd.ut3svd) |
 | Cap the ranks | `x.t3svd(max_tucker_ranks=4, max_tt_ranks=3)` | `t3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` | `ut3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` |
 | Truncate to a tolerance | `x.t3svd(rtol=1e-4)`, ragged and unstacked only | `t3svd(x, rtol=1e-4)`, unstacked only | none |
-| Make the ranks minimal after a cap | [`x.rank_adjustment_sweep()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x)`](#t3toolbox.backend.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x)`](#t3toolbox.backend.ut3_svd.ut3_rank_adjustment_sweep) |
+| Make the ranks minimal after a cap | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.ut3_svd.ut3_rank_adjustment_sweep) |
 | Minimal ranks | [`x.minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
 | Is any rank numerically redundant? | [`x.has_numerically_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_numerically_minimal_ranks), ragged only | compare the ranks of `t3svd(x, rtol=1e-9)` | none |
 | Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.ut3_operations.ut3_squash_tails) |
@@ -160,7 +160,8 @@ Lossless rounding never leaves such waste. A cap often does, and a tolerance occ
 so check `has_minimal_ranks` after either.
 [T3-SVD and minimal ranks](../t3svd_minimal_ranks.md) explains how the waste arises. To round T3s
 whose Tucker factors are tied across modes, pass `sharing=` (see
-[Shared Tucker factors](../sharing.md)).
+[Shared Tucker factors](../sharing.md) and
+[Round and read the group spectrum](shared_factors.md#round-and-read-the-group-spectrum)).
 
 ## Choose ranks from the singular values
 
@@ -217,6 +218,7 @@ print(x_abs.ranks)
 
 `t3svd_dense(T, rtol=1e-4)` truncates during the decomposition and gives the same ranks, without
 forming the full-rank T3 first.
+[How do I compress a dense tensor, or a function sampled on a grid, to a given accuracy?](compress.md) covers compressing dense data.
 
 ## Stacked Tucker tensor trains
 
@@ -382,6 +384,8 @@ print(x_new.ranks, np.allclose(x_new.to_dense(), by_hand.to_dense()))
 The uniform twin is `UNIFORM_MANIFOLD.retract`, and the backend functions are
 [`tv_retract`](#t3toolbox.backend.tv_operations.tv_retract) and
 [`utv_retract`](#t3toolbox.backend.utv_operations.utv_retract).
+[How do I work with tangent vectors?](tangent_vectors.md#retract) covers `retract` with the rest of
+the tangent-vector operations.
 
 ## Backend
 
@@ -455,7 +459,8 @@ print(ranks_of(t), np.linalg.norm(t3_to_dense(t) - T) <= np.sqrt(5) * 1e-4 * np.
 
 Complete program: [rounding_backend_uniform.py](../../examples/howdoi/rounding_backend_uniform.py)
 
-The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))`,
+The raw data of a uniform T3 is
+`(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
 and a rank is the number of `True` entries in its mask row.
 [`ut3svd`](#t3toolbox.backend.ut3_svd.ut3svd) returns `(new data, ss_tucker, ss_tt)`, the singular
 values as padded arrays of shape `(d,) + stack_shape + (n,)` and `(d + 1,) + stack_shape + (r,)`:
@@ -491,8 +496,14 @@ print(z_min[3][0].sum(axis=-1), np.allclose(ut3_to_dense(z_min), ut3_to_dense(zc
 
 ## See also
 
+- [How do I do arithmetic with Tucker tensor trains?](arithmetic.md): the operations that make ranks grow.
+- [How do I compress a dense tensor, or a function sampled on a grid, to a given accuracy?](compress.md): `t3svd_dense` and the error guarantee.
+- [How do I change the ranks of a Tucker tensor train?](ranks.md): raise the ranks, and choose them.
+- [How do I orthogonalize a Tucker tensor train?](orthogonalize.md): the left-orthogonal form `t3svd` returns.
+- [How do I work with stacked objects?](stacking.md)
+- [How do I work with tangent vectors?](tangent_vectors.md#retract): `retract`.
+- [How do I use shared Tucker factors?](shared_factors.md#round-and-read-the-group-spectrum): rounding with tied factors.
 - [T3-SVD and minimal ranks](../t3svd_minimal_ranks.md): why a cap can leave non-minimal ranks.
-- [Arithmetic](arithmetic.md): the operations that make ranks grow.
 - [Uniform ranks and varieties](../uniform_ranks_and_varieties.md): ranks in a uniform stack.
 - [Shared Tucker factors](../sharing.md): `t3svd(sharing=...)` and grouped spectra.
 - [Rank continuation](../rank_continuation.md): growing ranks from the singular values.

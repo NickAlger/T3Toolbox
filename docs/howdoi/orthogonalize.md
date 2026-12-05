@@ -630,7 +630,8 @@ True True
 
 Complete program: [orthogonalize_backend_uniform.py](../../examples/howdoi/orthogonalize_backend_uniform.py)
 
-The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))`,
+The raw data of a uniform T3 is
+`(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
 and a rank is the number of `True` entries in its mask row. The functions in
 [`t3toolbox.backend.ut3_orthogonalization`](#t3toolbox.backend.ut3_orthogonalization) return new
 data with the masks recomputed:
@@ -687,10 +688,11 @@ True
 
 ## See also
 
-- [Rounding](rounding.md): `t3svd`, which orthogonalizes and truncates, and minimal ranks.
-- [Tangent vectors](tangent_vectors.md): frames and what they are for.
-- [Checking](checking.md#check-the-properties-operations-rely-on): the orthogonality checkers among
+- [How do I round a Tucker tensor train with t3svd?](rounding.md): `t3svd`, which orthogonalizes and truncates, and minimal ranks.
+- [How do I work with tangent vectors?](tangent_vectors.md): frames and what they are for.
+- [How do I check a result against the dense tensor, and compare two objects?](checking.md#check-the-properties-operations-rely-on): the orthogonality checkers among
   the other checks, and their tolerances in float32.
+- [How do I move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?](tensor_trains.md#backend-plain-tensor-trains): orthogonalizing a plain tensor train.
 - [The frame-variations representation](../frame_variations.md): the four rank stores of a frame.
 - [SVD-prefix orthogonalization](../contributor/uniform_svd_prefix_orthogonalization.md): why the
   uniform sweeps use SVDs.

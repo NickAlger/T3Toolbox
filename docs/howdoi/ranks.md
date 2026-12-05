@@ -82,7 +82,8 @@ False ((4, 6, 3), (1, 4, 3, 1))
 The extra rank does not change the tensor, but it stores numbers that do nothing;
 [`t3svd`](rounding.md#round-losslessly) removes it. For T3s whose Tucker factors are tied across
 modes, pass `sharing=` to keep each group's factor one array
-([Shared Tucker factors](../sharing.md)).
+([Shared Tucker factors](../sharing.md);
+[Ranks with shared factors](shared_factors.md#ranks-with-shared-factors)).
 
 ### Change the mode sizes
 
@@ -209,7 +210,7 @@ continuation_ranks on a stack raises ValueError
 
 Complete program: [ranks_uniform.py](../../examples/howdoi/ranks_uniform.py)
 
-A uniform T3 has two kinds of size. The padded widths `n` and `r` are the sizes of its supercores;
+A uniform T3 has two kinds of size. The padded sizes `n` and `r` are the sizes of its supercores;
 the ranks are the counts of `True` entries in its masks, and may be smaller. Widening the padding
 leaves the ranks and the tensor alone:
 
@@ -584,7 +585,8 @@ True
 
 Complete program: [ranks_backend_uniform.py](../../examples/howdoi/ranks_backend_uniform.py)
 
-The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))`.
+The raw data of a uniform T3 is
+`(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`.
 [`ut3_pad_ranks`](#t3toolbox.backend.ut3_operations.ut3_pad_ranks) widens the padding. To raise the
 ranks, round trip through the ragged functions:
 
@@ -665,13 +667,14 @@ True
 
 ## See also
 
-- [Rounding](rounding.md): lower the ranks with `t3svd`, and remove redundant rank.
+- [How do I round a Tucker tensor train with t3svd?](rounding.md): lower the ranks with `t3svd`, and remove redundant rank.
+- [How do I convert between ragged and uniform representations?](ragged_uniform.md#choose-the-padded-sizes): padded sizes.
+- [How do I work with stacked objects?](stacking.md#stack-and-unstack): `resize` to stack T3s of different ranks.
+- [How do I work with tangent vectors?](tangent_vectors.md): frames and tangent spaces.
+- [How do I use shared Tucker factors?](shared_factors.md#ranks-with-shared-factors): ranks of T3s with tied factors.
 - [Rank continuation](../rank_continuation.md): which ranks to raise during a fit, and the loop.
 - [The aligned padded frame](../aligned_padded_frame.md): how the alignment works and what it
   guarantees.
-- [Ragged and uniform](ragged_uniform.md#choose-the-padded-sizes): padded widths.
-- [Stacking](stacking.md): `resize` to stack T3s of different ranks.
-- [Tangent vectors](tangent_vectors.md): frames and tangent spaces.
 - [T3-SVD and minimal ranks](../t3svd_minimal_ranks.md): what minimal ranks are.
 - [All "How do I ...?" pages](index.md)
 

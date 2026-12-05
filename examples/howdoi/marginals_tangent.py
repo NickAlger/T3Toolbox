@@ -21,3 +21,10 @@ print(np.isclose(u.to_t3().sum(), U.sum()))
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 uu = t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(ux))
 print(np.isclose(uu.to_ut3().sum(), uu.to_dense().sum()))
+
+ws = [np.random.rand(N) for N in x.shape]
+uW = t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws]))
+integral = np.einsum('ijk,i,j,k->', uu.to_dense(), *ws)
+print(np.isclose(uu.to_ut3().inner(uW), integral))  # wrong: not squashed
+print(np.isclose(uu.to_ut3().squash_tails().inner(uW), integral))

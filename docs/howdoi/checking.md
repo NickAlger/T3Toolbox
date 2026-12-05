@@ -356,8 +356,8 @@ except ValueError as e:
 ValueError: Tangent vectors are in different tangent spaces (their frames are not the same frame).
 ```
 
-Second, `allclose` compares the **coordinates**, which equals comparing the tensors only when both
-vectors are **gauged**. Vectors from `MANIFOLD.randn` and `MANIFOLD.project` are gauged; a vector
+Second, `allclose` compares the **coordinates**, which equals comparing the tensors for **gauged**
+vectors; for vectors in general it does not. Vectors from `MANIFOLD.randn` and `MANIFOLD.project` are gauged; a vector
 built another way may not be. The same tangent vector in two gauges is then not `allclose`.
 (`MANIFOLD.norm` checks the gauge, and raises on an ungauged difference.) Compare the tensors with
 `to_t3()` instead, which works for any gauge and any frame:
@@ -438,7 +438,7 @@ True True
 
 Complete program: [checking_jax.py](../../examples/howdoi/checking_jax.py)
 
-jax computes in float32 unless 64-bit mode is enabled. Its results agree with a float64 oracle to
+jax computes in float32 unless [64-bit mode](numpy_jax.md#float32-and-float64) is enabled. Its results agree with a float64 oracle to
 a relative error of about `1e-7` to `1e-5`. But `allclose` computes the distance in compressed
 form, and in float32 the roundoff of that computation grows with the number of modes: from about
 `1e-6` of the norm at three modes to `1e-3` at six, while the result itself stays correct to a
@@ -496,7 +496,9 @@ variations, two tangent vectors at the same frame. In safe mode (the default) th
 these and raise. The checkers below let you test them yourself. On a stack, the residuals, the
 `is_*` checkers and `allclose` give one answer per stack element; `frames_equal`, `corewise_equal`
 and the ragged `has_minimal_ranks` give one answer (a ragged stack shares its ranks).
-[Numerical contracts](../numerical_contracts.md) lists which operation needs what.
+[Numerical contracts](../numerical_contracts.md) lists which operation needs what, and
+[How do I turn the numerical safety checks on and off?](safety.md#turn-the-checks-off-and-on)
+shows how to skip the checks.
 
 ```python
 import numpy as np
@@ -535,7 +537,7 @@ True False True True
 ```
 
 Two frames can represent the same point in different gauges. Tangent vectors at those two frames
-cannot be added. [`frames_equal`](#t3toolbox.safety.frames_equal) asks whether the frames are the
+cannot be added ([transport](tangent_vectors.md#transport) moves one to the other's frame). [`frames_equal`](#t3toolbox.safety.frames_equal) asks whether the frames are the
 same, which is what `+` needs, and
 [`T3Frame.allclose`](#t3toolbox.frame_variations_format.T3Frame.allclose) asks whether they
 represent the same point. `frames_equal` takes the raw arrays:
@@ -554,7 +556,8 @@ False True
 Minimal ranks are a property no operation needs;
 [`has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) and
 [`has_numerically_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_numerically_minimal_ranks)
-are shown on the [rounding page](rounding.md#round-losslessly). Structure (shapes and ranks that fit
+are shown on the rounding page, in [Round losslessly](rounding.md#round-losslessly) and
+[Rank that is redundant only numerically](rounding.md#rank-that-is-redundant-only-numerically). Structure (shapes and ranks that fit
 together) is checked whenever an object is built, so a malformed T3 cannot exist.
 
 ## Backend: Tucker tensor trains
@@ -735,9 +738,10 @@ The frame is `(down, up, left, right, shape, masks)` and the variations
 `(tucker_variations, tt_variations, shape, masks)`. There is no uniform `corewise_err`: take the
 difference of the two variation supercores and its
 [`utv_corewise_inner`](#t3toolbox.backend.utv_operations.utv_corewise_inner), which ignores the
-padding; its last argument is the number of stack axes to keep, `0` here. `frames_equal` compares
-raw arrays, padding included, so zero the padding first with
-[`ufv_apply_frame_masks`](#t3toolbox.backend.ufv_masking.ufv_apply_frame_masks):
+padding; its last argument is the number of stack axes to keep, `0` here. `frames_equal` takes the four
+supercores and compares them padding included (the full frame data raises), so pass it each
+frame through [`ufv_apply_frame_masks`](#t3toolbox.backend.ufv_masking.ufv_apply_frame_masks),
+which returns the four supercores with the padding zeroed:
 
 ```python
 import numpy as np
@@ -777,7 +781,13 @@ True
 
 - [How do I do arithmetic with Tucker tensor trains?](arithmetic.md): norms, inner products, and
   the gauge trap.
-- [How do I round a Tucker tensor train?](rounding.md): minimal ranks, and error bounds you can check.
+- [How do I round a Tucker tensor train with t3svd?](rounding.md): minimal ranks, and error bounds you can check.
+- [How do I work with tangent vectors?](tangent_vectors.md): frames, the gauge, and moving a vector
+  between frames.
+- [How do I turn the numerical safety checks on and off?](safety.md): what each operation checks, the
+  tolerances, and how to skip the checks.
+- [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md#float32-and-float64): computing in
+  float64 with jax.
 - [How do I work with stacked objects?](stacking.md)
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [Numerical contracts](../numerical_contracts.md): what safe mode checks, and why `==` raises.

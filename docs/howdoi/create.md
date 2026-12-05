@@ -44,7 +44,7 @@ it lacks, you get by building a ragged T3 and converting it
 
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-variations) | [Uniform backend](#uniform-frame-and-variations) |
 |---|---|---|---|
-| Make one | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), and [more ways](tangent_vectors.md#make-tangent-vectors) | [more ways](tangent_vectors.md#make-tangent-vectors) | [more ways](tangent_vectors.md#make-tangent-vectors) |
+| Make one | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), and [more ways](tangent_vectors.md#make-tangent-vectors) | [more ways](tangent_vectors.md#backend-ragged-frames-and-variations) | [more ways](tangent_vectors.md#backend-uniform-frames-and-variations) |
 | Dense tensor | [`u.to_dense()`](#t3toolbox.manifold.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.tv_operations.tv_to_dense) | `ut3_to_dense(utv_to_ut3(frame, u))` |
 | Frame and variations | [`u.frame`](#t3toolbox.manifold.T3Tangent.frame), [`u.variations`](#t3toolbox.manifold.T3Tangent.variations) | two separate tuples | two separate tuples |
 | Save | [`u.save('u.npz')`](#t3toolbox.manifold.T3Tangent.save), ragged only | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.ufv_operations.ufv_save) the frame and the variations |
@@ -103,7 +103,7 @@ True
 ```
 
 The ranks must be sequences, even when they are all equal (the uniform class also takes numbers).
-`randn`, `zeros`, `ones` and `load` take `use_jax=True` to make jax arrays; every other operation
+`randn`, `zeros`, `ones` and `load` take `use_jax=True` to make jax arrays ([more](numpy_jax.md#numpy-or-jax-arrays)); every other operation
 follows the arrays it is given.
 
 ### From your own cores
@@ -733,7 +733,7 @@ True
 
 The raw data of a tangent vector is two tuples: the **frame**, `(down, up, left, right)` cores, and
 the **variations**, `(tucker_variations, tt_variations)`. For brevity these programs take them from
-the frontend's `.data`; [How do I work with tangent vectors?](tangent_vectors.md#make-tangent-vectors)
+the frontend's `.data`; [How do I work with tangent vectors?](tangent_vectors.md#backend-ragged-frames-and-variations)
 makes them with backend functions.
 
 ### Ragged frame and variations
@@ -805,13 +805,17 @@ True
 
 ## See also
 
-- [How do I round a Tucker tensor train?](rounding.md): `t3svd_dense` and choosing ranks from the
+- [How do I round a Tucker tensor train with t3svd?](rounding.md): `t3svd_dense` and choosing ranks from the
   singular values.
+- [How do I compress a dense tensor, or a function sampled on a grid, to a given accuracy?](compress.md): `t3svd_dense` to a tolerance.
+- [How do I move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?](tensor_trains.md): core layouts in other libraries, and
+  Tucker decompositions.
 - [How do I work with stacked objects?](stacking.md)
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [How do I do arithmetic with Tucker tensor trains?](arithmetic.md)
 - [How do I work with tangent vectors?](tangent_vectors.md): making frames and tangent vectors.
 - [How do I check a result against the dense tensor, and compare two objects?](checking.md)
+- [How do I make my results reproducible?](reproducible.md): seeding the random constructors.
 - [Frames and variations](../frame_variations.md): how tangent vectors are stored.
 - [Uniform masks vs ranks](../uniform_masks_vs_ranks.md): what the masks of a uniform T3 mean.
 - [Glossary](../glossary.md)

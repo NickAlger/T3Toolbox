@@ -6,8 +6,8 @@ Tools like scipy want one flat vector of numbers; tools like jax and optax want 
 flat vector, `to_vector` concatenates the entries of all the cores and `from_vector` rebuilds the
 object from them. For a pytree, pass the object itself: every class is a registered jax pytree
 whose leaves are its cores. Either way the tool sees **coordinates**, not the tensor. The dot
-product of two flat vectors is the inner product of the tensors only for tangent vectors with
-gauged variations at an orthogonal frame, never for the cores of two T3s.
+product of two flat vectors is the inner product of the tensors for tangent vectors with gauged
+variations at an orthogonal frame, not for variations in general, and never for the cores of two T3s.
 
 **Flat vectors.** `x`, `y`, `u`, `v` are objects in the frontend column and their raw arrays
 (`.data`, for a tangent vector the variations) in the backend columns; `vec` is a flat vector.
@@ -207,7 +207,7 @@ print(u.tangent_space_dimension, c.size)
 101 152
 ```
 
-Several vectors at one frame, a tangent stack `K`, flatten like a stacked T3. Pass
+Several vectors at one frame, a [tangent stack](stacking.md#stacked-tangent-vectors) `K`, flatten like a stacked T3. Pass
 `tangent_stack_shape` to rebuild them:
 
 ```python
@@ -412,7 +412,8 @@ optax, skip the flat vector: [the uniform classes are pytrees](#uniform-objects-
 Complete program: [outside_tools_jax.py](../../examples/howdoi/outside_tools_jax.py)
 
 Every class is a registered jax pytree, so `jax.tree_util` functions take the objects as they are
-and return objects of the same class. The leaves of a T3 are its cores. Here a made-up gradient
+and return objects of the same class, and `jax.jit` compiles functions of them
+([Jit-compile a function](numpy_jax.md#jit-compile-a-function)). The leaves of a T3 are its cores. Here a made-up gradient
 `gx`, a T3 of the same shape and ranks, gives one gradient step:
 
 ```python
@@ -453,7 +454,7 @@ print(jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, x, g1).tucker_ranks)  # n
 How to compute a gradient with `jax.grad` is a topic for another page.
 
 `jax.flatten_util.ravel_pytree` also gives a flat vector, the same as `to_vector` for a T3, but as
-a jax array, in float32 unless 64-bit mode is on:
+a jax array, in float32 unless [64-bit mode](numpy_jax.md#float32-and-float64) is on:
 
 ```python
 from jax.flatten_util import ravel_pytree
@@ -702,11 +703,13 @@ True
 
 ## See also
 
-- [How do I create, read and save a Tucker tensor train?](create.md): sizes and the cores.
+- [How do I create a Tucker tensor train, read it back, and save it?](create.md): sizes and the cores.
 - [How do I work with tangent vectors?](tangent_vectors.md): frames, the gauge, `project_ambient`.
 - [How do I do arithmetic with Tucker tensor trains?](arithmetic.md#corewise-arithmetic-is-not-tensor-arithmetic):
   corewise arithmetic.
-- [How do I check a result?](checking.md#float32-and-jax): float32 tolerances.
+- [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md): jax arrays, float64, and `jax.jit`.
+- [How do I check a result against the dense tensor, and compare two objects?](checking.md#float32-and-jax): float32 tolerances.
+- [How do I work with stacked objects?](stacking.md#stacked-tangent-vectors): the frame stack and the tangent stack.
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [Batching and stacking](../batching_and_stacking.md): the frame stack `C` and the tangent stack `K`.
 - [Frames and variations](../frame_variations.md): how tangent vectors are stored, and the gauge.

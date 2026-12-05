@@ -257,7 +257,8 @@ True
 
 `t3svd_dense` and `dense_t3svd` need the whole array in memory; the library has no dense
 compression that reads it in pieces. When the array, or the function, is too large to form, a T3
-can instead be fitted from samples of it, which a later page will cover.
+can instead be fitted from samples of it, which a later page will cover; meanwhile see
+[Fitting and optimization](../fitting_and_optimization.md).
 
 ## Backend
 
@@ -333,13 +334,14 @@ for rtol in [1e-4, 1e-8]:
 
 ## See also
 
-- [How do I round a Tucker tensor train?](rounding.md): the singular values, the error bound, and
+- [How do I round a Tucker tensor train with t3svd?](rounding.md): the singular values, the error bound, and
   minimal ranks.
-- [How do I create a Tucker tensor train?](create.md): other ways to build one, and saving.
-- [How do I change the ranks?](ranks.md): the cost of ranks before you compress.
-- [How do I work with stacked objects?](stacking.md) and
-  [convert between ragged and uniform?](ragged_uniform.md)
-- [Tensor trains](tensor_trains.md): tensor trains and Tucker decompositions.
+- [How do I create a Tucker tensor train, read it back, and save it?](create.md): other ways to build one, and
+  saving.
+- [How do I change the ranks of a Tucker tensor train?](ranks.md): the cost of ranks before you compress.
+- [How do I move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?](tensor_trains.md): tensor trains and Tucker decompositions.
+- [How do I work with stacked objects?](stacking.md)
+- [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [All "How do I ...?" pages](index.md)
 
 ## API reference
