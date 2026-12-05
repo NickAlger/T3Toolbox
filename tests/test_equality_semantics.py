@@ -12,7 +12,10 @@ norm-of-difference route; for frames the BASE POINT, gauge-invariant -- the pre-
 Part 2 (TestExplicitEqOperator): ``==`` is intentionally undefined -- identity-True, else a
 directive TypeError -- and the classes are unhashable; hash/eq belongs to the jit-cache-key (aux)
 objects only."""
+import ast
+import collections
 import dataclasses as dc
+import pathlib
 import unittest
 
 import numpy as np
@@ -25,6 +28,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.corewise as cw
 import t3toolbox.safety as safety
+import t3toolbox.backend.common as common
 
 
 def _fixtures():
@@ -239,6 +243,91 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
                 self.assertFalse(bool(np.all(tj.allclose(t * 1.001))))
                 self.assertTrue(tj.corewise_equal(t))
                 self.assertTrue(ut3m.UT3Tangent(self.junked('frame', junk), tj.variations).corewise_equal(t))
+
+    def test_variations_allclose_with_nan_padding(self):
+        """``UT3Variations.allclose`` (the symmetric one, once dead code) reads the real slots by selection: ``nan`` in
+        the padding changes no verdict, in either direction, and a real difference is still seen."""
+        clean, j = self.clean['variations'], self.junked('variations', np.nan)
+        for a, b in ((j, clean), (clean, j)):
+            self.assertTrue(bool(np.all(a.allclose(b))))
+            self.assertTrue(bool(np.all(a.allclose(b * 0.5, rtol=0.6))))
+            self.assertTrue(bool(np.all((b * 0.5).allclose(a, rtol=0.6))))
+            self.assertFalse(bool(np.all(a.allclose(b * 1.001))))
+
+
+class TestAllcloseOfFramesAndVariations(unittest.TestCase):
+    """``T3Frame``, ``T3Variations`` and ``UT3Variations`` each defined ``allclose`` twice until 2026-12, and the
+    older one-sided definition (``||a - b|| <= atol + rtol * ||b||``, default ``rtol=1e-9``) was the live one. The
+    intended one: the symmetric reference ``max(||a||, ||b||)`` and a default ``rtol`` that follows the array type."""
+
+    def setUp(self):
+        np.random.seed(0)
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1), stack_shape=(2,))
+        fr, var = bvf.t3_orthogonal_representations(x)
+        uvar = ubvf.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))[1]
+        self.pairs = dict(   # name: (a, a scaled by s): s -> the same object scaled
+            frame=(fr, lambda s: bvf.T3Frame.from_t3(x * s)),
+            variations=(var, lambda s: var * s),
+            uniform_variations=(uvar, lambda s: uvar * s))
+
+    def test_the_reference_is_symmetric(self):
+        """``||a - a/2|| = ||a||/2``: within ``0.6 * max(||a||, ||a/2||)``, not within ``0.6 * ||a/2||``."""
+        for name, (a, scaled) in self.pairs.items():
+            with self.subTest(cls=type(a).__name__):
+                b = scaled(0.5)
+                self.assertEqual(np.shape(a.allclose(b, rtol=0.6)), (2,))
+                self.assertTrue(bool(np.all(a.allclose(b, rtol=0.6))))   # the one-sided reference said False
+                self.assertTrue(bool(np.all(b.allclose(a, rtol=0.6))))
+                self.assertFalse(bool(np.any(a.allclose(b, rtol=0.4))))
+                self.assertFalse(bool(np.any(b.allclose(a, rtol=0.4))))
+
+    @unittest.skipUnless(common.jax_available, 'jax not available')
+    def test_the_default_rtol_follows_the_array_type(self):
+        """A pair 1e-7 apart (relative) is not close on numpy (default 1e-9) and close on jax, whose float32 rounding
+        is of that size."""
+        for name, (a, scaled) in self.pairs.items():
+            with self.subTest(cls=type(a).__name__):
+                b = scaled(1.0 + 1e-7)
+                self.assertFalse(bool(np.any(a.allclose(b))))
+                self.assertTrue(bool(np.all(a.to_jax().allclose(b.to_jax()))))
+                self.assertTrue(bool(np.all(b.to_jax().allclose(a.to_jax()))))
+
+    def test_a_stack_mismatch_raises(self):
+        var = self.pairs['variations'][0]
+        one = bvf.T3Variations(*(tuple(c[0] for c in cores) for cores in var.data))
+        for a, b in ((var, one), (one, var)):
+            with self.assertRaises(ValueError):
+                a.allclose(b)
+
+
+class TestNoMethodDefinedTwice(unittest.TestCase):
+    """No class body in the library defines a method twice: Python keeps the later definition and the earlier one is
+    dead code, silently (how three ``allclose`` methods lived on, the intended ones dead, 2026.2.0 to 2026.5.0).
+    Property setters and deleters (``@x.setter``) and ``@typing.overload`` stubs are legitimate repeats."""
+
+    def test_no_class_defines_a_method_twice(self):
+        root = pathlib.Path(t3.__file__).resolve().parent
+        found = []
+        for path in sorted(list(root.glob('*.py')) + list(root.glob('backend/*.py'))):
+            for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+                if isinstance(node, ast.ClassDef):
+                    names = collections.Counter(
+                        f.name for f in node.body
+                        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and not _is_legitimate_repeat(f))
+                    found += ['%s: %s.%s (%d times)' % (path.relative_to(root.parent), node.name, n, k)
+                              for n, k in names.items() if k > 1]
+        self.assertEqual(found, [])
+
+
+def _is_legitimate_repeat(f):
+    """A property's setter/deleter, or a ``typing.overload`` stub."""
+    for dec in f.decorator_list:
+        if isinstance(dec, ast.Attribute) and dec.attr in ('setter', 'deleter'):
+            return True
+        if (isinstance(dec, ast.Name) and dec.id == 'overload') or (isinstance(dec, ast.Attribute)
+                                                                    and dec.attr == 'overload'):
+            return True
+    return False
 
 
 def _array_fields(obj):
