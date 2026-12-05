@@ -1804,3 +1804,8 @@ Disk: 19 GB free now (8 GB when the session stopped).
      Recommended to the maintainer: delete the three older definitions (the ruling's intent and the changelog's
      claim), as a small fix of its own right after the corewise mask mini-arc, which then wires its mask into the
      surviving `UT3Variations.allclose`; a test that no class defines a method twice; a "Fixed" line for P19.
+193. **The maintainer on the doubled `allclose`** (2026-12-05, 12:53 CT): "Yes, do it as a small fix after the
+     mini-arc." After the corewise mask mini-arc lands: one small fix of its own: the three older definitions
+     deleted (`T3Frame`, `T3Variations`, `UT3Variations`), the mask wiring of `UT3Variations.allclose` on the
+     surviving definition, tests for the symmetric reference and the default tolerance, a test that no class
+     defines a method twice, a "Fixed" line for P19. Light: one implementer, one review, the gate once.

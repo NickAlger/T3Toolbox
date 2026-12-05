@@ -35,8 +35,14 @@ happened since, and where to pick up:**
   the floor) and writes `corewise_mask/HANDOVER.md`.** When it reports: back up the unreviewed tree (changed
   files by name; a branch `corewise-mask-unreviewed-backup`), commit the records, one review by the plan's
   reviewer (the diff; J2 bitwise on finite padding; the tests able to fail; the size against the plan); on sign-off
-  commit ("corewise: an optional mask ..."), squash onto `graded-messages`, push, CI, a line in `LOG.md`. Then
-  report to the maintainer; the pause of entry 183 holds for everything else. After his word: direct edits on a short side branch (no
+  commit ("corewise: an optional mask ..."), squash onto `graded-messages`, push, CI, a line in `LOG.md`. **Then, ordered by the maintainer (entries 192, 193): a small fix of its own, right after the mini-arc lands:
+  three classes (`T3Frame`, `T3Variations`, `UT3Variations`) define `allclose` twice and the OLDER definition
+  is the live one (since 2026.2.0): delete the three older definitions, put the mask wiring of
+  `UT3Variations.allclose` on the surviving one, tests for the symmetric reference and the default tolerance, a
+  test that no class defines a method twice, a "Fixed" line for P19; light (one implementer, one review, the gate
+  once).** Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
+  (entry 191: what is new has zero padding; a carried frame is returned untouched: `project` selects the
+  variations only): no fix ordered.** After his word: direct edits on a short side branch (no
   step scripts, no parts), one review, the gate (docs steps on a copy), squash, CI. **Also open with him:** the
   list of known padding gaps (given to him 2026-12-05; his rule: what a function returns has zero padding; what an
   object merely holds keeps its junk; no fix ordered yet), and a talk about process, after these two items.
