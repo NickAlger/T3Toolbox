@@ -1924,3 +1924,9 @@ eighteen: the design's reviewer wrote its
 first look before the note existed and the library change was the designer's reviewed prototype copied
 mechanically, so each part's review signed off in its first round; the tests, which the design described and did
 not write, were where the builders' judgement went, and where a reviewer found the one lost assertion.
+
+K6's CI (`e2dbba9b`, read on the records commit `48c47887` after it, the same code): green on both legs (py3.11 /
+numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs.
+
+K7 started (2026-12-04, 23:40): a fresh implementer orients, measures and writes `K7_DESIGN_NOTE.md` with its texts
+(`k7/prose_edits.md`); a fresh reviewer writes its own first look (`k7/REVIEWER_PRENOTES.md`) before seeing the note.
