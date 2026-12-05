@@ -1751,3 +1751,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      maintainer asked (entry 183). State: `graded-messages` at K7's squash (`37415450` code, `a6895a2e` records, and
      this records commit); the side branches `k5-wip`, `k6-wip`, `k7-wip` kept as the records of the parts; no agent
      running; nothing uncommitted of this arc's. The packing sub-arc, slices K0 to K7, is complete.
+189. **The maintainer lifts the pause for one mini-arc** (2026-12-05, 12:12 CT; his words: "Let's do a mini-arc where
+     we add an optional mask argument to the corewise functions. This should be very simple light edits and not
+     require sub-slices or extra machinery. I do not want to see this slice spill over into anything complicated.
+     ... (a) We survey the corewise functions and see which ones could benefit from a mask. (b) We add optional
+     mask= kwargs to these functions, which compares entries inside the mask only. mask=None means compare
+     everything as we do today. (c) We wire in the mask= kwargs where appropriate. We can do this slice with an
+     implementer/reviewer pair of Opus agents on medium effort. They do not need to do the required reading of
+     TuckerTensorTrain methods. I want to see their plan before they start implementing."). It answers the question
+     kept for the discussion (equality of uniform objects reading the padding). **Run light:** one implementer and
+     one reviewer, Opus, medium effort; a plan of a page or two (`corewise_mask/PLAN.md`), reviewed once, **shown
+     to the maintainer before any edit**; then direct edits on a short side branch, one review, the gate; no step
+     scripts, no parts. **His rule for padding, for the list of known gaps (his second item):** a function that
+     returns something returns it with zero padding in the junk slots; an object that only holds what the user
+     gave keeps it with whatever junk it came with. His third item (process) after these two.

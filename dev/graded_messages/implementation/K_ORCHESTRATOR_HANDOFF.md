@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 11:22 CT: K7 and the packing sub-arc complete; PAUSED at the maintainer's word)
+## 0. RESUME HERE (written 2026-12-05, 12:12 CT: K0 to K7 complete; a mini-arc on corewise masks in its plan phase; otherwise paused)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -24,8 +24,17 @@ happened since, and where to pick up:**
 - **K7, the guards: DONE** (2026-12-05, 11:22 CT; `LOG.md`, "K7 complete"; entries 175 to 187; the side branch
   `k7-wip` kept local and on the remote as the record of the parts). **The packing sub-arc, slices K0 to K7, is
   complete.**
-- **THE MAINTAINER'S INSTRUCTION (2026-12-05, entry 183): "Once K7 is complete, please pause." STOP HERE. Start no
-  further slice and launch no agent. K7's CI is read and green on both legs (`LOG.md`); the report to him is made. Wait for his word.**
+- **The pause of entry 183 holds for the arc's slices** (no `from_t3` slice, no seed-route slice, no P17 until
+  the maintainer says so). **He lifted it for one mini-arc (entry 189, 2026-12-05, 12:12 CT): an optional `mask=`
+  argument on the corewise functions** ("very simple light edits ... I do not want to see this slice spill over
+  into anything complicated"): (a) survey `t3toolbox/corewise.py`; (b) `mask=` on the functions that compare or
+  reduce, `None` meaning today's behaviour; (c) wire it in where a uniform object calls them. One implementer and
+  one reviewer, Opus, **medium effort**, no required reading of the tensor class. **State: the implementer is
+  writing `corewise_mask/PLAN.md` (a page or two); then one review of the plan; THEN SHOW THE PLAN TO THE
+  MAINTAINER AND WAIT FOR HIS WORD before any edit.** After his word: direct edits on a short side branch (no
+  step scripts, no parts), one review, the gate (docs steps on a copy), squash, CI. **Also open with him:** the
+  list of known padding gaps (given to him 2026-12-05; his rule: what a function returns has zero padding; what an
+  object merely holds keeps its junk; no fix ordered yet), and a talk about process, after these two items.
 - **What would come next, only on his word, before P17:** the small `from_t3` slice and **the seed-route slice for
   `c`** (entries 144, 145; `dev/validator/FOR_THE_REFACTOR.md` item 1), each with plan and implementation phases;
   then P17, P18, P19 (P19's accumulated list is in the `LOG.md` entries "K2 complete" to "K7 complete", under
