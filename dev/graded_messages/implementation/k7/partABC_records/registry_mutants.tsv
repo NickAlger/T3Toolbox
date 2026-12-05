@@ -1,0 +1,30 @@
+none	0	7 passed, 111 subtests passed in 2.11s
+y	13	13 failed, 7 passed, 98 subtests passed in 3.00s
+w	47	47 failed, 7 passed, 64 subtests passed in 2.11s
+full_weight	2	2 failed, 7 passed, 109 subtests passed in 2.09s
+D	48	48 failed, 7 passed, 63 subtests passed in 2.15s
+U	16	16 failed, 7 passed, 95 subtests passed in 2.11s
+L	50	50 failed, 7 passed, 61 subtests passed in 2.14s
+R	18	18 failed, 7 passed, 93 subtests passed in 2.31s
+V	7	7 failed, 7 passed, 104 subtests passed in 2.13s
+H	7	7 failed, 7 passed, 104 subtests passed in 2.11s
+D_dot	13	13 failed, 7 passed, 98 subtests passed in 2.14s
+L_dot	13	13 failed, 7 passed, 98 subtests passed in 2.11s
+Vc	1	1 failed, 7 passed, 110 subtests passed in 2.09s
+held	6	6 failed, 7 passed, 105 subtests passed in 2.08s
+exit	2	2 failed, 7 passed, 109 subtests passed in 2.12s
+oracle	1	1 failed, 7 passed, 110 subtests passed in 2.13s
+unscale	2	2 failed, 7 passed, 109 subtests passed in 2.09s
+product	61	61 failed, 7 passed, 1 warning, 50 subtests passed in 2.11s
+product_D	45	45 failed, 7 passed, 66 subtests passed in 2.10s
+product_D_finite	0	7 passed, 111 subtests passed in 2.10s
+dirty_noop	45	45 failed, 7 passed, 66 subtests passed in 2.14s
+uniform_junk_off	3	3 failed, 7 passed, 108 subtests passed in 2.10s
+frontend_batch_junk_off	1	1 failed, 7 passed, 110 subtests passed in 2.13s
+packed_junk_off	1	1 failed, 7 passed, 110 subtests passed in 2.13s
+uniformcase_finite	1	1 failed, 6 passed, 111 subtests passed in 2.12s
+new_name_ut3	1	1 failed, 6 passed, 111 subtests passed in 2.11s
+new_name_utv	2	2 failed, 5 passed, 111 subtests passed in 2.13s
+stale_entry	1	1 failed, 6 passed, 111 subtests passed in 2.10s
+known_no_reason	1	1 failed, 6 passed, 111 subtests passed in 2.11s
+leaves_empty	6	6 failed, 7 passed, 105 subtests passed in 2.18s

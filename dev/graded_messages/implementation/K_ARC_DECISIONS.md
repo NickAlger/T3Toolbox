@@ -1693,3 +1693,57 @@ Disk: 19 GB free now (8 GB when the session stopped).
      library changes and the tests that pin them (new refusals, the same-frame guard's fix: reviewed alone); then
      part ABC, the registry, the junk module, the shared helpers, the two controls and the page (tests and one
      page only). One part would not do: the registry fails on today's library, by the guard's bug.
+182. **From the K7 build reviewer's preparation** (2026-12-05, 05:20 CT; its tools on the designer's draft: the
+     guard's rows as designed, the refusal rows and their fixes, 1,396 malformed calls with none going from refused
+     to running and every newly refused one under the designed rules, 550 and 384 arrays bitwise). Three points,
+     ruled, the first two built in part D: **(1)** a trial tangent at the model's frame padded wider is refused,
+     rightly, but with the new words "other rank masks", which are false there: the guard compares the masks only
+     once the supercores' shapes agree, so that today's words ("different core shapes") stay for that case.
+     **(2)** A number as a member of a sample still ran on the oracle's sums-only query while the engine refuses
+     it: the reader refuses it there too (one check), so that the verdict is one whatever is asked. **(3)** The
+     stores' refusal is by the rule "not a tuple or a list" on a ragged frame and "not one array" on a uniform one,
+     so a generator as a store, which ran in four readers, is refused: P19's line states the rule, not an example.
+     Not taken: masking both frames when they are the same object costs nothing measurable.
+183. **The maintainer's instruction** (2026-12-05, 05:21 CT): "Once K7 is complete, please pause." When K7 is
+     squashed, pushed, its CI read and the log's entry written, no further slice is started and no agent launched:
+     I report that K7 and the packing sub-arc K0 to K7 are complete, and wait for his word.
+184. **K7's part D signed off by its reviewer in round 1** (2026-12-05, 07:42 CT; no blocking or should-fix finding).
+     Its evidence: the remake equal to the working tree; the suite on a frozen copy (2,066 passed, 96,054 subtests;
+     by label 2,052 nodes the same, 20 new, K5's pinned store test replaced, 34 rows added to one test, one
+     duplicate row dropped: checked a true duplicate); **the guard on a matrix of 834 rows, every row as designed**
+     (junk in a frame's padding, a value copy and a stacked tangent accepted in all three modes with the model's
+     own values; a moved real slot refused in safe mode only; other rank masks and other mode sizes refused in
+     every mode; a frame padded wider keeping its old words; the ragged guard unchanged; no cost measurable);
+     **388 refusal rows by their whole messages, all 38 named fixes run to their end**; 1,396 malformed calls
+     (nothing that failed now runs; everything newly refused under the designed rules); no value moved (550 and
+     384 arrays; the builder's 5,657 cases rerun); 28 of 28 mutants. **Its minor is fixed in K7 as one text step
+     (`D12`):** two docstrings of `fitting.py` still call the same-frame guard numerical and skipped under
+     `unsafe()` or a trace, which a user could rely on wrongly now that other shapes, mode sizes and rank masks are
+     refused always. Not taken: masking both frames when they are one object (0.07 ms a call).
+185. **K7's part D approved and committed on `k7-wip`** (2026-12-05, 07:44 CT; `8293413d`), with the text step `D12`: I
+     read its diff on the tree (the two docstrings now say: other core shapes, mode sizes or rank masks refused
+     always; other values on the real slots by the numerical check of safe mode). For P19, from the builder's scan:
+     `docs/numerical_contracts.md`'s row on `fitting.LocalModel` ("checked numerically") and two decision-record
+     sentences in the contributor catalog state the old behaviour.
+186. **From part ABC's reviewer's preparation** (2026-12-05, 08:03 CT; on its own remake: all 60 rows that are not
+     known gaps bitwise equal between their clean and junk runs; the junk landing in every padded slot by a check
+     that derives the real regions independently; the registry mutated six ways still killing every one of 19
+     library mutants, so it has no single point of vacuity; the page followed from a new function without a case
+     to a green registry). **Three small points taken, as one more step of part ABC (tests and the page only):**
+     a row for a frame supplied by the caller (`local_model(frame=)`, `newton_cg(start_frame=)`: the same kind of
+     code as the guard part D fixed; it holds today; about two lines); an assertion that every row compares at
+     least one array (a row returning a type the registry does not read would otherwise compare nothing); the
+     page's sentence that every case asserts zero padding made exact (where a row names its padding). **Not
+     taken** (observations): the junk generator's order under plain `unittest`; the helpers' landing test reading
+     one member per helper; an unused counter. Recorded for the backlog with the corewise gap: `UT3Tangent.to_ut3`
+     and the frontend batch's `take` pass padding through (real values equal).
+187. **K7's part ABC approved and committed on `k7-wip`** (2026-12-05, 11:22 CT; `955290e5`; signed off in round 1,
+     no finding). The reviewer's evidence: the remake equal to the frozen tree, no library line changed; the suite
+     with the last step (2,073 passed, 96,165 subtests); the tally against part D's reviewed run (every node the
+     same, the registry's 7 tests new; one test's labels carrying the junk kind: its real inputs unchanged, its
+     padding now non-finite, so it tests more and loses nothing); the registry restoring the global random state
+     exactly; **62 rows bitwise equal clean against junk, the 4 known rows differing in their padding only: no
+     leak**; its own landing check; all 66 rows calling the function they name; the builder's 29 mutant rows at
+     their counts; the registry mutated itself still killing every library mutant; the seed check; the page
+     followed as a contributor would; the slow tier, the docs on a copy, the floor. **K7 is complete on the side
+     branch: D `8293413d`, ABC `955290e5`. With it the packing sub-arc, slices K0 to K7, is complete.**

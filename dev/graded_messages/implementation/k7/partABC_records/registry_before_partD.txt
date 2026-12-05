@@ -1,0 +1,5 @@
+SUBFAILED(name="LocalModel.gn_hessian (a user's trial tangent)", row=0) tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+SUBFAILED(name="LocalModel.jacobian (a user's trial tangent)", row=0) tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+SUBFAILED(name="LocalModel.quadratic (a user's trial tangent)", row=0) tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+SUBFAILED(name="LocalModel.retract (a user's trial tangent)", row=0) tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+4 failed, 7 passed, 105 subtests passed in 2.64s

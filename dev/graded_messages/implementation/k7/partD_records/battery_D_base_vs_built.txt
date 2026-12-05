@@ -1,0 +1,2 @@
+# battery_D compare: 5657 cases (0 raised)
+5657 cases compared, 0 differ

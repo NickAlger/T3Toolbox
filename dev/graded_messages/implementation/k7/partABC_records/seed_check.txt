@@ -1,0 +1,4 @@
+test_uniform_probing.py forward vs reverse (r2_seed_check.sh, built tree): tests with junk: 17 forward, 17 reverse; the same junk in both orders: 17; differing: 0
+the same, _hostile.rng's per-test reset removed (a module-global counter): the same junk in both orders: 0; differing: 17
+built tree after ABC4 (k7/r2_seed_check.sh, tests/test_uniform_probing.py): tests with junk: 17 forward, 17 reverse; the same junk in both orders: 17; differing: 0
+the same, _hostile.rng's per-test reset removed (a module-global counter): the same junk in both orders: 0; differing: 17

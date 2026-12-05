@@ -386,9 +386,10 @@ against it:
    (the uniform tensor's and tangent's sampling methods, the uniform local model's operations, the optimizers on a
    uniform point). Each case calls the function twice, on clean inputs and on the same inputs with junk in every
    padded slot (`+inf`, `-inf`, `nan` in data, and in cores where a mask is held, so that a product is told from a
-   selection; finite junk in the cores of code that masks by a product), and asserts the outputs bitwise equal,
-   finite, and zero in their padding, judged by real regions derived from the ragged inputs. A case that does not
-   hold yet is a *known* row, with its reason, its fix and its owner.
+   selection; finite junk in the cores of code that masks by a product), and asserts the outputs bitwise equal and
+   finite, and, where the row names its output's padding, that padding exactly zero (the engine's and the oracle's
+   rows name none: their outputs are held equal to the clean run's); every real region is derived from the ragged
+   inputs. A case that does not hold yet is a *known* row, with its reason, its fix and its owner.
 3. **The shared helpers build hostile objects by default**: `UniformCase`, `_fits.uniform`, `_fits.frontend_batch`
    and `_derivative_data`'s packing put junk in the padding (`tests/_hostile.py`); a test whose subject is the zeros
    passes `junk=False`.
@@ -412,6 +413,11 @@ against it:
   two sampling modules (it is not enumerated); a test of an existing function written with the library's
   constructors (clean padding only); an edit on a path that neither a registered case nor a helper-built test runs.
 ```
+
+**Changed after the sign-off** (2026-12-05, decision 186; part ABC's step `ABC4`): item 2's sentence on the
+outputs ("bitwise equal, finite, and zero in their padding") made exact, as the registry's module docstring has
+it: zero only where a row names its output's padding; the engine's and the oracle's rows name none. The reason:
+the build reviewer's point that the sentence claimed more than the test asserts.
 
 ### 2.3 The checklist (`:160-171`): item 3 becomes
 
@@ -465,3 +471,20 @@ page is done by K7; and the CHANGELOG lines: G-1 "Fixed" (released since 2026.2.
 refusal, in safe mode, of a tangent whose frame differs only in its padding, and the silent acceptance, in unsafe mode
 and under `jit`, of a tangent at a frame of other rank masks; the changed words of
 §0, the new refusals F1 to F6).
+
+## 6. Added after part D's sign-off (2026-12-05; the build review's minor): the guard's two docstrings in `fitting.py`
+
+Step `k7/steps/stepD12_guard_texts.py`, texts only. Since part D the frontend local model's same-frame guard refuses
+other core shapes, mode sizes or rank masks always, and only other values on the real slots by the numerical check.
+
+- The module docstring. Before: "a step at a different frame raises the numerical same-frame guard (skipped under
+  ``safety.unsafe()`` / a jax trace), like :py:class:`~t3toolbox.manifold.T3Tangent`." After: "a step at a different
+  frame is refused by the same-frame guard, like :py:class:`~t3toolbox.manifold.T3Tangent`'s: other core shapes, mode
+  sizes or rank masks always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other
+  values on the real slots by a numerical check (made in safe mode, skipped under ``safety.unsafe()`` and a jax
+  trace)."
+- `LocalModel`'s class docstring. Before: "must be a tangent at :py:attr:`frame` (the same-frame guard, numerical,
+  skipped under ``safety.unsafe()`` and a jax trace)." After: "must be a tangent at :py:attr:`frame`. The same-frame
+  guard refuses other core shapes, mode sizes or rank masks always (a structural check, in safe mode, under
+  ``safety.unsafe()`` and under a jax trace), other values on the real slots by a numerical check (made in safe mode,
+  skipped under ``safety.unsafe()`` and a jax trace)."

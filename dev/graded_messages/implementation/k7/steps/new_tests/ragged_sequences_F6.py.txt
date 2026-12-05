@@ -1,0 +1,76 @@
+
+
+class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
+    """K7 (G-4, F6; decisions 179, 180): a member of a ragged probe or apply sample that is not an array (``None``, a
+    string, a list, a tuple, a dict) is refused on entry by ``_require_ragged_engine_sample``, which the engine calls
+    and the oracle's own sums call without the engine: one ``TypeError`` whatever is asked, ``f`` or ``y_block_sumsq``
+    (until K7 a list or a tuple crashed deep in a contraction with an ``AttributeError``, the others met the shape's
+    ``ValueError``, and the oracle's own sums ran on all five). The fix, the member as an array, gives the call on
+    arrays. A number keeps the shape's ``ValueError``; the entries index's members may still be lists (K3); a traced
+    sample runs under ``jax.jit``."""
+
+    SHAPE = (4, 5, 3)
+
+    def setUp(self):
+        np.random.seed(0)
+        self.rng = np.random.default_rng(0)
+        self.x = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1))
+        self.frame = t3m.MANIFOLD.frame(self.x)
+        self.variations = t3m.MANIFOLD.randn(self.frame).variations
+        self.ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
+        self.y = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
+        self.members = (('None', None), ('a str', 'abc'), ('a list', self.ww[1].tolist()),
+                        ('a tuple', tuple(map(tuple, self.ww[1].tolist()))), ('a dict', {'a': 1}))
+
+    def calls(self):
+        '''(label, the call on a sample): the engine for both kinds, the ragged sampling functions, the oracle on f and
+        on its own sums alone.'''
+        oracle = LeastSquaresOracle()
+        batch = lambda s: LeastSquaresBatch('probe', (), tuple(s), tuple(self.y))
+        return (
+            ('the engine, probe', lambda s: sv.sampling_variables('probe', self.x.data, s, ('z',))[0]),
+            ('the engine, apply', lambda s: sv.sampling_variables('apply', self.x.data, s, ('z',))[0]),
+            ('t3_probe', lambda s: probing.t3_probe(self.x.data, s)),
+            ('t3_apply', lambda s: apply.t3_apply(self.x.data, s)),
+            ('tv_probe', lambda s: probing.tv_probe(self.frame.data, self.variations.data, s)),
+            ('the oracle, f', lambda s: oracle.query(self.x.data, batch(s), ('f',))[0]),
+            ('the oracle, its own sums alone', lambda s: oracle.query(self.x.data, batch(s), ('y_block_sumsq',))[0]),
+        )
+
+    def test_each_reader_refuses_it_and_the_fix_runs(self):
+        for label, call in self.calls():
+            want = call(self.ww)
+            for kind, member in self.members:
+                sample = [self.ww[0], member, self.ww[2]]
+                with self.subTest(call=label, member=kind):
+                    with self.assertRaises(TypeError) as caught:
+                        call(sample)
+                    self.assertEqual(str(caught.exception), 'sampling_variables: every input is one array (numpy or '
+                                     'jax); w[1] is a %s' % type(sample[1]).__name__)
+                    if kind in ('a list', 'a tuple'):                     # the fix: the member as an array
+                        got = call([sample[0], np.asarray(sample[1]), sample[2]])
+                        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(_leaves(got), _leaves(want))))
+
+    def test_a_number_keeps_the_shape_s_value_error(self):
+        '''Where the members' shapes are read: the oracle's own sums read none of them (only W, off the first), and a
+        number passes ``packing._is_member``, so they run on it, as before K7.'''
+        for label, call in self.calls()[:-1]:
+            with self.subTest(call=label):
+                with self.assertRaises(ValueError) as caught:
+                    call([self.ww[0], 3.0, self.ww[2]])
+                self.assertTrue(str(caught.exception).startswith('sampling_variables: every input must have the '
+                                                                 'sample stack W'), str(caught.exception))
+
+    def test_an_entries_index_member_may_still_be_a_list(self):
+        index = tuple(self.rng.integers(0, n, size=6) for n in self.SHAPE)
+        (want,) = sv.sampling_variables('entries', self.x.data, index, ('z',))
+        (got,) = sv.sampling_variables('entries', self.x.data, (index[0], index[1].tolist(), index[2]), ('z',))
+        self.assertTrue(np.array_equal(got, want))
+
+    @unittest.skipUnless(jax_available, 'jax is not installed')
+    def test_a_traced_sample_runs_under_jit(self):
+        f = jax.jit(lambda ww: sv.sampling_variables('probe', self.x.data, ww, ('z',))[0])
+        got = f([jnp.asarray(w) for w in self.ww])
+        want = sv.sampling_variables('probe', self.x.data, self.ww, ('z',))[0]
+        for a, b in zip(got, want):
+            self.assertTrue(np.allclose(np.asarray(a), b, rtol=1e-5, atol=1e-5))         # float32 under jax

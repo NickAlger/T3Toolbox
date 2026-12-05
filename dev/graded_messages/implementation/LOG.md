@@ -1930,3 +1930,56 @@ numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs.
 
 K7 started (2026-12-04, 23:40): a fresh implementer orients, measures and writes `K7_DESIGN_NOTE.md` with its texts
 (`k7/prose_edits.md`); a fresh reviewer writes its own first look (`k7/REVIEWER_PRENOTES.md`) before seeing the note.
+
+### K7 complete (2026-12-05, 11:22 CT): the guards. The packing sub-arc K0 to K7 is complete
+
+The squash of the side branch `k7-wip` (kept local and on the remote as the record of the parts: `8293413d` part D,
+`955290e5` part ABC). **The design changed direction once, at the maintainer's word** (`K_ARC_DECISIONS.md` 175 to
+181): revision 0 proposed a plugin, installed from `conftest.py`, that wrapped the library in every test run; he
+judged it out of proportion ("automatically preventing drift in the uniform layer padding is a small goal in the
+grand scheme of the library, but the proposed solution involves a complete restructuring of the way testing is
+done") and confirmed a lean design, which was then signed off in two more rounds (`K7_DESIGN_NOTE.md` revision 2,
+`k7/prose_edits.md`, `K7_DESIGN_REVIEW_r1.md` to `_r3.md`, `K7_DESIGN_RESPONSE_r1.md`, `_r2.md`). The measurement
+that settled it: with K5's dedicated junk tests left on, today's suite already kills every one of 18 mutants that
+drop a mask at a door; what was unguarded was narrow (a new public uniform function with no junk case; code
+outside the doors that reads padded data given by the caller). **Built in two parts**, each as step scripts in
+`k7/steps/`, each signed off in its first review round (`K7_partD_HANDOVER.md`, `K7_partD_REVIEW_r1.md`;
+`K7_partABC_HANDOVER.md`, `K7_partABC_REVIEW_r1.md`; entries 182 to 187).
+**What K7 is.** *The guard against erosion:* `tests/test_junk_coverage.py`, a registry of the public uniform
+sampling surface (22 names enumerated from the library, so that a new public function without a case fails; 36
+frontend entries listed by hand; 66 rows, 4 of them known gaps with their reason and fix), each row one call made
+twice by the test itself, with clean padding and with junk in every padded slot (non-finite where a mask is held),
+the real parts bitwise equal and the output's padding zero where the row names it; about two seconds; the four
+shared test helpers hostile by default with a keyword to opt out (`tests/_hostile.py`); the rule written once in
+`docs/contributor/testing_strategy.md`. Nothing is wrapped; no library line serves the guard. *A library bug found
+by it and fixed:* the frontend `LocalModel`'s same-frame guard on a uniform point compared frames unmasked: it
+refused a tangent whose frame differed only in the padding (safe mode) and accepted a tangent at a frame of other
+rank masks (under `safety.unsafe()` and a trace), both since 2026.2.0; it now compares shapes, mode sizes and rank
+masks always and the masked frames numerically in safe mode. *Structural refusals:* a frame's stores by their
+container on both layers; a member of a ragged sample that is not an array (where the ragged engine, `t3_probe`,
+`t3_apply` and the oracle crashed in a contraction), and a member with no axis on every query; a few refusal
+messages reworded so that the fix they name is true (`.unpack()`; the frame's widths). *Sentences:* two stated
+preconditions; `corewise_equal` compares the stored arrays.
+**Values:** nothing moves (5,657 cases; 550 and 384 arrays; the registry's 62 rows).
+**Evidence at the end:** suite 2,073 passed, 7 skipped, 1 xfailed, 96,165 subtests; slow tier on its three files 85
+passed, 28,831 subtests; module doctests 349; quickstart; 47 pages and Sphinx 0 warnings on a copy made from the
+commit; 14 examples; the guard on a matrix of 834 rows; 388 refusal rows with all 38 named fixes run; 1,396
+malformed calls (nothing that failed now runs; everything newly refused under the designed rules); the local floor
+environment green.
+**What the lean design does not catch, by decision:** a new inline test of an existing function exercises it with
+clean padding only; an edit on a path that neither a registered case nor a helper-built test runs; a function in a
+new module until the module is added to the registry's list.
+**Carried.** *The backlog (the audit of the uniform retractions):* the uniform corewise geometry passes its start's
+padding through (`retract`, `project`, and so the corewise optimizers' results: the registry's 4 known rows, the
+fix named there: one selection in the corewise retraction); `UT3Tangent.to_ut3` and the frontend batch's `take`
+pass padding through (real values equal). *P19:* a "Fixed" line for the same-frame guard, naming both halves; the
+new refusals stated by their rules (a generator as a store, which ran in four readers, is refused);
+`docs/numerical_contracts.md`'s row on `fitting.LocalModel` and two sentences of the contributor catalog; the
+changed words (`K7_partD_HANDOVER.md` §5). *For the discussion after the arc:* whether `corewise_equal` on a
+uniform object should read the real parts only (an object with `nan` in its padding is unequal to itself; K7
+documents it and changes nothing).
+**Process, for the discussion after the arc:** the orchestrator took a design to the maintainer that was out of
+proportion to its goal, having let a proxy (the share of engine calls that see junk) stand for the goal and passed
+on a number measured with the existing guards switched off (entry 177); the correction cost one revision and made
+the slice smaller and its reviews shorter. A reviewer writing its first look before the design existed again paid
+for itself (the same bug and the same census found independently).

@@ -1,0 +1,5 @@
+3. **garbage-padded-input** robustness (clean == dirty), for every uniform op: finite garbage where the op masks by a
+   product (the rest of the uniform library), `inf`/`nan` where it selects (the sampling layer); its tests build
+   their inputs with the hostile helpers (`tests/_hostile.py`) or junk them themselves. A sampling name or a frontend
+   entry point that takes padded objects also gets a case in `tests/test_junk_coverage.py` (a new name of
+   `ut3_sampling` / `utv_sampling` fails until it has one);

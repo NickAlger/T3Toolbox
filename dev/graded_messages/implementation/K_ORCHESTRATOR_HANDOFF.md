@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 03:25 CT, in K7's plan phase, a decision with the maintainer)
+## 0. RESUME HERE (written 2026-12-05, 11:22 CT: K7 and the packing sub-arc complete; PAUSED at the maintainer's word)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -21,23 +21,20 @@ happened since, and where to pick up:**
   side branch `k6-wip` kept local and on the remote as the record of the parts). **If `LOG.md` has no line on K6's
   CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other pushes while it runs),
   and add the line.
-- **K7, the guards, is in its plan phase** (`K7_DESIGN_NOTE.md` revision 0; `k7/REVIEWER_PRENOTES.md`;
-  `K7_DESIGN_REVIEW_r1.md`; entries 175 to 177). **State (2026-12-05, 03:55 CT): the maintainer rejected the
-  direction of revision 0's mechanism** (a `conftest.py` plugin wrapping the library in every test run: "an
-  overly complicated solution" to "a small goal"; entry 177) **and I withdrew my recommendation for it. The lean
-  design is confirmed by him (entry 178: "This sounds about right."):** (A) one coverage test: a registry of the public
-  uniform sampling surface (the plan's list enumerated from the modules, and a short hand-written list of the
-  frontend's entry points), each case run with hostile and with clean padding built by the test itself; (B) only
-  the shared test helpers hostile by default, with a keyword to opt out; (C) the rule written once in
-  `docs/contributor/testing_strategy.md`; (D) what never depended on the mechanism (the same-frame guard's fix,
-  the refusals of entry 176, the carried tests). No plugin; no classification of every module. **A second
-  implementer writes that as revision 1 with six measurements for his decision** (`K7_DESIGN_RESPONSE_r1.md`);
-  then a FRESH reviewer makes round 2 (the first reviewer is out of context; its carry-over says what to rerun
-  first; **tell it the plugin is withdrawn and why, and ask it to hold the lean design to the goal, not to
-  coverage numbers**). Nothing is built before the design's sign-off and my approval. Then, as every slice: the build
-  as step scripts on a side branch `k7-wip`; the docs steps of the gate on a copy made from the commit (entry
-  172). **A lesson for the orchestrator (entry 177): weigh a design against the size of its goal before taking it
-  to the maintainer; a number measured with the existing guards switched off is not evidence for a new guard.**
+- **K7, the guards: DONE** (2026-12-05, 11:22 CT; `LOG.md`, "K7 complete"; entries 175 to 187; the side branch
+  `k7-wip` kept local and on the remote as the record of the parts). **The packing sub-arc, slices K0 to K7, is
+  complete.**
+- **THE MAINTAINER'S INSTRUCTION (2026-12-05, entry 183): "Once K7 is complete, please pause." STOP HERE. Start no
+  further slice and launch no agent. If `LOG.md` has no line on K7's CI, read CI on both legs for the squash
+  commit on `graded-messages` and add the line (that is part of completing K7); then report to him and wait for
+  his word.**
+- **What would come next, only on his word, before P17:** the small `from_t3` slice and **the seed-route slice for
+  `c`** (entries 144, 145; `dev/validator/FOR_THE_REFACTOR.md` item 1), each with plan and implementation phases;
+  then P17, P18, P19 (P19's accumulated list is in the `LOG.md` entries "K2 complete" to "K7 complete", under
+  "Carried", and in each slice's last handover). After the whole arc: the discussion of `K_ARC_DECISIONS.md` with
+  him (items marked "for the discussion after the arc" in the log).
+- **A lesson for the orchestrator (entry 177): weigh a design against the size of its goal before taking it to the
+  maintainer; a number measured with the existing guards switched off is not evidence for a new guard.**
 - **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
   slice for `c`** (entries 144, 145), then P17, P18, P19.
 - **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which

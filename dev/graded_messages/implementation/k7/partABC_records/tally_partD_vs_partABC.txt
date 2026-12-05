@@ -1,0 +1,24 @@
+baseline: 2074 nodes {'PASSED': 2066, 'SKIPPED': 7, 'SUBPASSED': 96054, 'XFAIL': 1}
+new:      2081 nodes {'PASSED': 2073, 'SKIPPED': 7, 'SUBPASSED': 96163, 'XFAIL': 1}
+  tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+      baseline {}
+      new      {'SUBPASSED': 37, 'PASSED': 1}
+  tests/test_junk_coverage.py::TestJunkCases::test_the_junk_landed
+      baseline {}
+      new      {'SUBPASSED': 40, 'PASSED': 1}
+  tests/test_junk_coverage.py::TestJunkCases::test_the_surface
+      baseline {}
+      new      {'SUBPASSED': 27, 'PASSED': 1}
+  tests/test_junk_coverage.py::TestTheHelpersJunk::test_each_helper_junks_its_padding
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_junk_coverage.py::TestTheRegistry::test_a_new_public_function_is_caught
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_junk_coverage.py::TestTheRegistry::test_every_known_row_has_its_reason_fix_and_owner
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_junk_coverage.py::TestTheRegistry::test_every_name_has_a_case
+      baseline {}
+      new      {'PASSED': 1}
+7 nodes differ
