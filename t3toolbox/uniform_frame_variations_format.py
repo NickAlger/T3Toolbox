@@ -699,7 +699,7 @@ class UT3Variations(common.ExplicitEquality):
     ) -> NDArray:  # bool, shape = stack_shape (K+C); scalar unstacked; reduce with .all()
         """True where the MASKED variation supercores are numerically equal (coordinate-level,
         padding don't-care), per stack element (norm-based ``atol + rtol * max`` reference).
-        Different shape or rank masks raise. Bitwise incl. padding: :py:meth:`corewise_equal`;
+        Different shape or rank masks raise. Bitwise on the real slots: :py:meth:`corewise_equal`;
         ``==`` is undefined."""
         if self.shape != other.shape or not cw.corewise_equal(self.masks.data, other.masks.data):
             raise ValueError('UT3Variations.allclose: different shape or rank masks')
@@ -708,12 +708,14 @@ class UT3Variations(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(True, use_jax)
-        def sq(pair):   # (tucker (d,)+stack+(nU,N), tt (d,)+stack+(rL,nD,rR)) -> stack
-            tk, tt = pair
-            return (xnp.sum(tk * tk, axis=(0, -2, -1)) + xnp.sum(tt * tt, axis=(0, -3, -2, -1)))
-        a, b = self.apply_masks().supercores, other.apply_masks().supercores
-        dn = sq(tuple(x - y for x, y in zip(a, b))) ** 0.5
-        rn = xnp.maximum(sq(a), sq(b)) ** 0.5
+        real = common._supercore_real_slots(masking.ufv_apply_variations_masks, self.supercores,
+                                            (self.shape, self.masks.data))   # HOST bool: the padding selected away
+        sq = lambda u, v: cw.corewise_stack_dot(u, v, 1 + len(self.stack_shape),   # (d,)+stack+core -> stack
+                                                mask=real).sum(axis=0)
+        a, b = self.supercores, other.supercores
+        diff = cw.corewise_sub(a, b)
+        dn = sq(diff, diff) ** 0.5
+        rn = xnp.maximum(sq(a, a), sq(b, b)) ** 0.5
         return dn <= atol + rtol * rn
 
     def corewise_equal(
@@ -895,24 +897,6 @@ class UT3Variations(common.ExplicitEquality):
         for a same-mask (single-frame) stack; see ``docs/uniform_masks_vs_ranks.md``."""
         tkv, ttv, shape, masks = ufv_operations.ufv_variations_sum_stack(self.data, axis)
         return UT3Variations(tkv, ttv, shape, UT3VariationsMasks(*masks))
-
-    def allclose(self, other: 'UT3Variations', rtol: float = 1e-9, atol: float = 0.0) -> NDArray:  # bool array, stack
-        """``True`` (per stack element) if ``other`` matches ``self`` on the **real (masked)** content.
-
-        The comparison is ``||self - other|| <= atol + rtol * ||other||``, the corewise (Euclidean)
-        norm reduced over the **non-stack** axes -- the leading mode index ``d`` and the core axes --
-        keeping the stack (reduce with ``.all()`` for a single verdict)."""
-        n_stack = len(self.stack_shape)
-        use_jax = self.contains_jax or other.contains_jax
-        xnp, _, _ = get_backend(True, use_jax)
-
-        real = common._supercore_real_slots(masking.ufv_apply_variations_masks, self.supercores,
-                                            (self.shape, self.masks.data))   # HOST bool: the padding selected away
-        stack_norm = lambda sc: xnp.sqrt(cw.corewise_stack_dot(sc, sc, 1 + n_stack, mask=real).sum(axis=0))
-
-        dn = stack_norm((self - other).supercores)              # `-` checks the structure, as before
-        rn = stack_norm(other.supercores)
-        return dn <= atol + rtol * rn
 
     # ------------------------------------------------------------- constructors (fill complete; masks optional)
     @staticmethod

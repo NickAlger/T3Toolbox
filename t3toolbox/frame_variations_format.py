@@ -801,19 +801,6 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         """
         return self.consistency_residual <= rtol
 
-    def allclose(self, other: 'T3Frame', rtol: float = 1e-9, atol: float = 0.0) -> NDArray:  # bool array, stack_shape
-        """``True`` (per stack element) if ``other`` represents the same base point as ``self`` (gauge-invariant).
-
-        Compares the *represented* base points, not the cores: ``||self.to_t3() - other.to_t3()|| <=
-        atol + rtol * ||other.to_t3()||`` in the dense Frobenius norm (via
-        :py:meth:`TuckerTensorTrain.norm`, no densification), **per stack element** (reduce with ``.all()``
-        for a single verdict). Invariant to the orthogonal/gauge
-        representation -- two different orthogonal bases for the same point compare equal.
-        """
-        dn = (self.to_t3() - other.to_t3()).norm()
-        rn = other.to_t3().norm()
-        return dn <= atol + rtol * rn
-
 
 
 
@@ -1105,6 +1092,9 @@ class T3Variations(common.ExplicitEquality):
         """True where the variation cores are numerically equal (coordinate-level), per stack
         element: ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` in the corewise
         norm. Structural mismatches raise. Bitwise: :py:meth:`corewise_equal`; ``==`` is undefined."""
+        if self.stack_shape != other.stack_shape:   # the corewise ops would broadcast it
+            raise ValueError('T3Variations.allclose: different stack shapes %s and %s'
+                             % (self.stack_shape, other.stack_shape))
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
@@ -1188,17 +1178,6 @@ class T3Variations(common.ExplicitEquality):
     def __neg__(self) -> 'T3Variations':
         """Corewise negation."""
         return T3Variations(*cw.corewise_neg(self.data))
-
-    def allclose(self, other: 'T3Variations', rtol: float = 1e-9, atol: float = 0.0) -> NDArray:  # bool array, stack
-        """``True`` (per stack element) if ``other`` holds the same variations as ``self``, corewise.
-
-        Checks ``||self - other|| <= atol + rtol * ||other||`` in the **stack-vectorized** corewise norm
-        (:py:func:`t3toolbox.corewise.corewise_stack_norm`), one verdict per stack slice (reduce with
-        ``.all()`` for a single bool). Split-agnostic, like all :py:class:`T3Variations` operations.
-        """
-        dn = cw.corewise_stack_norm((self - other).data, len(self.stack_shape))
-        rn = cw.corewise_stack_norm(other.data, len(other.stack_shape))
-        return dn <= atol + rtol * rn
 
 
 def check_fv_pair(
