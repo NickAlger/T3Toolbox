@@ -7,8 +7,9 @@
 #       D5_tests_ragged_sequences D6_tests_jets D7_tests_data_preparation D8_tests_fitting \
 #       D9_tests_sampling_uniform D10_tests_packed_frontend D11_shapes_first_and_a_number D12_guard_texts
 # Part ABC (tests and one page only), after part D: part D's steps as above, then
-#       ABC1_new_test_modules ABC2_helpers ABC3_page
-#   (once part D is committed: BASE=<that commit> TREE=<dir> ./remake.sh ABC1_new_test_modules ABC2_helpers ABC3_page).
+#       ABC1_new_test_modules ABC2_helpers ABC3_page ABC4_given_frames_and_exactness
+#   (part D is committed as 8293413d: BASE=8293413d TREE=<dir> ./remake.sh ABC1_new_test_modules ABC2_helpers ABC3_page \
+#       ABC4_given_frames_and_exactness).
 # The archive holds t3toolbox, tests, docs, examples, README.md, pyproject.toml and CHANGELOG.md (docs/release_notes.md
 # includes ../CHANGELOG.md, so a Sphinx build of the copy needs it).
 set -e

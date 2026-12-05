@@ -386,9 +386,10 @@ against it:
    (the uniform tensor's and tangent's sampling methods, the uniform local model's operations, the optimizers on a
    uniform point). Each case calls the function twice, on clean inputs and on the same inputs with junk in every
    padded slot (`+inf`, `-inf`, `nan` in data, and in cores where a mask is held, so that a product is told from a
-   selection; finite junk in the cores of code that masks by a product), and asserts the outputs bitwise equal,
-   finite, and zero in their padding, judged by real regions derived from the ragged inputs. A case that does not
-   hold yet is a *known* row, with its reason, its fix and its owner.
+   selection; finite junk in the cores of code that masks by a product), and asserts the outputs bitwise equal and
+   finite, and, where the row names its output's padding, that padding exactly zero (the engine's and the oracle's
+   rows name none: their outputs are held equal to the clean run's); every real region is derived from the ragged
+   inputs. A case that does not hold yet is a *known* row, with its reason, its fix and its owner.
 3. **The shared helpers build hostile objects by default**: `UniformCase`, `_fits.uniform`, `_fits.frontend_batch`
    and `_derivative_data`'s packing put junk in the padding (`tests/_hostile.py`); a test whose subject is the zeros
    passes `junk=False`.
@@ -412,6 +413,11 @@ against it:
   two sampling modules (it is not enumerated); a test of an existing function written with the library's
   constructors (clean padding only); an edit on a path that neither a registered case nor a helper-built test runs.
 ```
+
+**Changed after the sign-off** (2026-12-05, decision 186; part ABC's step `ABC4`): item 2's sentence on the
+outputs ("bitwise equal, finite, and zero in their padding") made exact, as the registry's module docstring has
+it: zero only where a row names its output's padding; the engine's and the oracle's rows name none. The reason:
+the build reviewer's point that the sentence claimed more than the test asserts.
 
 ### 2.3 The checklist (`:160-171`): item 3 becomes
 

@@ -60,3 +60,24 @@ Records: `k7/partABC_records/`.
 - `tests/test_oracle_sweep.py` uses two of the helpers (`_derivative_data` through `o1_uniform`,
   `_fits.frontend_batch` through `sweep_models`), so the slow tier on its three files is part of part ABC's gate.
 - The handover names the registry's `Env` restoring the global random state it had reseeded.
+
+## The working-tree phase (from 07:40 CT; part D committed as `8293413d`, D12 included)
+
+- 07:42 `git diff --stat 8293413d -- t3toolbox tests docs examples` empty; ABC1 to ABC3 applied to the working tree;
+  `diff -r` against a remake from `8293413d` empty but for `docs/_build`, `docs/_static`, `docs/make.bat`'s line
+  endings and the other sessions' files; `diff -r` of `t3toolbox/` against `8293413d`: empty.
+- 07:45 to 08:19 **The suite** `pytest tests/ -v -n 2 -p no:cacheprovider` (before ABC4): **2073 passed, 7 skipped,
+  1 xfailed, 1 warning, 96,163 subtests passed, 0 failed** (34:00; `partABC_records/suite_v.log.gz`). Against part D's
+  log (2066 passed, 96,054 subtests): by node (`tally_partD_vs_partABC.txt`) 7 nodes differ, all new
+  (`test_junk_coverage.py`'s 7 tests, 109 subtests); by label (`label_tally_partD_vs_partABC.txt`) one more node,
+  `test_sampling_uniform.py::TestEquivalence::test_the_maximal_case_of_each_kind`: the same 103 subtests, all passed,
+  each label gaining `junk="'hostile'"` (its comparator labels the junk kind when it is not `'finite'`,
+  `test_sampling_uniform.py:310`; the case takes `UniformCase`'s default, now hostile). Nothing else moved.
+- 08:20 **ABC4** (decision 186; `stepABC4_given_frames_and_exactness.py`): rows for `local_model(frame=)` and
+  `newton_cg(start_frame=)` with a junk-padded frame (both hold); `run_case` asserts every row compares an array;
+  the page's sentence on the outputs' padding made exact (`prose_edits.md` §2.2 marked as changed after the
+  sign-off). Built on a copy from `8293413d`, applied to the tree, `diff -r` clean. Registry: 7 passed, 111
+  subtests, 1.8 s; `case_count()` = (22, 36, 66, 4); floor (`tttt`): 7 passed; the page's doctest run passes.
+  Mutants rerun (`registry_mutants.tsv`): every count as before or higher (the two new rows also catch `y`, `w`,
+  `D`, `L`, `R`, the product); the new `leaves_empty` (a packed result compares nothing) fails 6 rows with "the row
+  compares no array". The suite's log predates ABC4; ABC4's rows are counted by the registry's own run.
