@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-04, 10:35 CT, when K5 was squashed and pushed)
+## 0. RESUME HERE (written 2026-12-04, 23:16 CT, when K6 was squashed and pushed)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -17,24 +17,17 @@ happened since, and where to pick up:**
   141 to 158; the side branch `k5-wip` kept local and on the remote as the record of the parts). **If `LOG.md`
   has no line on K5's CI: read CI on both legs for the squash commit on `graded-messages` first**, and add the
   line. (Done: green on both legs, the examples and the docs.)
-- **K6, the remaining helpers: design signed off and approved (`K6_DESIGN_NOTE.md` revision 1,
-  `k6/prose_edits.md`, `K6_DESIGN_REVIEW_r2.md`; entries 160 to 162); its build is on the side branch `k6-wip`
-  (checked out; started 2026-12-04, 12:20 CT).** Three parts, each as step scripts in `k6/steps/`: **A** (the new
-  functions beside the old; nothing that ran changes), **T** (the call forms of the tests, the examples and two
-  pages, on A's library; the risk: 34 call sites that pass the kind as a variable), **R** (the end state: the
-  deletions, the member `aligned_padded_frame`'s four elements and its check, the texts; the design review's
-  minors n1 and n2). **State (2026-12-04, 18:35 CT): parts A and T are committed (`25b8ef96`, `b066ec96`;
-  their handovers and reviews; entries 163 to 169). Part R (steps `R1` to `R12`, proven on a scratch copy:
-  `k6/partR_progress.md`; entries 167, 168) is being put on the working tree by its closer: the suite, the gate,
-  the slow tier, the floor, `K6_partR_HANDOVER.md`.** When the handover comes: back up the unreviewed tree (a
-  temporary index, each changed file by name from `git diff --name-only -- t3toolbox tests docs examples`,
-  `git commit-tree`, a branch `k6-partR-unreviewed-backup`), commit the records by name, send the handover to part
-  R's reviewer, who is prepared and waiting (`k6/PARTR_REVIEWER_PLAN.md`; first long run before reading). On
-  sign-off: commit part R ("K6 part R: ..."), delete the backup branch, write the log's entry ("K6 complete") and
-  this page on `k6-wip`. Light runs beside a suite: only with 4 GB free, one process (entry 166).
-  After part R: squash onto
-  `graded-messages` as for K5, push, CI on both legs, the log entry, then K7. Carried to K7: `LOG.md`, "K5
-  complete", "Carried".
+- **K6, the remaining helpers: DONE** (2026-12-04, 23:16 CT; `LOG.md`, "K6 complete"; entries 160 to 174; the
+  side branch `k6-wip` kept local and on the remote as the record of the parts). **If `LOG.md` has no line on K6's
+  CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other pushes while it runs),
+  and add the line.
+- **The next slice is K7: the guards** (`PACKING_PLAN.md` §7 "K7"). Start as every slice: a fresh implementer
+  orients fully, measures and writes `K7_DESIGN_NOTE.md` with its texts in full (`k7/prose_edits.md`); a fresh
+  reviewer writes its own first look before the note exists (`k7/REVIEWER_PRENOTES.md`: K6 showed what that is
+  worth); rounds until sign-off; my approval; then the build as step scripts on a side branch `k7-wip`. **What
+  earlier slices carried into K7 is in `LOG.md`: "K5 complete" and "K6 complete", each under "Carried"** (among
+  them: refusing a uniform frame's store by its container; an index at `W = (0,)`; hostile fixtures with an
+  opt-out for `TestKpAtTTSlack`'s controls; a test with unequal padded bond widths; the fixes of rows E8, E9, E7).
 - **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
   slice for `c`** (entries 144, 145), then P17, P18, P19.
 - **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which

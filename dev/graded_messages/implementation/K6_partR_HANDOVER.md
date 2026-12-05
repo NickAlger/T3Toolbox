@@ -29,7 +29,7 @@ within 120 columns (or named):
     cd dev/graded_messages/implementation/k6/steps
     BASE=b066ec96 TREE=<dir> ./remake.sh R1_jets R2_data_preparation R3_fitting R4_tensors R5_geometry_optimizers \
         R6_sampling_steps R7_pages R8_tests_data_preparation R9_tests_jets R10_tests_texts R11_tests_padded_start \
-        R12_tests_fold_and_labels
+        R12_tests_fold_and_labels R13_texts_pair_names
 
 `remake.sh`'s header names this chain (and from `25b8ef96` with the twelve T steps first). On the working tree the
 twelve steps ran in that order with the repository's root. **Checked:** the chain from `b066ec96` gives `t3toolbox/`,
@@ -74,6 +74,13 @@ line ends (equal with `\r` stripped); and from `25b8ef96` with T and R to the sa
   `newton_cg(padded_from=)` and the `'cone'` reference); the four classes of the signature inspection go with it.
 - **R12 (the closer; decisions 167, 168):** the fold's one lost assertion restored (the shape of probe norms given as
   a tuple); `test_dispatch.py`'s labels and locals that carried a deleted name renamed (§2.2).
+
+- **R13 (after part R's review, its minor; texts only):** `check_coordinate_scales`' docstring, "the frontend's two
+  ``rescale_coordinates`` functions" -> "the frontend's ``probe_`` and ``apply_rescale_coordinates`` functions"
+  (re-wrapped over its two lines); `fitting.py`'s comment in `__all__`, "this module's own two rescale_coordinates" ->
+  "this module's own probe_ and apply_rescale_coordinates" (two lines). The two modules' syntax trees equal R12's but
+  for that docstring; their doctests pass (18); the paragraph renders with no docutils warning. Prose §3 marked.
+  After it, `git grep -nw` of each deleted name under `t3toolbox/` finds nothing.
 
 ## 2. The tests
 
@@ -216,14 +223,14 @@ No node is red; no other node differs.
 | the gate without its suite | `run_gate.sh --detach -n 2 -l <dir> doctest-modules doctest-quickstart doctest-pages examples sphinx` | module doctests 349 passed; quickstart 0 failed; pages 48 files, 0 failed (the other session's `docs/howdoi/` included); examples 14, 0 failed; **Sphinx 1 warning, in the other session's page** `docs/howdoi/index.md:125` (`local id not found in doc 'howdoi/orthogonalize'`), none in ours; logs `partR_records/gate/` |
 | Sphinx without the other session's pages | `remake.sh` from `b066ec96` with R1 to R12, plus `CHANGELOG.md` (the release notes include it; `remake.sh` archives no other top-level file), `python -m sphinx -W --keep-going -b html docs <out>` | **0 warnings**; log `partR_records/gate/sphinx_archive_copy.log.gz` |
 | the pages as rendered | the built HTML of the three passages | the code span `(frame, centers, movements, seconds)`, broken over a source line, renders as one span; the paragraphs read whole; the glossary row renders in its table |
-| deleted names in the built HTML | a word search for the five names in every `.html` (both builds) | one page: `check_coordinate_scales`' docstring, "the frontend's two `rescale_coordinates` functions" (the pair-naming prose of prose §3, a literal: no role); no role to a deleted name anywhere |
+| deleted names in the built HTML | a word search for the five names in every `.html` (both builds) | one page: `check_coordinate_scales`' docstring, "the frontend's two `rescale_coordinates` functions" (the pair-naming prose of prose §3, a literal: no role; reworded by R13); no role to a deleted name anywhere |
 | the examples' output | part T's gate logs against part R's, timing lines aside | 366 of 374 lines compared, equal; 7 of 14 files byte-identical |
 | the slow tier, serially | `run_gate.sh --detach -l <dir> slow` (`T3TOOLBOX_SLOW_TESTS=1 pytest tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py tests/test_sampling_uniform.py -q`) | **81 passed, 28,795 subtests, 0 failed** (28:58, 20:24 to 20:53 CT); the 2 warnings are the library's "adam on a manifold geometry" warning, asked for by the sweep; `partR_records/gate/slow.log.gz` |
 | the floor (`tttt`: Python 3.9, numpy 1.22, jax 0.4.30) | each changed test file alone, `tests/test_dispatch.py` last | Python 3.9.19, numpy 1.22.4, jax 0.4.30, single process (no xdist there): `test_padded_start` 39 passed, `test_block_sums` 4, `test_data_preparation` 32, `test_frontend_sampling` 12, `test_jax_absent` 5, `test_jets` 29, `test_sampling_typed` 15, `test_type_laws` 10, **`test_dispatch` 114 passed, 1 skipped** (32:02), **0 failed** (21:00 to 21:27 CT); `partR_records/floor_logs.tgz` |
 | the battery | `battery.py compare` on the working tree against the record saved on `984732a4` | **5,620 cases (5,408 numpy, 212 jax), 0 differ**; `partR_records/battery_compare_base_vs_worktree.txt` |
 | the refusal table | `PYTHONPATH=<tree> python -B refusals.py` | **151 of 151 rows pass** (words, exception, every fix run); `partR_records/refusals_worktree.txt`, the same as the builder's `refusals_R.txt` |
 | the dead copies | `dead_copies.py <part T> <working tree>` | the three removed, `placed` left; AST equal to part T's with exactly those dropped; `partR_records/dead_copies_T_vs_worktree.txt` |
-| the scan | `k6_sites.py <working tree>` | section A (calls of a deleted name) empty; by word, only the pair-naming prose (`data_preparation.py:1042`, `fitting.py:123`, a comment) and the absence tests of `test_jets.py` (`:870`, `:909`); `partR_records/sites_worktree.txt` (= `sites_R12.txt`) |
+| the scan | `k6_sites.py <working tree>` | section A (calls of a deleted name) empty; by word, before R13 only the pair-naming prose (`data_preparation.py:1042`, `fitting.py:123`, a comment; R13 names the two functions there), after it only the absence tests of `test_jets.py` (`:870`, `:909`); `partR_records/sites_worktree.txt` (= `sites_R12.txt`) |
 | the surface and the imports | `partR_records/tools/surface.py 984732a4 <working tree>` | §7.3 exactly; `data_preparation` also imports `numbers` (named in the note's §1, not in §7.3's list); `optimizers` loses `inspect`; `partR_records/surface_base_vs_worktree.txt` |
 | `typ.Any` | `any_count.py 984732a4 <working tree>` | 25 removed, 5 added; §6 |
 | the mutants | `mutants_R.py <scratch copy equal to the tree> <python>` | **12 of 12 killed** (M8, M8b, M9, M10, M10b, M10c, M11, M13, M14, M17, M20, M21); `partR_records/mutants_worktree_copy.txt`; the copy restored, equal to the tree |

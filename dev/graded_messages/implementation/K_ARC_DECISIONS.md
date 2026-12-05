@@ -1575,3 +1575,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
      still say "the frontend's two `rescale_coordinates` functions" in code font, naming a function that no
      longer exists (the signed-off prose's own words: changed after the sign-off, marked so); I read the step's
      diff myself in place of a second review round.
+174. **K6's part R approved and committed on `k6-wip`** (2026-12-04, 23:16 CT; `816e8199`), with step `R13`: I read
+     its diff on the tree (the docstring's and the comment's two lines each; no library text names a deleted
+     function; the modules import; the frontend's public list holds the two new names and not the old). K6 is
+     complete on the side branch: A `25b8ef96`, T `b066ec96`, R `816e8199`.

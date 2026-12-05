@@ -227,3 +227,7 @@ neighbours). Job 2 waits for the orchestrator's word (part T reviewed and commit
 - The floor (`tttt`, 3.9.19 / numpy 1.22.4 / jax 0.4.30), each changed test file alone, `test_dispatch` last (20:54 to
   21:27 CT): all passed (`test_dispatch` 114 passed, 1 skipped); `partR_records/floor_logs.tgz`.
 - **`K6_partR_HANDOVER.md` written (21:27 CT). Part R done; nothing running; scratch trees deleted.**
+- **R13 (after part R's review, its minor; 21:40 CT):** `stepR13_texts_pair_names.py`: `check_coordinate_scales`'
+  docstring and `fitting.py`'s `__all__` comment name `probe_` and `apply_rescale_coordinates`. Proven on a copy remade
+  from `b066ec96` with R1 to R12 (AST equal but that docstring; doctests 18 passed; the paragraph renders), applied to
+  the working tree, `diff -r` equal; `git grep -nw` of the five deleted names under `t3toolbox/`: nothing.

@@ -2132,9 +2132,13 @@ with
 
     This is a checker, not a guarantee: those functions read the container and the count only. What they do with
     wrong widths, silently: a scale of length 1, or a number, is broadcast over all the coordinates of its mode. The
-    ``unscale_coordinates`` methods of the two tensor classes and the frontend's two ``rescale_coordinates``
-    functions call this checker.
+    ``unscale_coordinates`` methods of the two tensor classes and the frontend's ``probe_`` and
+    ``apply_rescale_coordinates`` functions call this checker.
 ```
+
+> **Changed after part R's sign-off** (2026-12-04, step `R13`, part R's review, its minor: a code-font name of a function
+> that no longer exists): the last sentence reads "the frontend's ``probe_`` and ``apply_rescale_coordinates``
+> functions call this checker", re-wrapped over its two lines.
 
 R56. Replace
 
@@ -2323,11 +2327,15 @@ R66. Replace
 with
 
 ```
-           # preparing the data of a fit (the backend functions, and this module's own two rescale_coordinates)
+           # preparing the data of a fit (the backend functions, and this module's own probe_ and
+           # apply_rescale_coordinates)
            'probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms', 'equalizing_weight',
            'probe_rescale_direction', 'apply_rescale_direction',
            'probe_rescale_coordinates', 'apply_rescale_coordinates',
 ```
+
+> **Changed after part R's sign-off** (2026-12-04, step `R13`, part R's review, its minor): the comment named "this
+> module's own two rescale_coordinates"; it names the two functions.
 
 R67. Replace
 
