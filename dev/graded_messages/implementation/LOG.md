@@ -1919,7 +1919,8 @@ deleted names and their successors for a user of the branch; `docs/naming_conven
 (`K6_partR_HANDOVER.md`'s list). *The `typ.Any` audit (the matcher arc):* the five added on private readers and
 the helper's `geom`. *Not closable, recorded:* a sample with no jet axes has its `W` axis scaled as a jet axis by
 the direction rescalings (the function is not told `len(W)`).
-**Process, for the discussion after the arc:** K6 took one day against K5's two: the design's reviewer wrote its
+**Process, for the discussion after the arc:** K6 took about twelve hours (11:00 to 23:16 CT) against K5's
+eighteen: the design's reviewer wrote its
 first look before the note existed and the library change was the designer's reviewed prototype copied
 mechanically, so each part's review signed off in its first round; the tests, which the design described and did
 not write, were where the builders' judgement went, and where a reviewer found the one lost assertion.
