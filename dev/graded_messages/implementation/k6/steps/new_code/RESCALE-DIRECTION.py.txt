@@ -1,0 +1,211 @@
+def _read_lengths(
+        length:  typ.Union[numbers.Real, NDArray, typ.Sequence[typ.Union[numbers.Real, NDArray]]],   # as given
+        m:       int,                      # the number of jet variables, at least 1
+        name:    str,                      # the public function, for the message
+) -> typ.List[typ.Union[numbers.Real, NDArray]]:     # len=m: one length per jet variable
+    '''``length`` read as one length per jet variable: one number (or a 0-d array) for every variable, or ``m`` of
+    them. A ``ValueError`` otherwise.'''
+    if np.ndim(length) == 0:
+        return [length] * m
+    if np.ndim(length) == 1 and len(length) == m:
+        return [length[j] for j in range(m)]
+    raise ValueError('%s: length is one number, or one per jet variable (%d); got shape %s'
+                     % (name, m, np.shape(length)))
+
+
+def _read_direction_order(
+        order:  typ.Tuple[int, ...],       # the jet shape, as given
+        name:   str,                       # the public function, for the messages
+) -> typ.Tuple[int, ...]:                  # the jet shape, read: at least one jet variable
+    order = contractions._read_order(order, name)
+    if len(order) == 0:
+        raise ValueError('%s needs a jet shape with at least one jet variable: with no jets a sample has no '
+                         'direction' % name)
+    return order
+
+
+def probe_rescale_direction(
+        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m), at least one jet variable
+        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+        y:       typ.Sequence[NDArray],    # Y*, the data: len=d, elm_shape=F+X+(Ni,)
+        length:  typ.Union[numbers.Real, NDArray, typ.Sequence[typ.Union[numbers.Real, NDArray]]],
+                                           # a number or a 0-d array, or one per jet variable (len=m): slot k of the
+                                           #   input jets and of y times length_1**k_1 ... length_m**k_m (loss-only)
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, the input jets rescaled, len=d
+        typ.Tuple[NDArray, ...],           # y: Y*, len=d, the shapes of y, rescaled the same way
+]:
+    """Rescale the jet variables of a probe sample by a length, and the data with them. Changes the loss only.
+
+    A jet is the Taylor expansion of the output in the jet variables ``s_1 ... s_m``. A new variable
+    ``s_j = length_j s'_j`` multiplies the coefficient of ``s^k`` by ``length_1**k_1 ... length_m**k_m``, in the input
+    jets and in the outputs alike. So slot ``k`` of every input jet and of the data is multiplied by that factor, and
+    the result is the data of the same tensor at the new sample: the tensor that fits is unchanged, and nothing has
+    to be undone afterwards. What changes is the loss, because the slots are weighed differently. For the line
+    ``w + s p`` (``affine_jet(ww, pp)``) this is the direction times ``length`` and slot ``t`` of the data times
+    ``length**t``.
+
+    ``length`` is one number (or a 0-dimensional array), the same for every jet variable, or one per jet variable:
+    a sequence or a 1-dimensional array of ``m`` lengths. A length may be a jax scalar computed from the data, and
+    it may be traced under ``jax.jit``. If the inputs, the data or the length are on jax, the inputs and the data
+    returned are.
+
+    The sample and the data are one array per mode, tuples or lists of ``d`` arrays: the input jets with their own
+    jet sizes, the data leading with the jet axes ``F`` exactly. A single array (packed for the uniform layout) raises
+    a ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`, and the frontend's ``PackedVectors`` is
+    told its ``.unpack()``: prepare the data ragged, then pack. The entries kind has no jets, so no direction.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape, with at least one jet variable (with none a sample has no direction).
+    sample: tuple or list of NDArray
+        The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
+    y: tuple or list of NDArray
+        The data, in Taylor coefficients or in derivatives (slot ``k`` scales the same way in both): ``len=d``,
+        ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
+    length: float, 0-dimensional NDArray, or ``m`` of them
+        The factor on each jet variable.
+
+    Returns
+    -------
+    sample: tuple of NDArray
+        The input jets for the new variables, one array per mode.
+    y: tuple of NDArray
+        The data for the new sample, one array per mode.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or ``sample`` or ``y`` is not a tuple or a list.
+    ValueError
+        If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` or ``y`` has no mode, an array
+        of ``y`` does not lead with ``F`` exactly and then have a mode axis, or ``length`` has neither one value nor
+        ``m`` of them.
+
+    See Also
+    --------
+    apply_rescale_direction
+    probe_rescale_coordinates
+    probe_data_block_norms
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.data_preparation as prep
+    >>> import t3toolbox.backend.probing as probing
+    >>> from t3toolbox.backend.jets import affine_jet
+    >>> np.random.seed(0)
+    >>> shape, order = (4, 5, 6), (2,)
+    >>> T = np.random.randn(*shape)
+    >>> ww = [np.random.randn(7, N) for N in shape]
+    >>> pp = [np.random.randn(7, N) for N in shape]
+    >>> line = affine_jet(ww, pp)                                   # the input jets of ww + s pp
+    >>> y = probing.dense_probe(T, line, order)                     # len=d, elm_shape=F+W+(Ni,)
+    >>> line2, y2 = prep.probe_rescale_direction(order, line, y, 10.0)
+    >>> print(bool(np.allclose(line2[0][1], 10.0 * pp[0])), bool(np.allclose(y2[1][2], 100.0 * y[1][2])))
+    True True
+    >>> same = [bool(np.allclose(a, b)) for a, b in zip(y2, probing.dense_probe(T, line2, order))]
+    >>> print(all(same))                                            # the data of the same tensor
+    True
+    """
+    name = 'probe_rescale_direction'
+    order = _read_direction_order(order, name)
+    _require_ragged(sample, name, 'sample')
+    _require_probe_data(y, tuple(n + 1 for n in order), name, 'y')
+    lengths = _read_lengths(length, len(order), name)
+    xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, length)))  # once, over all the inputs
+    return (tuple(_scale_jet(w_PWo, lengths, xnp) for w_PWo in sample),
+            tuple(_scale_jet(y_FXo, lengths, xnp) for y_FXo in y))
+
+
+def apply_rescale_direction(
+        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m), at least one jet variable
+        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+        y:       NDArray,                  # Y*, the data: shape=F+X
+        length:  typ.Union[numbers.Real, NDArray, typ.Sequence[typ.Union[numbers.Real, NDArray]]],
+                                           # a number or a 0-d array, or one per jet variable (len=m): slot k of the
+                                           #   input jets and of y times length_1**k_1 ... length_m**k_m (loss-only)
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, the input jets rescaled, len=d
+        NDArray,                           # y: Y*, the shape of y, rescaled the same way
+]:
+    """Rescale the jet variables of an apply sample by a length, and the data with them. Changes the loss only.
+
+    As :py:func:`probe_rescale_direction`, for the apply kind: the data are one array, one number per sample at each
+    slot, leading with the jet axes ``F`` exactly; a tuple, a list or the frontend's ``PackedVectors`` (one array per
+    mode: probe data) raises a ``TypeError`` naming :py:func:`probe_rescale_direction`. The sample, the length, jax and
+    the rest of what raises are :py:func:`probe_rescale_direction`'s.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape, with at least one jet variable.
+    sample: tuple or list of NDArray
+        The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
+    y: NDArray
+        The data, in Taylor coefficients or in derivatives: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack
+        after it (``W + C`` for the data of a fit).
+    length: float, 0-dimensional NDArray, or ``m`` of them
+        The factor on each jet variable.
+
+    Returns
+    -------
+    sample: tuple of NDArray
+        The input jets for the new variables, one array per mode.
+    y: NDArray
+        The data for the new sample.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, ``sample`` is not a tuple or a list, or ``y`` is a tuple, a list or a
+        ``PackedVectors``.
+    ValueError
+        If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` has no mode, ``y`` does not lead
+        with ``F`` exactly, or ``length`` has neither one value nor ``m`` of them.
+
+    See Also
+    --------
+    probe_rescale_direction
+    apply_rescale_coordinates
+    apply_data_block_norms
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.data_preparation as prep
+    >>> import t3toolbox.backend.apply as apply
+    >>> from t3toolbox.backend.jets import affine_jet
+    >>> np.random.seed(0)
+    >>> shape, order = (4, 5, 6), (2,)
+    >>> T = np.random.randn(*shape)
+    >>> ww = [np.random.randn(7, N) for N in shape]
+    >>> pp = [np.random.randn(7, N) for N in shape]
+    >>> line = affine_jet(ww, pp)                                   # the input jets of ww + s pp
+    >>> y = apply.dense_apply(T, line, order)                       # F + W = (3, 7)
+    >>> line2, y2 = prep.apply_rescale_direction(order, line, y, 10.0)
+    >>> print(bool(np.allclose(line2[0][1], 10.0 * pp[0])), bool(np.allclose(y2[2], 100.0 * y[2])))
+    True True
+    >>> print(bool(np.allclose(y2, apply.dense_apply(T, line2, order))))    # the data of the same tensor
+    True
+
+    Two jet variables, one length each: slot ``(k_1, k_2)`` times ``2**k_1 * 10**k_2``.
+
+    >>> qq = [np.random.randn(7, N) for N in shape]
+    >>> plane = affine_jet(ww, pp, qq)
+    >>> y = apply.dense_apply(T, plane, (1, 2))                     # F + W = (2, 3, 7)
+    >>> plane2, y2 = prep.apply_rescale_direction((1, 2), plane, y, (2.0, 10.0))
+    >>> print(bool(np.allclose(y2[1, 2], 2.0 * 100.0 * y[1, 2])))
+    True
+    >>> print(bool(np.allclose(y2, apply.dense_apply(T, plane2, (1, 2)))))    # the data of the same tensor
+    True
+    """
+    name = 'apply_rescale_direction'
+    order = _read_direction_order(order, name)
+    _require_ragged(sample, name, 'sample')
+    _require_one_array(y, 'apply', name, 'y')
+    _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, name, 'y')
+    lengths = _read_lengths(length, len(order), name)
+    xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, length)))  # once, over all the inputs
+    return tuple(_scale_jet(w_PWo, lengths, xnp) for w_PWo in sample), _scale_jet(y, lengths, xnp)

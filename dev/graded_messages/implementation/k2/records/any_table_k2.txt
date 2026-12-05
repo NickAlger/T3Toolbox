@@ -1,0 +1,13 @@
+typ.Any in the signatures K1 touched (k1/any_table.py, base 6229d101): 0
+| module | signature | new/changed | parameter | annotation |
+|---|---|---|---|---|
+
+typ.Any in backend/packing.py (new, untracked, so not in the table above):
+  _form.value: typ.Any
+  _given.value: typ.Any
+  _is_member.value: typ.Any
+  _read_int.n: typ.Any
+  _require_index_members.index: typ.Sequence[typ.Any]
+  _require_input_jets.vectors: typ.Any
+  _require_ragged_sample.sample: typ.Any
+  _check_data.sample: typ.Any

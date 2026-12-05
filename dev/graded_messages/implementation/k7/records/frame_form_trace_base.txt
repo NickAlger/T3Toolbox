@@ -1,0 +1,18 @@
+# callers of frame_form (the calling function), calls
+t3toolbox.backend.sampling_variables._closure_facts	5715
+t3toolbox.backend.sampling_variables.frame_stack_shape	3303
+t3toolbox.backend.fitting.query	2066
+t3toolbox.backend.sampling_variables.frame_padded_width	1530
+t3toolbox.backend.sampling_variables._require_layout	1065
+t3toolbox.fitting._frontend_frame	169
+t3toolbox.backend.geometry._require_frame_form	91
+t3toolbox.backend.sampling_variables.frame_shape	59
+t3toolbox.backend.fitting._y_metric_y_terms	48
+test_least_squares_oracle.test_frame_form	8
+test_geometry.test_ragged	3
+test_geometry.test_uniform_against_ragged	3
+
+# the pinned test (test_a_store_given_as_a_sequence_of_cores): the library chain of each call
+sampling_variables._closure_facts <- sampling_variables.sampling_variables	3
+sampling_variables.frame_padded_width <- sampling_variables._require_uniform_engine_arguments <- sampling_variables.sampling_variables	3
+sampling_variables.frame_stack_shape <- sampling_variables.sampling_variables	3

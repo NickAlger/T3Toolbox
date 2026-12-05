@@ -11,7 +11,11 @@ A UT3 pads the cores of a Tucker tensor train up to common sizes ``n`` (Tucker r
 real extent of each padded edge with boolean masks. It is, by design, a *faster representation of the
 ragged layer* -- see ``docs/uniform_equivalence_contract.md`` and the other ``docs/uniform_*.md`` notes.
 
+Its per-mode objects (the input jets of ``probe`` and ``apply``, what ``probe`` returns, a fit's probe data) are
+:py:class:`~.PackedVectors`: one packed array with the mode sizes it was packed from. The entries index is one integer
+array ``(d,) + W``.
 """
+import numbers
 import typing as typ
 import numpy as np
 from dataclasses import dataclass
@@ -26,7 +30,9 @@ import t3toolbox.backend.ut3_operations as ut3_operations
 import t3toolbox.backend.ut3_orthogonalization as ut3_orthogonalization
 import t3toolbox.backend.ut3_linalg as ut3_linalg
 import t3toolbox.backend.ut3_sampling as ut3_sampling
-import t3toolbox.backend.sampling_derivatives as sampling_derivatives
+import t3toolbox.backend.packing as packing
+import t3toolbox.backend.contractions as contractions
+import t3toolbox.backend.data_preparation as data_preparation
 import t3toolbox.backend.ut3_svd as ut3_svd
 import t3toolbox.backend.ut3_constructors as ut3_constructors
 import t3toolbox.backend.stacking as stacking
@@ -40,6 +46,7 @@ if common.jax_available:
     import jax
 
 __all__ = [
+    'PackedVectors',
     'UT3Masks',
     'UniformTuckerTensorTrain',
     'UT3Weights',
@@ -47,6 +54,347 @@ __all__ = [
     'ut3_weighted_norm',
     'ut3_weighted_inner',
 ]
+
+@dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
+class PackedVectors(common.ExplicitEquality):
+    """A per-mode object of the uniform layer: one packed array, and the mode sizes it was packed from.
+
+    The uniform layer holds a per-mode object (``d`` vectors, one per mode, of mode ``i``'s size ``N_i``) as one array
+    whose first axis is the mode and whose last axis, the edge, is padded to one width ``N``. A zero of the padding
+    cannot be told apart from a zero of the data, so the widths are carried beside the array, as a
+    :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain` carries its ``shape`` beside its
+    supercores. This is the form every per-mode object takes on the uniform frontend: the input jets ``ww`` of ``probe``
+    and ``apply``, what ``probe`` returns, the ``c`` of the probe transposes and Hessians, the probe kind's data and
+    full weight in a packed :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, and the scales of
+    :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.unscale_coordinates`. (Apply's and
+    entries' data, the entries index and a block weight have no edge, and stay one bare array.)
+
+    - ``array``: ``(d,) + lead + (N,)``, at least two axes, the mode axis and the edge; ``lead`` is whatever the object
+      has between them (the jet axes, the sample stack ``W``, ...). A jax pytree leaf.
+    - ``mode_sizes``: ``(N_0, ..., N_(d-1))``, each ``0 <= N_i <= N``, Python ints: the real width of each mode.
+      Static (jax ``aux_data``): two objects of the same sizes are one compilation key.
+
+    Make one from the ragged form with :py:meth:`pack`, read it back with :py:meth:`unpack`. Every uniform method
+    compares ``mode_sizes`` with its tensor's ``shape`` and the width ``N`` with its tensor's ``N``, so data of other
+    widths are refused where they enter. There is no arithmetic on the class: compute on ``.array`` and wrap the result
+    with ``dataclasses.replace(v, array=new)``, which keeps the mode sizes. The padding is not checked: it may hold
+    anything, ``inf`` and ``nan`` included, which the uniform functions do not let reach any entry of their result;
+    every ``PackedVectors`` the library returns has zeros there.
+
+    The structure is checked when the object is made, and when jax rebuilds it: ``array`` is read by its ``shape``, so
+    jax's abstract values pass (``jax.eval_shape``, lowering with ``jax.ShapeDtypeStruct`` arguments). ``jax.vmap``
+    over the mode axis is not supported, and not always refused (its first axis is the modes); stack samples on ``W``
+    instead. A per-leaf ``in_axes`` (``in_axes=(PackedVectors(1, sizes),)``) is refused by the structure check (an
+    integer is not an array); ``in_axes=1`` for the whole object maps the same axis.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox import PackedVectors
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+    >>> ww = [np.random.randn(7, N) for N in x.shape]                  # the ragged form: W = (7,)
+    >>> ww_p = PackedVectors.pack(ww)                                  # once
+    >>> print(ww_p.array.shape, ww_p.mode_sizes)
+    (3, 7, 6) (4, 5, 6)
+    >>> z = ux.probe(ww_p)                                             # a PackedVectors, mode sizes ux.shape
+    >>> print(type(z).__name__, z.array.shape, z.mode_sizes)
+    PackedVectors (3, 7, 6) (4, 5, 6)
+    >>> print(all(bool(np.allclose(a, b)) for a, b in zip(z.unpack(), x.probe(ww))))      # the ragged probe
+    True
+
+    Compute on the array and wrap the result, keeping the mode sizes:
+
+    >>> import dataclasses
+    >>> doubled = dataclasses.replace(z, array=2.0 * z.array)
+    >>> print(doubled.mode_sizes, bool(np.allclose(doubled.unpack()[1], 2.0 * x.probe(ww)[1])))
+    (4, 5, 6) True
+
+    Data of other widths are refused where they enter, by their mode sizes:
+
+    >>> ux.probe(PackedVectors.pack([np.random.randn(7, N) for N in (4, 5, 5)]))   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor ...
+    """
+    array:       NDArray            # (d,)+lead+(N,), ndim >= 2: the packed object; a jax pytree leaf
+    mode_sizes:  Tuple[int, ...]    # len=d, (N_0, ..., N_(d-1)), each 0 <= N_i <= N: the real widths; static (aux)
+
+    def __post_init__(self) -> None:
+        sizes = self.mode_sizes                                  # P4, P5 first: the sizes are normalized before use
+        if not isinstance(sizes, (tuple, list)):
+            raise TypeError('PackedVectors: mode_sizes is a tuple or a list of integers, (N_0, ..., N_(d-1)); got a %s'
+                            % type(sizes).__name__)
+        for n in sizes:
+            if not isinstance(n, numbers.Integral) or isinstance(n, bool):
+                raise TypeError('PackedVectors: each entry of mode_sizes is an integer; got %r' % (n,))
+        object.__setattr__(self, 'mode_sizes', tuple(int(n) for n in sizes))
+        self.validate()
+
+    def validate(self) -> None:
+        """Check the structure: ``array`` one array with at least the mode axis and the edge and at least one mode,
+        ``mode_sizes`` one size per mode, each in ``[0, N]``. A ``TypeError`` for a wrong container, a ``ValueError``
+        for a wrong count or size. Run when the object is made, and when jax rebuilds it."""
+        array = self.array                                       # read by its structure: jax's abstract values pass
+        if isinstance(array, (tuple, list)) or not all(hasattr(array, a) for a in ('shape', 'ndim', 'dtype')):
+            raise TypeError('PackedVectors: array is one array (numpy or jax), (d,)+lead+(N,); got %s%s'
+                            % (_given_where_packed(array), '; to pack a tuple or a list of d arrays use '
+                               'PackedVectors.pack(vectors)' if isinstance(array, (tuple, list)) else ''))
+        shape = tuple(int(n) for n in array.shape)
+        if len(shape) < 2:
+            raise ValueError('PackedVectors: array has shape %s; it has at least the mode axis and the edge, '
+                             '(d,)+lead+(N,)' % (shape,))
+        d, N = shape[0], shape[-1]
+        if d == 0:
+            raise ValueError('PackedVectors: array has shape %s: no mode (d >= 1)' % (shape,))
+        if len(self.mode_sizes) != d:
+            raise ValueError('PackedVectors: mode_sizes has %d sizes, where the array has d = %d modes (shape %s)'
+                             % (len(self.mode_sizes), d, shape))
+        for i, n in enumerate(self.mode_sizes):
+            if not 0 <= n <= N:
+                raise ValueError('PackedVectors: mode size %d is %d, outside [0, N] with N = %d the width of the array'
+                                 % (i, n, N))
+
+    @property
+    def d(self) -> int:                            # the number of modes
+        """The number of modes, the array's first axis."""
+        return int(self.array.shape[0])
+
+    @property
+    def N(self) -> int:                            # the packed width
+        """The packed width, the array's last axis (N >= max(mode_sizes)); a uniform method takes a PackedVectors of its
+        own N."""
+        return int(self.array.shape[-1])
+
+    def __repr__(self) -> str:
+        """The mode sizes, the width, the array's shape and dtype; never the values."""
+        return ('PackedVectors(mode_sizes=%s, N=%d, array of shape %s, %s)'
+                % (self.mode_sizes, self.N, tuple(int(n) for n in self.array.shape), self.array.dtype))
+
+    @classmethod
+    def pack(
+            cls,
+            vectors:  Sequence[NDArray],           # len=d, elm_shape=F_in_i+lead+(Ni,): lead agrees across the modes
+            N:        Optional[int] = None,        # the packed width; None = max(Ni); a uniform tensor's N to match it
+            order:    Tuple[int, ...] = (),        # the jet shape of input jets: len(order) leading jet axes, whose
+                                                   #   sizes may differ by mode; () for anything else
+    ) -> 'PackedVectors':                          # (d,)+F_in+lead+(N,), the edge zero-padded; mode_sizes the Ni
+        """Pack a ragged per-mode object: its ``d`` arrays, each mode's edge padded with zeros to ``N``, stacked on a
+        new first axis, with the widths ``N_i`` kept as ``mode_sizes``.
+
+        ``N`` is the width to pad to: ``max(N_i)`` by default; pass a uniform tensor's ``N`` to sample it when it is
+        padded wider than its largest mode (``UniformTuckerTensorTrain.from_t3(x, N=...)``). ``order`` is the jet shape
+        of input jets whose jet sizes differ by mode (a line in one mode, a point in another): their ``len(order)``
+        leading axes are brought to the largest size with zero coefficients, the same polynomial. Every other object
+        (input jets of one jet size, data, a full weight, a residual, scales) is packed with ``order=()``, whatever its
+        jets: its arrays agree in everything but the edge.
+
+        The packing is :py:func:`t3toolbox.backend.packing.pack_vectors`, whose refusals it shares, in its own words (a
+        member that is not an array, members that disagree before the edge, an ``N`` below a width); the widths are
+        read after it has checked the members. A new array; numpy, or jax if a member is a jax array.
+
+        Raises a ``TypeError`` for anything but a tuple or a list (an array: wrap a packed array with its mode sizes,
+        ``PackedVectors(array, mode_sizes)``) and for an ``order`` that is not a tuple of integers.
+
+        >>> import numpy as np
+        >>> from t3toolbox import PackedVectors
+        >>> y = [np.ones((3, 4)), np.ones((3, 5))]                       # W = (3,), widths 4 and 5
+        >>> print(PackedVectors.pack(y))
+        PackedVectors(mode_sizes=(4, 5), N=5, array of shape (2, 3, 5), float64)
+        >>> print(PackedVectors.pack(y, N=8).array.shape)                # to a tensor's N
+        (2, 3, 8)
+        >>> line, still = np.ones((2, 3, 4)), np.ones((1, 3, 5))         # input jets: jet sizes 2 and 1, order (1,)
+        >>> print(PackedVectors.pack([line, still], order=(1,)).array.shape)
+        (2, 2, 3, 5)
+        """
+        if isinstance(vectors, PackedVectors) or not isinstance(vectors, (tuple, list)):
+            got = ('a PackedVectors (packed already)' if isinstance(vectors, PackedVectors)
+                   else 'one array: wrap a packed array with its mode sizes, PackedVectors(array, mode_sizes)'
+                   if packing._form(vectors) == 'packed' else 'a %s' % type(vectors).__name__)
+            raise TypeError('PackedVectors.pack: vectors is the ragged form, a tuple or a list of d arrays, one per '
+                            'mode; got %s' % got)
+        order = contractions._read_order(order, 'PackedVectors.pack')
+        try:
+            array = packing.pack_vectors(vectors, N, len(order))
+        except (TypeError, ValueError) as e:                     # the backend's refusal, in this method's words
+            words = str(e)
+            if not words.startswith('pack_vectors: '):
+                raise
+            raise type(e)('PackedVectors.pack: ' + words[len('pack_vectors: '):]) from e
+        return cls(array, tuple(int(np.shape(v)[-1]) for v in vectors))
+
+    def unpack(self) -> Tuple[NDArray, ...]:      # len=d, elm_shape=lead+(Ni,): the padding cut off
+        """The ragged form: ``array[i, ..., :N_i]`` for each mode (:py:func:`t3toolbox.backend.packing.unpack_vectors`
+        with ``mode_sizes``), the padding cut off and not read. On numpy, views of ``array`` (copy one before writing
+        into it). Input jets packed with jet sizes that differed by mode come back with the largest, the extra
+        coefficients zero: the same polynomial.
+
+        >>> import numpy as np
+        >>> from t3toolbox import PackedVectors
+        >>> y = [np.random.randn(3, N) for N in (4, 5)]
+        >>> back = PackedVectors.pack(y, N=8).unpack()
+        >>> print([a.shape for a in back], all(bool(np.array_equal(a, b)) for a, b in zip(back, y)))
+        [(3, 4), (3, 5)] True
+        """
+        return packing.unpack_vectors(self.array, self.mode_sizes)
+
+    def allclose(
+            self,
+            other:  'PackedVectors',
+            rtol:   Optional[float] = None,        # None: the ambient jax-aware default (safety.comparison_rtol)
+            atol:   Optional[float] = None,        # None: 0.0
+    ) -> NDArray:                                  # bool, shape=(): one verdict for the whole object, its stacks
+                                                   #   included (a norm-relative test over the real slots); numpy or
+                                                   #   jax, traceable; the padding and N not read; other sizes raise
+        """Whether what the two objects REPRESENT is numerically equal: their real parts, all modes together,
+        ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other
+        ``allclose``), **one verdict for the whole object, its stacks included** (the class cannot tell a stack of base
+        points from the sample or jet axes, so it gives no verdict per stack element, as a
+        ``UniformTuckerTensorTrain``'s does). The padding and the packed width ``N`` are not read. It returns a boolean
+        of shape ``()``, numpy or jax as the arrays are, and runs under ``jax.jit``; reduce it with ``bool(...)``.
+        Structural mismatches raise, as for a ``UniformTuckerTensorTrain``: ``other`` not a ``PackedVectors``
+        (``TypeError``), other mode sizes, or arrays whose shapes differ but in ``N`` (``ValueError``). ``rtol=None`` is
+        the ambient jax-aware default (:py:func:`t3toolbox.safety.comparison_rtol`), ``atol=None`` zero. The bitwise
+        check is :py:meth:`corewise_equal`; ``==`` is not defined.
+
+        >>> import numpy as np
+        >>> from t3toolbox import PackedVectors
+        >>> y = [np.ones((3, 4)), np.ones((3, 5))]
+        >>> a, b = PackedVectors.pack(y), PackedVectors.pack(y, N=8)      # the same vectors, padded to 5 and to 8
+        >>> print(bool(a.allclose(b)), a.corewise_equal(b))
+        True False
+        >>> a.allclose(PackedVectors.pack([np.ones((3, 4)), np.ones((3, 6))]))   # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        ValueError: PackedVectors.allclose: other has the mode sizes (4, 6), where this has (4, 5)
+        """
+        if not isinstance(other, PackedVectors):
+            raise TypeError('PackedVectors.allclose: other is a PackedVectors; got %s' % _given_where_packed(other))
+        if other.mode_sizes != self.mode_sizes:
+            raise ValueError('PackedVectors.allclose: other has the mode sizes %s, where this has %s'
+                             % (other.mode_sizes, self.mode_sizes))
+        mine, theirs = tuple(self.array.shape), tuple(other.array.shape)
+        if mine[:-1] != theirs[:-1]:
+            raise ValueError("PackedVectors.allclose: other's array has shape %s but its width, where this has %s"
+                             % (theirs, mine))
+        if rtol is None:
+            rtol = safety.comparison_rtol((self.array, other.array))
+        atol = 0.0 if atol is None else atol
+        xnp, _, _ = common.get_backend(False, common.tree_contains_jax((self.array, other.array)))
+        width = min(self.N, other.N)                             # every real slot is below both widths
+        real = _real_slots(self.mode_sizes, width, len(mine))    # HOST bool: the padding selected away
+        a = xnp.where(real, self.array[..., :width], xnp.zeros((), dtype=self.array.dtype))
+        b = xnp.where(real, other.array[..., :width], xnp.zeros((), dtype=other.array.dtype))
+        diff = xnp.sqrt(xnp.sum(xnp.abs(a - b) ** 2))
+        ref = xnp.maximum(xnp.sqrt(xnp.sum(xnp.abs(a) ** 2)), xnp.sqrt(xnp.sum(xnp.abs(b) ** 2)))
+        return diff <= atol + rtol * ref
+
+    def corewise_equal(
+            self,
+            other:  'PackedVectors',
+    ) -> bool:                                     # the same mode sizes and width, equal arrays on the real slots
+        """Bitwise equality of the REPRESENTATIONS: the same mode sizes, the same array shape (width ``N`` included),
+        and equal stored arrays on the real slots, compared by numpy's rule for ``nan``; the padding is not compared
+        (it is don't-care: ``nan`` there leaves an object corewise-equal to itself). A Python ``bool``, ``False`` on
+        any mismatch (another type among them), never raises, as ``UniformTuckerTensorTrain.corewise_equal`` (eager:
+        it reads the values). For what the objects represent use :py:meth:`allclose`."""
+        return (type(other) is type(self) and self.mode_sizes == other.mode_sizes
+                and cw.corewise_equal(self.array, other.array,
+                                      mask=_real_slots(self.mode_sizes, self.N, np.ndim(self.array))))
+
+
+def _given_where_packed(
+        value:  typ.Any,                    # what was given where a PackedVectors (or one array) is due
+) -> str:                                   # how the message ends: 'a list (ragged)', 'one bare array', 'a dict'
+    '''The words of a refusal for what it was given, read from the container: a tuple or a list (ragged), one bare
+    array (packed, with no mode sizes), anything else by its type.'''
+    form = packing._form(value)
+    if form == 'ragged':
+        return 'a %s (ragged)' % type(value).__name__
+    if form == 'packed':
+        return 'one bare array'
+    return 'a %s' % type(value).__name__
+
+
+def _real_slots(
+        mode_sizes:  Tuple[int, ...],       # len=d, (N_0, ..., N_(d-1))
+        N:           int,                   # the width of the edge
+        ndim:        int,                   # the array's number of axes, >= 2
+) -> NDArray:                               # shape=(d,)+(1,)*(ndim-2)+(N,), HOST bool, static: slot j of mode i real
+    '''Where a packed per-mode array of these mode sizes holds data (``j < N_i`` on the edge), broadcast over the axes
+    between the mode and the edge: what selects its padding away (``where(real, array, 0)``).'''
+    real = np.arange(N)[None, :] < np.asarray(mode_sizes, dtype=int)[:, None]
+    return real.reshape((len(mode_sizes),) + (1,) * (ndim - 2) + (N,))
+
+
+def _require_packed(
+        value:  typ.Union[PackedVectors, typ.Sequence[NDArray], NDArray],   # what was given; anything is refused but
+                                                                            #   a PackedVectors
+
+        name:   str,                        # its parameter: 'ww', 'c', 'scales', 'r'
+        who:    str,                        # the method: 'UniformTuckerTensorTrain.probe'
+        noun:   str,                        # 'this tensor' | 'this tangent' | 'the frame' | 'the batch'
+        shape:  Tuple[int, ...],            # the object's mode sizes
+        N:      int,                        # the object's padded width
+        order:  Tuple[int, ...] = (),       # input jets: their jet shape, for the fix the message names
+) -> NDArray:                               # value.array
+    '''A per-mode argument of a uniform frontend method: a :py:class:`~.PackedVectors` whose mode sizes are the
+    object's ``shape`` and whose width is its ``N`` (two static tuples, so the check runs under ``jax.jit``); its
+    array is returned. Anything else is a ``TypeError`` naming the fix, other mode sizes or width a ``ValueError``.'''
+    if not isinstance(value, PackedVectors):
+        form = packing._form(value)
+        jets = ', order=%r' % (order,) if isinstance(order, tuple) and order else ''   # another order: its reader's
+        if form == 'ragged':
+            fix = 'pack it once with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets)
+        elif form == 'packed':
+            fix = 'wrap a packed array with its mode sizes, PackedVectors(array, %s)' % (tuple(shape),)
+        else:
+            fix = 'make it with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets)
+        raise TypeError('%s: %s is a PackedVectors, the packed array with the mode sizes it was packed from; got %s; '
+                        '%s' % (who, name, _given_where_packed(value), fix))
+    if value.mode_sizes != tuple(shape):
+        raise ValueError('%s: %s has the mode sizes %s, where %s has the shape %s; data of other widths are not data '
+                         'of %s' % (who, name, value.mode_sizes, noun, tuple(shape), noun))
+    if value.N != N:
+        raise ValueError('%s: %s is packed to N = %d, where %s is padded to N = %d; repack it with '
+                         'PackedVectors.pack(%s.unpack(), N=%d)' % (who, name, value.N, noun, N, name, N))
+    return value.array
+
+
+def _require_index_array(
+        index:  typ.Union[NDArray, typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]], PackedVectors],
+        who:    str,                        # the method
+) -> NDArray:                               # the index as given: (d,)+W (its d, dtype and range are the engine's)
+    '''The entries index of a uniform frontend method: one integer array ``(d,) + W``, returned as given (its ``d``,
+    dtype and range are the engine's to check). A tuple or a list (numpy's multi-index), a :py:class:`~.PackedVectors`,
+    or anything else that is not one array is a ``TypeError`` naming
+    :py:func:`~t3toolbox.backend.packing.pack_index`, which packs numpy's multi-index.'''
+    if isinstance(index, PackedVectors):
+        given = 'a PackedVectors (an index has no edge: it is one bare integer array)'
+    elif isinstance(index, (tuple, list)) or not all(hasattr(index, a) for a in ('shape', 'ndim', 'dtype')):
+        given = _given_where_packed(index)
+    else:
+        return index
+    raise TypeError("%s: index is one integer array of shape (d,)+W on the uniform layer; got %s; pack numpy's "
+                    'multi-index (a tuple of d integer arrays) with t3toolbox.backend.packing.pack_index(index)'
+                    % (who, given))
+
+
+def _require_no_edge(
+        value:  typ.Union[NDArray, PackedVectors],   # what was given where one array with no mode axis is due
+
+        name:   str,                        # its parameter: 'c'
+        who:    str,                        # the method
+) -> NDArray:                               # value, as given
+    '''An argument of a uniform frontend method that has no mode axis (apply's and entries' ``c``): one array, as
+    given; a :py:class:`~.PackedVectors` is a ``TypeError`` (its ``.array`` is the packed array).'''
+    if isinstance(value, PackedVectors):
+        raise TypeError('%s: %s is one array (it has no mode axis); got a PackedVectors; its .array is the packed '
+                        'array' % (who, name))
+    return value
+
 
 @dataclass(frozen=True, eq=False)  # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand (a bare
 class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See ValueHashedMasks.
@@ -249,6 +597,51 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Sum the leading/trailing TT bonds down to rank 1 (preserves the represented tensor)."""
         return _from_data(ut3_operations.ut3_squash_tails(self.data))
 
+    def unscale_coordinates(
+            self:    'UniformTuckerTensorTrain',
+            scales:  'PackedVectors',       # (d, N), mode_sizes = self.shape: as given to the rescaling, packed
+    ) -> 'UniformTuckerTensorTrain':        # same structure and masks: the Tucker supercore's last axis scaled
+        """This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
+
+        The uniform twin of :py:meth:`t3toolbox.tucker_tensor_train.TuckerTensorTrain.unscale_coordinates`: if the
+        sample of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``
+        (:py:func:`t3toolbox.fitting.probe_rescale_coordinates` or
+        :py:func:`t3toolbox.fitting.apply_rescale_coordinates`), this returns the fitted tensor in the original
+        coordinates.
+        ``scales`` is the ragged sequence that was given there, packed: a :py:class:`~.PackedVectors` of shape
+        ``(d, N)`` with this tensor's mode sizes and ``N`` (``PackedVectors.pack(scales, N=x.N)``); its padding may hold
+        anything, ``inf`` and ``nan`` included; it does not reach any entry of the result. The ranks and the masks
+        stay. It calls
+        :py:func:`t3toolbox.backend.data_preparation.ut3_unscale_coordinates` on ``scales.array``.
+
+        Raises
+        ------
+        TypeError
+            If ``scales`` is not a :py:class:`~.PackedVectors` (a tuple or a list:
+            ``PackedVectors.pack(scales, N=x.N)``).
+        ValueError
+            If its mode sizes are not this tensor's ``shape`` or its width not this tensor's ``N``; or (from
+            :py:func:`~t3toolbox.backend.data_preparation.ut3_unscale_coordinates`) its array is not ``(d, N)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x_fitted = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> scales = [10.0 ** np.random.randn(N) for N in x_fitted.shape]   # one scale per coordinate
+        >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x_fitted)
+        >>> ux_original = ux.unscale_coordinates(ut3.PackedVectors.pack(scales, N=ux.N))
+        >>> print(ux_original.tucker_supercore.shape, ux_original.shape)
+        (3, 3, 6) (4, 5, 6)
+        >>> print(np.allclose(ux_original.to_dense(), x_fitted.unscale_coordinates(scales).to_dense()))   # as on ragged
+        True
+        """
+        who = 'UniformTuckerTensorTrain.unscale_coordinates'
+        scales = _require_packed(scales, 'scales', who, 'this tensor', self.shape, self.N)
+        return _from_data(data_preparation.ut3_unscale_coordinates(self.data, scales))
+
     # ----------------------------------------------------------------- linear algebra
     def __mul__(self, s) -> 'UniformTuckerTensorTrain':
         """Scale by a scalar. (Scalar-only: the elementwise/Hadamard product of two trains is a ragged
@@ -296,13 +689,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def corewise_equal(
             self,
             other: 'UniformTuckerTensorTrain',
-    ) -> bool:  # single bool: bitwise-identical representations (supercores, shape, AND masks)
-        """Bitwise equality of the REPRESENTATIONS: same ``shape``, bitwise-equal rank masks, and
-        bitwise-equal supercores (padding included). ``False`` on any mismatch, never raises. For
-        tensor-level equality (padding and gauge don't matter) use :py:meth:`allclose`."""
+    ) -> bool:  # single bool: identical representations (shape, masks, AND supercores on the real slots)
+        """Bitwise equality of the REPRESENTATIONS: same ``shape``, bitwise-equal rank masks, and equal stored
+        supercores on the real slots, compared by numpy's rule for ``nan``; the padding is not compared (it is
+        don't-care: ``nan`` there leaves a tensor corewise-equal to itself). ``False`` on any mismatch, never raises.
+        For tensor-level equality (gauge doesn't matter) use :py:meth:`allclose`."""
         return (type(other) is type(self) and self.shape == other.shape
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.supercores, other.supercores))
+                and cw.corewise_equal(self.supercores, other.supercores, mask=common._supercore_real_slots(
+                    ut3_masking.ut3_apply_masks, self.supercores, (self.shape, self.masks.data))))
 
     def __neg__(self) -> 'UniformTuckerTensorTrain':
         return self * (-1.0)
@@ -355,35 +750,74 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     # ----------------------------------------------------------------- sampling / evaluation
     def entries(
             self,
-            index:  NDArray,   # int, shape=(d,)+idx_stack (one multi-index per idx_stack element)
-    ) -> NDArray:              # shape=idx_stack+stack_shape
-        """Entry/entries of the represented dense tensor, evaluated without forming it (shares
+            index:             NDArray,                    # index^d, shape=(d,)+W, an integer dtype (not bool):
+                                                           #   one array
+    ) -> NDArray:                                          # z: ℝ, shape=W+C
+        """Entry/entries of the represented dense tensor at ``index``, evaluated without forming it: the uniform twin of
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries` (one call of
         :py:func:`~t3toolbox.backend.ut3_sampling.ut3_entries`).
 
-        Precondition-free (exact for any cores). Uniform mirror of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries`.
+        ``index`` is one integer array of shape ``(d,) + W``, row ``m`` the coordinates in mode ``m``: numpy's
+        multi-index stacked, ``np.stack(idx)``, or :py:func:`t3toolbox.backend.packing.pack_index` of it, which checks
+        the members first. (A fit names no backend module: its batch packs its own index. A direct call on numpy's
+        multi-index is the one place a frontend user names ``packing``.) The result is the ragged method's at
+        ``tuple(index)``, of shape ``W + C``. An index has no edge: nothing is padded, and a negative coordinate counts
+        from its mode's own size, not from the padded ``N``. Every way of asking for entries, ragged and uniform:
+        ``docs/entries_apply_probe.md``, "The ways of asking for entries". Precondition-free (exact for any cores).
+
+        Raises
+        ------
+        TypeError
+            If ``index`` is a tuple or a list (numpy's multi-index is the ragged layer's form: pack it with
+            ``packing.pack_index(index)``), a :py:class:`~.PackedVectors`, or anything but one array.
+        ValueError
+            If ``index`` does not have ``d`` rows, or its dtype is not an integer one (a bool array included).
+        IndexError
+            If a coordinate of a numpy index is out of range for its mode (a jax index is not checked).
 
         Examples
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> from t3toolbox.backend.packing import pack_index
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> print(bool(abs(float(x.entries((3, 5, 7))) - float(x.to_dense()[3, 5, 7])) < 1e-9))
+        >>> print(bool(abs(float(x.entries(np.array([3, 5, 7]))) - float(x.to_dense()[3, 5, 7])) < 1e-9))
         True
+        >>> idx = (np.array([3, 0, 9]), np.array([5, 1, 10]), np.array([7, 2, 11]))      # numpy's multi-index, W = (3,)
+        >>> print(bool(np.allclose(x.entries(pack_index(idx)), x.to_dense()[idx])))
+        True
+        >>> x.entries(idx)                                          # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W ...
         """
+        index = _require_index_array(index, 'UniformTuckerTensorTrain.entries')
         return ut3_sampling.ut3_entries(self.data, index)
 
     def apply(
             self,
-            vecs:  Sequence[NDArray],  # len=d, ith elm_shape=vec_stack+(Ni,)
-    ) -> NDArray:                      # shape=vec_stack+stack_shape (a scalar per stack element)
-        """Contract the represented tensor with vectors in **all** modes, without forming it (shares
-        :py:func:`~t3toolbox.backend.ut3_sampling.ut3_apply`; a scalar per stack element).
+            ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+    ) -> NDArray:                                          # z: P, shape=F+W+C
+        """Contract the represented tensor with vectors in **all** modes, without forming it: the uniform twin of
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply` (one call of
+        :py:func:`~t3toolbox.backend.ut3_sampling.ut3_apply` on ``ww.array``; a scalar per sample and stack element).
 
-        Precondition-free (exact for any cores). Uniform mirror of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply`.
+        ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode sizes and width ``N``: ``PackedVectors.pack(ww,
+        N=x.N)`` from the ragged input jets (with ``order=order`` when their jet sizes differ by mode). Its padding may
+        hold anything, ``inf`` and ``nan`` included; it does not reach any entry of the result. Precondition-free
+        (exact for any cores).
+
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a :py:class:`~.PackedVectors` (a tuple or a list: pack it once, ``PackedVectors.pack(ww,
+            N=x.N)``; one bare array: wrap it with its mode sizes, ``PackedVectors(array, x.shape)``).
+        ValueError
+            If ``ww``'s mode sizes are not this tensor's ``shape``, or its width is not this tensor's ``N``.
 
         Examples
         --------
@@ -393,27 +827,44 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> print(bool(np.allclose(x.apply(ww), np.einsum('ijk,i,j,k->', x.to_dense(), *ww))))
+        >>> print(bool(np.allclose(x.apply(ut3.PackedVectors.pack(ww)), np.einsum('ijk,i,j,k->', x.to_dense(), *ww))))
         True
+        >>> x.apply(ww)                                             # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes ...
         """
-        return ut3_sampling.ut3_apply(self.data, vecs)
+        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply', 'this tensor', self.shape, self.N, order)
+        return ut3_sampling.ut3_apply(self.data, ww, order=order)
 
     def probe(
             self,
-            ww:  Sequence[NDArray],  # len=d, ith elm_shape=W+(Ni,)
-    ) -> Sequence[NDArray]:          # len=d, ith elm_shape=W+stack_shape+(Ni,)
-        """Probe: contract all-but-one mode, for each mode (leaving mode ``i`` free), without forming the
-        dense tensor (shares :py:func:`~t3toolbox.backend.ut3_sampling.ut3_probe`).
+            ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+    ) -> 'PackedVectors':                                  # z: P⊗V_i*, (d,)+F+W+C+(N,), mode_sizes = self.shape
+        """Probe: contract all-but-one mode, for each mode (leaving mode ``i`` free), without forming the dense tensor:
+        the uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe` (one call of
+        :py:func:`~t3toolbox.backend.ut3_sampling.ut3_probe` on ``ww.array``).
 
-        The probe stack ``W`` (on ``ww``) is frame-inner with the T3 stack: each probe is ``W + stack_shape +
-        (Ni,)``. Precondition-free. Uniform mirror of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe`.
+        ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode sizes and width ``N`` (``PackedVectors.pack(ww,
+        N=x.N)`` from the ragged input jets); its padding may hold anything, ``inf`` and ``nan`` included; it does not
+        reach any entry of the result. The
+        result is a ``PackedVectors`` of this tensor's mode sizes, ``(d,) + F + W + C + (N,)``, its padding exactly
+        zero; ``.unpack()`` gives the ``d`` arrays of the ragged method, ``F + W + C + (Ni,)``. The probe stack ``W``
+        (on ``ww``) is frame-inner with the T3 stack ``C``. Precondition-free.
+
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a :py:class:`~.PackedVectors` (a tuple or a list: pack it once, ``PackedVectors.pack(ww,
+            N=x.N)``; one bare array: wrap it with its mode sizes, ``PackedVectors(array, x.shape)``).
+        ValueError
+            If ``ww``'s mode sizes are not this tensor's ``shape``, or its width is not this tensor's ``N``.
 
         See Also
         --------
-        apply
-        entries
-        probe_derivatives
+        apply entries probe_corewise_tangent
 
         Examples
         --------
@@ -423,136 +874,40 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> zz = x.probe(ww)
-        >>> print([z.shape for z in zz])           # one free mode each: (Ni,)
-        [(10,), (11,), (12,)]
-        >>> print(bool(np.allclose(zz[0], np.einsum('ijk,j,k->i', x.to_dense(), ww[1], ww[2]))))
+        >>> zz = x.probe(ut3.PackedVectors.pack(ww))                # a PackedVectors, the mode sizes x.shape
+        >>> print(zz.mode_sizes, [z.shape for z in zz.unpack()])    # one free mode each: (Ni,)
+        (10, 11, 12) [(10,), (11,), (12,)]
+        >>> print(bool(np.allclose(zz.unpack()[0], np.einsum('ijk,j,k->i', x.to_dense(), ww[1], ww[2]))))
         True
         """
-        return ut3_sampling.ut3_probe(ww, self.data)
-
-    # --------------------------------------------------------------- derivative sampling (jets)
-    def probe_derivatives(
-            self,
-            ww:     Sequence[NDArray],  # probe vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                # highest derivative order
-    ) -> Sequence[NDArray]:             # len=d, ith elm_shape=(order+1,)+W+stack_shape+(Ni,)
-        """Symmetric directional derivatives of :py:meth:`probe`, in one repeated direction ``P`` (``pp``):
-        ``y_i^(t) = d^t/ds^t [probe(X + s P)]_i|_0`` for ``t=0..order`` (order axis outermost; index 0 is the
-        ordinary :py:meth:`probe`).
-
-        No *numerical* precondition (exact for any cores). **Structural precondition** (hard error, both
-        modes): ``P`` (``pp``) must share the probe stack ``W`` and mode dims of ``X`` (``ww``). Uniform
-        mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_derivatives`.
-
-        See Also
-        --------
-        probe
-        apply_derivatives
-        probe_corewise_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> zj = x.probe_derivatives(ww, pp, 3)
-        >>> print([z.shape for z in zj])                                    # (order+1,) + (Ni,)
-        [(4, 10), (4, 11), (4, 12)]
-        >>> print([bool(np.allclose(z[0], z0)) for z, z0 in zip(zj, x.probe(ww))])   # order 0 == probe
-        [True, True, True]
-
-        The perturbation ``P`` must match ``X``'s probe stack and mode dims (structural, raises):
-
-        >>> x.probe_derivatives(ww, (np.random.randn(10), np.random.randn(11), np.random.randn(99)), 3)
-        ... # doctest: +IGNORE_EXCEPTION_DETAIL
-        Traceback (most recent call last):
-            ...
-        ValueError
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return ut3_sampling.ut3_probe_derivatives(ww, pp, self.data, order)
-
-    def apply_derivatives(
-            self,
-            ww:     Sequence[NDArray],  # apply vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                # highest derivative order
-    ) -> NDArray:                       # shape=(order+1,)+W+stack_shape (a scalar jet per stack element)
-        """Symmetric all-modes apply derivatives (the derivative twin of :py:meth:`apply`), one repeated
-        direction ``P``: ``y^(t) = d^t/ds^t apply(X + s P)|_0`` for ``t=0..order`` (order 0 is :py:meth:`apply`).
-
-        Structural precondition as in :py:meth:`probe_derivatives` (``P`` shares ``X``'s ``W``).
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> yj = x.apply_derivatives(ww, pp, 3)
-        >>> print(yj.shape, bool(np.allclose(yj[0], x.apply(ww))))          # (order+1,); order 0 == apply
-        (4,) True
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return ut3_sampling.ut3_apply_derivatives(ww, pp, self.data, order)
-
-    def entries_derivatives(
-            self,
-            index:  NDArray,            # int, shape=(d,)+W -- the grid points
-            pp:     Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                # highest derivative order
-    ) -> NDArray:                       # shape=(order+1,)+W+stack_shape
-        """Symmetric entry derivatives at ``index`` in direction ``P`` (the derivative twin of
-        :py:meth:`entries`): the Taylor data of the multilinear extension at grid corner ``index``
-        (``y^(t) = d^t/ds^t apply(e_index + s P)|_0``; order 0 is :py:meth:`entries`).
-
-        Structural precondition: ``P`` shares ``index``'s probe stack ``W`` (and, when checkable, the mode dims).
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> yj = x.entries_derivatives(np.array([3, 5, 7]), pp, 3)
-        >>> print(yj.shape, bool(np.allclose(yj[0], x.entries((3, 5, 7)))))  # (order+1,); order 0 == entries
-        (4,) True
-        """
-        sampling_derivatives.check_perturbation_index(index, pp, self.shape)
-        return ut3_sampling.ut3_entries_derivatives(index, pp, self.data, order)
+        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe', 'this tensor', self.shape, self.N, order)
+        return PackedVectors(ut3_sampling.ut3_probe(self.data, ww, order=order), self.shape)
 
     # --------------------------------------------------------- corewise (non-manifold) sampling transposes
     def apply_corewise_transpose(
             self,
-            c:    NDArray,            # residual, shape=W+stack_shape (a scalar per stack element)
-            ww:   Sequence[NDArray],  # apply vectors, len=d, elm_shape=W+(Ni,)
-            sum_over_probes: bool = False,
-    ) -> Tuple[NDArray, NDArray]:     # (tucker_grad, tt_grad) supercores
-        """Corewise (non-manifold) transpose of :py:meth:`apply`: gradient of ``apply(X(cores), ww)`` w.r.t.
-        the supercores (treated as free variables) -- for a core-wise optimizer (Adam, L-BFGS).
+            ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            c:                 NDArray,                    # P*, shape=F+W+[K]+C
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: W joins the stack
+    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) supercores: X*, (d,)+[W]+[K]+C+(...)
+        """Corewise (non-manifold) transpose of :py:meth:`apply`: gradient of ``apply(X(cores), ww)`` w.r.t. the
+        supercores (treated as free variables) -- for a core-wise optimizer (Adam, L-BFGS).
 
-        Returns the raw gradient supercores ``(tucker_grad, tt_grad)`` (a gradient, NOT a tensor). The
-        Section 6.3 ``(U,L,R)->G`` substitution; no orthogonality required. ``sum_over_probes=True`` sums the
-        apply stack ``W`` (the Gauss-Newton ``Jᵀr``), so the grads are shaped exactly like the supercores;
-        ``False`` keeps ``W`` as a leading grad stack. Uniform mirror of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_transpose`.
+        Returns the raw gradient supercores ``(tucker_grad, tt_grad)`` (a gradient, NOT a tensor). The Section 6.3
+        ``(U,L,R)->G`` substitution; no orthogonality required. ``ww`` is a :py:class:`~.PackedVectors` of this tensor's
+        mode sizes and ``N``, as for :py:meth:`apply`; ``c`` is an element of ``Y`` (``P*`` per sample), one array, with
+        no metric, as in the ragged method. ``sum_over_samples=True`` (default) sums the apply stack ``W`` (``Jᵀc``; the
+        Gauss-Newton gradient when ``c = M r``), so the grads are shaped exactly like the supercores; ``False`` keeps
+        ``W`` as a leading grad stack. Uniform twin of
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_transpose`. ``ww`` is refused as in
+        :py:meth:`apply`; ``c`` given as a ``PackedVectors`` raises a ``TypeError`` (it has no mode axis: its ``.array``
+        is meant).
 
         See Also
         --------
-        apply
-        probe_corewise_transpose
-        apply_corewise_derivatives_transpose
+        apply probe_corewise_transpose apply_corewise_hessian
 
         Examples
         --------
@@ -561,110 +916,176 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> import t3toolbox.uniform_tucker_tensor_train as ut3
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> ww = [np.random.randn(2, N) for N in (10, 11, 12)]     # apply stack W=(2,)
-        >>> c = np.random.randn(2)                                 # residual, shape=W
-        >>> gB, gG = x.apply_corewise_transpose(c, ww, sum_over_probes=True)
+        >>> ww = ut3.PackedVectors.pack([np.random.randn(2, N) for N in (10, 11, 12)])   # apply stack W=(2,)
+        >>> c = np.random.randn(2)                                 # c, shape=W
+        >>> gB, gG = x.apply_corewise_transpose(ww, c=c)
         >>> print(gB.shape == x.tucker_supercore.shape, gG.shape == x.tt_supercore.shape)   # sum W -> core shapes
         True True
-        >>> kB, kG = x.apply_corewise_transpose(c, ww, sum_over_probes=False)
+        >>> kB, kG = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False)
         >>> print(kB.shape, kG.shape)                              # keep W: a leading (2,) grad stack
         (3, 2, 6, 12) (3, 2, 3, 6, 3)
         """
-        return ut3_sampling.ut3_apply_corewise_transpose(c, ww, self.data, sum_over_probes=sum_over_probes)
+        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_transpose', 'this tensor', self.shape,
+                             self.N, order)
+        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_transpose')
+        return ut3_sampling.ut3_apply_corewise_transpose(self.data, ww, c, order=order,
+                                                         sum_over_samples=sum_over_samples)
 
     def entries_corewise_transpose(
             self,
-            c:     NDArray,            # residual, shape=W+stack_shape
-            index: NDArray,            # int, shape=(d,)+W
-            sum_over_probes: bool = False,
-    ) -> Tuple[NDArray, NDArray]:      # (tucker_grad, tt_grad) supercores
+            index:             NDArray,                    # index^d, shape=(d,)+W, an integer dtype (not bool):
+                                                           #   one array
+            c:                 NDArray,                    # ℝ, shape=W+[K]+C
+            sum_over_samples:  bool = True,                # False: W joins the stack
+    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) supercores: X*, (d,)+[W]+[K]+C+(...)
         """Corewise transpose of :py:meth:`entries`: gradient w.r.t. the supercores (= the one-hot
-        :py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). See
-        :py:meth:`apply_corewise_transpose` for the return contract and ``sum_over_probes``."""
-        return ut3_sampling.ut3_entries_corewise_transpose(c, index, self.data, sum_over_probes=sum_over_probes)
+        :py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). ``index`` is one integer array ``(d,) +
+        W``, as for :py:meth:`entries` (a tuple or a list is refused, naming ``packing.pack_index``); ``c`` one array.
+        See :py:meth:`apply_corewise_transpose` for the return contract and ``sum_over_samples``."""
+        index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_transpose')
+        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.entries_corewise_transpose')
+        return ut3_sampling.ut3_entries_corewise_transpose(self.data, index, c,
+                                                           sum_over_samples=sum_over_samples)
 
     def probe_corewise_transpose(
             self,
-            ztildes: Sequence[NDArray],  # probe residuals, len=d, elm_shape=W+stack_shape+(Ni,)
-            ww:      Sequence[NDArray],  # probe vectors,   len=d, elm_shape=W+(Ni,)
-            sum_over_probes: bool = False,
-    ) -> Tuple[NDArray, NDArray]:        # (tucker_grad, tt_grad) supercores
+            ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            c:                 'PackedVectors',            # P*⊗V_i, (d,)+F+W+[K]+C+(N,), mode_sizes = self.shape
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: W joins the stack
+    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) supercores: X*, (d,)+[W]+[K]+C+(...)
         """Corewise transpose of :py:meth:`probe`: gradient w.r.t. the supercores. Like
-        :py:meth:`apply_corewise_transpose` but the residual carries one free mode per probe. See
-        :py:meth:`apply_corewise_transpose` for the return contract and ``sum_over_probes``."""
-        return ut3_sampling.ut3_probe_corewise_transpose(ztildes, ww, self.data, sum_over_probes=sum_over_probes)
+        :py:meth:`apply_corewise_transpose` but ``c`` carries one free mode per probe: ``ww`` and ``c`` are
+        :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N`` (``c`` as :py:meth:`probe` returns it, or
+        ``dataclasses.replace(z, array=...)`` of it), each refused as in :py:meth:`probe`; their padding may hold
+        anything, ``inf`` and ``nan`` included; it does not reach any entry of the result.
+        See :py:meth:`apply_corewise_transpose` for the return contract
+        and ``sum_over_samples``."""
+        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.shape,
+                             self.N, order)
+        c = _require_packed(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.shape,
+                            self.N)
+        return ut3_sampling.ut3_probe_corewise_transpose(self.data, ww, c, order=order,
+                                                         sum_over_samples=sum_over_samples)
 
-    # ------------------------------------------------- corewise (non-manifold) derivative transposes
-    def apply_corewise_derivatives_transpose(
+
+    def probe_corewise_tangent(
             self,
-            c:      NDArray,            # residual jet (scalar), shape=(order+1,)+W+stack_shape
-            ww:     Sequence[NDArray],  # apply vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                # highest derivative order
-            sum_over_probes: bool = False,
-    ) -> Tuple[NDArray, NDArray]:       # (tucker_grad, tt_grad) supercores
-        """Corewise (non-manifold) transpose of :py:meth:`apply_derivatives`: gradient of the
-        apply-derivative jets w.r.t. the supercores (treated as free variables), for a core-wise optimizer.
+            ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
+                                                           #   sizes
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+    ) -> 'PackedVectors':                                  # J x_dot: P⊗V_i*, (d,)+F+W+K+C+(N,), mode_sizes =
+                                                           #   self.shape
+        """The corewise forward derivative of :py:meth:`probe` on supercores: ``J x_dot`` along ``core_directions``, the
+        pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_tangent`; the directions' padding is
+        never read. ``ww`` is a :py:class:`~.PackedVectors`, as for :py:meth:`probe`, and the result is one: this
+        tensor's mode sizes, ``(d,) + F + W + K + C + (N,)``, its padding exactly zero."""
+        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_tangent', 'this tensor', self.shape,
+                             self.N, order)
+        t3._check_core_directions(core_directions, uniform=True)
+        z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww, core_directions, order=order)
+        return PackedVectors(z, self.shape)
 
-        Returns the raw gradient supercores ``(tucker_grad, tt_grad)`` (the order axis of ``c`` is summed, so
-        the grads have no order axis). The §6.3 ``(U,L,R)->G`` substitution. ``sum_over_probes`` /
-        structural precondition as in :py:meth:`apply_corewise_transpose` / :py:meth:`probe_derivatives`.
-        Uniform mirror of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_derivatives_transpose`.
-
-        See Also
-        --------
-        apply_derivatives
-        apply_corewise_transpose
-        probe_corewise_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> ww = [np.random.randn(2, N) for N in (10, 11, 12)]     # apply stack W=(2,)
-        >>> pp = [np.random.randn(2, N) for N in (10, 11, 12)]
-        >>> c = np.random.randn(3, 2)                              # residual jet, (order+1,)+W = (3, 2)
-        >>> gB, gG = x.apply_corewise_derivatives_transpose(c, ww, pp, 2, sum_over_probes=True)
-        >>> print(gB.shape == x.tucker_supercore.shape, gG.shape == x.tt_supercore.shape)
-        True True
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return ut3_sampling.ut3_apply_corewise_derivatives_transpose(
-            c, ww, pp, self.data, order, sum_over_probes=sum_over_probes)
-
-    def entries_corewise_derivatives_transpose(
+    def probe_corewise_hessian(
             self,
-            c:      NDArray,            # residual jet (scalar), shape=(order+1,)+W+stack_shape
-            index:  NDArray,            # int, shape=(d,)+W
-            pp:     Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                # highest derivative order
-            sum_over_probes: bool = False,
-    ) -> Tuple[NDArray, NDArray]:       # (tucker_grad, tt_grad) supercores
-        """Corewise transpose of :py:meth:`entries_derivatives`: gradient w.r.t. the supercores (= the
-        one-hot :py:meth:`apply_corewise_derivatives_transpose`). See
-        :py:meth:`apply_corewise_derivatives_transpose`."""
-        sampling_derivatives.check_perturbation_index(index, pp, self.shape)
-        return ut3_sampling.ut3_entries_corewise_derivatives_transpose(
-            c, index, pp, self.data, order, sum_over_probes=sum_over_probes)
+            ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            c:                 'PackedVectors',            # P*⊗V_i, (d,)+F+W+C+(N,), mode_sizes = self.shape
+            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
+                                                           #   sizes
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: W joins the stack
+    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) blocks: X*, (d,)+[W]+K+C+(...)
+        """The corewise Hessian of :py:meth:`probe` on supercores: the second derivative of ``<c, z>`` in the
+        supercores, applied to ``core_directions`` (as :py:meth:`probe_corewise_tangent` takes them). The uniform mirror
+        of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_hessian`; the output's padding is
+        exactly zero. ``ww`` and ``c`` are :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N``, each
+        refused as in :py:meth:`probe`."""
+        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.shape,
+                             self.N, order)
+        c = _require_packed(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.shape,
+                            self.N)
+        t3._check_core_directions(core_directions, uniform=True)
+        return ut3_sampling.ut3_probe_corewise_hessian(self.data, ww, c, core_directions, order=order,
+                                                      sum_over_samples=sum_over_samples)
 
-    def probe_corewise_derivatives_transpose(
+    def apply_corewise_tangent(
             self,
-            ztildes: Sequence[NDArray],  # probe residual jets, len=d, elm_shape=(order+1,)+W+stack_shape+(Ni,)
-            ww:      Sequence[NDArray],  # probe vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:      Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:   int,                # highest derivative order
-            sum_over_probes: bool = False,
-            chunk_size: Optional[int] = 100,  # W-chunk size for the gradient assembly; None -> dense. docs/chunking.md
-    ) -> Tuple[NDArray, NDArray]:        # (tucker_grad, tt_grad) supercores
-        """Corewise transpose of :py:meth:`probe_derivatives`: gradient w.r.t. the supercores. See
-        :py:meth:`apply_corewise_derivatives_transpose`."""
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return ut3_sampling.ut3_probe_corewise_derivatives_transpose(
-            ztildes, ww, pp, self.data, order, sum_over_probes=sum_over_probes, chunk_size=chunk_size)
+            ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
+                                                           #   sizes
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+    ) -> NDArray:                                          # J x_dot: P, shape=F+W+K+C
+        """The corewise forward derivative of :py:meth:`apply` on supercores: ``J x_dot`` along ``core_directions``, the
+        pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_tangent`; the directions' padding is
+        never read. ``ww`` is a :py:class:`~.PackedVectors`, as for :py:meth:`apply`."""
+        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_tangent', 'this tensor', self.shape,
+                             self.N, order)
+        t3._check_core_directions(core_directions, uniform=True)
+        return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww, core_directions, order=order)
+
+    def apply_corewise_hessian(
+            self,
+            ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            c:                 NDArray,                    # P*, shape=F+W+C
+            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
+                                                           #   sizes
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: W joins the stack
+    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) blocks: X*, (d,)+[W]+K+C+(...)
+        """The corewise Hessian of :py:meth:`apply` on supercores: the second derivative of ``<c, z>`` in the
+        supercores, applied to ``core_directions`` (as :py:meth:`apply_corewise_tangent` takes them). The uniform mirror
+        of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_hessian`; the output's padding is
+        exactly zero. ``ww`` is a :py:class:`~.PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a
+        ``PackedVectors`` there raises a ``TypeError``: it has no mode axis)."""
+        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_hessian', 'this tensor', self.shape,
+                             self.N, order)
+        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_hessian')
+        t3._check_core_directions(core_directions, uniform=True)
+        return ut3_sampling.ut3_apply_corewise_hessian(self.data, ww, c, core_directions, order=order,
+                                                      sum_over_samples=sum_over_samples)
+
+    def entries_corewise_tangent(
+            self,
+            index:             NDArray,                    # index^d, shape=(d,)+W, an integer dtype (not bool):
+                                                           #   one array
+            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
+                                                           #   sizes
+    ) -> NDArray:                                          # J x_dot: ℝ, shape=W+K+C
+        """The corewise forward derivative of :py:meth:`entries` on supercores: ``J x_dot`` along ``core_directions``,
+        the pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_tangent`; the directions' padding is
+        never read. ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`."""
+        index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_tangent')
+        t3._check_core_directions(core_directions, uniform=True)
+        return ut3_sampling.ut3_entries_corewise_tangent(self.data, index, core_directions)
+
+    def entries_corewise_hessian(
+            self,
+            index:             NDArray,                    # index^d, shape=(d,)+W, an integer dtype (not bool):
+                                                           #   one array
+            c:                 NDArray,                    # ℝ, shape=W+C
+            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
+                                                           #   sizes
+            sum_over_samples:  bool = True,                # False: W joins the stack
+    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) blocks: X*, (d,)+[W]+K+C+(...)
+        """The corewise Hessian of :py:meth:`entries` on supercores: the second derivative of ``<c, z>`` in the
+        supercores, applied to ``core_directions`` (as :py:meth:`entries_corewise_tangent` takes them). The uniform
+        mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`; the output's
+        padding is exactly zero. ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`; ``c`` one
+        array."""
+        index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_hessian')
+        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.entries_corewise_hessian')
+        t3._check_core_directions(core_directions, uniform=True)
+        return ut3_sampling.ut3_entries_corewise_hessian(self.data, index, c, core_directions,
+                                                      sum_over_samples=sum_over_samples)
 
     def sum(self, axis=None) -> NDArray:
         """Sum the represented tensor over all physical modes (shape=stack_shape). A partial sum (``axis``
@@ -1260,7 +1681,7 @@ class UT3Weights(common.ExplicitEquality):
     ) -> NDArray:  # bool, shape=stack_shape (0-d unstacked); reduce with .all()
         """True where the MASKED edge-weight vectors are numerically equal, per stack element
         (padding is don't-care; norm-based ``atol + rtol * max`` reference). Different rank masks
-        raise. Bitwise incl. padding: :py:meth:`corewise_equal`; ``==`` is intentionally not
+        raise. Bitwise on the real slots: :py:meth:`corewise_equal`; ``==`` is intentionally not
         defined."""
         if not cw.corewise_equal(self.masks.data, other.masks.data):
             raise ValueError('UT3Weights.allclose: different rank masks')
@@ -1269,22 +1690,24 @@ class UT3Weights(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(True, use_jax)
-        masked = lambda w: tuple(sc * m for sc, m in zip(w.supercores, w.masks.data))
-        sq = lambda pair: sum(xnp.sum(a * a, axis=(0, -1)) for a in pair)   # (d,)+stack+(w,) -> stack
-        a, b = masked(self), masked(other)
-        dn = sq(tuple(x - y for x, y in zip(a, b))) ** 0.5
-        rn = xnp.maximum(sq(a), sq(b)) ** 0.5
+        n = len(self.stack_shape)
+        def sq(u, v):   # per family (Tucker (d,), TT (d+1,) lead): (len,)+stack+(w,) -> stack, the padding selected away
+            return sum(cw.corewise_stack_dot(a, b, 1 + n, mask=m).sum(axis=0) for a, b, m in zip(u, v, self.masks.data))
+        a, b = self.supercores, other.supercores
+        diff = cw.corewise_sub(a, b)
+        dn = sq(diff, diff) ** 0.5
+        rn = xnp.maximum(sq(a, a), sq(b, b)) ** 0.5
         return dn <= atol + rtol * rn
 
     def corewise_equal(
             self,
             other: 'UT3Weights',
     ) -> bool:
-        """Bitwise equality of the stored representation -- masks and raw supercores including
-        padding (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- masks, and supercores on the real slots
+        (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self)
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.supercores, other.supercores))
+                and cw.corewise_equal(self.supercores, other.supercores, mask=self.masks.data))
 
     # ----------------------------------------------------------------- constructors
     @classmethod
@@ -1449,4 +1872,13 @@ if common.jax_available:
         UT3Weights,
         lambda w: ((w.tucker_weight_supercore, w.tt_weight_supercore), w.masks),
         lambda aux, children: UT3Weights(children[0], children[1], aux),
+    )
+    # PackedVectors as a jax pytree: the array is the (traced) child; the mode sizes, a tuple of Python ints, are the
+    # static aux_data (value-hashed: two objects of the same sizes are one compilation key, so a fit that draws a new
+    # sample of the same sizes each step does not recompile). Rebuilt through common._rebuilt: checked, unless jax's
+    # leaves are its placeholders.
+    jax.tree_util.register_pytree_node(
+        PackedVectors,
+        lambda v: ((v.array,), v.mode_sizes),
+        lambda aux, children: common._rebuilt(PackedVectors, children, dict(array=children[0], mode_sizes=aux)),
     )

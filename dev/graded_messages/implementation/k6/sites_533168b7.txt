@@ -1,0 +1,663 @@
+# K6 scan, root /home/nick/repos/T3Toolbox
+
+## A. Calls of the split names, by file (kind -> new name)
+
+docs/fitting_and_optimization.md                           56  page doctest taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+docs/numerical_contracts.md                                91  page doctest taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+examples/fit_hilbert_from_apply_derivatives.py            121  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+examples/fit_hilbert_from_apply_derivatives.py            144  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+examples/fit_hilbert_from_apply_derivatives.py            146  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+examples/fit_hilbert_from_apply_derivatives_flat.py       115  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+examples/fit_hilbert_from_apply_derivatives_flat.py       139  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+examples/fit_hilbert_from_apply_derivatives_flat.py       141  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+examples/fit_hilbert_from_apply_derivatives_topt.py        79  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+examples/fit_hilbert_from_apply_derivatives_topt.py       148  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py    93  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py   171  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py   173  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+examples/fit_probe_display.py                              55  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+examples/fit_shared_factors_jetted_probes.py              100  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+examples/fit_shared_factors_jetted_probes.py              132  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+examples/fit_shared_factors_jetted_probes.py              134  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+t3toolbox/backend/data_preparation.py                      53  doctest  data_block_norms       probe      -> probe_data_block_norms
+t3toolbox/backend/data_preparation.py                      62  doctest  rescale_direction      probe      -> probe_rescale_direction
+t3toolbox/backend/data_preparation.py                      68  doctest  data_block_norms       probe      -> probe_data_block_norms
+t3toolbox/backend/data_preparation.py                      71  doctest  data_block_norms       probe      -> probe_data_block_norms
+t3toolbox/backend/data_preparation.py                      77  doctest  rescale_coordinates    probe      -> probe_rescale_coordinates
+t3toolbox/backend/data_preparation.py                     178  doctest  data_block_norms       apply      -> apply_data_block_norms
+t3toolbox/backend/data_preparation.py                     182  doctest  data_block_norms       probe      -> probe_data_block_norms
+t3toolbox/backend/data_preparation.py                     187  doctest  data_block_norms       apply      -> apply_data_block_norms
+t3toolbox/backend/data_preparation.py                     189  doctest  data_block_norms       probe      -> probe_data_block_norms
+t3toolbox/backend/data_preparation.py                     355  doctest  rescale_direction      apply      -> apply_rescale_direction
+t3toolbox/backend/data_preparation.py                     366  doctest  rescale_direction      apply      -> apply_rescale_direction
+t3toolbox/backend/data_preparation.py                     476  doctest  rescale_coordinates    probe      -> probe_rescale_coordinates
+t3toolbox/backend/jets.py                                  94  doctest  derivatives_to_taylor  apply      -> apply_derivatives_to_taylor
+t3toolbox/backend/jets.py                                  96  doctest  derivatives_to_taylor  apply      -> apply_derivatives_to_taylor
+t3toolbox/backend/jets.py                                  96  doctest  taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+t3toolbox/backend/jets.py                                 131  doctest  taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+t3toolbox/backend/jets.py                                1163  doctest  derivatives_to_taylor  apply      -> apply_derivatives_to_taylor
+t3toolbox/backend/jets.py                                1171  doctest  derivatives_to_taylor  apply      -> apply_derivatives_to_taylor
+t3toolbox/backend/jets.py                                1179  doctest  derivatives_to_taylor  probe      -> probe_derivatives_to_taylor
+t3toolbox/backend/jets.py                                1239  doctest  taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+t3toolbox/fitting.py                                      542  doctest  rescale_coordinates    apply      -> apply_rescale_coordinates
+t3toolbox/fitting.py                                      548  doctest  rescale_coordinates    apply      -> apply_rescale_coordinates
+t3toolbox/fitting.py                                      556  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+t3toolbox/tucker_tensor_train.py                         1221  doctest  rescale_coordinates    apply      -> apply_rescale_coordinates
+tests/_derivative_data.py                                  41  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/oracle_sweeps/sweep_models.py                       168  code     taylor_to_derivatives  NONLITERAL:'probe' if kind.startswith('probe') else 'apply' -> ?? NONLITERAL:'probe' if kind.startswith('probe') else 'apply'
+tests/test_block_sums.py                                  308  code     data_block_norms       NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            105  code     data_block_norms       NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            116  code     data_block_norms       NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            124  code     data_block_norms       probe_derivatives -> ?? probe_derivatives
+tests/test_data_preparation.py                            126  code     data_block_norms       entries    -> entries_data_block_norms
+tests/test_data_preparation.py                            128  code     data_block_norms       apply      -> apply_data_block_norms
+tests/test_data_preparation.py                            170  code     data_block_norms       apply      -> apply_data_block_norms
+tests/test_data_preparation.py                            182  code     data_block_norms       probe      -> probe_data_block_norms
+tests/test_data_preparation.py                            185  code     data_block_norms       probe      -> probe_data_block_norms
+tests/test_data_preparation.py                            208  code     rescale_direction      NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            229  code     rescale_direction      probe      -> probe_rescale_direction
+tests/test_data_preparation.py                            230  code     data_block_norms       probe      -> probe_data_block_norms
+tests/test_data_preparation.py                            230  code     data_block_norms       probe      -> probe_data_block_norms
+tests/test_data_preparation.py                            240  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_data_preparation.py                            242  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_data_preparation.py                            245  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_data_preparation.py                            250  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_data_preparation.py                            252  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_data_preparation.py                            258  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_data_preparation.py                            260  code     rescale_direction      entries    -> ?? entries
+tests/test_data_preparation.py                            262  code     rescale_direction      apply_derivatives -> ?? apply_derivatives
+tests/test_data_preparation.py                            264  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_data_preparation.py                            269  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_data_preparation.py                            291  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            312  code     rescale_coordinates    probe      -> probe_rescale_coordinates
+tests/test_data_preparation.py                            393  code     rescale_coordinates    apply      -> apply_rescale_coordinates
+tests/test_data_preparation.py                            399  code     rescale_coordinates    apply      -> apply_rescale_coordinates
+tests/test_data_preparation.py                            416  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            419  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            420  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            423  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            426  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_data_preparation.py                            437  code     rescale_coordinates    apply      -> apply_rescale_coordinates
+tests/test_data_preparation.py                            440  code     rescale_coordinates    apply      -> apply_rescale_coordinates
+tests/test_data_preparation.py                            443  code     rescale_coordinates    entries    -> ?? entries
+tests/test_data_preparation.py                            445  code     rescale_coordinates    probes     -> ?? probes
+tests/test_data_preparation.py                            449  code     rescale_coordinates    apply      -> apply_rescale_coordinates
+tests/test_data_preparation.py                            493  code     rescale_coordinates    entries    -> ?? entries
+tests/test_data_preparation.py                            495  code     rescale_coordinates    probes     -> ?? probes
+tests/test_data_preparation.py                            497  code     rescale_coordinates    entries    -> ?? entries
+tests/test_data_preparation.py                            499  code     rescale_coordinates    probe      -> probe_rescale_coordinates
+tests/test_data_preparation.py                            501  code     rescale_coordinates    probe      -> probe_rescale_coordinates
+tests/test_data_preparation.py                            506  code     rescale_coordinates    probe      -> probe_rescale_coordinates
+tests/test_dispatch.py                                    539  code     derivatives_to_taylor  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_dispatch.py                                    540  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_dispatch.py                                    541  code     data_block_norms       NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_dispatch.py                                    544  code     rescale_direction      NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_dispatch.py                                    546  code     rescale_direction      NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_dispatch.py                                    549  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_dispatch.py                                    557  code     derivatives_to_taylor  probe      -> probe_derivatives_to_taylor
+tests/test_dispatch.py                                    558  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+tests/test_dispatch.py                                    564  code     data_block_norms       entries    -> entries_data_block_norms
+tests/test_dispatch.py                                    566  code     rescale_coordinates    probe      -> probe_rescale_coordinates
+tests/test_dispatch.py                                    568  code     data_block_norms       apply      -> apply_data_block_norms
+tests/test_dispatch.py                                    719  code     derivatives_to_taylor  probe      -> probe_derivatives_to_taylor
+tests/test_dispatch.py                                    720  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+tests/test_dispatch.py                                    721  code     data_block_norms       probe      -> probe_data_block_norms
+tests/test_dispatch.py                                    723  code     rescale_direction      probe      -> probe_rescale_direction
+tests/test_dispatch.py                                    725  code     rescale_direction      probe      -> probe_rescale_direction
+tests/test_dispatch.py                                    726  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_dispatch.py                                    728  code     rescale_coordinates    probe      -> probe_rescale_coordinates
+tests/test_dispatch.py                                    776  code     rescale_direction      apply      -> apply_rescale_direction
+tests/test_dispatch.py                                    777  code     rescale_coordinates    apply      -> apply_rescale_coordinates
+tests/test_dispatch.py                                    803  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_dispatch.py                                    804  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_frontend_sampling.py                           380  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_frontend_sampling.py                           383  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_jets.py                                        453  code     derivatives_to_taylor  apply      -> apply_derivatives_to_taylor
+tests/test_jets.py                                        454  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+tests/test_jets.py                                        458  code     derivatives_to_taylor  apply      -> apply_derivatives_to_taylor
+tests/test_jets.py                                        459  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+tests/test_jets.py                                        473  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_jets.py                                        474  code     derivatives_to_taylor  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_jets.py                                        475  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_jets.py                                        494  code     derivatives_to_taylor  apply      -> apply_derivatives_to_taylor
+tests/test_jets.py                                        495  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+tests/test_jets.py                                        499  code     derivatives_to_taylor  probe      -> probe_derivatives_to_taylor
+tests/test_jets.py                                        504  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+tests/test_jets.py                                        511  code     derivatives_to_taylor  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_jets.py                                        512  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_jets.py                                        513  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_jets.py                                        562  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+tests/test_jets.py                                        564  code     taylor_to_derivatives  apply      -> apply_taylor_to_derivatives
+tests/test_jets.py                                        566  code     derivatives_to_taylor  probe_derivatives -> ?? probe_derivatives
+tests/test_optimizers_frontend.py                        1686  code     taylor_to_derivatives  probe      -> probe_taylor_to_derivatives
+tests/test_sampling_typed.py                              268  code     derivatives_to_taylor  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_sampling_typed.py                              269  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_sampling_typed.py                              301  code     taylor_to_derivatives  NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_sampling_typed.py                              319  code     data_block_norms       NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_type_laws.py                                   128  code     rescale_direction      NONLITERAL:kind -> ?? NONLITERAL:kind
+tests/test_type_laws.py                                   143  code     rescale_coordinates    NONLITERAL:kind -> ?? NONLITERAL:kind
+
+## B. Tally of A (top folder, where, name): count
+
+docs / page doctest / taylor_to_derivatives                  2
+examples / code / taylor_to_derivatives                      15
+t3toolbox / code / rescale_coordinates                       1
+t3toolbox / doctest / rescale_coordinates                    3
+t3toolbox/backend / doctest / data_block_norms               7
+t3toolbox/backend / doctest / derivatives_to_taylor          5
+t3toolbox/backend / doctest / rescale_coordinates            2
+t3toolbox/backend / doctest / rescale_direction              3
+t3toolbox/backend / doctest / taylor_to_derivatives          3
+tests / code / data_block_norms                              16
+tests / code / derivatives_to_taylor                         11
+tests / code / rescale_coordinates                           27
+tests / code / rescale_direction                             19
+tests / code / taylor_to_derivatives                         20
+
+## C. Calls of the other names K6 touches
+
+t3toolbox/backend/data_preparation.py                     192  code     _kind_and_order
+t3toolbox/backend/data_preparation.py                     370  code     _kind_and_order
+t3toolbox/backend/data_preparation.py                     485  code     _kind_and_order
+t3toolbox/backend/data_preparation.py                     755  doctest  check_coordinate_scales
+t3toolbox/backend/data_preparation.py                     760  doctest  check_coordinate_scales
+t3toolbox/backend/data_preparation.py                     764  doctest  check_coordinate_scales
+t3toolbox/backend/jets.py                                 227  code     _require_kind
+t3toolbox/backend/jets.py                                 282  code     _arrays
+t3toolbox/backend/jets.py                                 289  code     _of_type_of_z
+t3toolbox/backend/jets.py                                 533  code     _scale_slots
+t3toolbox/backend/jets.py                                 535  code     _arrays
+t3toolbox/backend/jets.py                                 541  code     _scale_slots
+t3toolbox/backend/jets.py                                1185  code     _kind_and_order
+t3toolbox/backend/jets.py                                1187  code     _scale_slots
+t3toolbox/backend/jets.py                                1242  code     _kind_and_order
+t3toolbox/backend/jets.py                                1244  code     _scale_slots
+t3toolbox/backend/optimizers.py                          1064  code     _aligned_padded_frame
+t3toolbox/backend/optimizers.py                          1131  code     _aligned_padded_frame
+t3toolbox/fitting.py                                      553  code     _kind_and_order
+t3toolbox/fitting.py                                      555  code     check_coordinate_scales
+t3toolbox/tucker_tensor_train.py                         1237  code     check_coordinate_scales
+tests/backend/test_padded_start.py                        576  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        579  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        583  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        588  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        595  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        606  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        741  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        952  code     aligned_padded_frame
+tests/backend/test_padded_start.py                        965  code     aligned_padded_frame
+tests/test_data_preparation.py                            367  code     check_coordinate_scales
+tests/test_data_preparation.py                            368  code     check_coordinate_scales
+tests/test_data_preparation.py                            369  code     check_coordinate_scales
+tests/test_data_preparation.py                            370  code     check_coordinate_scales
+tests/test_data_preparation.py                            374  code     check_coordinate_scales
+tests/test_data_preparation.py                            381  code     check_coordinate_scales
+tests/test_data_preparation.py                            398  code     check_coordinate_scales
+tests/test_dispatch.py                                    850  code     check_coordinate_scales
+tests/test_dispatch.py                                    852  code     check_coordinate_scales
+tests/test_dispatch.py                                   3432  code     aligned_padded_frame
+tests/test_dispatch.py                                   3434  code     aligned_padded_frame
+tests/test_dispatch.py                                   3507  code     aligned_padded_frame
+
+## D. Every reference by word (calls included), by file
+
+### docs/contributor/padded_frame_internals.md (3)
+      3 aligned_padded_frame     The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the mathematics is the math
+      3 aligned_padded_frame     The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the mathematics is the math
+    151 aligned_padded_frame     - `aligned_padded_frame(x0, x_old, project, hint, ...)`: the empty frame when `x_old` is `None` or structurally zero
+### docs/contributor/verification_records.md (2)
+    136 aligned_padded_frame     (The user doc is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the internals are
+    136 aligned_padded_frame     (The user doc is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the internals are
+### docs/design_notes.rst (1)
+     25 aligned_padded_frame     aligned_padded_frame
+### docs/fitting_and_optimization.md (15)
+     55 taylor_to_derivatives    >>> from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+     56 taylor_to_derivatives    >>> derivative_data = lambda kind, X, ww, pp, n: taylor_to_derivatives(       # the derivatives along w + s p,
+    294 aligned_padded_frame     serve a start frame after a rank increase ([`aligned_padded_frame.md`](aligned_padded_frame.md)), defined on the
+    294 aligned_padded_frame     serve a start frame after a rank increase ([`aligned_padded_frame.md`](aligned_padded_frame.md)), defined on the
+    297 aligned_padded_frame     `local_model(frame=)` and `start_frame`); and `aligned_padded_frame(x0, x_old, project, hint, ...)`, the frame of
+    666 aligned_padded_frame     and restarted from the aligned frame (`padded_from`, [`aligned_padded_frame.md`](aligned_padded_frame.md)) with the
+    666 aligned_padded_frame     and restarted from the aligned frame (`padded_from`, [`aligned_padded_frame.md`](aligned_padded_frame.md)) with the
+    862 aligned_padded_frame     (28 %) and `gradient` (12 %). See also [Jit or eager](aligned_padded_frame.md#jit-or-eager) for the alignment's
+    877 aligned_padded_frame     - A custom geometry's `aligned_padded_frame` is asked for its seconds per pass only when its signature names `timing`;
+    879 aligned_padded_frame     uniform whole-loop jit they are `None` too ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
+    879 aligned_padded_frame     uniform whole-loop jit they are `None` too ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
+   1155 aligned_padded_frame     | `'cone'` | the gradient norm at the zero tensor of `x0`'s ranks on the frame **aligned with the data gradient there** (options `cone_*`), like-for-l
+   1155 aligned_padded_frame     | `'cone'` | the gradient norm at the zero tensor of `x0`'s ranks on the frame **aligned with the data gradient there** (options `cone_*`), like-for-l
+   1186 aligned_padded_frame     [`aligned_padded_frame.md`](aligned_padded_frame.md).
+   1186 aligned_padded_frame     [`aligned_padded_frame.md`](aligned_padded_frame.md).
+### docs/glossary.md (25)
+    223 aligned_padded_frame     [The alignment](aligned_padded_frame.md#the-alignment)
+    227 aligned_padded_frame     its movement. [The alignment](aligned_padded_frame.md#the-alignment)
+    239 aligned_padded_frame     [The uniform layer](aligned_padded_frame.md#the-uniform-layer)
+    242 aligned_padded_frame     and the upward single-store rotations are measured). [The alignment](aligned_padded_frame.md#the-alignment)
+    247 aligned_padded_frame     masks, so Newton reuses its compiled programs. [The uniform layer](aligned_padded_frame.md#the-uniform-layer)
+    250 aligned_padded_frame     [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    253 aligned_padded_frame     [The alignment](aligned_padded_frame.md#the-alignment)
+    264 aligned_padded_frame     so every slot of a padded frame built from it is a completion. [The zero point](aligned_padded_frame.md#the-zero-point)
+    268 aligned_padded_frame     [The alignment](aligned_padded_frame.md#the-alignment)
+    303 aligned_padded_frame     anything the `project` callable accepts. `newton_cg` uses the misfit gradient. [The alignment](aligned_padded_frame.md#the-alignment)
+    306 aligned_padded_frame     sign-fixed QR. [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    315 aligned_padded_frame     after the last pass; the `stats` keys hold one float per pass run. [The schedule](aligned_padded_frame.md#the-schedule)
+    318 aligned_padded_frame     [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    324 aligned_padded_frame     [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    331 aligned_padded_frame     [Representation dependence](aligned_padded_frame.md#representation-dependence)
+    342 aligned_padded_frame     `tol` (0.05) or `max_passes` (10) is reached. [The schedule](aligned_padded_frame.md#the-schedule)
+    345 aligned_padded_frame     [The padded frame](aligned_padded_frame.md#the-padded-frame)
+    362 aligned_padded_frame     Its frame is the empty frame. [The zero point](aligned_padded_frame.md#the-zero-point)
+    379 aligned_padded_frame     [The schedule](aligned_padded_frame.md#the-schedule)
+    495 aligned_padded_frame     there, a different frame from `'zero'`'s, so the two values differ. [In the optimizers](aligned_padded_frame.md#in-the-optimizers)
+    571 aligned_padded_frame     [The schedule](aligned_padded_frame.md#the-schedule)
+    574 aligned_padded_frame     [In the optimizers](aligned_padded_frame.md#in-the-optimizers)
+    676 aligned_padded_frame     memory mappings. With jax inputs, pass `use_jit=True`. [Jit or eager](aligned_padded_frame.md#jit-or-eager)
+    775 aligned_padded_frame     | `P` | the jets on the box `F` (Taylor coefficients, the product truncated to `F`): the ring, and its group of jet axes in contraction strings (`'PWC
+    797 rescale_direction        | `ℓ` | `ℓ_j`, the scale of the jet variable `s_j` (`rescale_direction`'s `length`: slot `k` multiplied by `ℓ_1^{k_1} ... ℓ_m^{k_m}`); not `λ`, the re
+### docs/numerical_contracts.md (4)
+     91 taylor_to_derivatives    >>> derivatives = lambda t: fitting.taylor_to_derivatives('probe', (1,), t.probe(fitting.affine_jet(ww, pp), (1,)))
+    207 aligned_padded_frame     | `newton_cg` / `gradient_descent` with the cone reference (`g0_reference='cone'`) | — (a corewise geometry, a geometry without an `aligned_padded_fra
+    207 aligned_padded_frame     | `newton_cg` / `gradient_descent` with the cone reference (`g0_reference='cone'`) | — (a corewise geometry, a geometry without an `aligned_padded_fra
+    207 aligned_padded_frame     | `newton_cg` / `gradient_descent` with the cone reference (`g0_reference='cone'`) | — (a corewise geometry, a geometry without an `aligned_padded_fra
+### docs/rank_continuation.md (1)
+    204 aligned_padded_frame     [the aligned padded frame](aligned_padded_frame.md).
+### docs/release_notes.md (2)
+    128 aligned_padded_frame     are for custom optimizers. See [`aligned_padded_frame.md`](aligned_padded_frame.md) for the method, the measured
+    128 aligned_padded_frame     are for custom optimizers. See [`aligned_padded_frame.md`](aligned_padded_frame.md) for the method, the measured
+### examples/fit_hilbert_from_apply_derivatives.py (7)
+     66 taylor_to_derivatives    from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+    120 taylor_to_derivatives    (the whole stack ``W`` at once); ``taylor_to_derivatives`` multiplies slot ``t`` by ``t!``."""
+    121 taylor_to_derivatives    return taylor_to_derivatives('apply', (order,), dense_apply(A, affine_jet(ww, pp), (order,)))
+    143 taylor_to_derivatives    # converts by taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's derivatives_to_taylor)
+    143 derivatives_to_taylor    # converts by taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's derivatives_to_taylor)
+    144 taylor_to_derivatives    forward = lambda Z: taylor_to_derivatives('apply', (order,), np.asarray(Z.apply(jet, (order,)))) / sv
+    146 taylor_to_derivatives    frame, jet, taylor_to_derivatives('apply', (order,), np.asarray(r) / sv), (order,))
+### examples/fit_hilbert_from_apply_derivatives_flat.py (7)
+     48 taylor_to_derivatives    from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+    114 taylor_to_derivatives    (the whole stack ``W`` at once); ``taylor_to_derivatives`` multiplies slot ``t`` by ``t!``."""
+    115 taylor_to_derivatives    return taylor_to_derivatives('apply', (order,), dense_apply(A, affine_jet(ww, pp), (order,)))
+    138 taylor_to_derivatives    # converts by taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's derivatives_to_taylor)
+    138 derivatives_to_taylor    # converts by taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's derivatives_to_taylor)
+    139 taylor_to_derivatives    forward = lambda Z: taylor_to_derivatives('apply', (order,), np.asarray(Z.apply(jet, (order,)))) / sv
+    141 taylor_to_derivatives    frame, jet, taylor_to_derivatives('apply', (order,), np.asarray(r) / sv), (order,))
+### examples/fit_hilbert_from_apply_derivatives_topt.py (4)
+     33 taylor_to_derivatives    from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+     78 taylor_to_derivatives    (the whole stack ``W`` at once); ``taylor_to_derivatives`` multiplies slot ``t`` by ``t!``."""
+     79 taylor_to_derivatives    return taylor_to_derivatives('apply', (order,), dense_apply(A, affine_jet(ww, pp), (order,)))
+    148 taylor_to_derivatives    S = taylor_to_derivatives('apply', (ORDER,), np.asarray(X.apply(affine_jet(ww, pp), (ORDER,))))
+### examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py (5)
+     55 taylor_to_derivatives    from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+     90 taylor_to_derivatives    whole W=(M,) probe stack; ``taylor_to_derivatives`` multiplies slot ``t`` by ``t!``. Returns ``len=d``, each
+     93 taylor_to_derivatives    return list(taylor_to_derivatives('probe', (order,), dense_probe(A, affine_jet(ww, pp), (order,))))
+    171 taylor_to_derivatives    train_e = weighted_misfit([np.asarray(z) for z in taylor_to_derivatives('probe', (ORDER,), X.probe(affine_jet(ww_tr, pp_tr), (ORDER,)))],
+    173 taylor_to_derivatives    val_e = weighted_misfit([np.asarray(z) for z in taylor_to_derivatives('probe', (ORDER,), X.probe(affine_jet(ww_va, pp_va), (ORDER,)))],
+### examples/fit_probe_display.py (3)
+     29 taylor_to_derivatives    from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+     53 taylor_to_derivatives    the Taylor coefficients, and ``taylor_to_derivatives`` the derivatives (slot ``t`` times ``t!``), the data
+     55 taylor_to_derivatives    return taylor_to_derivatives('probe', (ORDER,), A.probe(affine_jet(ww, pp), (ORDER,)))
+### examples/fit_shared_factors_jetted_probes.py (4)
+     62 taylor_to_derivatives    from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+    100 taylor_to_derivatives    return list(taylor_to_derivatives('probe', (order,), dense_probe(T, affine_jet(ww, pp), (order,))))
+    132 taylor_to_derivatives    tr_e = weighted_misfit([np.asarray(z) for z in taylor_to_derivatives('probe', (ORDER,), X.probe(affine_jet(ww_tr, pp_tr), (ORDER,)))],
+    134 taylor_to_derivatives    va_e = weighted_misfit([np.asarray(z) for z in taylor_to_derivatives('probe', (ORDER,), X.probe(affine_jet(ww_va, pp_va), (ORDER,)))],
+### t3toolbox/backend/data_preparation.py (60)
+     18 rescale_coordinates      - **Rescale the coordinates** (:py:func:`rescale_coordinates`). Coordinate ``j`` of mode ``i`` of every input
+     23 check_coordinate_scales  scales, which also changes the loss. :py:func:`check_coordinate_scales` checks the form of the scales; the
+     25 rescale_direction        - **Rescale the direction** (:py:func:`rescale_direction`). A new jet variable ``s_j = length_j s'_j``: slot ``k`` of
+     29 data_block_norms         - **Equalize** (:py:func:`data_block_norms`, then :py:func:`equalizing_weight`). The norm of each block of the
+     57 data_block_norms         >>> norms = prep.data_block_norms('probe', order, y)
+     66 rescale_direction        >>> line2, y2 = prep.rescale_direction('probe', order, line, y, 100.0)
+     72 data_block_norms         >>> weight = prep.equalizing_weight(prep.data_block_norms('probe', order, y2))
+     75 data_block_norms         >>> print(bool(np.allclose(weight * prep.data_block_norms('probe', order, y2), 1.0)))
+     81 rescale_coordinates      >>> line3, y3 = prep.rescale_coordinates('probe', order, line2, y2, scales)
+     93 _kind_and_order          from t3toolbox.backend.jets import _kind_and_order, _lowest_precision_dtype, _require_kind
+     93 _require_kind            from t3toolbox.backend.jets import _kind_and_order, _lowest_precision_dtype, _require_kind
+     97 data_block_norms         'data_block_norms',
+     99 rescale_direction        'rescale_direction',
+    100 rescale_coordinates      'rescale_coordinates',
+    103 check_coordinate_scales  'check_coordinate_scales',
+    130 data_block_norms         def data_block_norms(
+    178 data_block_norms         >>> print(bool(np.allclose(prep.data_block_norms('apply', (2,), y), [5.0, 0.5, 0.0])))
+    182 data_block_norms         >>> norms = prep.data_block_norms('probe', (2,), y)
+    187 data_block_norms         >>> print(prep.data_block_norms('apply', (1, 2), np.ones((2, 3, 4))).shape)    # two jet variables: F
+    189 data_block_norms         >>> print(prep.data_block_norms('probe', (), [y_i[0] for y_i in y]).shape)     # no jets: (d,)
+    192 _kind_and_order          order = _kind_and_order(kind, order, 'data_block_norms')
+    192 data_block_norms         order = _kind_and_order(kind, order, 'data_block_norms')
+    200 data_block_norms         block_norms:  NDArray,             # ℝ per block, from data_block_norms: probe (d,)+F; apply F; entries ()
+    220 data_block_norms         The block norms, from :py:func:`data_block_norms`.
+    231 data_block_norms         data_block_norms
+    279 rescale_direction        def rescale_direction(
+    339 rescale_coordinates      rescale_coordinates
+    340 data_block_norms         data_block_norms
+    355 rescale_direction        >>> line2, y2 = prep.rescale_direction('apply', order, line, y, 10.0)
+    366 rescale_direction        >>> plane2, y2 = prep.rescale_direction('apply', (1, 2), plane, y, (2.0, 10.0))
+    370 _kind_and_order          order = _kind_and_order(kind, order, 'rescale_direction')
+    370 rescale_direction        order = _kind_and_order(kind, order, 'rescale_direction')
+    372 rescale_direction        raise ValueError("rescale_direction is for 'probe' and 'apply': the entries kind has no jets, so no direction")
+    375 rescale_direction        raise ValueError('rescale_direction needs a jet shape with at least one jet variable: with no jets a sample '
+    382 rescale_direction        raise ValueError('rescale_direction: length is one number, or one per jet variable (%d); got shape %s'
+    391 rescale_coordinates      def rescale_coordinates(
+    421 check_coordinate_scales  broadcast over its mode; a zero scale divides the probe data by zero. :py:func:`check_coordinate_scales`
+    455 check_coordinate_scales  check_coordinate_scales
+    458 rescale_direction        rescale_direction
+    476 rescale_coordinates      >>> ww2, y2 = prep.rescale_coordinates('probe', (), ww, y, scales)
+    485 _kind_and_order          _kind_and_order(kind, order, 'rescale_coordinates')
+    485 rescale_coordinates      _kind_and_order(kind, order, 'rescale_coordinates')
+    487 rescale_coordinates      raise ValueError("rescale_coordinates is for 'probe' and 'apply': the entries kind takes grid points, "
+    501 rescale_coordinates      scales:  typ.Sequence[NDArray],         # len=d, elm_shape=(Ni,): as given to rescale_coordinates
+    508 rescale_coordinates      The inverse of :py:func:`rescale_coordinates` on the fitted tensor. If ``x'`` was fitted to a sample whose
+    515 check_coordinate_scales  cover, and a scale of length 1 is broadcast over its mode. :py:func:`check_coordinate_scales` checks the
+    524 rescale_coordinates      The scales that were given to :py:func:`rescale_coordinates`: ``len=d``, ``elm_shape=(Ni,)``.
+    533 check_coordinate_scales  check_coordinate_scales
+    534 rescale_coordinates      rescale_coordinates
+    585 rescale_coordinates      :py:func:`rescale_coordinates`, packed: one array ``(d, N)`` (:py:func:`~t3toolbox.backend.packing.pack_vectors`
+    599 check_coordinate_scales  a ``ValueError``); its widths cannot be checked once packed: :py:func:`check_coordinate_scales` checks the ragged
+    626 check_coordinate_scales  check_coordinate_scales
+    628 rescale_coordinates      rescale_coordinates
+    706 check_coordinate_scales  def check_coordinate_scales(
+    713 rescale_coordinates      per coordinate. This is the ragged form :py:func:`rescale_coordinates` and :py:func:`t3_unscale_coordinates`
+    725 rescale_coordinates      A scale should be positive. A zero scale is not refused: :py:func:`rescale_coordinates` then zeroes that
+    745 rescale_coordinates      rescale_coordinates
+    755 check_coordinate_scales  >>> prep.check_coordinate_scales(scales, shape)                 # good: returns nothing
+    760 check_coordinate_scales  >>> prep.check_coordinate_scales([np.ones(4), np.ones(1), np.ones(6)], shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    764 check_coordinate_scales  >>> prep.check_coordinate_scales(scales[:2], shape)             # doctest: +IGNORE_EXCEPTION_DETAIL
+### t3toolbox/backend/geometry.py (5)
+    418 aligned_padded_frame     def aligned_padded_frame(
+    455 aligned_padded_frame     if x_old is None or _structurally_zero(old_tucker, old_tt, 'aligned_padded_frame'):
+    966 aligned_padded_frame     def aligned_padded_frame(
+    993 aligned_padded_frame     from the zero tensor), as on the ragged layout (:py:meth:`ManifoldGeometryOps.aligned_padded_frame`).
+   1006 aligned_padded_frame     if _structurally_zero(old_tucker, old_tt, 'aligned_padded_frame'):
+### t3toolbox/backend/jets.py (43)
+     26 derivatives_to_taylor    looked at to decide it. For ``'probe'`` the functions that compute (:py:func:`derivatives_to_taylor`,
+     27 taylor_to_derivatives    :py:func:`taylor_to_derivatives`) go over the modes along the first axis of the object and return a tuple, one
+     47 derivatives_to_taylor    converts them before fitting: :py:func:`derivatives_to_taylor`, :py:func:`taylor_to_derivatives`,
+     47 taylor_to_derivatives    converts them before fitting: :py:func:`derivatives_to_taylor`, :py:func:`taylor_to_derivatives`,
+     98 derivatives_to_taylor    >>> print(jets.derivatives_to_taylor('apply', order, y_derivatives)[:, 0].tolist())
+    100 taylor_to_derivatives    >>> y_back = jets.taylor_to_derivatives('apply', order, jets.derivatives_to_taylor('apply', order, y_derivatives))
+    100 derivatives_to_taylor    >>> y_back = jets.taylor_to_derivatives('apply', order, jets.derivatives_to_taylor('apply', order, y_derivatives))
+    135 taylor_to_derivatives    >>> in_derivatives = objective(block_derivatives, jets.taylor_to_derivatives('apply', order, z), y_derivatives)
+    198 derivatives_to_taylor    'derivatives_to_taylor',
+    199 taylor_to_derivatives    'taylor_to_derivatives',
+    215 _require_kind            def _require_kind(kind: str) -> None:
+    220 _kind_and_order          def _kind_and_order(
+    227 _require_kind            _require_kind(kind)
+    249 _arrays                  def _arrays(kind: str, value: typ.Any) -> typ.List[typ.Any]:
+    256 _of_type_of_z            def _of_type_of_z(kind: str, arrays: typ.List[typ.Any]) -> typ.Any:
+    257 _arrays                  '''The inverse of :py:func:`_arrays`: a tuple, one array per mode, for ``'probe'``; the one array otherwise.'''
+    273 _scale_slots             def _scale_slots(
+    282 _arrays                  for jet_FX in _arrays(kind, jets):
+    289 _of_type_of_z            return _of_type_of_z(kind, out)
+    533 _scale_slots             y_taylor = _scale_slots(kind, y, order, True, xnp)
+    535 _arrays                  dtype = _lowest_precision_dtype(xnp, *_arrays(kind, y_taylor))
+    541 _scale_slots             validation_taylor = None if validation is None else _scale_slots(kind, validation, order, True, xnp)
+    959 data_block_norms         conversion, on the Taylor data, for instance ``equalizing_weight(data_block_norms('probe', order, y))``, a block
+   1100 derivatives_to_taylor    def derivatives_to_taylor(
+   1118 taylor_to_derivatives    element of ``Y`` from derivative to Taylor coordinates is :py:func:`taylor_to_derivatives`.
+   1151 taylor_to_derivatives    taylor_to_derivatives
+   1163 derivatives_to_taylor    >>> taylor = jets.derivatives_to_taylor('apply', (3,), derivatives)
+   1171 derivatives_to_taylor    >>> taylor = jets.derivatives_to_taylor('apply', (1, 2), derivatives)
+   1179 derivatives_to_taylor    >>> taylor = jets.derivatives_to_taylor('probe', (3,), derivatives)
+   1185 _kind_and_order          order = _kind_and_order(kind, order, 'derivatives_to_taylor')
+   1185 derivatives_to_taylor    order = _kind_and_order(kind, order, 'derivatives_to_taylor')
+   1187 _scale_slots             return _scale_slots(kind, jets, order, True, xnp)
+   1190 taylor_to_derivatives    def taylor_to_derivatives(
+   1199 derivatives_to_taylor    The reverse of :py:func:`derivatives_to_taylor`, for a user who wants an output of the library (which is
+   1202 derivatives_to_taylor    :py:func:`derivatives_to_taylor`). ``kind`` says which type the jets are of, in the same way:
+   1232 derivatives_to_taylor    derivatives_to_taylor
+   1239 taylor_to_derivatives    >>> print(jets.taylor_to_derivatives('apply', (3,), taylor)[:, 0].tolist())
+   1242 _kind_and_order          order = _kind_and_order(kind, order, 'taylor_to_derivatives')
+   1242 taylor_to_derivatives    order = _kind_and_order(kind, order, 'taylor_to_derivatives')
+   1244 _scale_slots             return _scale_slots(kind, jets, order, False, xnp)
+   1316 taylor_to_derivatives    tensor are Taylor coefficients too; :py:func:`taylor_to_derivatives` converts them back.
+   1330 data_block_norms         block_weight = equalizing_weight(data_block_norms('probe', order, y_taylor))
+   1378 derivatives_to_taylor    derivatives_to_taylor
+### t3toolbox/backend/optimizers.py (18)
+    119 aligned_padded_frame     * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
+    935 aligned_padded_frame     # The layer-specific work is the geometry's (its aligned_padded_frame member); this module imports nothing new.
+    977 aligned_padded_frame     geom:                typ.Any,                   # the fit's Geometry (a manifold one: it needs aligned_padded_frame)
+    996 aligned_padded_frame     increase (the aligned padded frame with the misfit gradient as its hint; user guide :doc:`/aligned_padded_frame`).
+    999 aligned_padded_frame     ``'cone'`` reference's frame). The alignment runs on the geometry's ``aligned_padded_frame`` member; each pass
+   1039 aligned_padded_frame     ) -> typ.Callable:           # its aligned_padded_frame member
+   1040 aligned_padded_frame     """The geometry's ``aligned_padded_frame`` member; a geometry without one raises (a padded start needs it)."""
+   1041 aligned_padded_frame     member = getattr(geom, 'aligned_padded_frame', None)
+   1043 aligned_padded_frame     raise ValueError('padded_start: the geometry %s has no aligned_padded_frame member (a padded start needs a '
+   1056 _aligned_padded_frame    timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
+   1064 _aligned_padded_frame    return _aligned_padded_frame(_alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle), batch,
+   1068 _aligned_padded_frame    def _aligned_padded_frame(
+   1069 aligned_padded_frame     member:   typ.Callable,              # a geometry's aligned_padded_frame
+   1119 _aligned_padded_frame    timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
+   1126 aligned_padded_frame     member = getattr(geom, 'aligned_padded_frame', None)
+   1128 aligned_padded_frame     raise ValueError("%s: g0_reference='cone' needs a geometry with an aligned_padded_frame member; %s has none "
+   1131 _aligned_padded_frame    frame, _centers, movements, pass_seconds = _aligned_padded_frame(member, x0, None, project, batch, options,
+   2209 aligned_padded_frame     run nested inside a callback, are counted too. The geometry member ``aligned_padded_frame`` is
+### t3toolbox/fitting.py (24)
+     37 derivatives_to_taylor    * derivative data to the library's Taylor coefficients: :py:func:`derivatives_to_taylor`,
+     38 taylor_to_derivatives    :py:func:`taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
+     41 data_block_norms         * badly scaled data: :py:func:`data_block_norms`, :py:func:`equalizing_weight`, :py:func:`rescale_direction`
+     41 rescale_direction        * badly scaled data: :py:func:`data_block_norms`, :py:func:`equalizing_weight`, :py:func:`rescale_direction`
+     43 rescale_coordinates      :py:func:`rescale_coordinates`, which checks the form of the scales (one per coordinate) and then calls the
+     84 derivatives_to_taylor    derivatives_to_taylor,
+     85 taylor_to_derivatives    taylor_to_derivatives,
+     97 data_block_norms         data_block_norms,
+     99 rescale_direction        rescale_direction,
+    107 derivatives_to_taylor    'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_block_weight_to_taylor',
+    107 taylor_to_derivatives    'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_block_weight_to_taylor',
+    112 rescale_coordinates      # preparing the data of a fit (the backend functions, and this module's own rescale_coordinates)
+    113 data_block_norms         'data_block_norms', 'equalizing_weight', 'rescale_direction', 'rescale_coordinates',
+    113 rescale_direction        'data_block_norms', 'equalizing_weight', 'rescale_direction', 'rescale_coordinates',
+    113 rescale_coordinates      'data_block_norms', 'equalizing_weight', 'rescale_direction', 'rescale_coordinates',
+    476 rescale_coordinates      def rescale_coordinates(
+    489 rescale_coordinates      The frontend's function over :py:func:`t3toolbox.backend.data_preparation.rescale_coordinates`, with the
+    499 check_coordinate_scales  :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`, where the backend function would
+    542 rescale_coordinates      >>> ww_rescaled, y_rescaled = fitting.rescale_coordinates('apply', (), ww, y, scales)
+    548 rescale_coordinates      >>> fitting.rescale_coordinates('apply', (), ww, y, [np.ones(1) for N in x.shape])   # doctest: +IGNORE_EXCEPTION_DETAIL
+    553 _kind_and_order          backend_jets._kind_and_order(kind, order, 'rescale_coordinates')   # the kind and the jet shape first
+    553 rescale_coordinates      backend_jets._kind_and_order(kind, order, 'rescale_coordinates')   # the kind and the jet shape first
+    555 check_coordinate_scales  backend_preparation.check_coordinate_scales(scales, tuple(np.shape(w_PWo)[-1] for w_PWo in sample))
+    556 rescale_coordinates      return backend_preparation.rescale_coordinates(kind, order, sample, y, scales)
+### t3toolbox/frame_variations_format.py (2)
+    329 aligned_padded_frame     :doc:`/aligned_padded_frame`.
+   1797 aligned_padded_frame     the hint is yours. The user guide is :doc:`/aligned_padded_frame`.
+### t3toolbox/manifold.py (1)
+    191 aligned_padded_frame     step moves nothing: the loop twin's docstring demonstrates it. See :doc:`/aligned_padded_frame`.
+### t3toolbox/tucker_tensor_train.py (6)
+   1183 rescale_coordinates      scales:  Sequence[NDArray],     # len=d, elm_shape=(Ni,): as given to rescale_coordinates
+   1187 rescale_coordinates      The inverse of :py:func:`t3toolbox.fitting.rescale_coordinates` on the fitted tensor. If the sample
+   1197 rescale_coordinates      The scales that were given to ``rescale_coordinates``: one per coordinate, ``len=d``,
+   1209 check_coordinate_scales  :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`).
+   1221 rescale_coordinates      >>> ww_rescaled, y_rescaled = fitting.rescale_coordinates('apply', (), ww, y, scales)
+   1237 check_coordinate_scales  data_preparation.check_coordinate_scales(scales, self.shape)
+### t3toolbox/uniform_frame_variations_format.py (2)
+    256 aligned_padded_frame     See :doc:`/aligned_padded_frame`.
+   1616 aligned_padded_frame     guide is :doc:`/aligned_padded_frame`. In short, it biases the new directions of every rank store toward the hint's tangent
+### t3toolbox/uniform_manifold.py (1)
+    161 aligned_padded_frame     the leading slots; a compacted frame (the loop twin's output) has no split. See :doc:`/aligned_padded_frame`.
+### t3toolbox/uniform_tucker_tensor_train.py (2)
+    600 rescale_coordinates      scales:  'PackedVectors',       # (d, N), mode_sizes = self.shape: as given to rescale_coordinates, packed
+    606 rescale_coordinates      (:py:func:`t3toolbox.fitting.rescale_coordinates`), this returns the fitted tensor in the original coordinates.
+### tests/_derivative_data.py (3)
+      9 taylor_to_derivatives    - ``taylor_to_derivatives`` gives the derivatives (slot ``t`` times ``t!``).
+     13 taylor_to_derivatives    ``t`` multiplied by ``t!``: ``taylor_to_derivatives`` again. A packed (uniform) vector keeps its form.
+     41 taylor_to_derivatives    return jets.taylor_to_derivatives(kind, (n,), value)
+### tests/backend/test_padded_start.py (17)
+    466 aligned_padded_frame     for kw, message in ((dict(g0_reference='cone'), 'aligned_padded_frame member'),
+    467 aligned_padded_frame     (dict(padded_from=old), 'aligned_padded_frame member'),
+    576 aligned_padded_frame     want = ragged_geom.aligned_padded_frame(x0.data, None, project, None, max_passes=0)[0]
+    579 aligned_padded_frame     uwant = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), None, project, None, max_passes=0)[0]
+    583 aligned_padded_frame     got = ragged_geom.aligned_padded_frame(x0.data, x_old.data, project, None, max_passes=0)[0]
+    588 aligned_padded_frame     ugot = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), uold, project, None, max_passes=0)[0]
+    595 aligned_padded_frame     ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), mixed, project, None, max_passes=0)
+    606 aligned_padded_frame     return problem.geom.aligned_padded_frame(x, old if x_old == 'old' else None,
+    739 aligned_padded_frame     def aligned_padded_frame(self, x0, x_old, project, hint, oversampling=5, oversampled_passes=2, max_passes=10,
+    741 aligned_padded_frame     return super().aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes,
+    750 aligned_padded_frame     def aligned_padded_frame(self, x0, x_old, project, hint, **kwargs):
+    777 aligned_padded_frame     def aligned_padded_frame(self):
+    778 aligned_padded_frame     return _Unreadable(super().aligned_padded_frame)
+    827 aligned_padded_frame     real = bgeo.ManifoldGeometryOps.aligned_padded_frame
+    833 aligned_padded_frame     with unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'aligned_padded_frame', member):
+    952 aligned_padded_frame     frame, centers, _ = geom.aligned_padded_frame(x0.data, x_old.data, tvo.tv_project_t3_onto_tangent_space,
+    965 aligned_padded_frame     uframe, ucenters, _ = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), old,
+### tests/oracle_sweeps/sweep_models.py (1)
+    168 taylor_to_derivatives    Jp_lib = jets.taylor_to_derivatives('probe' if kind.startswith('probe') else 'apply', (order,), Jp_lib)
+### tests/test_block_sums.py (2)
+     20 data_block_norms         bitwise; ``y_block_sumsq`` unweighted on a full ``y`` is ``data_block_norms(y)**2``.
+    308 data_block_norms         ref = data_preparation.data_block_norms(kind, order, y) ** 2
+### tests/test_data_preparation.py (56)
+    105 data_block_norms         norms = prep.data_block_norms(kind, order, y)
+    116 data_block_norms         norms = prep.data_block_norms(kind, order, y)
+    124 data_block_norms         prep.data_block_norms('probe_derivatives', (), y)
+    126 data_block_norms         prep.data_block_norms('entries', (1,), np.zeros((2, 7)))
+    128 data_block_norms         prep.data_block_norms('apply', 1, np.zeros((2, 7)))
+    170 data_block_norms         weight = prep.equalizing_weight(prep.data_block_norms('apply', (), np.array([3.0, 4.0])))
+    182 data_block_norms         weight = prep.equalizing_weight(prep.data_block_norms('probe', order, y))
+    185 data_block_norms         self.assertLessEqual(np.abs(prep.data_block_norms('probe', order, weighted) - 1.0).max(), TOL)
+    208 rescale_direction        sample_scaled, y_scaled = prep.rescale_direction(kind, order, sample, y, length)
+    229 rescale_direction        _, y_scaled = prep.rescale_direction('probe', order, sample, y, lengths)
+    230 data_block_norms         before, after = prep.data_block_norms('probe', order, y), prep.data_block_norms('probe', order, y_scaled)
+    230 data_block_norms         before, after = prep.data_block_norms('probe', order, y), prep.data_block_norms('probe', order, y_scaled)
+    240 rescale_direction        sample_a, y_a = prep.rescale_direction('apply', (2,), sample, y, 3.0)
+    242 rescale_direction        sample_b, y_b = prep.rescale_direction('apply', (2,), sample, y, length)
+    245 rescale_direction        sample_c, y_c = prep.rescale_direction('apply', (2,), sample, y.astype(np.float32), np.asarray(3.0))
+    250 rescale_direction        prep.rescale_direction('apply', (2,), sample, y, bad)
+    252 rescale_direction        prep.rescale_direction('apply', (1, 2), random_sample(rng, 'apply', (1, 2)),
+    258 rescale_direction        prep.rescale_direction('apply', (), random_sample(rng, 'apply', ()), np.zeros(7), 2.0)
+    260 rescale_direction        prep.rescale_direction('entries', (), random_sample(rng, 'entries', ()), np.zeros(7), 2.0)
+    262 rescale_direction        prep.rescale_direction('apply_derivatives', (1,), random_sample(rng, 'apply', (1,)), np.zeros((2, 7)), 2.0)
+    264 rescale_direction        prep.rescale_direction('apply', 1, random_sample(rng, 'apply', (1,)), np.zeros((2, 7)), 2.0)
+    269 rescale_direction        sample_scaled, y_scaled = prep.rescale_direction('apply', (2,), sample32, np.ones((3, 7), dtype=np.float32), 3.0)
+    291 rescale_coordinates      sample_rescaled, y_rescaled = prep.rescale_coordinates(kind, order, sample, y, self.scales)
+    312 rescale_coordinates      sample_rescaled, y_rescaled = prep.rescale_coordinates('probe', order, sample, y, self.scales)
+    367 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales(s, SHAPE))
+    368 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales(tuple(s), list(SHAPE)))
+    369 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales([x.astype(np.float32) for x in s], SHAPE))
+    370 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales([np.ones(2)], (2,)))               # one mode
+    374 check_coordinate_scales  prep.check_coordinate_scales(bad, SHAPE)
+    381 check_coordinate_scales  self.assertIsNone(prep.check_coordinate_scales(s, SHAPE))
+    393 rescale_coordinates      short, _ = prep.rescale_coordinates('apply', (), ww, np.zeros(7), s[:2])
+    398 check_coordinate_scales  prep.check_coordinate_scales(broadcast, SHAPE)
+    399 rescale_coordinates      scaled, _ = prep.rescale_coordinates('apply', (), ww, np.zeros(7), broadcast)
+    405 rescale_coordinates      """``fitting.rescale_coordinates`` is the frontend's own function: it raises on each wrong form of
+    416 rescale_coordinates      fitting.rescale_coordinates(kind, order, sample, y, bad)
+    419 rescale_coordinates      fitting.rescale_coordinates(kind, order, sample, y, bad)
+    420 rescale_coordinates      reference = prep.rescale_coordinates(kind, order, sample, y, self.scales)
+    423 rescale_coordinates      out = fitting.rescale_coordinates(kind, order, sample, y, self.scales)
+    426 rescale_coordinates      out = fitting.rescale_coordinates(kind, order, sample, y, tuple(self.scales))
+    437 rescale_coordinates      prep.rescale_coordinates('apply', (), ww, np.zeros(7), bad)
+    440 rescale_coordinates      fitting.rescale_coordinates('apply', (), ww, np.zeros(7), [np.ones(5), np.ones(5), np.ones(6)])
+    443 rescale_coordinates      fitting.rescale_coordinates('entries', (), np.zeros((D, 7), dtype=int), np.zeros(7), s[:2])
+    445 rescale_coordinates      fitting.rescale_coordinates('probes', (), ww, np.zeros(7), s)
+    447 check_coordinate_scales  with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
+    449 rescale_coordinates      fitting.rescale_coordinates('apply', (), ww, np.zeros(7), s)
+    462 check_coordinate_scales  with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
+    493 rescale_coordinates      prep.rescale_coordinates('entries', (), index, np.zeros(7), self.scales)
+    495 rescale_coordinates      prep.rescale_coordinates('probes', (), index, np.zeros(7), self.scales)
+    497 rescale_coordinates      prep.rescale_coordinates('entries', (1,), index, np.zeros(7), self.scales)
+    499 rescale_coordinates      prep.rescale_coordinates('probe', 0, random_sample(self.rng, 'probe', ()), np.zeros(7), self.scales)
+    501 rescale_coordinates      fitting.rescale_coordinates('probe', 0, random_sample(self.rng, 'probe', ()), np.zeros(7), self.scales)
+    506 rescale_coordinates      ww_rescaled, y_rescaled = prep.rescale_coordinates('probe', (), ww, y, self.scales)       # scales: float64
+    686 data_block_norms         'data_block_norms',
+    688 rescale_direction        'rescale_direction',
+    689 rescale_coordinates      'rescale_coordinates',
+    692 check_coordinate_scales  'check_coordinate_scales',
+### tests/test_dispatch.py (46)
+    539 derivatives_to_taylor    ('derivatives_to_taylor' + tag, lambda y, kind=label, order=order: jets.derivatives_to_taylor(kind, order, y), (y,)),
+    539 derivatives_to_taylor    ('derivatives_to_taylor' + tag, lambda y, kind=label, order=order: jets.derivatives_to_taylor(kind, order, y), (y,)),
+    540 taylor_to_derivatives    ('taylor_to_derivatives' + tag, lambda y, kind=label, order=order: jets.taylor_to_derivatives(kind, order, y), (y,)),
+    540 taylor_to_derivatives    ('taylor_to_derivatives' + tag, lambda y, kind=label, order=order: jets.taylor_to_derivatives(kind, order, y), (y,)),
+    541 data_block_norms         ('data_block_norms' + tag, lambda y, kind=label, order=order: prep.data_block_norms(kind, order, y), (y,)),
+    541 data_block_norms         ('data_block_norms' + tag, lambda y, kind=label, order=order: prep.data_block_norms(kind, order, y), (y,)),
+    543 rescale_direction        ('rescale_direction' + tag,
+    544 rescale_direction        lambda sample, y, kind=label, order=order: prep.rescale_direction(kind, order, sample, y, 3.0), (sample, y)),
+    545 rescale_direction        ('rescale_direction, the length an array' + tag,      # traced under jit; closed over in the mixed case
+    546 rescale_direction        lambda sample, y, length, kind=label, order=order: prep.rescale_direction(kind, order, sample, y, length),
+    548 rescale_coordinates      ('rescale_coordinates' + tag,
+    549 rescale_coordinates      lambda sample, y, scales, kind=label, order=order: prep.rescale_coordinates(kind, order, sample, y, scales),
+    557 derivatives_to_taylor    ('derivatives_to_taylor' + tag, lambda y, order=order: jets.derivatives_to_taylor('probe', order, y), (packed,)),
+    557 derivatives_to_taylor    ('derivatives_to_taylor' + tag, lambda y, order=order: jets.derivatives_to_taylor('probe', order, y), (packed,)),
+    558 taylor_to_derivatives    ('taylor_to_derivatives' + tag, lambda y, order=order: jets.taylor_to_derivatives('probe', order, y), (packed,)),
+    558 taylor_to_derivatives    ('taylor_to_derivatives' + tag, lambda y, order=order: jets.taylor_to_derivatives('probe', order, y), (packed,)),
+    564 data_block_norms         ('data_block_norms/entries ()', lambda y: prep.data_block_norms('entries', (), y), (y_entries,)),
+    564 data_block_norms         ('data_block_norms/entries ()', lambda y: prep.data_block_norms('entries', (), y), (y_entries,)),
+    565 rescale_coordinates      ('rescale_coordinates, no jets/probe',
+    566 rescale_coordinates      lambda ww, y, scales: prep.rescale_coordinates('probe', (), ww, y, scales),
+    568 data_block_norms         ('data_block_norms, no jets/apply', lambda y: prep.data_block_norms('apply', (), y), (f(rng.standard_normal(W)),)),
+    568 data_block_norms         ('data_block_norms, no jets/apply', lambda y: prep.data_block_norms('apply', (), y), (f(rng.standard_normal(W)),)),
+    719 derivatives_to_taylor    'derivatives_to_taylor': jets.derivatives_to_taylor('probe', order, mixed),
+    719 derivatives_to_taylor    'derivatives_to_taylor': jets.derivatives_to_taylor('probe', order, mixed),
+    720 taylor_to_derivatives    'taylor_to_derivatives': jets.taylor_to_derivatives('probe', order, mixed),
+    720 taylor_to_derivatives    'taylor_to_derivatives': jets.taylor_to_derivatives('probe', order, mixed),
+    721 data_block_norms         'data_block_norms': prep.data_block_norms('probe', order, mixed),
+    721 data_block_norms         'data_block_norms': prep.data_block_norms('probe', order, mixed),
+    722 rescale_direction        'rescale_direction, a jax length': (lambda out: (out[0][1], out[1]))(
+    723 rescale_direction        prep.rescale_direction('probe', order, line, y, jnp.asarray(2.0))),
+    724 rescale_direction        'rescale_direction, mixed data': (lambda out: (out[0][1], out[1]))(
+    725 rescale_direction        prep.rescale_direction('probe', order, line, mixed, 2.0)),
+    726 rescale_direction        'rescale_direction, one jax length of two': prep.rescale_direction('apply', (1, 2), plane, y_plane,
+    726 rescale_direction        'rescale_direction, one jax length of two': prep.rescale_direction('apply', (1, 2), plane, y_plane,
+    728 rescale_coordinates      'rescale_coordinates, mixed scales': prep.rescale_coordinates('probe', order, line, y, jscales),
+    728 rescale_coordinates      'rescale_coordinates, mixed scales': prep.rescale_coordinates('probe', order, line, y, jscales),
+    776 rescale_direction        prep.rescale_direction('apply', (2,), [np.stack([jet, jet])], jet, jnp.asarray(2.0))[1],
+    777 rescale_coordinates      prep.rescale_coordinates('apply', (), [jet], jet, [jnp.ones(4)])[0][0])
+    787 rescale_coordinates      """``fitting.rescale_coordinates`` under ``jax.jit``: the check of the scales is structural and shapes are
+    803 rescale_coordinates      fn = lambda line, y, scales: fitting.rescale_coordinates(kind, order, line, y, scales)
+    804 rescale_coordinates      reference = prep.rescale_coordinates(kind, order, line, y, scales)
+    850 check_coordinate_scales  jax.jit(lambda scales: (prep.check_coordinate_scales(scales, shape), jnp.zeros(()))[1])(jscales)
+    852 check_coordinate_scales  jax.jit(lambda scales: (prep.check_coordinate_scales(scales[::-1], shape), jnp.zeros(()))[1])(jscales)
+   3432 aligned_padded_frame     F, centers, m = geom.aligned_padded_frame(jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
+   3434 aligned_padded_frame     timed = geom.aligned_padded_frame(jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
+   3507 aligned_padded_frame     call = lambda **kw: problem.geom.aligned_padded_frame(jx, old, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
+### tests/test_frontend_sampling.py (3)
+    350 taylor_to_derivatives    against a reference that uses neither ``affine_jet`` nor ``taylor_to_derivatives`` and outlives P20: the ``t``-th
+    380 taylor_to_derivatives    got = jets.taylor_to_derivatives(kind, (n,), getattr(self.x, kind)(jets.affine_jet(ww, pp), (n,)))
+    383 taylor_to_derivatives    self.assertLess(relerr(jets.taylor_to_derivatives(kind, (n,), dense), ref), 1e-10)
+### tests/test_jax_absent.py (8)
+     67 taylor_to_derivatives    derivatives = lambda y: jets_.taylor_to_derivatives('probe', (order,), y.probe(jets_.affine_jet(wwe, ppe), (order,)))
+    206 taylor_to_derivatives    on_numpy(jets.taylor_to_derivatives(kind, order, jets.derivatives_to_taylor(kind, order, y)))
+    206 derivatives_to_taylor    on_numpy(jets.taylor_to_derivatives(kind, order, jets.derivatives_to_taylor(kind, order, y)))
+    207 data_block_norms         on_numpy(prep.equalizing_weight(prep.data_block_norms(kind, order, y)))
+    209 rescale_direction        on_numpy(prep.rescale_direction(kind, order, sample, y, 2.0))
+    210 rescale_coordinates      on_numpy(prep.rescale_coordinates(kind, order, sample, y, scales))
+    211 rescale_coordinates      on_numpy(fitting.rescale_coordinates(kind, order, sample, y, scales))
+    218 check_coordinate_scales  prep.check_coordinate_scales(scales, shape)
+### tests/test_jets.py (28)
+    453 derivatives_to_taylor    self.assertLessEqual(relerr(jets.derivatives_to_taylor('apply', (6,), derivatives), taylor), TOL)
+    454 taylor_to_derivatives    self.assertLessEqual(relerr(jets.taylor_to_derivatives('apply', (6,), taylor), derivatives), TOL)
+    458 derivatives_to_taylor    self.assertLessEqual(relerr(jets.derivatives_to_taylor('apply', (3, 4), derivatives), taylor), TOL)
+    459 taylor_to_derivatives    self.assertLessEqual(relerr(jets.taylor_to_derivatives('apply', (3, 4), taylor), derivatives), TOL)
+    464 taylor_to_derivatives    in turn, and ``taylor_to_derivatives`` of the coefficients must be them; ``derivatives_to_taylor`` the
+    464 derivatives_to_taylor    in turn, and ``taylor_to_derivatives`` of the coefficients must be them; ``derivatives_to_taylor`` the
+    473 taylor_to_derivatives    per_mode(kind, coefficients), per_mode(kind, jets.taylor_to_derivatives(kind, order, coefficients)),
+    474 derivatives_to_taylor    per_mode(kind, jets.derivatives_to_taylor(kind, order,
+    475 taylor_to_derivatives    jets.taylor_to_derivatives(kind, order, coefficients)))):
+    485 derivatives_to_taylor    ``derivatives_to_taylor`` of them must be the library's jets, and ``taylor_to_derivatives`` the reverse."""
+    485 taylor_to_derivatives    ``derivatives_to_taylor`` of them must be the library's jets, and ``taylor_to_derivatives`` the reverse."""
+    494 derivatives_to_taylor    self.assertLessEqual(relerr(jets.derivatives_to_taylor('apply', order, apply_derivatives), apply_taylor), 1e-11)
+    495 taylor_to_derivatives    self.assertLessEqual(relerr(jets.taylor_to_derivatives('apply', order, apply_taylor), apply_derivatives), 1e-11)
+    499 derivatives_to_taylor    converted = jets.derivatives_to_taylor('probe', order, probe_derivatives)
+    504 taylor_to_derivatives    self.assertLessEqual(relerr(jets.taylor_to_derivatives('probe', order, probe_taylor)[i][:3],
+    511 derivatives_to_taylor    taylor = jets.derivatives_to_taylor(kind, order, jet)
+    512 taylor_to_derivatives    derivatives = jets.taylor_to_derivatives(kind, order, jet)
+    513 taylor_to_derivatives    back = jets.taylor_to_derivatives(kind, order, taylor)
+    562 taylor_to_derivatives    self.assertEqual(jets.taylor_to_derivatives('apply', (3,), y32).dtype, np.float32)
+    564 taylor_to_derivatives    self.assertEqual(jets.taylor_to_derivatives('apply', (1, 2), np.ones((2, 3), dtype=np.float32)).dtype, np.float32)
+    566 derivatives_to_taylor    jets.derivatives_to_taylor('probe_derivatives', (3,), y32)
+    590 rescale_coordinates      backend's name and parameters, which makes a check and calls the backend one: ``rescale_coordinates`` (the
+    594 derivatives_to_taylor    from_jets = ('derivatives_to_taylor', 'taylor_to_derivatives', 'affine_jet', 'index_to_one_hot',
+    594 taylor_to_derivatives    from_jets = ('derivatives_to_taylor', 'taylor_to_derivatives', 'affine_jet', 'index_to_one_hot',
+    597 data_block_norms         from_preparation = ('data_block_norms', 'equalizing_weight', 'rescale_direction', 't3_unscale_coordinates')
+    597 rescale_direction        from_preparation = ('data_block_norms', 'equalizing_weight', 'rescale_direction', 't3_unscale_coordinates')
+    603 rescale_coordinates      for module, name in ((data_preparation, 'rescale_coordinates'),):
+    611 check_coordinate_scales  'check_sample', 'check_data', 'check_weight', 'check_coordinate_scales',
+### tests/test_optimizers_frontend.py (1)
+   1686 taylor_to_derivatives    derivatives = fitting.taylor_to_derivatives('probe', (order,), target.probe(line, (order,)))   # the data
+### tests/test_sampling_typed.py (7)
+     15 data_block_norms         the pairing is invariant, which tells ``k!`` from ``1/k!``); the weight converter keeps ``f``; ``data_block_norms``
+    268 derivatives_to_taylor    to_t = lambda v: jets.derivatives_to_taylor(kind, order, v)
+    269 taylor_to_derivatives    to_d = lambda v: jets.taylor_to_derivatives(kind, order, v)
+    280 derivatives_to_taylor    # c Taylor -> derivative by derivatives_to_taylor (Y): <c_d, r_d> = <c_t, r_t>
+    301 taylor_to_derivatives    r_d = jets.taylor_to_derivatives(kind, order, r)
+    310 data_block_norms         """``data_block_norms``: ``P`` per block; ``equalizing_weight``: ``P`` per block to ``P*`` per block (no block
+    319 data_block_norms         norms = lambda y: prep.data_block_norms(kind, order, y)
+### tests/test_type_laws.py (4)
+     15 rescale_direction        3. **The rescalings are the laws** (`TestRescalings`): ``rescale_direction`` is the jet law on the sample and the
+     16 rescale_coordinates      data, and the forwards at its sample are the data's law; ``rescale_coordinates`` and ``t3_unscale_coordinates``
+    128 rescale_direction        moved_sample, moved_y = prep.rescale_direction(kind, order, sample, z, ell)
+    143 rescale_coordinates      moved_sample, moved_y = prep.rescale_coordinates(kind, order, sample, z, law.deltas)

@@ -1,0 +1,5 @@
+typ.Any in the signatures K1 touched (k1/any_table.py, base HEAD): 2
+| module | signature | new/changed | parameter | annotation |
+|---|---|---|---|---|
+| `fitting.py` | `_member_form` | new | `value` | `typ.Any` |
+| `uniform_tucker_tensor_train.py` | `_given_where_packed` | new | `value` | `typ.Any` |

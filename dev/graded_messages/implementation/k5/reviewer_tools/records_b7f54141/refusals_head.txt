@@ -1,0 +1,66 @@
+FAIL E1  probe sample tuple                                         expected TypeError, got nothing (ran)
+FAIL E2  apply sample list                                          expected TypeError, got nothing (ran)
+FAIL E3  entries index tuple                                        expected TypeError, got nothing (ran)
+FAIL E4  entries index list of lists                                expected TypeError, got nothing (ran)
+FAIL E5  entries index (True, 0, 1)-like sequence                   expected TypeError, got nothing (ran)
+FAIL E6  probe y tuple                                              expected TypeError, got nothing (ran)
+FAIL E7  probe full weight list                                     expected TypeError, got nothing (ran)
+FAIL E8  held z (probe) tuple                                       expected TypeError, got ValueError: sampling_variables: the held z has shape tuple; expected (3, 2, 3, 7)
+FAIL E9  held Jp (probe) tuple, the transposes route                expected TypeError, got ValueError: sampling_variables: the held Jp has shape tuple; expected (3, 2, 3, 7)
+FAIL E10 held mu (a bond variable) tuple                            expected TypeError, got ValueError: sampling_variables: the held mu has shape tuple; expected (4, 2, 3, 4)
+FAIL E11 held g, a pair of tuples                                   expected TypeError, got ValueError: sampling_variables: the held g[0] has shape tuple; expected (3, 4, 7)
+FAIL E12 variations as tuples of d cores                            expected TypeError, got ValueError: sampling_variables: every direction must have the core sizes of the frame: V[0] has shape (2, 4), where the stores give the core axes (4, 7)
+FAIL E13 core_directions as tuples of d cores                       expected TypeError, got ValueError: sampling_variables: every direction must have the core sizes of the frame: D_dot[0] has shape (2, 4), where the stores give the core axes (4, 7)
+FAIL E14 Vc as a tuple of d arrays                                  expected TypeError, got ValueError: sampling_variables: every direction must have the core sizes of the frame: Vc[0] has shape (2, 4), where the stores give the core axes (4, 7)
+FAIL E15 variations: a tuple of d PADDED cores (numpy reads it as the supercore today) expected TypeError, got nothing (ran)
+FAIL E16 a PackedVectors as the sample                              expected TypeError, got TypeError: 'PackedVectors' object is not iterable
+FAIL E17 sample: list of d PADDED-width arrays (accepted and masked today) expected TypeError, got nothing (ran)
+PASS E20 packed sample of another N                                 expected ValueError, got ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 2, 3, 6), where d = 3 and N = 7
+PASS E21 packed sample of another d                                 expected ValueError, got ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (2, 2, 3, 7), where d = 3 and N = 7
+PASS E22 bool index array                                           expected ValueError, got ValueError: sampling_variables: the entries index must be an integer array; got dtype bool
+PASS E23 apply y a tuple                                            expected TypeError, got TypeError: sampling_variables: y of the apply kind is one array, of the type of z; got a tuple
+FAIL T-ut3_probe on a ragged object                                 expected TypeError, got IndexError: tuple index out of range
+FAIL T-ut3_apply on a ragged object                                 expected TypeError, got nothing (ran)
+FAIL T-ut3_entries on a ragged object                               expected TypeError, got nothing (ran)
+FAIL T-ut3_probe_corewise_tangent on a ragged object                expected TypeError, got IndexError: tuple index out of range
+FAIL T-ut3_apply_corewise_tangent on a ragged object                expected TypeError, got nothing (ran)
+FAIL T-ut3_entries_corewise_tangent on a ragged object              expected TypeError, got nothing (ran)
+FAIL T-ut3_probe_corewise_transpose on a ragged object              expected TypeError, got AttributeError: 'tuple' object has no attribute 'shape'
+FAIL T-ut3_apply_corewise_transpose on a ragged object              expected TypeError, got nothing (ran)
+FAIL T-ut3_entries_corewise_transpose on a ragged object            expected TypeError, got nothing (ran)
+FAIL T-ut3_probe_corewise_hessian on a ragged object                expected TypeError, got AttributeError: 'tuple' object has no attribute 'shape'
+FAIL T-ut3_apply_corewise_hessian on a ragged object                expected TypeError, got nothing (ran)
+FAIL T-ut3_entries_corewise_hessian on a ragged object              expected TypeError, got nothing (ran)
+FAIL T-utv_probe on a ragged frame                                  expected TypeError, got IndexError: tuple index out of range
+FAIL T-utv_apply on a ragged frame                                  expected TypeError, got nothing (ran)
+FAIL T-utv_entries on a ragged frame                                expected TypeError, got nothing (ran)
+FAIL T-utv_probe_transpose on a ragged frame                        expected TypeError, got AttributeError: 'tuple' object has no attribute 'shape'
+FAIL T-utv_apply_transpose on a ragged frame                        expected TypeError, got IndexError: tuple index out of range
+FAIL T-utv_entries_transpose on a ragged frame                      expected TypeError, got IndexError: tuple index out of range
+FAIL U1  ut3_probe ww ragged (mirrored today)                       expected TypeError, got nothing (ran)
+FAIL U2  ut3_probe_corewise_tangent ww ragged                       expected TypeError, got nothing (ran)
+FAIL U3  ut3_probe_corewise_transpose c ragged                      expected TypeError, got nothing (ran)
+FAIL U4  ut3_probe_corewise_hessian c ragged                        expected TypeError, got nothing (ran)
+FAIL U5  utv_probe ww ragged                                        expected TypeError, got nothing (ran)
+FAIL U6  utv_probe_transpose c ragged                               expected TypeError, got nothing (ran)
+FAIL U7  ut3_entries index tuple                                    expected TypeError, got nothing (ran)
+FAIL U8  ut3_apply ww ragged                                        expected TypeError, got nothing (ran)
+FAIL U9  ut3_unscale_coordinates scales ragged                      expected TypeError, got nothing (ran)
+FAIL U10 ut3_unscale_coordinates on a ragged point                  expected TypeError, got ValueError: not enough values to unpack (expected 4, got 2)
+FAIL Q1  query f, ragged probe batch                                expected TypeError, got nothing (ran)
+FAIL Q2  query y_block_sumsq alone, ragged probe y (no engine call) expected TypeError, got nothing (ran)
+FAIL Q3  query f, ragged entries index                              expected TypeError, got nothing (ran)
+FAIL D1  ut3_operations.is_packed                                   expected AttributeError, got nothing (ran)
+FAIL D2  ut3_operations.pack_if_ragged                              expected AttributeError, got nothing (ran)
+FAIL D3  ut3_operations.pack_vectors (re-export)                    expected AttributeError, got nothing (ran)
+FAIL D4  ut3_operations.unpack_vectors (re-export)                  expected AttributeError, got nothing (ran)
+FAIL D5  uniform_fitting.pack_sample                                expected AttributeError, got nothing (ran)
+FAIL P1  pack_batch probe y only, N=None                            expected ACCEPT-or-ValueError, got IndexError: tuple index out of range
+PASS A1  engine packed sample                                       
+PASS A2  engine packed index                                        
+PASS A3  engine held g as the pair of supercores                    
+PASS A4  ut3_probe_corewise_transpose packed                        
+PASS A5  ut3_unscale_coordinates packed                             
+PASS A6  query packed batch                                         
+PASS A7  pack_batch ragged batch                                    
+11 PASS, 54 FAIL of 65 rows

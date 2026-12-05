@@ -1,0 +1,262 @@
+== t3toolbox
+  ~ SIG     LeastSquaresBatch
+      before (sample: Any, y: Any = None, weight: Any = None, minibatch_scale: Optional[Any] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  (kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ DOC     LeastSquaresBatch
+      before "The data of a least-squares fit, arrays only: a registered pytree, every field a leaf (``None`` allowed)."
+      after  "The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights."
+  - MEMBER  LeastSquaresBatch.weight (attribute) 
+  + MEMBER  LeastSquaresBatch.block_weight (attribute) 
+  + MEMBER  LeastSquaresBatch.check (function) (self, shape: Sequence[int], stack_shape: Tuple[int, ...] = ()) -> None
+  + MEMBER  LeastSquaresBatch.full_weight (attribute) 
+  + MEMBER  LeastSquaresBatch.n_measurements (property) 
+  + MEMBER  LeastSquaresBatch.take (function) (self, indices: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> 'LeastSquaresBatch'
+  ~ MEMBER  LeastSquaresBatch.__init__
+      before function (self, sample: Any, y: Any = None, weight: Any = None, minibatch_scale: Optional[Any] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  function (self, kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ SIG     LeastSquaresOracle
+      before (kind: str, order: Tuple[int, ...]) -> None
+      after  () -> None
+  - MEMBER  LeastSquaresOracle.check_batch (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch, shape: Sequence[int], stack_shape: Tuple[int, ...] = ()) -> None
+  - MEMBER  LeastSquaresOracle.n_measurements (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch) -> int
+  - MEMBER  LeastSquaresOracle.take (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch, indices: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> t3toolbox.backend.fitting.LeastSquaresBatch
+  ~ MEMBER  LeastSquaresOracle.__init__
+      before function (self, kind: str, order: Tuple[int, ...]) -> None
+      after  function (self) -> None
+== t3toolbox.fitting
+  - REMOVED blocks_to_weight  (kind: str, order: Tuple[int, ...], blocks: Any, y: Any) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]   [from t3toolbox.backend.jets]
+  - REMOVED data_metric  (r: Any, weight: Optional[Any], minibatch_scale: Optional[Any]) -> Any   [from t3toolbox.backend.jets]
+  - REMOVED derivative_weight_to_taylor_weight  (kind: str, order: Tuple[int, ...], weight: Any) -> Any   [from t3toolbox.backend.jets]
+  - REMOVED prepare_derivative_data  (kind: str, order: Tuple[int, ...], y: Any, weight: Optional[Any] = None, validation: Optional[Any] = None) -> Tuple[Any, Any, Optional[Any]]   [from t3toolbox.backend.jets]
+  + ADDED   apply_data_metric  (order: Tuple[int, ...], r: Union[numpy.ndarray, jax.jaxlib._jax.Array], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]   [from t3toolbox.backend.jets]
+            "The data metric ``M: Y* -> Y`` of the apply kind: ``gamma * block_weight**2 * full_weight**2 * r``."
+  + ADDED   derivative_block_weight_to_taylor  (order: Tuple[int, ...], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]   [from t3toolbox.backend.jets]
+            "The Taylor block weight that gives the misfit of a block weight chosen for derivative residuals: slot ``k``"
+  + ADDED   entries_data_metric  (r: Union[numpy.ndarray, jax.jaxlib._jax.Array], block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]   [from t3toolbox.backend.jets]
+            "The data metric ``M: Y* -> Y`` of the entries kind, which has data and no jets: :py:func:`apply_data_metric`"
+  + ADDED   prepare_apply_derivative_data  (order: Tuple[int, ...], y: Union[numpy.ndarray, jax.jaxlib._jax.Array], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, validation: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType]]   [from t3toolbox.backend.jets]
+            "Prepare apply derivative data for a fit: the data, the validation data and the block weight, in one call."
+  + ADDED   prepare_probe_derivative_data  (order: Tuple[int, ...], y: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, validation: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]] = None) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Union[numpy.ndarray, jax.jaxlib._jax.Array], Optional[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]]   [from t3toolbox.backend.jets]
+            "Prepare probe derivative data for a fit: the data, the validation data and the block weight, in one call."
+  + ADDED   probe_data_metric  (order: Tuple[int, ...], r: Any, block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Optional[Any], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Any   [from t3toolbox.backend.jets]
+            "The data metric ``M: Y* -> Y`` of the probe kind: ``gamma * block_weight**2 * full_weight**2 * r``."
+  ~ SIG     LeastSquaresBatch
+      before (sample: Any, y: Any = None, weight: Any = None, minibatch_scale: Optional[Any] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  (kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ DOC     LeastSquaresBatch
+      before "The data of a least-squares fit, arrays only: a registered pytree, every field a leaf (``None`` allowed)."
+      after  "The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights."
+  - MEMBER  LeastSquaresBatch.weight (attribute) 
+  + MEMBER  LeastSquaresBatch.block_weight (attribute) 
+  + MEMBER  LeastSquaresBatch.check (function) (self, shape: Sequence[int], stack_shape: Tuple[int, ...] = ()) -> None
+  + MEMBER  LeastSquaresBatch.full_weight (attribute) 
+  + MEMBER  LeastSquaresBatch.n_measurements (property) 
+  + MEMBER  LeastSquaresBatch.take (function) (self, indices: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> 'LeastSquaresBatch'
+  ~ MEMBER  LeastSquaresBatch.__init__
+      before function (self, sample: Any, y: Any = None, weight: Any = None, minibatch_scale: Optional[Any] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  function (self, kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ SIG     LeastSquaresOracle
+      before (kind: str, order: Tuple[int, ...]) -> None
+      after  () -> None
+  - MEMBER  LeastSquaresOracle.check_batch (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch, shape: Sequence[int], stack_shape: Tuple[int, ...] = ()) -> None
+  - MEMBER  LeastSquaresOracle.n_measurements (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch) -> int
+  - MEMBER  LeastSquaresOracle.take (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch, indices: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> t3toolbox.backend.fitting.LeastSquaresBatch
+  ~ MEMBER  LeastSquaresOracle.__init__
+      before function (self, kind: str, order: Tuple[int, ...]) -> None
+      after  function (self) -> None
+== t3toolbox.backend.jets
+  - REMOVED blocks_to_weight  (kind: str, order: Tuple[int, ...], blocks: Any, y: Any) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  - REMOVED check_weight  (kind: str, order: Tuple[int, ...], sample: Any, weight: Optional[Any], stack_shape: Tuple[int, ...] = ()) -> None
+  - REMOVED data_metric  (r: Any, weight: Optional[Any], minibatch_scale: Optional[Any]) -> Any
+  - REMOVED derivative_weight_to_taylor_weight  (kind: str, order: Tuple[int, ...], weight: Any) -> Any
+  - REMOVED dual_jet_to_jet  (kind: str, order: Tuple[int, ...], dual_jet: Any, weight: Optional[Any]) -> Any
+  - REMOVED jet_to_dual_jet  (kind: str, order: Tuple[int, ...], jet: Any, weight: Optional[Any]) -> Any
+  - REMOVED prepare_derivative_data  (kind: str, order: Tuple[int, ...], y: Any, weight: Optional[Any] = None, validation: Optional[Any] = None) -> Tuple[Any, Any, Optional[Any]]
+  + ADDED   apply_data_metric  (order: Tuple[int, ...], r: Union[numpy.ndarray, jax.jaxlib._jax.Array], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+            "The data metric ``M: Y* -> Y`` of the apply kind: ``gamma * block_weight**2 * full_weight**2 * r``."
+  + ADDED   apply_dual_jet_to_jet  (order: Tuple[int, ...], dual_jet: Union[numpy.ndarray, jax.jaxlib._jax.Array], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+            "Make an apply dual jet into a jet: the inverse of :py:func:`apply_jet_to_dual_jet`."
+  + ADDED   apply_jet_to_dual_jet  (order: Tuple[int, ...], jet: Union[numpy.ndarray, jax.jaxlib._jax.Array], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+            "Make an apply jet into a dual jet: the data metric at ``gamma = 1``, then the turn, a flip of every jet axis."
+  + ADDED   derivative_block_weight_to_taylor  (order: Tuple[int, ...], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+            "The Taylor block weight that gives the misfit of a block weight chosen for derivative residuals: slot ``k``"
+  + ADDED   entries_data_metric  (r: Union[numpy.ndarray, jax.jaxlib._jax.Array], block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+            "The data metric ``M: Y* -> Y`` of the entries kind, which has data and no jets: :py:func:`apply_data_metric`"
+  + ADDED   prepare_apply_derivative_data  (order: Tuple[int, ...], y: Union[numpy.ndarray, jax.jaxlib._jax.Array], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, validation: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array], Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType]]
+            "Prepare apply derivative data for a fit: the data, the validation data and the block weight, in one call."
+  + ADDED   prepare_probe_derivative_data  (order: Tuple[int, ...], y: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, validation: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]] = None) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Union[numpy.ndarray, jax.jaxlib._jax.Array], Optional[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]]
+            "Prepare probe derivative data for a fit: the data, the validation data and the block weight, in one call."
+  + ADDED   probe_data_metric  (order: Tuple[int, ...], r: Any, block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Optional[Any], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Any
+            "The data metric ``M: Y* -> Y`` of the probe kind: ``gamma * block_weight**2 * full_weight**2 * r``."
+  + ADDED   probe_dual_jet_to_jet  (order: Tuple[int, ...], dual_jet: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+            "Make a probe dual jet into a jet: the inverse of :py:func:`probe_jet_to_dual_jet`."
+  + ADDED   probe_jet_to_dual_jet  (order: Tuple[int, ...], jet: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+            "Make a probe jet into a dual jet: the data metric at ``gamma = 1``, then the turn, a flip of every jet axis."
+== t3toolbox.backend.fitting
+  ~ SIG     LeastSquaresBatch
+      before (sample: Any, y: Any = None, weight: Any = None, minibatch_scale: Optional[Any] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  (kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ DOC     LeastSquaresBatch
+      before "The data of a least-squares fit, arrays only: a registered pytree, every field a leaf (``None`` allowed)."
+      after  "The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights."
+  - MEMBER  LeastSquaresBatch.weight (attribute) 
+  + MEMBER  LeastSquaresBatch.block_weight (attribute) 
+  + MEMBER  LeastSquaresBatch.check (function) (self, shape: Sequence[int], stack_shape: Tuple[int, ...] = ()) -> None
+  + MEMBER  LeastSquaresBatch.full_weight (attribute) 
+  + MEMBER  LeastSquaresBatch.n_measurements (property) 
+  + MEMBER  LeastSquaresBatch.take (function) (self, indices: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> 'LeastSquaresBatch'
+  ~ MEMBER  LeastSquaresBatch.__init__
+      before function (self, sample: Any, y: Any = None, weight: Any = None, minibatch_scale: Optional[Any] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+      after  function (self, kind: str, order: Tuple[int, ...], sample: Any, y: Any = None, *, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Any = None, minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, drawn_indices: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None) -> None
+  ~ SIG     LeastSquaresOracle
+      before (kind: str, order: Tuple[int, ...]) -> None
+      after  () -> None
+  - MEMBER  LeastSquaresOracle.check_batch (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch, shape: Sequence[int], stack_shape: Tuple[int, ...] = ()) -> None
+  - MEMBER  LeastSquaresOracle.n_measurements (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch) -> int
+  - MEMBER  LeastSquaresOracle.take (function) (self, batch: t3toolbox.backend.fitting.LeastSquaresBatch, indices: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> t3toolbox.backend.fitting.LeastSquaresBatch
+  ~ MEMBER  LeastSquaresOracle.__init__
+      before function (self, kind: str, order: Tuple[int, ...]) -> None
+      after  function (self) -> None
+== t3toolbox.backend.uniform_fitting
+  - REMOVED pack_data  (kind: str, order: Tuple[int, ...], y: Any, N: int) -> Any
+  ~ SIG     pack_batch
+      before (kind: str, order: Tuple[int, ...], batch: 'bfit.LeastSquaresBatch', N: int) -> 'bfit.LeastSquaresBatch'
+      after  (batch: 'bfit.LeastSquaresBatch', N: Optional[int] = None) -> 'bfit.LeastSquaresBatch'
+  ~ DOC     pack_batch
+      before "Pack a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` once for the uniform layout: the input jets"
+      after  "Pack a :py:class:`~t3toolbox.backend.fitting.LeastSquaresBatch` once for the uniform layout, by its kind and"
+== t3toolbox.backend.sampling_variables
+  ~ SIG     computed_names
+      before (kind: str, frame: Tuple, sample: Any, want: Sequence[str], order: Tuple[int, ...] = (), y: Optional[Any] = None, weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, Vc: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]] = None, sum_over_samples: bool = True, held: Optional[t3toolbox.backend.sampling_variables.HeldVariables] = None) -> FrozenSet[str]
+      after  (kind: str, frame: Tuple, sample: Any, want: Sequence[str], order: Tuple[int, ...] = (), y: Optional[Any] = None, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Optional[Any] = None, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, Vc: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]] = None, sum_over_samples: bool = True, held: Optional[t3toolbox.backend.sampling_variables.HeldVariables] = None) -> FrozenSet[str]
+  ~ SIG     sampling_variables
+      before (kind: str, frame: Tuple, sample: Any, want: Sequence[str], order: Tuple[int, ...] = (), y: Optional[Any] = None, weight: Optional[Any] = None, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, Vc: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]] = None, sum_over_samples: bool = True, held: Optional[t3toolbox.backend.sampling_variables.HeldVariables] = None) -> Tuple[Any, ...]
+      after  (kind: str, frame: Tuple, sample: Any, want: Sequence[str], order: Tuple[int, ...] = (), y: Optional[Any] = None, block_weight: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType] = None, full_weight: Optional[Any] = None, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, Vc: Optional[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]] = None, sum_over_samples: bool = True, held: Optional[t3toolbox.backend.sampling_variables.HeldVariables] = None) -> Tuple[Any, ...]
+== t3toolbox.backend.sampling_definitions
+  ~ SIG     H_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     H_tilde_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     Jp
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Any
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Any
+  ~ SIG     Jp_norm_sq
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ DOC     Jp_norm_sq
+      before "``Jp_norm_sq``: ``<Jp, weight**2 Jp>``, the squared weighted norm of the direction's output, summed as ``f`` is"
+      after  "``Jp_norm_sq``: ``<Jp, M Jp>`` with ``M = b**2 f**2``, the squared weighted norm of the direction's output,"
+  ~ SIG     JtJp
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ DOC     JtJp
+      before "``JtJp``: the Gauss-Newton product. ``Jp`` made into a seed (weighted, then turned), and the transpose applied"
+      after  "``JtJp``: the Gauss-Newton product. ``Jp`` made into a seed (weighted by both weights, then turned), and the"
+  ~ SIG     Kp
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     V_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     V_tilde_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     eta
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     eta_D
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     eta_D_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     eta_D_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     eta_D_tilde_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     eta_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     f
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ DOC     f
+      before "``f``: the misfit, ``1/2 <r, weight**2 r>``: half the sum, over the modes, the orders, the samples and the mode"
+      after  "``f``: the misfit, ``1/2 <r, M r>`` with ``M = b**2 f**2``: half the sum, over the modes, the orders, the"
+  ~ SIG     g
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Tuple[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     mu
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     mu_R_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     mu_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     mu_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     mu_tilde_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     nu
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     nu_L
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     nu_L_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     nu_L_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     nu_L_tilde_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     nu_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     r
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Any
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Any
+  ~ SIG     r_block_sumsq
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ DOC     r_block_sumsq
+      before "``r_block_sumsq``: ``<r, weight**2 r>`` in each block, the weighted sum of squares of the residual (the sum of"
+      after  "``r_block_sumsq``: ``<r, M r>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the residual"
+  ~ SIG     w
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     w_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Any
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Any
+  ~ SIG     xi
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     xi_U_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     xi_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     xi_tilde
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     xi_tilde_dot
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]]
+  ~ SIG     z
+      before (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Any
+      after  (kind: str, frame: Tuple, sample: Any, i: Optional[int] = None, order: Tuple[int, ...] = (), *, variations: Optional[Tuple] = None, core_directions: Optional[Tuple] = None, y: Optional[Any] = None, block_weight: Optional[Any] = None, full_weight: Optional[Any] = None, w_tilde: Optional[Any] = None) -> Any
+== t3toolbox.backend.optimizers
+  ~ SIG     flat_draw
+      before (oracle: Any, batch: Any, batch_size: int) -> Callable
+      after  (batch: Any, batch_size: int) -> Callable

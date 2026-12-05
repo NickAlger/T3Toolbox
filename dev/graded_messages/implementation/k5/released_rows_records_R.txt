@@ -1,0 +1,77 @@
+== rel
+B1    OK tuple of 3: [(3, 4), (3, 5), (3, 6)]; equal to dense: True
+B2    OK ndarray (3, 3, 6); equal to dense: True
+B3    OK ndarray (3,); equal to dense: True
+B4    OK ndarray (3,); equal to dense: True
+B5    OK ndarray (2,); equal to dense: True
+B6    OK ndarray (2,); equal to dense: True
+B7    OK tuple of 2: [(3, 3, 3, 6), (3, 3, 2, 3, 2)]
+B8    OK tuple of 2: [(3, 3, 3, 6), (3, 3, 2, 3, 2)]
+B9    OK tuple of 2: [(3, 3, 3, 6), (3, 3, 2, 3, 2)]
+B10   OK tuple of 2: [(3, 3, 3, 6), (3, 3, 2, 3, 2)]
+B11   OK tuple of 2: [(3, 2, 3, 6), (3, 2, 2, 3, 2)]
+B12   OK tuple of 3: [(3, 4), (3, 5), (3, 6)]
+B13   OK ndarray (3, 3, 6)
+B14   OK tuple of 4: [(3, 3, 3, 6), (3, 3, 2, 3, 2), 'tuple', 'tuple']
+B15   OK ndarray (3,)
+B16   OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]
+B17   OK float64 (); equal to dense: True
+B23   OK tuple of 3: [(3, 4), (3, 5), (3, 6)]; modes 1, 2 equal to the probe with mode 0 cut to N_0 (its fifth entry dropped, no error): True
+B24   OK ndarray (3, 3, 6); modes 1, 2 equal to the probe with mode 0 cut to N_0 (its fifth entry dropped, no error): True
+B18   OK ndarray (3, 3, 6); shape (3, 3, 6)
+B19   OK tuple of 3: [(3, 4), (3, 5), (3, 6)]
+B20   OK bool ()
+B21   OK ndarray (3, 3, 6)
+B22   OK ndarray (3, 3, 6)
+== treeS
+B1    OK tuple of 3: [(3, 4), (3, 5), (3, 6)]; equal to dense: True
+B2    OK ndarray (3, 3, 6); equal to dense: True
+B3    OK ndarray (3,); equal to dense: True
+B4    OK ndarray (3,); equal to dense: True
+B5    OK ndarray (2,); equal to dense: True
+B6    OK ndarray (2,); equal to dense: True
+B7    OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]
+B8    OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]
+B9    OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]
+B10   OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]
+B11   OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]
+B12   OK tuple of 3: [(3, 4), (3, 5), (3, 6)]
+B13   OK ndarray (3, 3, 6)
+B14   OK tuple of 4: [(3, 3, 6), (3, 2, 3, 2), 'tuple', 'tuple']
+B15   OK ndarray (3,)
+B16   OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]
+B16b  TypeError: sampling_variables: on a ragged frame the input jets are a tuple or a list of 3 arrays, one per mode; for one packed array use packing.unpack_vectors(
+B17   OK float64 (); equal to dense: True
+B23   OK tuple of 3: [(3, 4), (3, 5), (3, 6)]; modes 1, 2 equal to the probe with mode 0 cut to N_0 (its fifth entry dropped, no error): True
+B24   OK ndarray (3, 3, 6); modes 1, 2 equal to the probe with mode 0 cut to N_0 (its fifth entry dropped, no error): True
+B18   OK ndarray (3, 3, 6); shape (3, 3, 6)
+B19   OK tuple of 3: [(3, 4), (3, 5), (3, 6)]
+B20   OK bool ()
+B21   OK ndarray (3, 3, 6)
+B22   OK ndarray (3, 3, 6)
+== tree
+B1    TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B2    OK ndarray (3, 3, 6); equal to dense: True
+B3    TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B4    OK ndarray (3,); equal to dense: True
+B5    OK ndarray (2,); equal to dense: True
+B6    TypeError: sampling_variables: on a uniform frame the entries index is one integer array, (d,)+W; got a tuple (ragged); pack numpy's multi-index with packing.pac
+B7    TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B8    OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]
+B9    TypeError: sampling_variables: on a uniform frame the held Jp is one packed array, (d,)+F+W+[K]+C+(N,); got a list (ragged); pack it with packing.pack_vectors(c,
+B10   TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B11   TypeError: sampling_variables: on a uniform frame the entries index is one integer array, (d,)+W; got a tuple (ragged); pack numpy's multi-index with packing.pac
+B12   TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B13   OK ndarray (3, 3, 6)
+B14   TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B15   TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B16   TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B16b  TypeError: ut3_probe is the uniform layer's function: its point or frame is supercores (a UniformTuckerTensorTrain's .data, a UT3Frame's); got a ragged one (tupl
+B17   OK float64 (); equal to dense: True
+B23   TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_ve
+B24   OK ndarray (3, 3, 6); modes 1, 2 equal to the probe with mode 0 cut to N_0 (its fifth entry dropped, no error): True
+B18   AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_vectors'
+B19   AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'unpack_vectors'
+B20   AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+B21   AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+B22   AttributeError: module 't3toolbox.backend.uniform_fitting' has no attribute 'pack_sample'

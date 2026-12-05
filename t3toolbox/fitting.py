@@ -3,73 +3,66 @@
 # https://github.com/NickAlger/T3Toolbox
 '''Frontend for the least-squares fitting layer: one geometry-generic local model.
 
-A :py:class:`~t3toolbox.fitting.LocalModel` is the local model of a least-squares objective
-``½‖S(X) − y‖²`` at a fixed point, linearized through a **geometry**: it exposes the objective value
-``c = ½‖r‖²``, the gradient ``g``, the Gauss-Newton Hessian action ``H p = JᵀJ p``, and the
+:py:func:`local_model` builds the local model of an **oracle** (the objective's description, e.g.
+:py:class:`LeastSquaresOracle` for ``½‖ω⊙(S(X) − y)‖²``) on a **batch** of data (e.g. :py:class:`LeastSquaresBatch`,
+ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch.pack` for a
+``UniformTuckerTensorTrain``) at a point ``X``, linearized through a **geometry**: a :py:class:`LocalModel`
+exposing the objective value ``c``, the gradient ``g``, the Gauss-Newton Hessian action ``H p = JᵀJ p`` and the
 quadratic-model value ``m(p) = c + gᵀp + ½ pᵀ H p``. Built with ``hessian='exact'`` its
 :py:meth:`~LocalModel.hessian` is the **exact** Riemannian Hessian instead (the Gauss-Newton term plus the
-curvature term). It is the frontend twin of the backend
-:py:class:`~t3toolbox.backend.optimizers.LocalModel` (same name, one level up). The model is generic over
-two independent choices:
+curvature term). It wraps the backend :py:class:`~t3toolbox.backend.optimizers.LocalModel` (same name, one level
+down) with tangents in and out. The geometry is one of
 
-  * the **geometry** -- :py:data:`~t3toolbox.manifold.MANIFOLD` (optimize on the fixed-rank manifold;
-    the gauge projection ``Π`` makes ``g`` / ``H`` Riemannian) or
-    :py:data:`~t3toolbox.manifold.COREWISE` (optimize the raw cores; no ``Π``). The geometry supplies the
-    frame ``frame = geometry.frame(X)`` and the projection ``Π = geometry.project``; the forward is
-    ``J = 𝒥∘Π`` and the gradient is ``Jᵀr = Π∘𝒥ᵀr``. **Manifold ⟺ Π, corewise ⟺ no Π is structural**
-    (bundled in the geometry), never a flag -- mixing the two silently corrupts the result.
-  * the **sampling kind** -- bound by the factory :py:func:`apply_model` / :py:func:`entries_model` /
-    :py:func:`probe_model` (the bare ``𝒥`` / ``𝒥ᵀ`` from :py:mod:`t3toolbox.backend.probing`, bundled in
-    :py:mod:`t3toolbox.backend.fitting`).
+  * :py:data:`~t3toolbox.manifold.MANIFOLD` (optimize on the fixed-rank manifold; the gauge projection ``Π``
+    makes ``g`` / ``H`` Riemannian) or :py:data:`~t3toolbox.manifold.COREWISE` (optimize the raw cores; no
+    ``Π``), their uniform twins, or a shared wrapper over one. **Manifold ⟺ Π, corewise ⟺ no Π is structural**
+    (bundled in the geometry), never a flag.
 
-Every input and output is a :py:class:`~t3toolbox.manifold.T3Tangent` at ``model.frame`` -- including the
-**corewise** case, where the tangent lives at the non-orthonormal frame ``(B,G,G,G)`` (a core
+Every input and output is a :py:class:`~t3toolbox.manifold.T3Tangent` (``UT3Tangent``) at ``model.frame`` --
+including the **corewise** case, where the tangent lives at the non-orthonormal frame ``(B,G,G,G)`` (a core
 perturbation; see :py:class:`~t3toolbox.manifold.CorewiseGeometry`). Build trial steps at ``model.frame``
-(e.g. ``geometry.randn(model.frame)``); a step at a different frame raises the numerical same-frame guard
-(skipped under ``safety.unsafe()`` / a jax trace), like :py:class:`~t3toolbox.manifold.T3Tangent`.
+(e.g. ``geometry.randn(model.frame)``); a step at a different frame is refused by the same-frame guard, like
+:py:class:`~t3toolbox.manifold.T3Tangent`'s: other core shapes, mode sizes or rank masks always (a structural check,
+in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the real slots by a numerical check
+(made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
 
-The frame sweep (the frame-and-data edge variables) is computed once by the factory and stored as the
-``sweep`` field, reused across every ``gradient`` / ``gn_hessian`` / ``evaluate`` -- in an inner CG the
-frame is fixed, so the sweep is computed once, not once per matrix-vector product. See
-:py:mod:`t3toolbox.backend.fitting` and ``docs/fitting_and_optimization.md`` §4.3.
+The model's build makes one oracle query and keeps what it computed (``held``); each action is one more query
+at the same frame on the same batch with it. ``LocalModel`` is a registered jax pytree (the backend model is
+its child, the geometry its aux), so a jitted matvec ``jax.jit(lambda model, p: model.gn_hessian(p))`` compiles
+once across frames. See ``docs/fitting_and_optimization.md``.
 
-Jitting an optimizer
---------------------
-``LocalModel`` **is** a registered jax pytree (the data -- ``frame``, ``sweep``, ``sample``,
-``residual``, and an exact model's ``curvature`` -- are leaves; ``geometry`` / ``kind`` are static aux).
-Crucially the frame flows as a *leaf*,
-not aux (the same is true of :py:class:`~t3toolbox.manifold.T3Tangent`'s frame), so a model or tangent
-that **crosses a jit boundary does NOT recompile when the frame changes** -- the per-frame recompile that
-frame-as-aux used to force is gone. So you can jit the frontend matvec directly:
+Preparing data, and the jet helpers
+-----------------------------------
+The functions a user calls before fitting are reachable here under their backend names, so that a fit needs no
+import from ``t3toolbox.backend``:
 
-1. **Inner-solve jit (Newton-CG).** Jit the matvec with the model *and* the tangent as arguments; it
-   compiles **once for the whole solve** (the model's frame/sweep change as data, not as a recompile
-   trigger), reused across every outer step and CG iteration::
-
-       Hmatvec = jax.jit(lambda model, p: model.gn_hessian(p))
-       # per outer step:  model = fitting.apply_model(geom, X, ww, r)
-       # inner CG:         Hmatvec(model, p_k)
-
-2. **Whole-step jit (Cauchy / gradient descent / a fixed-step loop).** Jit a step function whose only
-   argument is the point ``X`` and build the model *inside*; compiles once, reused across steps::
-
-       @jax.jit
-       def step(X):
-           r     = X.apply(ww) - b
-           model = fitting.apply_model(t3m.MANIFOLD, X, ww, r)
-           g     = model.gradient
-           alpha = g.corewise_inner(g) / model.gn_quadratic(g)     # cheap Cauchy step (one forward)
-           return t3m.MANIFOLD.retract((-alpha) * g)
-
-Under a trace the numerical same-frame guards skip (you cannot branch on a tracer; jit is unsafe mode), so
-a matvec output combines with the eager CG iterates freely. The geometry singletons (``t3m.MANIFOLD`` /
-``COREWISE``) are zero-leaf pytrees -- close over or pass as args freely.
+  * derivative data to the library's Taylor coefficients: :py:func:`probe_derivatives_to_taylor`,
+    :py:func:`apply_derivatives_to_taylor`, their reverses :py:func:`probe_taylor_to_derivatives` and
+    :py:func:`apply_taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
+    :py:func:`prepare_probe_derivative_data` / :py:func:`prepare_apply_derivative_data`, which do the data, the
+    validation data and the block weight in one call (:py:mod:`t3toolbox.backend.jets`);
+  * badly scaled data: :py:func:`probe_data_block_norms`, :py:func:`apply_data_block_norms`,
+    :py:func:`entries_data_block_norms`, :py:func:`equalizing_weight`, :py:func:`probe_rescale_direction`,
+    :py:func:`apply_rescale_direction` and :py:func:`t3_unscale_coordinates`
+    (:py:mod:`t3toolbox.backend.data_preparation`), and this module's own :py:func:`probe_rescale_coordinates` and
+    :py:func:`apply_rescale_coordinates`, which check the form of the scales (one per coordinate) and then call the
+    backend function of the same name, which does not; a tensor fitted in rescaled coordinates also has the
+    method ``x.unscale_coordinates(scales)``, which makes the same check;
+  * the kind is in each name; the functions take the ragged form, and refuse a ``PackedVectors``, naming its
+    ``.unpack()``: prepare the data ragged, then pack the batch once;
+  * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
+    ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
+    fit (a batch has the metric of its kind as the method ``batch.data_metric(r)``);
+  * the input jets a sampling function with a jet shape takes: :py:func:`affine_jet` (the line ``w + s p``, or a
+    point moved along several directions) and :py:func:`index_to_one_hot` (the one-hot vectors of a grid point),
+    also reachable from ``t3toolbox`` itself.
 '''
 
 from __future__ import annotations
 
 import dataclasses as dc
 import functools as ft
+import numbers
 import typing as typ
 from dataclasses import dataclass
 
@@ -88,11 +81,597 @@ import t3toolbox.backend.geometry as bgeo
 import t3toolbox.backend.optimizers as bopt         # exact mode: its checks, CurvatureState, the backend LocalModel
 import t3toolbox.backend.regularization as breg     # the backend geometry a Regularizer leans on (no cycle: backend never imports fitting)
 import t3toolbox.backend.uniform_fitting as ufit
+import t3toolbox.backend.packing as packing
+import t3toolbox.backend.jets as backend_jets
+import t3toolbox.backend.fv_conversions as fv_conversions
+import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.ufv_masking as ufv_masking
+import t3toolbox.backend.common as common
+from t3toolbox.backend.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
+from t3toolbox.backend.jets import (                # reachable here under their backend names
+    probe_derivatives_to_taylor,
+    apply_derivatives_to_taylor,
+    probe_taylor_to_derivatives,
+    apply_taylor_to_derivatives,
+    derivative_block_weight_to_taylor,
+    prepare_probe_derivative_data,
+    prepare_apply_derivative_data,
+    probe_data_metric,
+    apply_data_metric,
+    entries_data_metric,
+    affine_jet,
+    index_to_one_hot,
+)
+import t3toolbox.backend.data_preparation as backend_preparation
+from t3toolbox.backend.data_preparation import (    # reachable here under their backend names
+    probe_data_block_norms,
+    apply_data_block_norms,
+    entries_data_block_norms,
+    equalizing_weight,
+    probe_rescale_direction,
+    apply_rescale_direction,
+    t3_unscale_coordinates,
+)
 from t3toolbox.backend.common import *
 
-__all__ = ['LocalModel',
-           'apply_model', 'entries_model', 'probe_model',
-           'apply_derivatives_model', 'entries_derivatives_model', 'probe_derivatives_model']
+__all__ = ['LocalModel', 'local_model',
+           'LeastSquaresOracle', 'LeastSquaresBatch',
+           # derivative data and the data metric (the backend functions)
+           'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
+           'apply_taylor_to_derivatives', 'derivative_block_weight_to_taylor',
+           'prepare_probe_derivative_data', 'prepare_apply_derivative_data',
+           'probe_data_metric', 'apply_data_metric', 'entries_data_metric',
+           # the input jets (the backend functions)
+           'affine_jet', 'index_to_one_hot',
+           # preparing the data of a fit (the backend functions, and this module's own probe_ and
+           # apply_rescale_coordinates)
+           'probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms', 'equalizing_weight',
+           'probe_rescale_direction', 'apply_rescale_direction',
+           'probe_rescale_coordinates', 'apply_rescale_coordinates',
+           't3_unscale_coordinates']
+
+
+_WHO = 't3toolbox.fitting.LeastSquaresBatch'
+_PER_MODE_OF = {'probe': ('sample', 'y', 'full_weight'), 'apply': ('sample',), 'entries': ()}   # PackedVectors packed
+_BATCH_FIELDS = ('sample', 'y', 'block_weight', 'full_weight', 'minibatch_scale', 'drawn_indices')
+_FIELD_WORDS = {'sample': 'sample', 'y': 'data y', 'full_weight': 'full weight', 'block_weight': 'block weight',
+                'minibatch_scale': 'minibatch scale', 'drawn_indices': 'drawn indices'}
+
+
+def _member_form(
+        kind:   str,                        # 'probe' | 'apply' | 'entries'
+        name:   str,                        # the field
+        value:  typ.Any,                    # the member as given
+) -> typ.Optional[str]:                     # 'ragged' | 'packed' | None (absent, or a member with no mode axis)
+    '''The form of one member of a frontend batch, read from its container; a ``TypeError`` (B1 to B3) for a member
+    in neither of its field's forms.'''
+    if value is None:
+        return None
+    if name in _PER_MODE_OF[kind]:
+        if isinstance(value, ut3.PackedVectors):
+            return 'packed'
+        if isinstance(value, (tuple, list)):
+            return 'ragged'
+        raise TypeError('%s: the %s of the %s kind is a tuple or a list of d arrays (ragged) or a PackedVectors '
+                        '(packed: PackedVectors.pack(%s), or batch.pack() for the whole batch); got %s'
+                        % (_WHO, _FIELD_WORDS[name], kind, name, ut3._given_where_packed(value)))
+    if kind == 'entries' and name == 'sample':
+        if isinstance(value, (tuple, list)):
+            return 'ragged'
+        if is_ndarray(value) and not isinstance(value, ut3.PackedVectors):
+            return 'packed'
+        raise TypeError('%s: the index of the entries kind is a tuple or a list of d integer arrays (ragged, numpy\'s '
+                        'multi-index) or one integer array of shape (d,)+W (packed); got a %s'
+                        % (_WHO, type(value).__name__))
+    if isinstance(value, (tuple, list, ut3.PackedVectors)):
+        raise TypeError('%s: the %s of the %s kind is one array (it has no mode axis, so no forms); got %s'
+                        % (_WHO, _FIELD_WORDS[name], kind, ut3._given_where_packed(value)))
+    return None
+
+
+def _unwrapped(
+        value:  typ.Optional[typ.Union[ut3.PackedVectors, typ.Sequence, NDArray, numbers.Number]],  # a member, as given
+) -> typ.Optional[typ.Union[typ.Sequence, NDArray, numbers.Number]]:    # a PackedVectors' array; any other as given
+    '''A member as the backend batch holds it: a PackedVectors as its array, anything else as it is.'''
+    return value.array if isinstance(value, ut3.PackedVectors) else value
+
+
+@dataclass(frozen=True, eq=False, init=False)
+class LeastSquaresBatch:
+    """The measurements of a least-squares fit, for the frontend: their kind and jet shape, the sample, the data and the
+    two weights, ragged for a :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` and packed for a
+    :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain`.
+
+    The frontend twin of :py:class:`t3toolbox.backend.fitting.LeastSquaresBatch` (the same name, one level down), with
+    the same fields and arguments: ``LeastSquaresBatch(kind, order, sample, y, *, block_weight=None, full_weight=None,
+    minibatch_scale=None, drawn_indices=None)``. What it adds is the widths: packed, its per-mode members (the sample of
+    probe and apply, the probe kind's ``y`` and full weight) are
+    :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, which carry the mode sizes they were packed from,
+    so a packed batch is checked against a point where it enters. Apply's and entries' data, the entries index (one
+    integer array ``(d,) + W`` when packed) and the block weight have no edge and are bare arrays. :py:attr:`data` is
+    the backend batch of the same fields, what the frontend hands the backend (a ``PackedVectors`` as its ``.array``).
+
+    Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with
+    :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack` for a uniform point; :py:meth:`unpack` is the way back.
+    Made with packed members (``PackedVectors(y_array, (4, 5, 6))``), it checks that they agree in their mode sizes and
+    their width. Checked when it is made, always (structural): the kind and the order; each member in a form its field
+    has; the per-mode members in one form. A registered jax pytree: the members are its children (a ``PackedVectors``
+    with its mode sizes static), the kind and the order static; it is checked again when jax rebuilds it.
+
+    Every frontend entry (:py:func:`~t3toolbox.fitting.local_model`, the optimizers, a validation batch, the batch a
+    draw returns) takes this class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed
+    batch of its mode sizes and its ``N``. A batch of a user's own type passes with its arrays unread; its ``check``, if
+    it has one, is called where it enters. ``==`` is not defined (compare the fields you mean).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox.fitting import LeastSquaresBatch
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(30, N) for N in x.shape]                 # W = (30,)
+    >>> batch = LeastSquaresBatch('probe', (), ww, x.probe(ww))         # ragged: lists of d arrays
+    >>> print(batch)
+    t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
+    >>> packed = batch.pack()                                          # once; N = the largest mode size
+    >>> print(packed)
+    t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), packed, mode_sizes=(4, 5, 6), N=6)
+    >>> print(type(packed.sample).__name__, packed.sample.array.shape, packed.n_measurements)
+    PackedVectors (3, 30, 6) 30
+
+    The backend gets ``.data``, the same fields as bare arrays:
+
+    >>> print(type(packed.data).__module__, type(packed.data.sample).__name__)
+    t3toolbox.backend.fitting ndarray
+
+    Packed members state their mode sizes, and must agree:
+
+    >>> from t3toolbox import PackedVectors
+    >>> y_bad = PackedVectors.pack([np.zeros((30, N)) for N in (4, 5, 5)])
+    >>> LeastSquaresBatch('probe', (), packed.sample, y_bad)          # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample ...
+    """
+    kind:             str                                  # 'probe' | 'apply' | 'entries'; static (aux_data)
+    order:            typ.Tuple[int, ...]                  # the jet shape, Python ints; entries (); static
+    sample:           typ.Union[                           # ragged: input jets ww, len=d, F_in_i+W+(Ni,); or the index,
+                          typ.Sequence[typ.Union[          #   len=d, W (a member an array, an integer or a nested
+                              NDArray,                     #   list). Packed: the input jets a PackedVectors
+                              numbers.Integral,            #   (d,)+F_in+W+(N,); the index one array (d,)+W
+                              typ.Sequence]],
+                          ut3.PackedVectors,
+                          NDArray,
+                      ]
+    y:                typ.Optional[typ.Union[              # Y*: probe len=d, F+W+C+(Ni,), or a PackedVectors
+                          typ.Sequence[NDArray],           #   (d,)+F+W+C+(N,); apply F+W+C; entries W+C (a number:
+                          ut3.PackedVectors,               #   0-d)
+                          NDArray,
+                          numbers.Number]] = None
+    block_weight:     typ.Optional[typ.Union[NDArray, float]] = None   # probe (d,)+F, apply F, entries (); None = ones
+    full_weight:      typ.Optional[typ.Union[                          # z's shape, W and C axes 1 or full, in y's form
+                          typ.Sequence[NDArray],                       #   (a PackedVectors when packed); None = ones
+                          ut3.PackedVectors,
+                          NDArray,
+                          numbers.Number]] = None
+    minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None   # gamma: n / b on a drawn batch; None = 1
+    drawn_indices:    typ.Optional[NDArray] = None                     # int, (batch_size,): the draw, flat over W
+
+    def __init__(
+            self,
+            kind:             str,                               # 'probe' | 'apply' | 'entries'
+            order:            typ.Tuple[int, ...],               # a tuple of nonnegative ints; entries: ()
+            sample:           typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]],
+                                        ut3.PackedVectors, NDArray],
+            y:                typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray,
+                                                     numbers.Number]] = None,
+            *,
+            block_weight:     typ.Optional[typ.Union[NDArray, float]] = None,
+            full_weight:      typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray,
+                                                     numbers.Number]] = None,
+            minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None,
+            drawn_indices:    typ.Optional[NDArray] = None,
+    ) -> None:
+        kind, order = fb._read_kind_and_order(kind, order, _WHO)                  # B0: the backend's checks
+        values = dict(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight,
+                      minibatch_scale=minibatch_scale, drawn_indices=drawn_indices)
+        forms = {name: _member_form(kind, name, value) for name, value in values.items()}
+        given = [(name, form) for name, form in forms.items() if form is not None]
+        if len(set(form for _, form in given)) > 1:                               # B4
+            raise TypeError('%s: the per-mode members of a batch are in one form; got %s'
+                            % (_WHO, ', '.join('the %s %s' % (_FIELD_WORDS[n], f) for n, f in given)))
+        packed = [(name, value) for name, value in values.items() if isinstance(value, ut3.PackedVectors)]
+        for name, value in packed[1:]:                                            # B5, B6
+            first, ref = packed[0]
+            if value.mode_sizes != ref.mode_sizes:
+                raise ValueError('%s: the %s has the mode sizes %s, where the %s has %s'
+                                 % (_WHO, _FIELD_WORDS[name], value.mode_sizes, _FIELD_WORDS[first], ref.mode_sizes))
+            if value.N != ref.N:
+                raise ValueError('%s: the %s is packed to N = %d, where the %s is packed to N = %d'
+                                 % (_WHO, _FIELD_WORDS[name], value.N, _FIELD_WORDS[first], ref.N))
+        for name, value in (('kind', kind), ('order', order), *values.items()):
+            object.__setattr__(self, name, value)
+
+    def __eq__(self, other):
+        raise TypeError('%s: == is not defined on array-carrying records; compare the fields you mean' % _WHO)
+
+    __hash__ = None
+
+    def _form(self) -> typ.Optional[str]:          # 'ragged' | 'packed' | None (no per-mode member)
+        forms = [_member_form(self.kind, name, getattr(self, name)) for name in _BATCH_FIELDS]
+        return next((f for f in forms if f is not None), None)
+
+    def _mode_sizes(self) -> typ.Optional[typ.Tuple[typ.Tuple[int, ...], int]]:   # (mode sizes, N) of a packed member
+        for name in _BATCH_FIELDS:
+            value = getattr(self, name)
+            if isinstance(value, ut3.PackedVectors):
+                return value.mode_sizes, value.N
+        return None
+
+    def __repr__(self) -> str:
+        '''The kind, the jet shape, the form and, packed, the mode sizes and N, never the arrays.'''
+        sizes = self._mode_sizes()
+        return ('%s(kind=%r, order=%r, %s%s)' % (_WHO, self.kind, self.order, self._form() or 'no per-mode member',
+                                                  '' if sizes is None else ', mode_sizes=%s, N=%d' % sizes))
+
+    @property
+    def data(self) -> 't3toolbox.backend.fitting.LeastSquaresBatch':   # the same fields, a PackedVectors as .array
+        """The backend batch (:py:class:`t3toolbox.backend.fitting.LeastSquaresBatch`) of the same fields, each
+        PackedVectors as its array: what the frontend hands the backend, and what an oracle receives."""
+        return fb.LeastSquaresBatch(self.kind, self.order, _unwrapped(self.sample), _unwrapped(self.y),
+                                    block_weight=self.block_weight, full_weight=_unwrapped(self.full_weight),
+                                    minibatch_scale=self.minibatch_scale, drawn_indices=self.drawn_indices)
+
+    @classmethod
+    def _from_data(
+            cls,
+            b:           'fb.LeastSquaresBatch',                 # a backend batch
+            mode_sizes:  typ.Optional[typ.Tuple[int, ...]],      # its packed per-mode members' sizes; None: ragged
+    ) -> 'LeastSquaresBatch':                                    # the frontend batch of the same fields
+        '''The frontend batch of a backend one: with ``mode_sizes``, each per-mode member that is one array wrapped
+        as a PackedVectors of those sizes.'''
+        def wrap(name, value):
+            if mode_sizes is not None and name in _PER_MODE_OF[b.kind] and is_ndarray(value):
+                return ut3.PackedVectors(value, mode_sizes)
+            return value
+        return cls(b.kind, b.order, wrap('sample', b.sample), wrap('y', b.y), block_weight=b.block_weight,
+                   full_weight=wrap('full_weight', b.full_weight), minibatch_scale=b.minibatch_scale,
+                   drawn_indices=b.drawn_indices)
+
+    def pack(
+            self,
+            N:  typ.Optional[int] = None,                # the packed width; None = the largest mode size
+    ) -> 'LeastSquaresBatch':                            # the same batch packed: PackedVectors, an index (d,)+W
+        """This batch packed for the uniform layer: the sample of probe and apply and a probe ``y`` and full weight as
+        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the mode sizes they were given with, the
+        entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, by default the largest mode
+        size of the ragged per-mode members (the sample's, or a probe ``y``'s or full weight's when there is no sample);
+        a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is needed. A
+        batch with no per-mode member (made for ``data_metric`` alone) has nothing to pack: a ``ValueError``. The
+        packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its own words:
+        ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by mode, whose
+        widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a mode size:
+        each a ``ValueError``. A batch packed already raises a ``TypeError``."""
+        form = self._form()
+        if form is None:
+            raise ValueError('%s.pack: this batch has no per-mode member (no sample): there is nothing to pack' % _WHO)
+        if form == 'packed':
+            raise TypeError('%s.pack: this batch is packed already' % _WHO)
+        ragged = [getattr(self, name) for name in _PER_MODE_OF[self.kind]
+                  if isinstance(getattr(self, name), (tuple, list))]
+        sizes = tuple(int(np.shape(a)[-1]) for a in ragged[0]) if ragged else None    # None: an entries batch
+        if N is None and ragged:                         # pack_batch always gets an N: a batch may have no sample
+            N = max(int(np.shape(a)[-1]) for member in ragged for a in member)
+        try:
+            b = ufit.pack_batch(self.data, N)
+        except (TypeError, ValueError) as e:             # the backend's refusal, in this method's words
+            words = str(e)
+            if not words.startswith('pack_batch: '):
+                raise
+            raise type(e)('%s.pack: %s' % (_WHO, words[len('pack_batch: '):])) from e
+        return LeastSquaresBatch._from_data(b, sizes)
+
+    def unpack(
+            self,
+    ) -> 'LeastSquaresBatch':                            # the same batch ragged: tuples of d arrays of the real widths,
+                                                         #   an index numpy's multi-index (a tuple of d arrays)
+        """This batch ragged, the inverse of :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack`: each
+        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` member (the sample of probe and apply, a probe
+        ``y`` and full weight) as its :py:meth:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack`, a tuple of
+        ``d`` arrays of the real widths (it carries its mode sizes, so no argument is needed); the entries index, one
+        array ``(d,) + W``, as :py:func:`t3toolbox.backend.packing.unpack_index` gives it, a tuple of ``d`` integer
+        arrays, numpy's multi-index (``dense[tuple(index)]``). Every other member is the same object (apply's and
+        entries' ``y`` and full weight, which have no edge, the block weight, ``minibatch_scale`` and
+        ``drawn_indices``: a drawn batch stays a draw). A new batch; on numpy its unpacked members are views of the
+        packed arrays (copy one before writing into it). Input jets packed with jet sizes that differed by mode come
+        back with the largest, the extra coefficients zero: the same polynomial. Traceable (static slices).
+
+        For a ragged point, which takes a ragged batch. A batch that is ragged already raises a ``TypeError``, as
+        :py:meth:`pack` does on a packed one: one operation, one form in and the other out; a batch with no per-mode
+        member has nothing to unpack: a ``ValueError``.
+
+        >>> import numpy as np
+        >>> from t3toolbox.fitting import LeastSquaresBatch
+        >>> np.random.seed(0)
+        >>> ww = [np.random.randn(5, N) for N in (4, 5, 6)]                  # W = (5,)
+        >>> y = [np.random.randn(5, N) for N in (4, 5, 6)]
+        >>> packed = LeastSquaresBatch('probe', (), ww, y).pack(N=8)
+        >>> ragged = packed.unpack()                               # the ragged batch: the widths from the mode sizes
+        >>> print(ragged)
+        t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
+        >>> print([a.shape for a in ragged.sample], all(bool(np.array_equal(a, b)) for a, b in zip(ragged.y, y)))
+        [(5, 4), (5, 5), (5, 6)] True
+        >>> index = (np.array([3, 0]), np.array([1, 4]), np.array([2, 5]))   # an entries batch: the index comes back as
+        >>> back = LeastSquaresBatch('entries', (), index, np.zeros(2)).pack().unpack()   # numpy's multi-index, a tuple
+        >>> print(type(back.sample).__name__, [i.tolist() for i in back.sample])
+        tuple [[3, 0], [1, 4], [2, 5]]
+        >>> ragged.unpack()                                                # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        TypeError: t3toolbox.fitting.LeastSquaresBatch.unpack: this batch is ragged already
+        """
+        form = self._form()
+        if form is None:
+            raise ValueError('%s.unpack: this batch has no per-mode member (no sample): there is nothing to unpack'
+                             % _WHO)
+        if form != 'packed':
+            raise TypeError('%s.unpack: this batch is ragged already' % _WHO)
+
+        def ragged(name, value):
+            if isinstance(value, ut3.PackedVectors):
+                return value.unpack()
+            if self.kind == 'entries' and name == 'sample' and value is not None:
+                return packing.unpack_index(value)
+            return value
+        return LeastSquaresBatch(self.kind, self.order, ragged('sample', self.sample), ragged('y', self.y),
+                                 block_weight=self.block_weight, full_weight=ragged('full_weight', self.full_weight),
+                                 minibatch_scale=self.minibatch_scale, drawn_indices=self.drawn_indices)
+
+    def take(
+            self,
+            indices:  NDArray,                           # int, (b,): flat positions over W; len(indices) static
+    ) -> 'LeastSquaresBatch':                            # the drawn batch, in this batch's form, W flattened to (b,)
+        """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with ``minibatch_scale = n / b``
+        and ``drawn_indices = indices``: :py:meth:`t3toolbox.backend.fitting.LeastSquaresBatch.take` on :py:attr:`data`,
+        its packed members wrapped again with this batch's mode sizes. Traceable, ``b`` static; what a draw for the
+        stochastic optimizers returns (``draw=lambda rng: batch.take(rng.choice(n, b, replace=False))``). The drawn
+        members' padding is the batch's own, as given (a batch made by :py:meth:`pack` has zeros there)."""
+        sizes = self._mode_sizes()
+        return LeastSquaresBatch._from_data(self.data.take(indices), None if sizes is None else sizes[0])
+
+    def data_metric(
+            self,
+            r:  typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray],   # Y*, of the type of z, in the form
+                                                                                #   of this batch
+    ) -> typ.Union[typ.Tuple[NDArray, ...], ut3.PackedVectors, NDArray]:        # M r: Y, in r's form
+        """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``
+        (:py:meth:`t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
+        form: for the probe kind a tuple or a list of ``d`` arrays on a ragged batch, a
+        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the batch's mode sizes on a packed one
+        (the result a ``PackedVectors`` of the same sizes, its padding exactly zero whatever ``r``'s held: the padding
+        is selected away with the mode sizes, which the backend metric does not have); for apply and entries one array.
+        ``r`` of the other form raises a ``TypeError``; a ``PackedVectors`` of other mode sizes or width a
+        ``ValueError``."""
+        who = '%s.data_metric' % _WHO
+        if self.kind == 'probe' and self._form() == 'packed':
+            sizes, N = self._mode_sizes()
+            m = self.data.data_metric(ut3._require_packed(r, 'r', who, 'the batch', sizes, N))    # B9, B10
+            xnp, _, _ = get_backend(False, is_jax_ndarray(m))
+            m = xnp.where(ut3._real_slots(sizes, N, m.ndim), m, xnp.zeros((), dtype=m.dtype))   # zero padding
+            return ut3.PackedVectors(m, sizes)
+        if isinstance(r, ut3.PackedVectors):                                                    # B11
+            clause = 'ragged: a tuple or a list of d arrays' if self.kind == 'probe' else 'apply and entries: one array'
+            raise TypeError('%s: r is in the form of the batch (%s); got a PackedVectors (its .unpack() is the ragged '
+                            'form)' % (who, clause))
+        return self.data.data_metric(r)
+
+    def check(
+            self,
+            shape:        typ.Sequence[int],             # the mode sizes (N0, ..., N(d-1))
+            stack_shape:  typ.Tuple[int, ...] = (),      # C, the model's stack of base points; () unstacked
+    ) -> None:
+        """Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``: the backend
+        :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check` on the ragged members, the same verdict on a batch
+        and on its packed form. A packed batch first compares its mode sizes with ``shape`` (a ``ValueError``), then is
+        checked on its members unpacked with them. The frontend's entries make the checks they need themselves; this is
+        for a user who wants a batch checked before it is used."""
+        if self._form() != 'packed':
+            return self.data.check(shape, stack_shape)
+        sizes = self._mode_sizes()
+        if sizes is not None and sizes[0] != tuple(shape):                                     # B12
+            raise ValueError('%s.check: the batch has the mode sizes %s, where shape is %s'
+                             % (_WHO, sizes[0], tuple(shape)))
+        return self.unpack().data.check(shape, stack_shape)       # one verdict for a batch and its packed form (D5)
+
+    @property
+    def n_measurements(self) -> int:                     # |W|, the number of samples
+        """The number of samples, prod(W): the population a draw takes from."""
+        return self.data.n_measurements
+
+
+def _sample_widths(
+        sample:  typ.Sequence[NDArray],    # the input jets ww: len=d, elm_shape=F_in_i+W+(Ni,)
+        name:    str,                      # the calling function, for the messages
+) -> typ.Tuple[int, ...]:                  # (N_0, ..., N_{d-1}): the last axis of each member
+    """The mode sizes read off a ragged sample, its form first: the container (``jets._require_ragged``: a single
+    array names :py:func:`~t3toolbox.backend.packing.unpack_vectors`, a ``PackedVectors`` its ``.unpack()``), then
+    each member by ``jets._require_sample_members`` (one that is not an array, a ``TypeError``; one with no axis, a
+    number, has no width to read: a ``ValueError``)."""
+    backend_jets._require_ragged(sample, name, 'sample')
+    backend_jets._require_sample_members(sample, name)
+    return tuple(np.shape(w_PWo)[-1] for w_PWo in sample)
+
+
+def probe_rescale_coordinates(
+        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+        y:       typ.Sequence[NDArray],    # Y*, the data: len=d, elm_shape=F+X+(Ni,)
+        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
+                                           #   scales
+        typ.Tuple[NDArray, ...],           # y: Y*, mode i's data divided by scales[i]
+]:
+    """Rescale the coordinates of each mode of a probe sample: the inputs times ``scales``, the data divided by them.
+
+    The frontend's function over :py:func:`t3toolbox.backend.data_preparation.probe_rescale_coordinates`, with the
+    same arguments and the same result (its docstring has the mathematics and an example): coordinate ``j`` of mode
+    ``i`` of every slot of every input jet is multiplied by ``scales[i][j]``, and the data of mode ``i`` are divided by
+    ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_coordinates(scales)`` gives the fitted tensor
+    in the original coordinates.
+
+    **What this function adds is the check of the widths**, which the backend function does not make: one vector of
+    ``Ni`` scales per mode, with the mode sizes read off the sample (the last axis of each ``ww[i]``), through
+    :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`, and the last axis of each ``y[i]`` the
+    sample's ``Ni``. Scales that are not a tuple or a list raise a ``TypeError``; scales of a wrong count, of a wrong
+    length for a mode (a length of 1 included) or that are not vectors, and data whose mode sizes are not the
+    sample's, raise a ``ValueError``, where the backend function would broadcast, or read one mode's data against
+    another mode's scales on a coincidence of sizes. The sample is read first, so a single array or a
+    ``PackedVectors`` there is refused before any width is read off it (its ``.unpack()`` is the ragged form), and so
+    is a member with no axis to read a width from (a number: a ``ValueError``). The checks are structural, so they are
+    made always: in safe and in unsafe mode, and under ``jax.jit`` (shapes are static). No value is checked: a zero
+    scale passes.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape (``()`` for no jets).
+    sample: tuple or list of NDArray
+        The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
+    y: tuple or list of NDArray
+        The data: ``len=d``, ``elm_shape=F+X+(Ni,)``.
+    scales: tuple or list of NDArray
+        One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+
+    Returns
+    -------
+    sample: tuple of NDArray
+        The rescaled input jets, one array per mode.
+    y: tuple of NDArray
+        The data for the rescaled sample, one array per mode.
+
+    Raises
+    ------
+    TypeError
+        If ``sample``, ``y`` or ``scales`` is not a tuple or a list, a member of ``sample`` is not an array (numpy
+        or jax), or ``order`` is not a tuple of integers.
+    ValueError
+        If a member of ``sample`` has no axis, ``scales`` is not one vector of ``Ni`` scales per mode, ``y`` has
+        another count than the sample, or an array of ``y`` another mode size; or (from the backend function) a jet
+        shape entry is negative, ``sample`` has no mode, or an array of ``y`` does not lead with ``F`` exactly and then
+        have a mode axis.
+
+    See Also
+    --------
+    apply_rescale_coordinates
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.fitting as fitting
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(7, N) for N in x.shape]
+    >>> y = x.probe(ww)
+    >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per coordinate
+    >>> ww_rescaled, y_rescaled = fitting.probe_rescale_coordinates((), ww, y, scales)
+    >>> print(bool(np.allclose(ww_rescaled[1], ww[1] * scales[1])), bool(np.allclose(y_rescaled[1], y[1] / scales[1])))
+    True True
+
+    One number per mode is not the form, and is refused here (the backend function would broadcast it):
+
+    >>> fitting.probe_rescale_coordinates((), ww, y, [np.ones(1)] * 3)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
+    """
+    name = 'probe_rescale_coordinates'
+    widths = _sample_widths(sample, name)                               # the form first: the widths are read off it
+    backend_preparation.check_coordinate_scales(scales, widths)
+    backend_jets._require_ragged(y, name, 'y')                          # y's widths against the sample's: a mode of
+    backend_jets._require_same_count(name, (('sample', sample), ('y', y)))   #   y that is another mode's is named here
+    for i, (y_FXo, N) in enumerate(zip(y, widths)):
+        if tuple(np.shape(y_FXo)[-1:]) != (N,):
+            raise ValueError('%s: y (mode %d) has shape %s, whose last axis is not the mode size of the sample there, '
+                             'N_%d = %d' % (name, i, tuple(np.shape(y_FXo)), i, N))
+    return backend_preparation.probe_rescale_coordinates(order, sample, y, scales)
+
+
+def apply_rescale_coordinates(
+        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+        y:       NDArray,                  # Y*, the data: shape=F+X
+        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
+                                           #   scales
+        NDArray,                           # y: Y*, as given (the same object): a number per sample does not change
+]:
+    """Rescale the coordinates of each mode of an apply sample: the inputs times ``scales``; the data do not change.
+
+    The frontend's function over :py:func:`t3toolbox.backend.data_preparation.apply_rescale_coordinates`, with the
+    same arguments and the same result: the inputs as in :py:func:`probe_rescale_coordinates`, the data returned as
+    given (an apply output is a number per sample, which the change of coordinates does not change). What it adds is
+    :py:func:`probe_rescale_coordinates`' check of ``scales``, made in the same way and order.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape (``()`` for no jets).
+    sample: tuple or list of NDArray
+        The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
+    y: NDArray
+        The data: ``shape=F+X``.
+    scales: tuple or list of NDArray
+        One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+
+    Returns
+    -------
+    sample: tuple of NDArray
+        The rescaled input jets, one array per mode.
+    y: NDArray
+        The data, as given.
+
+    Raises
+    ------
+    TypeError
+        If ``sample`` or ``scales`` is not a tuple or a list, a member of ``sample`` is not an array (numpy or jax),
+        ``y`` is a tuple, a list or a ``PackedVectors``, or ``order`` is not a tuple of integers.
+    ValueError
+        If a member of ``sample`` has no axis, or ``scales`` is not one vector of ``Ni`` scales per mode; or (from the
+        backend function) a jet shape entry is negative, ``sample`` has no mode, or ``y`` does not lead with ``F``
+        exactly.
+
+    See Also
+    --------
+    probe_rescale_coordinates
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.fitting as fitting
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(7, N) for N in x.shape]
+    >>> y = x.apply(ww)
+    >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per coordinate
+    >>> ww_rescaled, y_rescaled = fitting.apply_rescale_coordinates((), ww, y, scales)
+    >>> print(bool(np.allclose(ww_rescaled[1], ww[1] * scales[1])), y_rescaled is y)
+    True True
+
+    One number per mode is not the form, and is refused here (the backend function would broadcast it):
+
+    >>> fitting.apply_rescale_coordinates((), ww, y, [np.ones(1)] * 3)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
+    """
+    name = 'apply_rescale_coordinates'
+    backend_preparation.check_coordinate_scales(scales, _sample_widths(sample, name))   # the sample's form first
+    return backend_preparation.apply_rescale_coordinates(order, sample, y, scales)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -108,10 +687,21 @@ def _is_uniform_frame(frame) -> bool:
 def _require_at_frame(frame, p) -> None:
     '''Same-frame guard: a trial tangent must live at the model's frame. The ``is`` fast-path, else a
     NUMERICAL frame compare (safe mode, eager-only; skips under ``safety.unsafe()`` / a jax trace), like
-    ``T3Tangent``'s same-tangent-space guard. On the uniform layer the compare is on the four supercores
-    (``frame.data[:4]``) -- the full ``.data`` carries the int-tuple ``shape`` that safety's array compare
-    cannot take -- mirroring ``UT3Tangent._check_same_tangent_space``.'''
-    a, b = (frame.data[:4], p.frame.data[:4]) if _is_uniform_frame(frame) else (frame.data, p.frame.data)
+    ``T3Tangent``'s same-tangent-space guard. On the uniform layer, as in ``UT3Tangent``'s guard and
+    ``stack_tangents``: once the four supercores' shapes agree (frames padded to other widths are refused below, as
+    of different core shapes), the mode sizes and the rank masks are compared (structural, always: different masks
+    are a different tangent space), then the four supercores masked (``ufv_masking.ufv_apply_frame_masks``), since
+    the tangent space depends only on the real slots and frames equal up to don't-care padding are the same frame.'''
+    if _is_uniform_frame(frame) and isinstance(p.frame, ubv.UT3Frame):
+        same_shapes = all(np.shape(u) == np.shape(v) for u, v in zip(p.frame.data[:4], frame.data[:4]))
+        if p.frame is not frame and same_shapes and (tuple(p.frame.shape) != tuple(frame.shape)
+                                                     or p.frame.masks != frame.masks):
+            raise ValueError("trial tangent must live at the model's frame: its frame has %s, a different tangent "
+                             'space' % ('other mode sizes (%s vs %s)' % (tuple(p.frame.shape), tuple(frame.shape))
+                                        if tuple(p.frame.shape) != tuple(frame.shape) else 'other rank masks'))
+        a, b = ufv_masking.ufv_apply_frame_masks(frame.data), ufv_masking.ufv_apply_frame_masks(p.frame.data)
+    else:
+        a, b = (frame.data[:4], p.frame.data[:4]) if _is_uniform_frame(frame) else (frame.data, p.frame.data)
     if p.frame is not frame:
         # structural first, always: different core shapes are different tangent spaces whatever the values
         # (the numerical compare below is skipped under unsafe()/jit and must not be the only guard)
@@ -192,351 +782,6 @@ def _canonical_weight(
     return wm
 
 
-@dataclass(frozen=True)
-class LocalModel:
-    '''The local model of a least-squares objective at ``frame``, generic over the geometry: the objective
-    value, the gradient, and the curvature actions there (the Gauss-Newton ``H = JᵀJ``: :py:meth:`gn_hessian`
-    / :py:meth:`gn_quadratic`). The frontend twin of the backend
-    :py:class:`~t3toolbox.backend.optimizers.LocalModel`, with ``T3Tangent`` / ``UT3Tangent`` in and out.
-
-    Built by a sampling-kind factory (:py:func:`apply_model` / :py:func:`entries_model` /
-    :py:func:`probe_model`), not directly. Holds the geometry, the frame ``frame = geometry.frame(X)``, the
-    sampling ``kind``, the measurement ``sample`` (the probe/apply vectors ``ww`` or the integer grid
-    ``index``), and the data residual ``r = S(X) − y``. The frame sweep, objective value, and gradient are
-    cached on first use.
-
-    **Two modes**, chosen by the factory's ``hessian`` argument and derived rather than stored
-    (:py:attr:`is_exact` is ``curvature is not None``):
-
-    * **Gauss-Newton** (``hessian='gauss_newton'``, the default): :py:meth:`hessian` / :py:meth:`quadratic`
-      are :py:meth:`gn_hessian` / :py:meth:`gn_quadratic`.
-    * **Exact** (``hessian='exact'``): :py:meth:`hessian` is the exact Riemannian Hessian -- the Gauss-Newton
-      term plus the curvature term :py:meth:`curvature_hessian` (``Π Lᵀ(K_{Aᵀω²r} − K_{grad f}) L Π``; see
-      :py:meth:`t3toolbox.backend.optimizers.Problem.local_model`), and :py:meth:`quadratic` likewise. The
-      model's one misfit transpose is done at construction (``curvature``), so :py:attr:`gradient` is the
-      Gauss-Newton gradient bit for bit. Every sampling kind implements it, ragged and uniform. On a shared
-      manifold geometry, ragged or uniform, the curvature goes through the tied lift (one factor direction per
-      sharing group).
-
-    ``gradient``, ``jacobian``, ``gn_hessian``, ``gn_quadratic``, ``objective_value`` and :py:meth:`retract`
-    mean the same in both modes.
-
-    **One class, both representations.** The factories dispatch on ``x``: a ragged
-    ``TuckerTensorTrain`` gives a model on a ``T3Frame``, whose gradient and Hessian actions are of type
-    ``T3Tangent``; a ``UniformTuckerTensorTrain`` gives one on a ``UT3Frame``, running on the packed
-    supercores with ``UT3Tangent`` at the boundary. Everything between -- the objective, the gradient,
-    the Gauss-Newton actions, the regularizer folding -- is the same code.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.manifold as t3m
-    >>> import t3toolbox.fitting as fitting
-    >>> np.random.seed(0)
-    >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
-    >>> ww = [np.random.randn(15, N) for N in (6, 7, 8)]    # 15 samples, each a (w_1, w_2, w_3)
-    >>> r = np.random.randn(15)                             # the data residual at x
-
-    On the **manifold** geometry the gradient ``g = Π 𝒥ᵀ r`` is a gauged tangent and ``H p`` stays on the
-    gauged tangent space:
-
-    >>> model = fitting.apply_model(t3m.MANIFOLD, x, ww, r)
-    >>> print(round(float(model.objective_value), 6))
-    8.295196
-    >>> print(model.gradient.is_gauged())
-    True
-    >>> p = t3m.MANIFOLD.randn(model.frame)                  # a gauged trial step at the model's frame
-    >>> print(model.gn_hessian(p).is_gauged())
-    True
-
-    ``evaluate(p)`` is the quadratic-model value, consistent with assembling it from the cached ``c`` /
-    ``g`` and the Hessian action (and costs only one forward apply, not a Hessian apply):
-
-    >>> hp = model.gn_hessian(p)
-    >>> m_built = float(model.objective_value + model.gradient.corewise_inner(p) + 0.5 * p.corewise_inner(hp))
-    >>> bool(np.allclose(float(model.evaluate(p)), m_built))
-    True
-
-    The Gauss-Newton quadratic form ``pᵀHp = ‖Jp‖²`` comes from one forward sweep (no ``H p`` assembly) --
-    the cheap step-length denominator for Cauchy / line search (``alpha = g.corewise_inner(g) / gn_quadratic(g)``):
-
-    >>> bool(np.allclose(float(model.gn_quadratic(p)), float(p.corewise_inner(model.gn_hessian(p)))))
-    True
-
-    The **corewise** geometry is the same call with a different geometry: the gradient is a tangent at the
-    raw ``(B,G,G,G)`` frame (a core perturbation), with **no** gauge projection:
-
-    >>> cmodel = fitting.apply_model(t3m.COREWISE, x, ww, r)
-    >>> print(cmodel.gradient.is_gauged())
-    False
-    >>> cp = t3m.COREWISE.randn(cmodel.frame)
-    >>> bool(np.allclose(float(cmodel.evaluate(cp)),
-    ...                  float(cmodel.objective_value + cmodel.gradient.corewise_inner(cp)
-    ...                        + 0.5 * cp.corewise_inner(cmodel.gn_hessian(cp)))))
-    True
-
-    The **uniform** layer is the same call with a uniform ``x`` (and a uniform geometry): the gradient
-    comes back as a gauged ``UT3Tangent``, and ``pᵀHp = ‖J p‖²`` agrees with the Hessian action there too:
-
-    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-    >>> import t3toolbox.uniform_manifold as ut3m
-    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    >>> umodel = fitting.apply_model(ut3m.UNIFORM_MANIFOLD, ux, ww, r)
-    >>> type(umodel).__name__, type(umodel.gradient).__name__
-    ('LocalModel', 'UT3Tangent')
-    >>> print(bool(umodel.gradient.is_gauged().all()))
-    True
-    >>> up = ut3m.UNIFORM_MANIFOLD.randn(umodel.frame)
-    >>> bool(np.allclose(float(umodel.gn_quadratic(up)), float(up.corewise_inner(umodel.gn_hessian(up)))))
-    True
-
-    A trial step at a *different* frame is a structural error (the model is tied to its frame):
-
-    >>> other = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
-    >>> model.gn_hessian(t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(other)))   # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-    ValueError: trial tangent must live at the model's frame (it is at a different frame)
-    '''
-
-    geometry: typ.Any              # the geometry (MANIFOLD / COREWISE): supplies frame & project (Π)
-    frame:    typ.Any              # = geometry.frame(X): a T3Frame (ragged) or UT3Frame (uniform)
-    kind:     fb.SamplingKind      # the sampling kind; a uniform kind carries this model's fixed rank
-    sample:   typ.Any              # ww / index (uniform: PACKED); the derivative kinds pair it with pp
-    residual: typ.Any              # r = S(X) − y; shape W+C (apply / entries) or len=d, W+C+(Ni,) (probe)
-    sweep:    typ.Any              # = kind.precompute(frame.data, sample); a FIELD (jax leaf) so it is
-                                   # carried across a jit boundary and reused, not recomputed per matvec
-
-    regularizer:  typ.Any = None   # optional backend.regularization.Regularizer; ρ folded into obj/grad/hessian/quadratic/evaluate
-    geometry_aux: typ.Any = None   # per-frame geometry companion (e.g. the SF-T3 SharedFrameData); a jax LEAF
-    curvature:    typ.Any = None   # exact mode: the backend CurvatureState; a jax LEAF (None: Gauss-Newton)
-
-
-    def __post_init__(self):
-        if self.regularizer is not None:
-            breg.require_unstacked_for_regularizer(self.frame.stack_shape, 'LocalModel')
-
-    @property
-    def is_exact(self) -> bool:
-        '''Whether this model's Hessian is the exact one (built with ``hessian='exact'``) rather than
-        Gauss-Newton. Derived, never stored: ``curvature is not None``.'''
-        return self.curvature is not None
-
-    @property
-    def _has_curvature_term(self) -> bool:      # exact AND the term does not vanish at this frame (d = 1 manifold)
-        return self.curvature is not None and self.curvature.geometry_data is not None
-
-    def _require_exact(self, who: str) -> None:
-        if self.curvature is None:
-            raise ValueError("LocalModel.%s needs an exact-mode model (a *_model factory with hessian='exact'); "
-                             "this one is Gauss-Newton" % who)
-
-    @ft.cached_property
-    def _blm(self):
-        """This model as the backend :py:class:`~t3toolbox.backend.optimizers.LocalModel` -- the same frame,
-        sweep, sample, residual, companions and curvature, on raw ``.data``. The curvature actions delegate
-        to it, so the frontend runs the backend's own code for them."""
-        return bopt.LocalModel(self._bgeom, self.kind, self.sample, self.frame.data, self.sweep, self.residual,
-                               self._n_w, self.regularizer, self.geometry_aux, self.curvature)
-
-    def _project(self, v):                       # Pi, with the once-per-model geometry companion
-        if self.geometry_aux is not None:
-            return self.geometry.project(v, shared_data=self.geometry_aux)
-        return self.geometry.project(v)
-
-    def _wrap(self, raw):                        # raw backend coordinates -> a gauged tangent at frame
-        return self._project(_tangent_at(self.frame, raw))
-
-    def _reg_tangent(self, raw):                 # raw backend coordinates -> a tangent at frame (ungauged)
-        return _tangent_at(self.frame, raw)
-
-    @ft.cached_property
-    def _bgeom(self):
-        """The backend geometry for this model -- the primitives the regularizer and the exact mode lean on.
-
-        On the uniform layer it is built at this model's fixed rank, whose ``(shape, masks)`` the sampling
-        kind already carries as fields; that is what retired the model's own ``x0_masks`` shadow field. The
-        manifold one is built from the frame already in hand
-        (:py:meth:`~t3toolbox.backend.geometry.UniformManifoldGeometryOps.from_frame`: its variation masks
-        are the frame's own), not re-orthogonalized from the base point."""
-        if not _is_uniform_frame(self.frame):
-            return _backend_geometry_ops(self.geometry, self.frame.shape)
-        if isinstance(self.geometry, sg.SharedGeometry):
-            base, sharing_spec = self.geometry.base, self.geometry.sharing
-        else:
-            base, sharing_spec = self.geometry, None
-        if base is ut3m.UNIFORM_MANIFOLD:
-            return bgeo.UniformManifoldGeometryOps.from_frame(self.frame.data, self.kind.masks, sharing_spec)
-        x0_data = (self.frame.data[0], self.frame.data[2], self.kind.shape, self.kind.masks)
-        return bgeo.UniformCorewiseGeometryOps.from_point(x0_data, sharing_spec)   # no orthogonalization there
-
-    @ft.cached_property
-    def _n_w(self) -> int:  # number of leading sample-stack (W) axes
-        return self.kind.w_axes(self.sample)
-
-    @ft.cached_property
-    def objective_value(self) -> NDArray:  # c = ½‖r‖² (+ ρ(X)), shape C
-        '''The least-squares objective at the frame, ``c = ½‖r‖²`` (the model constant ``m(0)``); plus
-        ``ρ(X)`` when a ``regularizer`` is set (``X`` = the frame's tensor ``(D, L)``).'''
-        c = 0.5 * self.kind.sumsq(self.residual, self._n_w)
-        if self.regularizer is not None:
-            c = c + self.regularizer.value(self._bgeom, (self.frame.data[0], self.frame.data[2]))
-        return c
-
-    @ft.cached_property
-    def gradient(self):  # g = Π 𝒥ᵀ r (+ g_R), a tangent at frame
-        '''The gradient ``g = geometry.project(𝒥ᵀ r)`` (the Gauss-Newton ``Jᵀr``), a tangent at frame,
-        plus the regularizer gradient ``g_R`` when set.
-
-        On the manifold geometry this is the gauged Riemannian gradient; on the corewise geometry it is
-        the raw core gradient ``𝒥ᵀr`` (a tangent at ``(B,G,G,G)``, no ``Π``). The same in both modes: an
-        exact model did its one misfit transpose at construction and reads it here, bit for bit.'''
-        if self.curvature is not None:           # exact: the misfit gradient, already computed (by _wrap)
-            g = _tangent_at(self.frame, self.curvature.misfit_gradient)
-        else:
-            g = self._wrap(self.kind.transpose(self.residual, self.sample, self.frame.data, self.sweep))
-        if self.regularizer is not None:
-            g = g + self._reg_tangent(self.regularizer.gradient(self._bgeom, self.frame.data,
-                                                                aux=self.geometry_aux))
-        return g
-
-    def jacobian(
-            self,
-            p,      # a trial tangent at this model's frame
-    ) -> NDArray:   # J p = 𝒥(Π p); apply/entries: shape W+C; probe: len=d, elm_shape=W+C+(Ni,)
-        '''The linearized forward ``J p = 𝒥(Π p)`` (the Gauss-Newton Jacobian-vector product).
-
-        ONE forward sweep -- no transpose ``𝒥ᵀ``, no gauge re-projection of the output, no tangent
-        assembly. The general forward primitive: it gives the predicted residual ``r + J p`` (for
-        trust-region / line-search predicted reduction) and, via :py:meth:`gn_quadratic`, the Gauss-Newton
-        quadratic form. The result lives in the sample space (a scalar per sample for apply / entries; one
-        vector per mode for probe).'''
-        _require_at_frame(self.frame, p)
-        return self.kind.forward(_coordinates_of(self._project(p)), self.sample, self.frame.data, self.sweep)
-
-    def gn_quadratic(
-            self,
-            p,      # a trial tangent at this model's frame
-    ) -> NDArray:   # pᵀ H p = ‖J p‖², shape C
-        '''The Gauss-Newton quadratic form ``pᵀ H p = ‖J p‖²`` -- ONE forward sweep, NOT a Hessian apply.
-
-        The cheap denominator for Cauchy / line-search step lengths: ``alpha = g.corewise_inner(g) /
-        model.gn_quadratic(g)``. Because ``H = JᵀJ``, ``pᵀHp = (Jp)ᵀ(Jp) = ‖Jp‖²``, so this needs only the
-        forward :py:meth:`jacobian` -- it avoids the transpose ``𝒥ᵀ`` and the ``H p`` tangent
-        materialization that the equivalent ``p.corewise_inner(self.gn_hessian(p))`` would incur. When a
-        ``regularizer`` is set this adds its ``⟨p, H_R p⟩`` term, consistent with :py:meth:`gn_hessian`.'''
-        q = self.kind.sumsq(self.jacobian(p), self._n_w)
-        if self.regularizer is not None:
-            q = q + self.regularizer.quadratic(self._bgeom, self.frame.data, _coordinates_of(p),
-                                               aux=self.geometry_aux)
-        return q
-
-    def gn_hessian(self, p):
-        '''The Gauss-Newton Hessian action ``H p = Π 𝒥ᵀ 𝒥 Π p`` (``H = JᵀJ``, *not* the full Hessian),
-        plus the regularizer term ``H_R p`` when set.
-
-        Projects ``p`` (so the caller need not), applies the bare forward then transpose, and projects the
-        result -- a tangent at frame. Symmetric. (Corewise: ``Π`` is the identity, so ``H p = 𝒥ᵀ 𝒥 p``,
-        which is gauge-singular -- fine for first-order methods, needs regularization for Newton.) For the
-        *scalar* quadratic form ``pᵀHp`` alone, prefer the cheaper :py:meth:`gn_quadratic`.'''
-        _require_at_frame(self.frame, p)
-        z = self.kind.forward(_coordinates_of(self._project(p)), self.sample, self.frame.data, self.sweep)
-        Hp = self._wrap(self.kind.transpose(z, self.sample, self.frame.data, self.sweep))
-        if self.regularizer is not None:
-            Hp = Hp + self._reg_tangent(self.regularizer.hessian(self._bgeom, self.frame.data,
-                                                                 _coordinates_of(p), aux=self.geometry_aux))
-        return Hp
-
-    def hessian(self, p):
-        '''The Hessian action of this model's mode, a tangent at frame: :py:meth:`gn_hessian` on a
-        Gauss-Newton model; on an exact one (``hessian='exact'``) the exact Riemannian Hessian
-        ``gn_hessian(p) + curvature_hessian(p)``. Symmetric in both modes; the exact one is indefinite away
-        from a minimizer.'''
-        Hp = self.gn_hessian(p)
-        if self._has_curvature_term:
-            Hp = Hp + self.curvature_hessian(p)
-        return Hp
-
-    def quadratic(self, p) -> NDArray:  # pᵀ H p of this mode, shape K+C
-        '''The quadratic form ``pᵀ H p`` of this model's mode: :py:meth:`gn_quadratic` on a Gauss-Newton
-        model; ``gn_quadratic(p) + curvature_quadratic(p)`` on an exact one -- the objective's second
-        derivative along the retraction (the T3-SVD retraction is second order on a minimal, numerically
-        full-rank frame).'''
-        q = self.gn_quadratic(p)
-        if self._has_curvature_term:
-            q = q + self.curvature_quadratic(p)
-        return q
-
-    def curvature_hessian(self, p):
-        '''The exact Hessian's curvature term alone, ``Π Lᵀ(K_{Aᵀω²r} − K_{grad f}) L Π p`` -- a gauged tangent
-        at frame (zero where the term vanishes, the manifold at ``d = 1``). Exact models only: on a
-        Gauss-Newton one it raises (structural). The backend's own code
-        (:py:meth:`t3toolbox.backend.optimizers.LocalModel.curvature_hvp`) on this model's data.'''
-        self._require_exact('curvature_hessian')
-        _require_at_frame(self.frame, p)
-        return _tangent_at(self.frame, self._blm.curvature_hvp(_coordinates_of(p)))
-
-    def curvature_quadratic(self, p) -> NDArray:  # ⟨Πp, Lᵀ K_N L Πp⟩, shape K+C
-        '''The curvature term's quadratic form ``⟨Π p, Lᵀ(K_{Aᵀω²r} − K_{grad f}) L Π p⟩`` (the part of
-        :py:meth:`quadratic` that Gauss-Newton drops); it can be negative. Exact models only: on a
-        Gauss-Newton one it raises (structural).'''
-        self._require_exact('curvature_quadratic')
-        _require_at_frame(self.frame, p)
-        return self._blm.curvature_quadratic(_coordinates_of(p))
-
-    def evaluate(self, p) -> NDArray:  # m(p), shape C
-        '''The quadratic-model value ``m(p) = c + gᵀp + ½ pᵀ H p`` of this model's mode, reusing the cached
-        ``c`` and ``g``. Gauss-Newton (``H = JᵀJ``): one **forward** apply -- the quadratic term needs only
-        ``½ pᵀ H p = ½‖𝒥 Π p‖²``, not a Hessian apply -- and the value equals ``½‖r + 𝒥 Π p‖²`` exactly
-        (the objective is quadratic in the ambient tensor). Exact: plus ``½`` :py:meth:`curvature_quadratic`.
-        ``p`` is projected here, shared by the linear term ``⟨g, Πp⟩`` and the quadratic. With a
-        ``regularizer``, ``c`` and ``g`` already carry ``ρ`` / ``g_R``, so only the quadratic
-        ``½⟨p, H_R p⟩`` is added here.'''
-        _require_at_frame(self.frame, p)
-        Pp = self._project(p)
-        Jp = self.kind.forward(_coordinates_of(Pp), self.sample, self.frame.data, self.sweep)
-        m = self.objective_value + self.gradient.corewise_inner(Pp) + 0.5 * self.kind.sumsq(Jp, self._n_w)
-        if self.regularizer is not None:
-            m = m + 0.5 * self.regularizer.quadratic(self._bgeom, self.frame.data, _coordinates_of(p),
-                                                     aux=self.geometry_aux)
-        if self._has_curvature_term:
-            m = m + 0.5 * self.curvature_quadratic(p)
-        return m
-
-    def retract(self, p):
-        '''The point reached by the step ``p`` from this model's frame: ``geometry.retract(p)``, with the
-        once-per-model companion on a shared manifold geometry -- a ``TuckerTensorTrain`` (ragged) or a
-        ``UniformTuckerTensorTrain`` (uniform). The same retraction in both modes; on the manifold it is the
-        T3-SVD retraction, second order on a minimal, numerically full-rank frame, which is what makes the
-        exact model's :py:meth:`quadratic` the objective's second derivative along it. The frontend twin of
-        :py:meth:`t3toolbox.backend.optimizers.LocalModel.retract`; ``p`` is retracted as given (not
-        projected), and the geometry's safe-mode preconditions apply.'''
-        _require_at_frame(self.frame, p)
-        if self.geometry_aux is not None:
-            return self.geometry.retract(p, shared_data=self.geometry_aux)
-        return self.geometry.retract(p)
-
-
-def _ragged_frame(geometry, x: t3.TuckerTensorTrain) -> bvf.T3Frame:
-    '''Validate + build the frame for a ragged model: a ragged ``x`` needs a ragged geometry
-    (a singleton, or a :py:class:`~t3toolbox.shared_geometry.SharedGeometry` over one).'''
-    if (geometry is not t3m.MANIFOLD and geometry is not t3m.COREWISE
-            and not (isinstance(geometry, sg.SharedGeometry) and not geometry.is_uniform)):
-        raise ValueError("a ragged TuckerTensorTrain requires a ragged geometry (manifold.MANIFOLD / "
-                         "manifold.COREWISE, or a shared_geometry.SharedGeometry over one); for a "
-                         "UniformTuckerTensorTrain use the uniform geometries "
-                         "(uniform_manifold.UNIFORM_MANIFOLD / UNIFORM_COREWISE, or a SharedGeometry "
-                         "over one).")
-    return geometry.frame(x)
-
-
-def _ragged_geometry_aux(geometry, frame):
-    '''The once-per-model geometry companion (SharedGeometry's precompute hook; None otherwise).'''
-    if isinstance(geometry, sg.SharedGeometry):
-        return geometry.precompute(frame)
-    return None
-
-
 def ragged_backend_geometry(geometry, shape=None):
     '''Map a ragged frontend geometry to its backend geometry (:py:mod:`t3toolbox.backend.geometry`),
     or ``None`` if ``geometry`` is not one.
@@ -555,204 +800,31 @@ def ragged_backend_geometry(geometry, shape=None):
     return None
 
 
-def _backend_geometry_ops(geometry, shape=None):
-    '''The ragged backend geometry for the regularizer, which lives in the backend and leans on
-    ``point_norm_sq`` / ``point_tangent`` / ``project`` / ``inner`` (``docs/contributor/fitting_internals.md`` §Regularization).'''
-    ops = ragged_backend_geometry(geometry, shape)
-    if ops is None:
-        raise ValueError("regularization requires a ragged geometry (manifold.MANIFOLD / COREWISE, "
-                         "or a SharedGeometry over one).")
-    return ops
+@dataclass(frozen=True)
+class LocalModel:
+    '''The local model of a least-squares objective at a point, generic over the geometry: the objective value,
+    the gradient, and the curvature actions there, with ``T3Tangent`` / ``UT3Tangent`` in and out. The frontend twin
+    of the backend :py:class:`~t3toolbox.backend.optimizers.LocalModel`, which it holds (D6): ``geometry`` is the
+    frontend geometry, ``backend`` the backend model (its oracle, batch, frame, centers and ``held``), and
+    :py:attr:`frame` the frontend frame the tangents live at, derived from the backend one (a ``T3Frame`` or
+    ``UT3Frame``; on a corewise geometry the ``(B, G, G, G)`` frame of the point). Build it with
+    :py:func:`local_model`, not directly.
 
+    **Two modes**, chosen by :py:func:`local_model`'s ``hessian`` and derived rather than stored
+    (:py:attr:`is_exact`):
 
-def _with_curvature(
-        model:              LocalModel,           # the Gauss-Newton model a factory just built
-        hessian:            str,                  # 'gauss_newton' | 'exact' (case-insensitive)
-        curvature_damping:  typ.Optional[float],  # exact only: relative to ‖X‖_HS; None = the geometry's default
-        who:                str,                  # the factory, for the messages
-) -> LocalModel:                                  # model itself (Gauss-Newton), or its exact-mode twin
-    '''The factories' one exact-mode step: ``hessian='gauss_newton'`` returns ``model`` unchanged;
-    ``'exact'`` returns it with the ``curvature`` child -- the backend
-    :py:class:`~t3toolbox.backend.optimizers.CurvatureState` of the model's ONE misfit transpose (the
-    Gauss-Newton gradient's own expression, so :py:attr:`LocalModel.gradient` is bit-identical) and the
-    backend geometry's per-frame curvature data at ``curvature_damping``.
+    * **Gauss-Newton** (``hessian='gauss_newton'``, the default): :py:meth:`hessian` / :py:meth:`quadratic`
+      are :py:meth:`gn_hessian` / :py:meth:`gn_quadratic`.
+    * **Exact** (``hessian='exact'``): :py:meth:`hessian` is the exact Riemannian Hessian -- the Gauss-Newton
+      term plus the curvature term :py:meth:`curvature_hessian` (``Π Lᵀ(K_{Aᵀ M r} − K_{grad f}) L Π``), and
+      :py:meth:`quadratic` likewise.
 
-    The rules are the backend's (:py:meth:`t3toolbox.backend.optimizers.Problem.local_model`), with its
-    checks and messages: an unknown mode raises; a ``curvature_damping`` with Gauss-Newton raises (nothing
-    would read it), as it does on a corewise geometry (no lift to damp); a kind without ``corewise_hessian``
-    (a user-written one: every built-in kind implements it) or a geometry without the exact-mode members raises
-    structurally, naming what is missing.'''
-    exact = bopt._check_hessian(hessian, who) == 'exact'
-    if curvature_damping is not None and not exact:
-        raise ValueError("%s: curvature_damping is only meaningful with hessian='exact'" % who)
-    if not exact:
-        return model
-    geom = model._bgeom
-    bopt._require_exact_capable(model.kind, geom)
-    misfit_gradient = _coordinates_of(model._wrap(model.kind.transpose(model.residual, model.sample,
-                                                                       model.frame.data, model.sweep)))
-    geometry_data = geom.curvature_precompute(model.frame.data, misfit_gradient, model.geometry_aux,
-                                              curvature_damping)
-    return dc.replace(model, curvature=bopt.CurvatureState(misfit_gradient, geometry_data))
-
-
-def _uniform_model(
-        geometry,                                   # UNIFORM_MANIFOLD / UNIFORM_COREWISE (required for a uniform x)
-        x:                  ut3.UniformTuckerTensorTrain,
-        kind_name:          str,                    # 'apply'/'entries'/'probe' (+'_derivatives')
-        sample:             typ.Any,                # ragged or packed (packed once here, mirror-tolerant)
-        residual:           typ.Any,                # ragged or packed r = S(x) − y
-        order:              typ.Optional[int] = None,
-        weight:             typ.Optional[NDArray] = None,   # canonical 2-D ω[m,o] (from _canonical_weight), or None
-        regularizer:        typ.Any = None,                 # optional backend.regularization.Regularizer
-        hessian:            str = 'gauss_newton',           # or 'exact' (see _with_curvature)
-        curvature_damping:  typ.Optional[float] = None,     # exact only; None = the geometry's default
-) -> LocalModel:
-    '''Assemble the uniform :py:class:`~t3toolbox.fitting.LocalModel`: build the frame, pack the
-    loop-invariant sample + residual once (:py:func:`~t3toolbox.backend.uniform_fitting.pack_sample` /
-    ``pack_data``), and precompute the frame sweep.
-
-    The packed kind is stored directly. It used to be reconstructed on demand from four shadow fields
-    (``kind_name`` / ``x0_masks`` / ``order`` / ``weight``) because a kind built out of closures could not
-    be compared by value and would have recompiled as jit ``aux_data``; kinds are value-typed classes now,
-    so the kind itself is the aux.'''
-    if (geometry is not ut3m.UNIFORM_MANIFOLD and geometry is not ut3m.UNIFORM_COREWISE
-            and not (isinstance(geometry, sg.SharedGeometry) and geometry.is_uniform)):
-        raise ValueError("a UniformTuckerTensorTrain requires a uniform geometry "
-                         "(uniform_manifold.UNIFORM_MANIFOLD / UNIFORM_COREWISE, or a "
-                         "shared_geometry.SharedGeometry over one).")
-    N = x.N
-    frame = geometry.frame(x)                              # UT3Frame (a SharedGeometry checks tied factors)
-    geometry_aux = (geometry.precompute(frame)             # the once-per-model SF-T3 companion (or None)
-                    if isinstance(geometry, sg.SharedGeometry) else None)
-    packed_sample = ufit.pack_sample(kind_name, sample, N)
-    packed_residual = ufit.pack_data(kind_name, residual, N)
-    x0_data = (None, None, x.shape, x.masks.data)        # the kind builders use only (shape, masks)
-    kind = (ufit.uniform_sampling_kind(kind_name, x0_data, weight) if order is None
-            else ufit.uniform_derivatives_kind(kind_name, x0_data, order, weight))
-    sweep = kind.precompute(frame.data, packed_sample)
-    return _with_curvature(LocalModel(geometry, frame, kind, packed_sample, packed_residual, sweep,
-                                      regularizer, geometry_aux),
-                           hessian, curvature_damping, kind_name + '_model')
-
-
-def _check_ragged_sample(x, kind_name, sample, residual, order=0):
-    """Structural validation of a ragged factory's (sample, residual) against the point ``x`` -- named
-    errors at construction instead of an einsum / index error deep inside the first gradient.
-    ``W`` is read off the sample; ``C`` is the point's stack."""
-    d, C = x.d, tuple(x.stack_shape)
-    deriv = kind_name.endswith('_derivatives')
-    base = kind_name[:-len('_derivatives')] if deriv else kind_name
-    main, pp = (sample if deriv else (sample, None))
-    if base == 'entries':
-        index = np.asarray(main)
-        if index.ndim < 1 or index.shape[0] != d:
-            raise ValueError('%s_model: index must have shape (d,)+W with d=%d; got %s' % (kind_name, d, index.shape))
-        W = tuple(index.shape[1:])
-    else:
-        if len(main) != d:
-            raise ValueError('%s_model: expected %d sample vectors (one per mode), got %d' % (kind_name, d, len(main)))
-        W = tuple(np.shape(main[0])[:-1])
-        for i, w in enumerate(main):
-            if np.shape(w)[-1] != x.shape[i] or tuple(np.shape(w)[:-1]) != W:
-                raise ValueError('%s_model: sample vector %d has shape %s, expected W+(N_%d,) = %s'
-                                 % (kind_name, i, np.shape(w), i, W + (x.shape[i],)))
-    if pp is not None:
-        if len(pp) != d:
-            raise ValueError('%s_model: expected %d perturbation vectors, got %d' % (kind_name, d, len(pp)))
-        for i, p in enumerate(pp):
-            if np.shape(p)[-1] != x.shape[i] or tuple(np.shape(p)[:-1]) != W:
-                raise ValueError('%s_model: perturbation vector %d has shape %s, expected W+(N_%d,) = %s'
-                                 % (kind_name, i, np.shape(p), i, W + (x.shape[i],)))
-    lead = (order + 1,) if deriv else ()
-    if base == 'probe':
-        if len(residual) != d:
-            raise ValueError('%s_model: the probe residual must be a len=d list (d=%d), got len %d'
-                             % (kind_name, d, len(residual)))
-        for i, r in enumerate(residual):
-            if tuple(np.shape(r)) != lead + W + C + (x.shape[i],):
-                raise ValueError('%s_model: residual[%d] has shape %s, expected %s (= %sW+C+(N_%d,))'
-                                 % (kind_name, i, np.shape(r), lead + W + C + (x.shape[i],),
-                                    '(order+1,)+' if deriv else '', i))
-    elif tuple(np.shape(residual)) != lead + W + C:
-        raise ValueError('%s_model: residual has shape %s, expected %s (= %sW+C)'
-                         % (kind_name, np.shape(residual), lead + W + C, '(order+1,)+' if deriv else ''))
-
-
-def apply_model(
-        geometry,                                    # MANIFOLD / COREWISE (or the UNIFORM_* twin for a uniform x)
-        x:                  typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the current point
-        ww:                 typ.Sequence[NDArray],   # sample vectors, len=d, elm_shape=W+(Ni,)
-        residual:           NDArray,                 # r = apply(x) − y, shape W+C
-        regularizer:        typ.Any = None,          # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
-
-        hessian:            str = 'gauss_newton',            # or 'exact' (case-insensitive): the model's mode
-        curvature_damping:  typ.Optional[float] = None,      # exact only: the lift damping; None = the geometry's
-) -> LocalModel:
-    '''The local model of an all-modes ``apply`` least-squares objective at ``x``, on ``geometry``.
-
-    Accepts a ragged ``TuckerTensorTrain`` (-> :py:class:`~t3toolbox.fitting.LocalModel`) or a uniform
-    ``UniformTuckerTensorTrain``; the representation is inferred
-    from ``x`` and the geometry must match. ``regularizer`` adds ``ρ(x)`` to the model (ragged or uniform).
-    ``hessian`` / ``curvature_damping`` choose the model's mode (:py:class:`LocalModel`): ``hessian='exact'``
-    adds the curvature term, on every geometry and representation (see :py:func:`probe_derivatives_model`).'''
-    if isinstance(x, ut3.UniformTuckerTensorTrain):
-        return _uniform_model(geometry, x, 'apply', ww, residual, regularizer=regularizer,
-                              hessian=hessian, curvature_damping=curvature_damping)
-    _check_ragged_sample(x, 'apply', ww, residual)
-    frame = _ragged_frame(geometry, x)
-    return _with_curvature(LocalModel(geometry, frame, fb.APPLY, ww, residual, fb.APPLY.precompute(frame.data, ww),
-                                      regularizer, _ragged_geometry_aux(geometry, frame)),
-                           hessian, curvature_damping, 'apply_model')
-
-
-def entries_model(
-        geometry,                                    # MANIFOLD / COREWISE (or the UNIFORM_* twin for a uniform x)
-        x:                  typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the current point
-        index:              NDArray,                 # int, shape=(d,)+W -- the grid points
-        residual:           NDArray,                 # r = entries(x) − y, shape W+C
-        regularizer:        typ.Any = None,          # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
-
-        hessian:            str = 'gauss_newton',            # or 'exact' (case-insensitive): the model's mode
-        curvature_damping:  typ.Optional[float] = None,      # exact only: the lift damping; None = the geometry's
-) -> LocalModel:
-    '''The local model of an all-modes ``entries`` least-squares objective at ``x``, on ``geometry``.
-
-    Identical to :py:func:`apply_model` but the measurements are tensor **entries** at integer grid points
-    ``index`` (shape ``(d,)+W``) rather than applies against probe vectors. ``hessian`` /
-    ``curvature_damping`` as there.'''
-    if isinstance(x, ut3.UniformTuckerTensorTrain):
-        return _uniform_model(geometry, x, 'entries', index, residual, regularizer=regularizer,
-                              hessian=hessian, curvature_damping=curvature_damping)
-    _check_ragged_sample(x, 'entries', index, residual)
-    frame = _ragged_frame(geometry, x)
-    return _with_curvature(LocalModel(geometry, frame, fb.ENTRIES, index, residual,
-                                      fb.ENTRIES.precompute(frame.data, index), regularizer,
-                                      _ragged_geometry_aux(geometry, frame)),
-                           hessian, curvature_damping, 'entries_model')
-
-
-def probe_model(
-        geometry,                                    # MANIFOLD / COREWISE (or the UNIFORM_* twin for a uniform x)
-        x:                  typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the current point
-        ww:                 typ.Sequence[NDArray],   # probe vectors, len=d, elm_shape=W+(Ni,)
-        residual:           typ.Sequence[NDArray],   # r = probe(x) − y, len=d, elm_shape=W+C+(Ni,)
-        weight:             typ.Optional[typ.Any] = None,    # per-mode residual weight ω, 1-D (d,); None = 1 (unweighted)
-        regularizer:        typ.Any = None,          # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
-
-        hessian:            str = 'gauss_newton',            # or 'exact' (case-insensitive): the model's mode
-        curvature_damping:  typ.Optional[float] = None,      # exact only: the lift damping; None = the geometry's
-) -> LocalModel:
-    '''The local model of a ``probe`` least-squares objective at ``x``, on ``geometry``.
-
-    Like :py:func:`apply_model` but the measurements are **probes** -- vector-valued (one free mode each),
-    so ``residual`` is a sequence of ``d`` arrays (``elm_shape = W+C+(Ni,)``). Optionally **per-mode**
-    weighted: the objective is ``½ Σ_i ‖ω_i r_i‖²`` over the ``d`` per-mode probe residuals, so a 1-D
-    weight ``ω`` of shape ``(d,)`` up- or down-weights each mode's data (e.g. inverse-scale / inverse-noise
-    balancing). Plain probe has no order axis, so ``weight`` is a **1-D** per-mode vector (a 2-D ``(d, 1)``
-    is rejected); for per-order weighting use :py:func:`probe_derivatives_model`. ``hessian`` /
-    ``curvature_damping`` as in :py:func:`apply_model` (the exact model's curvature term uses ``ω²r``, as the
-    Gauss-Newton gradient does).
+    ``gradient``, ``jacobian``, ``residual``, ``gn_hessian``, ``gn_quadratic``, ``objective_value`` and
+    :py:meth:`retract` mean the same in both modes. Each action is one query of the oracle at the model's frame, on
+    its batch, with the ``held`` of its build (:py:class:`~t3toolbox.backend.optimizers.LocalModel`). A trial step
+    must be a tangent at :py:attr:`frame`. The same-frame guard refuses other core shapes, mode sizes or rank masks
+    always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the
+    real slots by a numerical check (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
 
     Examples
     --------
@@ -762,239 +834,439 @@ def probe_model(
     >>> import t3toolbox.fitting as fitting
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
-    >>> ww = [np.random.randn(15, N) for N in (6, 7, 8)]
-    >>> r = [np.random.randn(15, N) for N in (6, 7, 8)]     # per-mode probe residual (a list of d)
+    >>> ww = [np.random.randn(15, N) for N in (6, 7, 8)]    # 15 samples, each a (w_1, w_2, w_3)
+    >>> y = x.apply(ww) - np.random.randn(15)                # data whose residual at x is known
+    >>> oracle = fitting.LeastSquaresOracle()
+    >>> batch = fitting.LeastSquaresBatch('apply', (), ww, y)
 
-    A per-mode weight down-weights mode 0 and up-weights mode 2 in the objective ``½ Σ_i ‖ω_i r_i‖²``:
+    On the **manifold** geometry the gradient ``g = Π Jᵀ(M r)`` is a gauged tangent and ``H p`` stays on the
+    gauged tangent space:
 
-    >>> model = fitting.probe_model(t3m.MANIFOLD, x, ww, r, weight=[0.5, 1.0, 2.0])
+    >>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x)
+    >>> print(round(float(model.objective_value), 6))
+    8.295196
     >>> print(model.gradient.is_gauged())
     True
-    >>> p = t3m.MANIFOLD.randn(model.frame)
+    >>> p = t3m.MANIFOLD.randn(model.frame)                  # a gauged trial step at the model's frame
+    >>> print(model.gn_hessian(p).is_gauged())
+    True
+
+    ``evaluate(p)`` is the quadratic-model value, consistent with assembling it from ``c``, ``g`` and the Hessian
+    action:
+
+    >>> hp = model.gn_hessian(p)
+    >>> m_built = float(model.objective_value + model.gradient.corewise_inner(p) + 0.5 * p.corewise_inner(hp))
+    >>> bool(np.allclose(float(model.evaluate(p)), m_built))
+    True
+
+    The Gauss-Newton quadratic form ``pᵀHp = ‖Jp‖²`` is one forward (no ``H p`` assembly):
+
     >>> bool(np.allclose(float(model.gn_quadratic(p)), float(p.corewise_inner(model.gn_hessian(p)))))
     True
 
-    A 2-D weight is rejected -- plain probe has no order axis:
+    The **corewise** geometry is the same call with a different geometry: the gradient is a tangent at the
+    raw ``(B,G,G,G)`` frame (a core perturbation), with **no** gauge projection:
 
-    >>> fitting.probe_model(t3m.MANIFOLD, x, ww, r, weight=[[0.5], [1.0], [2.0]])   # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-    ValueError: plain probe takes a 1-D per-mode residual weight of shape (d,)
-    '''
-    wm = _canonical_weight(weight, 'probe', len(ww), 0)
-    if isinstance(x, ut3.UniformTuckerTensorTrain):
-        return _uniform_model(geometry, x, 'probe', ww, residual, weight=wm, regularizer=regularizer,
-                              hessian=hessian, curvature_damping=curvature_damping)
-    _check_ragged_sample(x, 'probe', ww, residual)
-    frame = _ragged_frame(geometry, x)
-    kind = fb.probe_kind(wm)
-    return _with_curvature(LocalModel(geometry, frame, kind, ww, residual, kind.precompute(frame.data, ww),
-                                      regularizer, _ragged_geometry_aux(geometry, frame)),
-                           hessian, curvature_damping, 'probe_model')
-
-
-# --------------------------------------------------------------------------------------------------
-# Derivative sampling models (the symmetric directional-derivative jets of apply/entries/probe). Same
-# LocalModel, a parameterized derivative kind (order + the per-order residual weight ω): the
-# measurement is a jet (a leading order axis), the sample is the paired (ww/index, pp), and `residual`
-# is RAW (r = S(x) − y); ω weights the objective ½‖ω⊙r‖² inside the kind. See docs/fitting_and_optimization.md §4.6.
-# --------------------------------------------------------------------------------------------------
-def apply_derivatives_model(
-        geometry,                                    # MANIFOLD / COREWISE (or the UNIFORM_* twin for a uniform x)
-        x:                  typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the current point
-        ww:                 typ.Sequence[NDArray],   # probe vectors X,        len=d, elm_shape=W+(Ni,)
-        pp:                 typ.Sequence[NDArray],   # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-        order:              int,                     # highest derivative order
-        residual:           NDArray,                 # RAW r = apply_derivatives(x) − y, shape (order+1)+W+C
-        weight:             typ.Optional[typ.Any] = None,    # ORDER-only residual weight ω, (order+1,); None = 1
-        regularizer:        typ.Any = None,          # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
-
-        hessian:            str = 'gauss_newton',            # or 'exact' (case-insensitive): the model's mode
-        curvature_damping:  typ.Optional[float] = None,      # exact only: the lift damping; None = the geometry's
-) -> LocalModel:
-    '''The local model of an ``apply``-**derivatives** least-squares objective at ``x``: the
-    symmetric directional derivatives (orders ``0..order``) of the all-modes apply, in direction ``P``.
-
-    The all-modes apply contracts every mode into a scalar, so ``weight`` is **order-only** (a per-mode
-    weight is a structural error -- mode weighting is defined only for probe; see
-    :py:func:`probe_derivatives_model`). ``hessian='exact'`` builds the exact model, its curvature term the
-    apply-derivative two-hole at ``omega^2 r``
-    (:py:func:`~t3toolbox.backend.sampling_derivatives.t3_apply_corewise_derivatives_hessian`).
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.manifold as t3m
-    >>> import t3toolbox.fitting as fitting
-    >>> np.random.seed(0)
-    >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
-    >>> ww = [np.random.randn(15, N) for N in (6, 7, 8)]    # 15 samples
-    >>> pp = [np.random.randn(15, N) for N in (6, 7, 8)]    # one direction P per sample
-    >>> r = np.random.randn(4, 15)                          # RAW residual jet, (order+1, W) for order 3
-
-    A per-order weight ``ω`` balances the wildly-different-magnitude orders -- it weights the objective
-    ``½‖ω⊙r‖²`` inside the kind; the gradient stays a gauged Riemannian tangent, and the Gauss-Newton
-    quadratic form ``pᵀHp = ‖J p‖²`` agrees with the Hessian action:
-
-    >>> model = fitting.apply_derivatives_model(t3m.MANIFOLD, x, ww, pp, 3, r, weight=[1.0, 0.5, 0.3, 0.2])
-    >>> print(model.gradient.is_gauged())
-    True
-    >>> p = t3m.MANIFOLD.randn(model.frame)
-    >>> bool(np.allclose(float(model.gn_quadratic(p)), float(p.corewise_inner(model.gn_hessian(p)))))
-    True
-    '''
-    wm = _canonical_weight(weight, 'apply_derivatives', len(ww), order)
-    if isinstance(x, ut3.UniformTuckerTensorTrain):
-        return _uniform_model(geometry, x, 'apply_derivatives', (ww, pp), residual, order, wm, regularizer=regularizer,
-                              hessian=hessian, curvature_damping=curvature_damping)
-    _check_ragged_sample(x, 'apply_derivatives', (ww, pp), residual, order)
-    kind = fb.apply_derivatives_kind(order, wm)
-    frame = _ragged_frame(geometry, x)
-    return _with_curvature(LocalModel(geometry, frame, kind, (ww, pp), residual,
-                                      kind.precompute(frame.data, (ww, pp)), regularizer,
-                                      _ragged_geometry_aux(geometry, frame)),
-                           hessian, curvature_damping, 'apply_derivatives_model')
-
-
-def entries_derivatives_model(
-        geometry,                                    # MANIFOLD / COREWISE (or the UNIFORM_* twin for a uniform x)
-        x:                  typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the current point
-        index:              NDArray,                 # int, shape=(d,)+W -- the grid points
-        pp:                 typ.Sequence[NDArray],   # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-        order:              int,
-        residual:           NDArray,                 # RAW r = entries_derivatives(x) − y, shape (order+1)+W+C
-        weight:             typ.Optional[typ.Any] = None,    # ORDER-only residual weight ω, (order+1,); None = 1
-        regularizer:        typ.Any = None,          # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
-
-        hessian:            str = 'gauss_newton',            # or 'exact' (case-insensitive): the model's mode
-        curvature_damping:  typ.Optional[float] = None,      # exact only: the lift damping; None = the geometry's
-) -> LocalModel:
-    '''The ``entries``-derivatives local model -- like :py:func:`apply_derivatives_model` at integer
-    grid points ``index``. Order-only ``weight`` (no mode axis -- mode weighting is probe-only).
-    ``hessian='exact'`` as there
-    (:py:func:`~t3toolbox.backend.sampling_derivatives.t3_entries_corewise_derivatives_hessian`).'''
-    wm = _canonical_weight(weight, 'entries_derivatives', index.shape[0], order)
-    if isinstance(x, ut3.UniformTuckerTensorTrain):
-        return _uniform_model(geometry, x, 'entries_derivatives', (index, pp), residual, order, wm,
-                              regularizer=regularizer, hessian=hessian, curvature_damping=curvature_damping)
-    _check_ragged_sample(x, 'entries_derivatives', (index, pp), residual, order)
-    kind = fb.entries_derivatives_kind(order, wm)
-    frame = _ragged_frame(geometry, x)
-    return _with_curvature(LocalModel(geometry, frame, kind, (index, pp), residual,
-                                      kind.precompute(frame.data, (index, pp)), regularizer,
-                                      _ragged_geometry_aux(geometry, frame)),
-                           hessian, curvature_damping, 'entries_derivatives_model')
-
-
-def probe_derivatives_model(
-        geometry,                                    # MANIFOLD / COREWISE (or the UNIFORM_* twin for a uniform x)
-        x:                  typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the current point
-        ww:                 typ.Sequence[NDArray],   # probe vectors X,        len=d, elm_shape=W+(Ni,)
-        pp:                 typ.Sequence[NDArray],   # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-        order:              int,
-        residual:           typ.Sequence[NDArray],   # RAW r = probe_derivatives(x) − y, len=d, elm_shape=(order+1)+W+C+(Ni,)
-        weight:             typ.Optional[typ.Any] = None,    # residual weight ω[mode,order], (d,order+1) broadcast; None = 1
-        regularizer:        typ.Any = None,          # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
-
-        hessian:            str = 'gauss_newton',            # or 'exact' (case-insensitive): the model's mode
-        curvature_damping:  typ.Optional[float] = None,      # exact only: the lift damping; None = the geometry's
-) -> LocalModel:
-    '''The ``probe``-derivatives local model -- vector-valued (one free mode per probe), so
-    ``residual`` is a sequence of ``d`` jets. Probe has both a mode and an order axis, so ``weight`` is the
-    full ``ω[mode, order]`` matrix ``(d, order+1)``: a bare row ``(order+1,)`` = per-order (broadcast over
-    modes), a column ``(d, 1)`` = per-mode (broadcast over orders), a matrix = both. The objective is
-    ``½ Σ_i ‖ω_i ⊙ r_i‖²`` over the ``d`` per-mode residual jets.
-
-    ``hessian='exact'`` builds the exact-Hessian model (:py:class:`LocalModel`): :py:meth:`LocalModel.hessian`
-    adds the curvature term to the Gauss-Newton one. ``curvature_damping`` (exact only) is the damping of
-    the lift from frame coordinates to core variations, relative to ``‖X‖_HS`` -- ``None`` for the
-    geometry's default (``backend.geometry.DEFAULT_CURVATURE_DAMPING``); a value with ``hessian='gauss_newton'``
-    or on a corewise geometry raises, as nothing would read it. The ragged manifold and corewise geometries,
-    the uniform ones (a uniform ``x``; per stack element the ragged model's) and the shared wrappers of all
-    four support it (on a shared manifold the curvature goes through the tied lift).
-
-    Examples
-    --------
-    On a noisy fit the exact model's quadratic form is the objective's second derivative along the
-    retraction, where the Gauss-Newton one misses the curvature term:
-
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.manifold as t3m
-    >>> import t3toolbox.fitting as fitting
-    >>> np.random.seed(0)
-    >>> shape, ranks = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
-    >>> ww, pp = [np.random.randn(20, N) for N in shape], [np.random.randn(20, N) for N in shape]
-    >>> y = t3.TuckerTensorTrain.randn(shape, *ranks).probe_derivatives(ww, pp, 1)   # data from another tensor
-    >>> def model_at(x, hessian='gauss_newton'):
-    ...     r = [z - yi for z, yi in zip(x.probe_derivatives(ww, pp, 1), y)]
-    ...     return fitting.probe_derivatives_model(t3m.MANIFOLD, x, ww, pp, 1, r, hessian=hessian)
-    >>> x = t3.TuckerTensorTrain.randn(shape, *ranks)
-    >>> gn, exact = model_at(x), model_at(x, hessian='exact')
-    >>> gn.is_exact, exact.is_exact
-    (False, True)
-    >>> p = exact.gradient * (1.0 / float(t3m.MANIFOLD.norm(exact.gradient)))          # a unit tangent
-    >>> f = lambda t: float(model_at(exact.retract(p * t)).objective_value)
-    >>> fd = (f(1e-3) - 2 * f(0.0) + f(-1e-3)) / 1e-6                                  # d²/dt² f(retract(t p))
-    >>> bool(np.isclose(float(exact.quadratic(p)), fd, rtol=1e-4))
-    True
-    >>> bool(np.isclose(float(gn.quadratic(p)), fd, rtol=1e-2))
+    >>> cmodel = fitting.local_model(t3m.COREWISE, oracle, batch, x)
+    >>> print(cmodel.gradient.is_gauged())
     False
-
-    ``hessian(p)`` is the matching action (``⟨p, H p⟩ == quadratic(p)``), the Gauss-Newton one plus the
-    curvature term:
-
-    >>> bool(np.isclose(float(p.corewise_inner(exact.hessian(p))), float(exact.quadratic(p))))
-    True
-    >>> bool(np.allclose(float(p.corewise_inner(exact.hessian(p) - exact.gn_hessian(p))),
-    ...                  float(exact.curvature_quadratic(p))))
+    >>> cp = t3m.COREWISE.randn(cmodel.frame)
+    >>> bool(np.allclose(float(cmodel.evaluate(cp)),
+    ...                  float(cmodel.objective_value + cmodel.gradient.corewise_inner(cp)
+    ...                        + 0.5 * cp.corewise_inner(cmodel.gn_hessian(cp)))))
     True
 
-    The curvature term exists only on an exact model:
+    The **uniform** layer is the same call with a uniform ``x`` (and a uniform geometry) and the batch packed once for
+    it; a probe-type residual or Jacobian product is then a ``PackedVectors`` (an apply one, as here, one array):
 
-    >>> gn.curvature_quadratic(p)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.uniform_manifold as ut3m
+    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+    >>> umodel = fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, batch.pack(), ux)
+    >>> type(umodel).__name__, type(umodel.gradient).__name__
+    ('LocalModel', 'UT3Tangent')
+    >>> print(umodel.batch)                                  # the frontend batch, packed
+    t3toolbox.fitting.LeastSquaresBatch(kind='apply', order=(), packed, mode_sizes=(6, 7, 8), N=8)
+    >>> up = ut3m.UNIFORM_MANIFOLD.randn(umodel.frame)
+    >>> bool(np.allclose(float(umodel.gn_quadratic(up)), float(up.corewise_inner(umodel.gn_hessian(up)))))
+    True
+
+    A trial step at a *different* frame raises (the model is tied to its frame):
+
+    >>> other = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
+    >>> model.gn_hessian(t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(other)))   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
-    ValueError: LocalModel.curvature_quadratic needs an exact-mode model
+    ValueError: trial tangent must live at the model's frame (it is at a different frame)
     '''
-    wm = _canonical_weight(weight, 'probe_derivatives', len(ww), order)
+
+    geometry:  typ.Any             # the frontend geometry (MANIFOLD / COREWISE / UNIFORM_* / a SharedGeometry)
+    backend:   bopt.LocalModel     # the backend model: oracle, batch, frame, centers, held, f, ...
+
+    # ------------------------------------------------------------------ what the model holds
+    @property
+    def oracle(self):
+        '''The oracle (read-only; the backend model's).'''
+        return self.backend.oracle
+
+    @property
+    def batch(self):
+        '''The batch (read-only): the frontend :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, rebuilt from the
+        backend model's, packed on the uniform layer with the frame's mode sizes; a batch of a user's own type as the
+        backend model holds it.'''
+        b = self.backend.batch
+        if not isinstance(b, fb.LeastSquaresBatch):
+            return b
+        return LeastSquaresBatch._from_data(b, tuple(self.frame.shape) if _is_uniform_frame(self.frame) else None)
+
+    @property
+    def held(self):
+        '''What the build's query holds for the model's later queries (this frame, this batch).'''
+        return self.backend.held
+
+    @ft.cached_property
+    def frame(self):
+        '''The frontend frame the tangents live at: the caller's own object when :py:func:`local_model` was given
+        ``frame=``, else derived from the backend frame: ``T3Frame(D, U, L, R)`` / ``UT3Frame``; on a corewise geometry
+        the ``(B, G, G, G)`` frame of the point.'''
+        return _frontend_frame(self.backend.frame)
+
+    @property
+    def is_exact(self) -> bool:
+        '''Whether this model's Hessian is the exact one (``hessian='exact'``) rather than Gauss-Newton.'''
+        return self.backend.is_exact
+
+    def _require_exact(self, who: str) -> None:
+        if not self.is_exact:
+            raise ValueError("LocalModel.%s needs an exact-mode model (local_model(..., hessian='exact')); "
+                             "this one is Gauss-Newton" % who)
+
+    def _coordinates(self, p):                   # a trial tangent's raw coordinates, after the same-frame guard
+        _require_at_frame(self.frame, p)
+        return _coordinates_of(p)
+
+    def _per_mode(self, value):                  # a probe-type value on a uniform frame -> a PackedVectors
+        b = self.backend.batch
+        if not (_is_uniform_frame(self.frame) and isinstance(b, fb.LeastSquaresBatch) and b.kind == 'probe'
+                and is_ndarray(value)):
+            return value
+        return ut3.PackedVectors(value, tuple(self.frame.shape))   # the engine's output: its padding zero
+
+    def _tangent(self, raw):                     # raw backend coordinates -> a tangent at frame
+        return _tangent_at(self.frame, raw)
+
+    # ------------------------------------------------------------------ the values
+    @ft.cached_property
+    def objective_value(self) -> NDArray:        # f = ½<r, M r> (+ ρ(X)), shape C
+        return self.backend.objective
+
+    @property
+    def residual(self):                          # r = z(X) - y: Y*, of the type of z (the oracle's optional output):
+                                                 #   for the probe kind on a uniform point a PackedVectors of the
+                                                 #   frame's mode sizes, its padding zero; else as the backend gives it
+        return self._per_mode(self.backend.residual)
+
+    @ft.cached_property
+    def gradient(self):                          # g = Π Jᵀ(M r) (+ g_R), M = gamma * omega**2: a tangent at frame
+        return self._tangent(self.backend.gradient)
+
+    def jacobian(
+            self,
+            p,      # a trial tangent at this model's frame
+    ) -> typ.Any:   # J p = J(Π p): Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a
+                    #   uniform point
+        return self._per_mode(self.backend.jacobian(self._coordinates(p)))
+
+    def gn_quadratic(
+            self,
+            p,      # a trial tangent at this model's frame
+    ) -> NDArray:   # pᵀ H p = <M J p, J p> (+ ⟨p, H_R p⟩), shape K+C
+        return self.backend.gn_quadratic(self._coordinates(p))
+
+    def gn_hessian(self, p):                     # H p = Π Jᵀ M J Π p (+ H_R p): Gauss-Newton in either mode
+        raw = self._coordinates(p)
+        model = bopt._gauss_newton_view(self.backend) if self.is_exact else self.backend
+        return self._tangent(model.hvp(raw))
+
+    def hessian(self, p):                        # the mode's Hessian: gn_hessian, or the exact one
+        return self._tangent(self.backend.hvp(self._coordinates(p)))
+
+    def quadratic(self, p) -> NDArray:           # pᵀ H p of this mode, shape K+C
+        return self.backend.quadratic(self._coordinates(p))
+
+    def curvature_hessian(self, p):              # Π Lᵀ K_N L Π p, the exact Hessian's curvature term
+        self._require_exact('curvature_hessian')
+        return self._tangent(self.backend.curvature_hvp(self._coordinates(p)))
+
+    def curvature_quadratic(self, p) -> NDArray:  # ⟨Πp, Lᵀ K_N L Πp⟩, shape K+C
+        self._require_exact('curvature_quadratic')
+        return self.backend.curvature_quadratic(self._coordinates(p))
+
+    def evaluate(self, p) -> NDArray:            # m(p) = f + ⟨g, Π p⟩ + ½ pᵀ H p, shape K+C
+        raw = self._coordinates(p)
+        b = self.backend
+        Pp = self._tangent(b.geom.project(b.frame, raw, aux=b.geom_aux))
+        return self.objective_value + self.gradient.corewise_inner(Pp) + 0.5 * b.quadratic(raw)
+
+    def retract(self, p):                        # the geometry's retraction from this frame: a frontend point
+        _require_at_frame(self.frame, p)
+        if isinstance(self.geometry, sg.SharedGeometry):        # the companion the build computed (geom.precompute)
+            return self.geometry.retract(p, shared_data=self.backend.geom_aux)
+        return self.geometry.retract(p)
+
+
+def _frontend_frame(frame_data):
+    '''The frontend frame of a backend frame: a manifold frame ``(D, U, L, R)`` or its uniform 6-tuple, as is; a
+    corewise point ``(B, G)`` (or ``(B_sc, G_sc, shape, masks)``) as the ``(B, G, G, G)`` frame of the point.'''
+    import t3toolbox.backend.sampling_variables as sv
+    layout, call = sv.frame_form(frame_data)
+    uniform = not isinstance(frame_data[0], (tuple, list))
+    if call == 'corewise':
+        if uniform:
+            down, up, left, right, shape, masks = ufv_conversions.ut3_corewise_frame(frame_data)
+            return ubv.UT3Frame(down, up, left, right, shape, ubv.UT3FrameMasks(*masks))
+        return bvf.T3Frame(*fv_conversions.t3_corewise_frame(frame_data))
+    if uniform:
+        return ubv.UT3Frame(*frame_data[:5], ubv.UT3FrameMasks(*frame_data[5]))
+    return bvf.T3Frame(*frame_data)
+
+
+def _require_layer(geometry, x) -> None:
+    '''A ragged point needs a ragged geometry, a uniform point a uniform one (structural).'''
     if isinstance(x, ut3.UniformTuckerTensorTrain):
-        return _uniform_model(geometry, x, 'probe_derivatives', (ww, pp), residual, order, wm,
-                              regularizer=regularizer, hessian=hessian, curvature_damping=curvature_damping)
-    _check_ragged_sample(x, 'probe_derivatives', (ww, pp), residual, order)
-    kind = fb.probe_derivatives_kind(order, wm)
-    frame = _ragged_frame(geometry, x)
-    return _with_curvature(LocalModel(geometry, frame, kind, (ww, pp), residual,
-                                      kind.precompute(frame.data, (ww, pp)), regularizer,
-                                      _ragged_geometry_aux(geometry, frame)),
-                           hessian, curvature_damping, 'probe_derivatives_model')
+        if not (geometry is ut3m.UNIFORM_MANIFOLD or geometry is ut3m.UNIFORM_COREWISE
+                or (isinstance(geometry, sg.SharedGeometry) and geometry.is_uniform)):
+            raise ValueError("a UniformTuckerTensorTrain requires a uniform geometry "
+                             "(uniform_manifold.UNIFORM_MANIFOLD / UNIFORM_COREWISE, or a "
+                             "shared_geometry.SharedGeometry over one).")
+    elif isinstance(x, t3.TuckerTensorTrain):
+        if not (geometry is t3m.MANIFOLD or geometry is t3m.COREWISE
+                or (isinstance(geometry, sg.SharedGeometry) and not geometry.is_uniform)):
+            raise ValueError("a ragged TuckerTensorTrain requires a ragged geometry (manifold.MANIFOLD / "
+                             "manifold.COREWISE, or a shared_geometry.SharedGeometry over one); for a "
+                             "UniformTuckerTensorTrain use the uniform geometries "
+                             "(uniform_manifold.UNIFORM_MANIFOLD / UNIFORM_COREWISE, or a SharedGeometry "
+                             "over one).")
+    else:
+        raise TypeError("x must be a TuckerTensorTrain or a UniformTuckerTensorTrain, got %s" % type(x).__name__)
+
+
+def _is_manifold(geometry) -> bool:
+    '''Whether ``geometry`` is (a shared wrapper over) a manifold geometry, ragged or uniform.'''
+    if isinstance(geometry, sg.SharedGeometry):
+        return geometry._is_manifold_kind
+    return geometry is t3m.MANIFOLD or geometry is ut3m.UNIFORM_MANIFOLD
+
+
+def _sharing_of(geometry):
+    return geometry.sharing if isinstance(geometry, sg.SharedGeometry) else None
+
+
+def backend_geometry(
+        geometry,                    # a frontend geometry
+        x,                           # the point (ragged or uniform): its shape, and on the uniform layer its masks
+        frame_data:  typ.Any = None, # uniform manifold: the frame of x, for the geometry's masks (from_frame)
+):                                   # the backend geometry (backend.geometry.*GeometryOps)
+    '''The backend geometry of a frontend geometry at ``x`` (private to the frontend; the optimizers and
+    :py:func:`local_model` share it). On the uniform layer the masks are ``x``'s: ``from_point`` for a corewise
+    geometry; for a manifold one ``from_frame`` when ``frame_data`` is given (a local model at a point that need not
+    be minimal, D5's path), else ``from_point`` (which requires a minimal point, D5).'''
+    _require_layer(geometry, x)
+    sharing = _sharing_of(geometry)
+    if isinstance(x, t3.TuckerTensorTrain):
+        return ragged_backend_geometry(geometry, x.shape)
+    if _is_manifold(geometry):
+        if frame_data is not None:
+            return bgeo.UniformManifoldGeometryOps.from_frame(frame_data, x.masks.data, sharing)
+        return bgeo.UniformManifoldGeometryOps.from_point(x.data, sharing)
+    return bgeo.UniformCorewiseGeometryOps.from_point(x.data, sharing)
+
+
+def _tied(geometry, x):
+    '''``x`` with its Tucker factors tied by the geometry's sharing (a shared geometry's frame describes a point on
+    the shared set; :py:meth:`~t3toolbox.shared_geometry.SharedGeometry.frame`); ``x`` itself otherwise.'''
+    sharing = _sharing_of(geometry)
+    if sharing is None:
+        return x
+    geometry.groups(x.shape)                                         # structural validation
+    import t3toolbox.backend.sharing as backend_sharing
+    if isinstance(x, ut3.UniformTuckerTensorTrain):
+        return ut3m._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, sharing))
+    return t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, sharing))
+
+
+def prepare_batch(
+        batch:  typ.Optional[typ.Union[LeastSquaresBatch, object]],   # the frontend batch, or a batch of a user's
+                                                                      #   own type (passed through unread); None
+
+        x:      typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # its shape; uniform: its width N
+
+        who:    str,                         # the entry, for the messages: 'local_model', 'newton_cg', ...
+        what:   str = 'the batch',           # 'the validation batch' | 'the batch a draw returned'
+        check:  bool = True,                 # False: the batch is not checked (a draw's, every step)
+) -> typ.Optional[typ.Union['t3toolbox.backend.fitting.LeastSquaresBatch', object]]:   # what the backend takes
+    '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
+    optimizers, a validation batch and each batch a user's draw returns share it): a frontend
+    :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
+    width (two static tuples); then, on both layers, it is checked whole
+    (``batch.check(x.shape, stack_shape=x.stack_shape)``, a packed one on its members unpacked with its mode sizes:
+    structural, before any work), unless ``check=False`` (a draw's batch, every step). It returns the batch's
+    :py:attr:`~LeastSquaresBatch.data`, the backend batch. A backend ``LeastSquaresBatch`` is refused (its packed
+    members carry no widths, so nothing could compare them); a batch of any other type, a user's own, passes with its
+    arrays unread, its ``check`` called if it has one. The engine checks the packed form again on every call (the
+    backend user's checks).'''
+    if batch is None:
+        return None
+    if isinstance(batch, fb.LeastSquaresBatch):                                                 # E1
+        raise TypeError("%s: %s is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
+                        't3toolbox.fitting.LeastSquaresBatch, made with the same arguments (a packed per-mode member '
+                        'wrapped with its mode sizes, PackedVectors(array, mode_sizes)), and hands the backend its '
+                        '.data' % (who, what))
+    if not isinstance(batch, LeastSquaresBatch):     # a user's own type: its arrays unread, its check called
+        if check and callable(getattr(batch, 'check', None)):
+            batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))
+        return batch
+    uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
+    form = batch._form()
+    if form == 'packed' and not uniform:                                                        # E5
+        raise TypeError('%s: a TuckerTensorTrain takes a ragged batch; %s is packed (for a '
+                        'UniformTuckerTensorTrain): batch.unpack() is the ragged batch' % (who, what))
+    if form == 'ragged' and uniform:                                                            # E2
+        raise TypeError('%s: a UniformTuckerTensorTrain takes a packed batch; %s is ragged: pack it once with '
+                        'batch.pack(N=%d)' % (who, what, x.N))
+    sizes = batch._mode_sizes() if form == 'packed' else None    # None: an entries index has no edge
+    if sizes is not None and sizes[0] != tuple(x.shape):                                        # E3
+        raise ValueError('%s: %s has the mode sizes %s, where the point has the shape %s'
+                         % (who, what, sizes[0], tuple(x.shape)))
+    if sizes is not None and sizes[1] != x.N:                                                   # E4
+        raise ValueError('%s: %s is packed to N = %d, where the point is padded to N = %d; pack its ragged '
+                         'form with batch.pack(N=%d)' % (who, what, sizes[1], x.N, x.N))
+    if check:                                        # structural, before any work; a packed batch on its members
+        batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))   # unpacked with its mode sizes
+    return batch.data
+
+
+def check_given_frame(
+        geometry,                    # a manifold geometry (a corewise one has no frame of its own: the point)
+        frame,                       # a T3Frame / UT3Frame the caller supplied
+        x,                           # the point it must be a frame of
+        who:  str,
+) -> None:
+    '''Safe mode (O-5): a frame the caller supplies is checked once, numerically: that it is orthonormal and
+    consistent (``orthogonality_residual`` and ``consistency_residual`` within ``safety.effective_rtol``, so a
+    float32 frame passes), that it represents ``x``, and on a shared geometry that its down cores are tied under the
+    geometry's sharing. Skipped in unsafe mode and under a jax trace. Its type is checked always (structural).'''
+    uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
+    frame_type = ubv.UT3Frame if uniform else bvf.T3Frame
+    if not isinstance(frame, frame_type):
+        raise TypeError('%s: the frame must be a %s for a %s, got %s'
+                        % (who, frame_type.__name__, type(x).__name__, type(frame).__name__))
+    data = frame.data
+    arrays = data[:4] if uniform else data[0]
+    if not safety.checks_active(*arrays):
+        return
+    if uniform:
+        base = ut3.UniformTuckerTensorTrain(data[0], data[2], tuple(data[4]), ut3.UT3Masks(data[5][0], data[5][2]))
+    else:
+        base = t3.TuckerTensorTrain(data[0], data[2])
+    rtol = safety.effective_rtol(*arrays)
+    safety.require(bool(np.all(frame.is_orthogonal(atol=rtol))), '%s: the frame is not orthonormal' % who)
+    safety.require(bool(np.all(np.asarray(frame.consistency_residual) <= rtol)),
+                   '%s: the frame is not consistent (its left and right cores do not describe one point through '
+                   'its down cores; consistency_residual above %.1e)' % (who, rtol))
+    sharing = _sharing_of(geometry)
+    if sharing is not None:
+        safety.require(bool(np.all(base.has_shared_tucker_factors(sharing, rtol=rtol))),
+                       '%s: the frame\'s down cores are not tied under the geometry\'s sharing %r (a shared '
+                       'geometry\'s frame is the frame of a tied point)' % (who, tuple(sharing)))
+    safety.require(bool(np.all(base.allclose(x))), '%s: the frame does not represent the point' % who)
+
+
+def local_model(
+        geometry,                                  # MANIFOLD / COREWISE / UNIFORM_* / a SharedGeometry over one
+        oracle,                                    # e.g. LeastSquaresOracle()
+        batch,                                     # e.g. LeastSquaresBatch('probe', (3,), affine_jet(ww, pp), y)
+        x,                                         # the point: a TuckerTensorTrain or a UniformTuckerTensorTrain
+        regularizer:        typ.Any = None,        # e.g. IdentityRegularizer(lam)
+        hessian:            str = 'gauss_newton',  # or 'exact'
+        curvature_damping:  typ.Optional[float] = None,   # exact only; None = the geometry's default
+        frame:              typ.Any = None,        # manifold only: a T3Frame / UT3Frame of x the caller supplies (O-5)
+) -> LocalModel:                                   # tangents in and out, the same-frame guard
+    '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
+
+    It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
+    with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``; a batch of a user's own type
+    passes with its arrays unread), checks it structurally before any work (``batch.check``), and in safe
+    mode checks a ``frame`` the caller gives (:py:func:`check_given_frame`: orthonormal, consistent, tied on a shared
+    geometry, representing ``x``), then calls the
+    backend :py:func:`~t3toolbox.backend.optimizers.local_model`. The model keeps the user's point: no reduction to
+    minimal ranks (the tangents the user builds live at its frame). A shared geometry ties ``x``'s factors first, as
+    its ``frame`` does. A uniform manifold model is built from the frame (``from_frame``), so a non-minimal ``x``
+    works (D5). ``frame=`` is for a manifold geometry; on a corewise one the frame is the point itself, and a given
+    frame raises (structural).
+
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.manifold as t3m
+    >>> import t3toolbox.fitting as fitting
+    >>> np.random.seed(1)
+    >>> target, x = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)) for _ in range(2))
+    >>> ww, pp = ([np.random.randn(30, N) for N in (4, 5, 6)] for _ in range(2))
+    >>> jet = fitting.affine_jet(ww, pp)                       # the lines ww + s pp
+    >>> oracle = fitting.LeastSquaresOracle()
+    >>> batch = fitting.LeastSquaresBatch('probe', (1,), jet, target.probe(jet, (1,)))
+    >>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x, hessian='exact')
+    >>> p = t3m.MANIFOLD.randn(model.frame)
+    >>> bool(np.isclose(float(model.quadratic(p)), float(model.gn_quadratic(p) + model.curvature_quadratic(p))))
+    True
+
+    A bad batch raises before any work:
+
+    >>> bad = fitting.LeastSquaresBatch('probe', (1,), ww, batch.y)       # the points, not their lines
+    >>> fitting.local_model(t3m.MANIFOLD, oracle, bad, x)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+    ValueError: ...
+    '''
+    _require_layer(geometry, x)
+    uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
+    if frame is not None and not manifold:
+        raise ValueError('local_model: frame= needs a manifold geometry (MANIFOLD / UNIFORM_MANIFOLD, or a shared '
+                         'wrapper over one); on a corewise geometry the frame is the point itself: pass frame=None')
+    if frame is not None:
+        check_given_frame(geometry, frame, x, 'local_model')
+    else:
+        x = _tied(geometry, x)
+    bbatch = prepare_batch(batch, x, 'local_model')
+    frame_data = centers = None
+    if frame is not None:                                                # the caller's frame, without centers
+        frame_data = frame.data
+    elif uniform and manifold:                                           # D5's path: the geometry from the frame
+        frame_data, variations = ufv_conversions.ut3_orthogonal_representations(x.data)
+        centers = (variations[0], variations[1])
+    geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
+    bmodel = bopt.local_model(geom, oracle, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
+                              frame=frame_data, centers=centers)
+    model = LocalModel(geometry, bmodel)
+    if frame is not None:                    # the caller's frame, carried: seed the cached property with the object
+        model.__dict__['frame'] = frame
+    return model
 
 
 if jax_available:
     import jax
 
-    # Register LocalModel as a jax pytree: the data (frame, sweep, sample, residual) are LEAVES, the
-    # statics (geometry, kind) are aux_data. Because T3Tangent's frame is now a leaf too (see manifold.py),
-    # nothing carries a frame as aux_data, so a model crossing a jit boundary does NOT recompile when the
-    # frame changes -- `jit(lambda model, p: model.gn_hessian(p))(model, p)` compiles once and reuses across
-    # outer steps. The sweep is a stored field (a leaf) so it is carried/reused, not recomputed inside the
-    # trace. The same-frame guard is the numerical same-frame check (skips under the trace).
-    # ONE registration serves both representations: the model is layer-polymorphic, and a T3Frame and a
-    # UT3Frame are each already a registered pytree that keeps its own masks in ITS aux.
-    # The kind sits in the aux, so it must be VALUE-comparable. It is: kinds are frozen dataclasses whose
-    # parameters are fields (backend/fitting.py), so a kind rebuilt per model is the same cache key. The
-    # uniform kind also carries this model's fixed rank, which is why the model needs no mask field of its
-    # own. See test_dispatch.test_jit_ragged_local_model_parameterized_kind.
-    # The children are partitioned like the backend LocalModel's (`partition_static`): a uniform sweep
-    # carries the mode sizes as Python ints, which stay static structure in the aux instead of being traced.
-    # An exact model's `curvature` (a backend CurvatureState, itself a registered pytree) rides as one more
-    # child: its arrays are leaves, and its PRESENCE is tree structure, so the mode is static under the
-    # treedef with no mode aux -- a new frame or damping changes leaf values only.
-    def _flatten_local_model(m):
-        dyn, skel = partition_static((m.frame, m.sweep, m.sample, m.residual, m.geometry_aux, m.curvature))
-        return dyn, (m.geometry, m.kind, m.regularizer, skel)
-
-    def _unflatten_local_model(aux, children):
-        frame, sweep, sample, residual, geometry_aux, curvature = rebuild_static(children, aux[3])
-        return LocalModel(aux[0], frame, aux[1], sample, residual, sweep, aux[2], geometry_aux, curvature)
-
-    jax.tree_util.register_pytree_node(LocalModel, _flatten_local_model, _unflatten_local_model)
+    # Register LocalModel as a jax pytree: the backend model is the one child (a registered pytree: its data are
+    # leaves, its geometry, oracle and regularizer aux, value-hashed), the frontend geometry the aux. The frontend
+    # frame is derived from the backend frame, so a model crossing a jit boundary does not recompile when the
+    # frame changes (a caller's frame given to local_model is carried only by the eager model; rebuilt, it is derived).
+    jax.tree_util.register_pytree_node(
+        LocalModel,
+        lambda m: ((m.backend,), m.geometry),
+        lambda geometry, children: LocalModel(geometry, children[0]))
+    # The frontend LeastSquaresBatch as a jax pytree: its six members are the children (a PackedVectors is itself a
+    # node, its mode sizes in the treedef), the kind and the order the static aux_data, as for the backend batch.
+    # Rebuilt through common._rebuilt: checked, unless jax's leaves are its placeholders.
+    jax.tree_util.register_pytree_node(
+        LeastSquaresBatch,
+        lambda b: (tuple(getattr(b, name) for name in _BATCH_FIELDS), (b.kind, b.order)),
+        lambda aux, children: common._rebuilt(LeastSquaresBatch, jax.tree_util.tree_leaves(children),
+                                              dict(zip(('kind', 'order') + _BATCH_FIELDS, aux + tuple(children)))))

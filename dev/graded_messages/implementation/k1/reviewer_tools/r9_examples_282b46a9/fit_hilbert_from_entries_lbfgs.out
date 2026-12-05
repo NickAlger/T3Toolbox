@@ -1,0 +1,21 @@
+Tensor completion: fit a Tucker tensor train to sampled ENTRIES of a Hilbert tensor.
+
+Hilbert tensor: shape (12, 12, 12, 12)  (20,736 entries),  order d=4
+Observed entries: 3000 train + 2000 validation  (24% of the tensor),  1% noise.
+Fit on the COREWISE geometry by scipy L-BFGS-B (random start per rank level).
+
+level        tucker / tt ranks   DOF iters     train       val      true    oracle
+----------------------------------------------------------------------------------
+    1 (1, 1, 1, 1) (1, 1, 1, 1, 1)    45   151 9.709e-01 1.077e+00 1.021e+00 1.815e-01
+    2 (2, 2, 2, 2) (1, 2, 2, 2, 1)    92   600 1.160e-01 1.849e-01 1.827e-01 4.506e-02
+    3 (3, 3, 3, 3) (1, 3, 3, 3, 1)   153   600 1.609e-02 6.445e-02 8.098e-02 6.766e-03
+    4 (4, 4, 4, 4) (1, 4, 4, 4, 1)   240   600 1.312e-02 4.667e-02 6.762e-02 7.564e-04
+    5 (5, 5, 5, 5) (1, 5, 5, 5, 1)   365   600 1.183e-02 8.458e-02 9.136e-02 6.834e-05
+    6 (6, 6, 6, 6) (1, 6, 6, 6, 1)   540   600 1.017e-02 5.639e-02 7.379e-02 5.229e-06
+----------------------------------------------------------------------------------
+
+(total fit time 68.2s)
+Best ranks by validation error: level 4  (val 4.667e-02, true error 6.762e-02, DOF 240).
+True error bottoms out near 6.8%, not the 1% noise floor: from this
+sparse, localized sample the entries fix the tensor only to that accuracy (a hard manifold
+solver instead OVERFITS this data -- see the docs note). More entries close the gap.

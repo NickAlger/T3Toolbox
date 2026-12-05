@@ -1,0 +1,15 @@
+Fit a UNIFORM Tucker tensor train to PROBE-DERIVATIVE jets of a Hilbert tensor, with Newton-CG.
+
+Hilbert tensor: shape (10, 10, 10),  order d=3,  fitting probe-derivative orders 0..2
+Samples: 300 train + 150 validation,  1% noise.  per-order RMS = [0.099 0.132 0.187]
+
+level      tucker / tt ranks   DOF newton train (wtd)   val (wtd)      true
+---------------------------------------------------------------------------
+    1 (1, 1, 1) (1, 1, 1, 1)    28     18   2.490e-01   2.331e-01 2.371e-01
+    2 (2, 2, 2) (1, 2, 2, 1)    56     13   4.224e-02   3.695e-02 3.861e-02
+    3 (3, 3, 3) (1, 3, 3, 1)    90      9   1.085e-02   3.929e-03 4.008e-03
+    4 (4, 4, 4) (1, 4, 4, 1)   136      9   1.004e-02   7.536e-04 7.671e-04
+---------------------------------------------------------------------------
+
+Best ranks by validation error: level 4  (val 7.536e-04, true error 7.671e-04, DOF 136).
+The fit ran entirely on the uniform layer (UniformTuckerTensorTrain supercores + lax.scan-ready sweeps) from probe-DERIVATIVE data, growing the rank under continuation.

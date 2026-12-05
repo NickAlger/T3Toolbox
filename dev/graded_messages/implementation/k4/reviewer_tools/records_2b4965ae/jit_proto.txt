@@ -1,0 +1,8 @@
+ok   1. a second PackedVectors of the same sizes: no new trace              traces=1
+ok   3. the jitted output is a PackedVectors of the point's mode sizes      <class 't3toolbox.uniform_tucker_tensor_train.PackedVectors'>
+ok   2. other mode sizes, same array shape: a new trace                     traces=2
+ok   2. a wrong size refused under jit (ValueError)                         UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5,
+ok   4. two packed frontend batches of the same sizes: one trace            traces=1
+ok   4. a jitted gn_hessian over two models of same-size batches: one trace traces=1
+ok   5. grad through a PackedVectors: a PackedVectors, padding gradient zero 
+7 checks, 0 failing

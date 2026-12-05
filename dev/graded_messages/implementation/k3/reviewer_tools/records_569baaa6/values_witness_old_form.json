@@ -1,0 +1,908 @@
+{
+"backend index_to_one_hot C=() W=()": [
+"float64(4,):00c24c0a8f3ef678",
+"float64(5,):26500b1de61de273",
+"float64(6,):24d34c07e407f607"
+],
+"backend index_to_one_hot C=() W=(2, 3)": [
+"float64(2, 3, 4):831b924c0fe5f4f3",
+"float64(2, 3, 5):3fd26921bb15686c",
+"float64(2, 3, 6):2771053207f3c942"
+],
+"backend index_to_one_hot C=() W=(7,)": [
+"float64(7, 4):47871ad6db70c7d7",
+"float64(7, 5):c3b6aa53bb5d4823",
+"float64(7, 6):2424ceb75eef75d5"
+],
+"backend index_to_one_hot C=(2,) W=()": [
+"float64(4,):a5e465dccd6cf445",
+"float64(5,):2ac79b3b09bf449a",
+"float64(6,):24d34c07e407f607"
+],
+"backend index_to_one_hot C=(2,) W=(2, 3)": [
+"float64(2, 3, 4):3a6274740d03ef61",
+"float64(2, 3, 5):205bd2466e7ad0ad",
+"float64(2, 3, 6):70d9c3456a779abe"
+],
+"backend index_to_one_hot C=(2,) W=(7,)": [
+"float64(7, 4):bec1a91a3910d2b9",
+"float64(7, 5):d9a73ef262e849f9",
+"float64(7, 6):fc414c3d1343d579"
+],
+"backend t3_entries C=() W=()": "float64():a3169da5b2b292b5",
+"backend t3_entries C=() W=(2, 3)": "float64(2, 3):56f2a48530524358",
+"backend t3_entries C=() W=(7,)": "float64(7,):91df41f39493b33e",
+"backend t3_entries C=(2,) W=()": "float64(2,):ae3cba4cc1c12f4c",
+"backend t3_entries C=(2,) W=(2, 3)": "float64(2, 3, 2):70511c367b5c9f75",
+"backend t3_entries C=(2,) W=(7,)": "float64(7, 2):6ac58c0e6cb5637e",
+"backend tv_entries C=() W=()": "float64(3,):d4c390d9b9335f5a",
+"backend tv_entries C=() W=(2, 3)": "float64(2, 3, 3):900bb513cdf9056b",
+"backend tv_entries C=() W=(7,)": "float64(7, 3):f041a79b67155082",
+"backend tv_entries C=(2,) W=()": "float64(3, 2):77936ee97f708f49",
+"backend tv_entries C=(2,) W=(2, 3)": "float64(2, 3, 3, 2):b52760acce925b89",
+"backend tv_entries C=(2,) W=(7,)": "float64(7, 3, 2):0206019d58a3e0b3",
+"backend tv_entries_transpose C=() W=()": [
+[
+"float64(3, 2, 4):ac409cba3b36b3e3",
+"float64(3, 3, 5):5d7f86536e7253f8",
+"float64(3, 2, 6):91dbc5402697f671"
+],
+[
+"float64(3, 1, 2, 2):7bb8daac8aadb610",
+"float64(3, 2, 3, 2):a8d5eb7d63eb33f7",
+"float64(3, 2, 2, 1):0f389625e9975417"
+]
+],
+"backend tv_entries_transpose C=() W=(2, 3)": [
+[
+"float64(3, 2, 4):d9560e635598fba5",
+"float64(3, 3, 5):ffa820560341193c",
+"float64(3, 2, 6):b8fde8b0116c8e8e"
+],
+[
+"float64(3, 1, 2, 2):c4aa00c5d7f66303",
+"float64(3, 2, 3, 2):237acdafddd82457",
+"float64(3, 2, 2, 1):a0a1166698a34bb9"
+]
+],
+"backend tv_entries_transpose C=() W=(7,)": [
+[
+"float64(3, 2, 4):87e65728909e6fcb",
+"float64(3, 3, 5):6978edbd4298bfec",
+"float64(3, 2, 6):6195bbea923c389f"
+],
+[
+"float64(3, 1, 2, 2):e585d6ed6dcbc85c",
+"float64(3, 2, 3, 2):8eca38ea8c7794fa",
+"float64(3, 2, 2, 1):a8e37ca9575e5ec8"
+]
+],
+"backend tv_entries_transpose C=(2,) W=()": [
+[
+"float64(3, 2, 2, 4):361dfd5102c25497",
+"float64(3, 2, 3, 5):a78507ac06a3b06f",
+"float64(3, 2, 2, 6):8f706aac63306662"
+],
+[
+"float64(3, 2, 1, 2, 2):e749444a8289d0df",
+"float64(3, 2, 2, 3, 2):97fecd806c45958c",
+"float64(3, 2, 2, 2, 1):a6649ea24c17a54b"
+]
+],
+"backend tv_entries_transpose C=(2,) W=(2, 3)": [
+[
+"float64(3, 2, 2, 4):511aef8bbbfe878b",
+"float64(3, 2, 3, 5):219a58598adb0235",
+"float64(3, 2, 2, 6):af0a483fd76233be"
+],
+[
+"float64(3, 2, 1, 2, 2):cb9b47dafd1049a4",
+"float64(3, 2, 2, 3, 2):0c26dcad30868fb2",
+"float64(3, 2, 2, 2, 1):8bfaccefdddd0f0d"
+]
+],
+"backend tv_entries_transpose C=(2,) W=(7,)": [
+[
+"float64(3, 2, 2, 4):3f690c59110aa472",
+"float64(3, 2, 3, 5):d28974e6f2b7ec94",
+"float64(3, 2, 2, 6):1554ac409345bf66"
+],
+[
+"float64(3, 2, 1, 2, 2):df025cd4b4810beb",
+"float64(3, 2, 2, 3, 2):062dda94498336be",
+"float64(3, 2, 2, 2, 1):cbc2d9d318f8beb5"
+]
+],
+"batch check C=() W=(2, 3)": null,
+"batch check C=() W=(7,)": null,
+"batch data_metric C=() W=(2, 3)": "float64(2, 3):469eaf7ce499107e",
+"batch data_metric C=() W=(7,)": "float64(7,):8834201c78c02991",
+"batch n_measurements C=() W=(2, 3)": "int64():0f29b02f9eff3b0f",
+"batch n_measurements C=() W=(7,)": "int64():67ef7f7d2fcdd376",
+"batch take C=() W=(2, 3)": [
+[
+"int64(2,):647cd7ef52fb27fc",
+"int64(2,):037deb3a316fb97a",
+"int64(2,):544c8bb459fad78b"
+],
+"float64(2,):6443a7934cfa28cc",
+"float64(2,):1fba6d6d767c67d8",
+"float64():c35a2a47490059fc"
+],
+"batch take C=() W=(7,)": [
+[
+"int64(2,):0b895a42863f5b34",
+"int64(2,):68ea9632949272ae",
+"int64(2,):598aa5c02757c0c2"
+],
+"float64(2,):d3d34612fc69cc8e",
+"float64(2,):9cc9aab87c4580bd",
+"float64():ba5a629f14939e33"
+],
+"control apply C=()": "float64(7,):05973539cf24c665",
+"control apply C=(2,)": "float64(7, 2):983c1ff8270f768c",
+"control probe C=()": [
+"float64(7, 4):74979b544795aa4b",
+"float64(7, 5):efbac1a11ae4681f",
+"float64(7, 6):b46f7610a950bfd2"
+],
+"control probe C=(2,)": [
+"float64(7, 2, 4):14dba82ff2292089",
+"float64(7, 2, 5):bedc7adb66d03b8e",
+"float64(7, 2, 6):12c6ee4ed3948d96"
+],
+"control probe_corewise_transpose C=()": [
+[
+"float64(2, 4):15701b50a38b5242",
+"float64(3, 5):8f2ff95a5f740731",
+"float64(2, 6):673578ecd2b1c27b"
+],
+[
+"float64(1, 2, 2):86bf848476f956fa",
+"float64(2, 3, 2):35698a520e9897c9",
+"float64(2, 2, 1):20927e32b1a025bf"
+]
+],
+"control probe_corewise_transpose C=(2,)": [
+[
+"float64(2, 2, 4):53b4515b8a4a18b5",
+"float64(2, 3, 5):c4b2b857d1deb408",
+"float64(2, 2, 6):dbf30c47315df36e"
+],
+[
+"float64(2, 1, 2, 2):919361d726f1978e",
+"float64(2, 2, 3, 2):1f13772c018294ba",
+"float64(2, 2, 2, 1):9bc969e56bd3a814"
+]
+],
+"control t3_probe C=()": [
+"float64(7, 4):74979b544795aa4b",
+"float64(7, 5):efbac1a11ae4681f",
+"float64(7, 6):b46f7610a950bfd2"
+],
+"control t3_probe C=(2,)": [
+"float64(7, 2, 4):14dba82ff2292089",
+"float64(7, 2, 5):bedc7adb66d03b8e",
+"float64(7, 2, 6):12c6ee4ed3948d96"
+],
+"engine frame ('Jp',) C=() W=()": [
+"float64(3,):d4c390d9b9335f5a"
+],
+"engine frame ('Jp',) C=() W=(2, 3)": [
+"float64(2, 3, 3):900bb513cdf9056b"
+],
+"engine frame ('Jp',) C=() W=(7,)": [
+"float64(7, 3):f041a79b67155082"
+],
+"engine frame ('Jp',) C=(2,) W=()": [
+"float64(3, 2):77936ee97f708f49"
+],
+"engine frame ('Jp',) C=(2,) W=(2, 3)": [
+"float64(2, 3, 3, 2):b52760acce925b89"
+],
+"engine frame ('Jp',) C=(2,) W=(7,)": [
+"float64(7, 3, 2):0206019d58a3e0b3"
+],
+"engine frame ('f', 'g') C=() W=()": [
+"float64():0c677a75a8f95c78",
+[
+[
+"float64(2, 4):bfda36ab14ac0278",
+"float64(3, 5):ed1f6d8f27daada0",
+"float64(2, 6):7b12b73acb570e94"
+],
+[
+"float64(1, 2, 2):6fed59a082f7a82f",
+"float64(2, 3, 2):28577be79c990e68",
+"float64(2, 2, 1):455bf3db3745ac64"
+]
+]
+],
+"engine frame ('f', 'g') C=() W=(2, 3)": [
+"float64():70eb24dda5f265fd",
+[
+[
+"float64(2, 4):a5512f2cc4a4d5bd",
+"float64(3, 5):9660e0a676b25188",
+"float64(2, 6):29e8cc78cb52d54b"
+],
+[
+"float64(1, 2, 2):02ddf8dc6975a87a",
+"float64(2, 3, 2):2d429799430f42bc",
+"float64(2, 2, 1):21ed1aa72acd55f1"
+]
+]
+],
+"engine frame ('f', 'g') C=() W=(7,)": [
+"float64():a4d06a8b1cf8f7cc",
+[
+[
+"float64(2, 4):7e24c7de75036712",
+"float64(3, 5):7b3e248a06258a85",
+"float64(2, 6):8791fbeff42ef222"
+],
+[
+"float64(1, 2, 2):e388651750c559a0",
+"float64(2, 3, 2):fc895f86bba3b1d4",
+"float64(2, 2, 1):e85a6b218ebdeb67"
+]
+]
+],
+"engine frame ('f', 'g') C=(2,) W=()": [
+"float64(2,):a1341d2ef441147f",
+[
+[
+"float64(2, 2, 4):69436c252220c3f4",
+"float64(2, 3, 5):f39a7ba7179d466b",
+"float64(2, 2, 6):5643849311006482"
+],
+[
+"float64(2, 1, 2, 2):52afa3852127d08e",
+"float64(2, 2, 3, 2):32a3f8c9e14bf16a",
+"float64(2, 2, 2, 1):9fd2cf625779faf5"
+]
+]
+],
+"engine frame ('f', 'g') C=(2,) W=(2, 3)": [
+"float64(2,):e8e3d2f6490e9c78",
+[
+[
+"float64(2, 2, 4):297a905d3a0d4d6e",
+"float64(2, 3, 5):86c0d28e6abdfe3b",
+"float64(2, 2, 6):136c7fc8ae8f9be0"
+],
+[
+"float64(2, 1, 2, 2):6ba11d65187acc3a",
+"float64(2, 2, 3, 2):7ab22d7122b06111",
+"float64(2, 2, 2, 1):153893e275964263"
+]
+]
+],
+"engine frame ('f', 'g') C=(2,) W=(7,)": [
+"float64(2,):c4dde1a0ef4c4bfa",
+[
+[
+"float64(2, 2, 4):0d8745ae483e0e9a",
+"float64(2, 3, 5):a0dd02ddf9f29aac",
+"float64(2, 2, 6):045b594ab503db07"
+],
+[
+"float64(2, 1, 2, 2):2bc9208a02bf99be",
+"float64(2, 2, 3, 2):14ae29c71bb76506",
+"float64(2, 2, 2, 1):2879fb80d5464253"
+]
+]
+],
+"engine frame ('xi', 'mu', 'nu') C=() W=()": [
+[
+"float64(2,):f065b0b877e9593e",
+"float64(3,):d9fbd83585406bda",
+"float64(2,):204190f25ed0bba1"
+],
+[
+"float64(1,):3eafb06982d26cb8",
+"float64(2,):233c043d47d1ad2b",
+"float64(2,):9f3759c87dd1adc7",
+"float64(1,):64ebfe6a2a97cbb2"
+],
+[
+"float64(1,):db865d95a0c56d5e",
+"float64(2,):6609e86031d348f4",
+"float64(2,):8c3ce024e8c479ce",
+"float64(1,):3eafb06982d26cb8"
+]
+],
+"engine frame ('xi', 'mu', 'nu') C=() W=(2, 3)": [
+[
+"float64(2, 3, 2):d741dba73fa86f89",
+"float64(2, 3, 3):86285182ce2dc510",
+"float64(2, 3, 2):98e20d16dcda1866"
+],
+[
+"float64(2, 3, 1):d6809a3546f85649",
+"float64(2, 3, 2):f468dc5fd3434590",
+"float64(2, 3, 2):4e4842fb1b60482b",
+"float64(2, 3, 1):2e2720a8165b5f55"
+],
+[
+"float64(2, 3, 1):e6c4b97d10e5597e",
+"float64(2, 3, 2):3f0050d57d8768d2",
+"float64(2, 3, 2):6ea3ff1be6b98116",
+"float64(2, 3, 1):d6809a3546f85649"
+]
+],
+"engine frame ('xi', 'mu', 'nu') C=() W=(7,)": [
+[
+"float64(7, 2):ca14fa27b1cffff6",
+"float64(7, 3):4c174ee2727ddbda",
+"float64(7, 2):1a0d3f4abe7fd333"
+],
+[
+"float64(7, 1):87e8de06ac2dd700",
+"float64(7, 2):627fa5b5ec42b887",
+"float64(7, 2):4d25dcb39008c192",
+"float64(7, 1):682bc2e130617153"
+],
+[
+"float64(7, 1):ff100c30fef46fae",
+"float64(7, 2):c6fabad582ab7390",
+"float64(7, 2):5e0542bfdf5650f0",
+"float64(7, 1):87e8de06ac2dd700"
+]
+],
+"engine frame ('xi', 'mu', 'nu') C=(2,) W=()": [
+[
+"float64(2, 2):60cc00ecff6c5487",
+"float64(2, 3):2f0bab197e0137da",
+"float64(2, 2):15c5e73ba60fc604"
+],
+[
+"float64(2, 1):cd01b3e39400da33",
+"float64(2, 2):683240f7cc9e560c",
+"float64(2, 2):2e2d9925a48d7d7d",
+"float64(2, 1):961ae87d80bc3efa"
+],
+[
+"float64(2, 1):b14ffeb6f50e7b90",
+"float64(2, 2):b81306073be5e47f",
+"float64(2, 2):1b26bc48a0ed1fec",
+"float64(2, 1):cd01b3e39400da33"
+]
+],
+"engine frame ('xi', 'mu', 'nu') C=(2,) W=(2, 3)": [
+[
+"float64(2, 3, 2, 2):cf7c5aa5b58570d2",
+"float64(2, 3, 2, 3):7925e3031349efe6",
+"float64(2, 3, 2, 2):a84ab645d5ee6bf0"
+],
+[
+"float64(2, 3, 2, 1):021c76abaa396f15",
+"float64(2, 3, 2, 2):8eee114c58df7ad3",
+"float64(2, 3, 2, 2):cce0f0f1f3d01066",
+"float64(2, 3, 2, 1):762b99067181f87f"
+],
+[
+"float64(2, 3, 2, 1):aad0f6cbe53a4d27",
+"float64(2, 3, 2, 2):12d4f6f0c1d5cc86",
+"float64(2, 3, 2, 2):bf7e77a13420dc47",
+"float64(2, 3, 2, 1):021c76abaa396f15"
+]
+],
+"engine frame ('xi', 'mu', 'nu') C=(2,) W=(7,)": [
+[
+"float64(7, 2, 2):c2c126d25fe099cb",
+"float64(7, 2, 3):970704438ddec2d4",
+"float64(7, 2, 2):8fd5aa14efb23beb"
+],
+[
+"float64(7, 2, 1):0e8cf452f6fce38b",
+"float64(7, 2, 2):8bbd436860ac0fde",
+"float64(7, 2, 2):ffa0e6994c7a77f8",
+"float64(7, 2, 1):28366b6cb718f7d9"
+],
+[
+"float64(7, 2, 1):5b929bc9201ebae3",
+"float64(7, 2, 2):db4e0c527ff7f3bf",
+"float64(7, 2, 2):089a8bdc8683403f",
+"float64(7, 2, 1):0e8cf452f6fce38b"
+]
+],
+"engine frame ('z',) C=() W=()": [
+"float64():64ebfe6a2a97cbb2"
+],
+"engine frame ('z',) C=() W=(2, 3)": [
+"float64(2, 3):2e2720a8165b5f55"
+],
+"engine frame ('z',) C=() W=(7,)": [
+"float64(7,):682bc2e130617153"
+],
+"engine frame ('z',) C=(2,) W=()": [
+"float64(2,):961ae87d80bc3efa"
+],
+"engine frame ('z',) C=(2,) W=(2, 3)": [
+"float64(2, 3, 2):762b99067181f87f"
+],
+"engine frame ('z',) C=(2,) W=(7,)": [
+"float64(7, 2):28366b6cb718f7d9"
+],
+"engine point Kp held r C=() W=()": [
+[
+[
+"float64(2, 4):617dfffc21a875c6",
+"float64(3, 5):fc03c0692d621ba7",
+"float64(2, 6):cc392bc1140f02e7"
+],
+[
+"float64(1, 2, 2):ee0978a3368fd20d",
+"float64(2, 3, 2):fa6c6434334aca22",
+"float64(2, 2, 1):907bf9ac6bd08a3b"
+]
+]
+],
+"engine point Kp held r C=() W=(2, 3)": [
+[
+[
+"float64(2, 4):2b9345647b6b1c5f",
+"float64(3, 5):0b0f2c578ec01b1e",
+"float64(2, 6):956c7d05016c93cc"
+],
+[
+"float64(1, 2, 2):304d9cf736566398",
+"float64(2, 3, 2):023afc3fa9c98877",
+"float64(2, 2, 1):fde871167bc18a3b"
+]
+]
+],
+"engine point Kp held r C=() W=(7,)": [
+[
+[
+"float64(2, 4):8dc0594ca50b5aec",
+"float64(3, 5):00f99bdbfbd9e0a5",
+"float64(2, 6):223c1876aa1fc4ca"
+],
+[
+"float64(1, 2, 2):f4ccf4f7eb6e3c9e",
+"float64(2, 3, 2):22f479e9a26d0177",
+"float64(2, 2, 1):b0b9131cd0cd6b58"
+]
+]
+],
+"engine point Kp held r C=(2,) W=()": [
+[
+[
+"float64(2, 2, 4):a70366856e6f987d",
+"float64(2, 3, 5):17251dcc68d07f4c",
+"float64(2, 2, 6):8dd11defd50b77d1"
+],
+[
+"float64(2, 1, 2, 2):c24ccf7677b8358e",
+"float64(2, 2, 3, 2):d21e249896228e67",
+"float64(2, 2, 2, 1):5123d05d4ddd262e"
+]
+]
+],
+"engine point Kp held r C=(2,) W=(2, 3)": [
+[
+[
+"float64(2, 2, 4):e5bfe0a6756e46c2",
+"float64(2, 3, 5):dda70cbc9b3b9b3c",
+"float64(2, 2, 6):33cb428dcb7002b5"
+],
+[
+"float64(2, 1, 2, 2):86611f79e153a0a9",
+"float64(2, 2, 3, 2):cc18c2cdc89759df",
+"float64(2, 2, 2, 1):e87516de82e9d811"
+]
+]
+],
+"engine point Kp held r C=(2,) W=(7,)": [
+[
+[
+"float64(2, 2, 4):b055688ec9d9bd79",
+"float64(2, 3, 5):3d80d965cd92f3ef",
+"float64(2, 2, 6):4266a2a63cf9187d"
+],
+[
+"float64(2, 1, 2, 2):56711dc8e13335c0",
+"float64(2, 2, 3, 2):aa3eb2b9aa1580e9",
+"float64(2, 2, 2, 1):d09dbd542d6c8ed2"
+]
+]
+],
+"engine sum_over_samples=False C=() W=()": [
+[
+"float64(2, 4):1ec58738ed107b06",
+"float64(3, 5):f33874d4649c2216",
+"float64(2, 6):dfcf7f6984920a2e"
+]
+],
+"engine sum_over_samples=False C=() W=(2, 3)": [
+[
+"float64(2, 3, 2, 4):6c40ecac152bcf22",
+"float64(2, 3, 3, 5):1e04c840b3057b94",
+"float64(2, 3, 2, 6):47c410af1eca0238"
+]
+],
+"engine sum_over_samples=False C=() W=(7,)": [
+[
+"float64(7, 2, 4):702bb8da41ba8abd",
+"float64(7, 3, 5):7a6e8e613bd7172a",
+"float64(7, 2, 6):c2f4ff282e4227ff"
+]
+],
+"engine sum_over_samples=False C=(2,) W=()": [
+[
+"float64(2, 2, 4):5fb787593415c2bf",
+"float64(2, 3, 5):10511d5f7540b0aa",
+"float64(2, 2, 6):067a04feb6946fe4"
+]
+],
+"engine sum_over_samples=False C=(2,) W=(2, 3)": [
+[
+"float64(2, 3, 2, 2, 4):a449f7f9269ddabc",
+"float64(2, 3, 2, 3, 5):e8b8c9eb725b807d",
+"float64(2, 3, 2, 2, 6):a5f08ce607b9cd25"
+]
+],
+"engine sum_over_samples=False C=(2,) W=(7,)": [
+[
+"float64(7, 2, 2, 4):376b6d929881c7a5",
+"float64(7, 2, 3, 5):d40ac0802d70565c",
+"float64(7, 2, 2, 6):b0cc6399cf783bb9"
+]
+],
+"frontend T3Tangent.entries_transpose K C=() W=()": [
+[
+"float64(3, 2, 4):ac409cba3b36b3e3",
+"float64(3, 3, 5):5d7f86536e7253f8",
+"float64(3, 2, 6):91dbc5402697f671"
+],
+[
+"float64(3, 1, 2, 2):7bb8daac8aadb610",
+"float64(3, 2, 3, 2):a8d5eb7d63eb33f7",
+"float64(3, 2, 2, 1):0f389625e9975417"
+]
+],
+"frontend T3Tangent.entries_transpose K C=() W=(2, 3)": [
+[
+"float64(3, 2, 4):d9560e635598fba5",
+"float64(3, 3, 5):ffa820560341193c",
+"float64(3, 2, 6):b8fde8b0116c8e8e"
+],
+[
+"float64(3, 1, 2, 2):c4aa00c5d7f66303",
+"float64(3, 2, 3, 2):237acdafddd82457",
+"float64(3, 2, 2, 1):a0a1166698a34bb9"
+]
+],
+"frontend T3Tangent.entries_transpose K C=() W=(7,)": [
+[
+"float64(3, 2, 4):87e65728909e6fcb",
+"float64(3, 3, 5):6978edbd4298bfec",
+"float64(3, 2, 6):6195bbea923c389f"
+],
+[
+"float64(3, 1, 2, 2):e585d6ed6dcbc85c",
+"float64(3, 2, 3, 2):8eca38ea8c7794fa",
+"float64(3, 2, 2, 1):a8e37ca9575e5ec8"
+]
+],
+"frontend T3Tangent.entries_transpose K C=(2,) W=()": [
+[
+"float64(3, 2, 2, 4):361dfd5102c25497",
+"float64(3, 2, 3, 5):a78507ac06a3b06f",
+"float64(3, 2, 2, 6):8f706aac63306662"
+],
+[
+"float64(3, 2, 1, 2, 2):e749444a8289d0df",
+"float64(3, 2, 2, 3, 2):97fecd806c45958c",
+"float64(3, 2, 2, 2, 1):a6649ea24c17a54b"
+]
+],
+"frontend T3Tangent.entries_transpose K C=(2,) W=(2, 3)": [
+[
+"float64(3, 2, 2, 4):511aef8bbbfe878b",
+"float64(3, 2, 3, 5):219a58598adb0235",
+"float64(3, 2, 2, 6):af0a483fd76233be"
+],
+[
+"float64(3, 2, 1, 2, 2):cb9b47dafd1049a4",
+"float64(3, 2, 2, 3, 2):0c26dcad30868fb2",
+"float64(3, 2, 2, 2, 1):8bfaccefdddd0f0d"
+]
+],
+"frontend T3Tangent.entries_transpose K C=(2,) W=(7,)": [
+[
+"float64(3, 2, 2, 4):3f690c59110aa472",
+"float64(3, 2, 3, 5):d28974e6f2b7ec94",
+"float64(3, 2, 2, 6):1554ac409345bf66"
+],
+[
+"float64(3, 2, 1, 2, 2):df025cd4b4810beb",
+"float64(3, 2, 2, 3, 2):062dda94498336be",
+"float64(3, 2, 2, 2, 1):cbc2d9d318f8beb5"
+]
+],
+"frontend entries_ambient_transpose C=() W=()": [
+"float64(1, 4):b574f48df7eaa088",
+"float64(1, 5):26500b1de61de273",
+"float64(1, 6):24d34c07e407f607"
+],
+"frontend entries_ambient_transpose C=() W=(2, 3)": [
+"float64(6, 4):26136c314be6e49a",
+"float64(6, 5):3fd26921bb15686c",
+"float64(6, 6):2771053207f3c942"
+],
+"frontend entries_ambient_transpose C=() W=(7,)": [
+"float64(7, 4):f80317c5703d3fe2",
+"float64(7, 5):c3b6aa53bb5d4823",
+"float64(7, 6):2424ceb75eef75d5"
+],
+"frontend v.entries K C=() W=()": "float64(3,):d4c390d9b9335f5a",
+"frontend v.entries K C=() W=(2, 3)": "float64(2, 3, 3):900bb513cdf9056b",
+"frontend v.entries K C=() W=(7,)": "float64(7, 3):f041a79b67155082",
+"frontend v.entries K C=(2,) W=()": "float64(3, 2):77936ee97f708f49",
+"frontend v.entries K C=(2,) W=(2, 3)": "float64(2, 3, 3, 2):b52760acce925b89",
+"frontend v.entries K C=(2,) W=(7,)": "float64(7, 3, 2):0206019d58a3e0b3",
+"frontend x.entries C=() W=()": "float64():a3169da5b2b292b5",
+"frontend x.entries C=() W=(2, 3)": "float64(2, 3):56f2a48530524358",
+"frontend x.entries C=() W=(7,)": "float64(7,):91df41f39493b33e",
+"frontend x.entries C=(2,) W=()": "float64(2,):ae3cba4cc1c12f4c",
+"frontend x.entries C=(2,) W=(2, 3)": "float64(2, 3, 2):70511c367b5c9f75",
+"frontend x.entries C=(2,) W=(7,)": "float64(7, 2):6ac58c0e6cb5637e",
+"frontend x.entries_corewise_hessian C=() W=()": [
+[
+"float64(2, 4):617dfffc21a875c6",
+"float64(3, 5):fc03c0692d621ba7",
+"float64(2, 6):cc392bc1140f02e7"
+],
+[
+"float64(1, 2, 2):ee0978a3368fd20d",
+"float64(2, 3, 2):fa6c6434334aca22",
+"float64(2, 2, 1):907bf9ac6bd08a3b"
+]
+],
+"frontend x.entries_corewise_hessian C=() W=(2, 3)": [
+[
+"float64(2, 4):2b9345647b6b1c5f",
+"float64(3, 5):0b0f2c578ec01b1e",
+"float64(2, 6):956c7d05016c93cc"
+],
+[
+"float64(1, 2, 2):304d9cf736566398",
+"float64(2, 3, 2):023afc3fa9c98877",
+"float64(2, 2, 1):fde871167bc18a3b"
+]
+],
+"frontend x.entries_corewise_hessian C=() W=(7,)": [
+[
+"float64(2, 4):8dc0594ca50b5aec",
+"float64(3, 5):00f99bdbfbd9e0a5",
+"float64(2, 6):223c1876aa1fc4ca"
+],
+[
+"float64(1, 2, 2):f4ccf4f7eb6e3c9e",
+"float64(2, 3, 2):22f479e9a26d0177",
+"float64(2, 2, 1):b0b9131cd0cd6b58"
+]
+],
+"frontend x.entries_corewise_hessian C=(2,) W=()": [
+[
+"float64(2, 2, 4):a70366856e6f987d",
+"float64(2, 3, 5):17251dcc68d07f4c",
+"float64(2, 2, 6):8dd11defd50b77d1"
+],
+[
+"float64(2, 1, 2, 2):c24ccf7677b8358e",
+"float64(2, 2, 3, 2):d21e249896228e67",
+"float64(2, 2, 2, 1):5123d05d4ddd262e"
+]
+],
+"frontend x.entries_corewise_hessian C=(2,) W=(2, 3)": [
+[
+"float64(2, 2, 4):e5bfe0a6756e46c2",
+"float64(2, 3, 5):dda70cbc9b3b9b3c",
+"float64(2, 2, 6):33cb428dcb7002b5"
+],
+[
+"float64(2, 1, 2, 2):86611f79e153a0a9",
+"float64(2, 2, 3, 2):cc18c2cdc89759df",
+"float64(2, 2, 2, 1):e87516de82e9d811"
+]
+],
+"frontend x.entries_corewise_hessian C=(2,) W=(7,)": [
+[
+"float64(2, 2, 4):b055688ec9d9bd79",
+"float64(2, 3, 5):3d80d965cd92f3ef",
+"float64(2, 2, 6):4266a2a63cf9187d"
+],
+[
+"float64(2, 1, 2, 2):56711dc8e13335c0",
+"float64(2, 2, 3, 2):aa3eb2b9aa1580e9",
+"float64(2, 2, 2, 1):d09dbd542d6c8ed2"
+]
+],
+"frontend x.entries_corewise_tangent C=() W=()": "float64():86756dd441a4237d",
+"frontend x.entries_corewise_tangent C=() W=(2, 3)": "float64(2, 3):c7cf089eb5b8522e",
+"frontend x.entries_corewise_tangent C=() W=(7,)": "float64(7,):4b9c36bfa1addabb",
+"frontend x.entries_corewise_tangent C=(2,) W=()": "float64(2,):d8ae2f7a5f30e945",
+"frontend x.entries_corewise_tangent C=(2,) W=(2, 3)": "float64(2, 3, 2):b4445dc2b57b80d2",
+"frontend x.entries_corewise_tangent C=(2,) W=(7,)": "float64(7, 2):041fb9405d8b085d",
+"frontend x.entries_corewise_transpose C=() W=()": [
+[
+"float64(2, 4):d86f0cd2c5b1b5df",
+"float64(3, 5):09d1fec7580ca3ec",
+"float64(2, 6):ae103250a78b4c1d"
+],
+[
+"float64(1, 2, 2):14765082644f0892",
+"float64(2, 3, 2):850834e93476253e",
+"float64(2, 2, 1):23590547c54bd631"
+]
+],
+"frontend x.entries_corewise_transpose C=() W=(2, 3)": [
+[
+"float64(2, 4):65c9370a3bc5f352",
+"float64(3, 5):383f5db752dc5122",
+"float64(2, 6):426289609c181883"
+],
+[
+"float64(1, 2, 2):3954aff4444e0d4c",
+"float64(2, 3, 2):1b79f6f726c11f96",
+"float64(2, 2, 1):ee28c965c7e96137"
+]
+],
+"frontend x.entries_corewise_transpose C=() W=(7,)": [
+[
+"float64(2, 4):65c64886037cf875",
+"float64(3, 5):f1e872492c6f9c1f",
+"float64(2, 6):e6eb700e3fe4f466"
+],
+[
+"float64(1, 2, 2):5a9e82eefa3f848c",
+"float64(2, 3, 2):9f3b8b2878f0b765",
+"float64(2, 2, 1):76c3512132d6c3c1"
+]
+],
+"frontend x.entries_corewise_transpose C=(2,) W=()": [
+[
+"float64(2, 2, 4):35f93a5e35dbdd0e",
+"float64(2, 3, 5):88e29441b8a4ce64",
+"float64(2, 2, 6):1e47a1a48c97ecaa"
+],
+[
+"float64(2, 1, 2, 2):723e17d283c3f17f",
+"float64(2, 2, 3, 2):b72d50f1fab8de62",
+"float64(2, 2, 2, 1):9d9d453af5d89837"
+]
+],
+"frontend x.entries_corewise_transpose C=(2,) W=(2, 3)": [
+[
+"float64(2, 2, 4):883dff1bb40fd9a7",
+"float64(2, 3, 5):212f4f60c06cb6ae",
+"float64(2, 2, 6):408fc16735b98fc3"
+],
+[
+"float64(2, 1, 2, 2):b0a8bc1e4090b41f",
+"float64(2, 2, 3, 2):516681ee821416c4",
+"float64(2, 2, 2, 1):99bc46cd7f35812a"
+]
+],
+"frontend x.entries_corewise_transpose C=(2,) W=(7,)": [
+[
+"float64(2, 2, 4):2548d03cf64e3a28",
+"float64(2, 3, 5):c5fcd22f8abdde7a",
+"float64(2, 2, 6):e1c8052f149cf771"
+],
+[
+"float64(2, 1, 2, 2):01062cf1f74fc8c9",
+"float64(2, 2, 3, 2):b5388e978598385d",
+"float64(2, 2, 2, 1):7731c707ab49bd91"
+]
+],
+"old form gradient_descent entries": [
+[
+"float64(2, 4):13e89acac01c09d5",
+"float64(3, 5):873d58b1ed750ee3",
+"float64(2, 6):d3afecf70ab18e54"
+],
+[
+"float64(1, 2, 2):931668119c68a081",
+"float64(2, 3, 2):35ff9f4c78e8d3d3",
+"float64(2, 2, 1):337174d203cfd7fb"
+]
+],
+"old form gradient_descent entries_derivatives": [
+[
+"float64(2, 4):0a01333234fb446b",
+"float64(3, 5):27cb09ebeffb29bb",
+"float64(2, 6):b70c77970ae3b61b"
+],
+[
+"float64(1, 2, 2):62b559ccc3842027",
+"float64(2, 3, 2):58ac9ff462558f3e",
+"float64(2, 2, 1):8bca5513179565dc"
+]
+],
+"oracle ragged f g C=() W=(2, 3)": [
+[
+"float64():70eb24dda5f265fd",
+[
+[
+"float64(2, 4):a5512f2cc4a4d5bd",
+"float64(3, 5):9660e0a676b25188",
+"float64(2, 6):29e8cc78cb52d54b"
+],
+[
+"float64(1, 2, 2):02ddf8dc6975a87a",
+"float64(2, 3, 2):2d429799430f42bc",
+"float64(2, 2, 1):21ed1aa72acd55f1"
+]
+]
+],
+"<U2(3,):8cdfa65afc6661d1"
+],
+"oracle ragged f g C=() W=(7,)": [
+[
+"float64():a4d06a8b1cf8f7cc",
+[
+[
+"float64(2, 4):7e24c7de75036712",
+"float64(3, 5):7b3e248a06258a85",
+"float64(2, 6):8791fbeff42ef222"
+],
+[
+"float64(1, 2, 2):e388651750c559a0",
+"float64(2, 3, 2):fc895f86bba3b1d4",
+"float64(2, 2, 1):e85a6b218ebdeb67"
+]
+]
+],
+"<U2(3,):8cdfa65afc6661d1"
+],
+"oracle uniform f g C=() W=(2, 3)": [
+[
+"float64():93ae101bc56e5da0",
+[
+"float64(3, 3, 6):79421236ed6155e0",
+"float64(3, 2, 3, 2):ccae3ab563b8b39a"
+]
+],
+"<U2(3,):8cdfa65afc6661d1"
+],
+"oracle uniform f g C=() W=(7,)": [
+[
+"float64():a5d95d05defed920",
+[
+"float64(3, 3, 6):08f850ddeb6adcff",
+"float64(3, 2, 3, 2):870396cc28dd37f8"
+]
+],
+"<U2(3,):8cdfa65afc6661d1"
+],
+"pack_batch index C=() W=(2, 3)": "int64(3, 2, 3):dccd242df6a7fd20",
+"pack_batch index C=() W=(7,)": "int64(3, 7):31f75281fe04dd54",
+"reference V_tilde C=() W=()": [
+"float64(2, 4):c05f591638b68eae",
+"float64(3, 5):7ba03b734880e7b5",
+"float64(2, 6):682e3b747f228362"
+],
+"reference V_tilde C=() W=(2, 3)": [
+"float64(2, 4):2eb5407d5601651a",
+"float64(3, 5):8833d5327b8b452e",
+"float64(2, 6):9a4eeb9b8375d2e0"
+],
+"reference V_tilde C=() W=(7,)": [
+"float64(2, 4):7a74cec6c0eebbbd",
+"float64(3, 5):35044249c37c69ec",
+"float64(2, 6):db4369c8185a9308"
+],
+"reference f C=() W=()": "float64():49d1f024a25cd359",
+"reference f C=() W=(2, 3)": "float64():32e9eacb2e71375c",
+"reference f C=() W=(7,)": "float64():179d4ac316b5d48d",
+"reference z C=() W=()": "float64():6f5e77fe56314852",
+"reference z C=() W=(2, 3)": "float64(2, 3):23a5f1ab2fae91fa",
+"reference z C=() W=(7,)": "float64(7,):29ceba2ad908d968",
+"uniform frontend ux.entries(array) C=() W=(2, 3)": "float64(2, 3):de9f7e9b12b7bdc2",
+"uniform frontend ux.entries(array) C=() W=(7,)": "float64(7,):86657b70de4ff31d"
+}

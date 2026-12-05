@@ -12,6 +12,10 @@ norm-of-difference route; for frames the BASE POINT, gauge-invariant -- the pre-
 Part 2 (TestExplicitEqOperator): ``==`` is intentionally undefined -- identity-True, else a
 directive TypeError -- and the classes are unhashable; hash/eq belongs to the jit-cache-key (aux)
 objects only."""
+import ast
+import collections
+import dataclasses as dc
+import pathlib
 import unittest
 
 import numpy as np
@@ -24,6 +28,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.corewise as cw
 import t3toolbox.safety as safety
+import t3toolbox.backend.common as common
 
 
 def _fixtures():
@@ -147,3 +152,187 @@ class TestExplicitEqOperator(unittest.TestCase):
             x == y
         self.assertTrue(bool(x.allclose(y)))                     # ... and the named check answers
         self.assertTrue(x.corewise_equal(y))
+
+
+def _ones_like(ragged):
+    """The same ragged object with every core entry one (its ranks and shapes unchanged)."""
+    return type(ragged)(*cw.corewise_map(np.ones_like, ragged.data))
+
+
+class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
+    """The uniform padding is don't-care (the equivalence contract): ``corewise_equal`` compares the masks and the
+    supercores on the real slots, and the masked ``allclose`` methods and the tangent's corewise reductions ignore junk
+    (``nan``, ``inf``, finite) in the padding. The real slots are derived from the RAGGED objects (the converter applied
+    to cores of ones), never from the library's own mask helper."""
+
+    def setUp(self):
+        np.random.seed(0)
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
+        fr, var = bvf.t3_orthogonal_representations(x)
+        W = t3.T3Weights.from_t3svd(x)
+        pads = dict(N=8, nD=4, nU=5, rL=4, rR=5)
+        conv = dict(   # name: (ragged, its converter at padded widths)
+            train=(x, lambda r: ut3.UniformTuckerTensorTrain.from_t3(r, N=8, n=4, r=5)),
+            frame=(fr, lambda r: ubvf.UT3Frame.from_t3frame(r, **pads)),
+            variations=(var, lambda r: ubvf.UT3Variations.from_t3variations(r, **pads)),
+            weights=(W, lambda r: ut3.UT3Weights.from_t3weights(r, n=4, r=5)),
+            frame_weights=(bvf.T3FrameWeights.from_t3weights(W),
+                           lambda r: ubvf.UT3FrameWeights.from_t3frameweights(r, nD=4, nU=5, rL=4, rR=5)))
+        self.clean, self.real = {}, {}
+        for name, (ragged, to_uniform) in conv.items():
+            self.clean[name] = to_uniform(ragged)
+            self.real[name] = [np.asarray(a) != 0 for a in _arrays(to_uniform(_ones_like(ragged)))]
+            for r in self.real[name]:
+                self.assertTrue((~r).any())                     # there is padding to junk
+        ww = [np.random.randn(3, n) for n in (5, 6, 7)]
+        self.clean['packed'] = ut3.PackedVectors.pack(ww, N=8)
+        self.real['packed'] = [np.asarray(ut3.PackedVectors.pack([np.ones_like(w) for w in ww], N=8).array) != 0]
+
+    def junked(self, name, junk):
+        obj, real = self.clean[name], self.real[name]
+        rng = np.random.default_rng(1)
+        new = [np.where(r, a, 1e6 * rng.standard_normal(a.shape) if junk == 'finite' else junk)
+               for a, r in zip(_arrays(obj), real)]
+        return dc.replace(obj, **dict(zip(_array_fields(obj), new)))
+
+    def test_corewise_equal_ignores_the_padding(self):
+        for name in self.clean:
+            for junk in (np.nan, np.inf, 'finite'):
+                with self.subTest(cls=type(self.clean[name]).__name__, junk=repr(junk)):
+                    j = self.junked(name, junk)
+                    self.assertTrue(j.corewise_equal(j))
+                    self.assertTrue(j.corewise_equal(self.clean[name]))
+                    self.assertTrue(self.clean[name].corewise_equal(j))
+                    self.assertFalse(cw.corewise_equal(_arrays(j), _arrays(self.clean[name])))   # the bitwise route
+            with self.subTest(cls=type(self.clean[name]).__name__, real_entry='changed'):
+                obj = self.clean[name]
+                field, a, r = _array_fields(obj)[0], _arrays(obj)[0], self.real[name][0]
+                changed = np.array(a, copy=True)
+                changed[tuple(np.argwhere(r)[0])] += 1.0
+                self.assertFalse(dc.replace(obj, **{field: changed}).corewise_equal(obj))
+
+    def test_a_different_width_is_still_unequal(self):
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
+        a, b = (ut3.UniformTuckerTensorTrain.from_t3(x, N=8, n=4, r=r) for r in (4, 5))
+        self.assertFalse(a.corewise_equal(b))
+        p = self.clean['packed']
+        self.assertFalse(p.corewise_equal(ut3.PackedVectors.pack(p.unpack(), N=9)))
+
+    def test_masked_allclose_ignores_the_padding(self):
+        for name in ('variations', 'weights', 'frame_weights', 'packed'):
+            for junk in (np.nan, np.inf, 'finite'):
+                with self.subTest(cls=type(self.clean[name]).__name__, junk=repr(junk)):
+                    j = self.junked(name, junk)
+                    self.assertTrue(bool(np.all(j.allclose(self.clean[name]))))
+                    self.assertTrue(bool(np.all(self.clean[name].allclose(j))))
+                    self.assertTrue(bool(np.all(j.allclose(j))))
+
+    def test_tangent_reductions_ignore_the_padding(self):
+        """``UT3Tangent.corewise_inner`` / ``corewise_norm`` / ``allclose`` (through ``utv_corewise_inner``, which
+        selects): the same values, bitwise, as on the clean tangent."""
+        fr = self.clean['frame']
+        t = ut3m.UT3Tangent(fr, self.clean['variations'])
+        u = ut3m.UT3Tangent(fr, ubvf.UT3Variations.randn_like(self.clean['variations']))
+        for junk in (np.nan, np.inf, -np.inf, 'finite'):
+            with self.subTest(junk=repr(junk)):
+                tj = ut3m.UT3Tangent(fr, self.junked('variations', junk))
+                self.assertEqual(np.asarray(tj.corewise_norm()).tobytes(), np.asarray(t.corewise_norm()).tobytes())
+                self.assertEqual(np.asarray(tj.corewise_inner(u)).tobytes(), np.asarray(t.corewise_inner(u)).tobytes())
+                self.assertEqual(np.asarray(u.corewise_inner(tj)).tobytes(), np.asarray(u.corewise_inner(t)).tobytes())
+                self.assertTrue(bool(np.all(tj.allclose(t))))
+                self.assertFalse(bool(np.all(tj.allclose(t * 1.001))))
+                self.assertTrue(tj.corewise_equal(t))
+                self.assertTrue(ut3m.UT3Tangent(self.junked('frame', junk), tj.variations).corewise_equal(t))
+
+    def test_variations_allclose_with_nan_padding(self):
+        """``UT3Variations.allclose`` (the symmetric one, once dead code) reads the real slots by selection: ``nan`` in
+        the padding changes no verdict, in either direction, and a real difference is still seen."""
+        clean, j = self.clean['variations'], self.junked('variations', np.nan)
+        for a, b in ((j, clean), (clean, j)):
+            self.assertTrue(bool(np.all(a.allclose(b))))
+            self.assertTrue(bool(np.all(a.allclose(b * 0.5, rtol=0.6))))
+            self.assertTrue(bool(np.all((b * 0.5).allclose(a, rtol=0.6))))
+            self.assertFalse(bool(np.all(a.allclose(b * 1.001))))
+
+
+class TestAllcloseOfFramesAndVariations(unittest.TestCase):
+    """``T3Frame``, ``T3Variations`` and ``UT3Variations`` each defined ``allclose`` twice until 2026-12, and the
+    older one-sided definition (``||a - b|| <= atol + rtol * ||b||``, default ``rtol=1e-9``) was the live one. The
+    intended one: the symmetric reference ``max(||a||, ||b||)`` and a default ``rtol`` that follows the array type."""
+
+    def setUp(self):
+        np.random.seed(0)
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1), stack_shape=(2,))
+        fr, var = bvf.t3_orthogonal_representations(x)
+        uvar = ubvf.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))[1]
+        self.pairs = dict(   # name: (a, a scaled by s): s -> the same object scaled
+            frame=(fr, lambda s: bvf.T3Frame.from_t3(x * s)),
+            variations=(var, lambda s: var * s),
+            uniform_variations=(uvar, lambda s: uvar * s))
+
+    def test_the_reference_is_symmetric(self):
+        """``||a - a/2|| = ||a||/2``: within ``0.6 * max(||a||, ||a/2||)``, not within ``0.6 * ||a/2||``."""
+        for name, (a, scaled) in self.pairs.items():
+            with self.subTest(cls=type(a).__name__):
+                b = scaled(0.5)
+                self.assertEqual(np.shape(a.allclose(b, rtol=0.6)), (2,))
+                self.assertTrue(bool(np.all(a.allclose(b, rtol=0.6))))   # the one-sided reference said False
+                self.assertTrue(bool(np.all(b.allclose(a, rtol=0.6))))
+                self.assertFalse(bool(np.any(a.allclose(b, rtol=0.4))))
+                self.assertFalse(bool(np.any(b.allclose(a, rtol=0.4))))
+
+    @unittest.skipUnless(common.jax_available, 'jax not available')
+    def test_the_default_rtol_follows_the_array_type(self):
+        """A pair 1e-7 apart (relative) is not close on numpy (default 1e-9) and close on jax, whose float32 rounding
+        is of that size."""
+        for name, (a, scaled) in self.pairs.items():
+            with self.subTest(cls=type(a).__name__):
+                b = scaled(1.0 + 1e-7)
+                self.assertFalse(bool(np.any(a.allclose(b))))
+                self.assertTrue(bool(np.all(a.to_jax().allclose(b.to_jax()))))
+                self.assertTrue(bool(np.all(b.to_jax().allclose(a.to_jax()))))
+
+    def test_a_stack_mismatch_raises(self):
+        var = self.pairs['variations'][0]
+        one = bvf.T3Variations(*(tuple(c[0] for c in cores) for cores in var.data))
+        for a, b in ((var, one), (one, var)):
+            with self.assertRaises(ValueError):
+                a.allclose(b)
+
+
+class TestNoMethodDefinedTwice(unittest.TestCase):
+    """No class body in the library defines a method twice: Python keeps the later definition and the earlier one is
+    dead code, silently (how three ``allclose`` methods lived on, the intended ones dead, 2026.2.0 to 2026.5.0).
+    Property setters and deleters (``@x.setter``) and ``@typing.overload`` stubs are legitimate repeats."""
+
+    def test_no_class_defines_a_method_twice(self):
+        root = pathlib.Path(t3.__file__).resolve().parent
+        found = []
+        for path in sorted(list(root.glob('*.py')) + list(root.glob('backend/*.py'))):
+            for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+                if isinstance(node, ast.ClassDef):
+                    names = collections.Counter(
+                        f.name for f in node.body
+                        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and not _is_legitimate_repeat(f))
+                    found += ['%s: %s.%s (%d times)' % (path.relative_to(root.parent), node.name, n, k)
+                              for n, k in names.items() if k > 1]
+        self.assertEqual(found, [])
+
+
+def _is_legitimate_repeat(f):
+    """A property's setter/deleter, or a ``typing.overload`` stub."""
+    for dec in f.decorator_list:
+        if isinstance(dec, ast.Attribute) and dec.attr in ('setter', 'deleter'):
+            return True
+        if (isinstance(dec, ast.Name) and dec.id == 'overload') or (isinstance(dec, ast.Attribute)
+                                                                    and dec.attr == 'overload'):
+            return True
+    return False
+
+
+def _array_fields(obj):
+    return [f.name for f in dc.fields(obj) if isinstance(getattr(obj, f.name), np.ndarray)]
+
+
+def _arrays(obj):
+    return tuple(getattr(obj, name) for name in _array_fields(obj))

@@ -4,9 +4,8 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Structural operations on uniform supercore data, and the uniform weighted-layer core ops.
 
-``ut3_squash_tails``/``ut3_reverse``, stack/unstack + leaf structure, and the packing seam
-(``pack_vectors``/``unpack_vectors``/``is_packed``/``pack_if_ragged``) behind the
-packedness-mirror convention (user-facing ops mirror the input's packedness).
+``ut3_squash_tails``/``ut3_reverse``, stack/unstack + leaf structure. The per-mode objects of the uniform layer
+(packing, unpacking, the form reader) are :py:mod:`~t3toolbox.backend.packing`'s.
 
 The weighted layer (uniform twins of the ragged ``t3_*_weights`` ops, same module split):
 ``ut3_absorb_weights`` / ``ut3_weights_consistent`` / ``ut3_reciprocal_weights`` /
@@ -28,10 +27,6 @@ __all__ = [
     'ut3_squash_tails',
     'ut3_reverse',
     'ut3_pad_ranks',
-    'pack_vectors',
-    'unpack_vectors',
-    'is_packed',
-    'pack_if_ragged',
     'ut3_unstack',
     'ut3_stack',
     'ut3_leaf_structure',
@@ -123,63 +118,6 @@ def ut3_reverse(data: UT3Data) -> UT3Data:
     """Reverse the mode order (supercores, shape, and masks). Operates on the full .data tuple."""
     tk, tt, shape, (tkm, ttm) = data
     return tk[::-1], tt_reverse(tt), shape[::-1], (tkm[::-1], ttm[::-1])
-
-
-def pack_vectors(
-        unpacked_vectors: typ.Sequence[NDArray],  # len=d, ith elm_shape=stack_shape+(Ni,)
-        N: int = None,                            # padded length (default max(Ni))
-) -> NDArray:                                     # packed, shape=(d,)+stack_shape+(N,)
-    """Zero-pad and stack a sequence of (ragged-length) vectors into one supercore-shaped tensor.
-
-    The pad fill is zeros, and must stay FINITE: masking works by multiplication, and
-    ``0 * nan = nan`` -- a ``nan``/``inf`` fill would poison masked reductions downstream
-    (``docs/uniform_equivalence_contract.md``). Shape information always travels alongside the
-    packed array; the fill is never used to infer shape.
-    """
-    if not unpacked_vectors:
-        return np.array(())
-    use_jax = tree_contains_jax(unpacked_vectors)
-    xnp, _, _ = get_backend(False, use_jax)
-
-    stack_shape = unpacked_vectors[0].shape[:-1]
-    if N is None:
-        N = max(v.shape[-1] for v in unpacked_vectors)
-
-    padded = []
-    for v in unpacked_vectors:
-        pad = ((0, 0),) * len(stack_shape) + ((0, N - v.shape[-1]),)
-        padded.append(xnp.pad(v, pad))
-    return xnp.stack(padded)
-
-
-def unpack_vectors(
-        packed_vectors:  NDArray,            # shape=(d,)+stack_shape+(N,)
-        unpacking_shape: typ.Sequence[int],  # (N0,...,N(d-1))
-) -> typ.Tuple[NDArray, ...]:                # len=d, ith elm_shape=stack_shape+(Ni,)
-    """Slice a packed supercore-shaped tensor back into a tuple of (ragged-length) vectors.
-    """
-    return tuple(
-        packed_vectors[ii, ..., :unpacking_shape[ii]]
-        for ii in range(len(unpacking_shape))
-    )
-
-
-def is_packed(
-        vectors,  # a packed supercore array (single ndarray) OR a ragged len=d sequence of per-mode vectors
-) -> bool:        # True if already packed (one array), False if a ragged list/tuple of d per-mode arrays
-    """Whether mode ``vectors`` are packed (a single supercore-shaped ndarray) or ragged (a ``len=d``
-    sequence of per-mode arrays of differing widths). The uniform sampling ops infer packedness from this
-    and **mirror** it -- packed in ``->`` packed out, ragged in ``->`` ragged out."""
-    return not isinstance(vectors, (list, tuple))
-
-
-def pack_if_ragged(
-        vectors,        # packed array (returned as-is) OR ragged len=d sequence, ith elm_shape=stack+(Ni,)
-        N:  int = None,  # padded length (default max Ni); ignored when ``vectors`` is already packed
-) -> NDArray:            # packed, shape=(d,)+stack_shape+(N,)
-    """Pack ``vectors`` iff ragged (a ``len=d`` sequence); an already-packed array is returned unchanged.
-    The input side of the sampling-op packedness mirror (:py:func:`is_packed`)."""
-    return vectors if is_packed(vectors) else pack_vectors(vectors, N)
 
 
 def ut3_unstack(

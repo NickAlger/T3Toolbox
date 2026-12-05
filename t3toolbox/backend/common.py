@@ -21,6 +21,7 @@ __all__ = [
     'jax_available',
     #
     'NDArray',
+    'RaggedOrPacked',
     'is_ndarray',
     'is_boolean_ndarray',
     'is_jax_ndarray',
@@ -75,6 +76,14 @@ except ImportError:
 NDArray = np.ndarray
 if jax_available:
     NDArray = typ.Union[np.ndarray, jnp.ndarray]
+
+RaggedOrPacked = typ.TypeVar('RaggedOrPacked', typ.Tuple[NDArray, ...], NDArray)
+'''A per-site object in either of its two forms, ragged or packed, the same form in and out.
+
+Ragged is a tuple of ``d`` arrays (a list is accepted where a tuple is, and a tuple is returned); packed is one array
+with the site axis leading (a supercore, or packed vectors). A function annotated with it in several places takes
+them all in one form and returns that form; mixed forms are a structural error. The two words are the ones
+:py:func:`~t3toolbox.backend.packing.form_of` returns.'''
 
 is_ndarray = lambda x: isinstance(x, np.ndarray)
 if jax_available:
@@ -360,10 +369,11 @@ def xwhile(
 
 
 def xcat(
-        x: typ.Union[NDArray, typ.Sequence],  # array (concat on axis 0) or sequence (concat as tuples); same kind as y
-        y: typ.Union[NDArray, typ.Sequence],  # same kind as x
-) -> typ.Union[NDArray, typ.Tuple]:           # x and y concatenated
-    """Concatenate arrays or sequences.
+        x:  RaggedOrPacked,     # an array (joined on axis 0), or a tuple or a list (joined as a tuple); y's form
+        y:  RaggedOrPacked,     # x's form
+) -> RaggedOrPacked:            # x and y joined: one array, or a tuple
+    """Join two arrays on their first axis, or two sequences as one tuple (a list is taken as a tuple is). Mixed forms
+    raise a ``TypeError``.
     """
     if is_ndarray(x):
         if not is_ndarray(y):
@@ -376,18 +386,13 @@ def xcat(
     if not (isinstance(x, typ.Sequence) and isinstance(y, typ.Sequence)):
         raise TypeError('expected two sequences, got %s and %s' % (type(x).__name__, type(y).__name__))
 
-    if len(x) == 0:
-        return y
-    elif len(y) == 0:
-        return x
-    else:
-        return tuple(x) + tuple(y)
+    return tuple(x) + tuple(y)
 
 
 def xappend(
-        S: typ.Union[NDArray, typ.Sequence],  # array or sequence to append to
-        x,                                     # slice (if S is an array) or element (if S is a sequence)
-) -> typ.Union[NDArray, typ.Tuple]:            # S with x appended
+        S:  RaggedOrPacked,     # an array, or a tuple or a list
+        x:  NDArray,            # a slice of S (S an array) or an element (S a sequence)
+) -> RaggedOrPacked:            # S with x appended: one array, or a tuple
     """Append slice to array or element to sequence
     """
     if is_ndarray(S):
@@ -408,9 +413,9 @@ def xappend(
 
 
 def xprepend(
-        x,                                     # slice (if S is an array) or element (if S is a sequence)
-        S: typ.Union[NDArray, typ.Sequence],   # array or sequence to prepend to
-) -> typ.Union[NDArray, typ.Tuple]:            # S with x prepended
+        x:  NDArray,            # a slice of S (S an array) or an element (S a sequence)
+        S:  RaggedOrPacked,     # an array, or a tuple or a list
+) -> RaggedOrPacked:            # S with x prepended: one array, or a tuple
     """Prepend slice to array or element to sequence
     """
     if is_ndarray(S):
@@ -522,8 +527,7 @@ def load_core_families(
 
 def readonly_mask_copies(masks):
     """Defensive READ-ONLY numpy copies of a mask tuple, for storage in value-hashed aux objects:
-    an aliased writeable caller array mutated in place would leave a stale cached jit key
-    (the ``_weight_matrix`` precedent)."""
+    an aliased writeable caller array mutated in place would leave a stale cached jit key."""
     out = []
     for m in masks:
         c = np.array(m, copy=True)
@@ -548,7 +552,8 @@ class ExplicitEquality:
     - ``a.allclose(b[, rtol=, atol=])`` -- numerical equality of what the objects REPRESENT
       (per stack element; for frames: the base point, with ``safety.frames_equal`` answering the
       same-FRAME question);
-    - ``a.corewise_equal(b)`` -- bitwise equality of the stored representation;
+    - ``a.corewise_equal(b)`` -- bitwise equality of the stored representation (of a uniform
+      object: its masks, and its supercores on the real slots; the padding is not compared);
     - ``a is b`` -- object identity (``x == x`` is True via the identity fast path).
 
     Consequences: instances are **unhashable** (no dict keys / sets -- key by ``id(obj)`` and keep
@@ -563,11 +568,31 @@ class ExplicitEquality:
         raise TypeError(
             '%s does not define ==: say which equality you mean. a.allclose(b[, rtol=, atol=]) '
             'compares what the objects REPRESENT (numerically, per stack element); '
-            'a.corewise_equal(b) compares the stored representation bitwise; `a is b` is object '
+            'a.corewise_equal(b) compares the stored representation bitwise (a uniform object\'s '
+            'real slots); `a is b` is object '
             'identity. (Unhashable for the same reason -- key by id(obj) if you must.)'
             % type(self).__name__)
 
     __hash__ = None
+
+
+def _rebuilt(
+        cls:     type,                       # a pytree class whose constructor checks the structure
+        leaves:  typ.Sequence[object],       # the leaves jax rebuilds it from (tree_leaves of its children)
+        fields:  typ.Dict[str, object],      # the constructor's arguments, by name
+) -> object:                                 # an instance of cls
+    '''A pytree's unflatten that checks every real rebuild. jax rebuilds a pytree from placeholder leaves to read its
+    structure (older versions on every ``vmap``, newer ones when an ``in_axes`` does not match), which a checking
+    constructor would refuse; so the fields are set unchecked only when every leaf is one of jax's placeholders, a
+    bare ``object()`` or jax's own ``PytreeLeaf`` (read by its name, not imported). Any other rebuild, a ``tree_map``
+    among them, goes through the constructor.'''
+    if leaves and all(type(leaf) is object or (type(leaf).__name__ == 'PytreeLeaf'
+                                              and type(leaf).__module__.startswith('jax')) for leaf in leaves):
+        obj = object.__new__(cls)
+        for name, value in fields.items():
+            object.__setattr__(obj, name, value)
+        return obj
+    return cls(**fields)
 
 
 class ValueHashedMasks:
@@ -810,3 +835,14 @@ def prefix_mask(
     [1, 0, 0]
     """
     return np.arange(pad) < np.asarray(ranks)[..., None]
+
+
+def _supercore_real_slots(
+        apply_masks:  typ.Callable,                # ut3_apply_masks, ufv_apply_frame_masks or ufv_apply_variations_masks
+        supercores:   typ.Sequence[NDArray],       # the supercores (numpy, jax or tracers: only their shapes are read)
+        statics:      typ.Tuple,                   # (shape, masks): the rest of the .data that apply_masks takes
+) -> typ.Tuple[NDArray, ...]:                      # HOST bool, one per supercore, its shape: True on the real slots
+    """The elementwise masks of a uniform object's supercores: the mask chokepoint applied to host ones. Host
+    numpy, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions."""
+    real = apply_masks(tuple(np.ones(np.shape(sc)) for sc in supercores) + tuple(statics))
+    return tuple(np.asarray(r) != 0 for r in real)

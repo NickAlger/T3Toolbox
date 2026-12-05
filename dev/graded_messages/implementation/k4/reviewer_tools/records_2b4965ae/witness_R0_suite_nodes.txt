@@ -1,0 +1,833 @@
+records: 1952 nodes; hook errors: {'sampling_variables: ValueError': 4}
+auto-pack via BACK (K5)                                                  140 nodes in 22 files
+      tests/backend/test_curvature.py::TestRequiredSixthOperation::test_every_layout_builds_an_exact_model
+      tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_uniform_equals_ragged
+      tests/backend/test_optimizers.py::TestOracleSeam::test_a_query_given_the_models_held_runs_no_plain_sweep
+      tests/backend/test_optimizers.py::TestOracleSeam::test_point_data_reads_garbage_padding_as_nothing
+      tests/backend/test_optimizers.py::TestOracleSeam::test_the_acceptance_compares_like_with_like
+      tests/backend/test_optimizers.py::TestSwitchNewton::test_forced_at_zero_is_exact
+      tests/backend/test_optimizers.py::TestSwitchNewton::test_threshold_disabled_is_gauss_newton
+      tests/backend/test_padded_start.py::TestFrameStructure::test_accepts_the_frame_and_the_aligned_frame
+      tests/backend/test_padded_start.py::TestFrameStructure::test_uniform_rejections
+      tests/backend/test_padded_start.py::TestMemberTiming::test_no_pass
+      tests/backend/test_padded_start.py::TestMemberTiming::test_public_loops_and_padded_start_are_unchanged
+      tests/backend/test_padded_start.py::TestMemberTiming::test_the_start_frame_is_synchronized_first
+      tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+      tests/backend/test_padded_start.py::TestNewtonKeywords::test_padded_from_is_the_padded_start
+      tests/backend/test_padded_start.py::TestNewtonKeywords::test_the_cone
+      tests/backend/test_padded_start.py::TestNewtonKeywords::test_zero_padded_passes_start_from_the_hint_free_frame
+      tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_row_zero_carries_the_passes
+      tests/backend/test_padded_start.py::TestSeamNumerics::test_probe_derivatives_uniform_against_ragged
+      tests/backend/test_padded_start.py::TestSeamNumerics::test_shared_one_pass
+      tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+      tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_the_uniform_helper_ignores_garbage_in_the_old_centers
+      tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_the_uniform_helper_reads_real_slots_anywhere
+      tests/backend/test_uniform_curvature.py::TestUniformDerivativeKindsExactLocalModel::test_every_exact_action_per_element
+      tests/backend/test_uniform_curvature.py::TestUniformDerivativeKindsExactLocalModel::test_garbage_in_the_frame_padding
+      tests/backend/test_uniform_curvature.py::TestUniformDerivativeKindsExactLocalModel::test_shared_uniform_subcase
+      tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_every_exact_action_per_element
+      tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_flat_slots
+      tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_garbage_in_the_frame_padding
+      tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_m27_the_exact_gradient_is_the_gauss_newton_gradient
+      tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_problem_path_matches_the_ragged_problem_densely
+      tests/backend/test_uniform_curvature.py::TestUniformExactNewton::test_restart_backend_and_frontend
+      tests/backend/test_uniform_curvature.py::TestUniformExactNewton::test_tt_slack_start_backend_and_frontend
+      tests/backend/test_uniform_curvature.py::TestUniformExactNewton::test_tucker_slack_start_backend_and_frontend
+      tests/backend/test_uniform_curvature.py::TestUniformGeometryExactMembers::test_the_frame_masks_at_tt_slack_through_the_model
+      tests/backend/test_uniform_curvature.py::TestUniformKStackedGaussNewton::test_forward_and_gn_hvp_on_a_tangent_stack
+      tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_every_exact_action_per_element
+      tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_garbage_in_the_frame_padding
+      tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_shared_uniform_subcase
+      tests/backend/test_uniform_curvature.py::TestUniformPlainKindsTwoHole::test_per_element_vs_ragged
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_against_the_dense_lagrangian_hessian
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_every_exact_action_per_element
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_garbage_in_the_frame_padding
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_m27_the_exact_gradient_is_the_gauss_newton_gradient
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_padded_shared_restart
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_quadratic_form_is_the_second_derivative_along_the_shared_retraction
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_the_frame_masks_at_tt_slack_through_the_model
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_the_shared_retraction_is_second_order_here
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactNewton::test_group_ceiling_full_rank_start_is_the_ragged_run
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactNewton::test_group_ceiling_restart_backend_and_frontend
+      tests/backend/test_uniform_curvature.py::TestUniformSharedExactNewton::test_zero_padded_shared_restart
+      tests/backend/test_uniform_fitting.py::TestPackSampleAndData::test_the_forms
+      tests/backend/test_uniform_fitting.py::TestSlackPaddedStart::test_optimizers_run_from_a_slack_padded_x0
+      tests/backend/test_uniform_fitting.py::TestUniformMinimalRank::test_a_local_model_at_a_nonminimal_point
+      tests/backend/test_uniform_fitting.py::TestUniformMinimalRank::test_optimizer_runs_after_minimal
+      tests/backend/test_uniform_fitting.py::TestUniformOptimizers::test_adam_descends
+      tests/backend/test_uniform_fitting.py::TestUniformOptimizers::test_gradient_descent_matches_ragged
+      tests/backend/test_uniform_fitting.py::TestUniformOptimizers::test_mc_sgd_matches_ragged_and_descends
+      tests/backend/test_uniform_fitting.py::TestUniformOptimizers::test_newton_cg_matches_ragged
+      tests/backend/test_uniform_fitting.py::TestUniformProblem::test_derivative_kinds_match_ragged
+      tests/backend/test_uniform_fitting.py::TestUniformProblem::test_plain_kinds_match_ragged
+      tests/backend/test_zero_reference.py::TestLayerIndependence::test_reference_is_layer_independent
+      tests/backend/test_zero_reference.py::TestLayerIndependence::test_seeded_pairs_track
+      tests/backend/test_zero_reference.py::TestReferenceResolution::test_none_is_the_geometrys_own
+      tests/test_aligned_padded_frame_frontend.py::TestTwinsAreTheirBackendCalls::test_newton_cg_padded_from
+      tests/test_block_sums.py::TestAgainstDenseSums::test_engine_and_oracle
+      tests/test_contractions_sharding.py::TestTheEngineShardsOverW::test_g_and_Kp_shard_over_W
+      tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_equal_to_ragged_on_real_parts_with_exact_masks_and_garbage_in_the_padding
+      tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_the_method_equals_the_function_and_the_ragged_method
+      tests/test_dispatch.py::TestAlignmentTiming::test_timing_adds_no_program
+      tests/test_dispatch.py::TestCurvatureJvpOracle::test_uniform_probe_two_hole_at_jets_is_the_jvp_of_its_transpose
+      tests/test_dispatch.py::TestDispatch::test_an_eager_uniform_call_twice_compiles_nothing_the_second_time
+      tests/test_dispatch.py::TestDispatch::test_jit_derivative_kind_two_holes
+      tests/test_dispatch.py::TestDispatch::test_jit_plain_kind_two_holes
+      tests/test_dispatch.py::TestDispatch::test_jit_sampling_variables_on_the_uniform_layout
+      tests/test_dispatch.py::TestDispatch::test_jit_shared_uniform_exact
+      tests/test_dispatch.py::TestDispatch::test_jit_the_least_squares_oracle
+      tests/test_dispatch.py::TestDispatch::test_jit_the_sampling_functions
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_exact_local_model_is_one_cache_key
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_exact_ops
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_optimizer_wholestep
+      tests/test_dispatch.py::TestDispatch::test_jit_ut3_unscale_coordinates
+      tests/test_dispatch.py::TestDispatch::test_uniform_exact_newton_cg_use_jit
+      tests/test_dispatch.py::TestJetDtypeUnderX64::test_float32_in_float32_out
+      tests/test_dispatch.py::TestNewtonTiming::test_use_jit_uniform_padded
+      tests/test_dispatch.py::TestPaddedStartSeam::test_members_and_padded_start
+      tests/test_dispatch.py::TestPaddedStartSeam::test_uniform_use_jit_runs_the_alignment_jitted
+      tests/test_dispatch.py::TestSwitchNewton::test_use_jit_shared_uniform
+      tests/test_dispatch.py::TestSwitchNewton::test_use_jit_uniform
+      tests/test_engine_data_space.py::TestAZeroWeightDeletesASample::test_f_g_and_the_gauss_newton_terms
+      tests/test_engine_data_space.py::TestTheCheck::test_a_packed_object_has_the_edge_N
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_a_weight_whose_padding_would_overflow_when_squared
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_finite_junk_in_the_padding_of_y_and_the_full_weight
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_mixed_edges
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_modes_with_different_size_1_axes
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_y_and_the_weight_constant_over_the_edge
+      tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models
+      tests/test_fitting.py::TestExactLocalModel::test_shared_uniform_matches_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_uniform_matches_the_backend_exact_local_model
+      tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_gauss_newton_regularized_numbers_unchanged
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+      tests/test_least_squares_oracle.py::TestQuery::test_the_uniform_layout_after_pack_batch
+      tests/test_least_squares_oracle.py::TestTheBatch::test_take
+      tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_computed_names_is_what_the_engine_runs
+      tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_frontend_is_the_backend_run_bitwise
+      tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_shared_restart_through_the_uniform_frontend
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_apply_derivatives
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_entries_derivatives
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_apply
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_probe
+      tests/test_optimizers_frontend.py::TestFrontendSwitchNewton::test_a_switch_run_is_the_backend_run
+      tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point
+      tests/test_oracle_data_space.py::TestAZeroWeightDeletesASample::test_f_g_and_JtJp_are_those_of_the_batch_without_it
+      tests/test_oracle_data_space.py::TestFResolution::test_against_a_dense_sum_over_zs_shape
+      tests/test_oracle_data_space.py::TestPacking::test_garbage_in_the_packed_padding_changes_nothing
+      tests/test_oracle_data_space.py::TestPacking::test_pack_batch_packs_the_weight_by_the_rule_of_y
+      tests/test_oracle_data_space.py::TestStackedDataAreSeparateFits::test_each_element_is_its_own_fit
+      tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_inf_and_nan_in_the_padding_of_a_packed_y_and_full_weight_are_read_by_nothing
+      tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked
+      tests/test_sampling_functions.py::TestTheCoreSizesOfTheDirections::test_a_core_axis_of_size_one_raises
+      tests/test_sampling_functions.py::TestTheUniformTwins::test_the_point_twins
+      tests/test_sampling_functions.py::TestTheUniformTwins::test_the_tangent_twins
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets
+      tests/test_sampling_uniform.py::TestEquivalence::test_the_covering_design
+      tests/test_sampling_uniform.py::TestEquivalence::test_the_maximal_case_of_each_kind
+      tests/test_sampling_uniform.py::TestHeld::test_held_variables_with_garbage_padding
+      tests/test_sampling_uniform.py::TestKpAtTTSlack::test_the_directions_take_the_frames_masks
+      tests/test_sampling_uniform.py::TestKpAtTTSlack::test_without_the_directions_and_exit_masks_the_padding_is_not_zero
+      tests/test_sampling_uniform.py::TestKpAtTTSlack::test_without_the_sample_and_exit_masks_the_padding_is_not_zero
+      tests/test_sampling_uniform.py::TestPackedJets::test_a_packing_zero_is_a_coefficient
+      tests/test_sampling_uniform.py::TestPackedJets::test_a_ragged_sample_is_packed_by_the_engine
+      tests/test_sampling_uniform.py::TestTheUniformStackCheck::test_a_mask_of_another_C
+      tests/test_sampling_uniform.py::TestTheUniformStackCheck::test_a_size_1_C_on_one_supercore
+      tests/test_sampling_uniform.py::TestTheUniformStackCheck::test_a_wrong_d_or_N_of_the_packed_sample
+      tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+      tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+      tests/test_uniform_probing.py::TestTransposeOutputHygiene::test_corewise_transposes
+      tests/test_uniform_probing.py::TestTransposeOutputHygiene::test_tangent_transposes
+auto-pack via FRONT (K4)                                                 100 nodes in 14 files
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_apply_accepts_both
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_derivatives_mirrors_and_agrees
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_mirrors_and_agrees
+      tests/test_aligned_padded_frame_frontend.py::TestNewtonValidation::test_structural_messages
+      tests/test_aligned_padded_frame_frontend.py::TestTwinsAreTheirBackendCalls::test_newton_cg_padded_from
+      tests/test_aligned_padded_frame_frontend.py::TestZeroOldPoint::test_newton_cg
+      tests/test_data_preparation.py::TestRescaleCoordinates::test_the_methods_raise_on_scales_of_the_wrong_form
+      tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_the_method_equals_the_function_and_the_ragged_method
+      tests/test_dispatch.py::TestAlignedPaddedFrameFrontend::test_newton_cg_keywords
+      tests/test_dispatch.py::TestDispatch::test_jit_exact_frontend_local_model
+      tests/test_dispatch.py::TestDispatch::test_jit_shared_uniform_exact
+      tests/test_dispatch.py::TestDispatch::test_jit_shared_uniform_local_model
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_corewise_transpose
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_local_model
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_probing
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_weighted_gn_model
+      tests/test_dispatch.py::TestDispatch::test_jit_ut3_unscale_coordinates
+      tests/test_dispatch.py::TestDispatch::test_uniform_exact_newton_cg_use_jit
+      tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_every_kind_builds_exact
+      tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models
+      tests/test_fitting.py::TestExactLocalModel::test_shared_uniform_matches_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_uniform_matches_the_backend_exact_local_model
+      tests/test_fitting.py::TestLocalModel::test_uniform_regularizer
+      tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization
+      tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_gauss_newton_regularized_numbers_unchanged
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_same_frame_guard
+      tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+      tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences
+      tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default
+      tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_frontend_is_the_backend_run_bitwise
+      tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_options_with_no_effect_and_unbuilt_geometries_raise
+      tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_shared_restart_through_the_uniform_frontend
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_apply_derivatives
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_entries_derivatives
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_apply
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_probe
+      tests/test_optimizers_frontend.py::TestFrontendHeadsAndKeywords::test_newton_cg_timing_runs
+      tests/test_optimizers_frontend.py::TestFrontendSwitchNewton::test_a_switch_run_is_the_backend_run
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_gradient_descent_matches_ragged
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_mc_sgd_and_adam_adapters
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_newton_cg_recovers
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_nonminimal_x0_handled_transparently
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_per_mode_weight_recovers
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_regularizer_matches_ragged_and_garbage_robust
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_verbose_display_matches_ragged
+      tests/test_optimizers_frontend.py::TestOneKindAndOrderPerFit::test_a_drawn_batch_of_another_kind_or_order
+      tests/test_optimizers_frontend.py::TestReview4aChecks::test_a_shared_geometrys_given_frame_must_be_tied
+      tests/test_optimizers_frontend.py::TestReview4aChecks::test_shared_retract_reuses_the_builds_companion
+      tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point
+      tests/test_optimizers_frontend.py::TestTheTranslation::test_a_packed_old_probe_dataset_on_a_uniform_start_is_the_ragged_one
+      tests/test_optimizers_frontend.py::TestTheTranslation::test_newton_cg_weight_forms_and_kinds
+      tests/test_optimizers_frontend.py::TestTheTranslation::test_stochastic_draws_the_scale_and_the_batch_argument
+      tests/test_oracle_sweep.py::TestExactHessianOracleSweep::test_full_sweep
+      tests/test_oracle_sweep.py::TestO1UniformOracleSweep::test_full_sweep
+      tests/test_oracle_sweep.py::TestO2ModelOracleSweep::test_full_sweep
+      tests/test_oracle_sweep.py::TestO2OptimizerOracleSweep::test_pairwise_subset
+      tests/test_ragged_sequences.py::TestTheReleasedCallForm::test_entries_derivatives
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets
+      tests/test_sharing.py::TestUniformSharedGeometry::test_model_invariants_match_ragged
+      tests/test_sharing.py::TestUniformSharedGeometry::test_trajectories_match_ragged_and_recovery_stays_tied
+      tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+      tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+      tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_apply_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_probe_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_apply_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_entries_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_probe_corewise
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_corewise_garbage_robust
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_corewise_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_apply
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_probe
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_apply
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_entries
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_probe
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_apply_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_probe_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_sum_over_probes_is_W_sum
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_transpose_masks_are_gauge
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_apply_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_entries_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_probe_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_sum_over_probes_is_W_sum
+      tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_apply_entries
+      tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_probe
+      tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_apply_and_probe
+auto-unpack via BACK                                                       5 nodes in 3 files
+      tests/test_dispatch.py::TestDispatch::test_jit_the_sampling_functions
+      tests/test_sampling_functions.py::TestTheUniformTwins::test_the_point_twins
+      tests/test_sampling_functions.py::TestTheUniformTwins::test_the_tangent_twins
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets
+auto-unpack via FRONT                                                     27 nodes in 7 files
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_derivatives_mirrors_and_agrees
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_mirrors_and_agrees
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_probing
+      tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+      tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences
+      tests/test_oracle_sweep.py::TestO1UniformOracleSweep::test_full_sweep
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_probe
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_probe
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_probe_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_sum_over_probes_is_W_sum
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_transpose_masks_are_gauge
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_probe_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_sum_over_probes_is_W_sum
+      tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_probe
+      tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_apply_and_probe
+engine-u given a sequence (via BACK)                                      14 nodes in 7 files
+      tests/backend/test_uniform_curvature.py::TestUniformPlainKindsTwoHole::test_per_element_vs_ragged
+      tests/test_dispatch.py::TestCurvatureJvpOracle::test_uniform_probe_two_hole_at_jets_is_the_jvp_of_its_transpose
+      tests/test_dispatch.py::TestDispatch::test_jit_plain_kind_two_holes
+      tests/test_dispatch.py::TestDispatch::test_jit_the_sampling_functions
+      tests/test_dispatch.py::TestJetDtypeUnderX64::test_float32_in_float32_out
+      tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked
+      tests/test_sampling_functions.py::TestTheUniformTwins::test_the_point_twins
+      tests/test_sampling_functions.py::TestTheUniformTwins::test_the_tangent_twins
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets
+      tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+      tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+      tests/test_uniform_probing.py::TestTransposeOutputHygiene::test_corewise_transposes
+      tests/test_uniform_probing.py::TestTransposeOutputHygiene::test_tangent_transposes
+engine-u given a sequence (via FRONT)                                     46 nodes in 8 files
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_apply_accepts_both
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_derivatives_mirrors_and_agrees
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_mirrors_and_agrees
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_corewise_transpose
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_probing
+      tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+      tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences
+      tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default
+      tests/test_oracle_sweep.py::TestO1UniformOracleSweep::test_full_sweep
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets
+      tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+      tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+      tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_apply_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_probe_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_apply_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_entries_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_probe_corewise
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_corewise_garbage_robust
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_corewise_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_apply
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_probe
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_apply
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_entries
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_probe
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_apply_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_probe_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_sum_over_probes_is_W_sum
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_transpose_masks_are_gauge
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_apply_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_entries_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_probe_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_sum_over_probes_is_W_sum
+      tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_apply_entries
+      tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_probe
+      tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_apply_and_probe
+engine-u given a sequence (via none)                                      11 nodes in 5 files
+      tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+      tests/test_engine_data_space.py::TestAZeroWeightDeletesASample::test_f_g_and_the_gauss_newton_terms
+      tests/test_engine_data_space.py::TestTheCheck::test_a_packed_object_has_the_edge_N
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_a_weight_whose_padding_would_overflow_when_squared
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_finite_junk_in_the_padding_of_y_and_the_full_weight
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_mixed_edges
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_modes_with_different_size_1_axes
+      tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_y_and_the_weight_constant_over_the_edge
+      tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_computed_names_is_what_the_engine_runs
+      tests/test_sampling_functions.py::TestTheCoreSizesOfTheDirections::test_a_core_axis_of_size_one_raises
+      tests/test_sampling_uniform.py::TestPackedJets::test_a_ragged_sample_is_packed_by_the_engine
+prepare_batch given a packed batch for a uniform point (unchecked today)     5 nodes in 3 files
+      tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+      tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point
+      tests/test_ragged_sequences.py::TestTheUniformLayer::test_a_dtype_that_is_not_an_integer_one_is_refused
+prepare_batch packs a ragged batch for a uniform point                    53 nodes in 7 files
+      tests/test_aligned_padded_frame_frontend.py::TestNewtonValidation::test_structural_messages
+      tests/test_aligned_padded_frame_frontend.py::TestTwinsAreTheirBackendCalls::test_newton_cg_padded_from
+      tests/test_aligned_padded_frame_frontend.py::TestZeroOldPoint::test_newton_cg
+      tests/test_dispatch.py::TestAlignedPaddedFrameFrontend::test_newton_cg_keywords
+      tests/test_dispatch.py::TestDispatch::test_jit_exact_frontend_local_model
+      tests/test_dispatch.py::TestDispatch::test_jit_shared_uniform_exact
+      tests/test_dispatch.py::TestDispatch::test_jit_shared_uniform_local_model
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_local_model
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_weighted_gn_model
+      tests/test_dispatch.py::TestDispatch::test_uniform_exact_newton_cg_use_jit
+      tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_every_kind_builds_exact
+      tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models
+      tests/test_fitting.py::TestExactLocalModel::test_shared_uniform_matches_the_backend_exact_local_model
+      tests/test_fitting.py::TestExactLocalModel::test_uniform_matches_the_backend_exact_local_model
+      tests/test_fitting.py::TestLocalModel::test_uniform_regularizer
+      tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization
+      tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_gauss_newton_regularized_numbers_unchanged
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+      tests/test_fitting.py::TestUniformLayerLocalModel::test_same_frame_guard
+      tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_frontend_is_the_backend_run_bitwise
+      tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_options_with_no_effect_and_unbuilt_geometries_raise
+      tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_shared_restart_through_the_uniform_frontend
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_apply_derivatives
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_entries_derivatives
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_apply
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_entries
+      tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_probe
+      tests/test_optimizers_frontend.py::TestFrontendHeadsAndKeywords::test_newton_cg_timing_runs
+      tests/test_optimizers_frontend.py::TestFrontendSwitchNewton::test_a_switch_run_is_the_backend_run
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_gradient_descent_matches_ragged
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_mc_sgd_and_adam_adapters
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_newton_cg_recovers
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_nonminimal_x0_handled_transparently
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_per_mode_weight_recovers
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_regularizer_matches_ragged_and_garbage_robust
+      tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_verbose_display_matches_ragged
+      tests/test_optimizers_frontend.py::TestOneKindAndOrderPerFit::test_a_drawn_batch_of_another_kind_or_order
+      tests/test_optimizers_frontend.py::TestReview4aChecks::test_a_shared_geometrys_given_frame_must_be_tied
+      tests/test_optimizers_frontend.py::TestReview4aChecks::test_shared_retract_reuses_the_builds_companion
+      tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point
+      tests/test_optimizers_frontend.py::TestTheTranslation::test_a_packed_old_probe_dataset_on_a_uniform_start_is_the_ragged_one
+      tests/test_optimizers_frontend.py::TestTheTranslation::test_newton_cg_weight_forms_and_kinds
+      tests/test_optimizers_frontend.py::TestTheTranslation::test_stochastic_draws_the_scale_and_the_batch_argument
+      tests/test_oracle_sweep.py::TestExactHessianOracleSweep::test_full_sweep
+      tests/test_oracle_sweep.py::TestO2ModelOracleSweep::test_full_sweep
+      tests/test_oracle_sweep.py::TestO2OptimizerOracleSweep::test_pairwise_subset
+      tests/test_ragged_sequences.py::TestTheReleasedCallForm::test_entries
+      tests/test_ragged_sequences.py::TestTheReleasedCallForm::test_entries_derivatives
+      tests/test_sharing.py::TestUniformSharedGeometry::test_model_invariants_match_ragged
+      tests/test_sharing.py::TestUniformSharedGeometry::test_trajectories_match_ragged_and_recovery_stays_tied
+uniform method given a bare array                                         34 nodes in 9 files
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_apply_accepts_both
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_derivatives_mirrors_and_agrees
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_mirrors_and_agrees
+      tests/test_data_preparation.py::TestRescaleCoordinates::test_the_methods_raise_on_scales_of_the_wrong_form
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_corewise_transpose
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_probing
+      tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+      tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises
+      tests/test_frontend_sampling.py::TestTheChecks::test_entries_takes_no_order_and_converts_a_nested_list
+      tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default
+      tests/test_oracle_sweep.py::TestO1UniformOracleSweep::test_full_sweep
+      tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_either_form
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36
+      tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+      tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+      tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_apply_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_entries_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_apply_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_entries_corewise
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_corewise_garbage_robust
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_corewise_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_entries
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_apply_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_entries_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_apply_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_entries_transpose_adjoint
+uniform method given a sequence                                           54 nodes in 10 files
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_apply_accepts_both
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_derivatives_mirrors_and_agrees
+      tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_mirrors_and_agrees
+      tests/test_data_preparation.py::TestRescaleCoordinates::test_the_methods_raise_on_scales_of_the_wrong_form
+      tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_the_method_equals_the_function_and_the_ragged_method
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_corewise_transpose
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives
+      tests/test_dispatch.py::TestDispatch::test_jit_uniform_probing
+      tests/test_dispatch.py::TestDispatch::test_jit_ut3_unscale_coordinates
+      tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes
+      tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences
+      tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises
+      tests/test_frontend_sampling.py::TestTheChecks::test_an_integer_order_raises_a_type_error
+      tests/test_frontend_sampling.py::TestTheChecks::test_entries_takes_no_order_and_converts_a_nested_list
+      tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default
+      tests/test_oracle_sweep.py::TestO1UniformOracleSweep::test_full_sweep
+      tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_either_form
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36
+      tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets
+      tests/test_transposes_typed.py::TestTheInputLaw::test_all_42
+      tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets
+      tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_apply_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_probe_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_apply_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_entries_corewise
+      tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_probe_corewise
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_corewise_garbage_robust
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_corewise_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_forward_garbage_robust
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_exact_masks
+      tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_garbage_robust
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_apply
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentForward::test_probe
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_apply
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_entries
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_no_probe_stack
+      tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_probe
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_apply_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_probe_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_sum_over_probes_is_W_sum
+      tests/test_uniform_probing.py::TestUT3TangentTranspose::test_transpose_masks_are_gauge
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_apply_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_entries_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_probe_transpose_adjoint
+      tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_sum_over_probes_is_W_sum
+      tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_apply_entries
+      tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_probe
+      tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_apply_and_probe
+      tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_entries
+by (site, detail, tier, entry):
+       794  ('as_index', 'packed', 'FRONT', 'uniform_manifold:entries')
+       531  ('as_index', 'packed', 'FRONT', 'uniform_manifold:entries_transpose')
+       138  ('as_index', 'packed', 'FRONT', 'uniform_tucker_tensor_train:entries')
+         3  ('as_index', 'packed', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_hessian')
+         4  ('as_index', 'packed', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_tangent')
+       266  ('as_index', 'packed', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_transpose')
+         1  ('as_index', 'ragged', 'FRONT', 'uniform_manifold:entries')
+         1  ('as_index', 'ragged', 'FRONT', 'uniform_manifold:entries_transpose')
+        22  ('as_index', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:entries')
+         1  ('as_index', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_hessian')
+         1  ('as_index', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_tangent')
+         1  ('as_index', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_transpose')
+        24  ('auto-pack', 'ragged', 'BACK', 'data_preparation:ut3_unscale_coordinates')
+       237  ('auto-pack', 'ragged', 'BACK', 'sampling_variables:sampling_variables')
+       935  ('auto-pack', 'ragged', 'BACK', 'uniform_fitting:pack_batch')
+         1  ('auto-pack', 'ragged', 'BACK', 'uniform_fitting:pack_sample')
+        10  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_apply')
+        25  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_apply_corewise_hessian')
+        10  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_apply_corewise_tangent')
+       109  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_apply_corewise_transpose')
+        10  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_probe')
+        58  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_probe_corewise_hessian')
+        10  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_probe_corewise_tangent')
+       222  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_probe_corewise_transpose')
+        13  ('auto-pack', 'ragged', 'BACK', 'utv_sampling:utv_apply')
+       181  ('auto-pack', 'ragged', 'BACK', 'utv_sampling:utv_apply_transpose')
+        10  ('auto-pack', 'ragged', 'BACK', 'utv_sampling:utv_probe')
+       368  ('auto-pack', 'ragged', 'BACK', 'utv_sampling:utv_probe_transpose')
+      1343  ('auto-pack', 'ragged', 'FRONT', 'fitting:local_model')
+         2  ('auto-pack', 'ragged', 'FRONT', 'fitting:prepare_batch')
+       659  ('auto-pack', 'ragged', 'FRONT', 'optimizers:wrapper')
+      2377  ('auto-pack', 'ragged', 'FRONT', 'uniform_manifold:apply')
+      1590  ('auto-pack', 'ragged', 'FRONT', 'uniform_manifold:apply_transpose')
+      1621  ('auto-pack', 'ragged', 'FRONT', 'uniform_manifold:probe')
+      2182  ('auto-pack', 'ragged', 'FRONT', 'uniform_manifold:probe_transpose')
+       426  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:apply')
+         6  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_hessian')
+         8  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_tangent')
+       791  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_transpose')
+       294  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:probe')
+        12  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_hessian')
+         9  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_tangent')
+      1060  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_transpose')
+         8  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:unscale_coordinates')
+       228  ('auto-pack', 'ragged', 'none', '-')
+        10  ('auto-unpack', 'ut3_sampling.py', 'BACK', 'ut3_sampling:ut3_probe')
+        10  ('auto-unpack', 'ut3_sampling.py', 'BACK', 'ut3_sampling:ut3_probe_corewise_tangent')
+       294  ('auto-unpack', 'ut3_sampling.py', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         9  ('auto-unpack', 'ut3_sampling.py', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_tangent')
+        10  ('auto-unpack', 'utv_sampling.py', 'BACK', 'utv_sampling:utv_probe')
+      1621  ('auto-unpack', 'utv_sampling.py', 'FRONT', 'uniform_manifold:probe')
+         3  ('back-batch', 'bopt.adam tier=lib:_callTestMethod form=ragged', 'none', '-')
+         1  ('back-batch', 'bopt.adam tier=lib:pack_batch form=packed', 'none', '-')
+         5  ('back-batch', 'bopt.adam tier=unseen-line form=ragged', 'none', '-')
+         4  ('back-batch', 'bopt.flat_draw tier=unseen-line form=ragged', 'none', '-')
+        15  ('back-batch', 'bopt.gradient_descent tier=lib:pack_batch form=packed', 'none', '-')
+        32  ('back-batch', 'bopt.gradient_descent tier=unseen-line form=ragged', 'none', '-')
+         1  ('back-batch', 'bopt.local_model tier=lib:_callSetUp form=ragged', 'none', '-')
+         7  ('back-batch', 'bopt.local_model tier=lib:_callTestMethod form=ragged', 'none', '-')
+         4  ('back-batch', 'bopt.local_model tier=lib:draw form=ragged', 'none', '-')
+       130  ('back-batch', 'bopt.local_model tier=lib:pack_batch form=packed', 'none', '-')
+       143  ('back-batch', 'bopt.local_model tier=unseen-line form=packed', 'none', '-')
+       826  ('back-batch', 'bopt.local_model tier=unseen-line form=ragged', 'none', '-')
+         4  ('back-batch', 'bopt.mc_sgd tier=lib:_callTestMethod form=ragged', 'none', '-')
+         2  ('back-batch', 'bopt.mc_sgd tier=lib:pack_batch form=packed', 'none', '-')
+        10  ('back-batch', 'bopt.mc_sgd tier=unseen-line form=ragged', 'none', '-')
+         7  ('back-batch', 'bopt.newton_cg tier=lib:_callTestMethod form=ragged', 'none', '-')
+        89  ('back-batch', 'bopt.newton_cg tier=lib:pack_batch form=packed', 'none', '-')
+         2  ('back-batch', 'bopt.newton_cg tier=lib:tree_map form=packed', 'none', '-')
+         8  ('back-batch', 'bopt.newton_cg tier=lib:tree_map form=ragged', 'none', '-')
+       442  ('back-batch', 'bopt.newton_cg tier=unseen-line form=ragged', 'none', '-')
+         1  ('back-batch', 'pack_batch tier=lib:_callSetUp form=ragged', 'none', '-')
+       259  ('back-batch', 'pack_batch tier=lib:_callTestMethod form=ragged', 'none', '-')
+        15  ('back-batch', 'pack_batch tier=lib:pack_batch form=packed', 'none', '-')
+         7  ('back-batch', 'pack_batch tier=unseen-line form=packed', 'none', '-')
+       354  ('back-batch', 'pack_batch tier=unseen-line form=ragged', 'none', '-')
+        31  ('back-batch', 'query tier=back form=ragged', 'none', '-')
+         6  ('back-batch', 'query tier=lib:_callTestMethod form=packed', 'none', '-')
+       577  ('back-batch', 'query tier=lib:_callTestMethod form=ragged', 'none', '-')
+       178  ('back-batch', 'query tier=lib:pack_batch form=packed', 'none', '-')
+        13  ('back-batch', 'query tier=lib:tree_map form=ragged', 'none', '-')
+         3  ('back-batch', 'query tier=lib:unflatten form=packed', 'none', '-')
+         5  ('back-batch', 'query tier=lib:unflatten form=ragged', 'none', '-')
+       104  ('back-batch', 'query tier=unseen-line form=packed', 'none', '-')
+      1901  ('back-batch', 'query tier=unseen-line form=ragged', 'none', '-')
+         3  ('check_sample', 'apply packed', 'FRONT', 'uniform_tucker_tensor_train:apply')
+         2  ('check_sample', 'apply packed', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_tangent')
+      2380  ('check_sample', 'apply ragged', 'FRONT', 'uniform_manifold:apply')
+      1590  ('check_sample', 'apply ragged', 'FRONT', 'uniform_manifold:apply_transpose')
+       429  ('check_sample', 'apply ragged', 'FRONT', 'uniform_tucker_tensor_train:apply')
+         6  ('check_sample', 'apply ragged', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_hessian')
+         8  ('check_sample', 'apply ragged', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_tangent')
+       791  ('check_sample', 'apply ragged', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_transpose')
+       795  ('check_sample', 'entries packed', 'FRONT', 'uniform_manifold:entries')
+       532  ('check_sample', 'entries packed', 'FRONT', 'uniform_manifold:entries_transpose')
+       160  ('check_sample', 'entries packed', 'FRONT', 'uniform_tucker_tensor_train:entries')
+         4  ('check_sample', 'entries packed', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_hessian')
+         5  ('check_sample', 'entries packed', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_tangent')
+       267  ('check_sample', 'entries packed', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_transpose')
+         4  ('check_sample', 'probe packed', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         2  ('check_sample', 'probe packed', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_tangent')
+      1624  ('check_sample', 'probe ragged', 'FRONT', 'uniform_manifold:probe')
+      1091  ('check_sample', 'probe ragged', 'FRONT', 'uniform_manifold:probe_transpose')
+       298  ('check_sample', 'probe ragged', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         6  ('check_sample', 'probe ragged', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_hessian')
+        13  ('check_sample', 'probe ragged', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_tangent')
+       530  ('check_sample', 'probe ragged', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_transpose')
+         3  ('engine-u', 'apply sample=packed y=None full=None', 'BACK', 'ut3_sampling:ut3_apply')
+         3  ('engine-u', 'apply sample=packed y=None full=None', 'BACK', 'ut3_sampling:ut3_apply_corewise_tangent')
+         3  ('engine-u', 'apply sample=packed y=None full=None', 'BACK', 'utv_sampling:utv_apply')
+         3  ('engine-u', 'apply sample=packed y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:apply')
+         2  ('engine-u', 'apply sample=packed y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_tangent')
+        10  ('engine-u', 'apply sample=packed y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:sum')
+         6  ('engine-u', 'apply sample=packed y=None full=None held=Jp:packed', 'BACK', 'ut3_sampling:ut3_apply_corewise_transpose')
+         6  ('engine-u', 'apply sample=packed y=None full=None held=Jp:packed', 'BACK', 'utv_sampling:utv_apply_transpose')
+        22  ('engine-u', 'apply sample=packed y=None full=None held=r:packed', 'BACK', 'ut3_sampling:ut3_apply_corewise_hessian')
+        37  ('engine-u', 'apply sample=packed y=packed full=None', 'BACK', 'fitting:query')
+       204  ('engine-u', 'apply sample=packed y=packed full=None', 'BACK', 'optimizers:adam')
+        48  ('engine-u', 'apply sample=packed y=packed full=None', 'BACK', 'optimizers:gradient_descent')
+        97  ('engine-u', 'apply sample=packed y=packed full=None', 'BACK', 'optimizers:local_model')
+       107  ('engine-u', 'apply sample=packed y=packed full=None', 'BACK', 'optimizers:mc_sgd')
+       127  ('engine-u', 'apply sample=packed y=packed full=None', 'BACK', 'optimizers:newton_cg')
+         2  ('engine-u', 'apply sample=packed y=packed full=None', 'BACK', 'optimizers:point_objective')
+       489  ('engine-u', 'apply sample=packed y=packed full=None', 'FRONT', 'fitting:local_model')
+      2622  ('engine-u', 'apply sample=packed y=packed full=None', 'FRONT', 'optimizers:wrapper')
+       278  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'functools:__get__')
+       200  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:adam')
+        84  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:curvature_hvp')
+        81  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:curvature_quadratic')
+        34  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:gn_quadratic')
+        18  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:gradient')
+        41  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:gradient_descent')
+        90  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:hvp')
+       206  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:mc_sgd')
+       213  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:newton_cg')
+       156  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:quadratic')
+        18  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:curvature_hessian')
+        18  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:curvature_quadratic')
+       279  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:gn_hessian')
+       559  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:gn_quadratic')
+       378  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:hessian')
+       264  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:jacobian')
+       378  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:quadratic')
+      2873  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'optimizers:wrapper')
+        62  ('engine-u', 'apply sample=packed y=packed full=packed', 'BACK', 'fitting:query')
+        39  ('engine-u', 'apply sample=packed y=packed full=packed', 'none', '-')
+        10  ('engine-u', 'apply sample=ragged y=None full=None', 'BACK', 'ut3_sampling:ut3_apply')
+        10  ('engine-u', 'apply sample=ragged y=None full=None', 'BACK', 'ut3_sampling:ut3_apply_corewise_tangent')
+        13  ('engine-u', 'apply sample=ragged y=None full=None', 'BACK', 'utv_sampling:utv_apply')
+      2377  ('engine-u', 'apply sample=ragged y=None full=None', 'FRONT', 'uniform_manifold:apply')
+       426  ('engine-u', 'apply sample=ragged y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:apply')
+         8  ('engine-u', 'apply sample=ragged y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_tangent')
+        19  ('engine-u', 'apply sample=ragged y=None full=None', 'none', '-')
+       109  ('engine-u', 'apply sample=ragged y=None full=None held=Jp:packed', 'BACK', 'ut3_sampling:ut3_apply_corewise_transpose')
+       181  ('engine-u', 'apply sample=ragged y=None full=None held=Jp:packed', 'BACK', 'utv_sampling:utv_apply_transpose')
+      1590  ('engine-u', 'apply sample=ragged y=None full=None held=Jp:packed', 'FRONT', 'uniform_manifold:apply_transpose')
+       791  ('engine-u', 'apply sample=ragged y=None full=None held=Jp:packed', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_transpose')
+        25  ('engine-u', 'apply sample=ragged y=None full=None held=r:packed', 'BACK', 'ut3_sampling:ut3_apply_corewise_hessian')
+         6  ('engine-u', 'apply sample=ragged y=None full=None held=r:packed', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_hessian')
+        36  ('engine-u', 'apply sample=ragged y=packed full=None', 'none', '-')
+         2  ('engine-u', 'apply sample=ragged y=packed full=None held=Jp:packed', 'none', '-')
+        16  ('engine-u', 'apply sample=ragged y=packed full=None held=mu:packed,r:packed', 'none', '-')
+         8  ('engine-u', 'entries sample=packed y=None full=None', 'BACK', 'ut3_sampling:ut3_entries')
+         4  ('engine-u', 'entries sample=packed y=None full=None', 'BACK', 'ut3_sampling:ut3_entries_corewise_tangent')
+         4  ('engine-u', 'entries sample=packed y=None full=None', 'BACK', 'utv_sampling:utv_entries')
+       793  ('engine-u', 'entries sample=packed y=None full=None', 'FRONT', 'uniform_manifold:entries')
+       156  ('engine-u', 'entries sample=packed y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:entries')
+         5  ('engine-u', 'entries sample=packed y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_tangent')
+         6  ('engine-u', 'entries sample=packed y=None full=None', 'none', '-')
+       101  ('engine-u', 'entries sample=packed y=None full=None held=Jp:packed', 'BACK', 'ut3_sampling:ut3_entries_corewise_transpose')
+       175  ('engine-u', 'entries sample=packed y=None full=None held=Jp:packed', 'BACK', 'utv_sampling:utv_entries_transpose')
+       532  ('engine-u', 'entries sample=packed y=None full=None held=Jp:packed', 'FRONT', 'uniform_manifold:entries_transpose')
+       267  ('engine-u', 'entries sample=packed y=None full=None held=Jp:packed', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_transpose')
+        33  ('engine-u', 'entries sample=packed y=None full=None held=r:packed', 'BACK', 'ut3_sampling:ut3_entries_corewise_hessian')
+         4  ('engine-u', 'entries sample=packed y=None full=None held=r:packed', 'FRONT', 'uniform_tucker_tensor_train:entries_corewise_hessian')
+        15  ('engine-u', 'entries sample=packed y=packed full=None', 'BACK', 'fitting:query')
+        33  ('engine-u', 'entries sample=packed y=packed full=None', 'BACK', 'optimizers:local_model')
+        18  ('engine-u', 'entries sample=packed y=packed full=None', 'BACK', 'optimizers:newton_cg')
+         2  ('engine-u', 'entries sample=packed y=packed full=None', 'BACK', 'optimizers:point_objective')
+        55  ('engine-u', 'entries sample=packed y=packed full=None', 'FRONT', 'fitting:local_model')
+       671  ('engine-u', 'entries sample=packed y=packed full=None', 'FRONT', 'optimizers:wrapper')
+        28  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'functools:__get__')
+        28  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:curvature_hvp')
+        27  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:curvature_quadratic')
+        12  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:gn_quadratic')
+         8  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:gradient')
+        31  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:hvp')
+        37  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:newton_cg')
+        52  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:quadratic')
+         6  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:curvature_hessian')
+         6  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:curvature_quadratic')
+        28  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:gn_hessian')
+        58  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:gn_quadratic')
+        46  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:hessian')
+        24  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:jacobian')
+        50  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:quadratic')
+       733  ('engine-u', 'entries sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'optimizers:wrapper')
+        26  ('engine-u', 'entries sample=packed y=packed full=packed', 'BACK', 'fitting:query')
+        10  ('engine-u', 'entries sample=packed y=packed full=packed', 'none', '-')
+        36  ('engine-u', 'entries sample=ragged y=packed full=None', 'none', '-')
+         2  ('engine-u', 'entries sample=ragged y=packed full=None held=Jp:packed', 'none', '-')
+        16  ('engine-u', 'entries sample=ragged y=packed full=None held=mu:packed,r:packed', 'none', '-')
+         3  ('engine-u', 'probe sample=packed y=None full=None', 'BACK', 'ut3_sampling:ut3_probe')
+         3  ('engine-u', 'probe sample=packed y=None full=None', 'BACK', 'ut3_sampling:ut3_probe_corewise_tangent')
+         3  ('engine-u', 'probe sample=packed y=None full=None', 'BACK', 'utv_sampling:utv_probe')
+         4  ('engine-u', 'probe sample=packed y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         2  ('engine-u', 'probe sample=packed y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_tangent')
+         4  ('engine-u', 'probe sample=packed y=None full=None', 'none', '-')
+         6  ('engine-u', 'probe sample=packed y=None full=None held=Jp:packed', 'BACK', 'ut3_sampling:ut3_probe_corewise_transpose')
+         6  ('engine-u', 'probe sample=packed y=None full=None held=Jp:packed', 'BACK', 'utv_sampling:utv_probe_transpose')
+        22  ('engine-u', 'probe sample=packed y=None full=None held=r:packed', 'BACK', 'ut3_sampling:ut3_probe_corewise_hessian')
+        56  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'fitting:query')
+       118  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'geometry:aligned_padded_frame')
+       460  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'optimizers:_point_objective_parts')
+        66  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'optimizers:gradient_descent')
+       135  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'optimizers:local_model')
+      1170  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'optimizers:newton_cg')
+       139  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'optimizers:padded_start')
+        59  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'optimizers:point_objective')
+         1  ('engine-u', 'probe sample=packed y=packed full=None', 'BACK', 'optimizers:project')
+       427  ('engine-u', 'probe sample=packed y=packed full=None', 'FRONT', 'fitting:local_model')
+      4769  ('engine-u', 'probe sample=packed y=packed full=None', 'FRONT', 'optimizers:wrapper')
+         1  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'fitting:query')
+       233  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'functools:__get__')
+         2  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:_cg_solve')
+         2  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:_initial_radius')
+       106  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:curvature_hvp')
+        88  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:curvature_quadratic')
+        44  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:gn_quadratic')
+        25  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:gradient')
+        42  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:gradient_descent')
+       122  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:hvp')
+         2  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:jacobian')
+      1784  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:newton_cg')
+       186  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'optimizers:quadratic')
+        23  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'fitting:curvature_hessian')
+        22  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'fitting:curvature_quadratic')
+         2  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'fitting:evaluate')
+       232  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'fitting:gn_hessian')
+       459  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'fitting:gn_quadratic')
+       342  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'fitting:hessian')
+       208  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'fitting:jacobian')
+       348  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'fitting:quadratic')
+      5555  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'FRONT', 'optimizers:wrapper')
+         1  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'fitting:query')
+         4  ('engine-u', 'probe sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'optimizers:newton_cg')
+        80  ('engine-u', 'probe sample=packed y=packed full=packed', 'BACK', 'fitting:query')
+        57  ('engine-u', 'probe sample=packed y=packed full=packed', 'none', '-')
+         1  ('engine-u', 'probe sample=packed y=packed full=packed held=mu:packed', 'none', '-')
+         1  ('engine-u', 'probe sample=packed y=packed full=packed held=r:packed', 'none', '-')
+         2  ('engine-u', 'probe sample=packed y=packed full=packed held=xi:packed,mu:packed,nu:packed,eta:packed,r:packed', 'BACK', 'fitting:query')
+         1  ('engine-u', 'probe sample=packed y=packed full=packed held=z:packed', 'none', '-')
+         1  ('engine-u', 'probe sample=packed y=ragged full=None', 'BACK', 'fitting:query')
+        10  ('engine-u', 'probe sample=ragged y=None full=None', 'BACK', 'ut3_sampling:ut3_probe')
+        10  ('engine-u', 'probe sample=ragged y=None full=None', 'BACK', 'ut3_sampling:ut3_probe_corewise_tangent')
+        10  ('engine-u', 'probe sample=ragged y=None full=None', 'BACK', 'utv_sampling:utv_probe')
+      1621  ('engine-u', 'probe sample=ragged y=None full=None', 'FRONT', 'uniform_manifold:probe')
+       294  ('engine-u', 'probe sample=ragged y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         9  ('engine-u', 'probe sample=ragged y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_tangent')
+         3  ('engine-u', 'probe sample=ragged y=None full=None', 'none', '-')
+       111  ('engine-u', 'probe sample=ragged y=None full=None held=Jp:packed', 'BACK', 'ut3_sampling:ut3_probe_corewise_transpose')
+       184  ('engine-u', 'probe sample=ragged y=None full=None held=Jp:packed', 'BACK', 'utv_sampling:utv_probe_transpose')
+      1091  ('engine-u', 'probe sample=ragged y=None full=None held=Jp:packed', 'FRONT', 'uniform_manifold:probe_transpose')
+       530  ('engine-u', 'probe sample=ragged y=None full=None held=Jp:packed', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_transpose')
+        29  ('engine-u', 'probe sample=ragged y=None full=None held=r:packed', 'BACK', 'ut3_sampling:ut3_probe_corewise_hessian')
+         6  ('engine-u', 'probe sample=ragged y=None full=None held=r:packed', 'FRONT', 'uniform_tucker_tensor_train:probe_corewise_hessian')
+         7  ('engine-u', 'probe sample=ragged y=packed full=None', 'none', '-')
+         6  ('engine-u', 'probe sample=ragged y=packed full=packed', 'none', '-')
+        41  ('engine-u', 'probe sample=ragged y=ragged full=None', 'none', '-')
+         2  ('engine-u', 'probe sample=ragged y=ragged full=None held=Jp:packed', 'none', '-')
+        16  ('engine-u', 'probe sample=ragged y=ragged full=None held=mu:packed,r:packed', 'none', '-')
+         4  ('engine-u', 'probe sample=ragged y=ragged full=packed', 'none', '-')
+        13  ('engine-u', 'probe sample=ragged y=ragged full=ragged', 'none', '-')
+        11  ('front-batch', 'local_model tier=lib:_callSetUp x=TuckerTensorTrain', 'none', '-')
+         6  ('front-batch', 'local_model tier=lib:_callSetUp x=UniformTuckerTensorTrain', 'none', '-')
+        13  ('front-batch', 'local_model tier=lib:_callTestMethod x=TuckerTensorTrain', 'none', '-')
+         9  ('front-batch', 'local_model tier=lib:_callTestMethod x=UniformTuckerTensorTrain', 'none', '-')
+      1131  ('front-batch', 'local_model tier=unseen-line x=TuckerTensorTrain', 'none', '-')
+       961  ('front-batch', 'local_model tier=unseen-line x=UniformTuckerTensorTrain', 'none', '-')
+      2380  ('method', 'UT3Tangent.apply sample=ragged c=-', 'none', '-')
+      1590  ('method', 'UT3Tangent.apply_transpose sample=ragged c=packed', 'none', '-')
+       794  ('method', 'UT3Tangent.entries sample=packed c=-', 'none', '-')
+         1  ('method', 'UT3Tangent.entries sample=ragged c=-', 'none', '-')
+       531  ('method', 'UT3Tangent.entries_transpose sample=packed c=packed', 'none', '-')
+         1  ('method', 'UT3Tangent.entries_transpose sample=ragged c=packed', 'none', '-')
+      1624  ('method', 'UT3Tangent.probe sample=ragged c=-', 'none', '-')
+      1091  ('method', 'UT3Tangent.probe_transpose sample=ragged c=ragged', 'none', '-')
+         3  ('method', 'UniformTuckerTensorTrain.apply sample=packed c=-', 'none', '-')
+       429  ('method', 'UniformTuckerTensorTrain.apply sample=ragged c=-', 'none', '-')
+         6  ('method', 'UniformTuckerTensorTrain.apply_corewise_hessian sample=ragged c=packed', 'none', '-')
+         2  ('method', 'UniformTuckerTensorTrain.apply_corewise_tangent sample=packed c=-', 'none', '-')
+         8  ('method', 'UniformTuckerTensorTrain.apply_corewise_tangent sample=ragged c=-', 'none', '-')
+       791  ('method', 'UniformTuckerTensorTrain.apply_corewise_transpose sample=ragged c=packed', 'none', '-')
+       138  ('method', 'UniformTuckerTensorTrain.entries sample=packed c=-', 'none', '-')
+        22  ('method', 'UniformTuckerTensorTrain.entries sample=ragged c=-', 'none', '-')
+         3  ('method', 'UniformTuckerTensorTrain.entries_corewise_hessian sample=packed c=packed', 'none', '-')
+         1  ('method', 'UniformTuckerTensorTrain.entries_corewise_hessian sample=ragged c=packed', 'none', '-')
+         4  ('method', 'UniformTuckerTensorTrain.entries_corewise_tangent sample=packed c=-', 'none', '-')
+         1  ('method', 'UniformTuckerTensorTrain.entries_corewise_tangent sample=ragged c=-', 'none', '-')
+       266  ('method', 'UniformTuckerTensorTrain.entries_corewise_transpose sample=packed c=packed', 'none', '-')
+         1  ('method', 'UniformTuckerTensorTrain.entries_corewise_transpose sample=ragged c=packed', 'none', '-')
+         4  ('method', 'UniformTuckerTensorTrain.probe sample=packed c=-', 'none', '-')
+       298  ('method', 'UniformTuckerTensorTrain.probe sample=ragged c=-', 'none', '-')
+         6  ('method', 'UniformTuckerTensorTrain.probe_corewise_hessian sample=ragged c=ragged', 'none', '-')
+         2  ('method', 'UniformTuckerTensorTrain.probe_corewise_tangent sample=packed c=-', 'none', '-')
+        13  ('method', 'UniformTuckerTensorTrain.probe_corewise_tangent sample=ragged c=-', 'none', '-')
+       530  ('method', 'UniformTuckerTensorTrain.probe_corewise_transpose sample=ragged c=ragged', 'none', '-')
+         2  ('method', 'UniformTuckerTensorTrain.unscale_coordinates sample=packed c=-', 'none', '-')
+        16  ('method', 'UniformTuckerTensorTrain.unscale_coordinates sample=ragged c=-', 'none', '-')
+         1  ('prepare', 'TuckerTensorTrain sample=packed tier=lib:_callTestMethod', 'none', '-')
+         5  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:_callSetUp', 'FRONT', 'fitting:local_model')
+         3  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:_callSetUp', 'FRONT', 'optimizers:_setup')
+        21  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:_callSetUp', 'FRONT', 'optimizers:wrapper')
+         1  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:_callSetUp', 'none', '-')
+        12  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:_callTestMethod', 'FRONT', 'fitting:local_model')
+        20  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:_callTestMethod', 'FRONT', 'optimizers:wrapper')
+       470  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:_translate', 'FRONT', 'optimizers:wrapper')
+      1130  ('prepare', 'TuckerTensorTrain sample=ragged tier=unseen-line', 'FRONT', 'fitting:local_model')
+        38  ('prepare', 'TuckerTensorTrain sample=ragged tier=unseen-line', 'FRONT', 'optimizers:wrapper')
+         2  ('prepare', 'UniformTuckerTensorTrain sample=packed tier=lib:_callTestMethod', 'FRONT', 'optimizers:wrapper')
+         1  ('prepare', 'UniformTuckerTensorTrain sample=packed tier=lib:pack_batch', 'none', '-')
+         7  ('prepare', 'UniformTuckerTensorTrain sample=packed tier=unseen-line', 'FRONT', 'fitting:local_model')
+         3  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:_callSetUp', 'FRONT', 'fitting:local_model')
+         9  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:_callSetUp', 'FRONT', 'optimizers:wrapper')
+         2  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:_callSetUp', 'none', '-')
+         8  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:_callTestMethod', 'FRONT', 'fitting:local_model')
+         3  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:_callTestMethod', 'FRONT', 'optimizers:wrapper')
+       421  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:_translate', 'FRONT', 'optimizers:wrapper')
+         6  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:new_draw', 'FRONT', 'optimizers:wrapper')
+       953  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=unseen-line', 'FRONT', 'fitting:local_model')
+        16  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=unseen-line', 'FRONT', 'optimizers:wrapper')

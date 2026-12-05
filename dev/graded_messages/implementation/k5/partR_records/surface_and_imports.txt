@@ -1,0 +1,14 @@
+surface t3toolbox.backend.sampling_variables: added ['frame_padded_width'] removed []
+surface t3toolbox.backend.uniform_fitting: added [] removed ['pack_sample']
+surface t3toolbox.backend.ut3_operations: added [] removed ['is_packed', 'pack_if_ragged', 'pack_vectors', 'unpack_vectors']
+import edges: 382 -> 376
+  added   ('t3toolbox.backend.data_preparation', 't3toolbox.backend.packing')
+  added   ('t3toolbox.optimizers', 't3toolbox.backend.packing')
+  removed ('t3toolbox.backend.data_preparation', 't3toolbox.backend.ut3_operations')
+  removed ('t3toolbox.backend.fitting', 't3toolbox.backend.ut3_operations')
+  removed ('t3toolbox.backend.sampling_variables', 't3toolbox.backend.ut3_operations')
+  removed ('t3toolbox.backend.uniform_fitting', 't3toolbox.backend.ut3_operations')
+  removed ('t3toolbox.backend.ut3_operations', 't3toolbox.backend.packing')
+  removed ('t3toolbox.backend.ut3_sampling', 't3toolbox.backend.ut3_operations')
+  removed ('t3toolbox.backend.utv_sampling', 't3toolbox.backend.ut3_operations')
+  removed ('t3toolbox.optimizers', 't3toolbox.backend.ut3_operations')

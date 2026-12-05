@@ -1,0 +1,260 @@
+red nodes: 117
+  ragged-to-uniform-method       49
+  backend-batch-to-frontend      47
+  ragged-batch-to-uniform        10
+  other                           4
+  tuple-index-to-uniform          3
+  message-regex                   2
+  frontend-batch-member           1
+  type-not-value                  1
+per file:
+  tests/backend/test_uniform_fitting.py                             3
+  tests/test_aligned_padded_frame_frontend.py                       1
+  tests/test_data_preparation.py                                    2
+  tests/test_dispatch.py                                           15
+  tests/test_fitting.py                                            25
+  tests/test_frontend_sampling.py                                   5
+  tests/test_jax_absent.py                                          2
+  tests/test_least_squares_oracle.py                                1
+  tests/test_optimizers_frontend.py                                20
+  tests/test_oracle_sweep.py                                        3
+  tests/test_ragged_sequences.py                                    3
+  tests/test_sampling_typed.py                                      2
+  tests/test_sharing.py                                             1
+  tests/test_transposes_typed.py                                    2
+  tests/test_uniform_probing.py                                    30
+  tests/test_uniform_tucker_tensor_train.py                         2
+tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_mirrors_and_agrees  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once wit
+tests/test_aligned_padded_frame_frontend.py::TestTwinsAreTheirBackendCalls::test_newton_cg_padded_from  {'SUBFAILED': 2}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=6)
+tests/test_data_preparation.py::TestRescaleCoordinates::test_the_methods_raise_on_scales_of_the_wrong_form  {'SUBFAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.unscale_coordinates: scales is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged)
+tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_the_method_equals_the_function_and_the_ragged_method  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.unscale_coordinates: scales is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged)
+tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_apply_accepts_both  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once wit
+tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_derivatives_mirrors_and_agrees  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once wi
+tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes  {'SUBFAILED': 16}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once wit
+tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences  {'SUBFAILED': 8, 'FAILED': 2}  ragged-to-uniform-method
+      AssertionError: "pass y\.data\[:2\]" does not match "UniformTuckerTensorTrain.probe_corewise_tangent: ww is a PackedVectors, the packed array with the mode size
+tests/test_dispatch.py::TestDispatch::test_a_derived_kind_does_not_inherit_its_parents_cache_key  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises  {'SUBFAILED': 24}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once wit
+tests/test_frontend_sampling.py::TestTheChecks::test_entries_takes_no_order_and_converts_a_nested_list  {'FAILED': 2}  tuple-index-to-uniform
+      TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list (ragged); pack numpy's multi-index (a t
+tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default  {'SUBFAILED': 4}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_jets_the_checkers_and_data_preparation_run_without_jax  {'FAILED': 2}  message-regex
+      AssertionError: 'JAX_ABSENT_OK' not found in '' : Traceback (most recent call last):
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_requests_for_jax_run_on_numpy_with_a_warning  {'FAILED': 2}  message-regex
+      AssertionError: 'JAX_ABSENT_OK' not found in '' : Traceback (most recent call last):
+tests/test_least_squares_oracle.py::TestTheOracle::test_reachable_from_the_frontend  {'FAILED': 2}  other
+      AssertionError: <class 't3toolbox.fitting.LeastSquaresBatch'> is not <class 't3toolbox.backend.fitting.LeastSquaresBatch'>
+tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_verbose_display_matches_ragged  {'FAILED': 2}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=8)
+tests/test_optimizers_frontend.py::TestFrontendHeadsAndKeywords::test_newton_cg_timing_runs  {'SUBFAILED': 2}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=5)
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_frontend_is_the_backend_run_bitwise  {'SUBFAILED': 10, 'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_options_with_no_effect_and_unbuilt_geometries_raise  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_restart_through_the_frontend  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_shared_restart_through_the_frontend  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_shared_restart_through_the_uniform_frontend  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_apply  {'SUBFAILED': 4}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_entries  {'SUBFAILED': 4}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_probe  {'SUBFAILED': 4}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_apply_derivatives  {'SUBFAILED': 4}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_entries_derivatives  {'SUBFAILED': 4}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendSwitchNewton::test_a_switch_run_is_the_backend_run  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestFrontendSwitchNewton::test_forwarded_as_given_and_only_when_set  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestReview4aChecks::test_a_shared_geometrys_given_frame_must_be_tied  {'SUBFAILED': 4}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=5)
+tests/test_optimizers_frontend.py::TestReview4aChecks::test_shared_retract_reuses_the_builds_companion  {'SUBFAILED': 2}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=5)
+tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point  {'FAILED': 2}  frontend-batch-member
+      TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the apply kind is a tuple or a list of d arrays (ragged) or a PackedVectors (packed: PackedVectors
+tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_old_model_shim_needs_one_y_over_the_stack  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_optimizers_frontend.py::TestOneKindAndOrderPerFit::test_a_drawn_batch_of_another_kind_or_order  {'SUBFAILED': 8}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=5)
+tests/test_optimizers_frontend.py::TestFrontendOnlyAndUserOracles::test_a_user_batch_without_a_draw  {'SUBFAILED': 4}  type-not-value
+      AssertionError: ValueError not raised
+tests/test_dispatch.py::TestDispatch::test_jit_exact_frontend_local_model  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_dispatch.py::TestDispatch::test_jit_fitting  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_oracle_sweep.py::TestO1UniformOracleSweep::test_full_sweep  {'SUBFAILED': 8904}  other
+      AssertionError: 'EXC' != 'PASS'
+tests/test_oracle_sweep.py::TestExactHessianOracleSweep::test_full_sweep  {'FAILED': 2}  other
+      AssertionError: 0 not greater than 0
+tests/test_oracle_sweep.py::TestO2ModelOracleSweep::test_full_sweep  {'FAILED': 2}  other
+      AssertionError: Lists differ: [((3, 'ragged', 'manifold', False, 'apply'[261105 chars]en")] != []
+tests/test_dispatch.py::TestDispatch::test_jit_optimizer_wholestep  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_dispatch.py::TestDispatch::test_jit_ragged_local_model_parameterized_kind  {'SUBFAILED': 4, 'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_dispatch.py::TestDispatch::test_jit_shared_exact_local_model  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_dispatch.py::TestDispatch::test_jit_shared_geometry_fitting  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_dispatch.py::TestDispatch::test_jit_shared_uniform_local_model  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_ragged_sequences.py::TestAFitOfAnIndexWithListMembers::test_newton_cg  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_ragged_sequences.py::TestTheUniformLayer::test_a_dtype_that_is_not_an_integer_one_is_refused  {'SUBFAILED': 4}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_either_form  {'SUBFAILED': 4, 'FAILED': 2}  tuple-index-to-uniform
+      TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pack numpy's multi-index (a 
+tests/test_dispatch.py::TestDispatch::test_jit_uniform  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once wi
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_corewise_transpose  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragge
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once wi
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_local_model  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_probing  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_weighted_gn_model  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_dispatch.py::TestDispatch::test_jit_ut3_unscale_coordinates  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.unscale_coordinates: scales is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged)
+tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once wit
+tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets  {'SUBFAILED': 24}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once wit
+tests/test_sharing.py::TestUniformSharedGeometry::test_model_invariants_match_ragged  {'FAILED': 2}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=6)
+tests/test_transposes_typed.py::TestTheInputLaw::test_all_42  {'SUBFAILED': 12, 'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with Pa
+tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets  {'SUBFAILED': 24, 'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with Pa
+tests/test_uniform_probing.py::TestUT3TangentForward::test_apply  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3TangentForward::test_no_probe_stack  {'SUBFAILED': 8}  ragged-to-uniform-method
+      TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3TangentForward::test_probe  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_apply  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_entries  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_no_probe_stack  {'SUBFAILED': 8}  ragged-to-uniform-method
+      TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_probe  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_apply_entries  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once wi
+tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_probe  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once wi
+tests/test_uniform_probing.py::TestUT3TangentTranspose::test_apply_transpose_adjoint  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3TangentTranspose::test_probe_transpose_adjoint  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3TangentTranspose::test_sum_over_probes_is_W_sum  {'SUBFAILED': 8}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3TangentTranspose::test_transpose_masks_are_gauge  {'FAILED': 2}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_apply_corewise  {'SUBFAILED': 4}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged
+tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_probe_corewise  {'SUBFAILED': 4}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged
+tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_apply_transpose_adjoint  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_entries_transpose_adjoint  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_probe_transpose_adjoint  {'SUBFAILED': 12}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_sum_over_probes_is_W_sum  {'SUBFAILED': 8}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_apply_corewise  {'SUBFAILED': 4}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragge
+tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_entries_corewise  {'SUBFAILED': 4}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragge
+tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_probe_corewise  {'SUBFAILED': 4}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragge
+tests/test_uniform_probing.py::TestUT3ProbingHardening::test_corewise_garbage_robust  {'SUBFAILED': 6}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged
+tests/test_uniform_probing.py::TestUT3ProbingHardening::test_forward_garbage_robust  {'SUBFAILED': 8}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_exact_masks  {'SUBFAILED': 10}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3ProbingHardening::test_transpose_garbage_robust  {'SUBFAILED': 6}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVector
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_corewise_garbage_robust  {'SUBFAILED': 6}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragge
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_forward_garbage_robust  {'SUBFAILED': 8}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks  {'SUBFAILED': 10}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust  {'SUBFAILED': 6}  ragged-to-uniform-method
+      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVecto
+tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_apply_and_probe  {'SUBFAILED': 18}  ragged-to-uniform-method
+      TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once wit
+tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_entries  {'SUBFAILED': 18}  tuple-index-to-uniform
+      TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list (ragged); pack numpy's multi-index (a t
+tests/test_fitting.py::TestLocalModel::test_derivative_models  {'SUBFAILED': 12}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestLocalModel::test_uniform_regularizer  {'SUBFAILED': 4}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=8)
+tests/test_fitting.py::TestResidualWeighting::test_apply_entries_order_only  {'SUBFAILED': 4}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestResidualWeighting::test_probe_derivatives_full_matrix  {'SUBFAILED': 4}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency  {'SUBFAILED': 32}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model  {'SUBFAILED': 32}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestUniformLayerLocalModel::test_same_frame_guard  {'FAILED': 2}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=7)
+tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization  {'SUBFAILED': 10}  ragged-batch-to-uniform
+      TypeError: a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=7)
+tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_gauss_newton_regularized_numbers_unchanged  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_curvature_damping_reaches_the_lift_and_is_rejected_where_it_does_nothing  {'SUBFAILED': 10, 'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_d1_manifold_is_gauss_newton  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model  {'SUBFAILED': 20}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_every_kind_builds_exact  {'SUBFAILED': 40, 'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_gradient_is_the_gauss_newton_gradient_bitwise  {'SUBFAILED': 8}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_hessian_against_a_finite_difference_of_the_riemannian_gradient  {'SUBFAILED': 6}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_hessian_quadratic_and_evaluate_are_mode_dependent  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_matches_the_backend_exact_local_model  {'SUBFAILED': 12}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_mode_is_derived  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model  {'SUBFAILED': 30}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models  {'SUBFAILED': 8, 'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_shared_corewise_matches_the_backend  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_shared_manifold_matches_the_backend  {'SUBFAILED': 6}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_shared_uniform_matches_the_backend_exact_local_model  {'SUBFAILED': 8}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestExactLocalModel::test_uniform_matches_the_backend_exact_local_model  {'SUBFAILED': 8}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s
+tests/test_fitting.py::TestFiniteDifferenceHessianCheckInSafeMode::test_fd_minus_exact_hessian_passes_safe_mode  {'FAILED': 2}  backend-batch-to-frontend
+      TypeError: the batch: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a t3toolbox.fitting.LeastSquaresBatch (the s

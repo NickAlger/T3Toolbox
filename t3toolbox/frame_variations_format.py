@@ -724,8 +724,8 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         Reconstructed in right-canonical form (the Tucker factors over the right-orthogonal core-TT).
         For a **consistent** frame (e.g. from :py:func:`t3_orthogonal_representations`) this is the base
         point and equals the left-canonical reconstruction; for a hand-built inconsistent frame it is
-        specifically this form. No consistency check is performed (verifying it would mean densifying
-        multiple reconstructions -- the kind of expensive check the library avoids).
+        specifically this form. No consistency check is performed here (:py:meth:`is_consistent` is the
+        check).
         """
         return t3.TuckerTensorTrain(self.down_tucker_cores, self.right_tt_cores)
 
@@ -746,32 +746,60 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         """
         return T3Frame.from_t3(self.to_t3())
 
+    @ft.cached_property
+    def consistency_residual(self) -> NDArray:  # shape = stack_shape (scalar/0-d when unstacked)
+        """Relative mismatch between the left- and right-canonical reconstructions of the base point,
+        ``||T(D, L) - T(D, R)|| / max(1, ||T(D, R)||)``, **per stack element** (shape ``stack_shape``;
+        rtol-independent; **cached**).
+
+        The expensive part of :py:meth:`is_consistent`, computed through the cores
+        (:py:func:`~t3toolbox.backend.fv_operations.fv_frame_consistency_residual`): no dense tensor is
+        formed. It costs several times the construction of the frame (one SVD of each Tucker core and three
+        orthogonalizations of a TT, one of them at doubled ranks), so a fixed frame that is checked again and
+        again is contracted **once**. The up cores are not read.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.frame_variations_format as bvf
+        >>> np.random.seed(0)
+        >>> frame = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
+        >>> bool(frame.consistency_residual < 1e-12)
+        True
+        """
+        return fv_operations.fv_frame_consistency_residual(self.data)
+
     def is_consistent(self, rtol: float = 1e-9) -> NDArray:  # bool array, shape = stack_shape (scalar unstacked)
         """``True`` (per stack element) if the left- and right-canonical reconstructions of the base point agree.
 
         A frame stores both the left- and right-orthogonal core-TTs (see :py:meth:`to_t3`); for a
         **consistent** frame they reconstruct the same base point. This checks
-        ``||left - right|| <= rtol * ||right||`` in the dense Frobenius norm.
+        ``||T(D, L) - T(D, R)|| <= rtol * max(1, ||T(D, R)||)`` in the Frobenius norm, through the cached
+        :py:attr:`consistency_residual`: no dense tensor is formed.
 
-        EXPENSIVE -- densifies both reconstructions. Deliberately **not** part of :py:meth:`validate`
-        (which is structural and cheap). For a frame from :py:func:`t3_orthogonal_representations` (or
-        :py:meth:`from_t3`/:py:meth:`orthogonalize`) consistency holds by construction; this is for
-        sanity-checking hand-built bases.
+        Deliberately **not** part of :py:meth:`validate` (which is structural). For a frame from
+        :py:func:`t3_orthogonal_representations` (or :py:meth:`from_t3`/:py:meth:`orthogonalize`)
+        consistency holds by construction; this is for hand-built frames.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.frame_variations_format as bvf
+        >>> np.random.seed(0)
+        >>> frame = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
+        >>> bool(frame.is_consistent())
+        True
+
+        A frame whose right cores belong to another tensor is not:
+
+        >>> other = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
+        >>> mixed = bvf.T3Frame(frame.down_tucker_cores, frame.up_tt_cores, frame.left_tt_cores, other.right_tt_cores)
+        >>> bool(mixed.is_consistent())
+        False
         """
-        return fv_operations.fv_frame_consistency_residual(self.data) <= rtol
-
-    def allclose(self, other: 'T3Frame', rtol: float = 1e-9, atol: float = 0.0) -> NDArray:  # bool array, stack_shape
-        """``True`` (per stack element) if ``other`` represents the same base point as ``self`` (gauge-invariant).
-
-        Compares the *represented* base points, not the cores: ``||self.to_t3() - other.to_t3()|| <=
-        atol + rtol * ||other.to_t3()||`` in the dense Frobenius norm (via
-        :py:meth:`TuckerTensorTrain.norm`, no densification), **per stack element** (reduce with ``.all()``
-        for a single verdict). Invariant to the orthogonal/gauge
-        representation -- two different orthogonal bases for the same point compare equal.
-        """
-        dn = (self.to_t3() - other.to_t3()).norm()
-        rn = other.to_t3().norm()
-        return dn <= atol + rtol * rn
+        return self.consistency_residual <= rtol
 
 
 
@@ -1064,6 +1092,9 @@ class T3Variations(common.ExplicitEquality):
         """True where the variation cores are numerically equal (coordinate-level), per stack
         element: ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` in the corewise
         norm. Structural mismatches raise. Bitwise: :py:meth:`corewise_equal`; ``==`` is undefined."""
+        if self.stack_shape != other.stack_shape:   # the corewise ops would broadcast it
+            raise ValueError('T3Variations.allclose: different stack shapes %s and %s'
+                             % (self.stack_shape, other.stack_shape))
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
@@ -1147,17 +1178,6 @@ class T3Variations(common.ExplicitEquality):
     def __neg__(self) -> 'T3Variations':
         """Corewise negation."""
         return T3Variations(*cw.corewise_neg(self.data))
-
-    def allclose(self, other: 'T3Variations', rtol: float = 1e-9, atol: float = 0.0) -> NDArray:  # bool array, stack
-        """``True`` (per stack element) if ``other`` holds the same variations as ``self``, corewise.
-
-        Checks ``||self - other|| <= atol + rtol * ||other||`` in the **stack-vectorized** corewise norm
-        (:py:func:`t3toolbox.corewise.corewise_stack_norm`), one verdict per stack slice (reduce with
-        ``.all()`` for a single bool). Split-agnostic, like all :py:class:`T3Variations` operations.
-        """
-        dn = cw.corewise_stack_norm((self - other).data, len(self.stack_shape))
-        rn = cw.corewise_stack_norm(other.data, len(other.stack_shape))
-        return dn <= atol + rtol * rn
 
 
 def check_fv_pair(

@@ -37,7 +37,9 @@ ulp), and a tolerance inside `==` would not be an equivalence relation. The name
   is `safety.frames_equal`; for tangents it checks the same-frame precondition first. Default
   `rtol` is the ambient jax-aware tolerance (`safety.comparison_rtol`).
 - **`a.corewise_equal(b)`** -- bitwise equality of the stored representation (shape, masks, and
-  cores exactly; `False` on any mismatch, never raises).
+  cores exactly; `False` on any mismatch, never raises). A uniform object's cores are compared on
+  their real slots only: the padding is don't-care, so junk there (even `nan`) does not count. To
+  compare the padding too: `corewise.corewise_equal(a.supercores, b.supercores)`.
 
 Value-based `hash`/`eq` exists exactly where jit requires it: the aux_data family (mask holders,
 geometries, sampling kinds), whose equality decides compiled-program reuse
@@ -88,10 +90,13 @@ certify a computed tangent's gauge, check that tangent (`Hp.is_gauged()`), not a
 >>> np.random.seed(0)
 >>> shape, ranks = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
 >>> ww, pp = [np.random.randn(20, N) for N in shape], [np.random.randn(20, N) for N in shape]
->>> y = t3.TuckerTensorTrain.randn(shape, *ranks).probe_derivatives(ww, pp, 1)
+>>> derivatives = lambda t: fitting.probe_taylor_to_derivatives((1,), t.probe(fitting.affine_jet(ww, pp), (1,)))
+>>> y = derivatives(t3.TuckerTensorTrain.randn(shape, *ranks))
+>>> taylor_y, taylor_block, _ = fitting.prepare_probe_derivative_data((1,), y)       # Taylor coefficients
+>>> oracle = fitting.LeastSquaresOracle()
+>>> batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(ww, pp), taylor_y, block_weight=taylor_block)
 >>> def model_at(x, hessian='gauss_newton'):
-...     r = [z - yi for z, yi in zip(x.probe_derivatives(ww, pp, 1), y)]
-...     return fitting.probe_derivatives_model(M, x, ww, pp, 1, r, hessian=hessian)
+...     return fitting.local_model(M, oracle, batch, x, hessian=hessian)
 >>> model = model_at(t3.TuckerTensorTrain.randn(shape, *ranks), hessian='exact')
 >>> p = M.randn(model.frame)
 >>> p = p / float(M.norm(p))

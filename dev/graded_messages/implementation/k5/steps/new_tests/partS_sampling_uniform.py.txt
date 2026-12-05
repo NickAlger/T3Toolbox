@@ -1,0 +1,129 @@
+INPUTS = {'_manifold': ('D', 'U', 'L', 'R', 'Vc', 'V', 'H', 'D_dot', 'L_dot'),
+          '_corewise': ('D', 'L', 'D_dot', 'L_dot')}
+
+
+def inputs_of(kind, call):
+    """The inputs of a call that have padding: the stores, ``Vc`` and the directions; the sample of probe and apply;
+    probe's ``y`` and full weight (apply's and entries' data and the entries index have no edge)."""
+    return INPUTS[call] + (('w',) if kind != 'entries' else ()) + (('y', 'full_weight') if kind == 'probe' else ())
+
+
+class TestJunkIsNeverRead(unittest.TestCase):
+    """The selection's property: it never computes on a padded slot, so ``+inf``, ``-inf`` and ``nan`` in the padding
+    give every output BITWISE the call with zero in every padded slot (two cases of one seed, which differ only in
+    their padding, in arrays of one layout). **Each input alone**, every other input's padding zero: a missing
+    selection of that input is then the only way its junk reaches an output (with junk everywhere, the Tucker
+    supercore's selection on ``N`` hides a missing one of the sample's, and every input's hides the others'). Then
+    every input at once, over the stack configurations."""
+
+    def outputs(self, case):
+        return sv.sampling_variables(case.kind, case.frame, case.sample, case.names(), **case.arguments())
+
+    def assert_bitwise(self, got, clean):
+        for a, b in zip(defs_arrays(got), defs_arrays(clean)):
+            self.assertTrue(np.isfinite(a).all(), 'an output is not finite')
+            self.assertEqual((a.shape, a.dtype), (b.shape, b.dtype))
+            self.assertEqual(a.tobytes(), b.tobytes(), 'an output is not bitwise the zero-padded call')
+
+    def test_each_input_alone(self):
+        for kind, call in itertools.product(('probe', 'apply', 'entries'), ('_manifold', '_corewise')):
+            order, F_in = ((), None) if kind == 'entries' else ((2,), (2,))
+            spec = (kind, (2,), (2,), True, False, order, F_in, call)
+            clean = self.outputs(UniformCase(*spec, seed=21, junk=0.0))
+            for name in inputs_of(kind, call):
+                with self.subTest(kind=kind, call=call, input=name):
+                    hostile = UniformCase(*spec, seed=21, junk='hostile', junk_in=(name,))
+                    self.assert_bitwise(self.outputs(hostile), clean)
+
+    def every_input_at_once(self, junk):
+        for kind in ('probe', 'apply', 'entries'):
+            for s, config in enumerate(CONFIGS):
+                order, F_in = ((), None) if kind == 'entries' else JET_CASES[s % len(JET_CASES)]
+                spec = (kind,) + config + (order, F_in, '_manifold' if s % 2 == 0 else '_corewise')
+                with self.subTest(kind=kind, C=repr(config[0]), K=repr(config[1]), force_pad=config[2],
+                                  varying=config[3], junk=repr(junk)):
+                    self.assert_bitwise(self.outputs(UniformCase(*spec, seed=30 + s, junk=junk)),
+                                        self.outputs(UniformCase(*spec, seed=30 + s, junk=0.0)))
+
+    def test_every_input_at_once(self):
+        self.every_input_at_once('hostile')
+
+    @unittest.skipUnless(SLOW, 'the junk values one by one: set T3TOOLBOX_SLOW_TESTS=1 (required at release)')
+    def test_every_input_at_once_value_by_value(self):
+        for junk in (np.inf, np.nan):
+            self.every_input_at_once(junk)
+
+
+class TestTheCast(unittest.TestCase):
+    """The selection comes before the cast (decision 43): a float32 frame, float32 directions and sample, and float64
+    data and full weight with ``1e200`` in their padding. Cast first, ``1e200`` would become ``inf`` in float32 and a
+    product by the mask ``nan``; selected first, it is never cast, so no overflow is even warned of (a selection after
+    the cast would give the same numbers, the selection discarding the ``inf``, but cast the junk: the warning tells
+    the order). ``f``, ``g`` and ``JtJp`` are float32, finite and bitwise the call with zero padding."""
+
+    def test_a_float64_1e200_in_the_padding_of_the_data_of_a_float32_frame(self):
+        case = UniformCase('probe', (2,), (), True, False, (2,), (2,), '_manifold', seed=19)
+        f32 = lambda arrays: tuple(np.asarray(a, dtype=np.float32) for a in arrays)
+        frame = f32(case.frame[:4]) + case.frame[4:]
+        arguments = case.arguments()
+        arguments.update(variations=f32(arguments['variations']), core_directions=f32(arguments['core_directions']),
+                         Vc=np.asarray(arguments['Vc'], dtype=np.float32))
+        sample = np.asarray(case.sample, dtype=np.float32)
+        real = (np.arange(case.Np) < np.asarray(N)[:, None]).reshape((D_SITES,) + (1,) * (case.y.ndim - 2)
+                                                                    + (case.Np,))
+        out = {}
+        for fill in (0.0, 1e200):
+            given = dict(arguments, y=np.where(real, case.y, fill), full_weight=np.where(real, case.weight, fill))
+            self.assertEqual(given['y'].dtype, np.float64)
+            with warnings.catch_warnings():
+                warnings.simplefilter('error')              # 'overflow encountered in cast': the junk was cast
+                out[fill] = sv.sampling_variables('probe', frame, sample, ('f', 'g', 'JtJp'), **given)
+        for a, b in zip(defs_arrays(out[1e200]), defs_arrays(out[0.0])):
+            self.assertEqual(a.dtype, np.float32)
+            self.assertTrue(np.isfinite(a).all())
+            self.assertEqual(a.tobytes(), b.tobytes())
+
+
+class TestAgainstTheDenseReference(unittest.TestCase):
+    """The packed data-space steps (one metric, one flip, one reduction on the packed array) against the dense
+    reference ``sampling_definitions``, which shares no code with the engine (``TestEquivalence``'s oracle, the ragged
+    engine, shares ``jets._metric`` with it). ``f``, ``r_block_sumsq``, ``g`` and ``Jp_norm_sq`` of the probe kind,
+    with both weights, element ``(k, c)`` by element: once with sizes that coincide (``d = 3``, the jet box
+    ``F = (3,)``, ``W = (3,)``, ``K = (3,)``), so that two axes swapped cannot pass, and once with sizes that differ by
+    mode and by axis (the modes' ``N_i``, input jets of sizes of their own, forced padding, ranks varying across
+    ``C``), so that a left-alignment error shows by shape."""
+
+    NAMES = ('f', 'r_block_sumsq', 'g', 'Jp_norm_sq')
+
+    def check(self, case):
+        given = dict(case.arguments(), Vc=None)             # z off the base point (D, L), as the reference reads it:
+                                                            # the case's random stores are not one consistent frame
+        got = dict(zip(self.NAMES, sv.sampling_variables('probe', case.frame, case.sample, self.NAMES, **given)))
+        block_sumsq = 0.0
+        for k in case.directions_k:
+            for c in case.elements:
+                r = case.ragged[k, c]
+                arguments = dict(variations=(r['V'], r['H']), y=case.at_element(case.ragged_y, c),
+                                 block_weight=case.block_weight, full_weight=case.at_element(case.ragged_weight, c))
+                frame, sample = case.ragged_frame(c), case.ragged_sample
+                with self.subTest(order=repr(case.order), k=repr(k), c=repr(c)):
+                    f = dense.f('probe', frame, sample, None, case.order, **arguments)
+                    self.assertLessEqual(defs.relative_error(np.asarray(got['f'])[c], f), TOL)
+                    Jp_norm_sq = dense.Jp_norm_sq('probe', frame, sample, None, case.order, **arguments)
+                    self.assertLessEqual(defs.relative_error(np.asarray(got['Jp_norm_sq'])[k + c], Jp_norm_sq), TOL)
+                    for family, (block, want) in enumerate(zip(got['g'], dense.g('probe', frame, sample, None,
+                                                                                 case.order, **arguments))):
+                        for i in range(D_SITES):
+                            check_real_and_zero(self, np.asarray(block)[(i,) + c], want[i],
+                                                'g family %d site %d' % (family, i))
+                if k == case.directions_k[0]:
+                    block_sumsq = block_sumsq + dense.r_block_sumsq('probe', frame, sample, None, case.order,
+                                                                    **arguments)
+        self.assertLessEqual(defs.relative_error(got['r_block_sumsq'], block_sumsq), TOL)
+
+    def test_sizes_that_coincide(self):
+        self.check(UniformCase('probe', (2,), (3,), False, False, (2,), (2,), '_manifold', W=(3,), seed=40))
+
+    def test_sizes_that_differ_by_mode_and_by_axis(self):
+        self.check(UniformCase('probe', (2,), (2,), True, True, (1, 2), ((3, 2), (1, 1), (2, 3)), '_manifold',
+                               W=(2,), seed=41))

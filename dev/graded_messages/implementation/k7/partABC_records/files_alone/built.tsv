@@ -1,0 +1,19 @@
+tests/test_junk_coverage.py	3	7 passed, 109 subtests passed in 2.75s
+tests/test_sampling_uniform.py	85	31 passed, 2 skipped, 5393 subtests passed in 84.32s (0:01:24)
+tests/test_contractions_sharding.py	137	4 passed, 476 subtests passed in 135.01s (0:02:15)
+tests/test_fitting.py	47	50 passed, 249 subtests passed in 44.19s
+tests/test_optimizers_frontend.py	275	67 passed, 156 subtests passed in 273.54s (0:04:33)
+tests/test_manifold.py	18	57 passed, 166 subtests passed in 16.48s
+tests/test_tucker_tensor_train.py	91	81 passed, 24225 subtests passed in 89.42s (0:01:29)
+tests/test_uniform_probing.py	18	35 passed, 418 subtests passed in 17.06s
+tests/backend/test_padded_start.py	46	39 passed, 1392 subtests passed in 45.18s
+tests/backend/test_zero_reference.py	5	17 passed, 27 subtests passed in 5.15s
+tests/backend/test_curvature.py	93	76 passed, 668 subtests passed in 92.38s (0:01:32)
+tests/backend/test_uniform_fitting.py	8	22 passed, 22 subtests passed in 6.43s
+tests/backend/test_optimizer_display.py	15	45 passed, 77 subtests passed in 14.99s
+tests/backend/test_optimizers.py	269	76 passed, 1 skipped, 358 subtests passed in 267.46s (0:04:27)
+tests/backend/test_uniform_curvature.py	75	43 passed, 2 skipped, 286 subtests passed in 73.95s (0:01:13)
+tests/test_oracle_sweep.py	450	5 passed, 2 skipped, 1 warning, 12790 subtests passed in 450.10s (0:07:30)
+tests/test_sampling_typed.py	6	15 passed, 578 subtests passed in 5.54s
+tests/test_dispatch.py	283	21 passed, 94 deselected, 9 subtests passed in 283.07s (0:04:43)
+DONE

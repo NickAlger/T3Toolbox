@@ -1,0 +1,18 @@
+probe                        ok  (PackedVectors)
+apply                        ok  (ArrayImpl)
+probe_corewise_transpose     ok  (tuple)
+apply_corewise_transpose     ok  (tuple)
+probe_corewise_tangent       ok  (PackedVectors)
+apply_corewise_tangent       ok  (ArrayImpl)
+probe_corewise_hessian       ok  (tuple)
+apply_corewise_hessian       ok  (tuple)
+unscale_coordinates          ok  (tuple)
+UT3Tangent.probe             ok  (PackedVectors)
+UT3Tangent.apply             ok  (ArrayImpl)
+UT3Tangent.probe_transpose   ok  (tuple)
+UT3Tangent.apply_transpose   ok  (tuple)
+batch.take                   ok
+batch.data_metric            ok
+batch.unpack                 ok
+batch.data                   ok
+FAILED: 0

@@ -1,154 +1,46 @@
-'''Sampling-kind primitives for the geometry-generic Gauss-Newton fitting model.
+'''The least-squares oracle and its batch: what the optimizers ask of the data.
 
-The Gauss-Newton model ``m(p) = c + gᵀp + ½ pᵀ(JᵀJ)p`` of a least-squares objective factors over two
-*independent* choices, and the fitting layer is generic in both:
-
-  * the sampling **kind** (apply / entries / probe) -- the bare single-sample Jacobian ``𝒥`` / its
-    transpose ``𝒥ᵀ`` (from :py:mod:`t3toolbox.backend.probing`), plus the kind-specific ``‖·‖²``
-    reduction over the probe stack; and
-  * the **geometry** (manifold / corewise) -- the gauge projection ``Π`` (``geometry.project``), with
-    the Riemannian forward ``J = 𝒥∘Π`` and gradient ``Jᵀr = Π∘𝒥ᵀr``.
-
-This module supplies the **kind** half: a :py:class:`SamplingKind` descriptor bundling the bare probing
-primitives + the reduction per kind (:py:data:`APPLY` / :py:data:`ENTRIES` / :py:data:`PROBE`). The
-**geometry** half lives in the geometry (:py:data:`t3toolbox.manifold.MANIFOLD` /
-:py:data:`~t3toolbox.manifold.COREWISE`); the frontend :py:class:`t3toolbox.fitting.LocalModel`
-composes the two. The §6.3 corewise substitution ``(D,U,L,R) -> (B,G,G,G)`` is now nothing but
-``CorewiseGeometry.frame`` -- there is no separate corewise backend.
-
-``probe`` is vector-valued (one free mode per probe), so its residual / forward output is a sequence of
-``d`` arrays and its reduction sums the free mode too; apply / entries are the scalar all-modes special
-case. The objective constant ``c = ½‖r‖²`` is just ``½ · sumsq(r)`` (the same reduction as the model's
-quadratic term ``½‖𝒥Πp‖²``), so the kind needs no separate objective function.
+A fit is ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` the residual of a sampling kind (probe, apply or entries) at
+a jet shape ``order``, and ``M`` the batch's data metric. :py:class:`LeastSquaresBatch` holds the measurements: their
+kind and jet shape (static), the sample, ``y``, the weights, the minibatch scale and the drawn indices; it checks itself
+against a model, draws from itself, counts its samples and applies its data metric. :py:class:`LeastSquaresOracle` is
+the objective's rule, with no fields: it answers what an optimizer asks at a frame or a corewise point (``f``, ``g``,
+``Jp``, ``JtJp``, ``Kp``, the block sums, ...) on a batch, through one call of the engine
+:py:func:`~t3toolbox.backend.sampling_variables.sampling_variables`. What the oracle returns is bare, before any
+projection: ``Jp = 𝒥p``, ``g = 𝒥ᵀ(M r)`` and
+``JtJp = 𝒥ᵀ M 𝒥p``, with ``𝒥`` the Jacobian of ``z`` at the frame and ``M`` the batch's data metric (its minibatch
+scale inside). The geometry (manifold or corewise, :py:mod:`t3toolbox.backend.geometry`) is the other half of a
+fit: it supplies the projection ``Π`` (``geometry.project``: the gauge projection on the manifold; on the
+corewise geometry the identity, or the per-group mean of tied factors), so that the forward is ``J = 𝒥∘Π`` and
+the gradient ``Jᵀr = Π∘𝒥ᵀr``; :py:mod:`t3toolbox.backend.optimizers` composes the two.
 '''
 
-import abc
-import functools as ft
 import math
+import numbers
 import typing as typ
 from dataclasses import dataclass
 
 import numpy as np
 
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.sampling_derivatives as pd
-from t3toolbox.backend import apply as bapply
-from t3toolbox.backend import entries as bentries
+import t3toolbox.backend.contractions as contractions
+import t3toolbox.backend.sampling_variables as sampling_variables
+import t3toolbox.backend.jets as jets
+import t3toolbox.backend.packing as packing
 from t3toolbox.backend.common import *
 
+if jax_available:
+    import jax
+
 __all__ = [
-    'SamplingKind',
-    'ScalarOutputKind',
-    'ProbeOutputKind',
-    'ApplyKind',
-    'EntriesKind',
-    'ProbeKind',
-    'ApplyDerivativesKind',
-    'EntriesDerivativesKind',
-    'ProbeDerivativesKind',
-    'APPLY',
-    'ENTRIES',
-    'PROBE',
-    'probe_kind',
-    'apply_derivatives_kind',
-    'entries_derivatives_kind',
-    'probe_derivatives_kind',
-    'sumsq_over_samples',
-    'sumsq_over_probes',
-    'block_sumsq_over_samples',
-    'block_sumsq_over_probes',
+    'LeastSquaresOracle',
+    'LeastSquaresBatch',
 ]
 
 
-def sumsq_over_samples(
-        out:    NDArray,    # scalar-output forward/residual, shape W+C (apply / entries)
-        n_w:    int,        # number of leading sample-stack (W) axes
-) -> NDArray:               # sum of squares over W, keeping the frame stack C
-    '''The ``‖·‖²`` reduction for the scalar-output (apply / entries) kinds: sum ``out**2`` over the
-    leading ``n_w`` sample axes, keeping the frame stack ``C``. Used for both the objective ``c = ½‖r‖²``
-    and the model's quadratic term ``½‖𝒥 Π p‖²``.'''
-    use_jax = is_jax_ndarray(out)
-    xnp, _, _ = get_backend(False, use_jax)
-    return xnp.sum(out ** 2, axis=tuple(range(n_w)))
-
-
-def sumsq_over_probes(
-        zz:     typ.Union[typ.Sequence[NDArray], NDArray],   # ragged len=d (elm W+C+(Ni,)) OR packed (d,)+W+C+(N,)
-        n_w:    int,                                         # number of leading sample-stack (W) axes
-) -> NDArray:                           # sum of squares over W and the free mode, summed over d, keep C
-    '''The ``‖·‖²`` reduction for the vector-output ``probe`` kind: sum over the leading ``n_w`` sample
-    axes and the trailing free mode, keeping the frame stack ``C``, summed over the ``d`` probes. **Mirrors**
-    ``zz``'s packedness: a ragged ``len=d`` sequence loops over ``d`` (each ``z_i`` is ``W+C+(Ni,)``); a
-    packed ``(d,)+W+C+(N,)`` array sums ``d`` + ``W`` + the padded mode ``N`` in one op (the free-mode
-    padding is a zeroed prefix, so it contributes nothing -- the packed inner-loop path).'''
-    if not isinstance(zz, (list, tuple)):               # packed (d,)+W+C+(N,): d (axis 0) + W + N, keep C
-        use_jax = is_jax_ndarray(zz)
-        xnp, _, _ = get_backend(False, use_jax)
-        axes = (0,) + tuple(range(1, 1 + n_w)) + (zz.ndim - 1,)
-        return xnp.sum(zz ** 2, axis=axes)
-    use_jax = is_jax_ndarray(zz[0])
-    xnp, _, _ = get_backend(False, use_jax)
-    total = None
-    for z in zz:
-        axes = tuple(range(n_w)) + (z.ndim - 1,)        # W (leading) + the free mode Ni (last); keep C
-        s = xnp.sum(z ** 2, axis=axes)
-        total = s if total is None else total + s
-    return total
-
-
 # --------------------------------------------------------------------------------------------------
-# Per-(mode, order) block reductions -- the `sumsq_*` siblings that KEEP the mode/order axes instead of
-# collapsing them, for the Newton-CG diagnostic error table (docs/fitting_and_optimization.md §2.1, the `verbose=` display).
-# They return a 2-D (n_mode, n_order) matrix mirroring the kind's ω[mode, order] shape, and are
-# **UNWEIGHTED** (raw ‖r_ij‖², so the table is the honest data-norm relative error and ½·Σ block == the
-# unweighted objective). apply/entries have no mode axis (n_mode = 1); plain kinds have no order (n_order = 1).
-# --------------------------------------------------------------------------------------------------
-def block_sumsq_over_samples(
-        out:        NDArray,    # scalar-output residual: (order+1)+W+C (has_order) or W+C
-        n_w:        int,        # number of leading W axes (unused -- W + C are summed wholesale)
-        has_order:  bool,       # True for the derivative kinds (a leading order axis at axis 0)
-) -> NDArray:                   # (1, n_order) -- per-order sum of squares (no mode axis: apply/entries)
-    '''Per-``(mode, order)`` sum-of-squares for the scalar-output apply/entries kinds -> a 2-D
-    ``(1, n_order)`` matrix (no mode axis -- they contract every mode). Keeps only a leading order axis,
-    sums the rest (``W`` + ``C``); **UNWEIGHTED** (raw ``‖r_·j‖²``).'''
-    use_jax = is_jax_ndarray(out)
-    xnp, _, _ = get_backend(False, use_jax)
-    if has_order:
-        return xnp.sum(out ** 2, axis=tuple(range(1, out.ndim))).reshape(1, -1)   # keep order (axis 0)
-    return xnp.sum(out ** 2).reshape(1, 1)
-
-
-def block_sumsq_over_probes(
-        zz:         typ.Union[typ.Sequence[NDArray], NDArray],  # ragged len=d (elm [order]+W+C+(Ni,)) OR packed (d,)+[order]+W+C+(N,)
-        n_w:        int,                    # number of leading W axes (unused; see block_sumsq_over_samples)
-        has_order:  bool,
-) -> NDArray:                               # (d, n_order) -- per-(mode, order) sum of squares
-    '''Per-``(mode, order)`` sum-of-squares for the vector-output probe kinds -> a 2-D ``(d, n_order)``
-    matrix (``d`` probe modes). Keeps the mode axis (and a leading order axis, if any) and sums the rest
-    (``W`` + ``C`` + the free mode); **UNWEIGHTED**. **Mirrors** ``zz``'s packedness (like
-    :py:func:`sumsq_over_probes`): a ragged ``len=d`` list stacks per-mode reductions; a **packed uniform**
-    ``(d,)+[order]+W+C+(N,)`` array keeps the leading ``d`` (and order) axes and sums the rest -- the padded
-    free mode ``N`` is a zeroed prefix (like ``sumsq``), so it contributes nothing. So the uniform probe
-    kinds inherit this verbatim via ``dc.replace`` (no override needed).'''
-    if not isinstance(zz, (list, tuple)):               # packed (d,)+[order]+W+C+(N,)
-        use_jax = is_jax_ndarray(zz)
-        xnp, _, _ = get_backend(False, use_jax)
-        if has_order:                                   # keep axis 0 (d) + axis 1 (order); sum the rest
-            return xnp.sum(zz ** 2, axis=tuple(range(2, zz.ndim)))
-        return xnp.sum(zz ** 2, axis=tuple(range(1, zz.ndim))).reshape(-1, 1)   # keep d only
-    use_jax = is_jax_ndarray(zz[0])
-    xnp, _, _ = get_backend(False, use_jax)
-    rows = [xnp.sum(z ** 2, axis=tuple(range(1, z.ndim))) if has_order else xnp.sum(z ** 2).reshape(1)
-            for z in zz]
-    return xnp.stack(rows, axis=0)
-
-
-# --------------------------------------------------------------------------------------------------
-# Default-draw layout helpers (the minimal layout the kind exposes so the optimizer can build its
-# DEFAULT flat minibatch draw -- a random subset across the whole probe stack W. A USER-supplied draw
-# bypasses these entirely.) `n_measurements` = the flat W size; `take` gathers a flat W subset out of
-# (sample, data) -- both kind-specific, since W sits in a different place per kind (and the derivative
-# data has a leading order axis).
+# The flat draw over the sample stack W: flatten W's axes into one and gather the drawn positions. The
+# batch's `take` uses it for the sample (and, through `_take_W`, for y and the full weight), wherever W sits in
+# the array. A USER-supplied draw bypasses it entirely.
 # --------------------------------------------------------------------------------------------------
 def _flat_gather(
         arr:     NDArray,    # an array carrying the probe stack W
@@ -163,572 +55,678 @@ def _flat_gather(
     return xnp.take(arr.reshape(sh[:w_start] + (-1,) + sh[w_start + n_w:]), idx, axis=w_start)
 
 
-def _prod_w(arr, w_start, n_w):
-    return math.prod(arr.shape[w_start:w_start + n_w])
+#####################################################################
+#########    The least-squares oracle and its batch (P14)    ########
+#####################################################################
+# The fitting layer's extension point (graded messages, Part 1): an oracle answers a query at a frame through the
+# engine, its batch holds the data.
 
-# `take` per kind: gather a flat W subset. Regular: sample is ww / index, data is W-leading (apply/
-# entries scalar, probe list). Derivative: sample is (ww/index, pp), data has a leading order axis (W
-# at axis 1). All flatten W to a single axis of size len(idx).
-def _take_apply(ww, data, idx):
-    n_w = ww[0].ndim - 1
-    return [_flat_gather(w, 0, n_w, idx) for w in ww], _flat_gather(data, 0, n_w, idx)
-
-def _take_probe(ww, data, idx):
-    n_w = ww[0].ndim - 1
-    return [_flat_gather(w, 0, n_w, idx) for w in ww], [_flat_gather(d, 0, n_w, idx) for d in data]
-
-def _take_entries(index, data, idx):
-    n_w = index.ndim - 1
-    return _flat_gather(index, 1, n_w, idx), _flat_gather(data, 0, n_w, idx)
-
-def _take_deriv_apply(sample, data, idx):
-    ww, pp = sample; n_w = ww[0].ndim - 1
-    return ([_flat_gather(w, 0, n_w, idx) for w in ww], [_flat_gather(p, 0, n_w, idx) for p in pp]), \
-        _flat_gather(data, 1, n_w, idx)
-
-def _take_deriv_entries(sample, data, idx):
-    index, pp = sample; n_w = index.ndim - 1
-    return (_flat_gather(index, 1, n_w, idx), [_flat_gather(p, 0, n_w, idx) for p in pp]), \
-        _flat_gather(data, 1, n_w, idx)
-
-def _take_deriv_probe(sample, data, idx):
-    ww, pp = sample; n_w = ww[0].ndim - 1
-    return ([_flat_gather(w, 0, n_w, idx) for w in ww], [_flat_gather(p, 0, n_w, idx) for p in pp]), \
-        [_flat_gather(d, 1, n_w, idx) for d in data]
+_KINDS = ('probe', 'apply', 'entries')
+_HOLD_LIST = ('xi', 'mu', 'nu', 'eta', 'r')            # Part 1's fixed hold list (7.2, "as today")
+_SCALED = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Kp', 'r_block_sumsq')   # the minibatch scale's reach (O-21), with the
+                                                                      #   oracle's own y_block_sumsq and f_resolution
 
 
-def _weight_matrix(
-        weight:  typ.Optional[typ.Any],    # None, or array / (nested) sequence -- the raw ω input
-        order:   int,                      # highest derivative order (0 for the plain kinds)
-        bare:    str,                      # a 1-D input binds to -- 'order' (row) or 'mode' (column)
-) -> typ.Optional[NDArray]:                # None, or the canonical 2-D ω[m,o], m in {1,d}, o in {1,order+1}
-    '''Normalize a raw residual-weight input to the canonical 2-D matrix ``ω[mode, order]`` (host numpy).
-
-    The residual weight enters the objective ``½‖ω ⊙ r‖²`` only (``sumsq`` scales by ``ω``, ``transpose`` --
-    the gradient ``𝒥ᵀ ω²r`` -- by ``ω²``; ``forward`` / ``point_forward`` / ``data`` stay raw). ``ω`` is a
-    ``(mode, order)`` matrix: numpy right-alignment makes **order the innermost/most-important axis**, so a
-    bare 1-D input binds to each model's innermost axis -- ``bare='order'`` for the derivative kinds (a
-    vector is per-order, broadcast over modes -- the backward-compatible rule) and ``bare='mode'`` for plain
-    probe (a vector is per-mode; plain probe has no order axis). A 2-D array passes through idempotently (so
-    the uniform layer can re-feed a normalized matrix). Validates the order dim ``o in {1, order+1}`` here
-    (``order`` is known); the mode dim ``m in {1, d}`` is validated in the frontend (which knows ``d``). The
-    frontend also enforces the plain-probe **1-D** contract (rejecting a 2-D ``(d, 1)``); this helper stays
-    lenient so the internal re-feed works. Weights are host numpy (static structure, like the uniform masks
-    and ``ω`` before it) -- they fold into the compiled program as device constants on the jax path.'''
-    if weight is None:
-        return None
-    w = np.array(weight, dtype=float)     # COPY, never a view: the canonical matrix is part of the
-    #                                      kind's VALUE IDENTITY and hence of the jit cache key, so a
-    #                                      caller mutating their own array in place (the natural way
-    #                                      to write a weight sweep) would otherwise desync the key
-    #                                      from the compiled program -- a silent wrong answer.
-    if w.ndim == 1:
-        w = w[None, :] if bare == 'order' else w[:, None]
-    elif w.ndim != 2:
-        raise ValueError("residual weight must be 1-D or 2-D (ω[mode, order]); got %d-D of shape %s"
-                         % (w.ndim, w.shape))
-    w.setflags(write=False)               # and frozen, so the kind cannot be mutated through its own field
-    o = w.shape[1]
-    if o not in (1, order + 1):
-        raise ValueError("residual weight's order dimension must be 1 or order+1=%d; got %d (shape %s)"
-                         % (order + 1, o, w.shape))
-    return w
+def _read_kind_and_order(
+        kind:   str,                        # 'probe' | 'apply' | 'entries'
+        order:  typ.Tuple[int, ...],        # a tuple of nonnegative ints; entries: ()
+        who:    str,                        # the class the words name: 'LeastSquaresBatch', or the frontend's
+) -> typ.Tuple[
+        str,                                # the kind
+        typ.Tuple[int, ...],                # the order, Python ints
+]:
+    '''The kind and the order of a least-squares batch, checked (structural, always): the kind one of ``_KINDS``, the
+    order a tuple of nonnegative integers, ``()`` for entries. The one reader of the two batch classes, the backend's
+    and the frontend's (:py:class:`t3toolbox.fitting.LeastSquaresBatch`), each message naming the caller's class.'''
+    if not isinstance(kind, str):
+        raise TypeError('%s: the kind is a string, one of %s, the first argument: '
+                        '%s(kind, order, sample, y, *, block_weight=..., full_weight=..., '
+                        'minibatch_scale=..., drawn_indices=...); got a %s' % (who, _KINDS, who, type(kind).__name__))
+    if kind not in _KINDS:
+        raise ValueError('%s: unknown kind %r; expected one of %s' % (who, kind, _KINDS))
+    order = contractions._read_order(order, who)
+    if kind == 'entries' and order != ():
+        raise ValueError("%s: the entries kind has no jets: its order is (), got %r "
+                         "(a derivative of entries is the apply kind at the one-hot jet)" % (who, order))
+    return kind, order
 
 
-def _make_weight(
-        w2d:         typ.Optional[NDArray],  # canonical 2-D ω[m,o] from _weight_matrix, or None (ω = 1)
-        order_axis:  typ.Optional[int] = 0,  # order axis in an ARRAY x (None => no order axis; o must be 1)
-        mode_axis:   typ.Optional[int] = None,  # mode axis in an ARRAY x (None => no mode axis; m must be 1)
-) -> typ.Callable:                           # apply_w(x, power) = x · ω**power, broadcast over its axes
-    '''Return ``apply_w(x, power) = x · ω**power`` for the canonical weight matrix ``ω = w2d`` (or identity
-    if ``None``), covering the three residual/output layouts:
+@dataclass(frozen=True, eq=False, init=False)
+class LeastSquaresBatch:
+    """The measurements of a least-squares fit: their kind and jet shape, the sample, the data and the two weights.
 
-      * **ragged probe** (``x`` a list of ``d`` order-leading arrays): element ``i`` is scaled by the
-        order-vector ``ω[i if m>1 else 0]`` along its order axis (axis 0 per element). Plain probe has
-        ``o = 1`` (a per-mode scalar); the derivative probe has ``o = order+1``. ``order_axis`` / ``mode_axis``
-        are ignored here (order is always axis 0 per element, mode is the list index).
-      * **apply / entries array** (no mode axis): ``mode_axis=None`` -> ``m`` must be 1 (else the structural
-        "no mode axis" error -- mode weighting is probe-only); the order-vector is placed at ``order_axis``.
-      * **packed uniform probe array** (``(d,)+…`` for plain, ``(d,)+(order+1,)+…`` for derivatives):
-        ``ω``'s mode axis at ``mode_axis`` (axis 0), order axis at ``order_axis`` (axis 1, or ``None`` for
-        the order-free plain probe), 1s elsewhere.'''
-    if w2d is None:
-        return lambda x, power: x
-    m, o = w2d.shape
+    A registered pytree: ``kind`` and ``order`` are static (jax ``aux_data``: a compiled program is for one kind and
+    one jet shape, the same for every draw of a fit), every other field a leaf (``None`` allowed). Every field after
+    ``y`` is keyword-only, so that no positional call puts a scale in a weight:
+    ``LeastSquaresBatch('probe', (2,), ww, y, block_weight=b)``.
 
-    def check_modes(d):
-        # A per-mode weight with MORE rows than modes is truncated to the first d (intended: a continuation
-        # scheme can carry one weight across rank/mode stages); FEWER rows (but not the broadcast 1) is a
-        # structural error here, not an IndexError deep inside the reduction.
-        if 1 < m < d:
-            raise ValueError("residual weight's mode dimension must be 1 or >= d=%d (extra rows are ignored); "
-                             "got %d (shape %s)" % (d, m, w2d.shape))
+    - ``kind``: ``'probe'``, ``'apply'`` or ``'entries'``; ``order``: the jet shape of the sample and the data, a
+      tuple of nonnegative integers (``()`` for no jets; the entries kind takes ``()`` only). Both are checked when the
+      batch is made, and ``order`` is kept as Python ints.
+    - ``sample``: the input jets ``ww`` (probe, apply: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``, or packed
+      ``(d,)+F_in+W+(N,)`` on the uniform layout, :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`), or the
+      integer ``index`` (entries: ``len=d``, ``elm_shape=W``, numpy's multi-index; packed ``(d,)+W``).
+    - ``y``: the data, exactly ``z``'s shape with the model's stack of base points ``C``: probe ``F+W+C+(Ni,)`` per
+      mode (a tuple or a list of ``d`` arrays; packed ``(d,)+F+W+C+(N,)`` on the uniform layout), apply ``F+W+C``,
+      entries ``W+C``. Only its ``C`` axes may be 1 (data shared by a stack); data the same for every sample are not a
+      dataset. - ``block_weight``: one number per block, a mode at a slot (probe, ``(d,)+F``), a slot (apply, ``F``) or
+      all of the data (entries, ``()``, a number), the same array on both layouts. ``full_weight``: one number per
+      measured number, in ``y``'s form and of ``z``'s shape, each ``W`` and ``C`` axis 1 or full (a weight the same for
+      every sample has ``W`` axes of 1), the mode, jet and edge axes exact. ``None`` is ones. They multiply: the data
+      metric is ``M = gamma * block_weight**2 * full_weight**2`` (:py:meth:`data_metric`). - ``minibatch_scale``:
+      ``gamma``, ``n / b`` on a batch drawn by :py:meth:`take`, ``None`` (one) on a full batch; ``drawn_indices``: the
+      flat sample indices a draw took, relative to the batch it was taken from.
 
-    def apply_w(x, power):
-        wp = w2d ** power
-        if isinstance(x, (list, tuple)):                 # ragged probe: a list of d order-leading arrays
-            check_modes(len(x))
-            return [xi * wp[i if m > 1 else 0].reshape((o,) + (1,) * (xi.ndim - 1))
-                    for i, xi in enumerate(x)]
-        if mode_axis is None and m > 1:                  # apply/entries have no mode axis (probe-only)
-            raise ValueError("this sampling kind has no mode axis (apply / entries); a per-mode residual "
-                             "weight (mode dim %d > 1) is only defined for probe" % m)
-        shp = [1] * x.ndim                               # place ω's non-unit axes; 1s broadcast elsewhere
-        if mode_axis is not None:
-            d = x.shape[mode_axis]
-            check_modes(d)
-            if m > d:
-                wp = wp[:d]                              # packed layout cannot broadcast the extra rows
-            shp[mode_axis] = min(m, d)
-        if order_axis is not None:
-            shp[order_axis] = o
-        return x * wp.reshape(tuple(shp))
-    return apply_w
+    The frontend has its own class of this name, :py:class:`t3toolbox.fitting.LeastSquaresBatch`, whose packed per-mode
+    members are ``PackedVectors``; it hands this class its ``.data``. This class's ``repr`` names its module.
 
+    The arrays are checked against a model by :py:meth:`check`, which the frontend calls where a batch enters, never by
+    the oracle's ``query`` (the engine, and the oracle's own sums of the data, check the rule of ``y`` and the
+    weights).
 
-# --------------------------------------------------------------------------------------------------
-# The sampling kinds
-#
-# Parameters are FIELDS, not closures (the same rule as backend.geometry): a kind rides as jax
-# ``aux_data``, so its hash/eq are part of the compilation cache key, and a kind rebuilt from the same
-# parameters must be the SAME key or every rebuilt model recompiles. Value-based hash/eq comes from
-# `common.ValueHashedFields` over the fields themselves, so there is nothing to keep in sync -- this
-# replaces the hand-maintained `identity` tuple, which was correct only while someone remembered to
-# extend it and fell back to object identity for a user-built kind that omitted it.
-#
-# What varies factors along three axes, and the class structure follows them rather than the six names:
-#   * output shape  -- scalar (apply/entries) vs a per-mode vector (probe): the `sumsq` / `block_sumsq`
-#                      reductions, supplied by ScalarOutputKind / ProbeOutputKind.
-#   * derivative or not -- `has_order`, which adds a leading order axis to the data and one to `n_w`.
-#   * layer         -- ragged here, uniform in `uniform_fitting`, which overrides the layer-specific
-#                      operations (precompute / forward / transpose / point_forward / take, and the
-#                      masked corewise_hessian) and the weight axes.
-# --------------------------------------------------------------------------------------------------
-@dataclass(frozen=True, eq=False)   # eq=False + ValueHashedFields: value hash/eq over the fields
-class SamplingKind(ValueHashedFields):
-    """A sampling kind: the bare ``J`` / ``J^T`` for one measurement operator, plus its reductions.
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+    >>> ww = [np.ones((10, N)) for N in (4, 5, 6)]                            # W = (10,)
+    >>> batch = LeastSquaresBatch('apply', (), ww, np.zeros(10))
+    >>> print(batch.kind, batch.order, batch.n_measurements)
+    apply () 10
 
-    The *what you measure* axis of a fit. Holds the kind-specific operations the geometry-generic
-    Gauss-Newton model needs -- the bare Jacobian and its transpose (no gauge ``Pi``: that is the
-    geometry's), the ``|.|^2`` reduction over the probe stack, and the point operation ``S(x)`` used to
-    form the residual -- plus the minimal layout the default minibatch draw needs.
+    A batch made without its kind and jet shape fails at once (here on the missing third argument; with more
+    positional arguments, on the kind):
 
-    Built-in kinds: :py:data:`APPLY`, :py:data:`ENTRIES`, :py:data:`PROBE` (module singletons) and the
-    parameterized :py:class:`ProbeKind`, :py:class:`ApplyDerivativesKind`,
-    :py:class:`EntriesDerivativesKind`, :py:class:`ProbeDerivativesKind`. The uniform twins are in
-    :py:mod:`t3toolbox.backend.uniform_fitting`.
-
-    **Writing your own.** Subclass and supply the six operation methods; you get value identity for free
-    provided your parameters are dataclass fields (that is the point -- a kind whose parameters hide in
-    closures cannot be compared, and silently recompiles). The sixth, :py:meth:`corewise_hessian` (the
-    derivative of ``transpose``'s corewise form), is needed only for the exact Hessian
-    (``hessian='exact'``): a kind without it keeps working with the default ``hessian='gauss_newton'``,
-    and ``Problem.local_model(hessian='exact')`` rejects it up front with a structural error.
+    >>> LeastSquaresBatch(ww, np.zeros(10))                                   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    TypeError: LeastSquaresBatch.__init__() missing 1 required positional argument: 'sample'
     """
+    kind:             str                                         # 'probe' | 'apply' | 'entries'; static (aux_data)
+    order:            typ.Tuple[int, ...]                         # the jet shape, Python ints; entries (); static
+    sample:           typ.Union[                                  # P_in_i⊗V_i (the input jets ww) | index^d
+                          typ.Sequence[typ.Union[                 #   (entries): ragged len=d (a member of an index
+                              NDArray,                            #   an array, an integer or a nested list), or
+                              numbers.Integral,                   #   packed (d,)+...
+                              typ.Sequence]],
+                          NDArray,
+                      ]
+    y:                typ.Optional[typ.Union[                     # Y*: probe len=d, F+W+C+(Ni,), or packed
+                          typ.Sequence[NDArray], NDArray,         #   (d,)+F+W+C+(N,); apply F+W+C; entries W+C (a
+                          numbers.Number]] = None                 #   number: 0-d)
 
-    name:              typ.ClassVar[str] = 'sampling'
-    has_order:         typ.ClassVar[bool] = False   # True for the derivative kinds (leading order axis)
-    has_block_sumsq:   typ.ClassVar[bool] = False   # set True by whoever IMPLEMENTS block_sumsq below;
-    #                                                a kind that does not gets the friendly guard in
-    #                                                optimizer_display rather than a bare NotImplementedError
+    block_weight:     typ.Optional[typ.Union[NDArray, float]] = None   # probe (d,)+F, apply F, entries (); None = ones
+    full_weight:      typ.Optional[typ.Union[                          # z's shape, W and C axes 1 or full, in y's
+                          typ.Sequence[NDArray], NDArray,              #   form; None = ones
+                          numbers.Number]] = None
+    minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None   # gamma: n / b on a drawn batch; None = 1
+    drawn_indices:    typ.Optional[NDArray] = None                     # int, (batch_size,): the draw, flat over W
 
-    # ---- the six operations a layer supplies --------------------------------------------------
-    def precompute(self, frame, sample):
-        """The reusable frame sweep at ``frame`` for ``sample`` (computed once per local model)."""
-        raise NotImplementedError(
-            "%s does not implement precompute(): the reusable frame sweep. Subclass a concrete kind (ApplyKind, ProbeKind, "
-            "the *DerivativesKind) to inherit it, or ScalarOutputKind / ProbeOutputKind if you "
-            "are writing a new operator from scratch." % type(self).__name__)
-
-    def forward(self, variations, sample, frame, sweep):
-        """The bare Jacobian ``J v`` (no gauge)."""
-        raise NotImplementedError(
-            "%s does not implement forward(): the bare Jacobian J v. Subclass a concrete kind (ApplyKind, ProbeKind, "
-            "the *DerivativesKind) to inherit it, or ScalarOutputKind / ProbeOutputKind if you "
-            "are writing a new operator from scratch." % type(self).__name__)
-
-    def transpose(self, residual, sample, frame, sweep):
-        """The bare transpose ``J^T r``, summed over the probe stack ``W``; raw ``(V, H)``."""
-        raise NotImplementedError(
-            "%s does not implement transpose(): the bare transpose J^T r. Subclass a concrete kind (ApplyKind, ProbeKind, "
-            "the *DerivativesKind) to inherit it, or ScalarOutputKind / ProbeOutputKind if you "
-            "are writing a new operator from scratch." % type(self).__name__)
-
-    def point_forward(self, x_cores, sample):
-        """The point operation ``S(x)`` -- what the residual is measured against."""
-        raise NotImplementedError(
-            "%s does not implement point_forward(): the point operation S(x). Subclass a concrete kind (ApplyKind, ProbeKind, "
-            "the *DerivativesKind) to inherit it, or ScalarOutputKind / ProbeOutputKind if you "
-            "are writing a new operator from scratch." % type(self).__name__)
-
-    def take(self, sample, data, idx):
-        """Gather a flat ``W`` subset of ``(sample, data)`` -- the default minibatch draw's layout hook."""
-        raise NotImplementedError(
-            "%s does not implement take(): the minibatch gather. Subclass a concrete kind (ApplyKind, ProbeKind, "
-            "the *DerivativesKind) to inherit it, or ScalarOutputKind / ProbeOutputKind if you "
-            "are writing a new operator from scratch." % type(self).__name__)
-
-    @abc.abstractmethod     # the stdlib "unimplemented" marker: Problem.local_model(hessian='exact') reads it
-    def corewise_hessian(
+    def __init__(
             self,
-            core_directions,   # theta_hat = (Bdot, Gdot) at base_point; elm_shape=K+C+(...) (raw core shapes)
-            residual,          # RAW r = S(x) - data, as transpose receives it; omega^2 is applied HERE
-            sample,            # as forward / transpose take it
-            frame,             # this model's frame -- the slot forward / transpose take
-            sweep,             # this model's precompute(frame, sample); its xi / mu half is what is reused
-            base_point,        # theta = geom.base_point(frame): the raw cores the directions vary
-    ):                         # -> raw (dB, dG), stack K+C, probe stack W summed; MASK-FREE by contract
-        """The derivative of :py:meth:`transpose`'s **corewise** form along a core direction.
+            kind:             str,                               # 'probe' | 'apply' | 'entries'
+            order:            typ.Tuple[int, ...],               # a tuple of nonnegative ints; entries: ()
+            sample:           typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]], NDArray],
+            y:                typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]] = None,
+            *,
+            block_weight:     typ.Optional[typ.Union[NDArray, float]] = None,
+            full_weight:      typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]] = None,
+            minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None,
+            drawn_indices:    typ.Optional[NDArray] = None,
+    ) -> None:
+        kind, order = _read_kind_and_order(kind, order, 'LeastSquaresBatch')
+        for name, value in (('kind', kind), ('order', order), ('sample', sample), ('y', y),
+                            ('block_weight', block_weight), ('full_weight', full_weight),
+                            ('minibatch_scale', minibatch_scale), ('drawn_indices', drawn_indices)):
+            object.__setattr__(self, name, value)
 
-        ``K_r theta_hat = d/ds grad_theta <omega^2 r, S(Phi(theta + s theta_hat))> |_{s=0}`` at
-        ``theta = base_point`` -- the core-coordinate Hessian of ``theta -> <omega^2 r, S(Phi(theta))>``
-        applied to ``theta_hat``, with the residual ``r`` held fixed (raw, weighted here exactly as
-        ``transpose`` weights it). It is the sampling half of the exact Hessian's curvature term; the
-        geometry lifts a tangent to ``theta_hat`` and maps the result back.
+    def __eq__(self, other):
+        raise TypeError('LeastSquaresBatch: == is not defined on array-carrying records; compare the fields you mean')
 
-        Needed **only** for ``hessian='exact'``. Raw ``(dB, dG)`` shaped like the directions (``K + C``),
-        ``W`` summed. Mask-free by contract: on the uniform layer the kind's own override masks ``theta``
-        and ``theta_hat`` with the frame's masks and re-masks the output.
+    __hash__ = None
 
-        The base method is marked with :py:func:`abc.abstractmethod` (the class is not an ``ABC``, so the
-        marker changes nothing about instantiation): ``Problem.local_model(hessian='exact')`` reads the marker
-        to reject a kind that does not implement it before any work, while the Gauss-Newton path never
-        consults it."""
-        raise NotImplementedError(
-            "%s does not implement corewise_hessian(): the directional derivative of the corewise transpose, "
-            "which hessian='exact' needs. Subclass a concrete kind (ApplyKind, ProbeKind, the *DerivativesKind) "
-            "to inherit it, or implement it for a new operator; a kind without it still works with "
-            "hessian='gauss_newton'." % type(self).__name__)
+    def __repr__(self) -> str:
+        '''The kind, the jet shape and the form, never the arrays:
+        ``t3toolbox.backend.fitting.LeastSquaresBatch(kind='apply', order=(), ragged)``.'''
+        members = (self.sample, self.y, self.full_weight) if self.kind == 'probe' else (self.sample,)
+        forms = [packing._form(m) for m in members if m is not None]
+        form = next((f for f in forms if f is not None), None) or 'no per-mode member'
+        return 't3toolbox.backend.fitting.LeastSquaresBatch(kind=%r, order=%r, %s)' % (self.kind, self.order, form)
 
-    # ---- sample layout ------------------------------------------------------------------------
-    def w_axes(self, sample):
-        """The number of leading sample-stack (``W``) axes."""
-        raise NotImplementedError(
-            "%s does not implement w_axes(): the number of leading sample-stack axes. Subclass a concrete kind (ApplyKind, ProbeKind, "
-            "the *DerivativesKind) to inherit it, or ScalarOutputKind / ProbeOutputKind if you "
-            "are writing a new operator from scratch." % type(self).__name__)
+    def data_metric(
+            self,
+            r:  typ.Any,        # Y*, of the type of z (no K), on this batch's samples
+    ) -> typ.Any:               # M r: Y, gamma * block_weight**2 * full_weight**2 * r, in r's form
+        """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``: the metric of its kind
+        (:py:func:`~t3toolbox.backend.jets.probe_data_metric`, ``apply_data_metric`` or ``entries_data_metric``) with
+        the batch's order, its two weights and its minibatch scale. The call that cannot forget the scale of a drawn
+        batch. ``r`` is checked as the metric checks it (the batch's full weight has no ``K`` axis, so an ``r`` with a
+        stack of directions raises when the batch has a full weight; the block weight needs none). It holds no masks:
+        on a packed probe batch, with zero padding in ``r`` and finite padding in the full weight, the result's padding
+        is zero (the frontend batch, which carries the mode sizes, selects the padding away).
 
-    def n_measurements(self, sample):
-        """The flat ``|W|`` measurement count, for the default draw."""
-        raise NotImplementedError(
-            "%s does not implement n_measurements(): the flat |W| measurement count. Subclass a concrete kind (ApplyKind, ProbeKind, "
-            "the *DerivativesKind) to inherit it, or ScalarOutputKind / ProbeOutputKind if you "
-            "are writing a new operator from scratch." % type(self).__name__)
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> y = np.ones((3, 4))                                             # apply: F + W, F = (3,), W = (4,)
+        >>> batch = LeastSquaresBatch('apply', (2,), None, y, block_weight=np.array([1.0, 2.0, 3.0]),
+        ...                           minibatch_scale=0.5)
+        >>> print(batch.data_metric(y)[:, 0].tolist())                     # 0.5 * block_weight**2 * r, slot by slot
+        [0.5, 2.0, 4.5]
 
-    # ---- reductions (supplied by the output-shape bases below) --------------------------------
-    def sumsq(self, out, n_w):
-        """``|out|^2`` over ``W`` (and the order / free-mode axes), keeping the frame stack ``C``."""
-        raise NotImplementedError(
-            "%s does not implement sumsq(): the |.|^2 reduction. Subclass a concrete kind (ApplyKind, ProbeKind, "
-            "the *DerivativesKind) to inherit it, or ScalarOutputKind / ProbeOutputKind if you "
-            "are writing a new operator from scratch." % type(self).__name__)
+        The two weights multiply. A full weight of one value per sample has the apply kind's jet axis exact:
 
-    def block_sumsq(self, out, n_w):
-        """Per-``(mode, order)`` ``|.|^2`` -> a 2-D matrix; UNWEIGHTED (the honest diagnostic table).
+        >>> per_sample = np.broadcast_to(np.array([2.0, 1.0, 1.0, 1.0]), (3, 4))   # F + W: sample 0 weighs 2
+        >>> both = LeastSquaresBatch('apply', (2,), None, y, block_weight=np.array([1.0, 2.0, 3.0]),
+        ...                          full_weight=per_sample)
+        >>> print(both.data_metric(y)[:, 0].tolist(), both.data_metric(y)[:, 1].tolist())
+        [4.0, 16.0, 36.0] [1.0, 4.0, 9.0]
+        """
+        if self.kind == 'entries':
+            return jets.entries_data_metric(r, self.block_weight, self.full_weight, self.minibatch_scale)
+        metric = jets.probe_data_metric if self.kind == 'probe' else jets.apply_data_metric
+        return metric(self.order, r, self.block_weight, self.full_weight, self.minibatch_scale)
 
-        Optional: only the Newton-CG relative-error display needs it. A kind that implements it must also
-        set ``has_block_sumsq = True`` so the display knows (the two output-shape bases below do)."""
-        raise NotImplementedError(
-            "%s does not implement block_sumsq -- it is optional, and only the Newton-CG relative-error "
-            "display needs it. Implement it and set has_block_sumsq = True." % type(self).__name__)
+    # ------------------------------------------------------------------ checks, counts, draws
+    def check(
+            self,
+            shape:        typ.Sequence[int],                  # the mode sizes (N0, ..., N(d-1))
+            stack_shape:  typ.Tuple[int, ...] = (),           # C, the model's stack of base points; () unstacked
+    ) -> None:
+        '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
+        ragged form (check before packing), with the checkers of :py:mod:`~t3toolbox.backend.packing` for its kind:
+        the sample (:py:func:`~t3toolbox.backend.packing.check_vectors`, or for entries
+        :py:func:`~t3toolbox.backend.packing.check_index`), ``y`` (``check_<kind>_data``: ``z``'s shape exactly but
+        that each ``C`` axis may be 1) and the full weight (``check_<kind>_full_weight``: ``z``'s shape but that each
+        ``W`` and each ``C`` axis may be 1, the ``d`` arrays of a probe full weight with one pattern of them); the block
+        weight exactly the block shape, ``(d,) + F``, ``F`` or ``()``. A wrong container (a packed member: check before
+        packing) is a ``TypeError``, anything else a ``ValueError`` naming what is wrong. The ranks are exact, so
+        neither ``y`` nor a weight carries the stack of directions ``K``, and data of a stacked model checked without
+        its ``stack_shape`` fail by rank. A checker: the oracle's ``query`` does not call it; the frontend does,
+        where a batch enters.
 
-    # ---- the residual weight -------------------------------------------------------------------
-    _bare_binds_to:  typ.ClassVar[str] = 'order'          # what a 1-D weight means (see _weight_matrix)
-    _order_axis:     typ.ClassVar[typ.Optional[int]] = 0  # omega's order axis in an ARRAY output
-    _mode_axis:      typ.ClassVar[typ.Optional[int]] = None   # omega's mode axis in an ARRAY output
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> ww = [np.ones((10, N)) for N in (4, 5, 6)]                            # W = (10,)
+        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 1))).check((4, 5, 6), stack_shape=(2,))   # y for C = (2,)
+        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 3))).check((4, 5, 6), stack_shape=(2,))
+        ... # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        ValueError: the data y of the apply kind has shape (10, 3); it is of the type of z, ...
+
+        A full weight the same for every sample, one per base point; and a block weight of another shape:
+
+        >>> batch = LeastSquaresBatch('apply', (), ww, np.zeros((10, 1)), block_weight=2.0, full_weight=np.ones((1, 2)))
+        >>> batch.check((4, 5, 6), stack_shape=(2,))
+        >>> LeastSquaresBatch('apply', (), ww, np.zeros((10, 1)), block_weight=np.ones(10)).check((4, 5, 6), (2,))
+        ... # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        ValueError: LeastSquaresBatch.check: the block weight has shape (10,); the block weight of the apply kind ...
+        '''
+        if self.kind == 'entries':
+            packing.check_index(self.sample, shape)
+            if self.y is not None:
+                packing.check_entries_data(self.y, self.sample, stack_shape)
+            if self.full_weight is not None:
+                packing.check_entries_full_weight(self.full_weight, self.sample, stack_shape)
+        else:
+            packing.check_vectors(self.sample, self.order, shape)
+            if self.kind == 'probe':
+                check_data, check_full_weight = packing.check_probe_data, packing.check_probe_full_weight
+            else:
+                check_data, check_full_weight = packing.check_apply_data, packing.check_apply_full_weight
+            if self.y is not None:
+                check_data(self.y, self.sample, self.order, stack_shape)
+            if self.full_weight is not None:
+                check_full_weight(self.full_weight, self.sample, self.order, stack_shape)
+        F = tuple(n + 1 for n in self.order)
+        block_shape = ((len(shape),) if self.kind == 'probe' else ()) + (F if self.kind != 'entries' else ())
+        jets._read_block_weight(self.block_weight, block_shape, self.kind, self.order, 'LeastSquaresBatch.check')
+
+    def _w_axes(self):
+        '''(where W starts in the sample, the number of W axes): after the jets in each array of ragged input jets,
+        after the mode axis and the jets in packed ones; at 0 in each member of a ragged index, after the mode axis in
+        a packed one.'''
+        m = len(self.order)
+        if self.kind == 'entries':
+            if packing._form(self.sample) == 'ragged':
+                return 0, len(self._W())
+            return 1, np.ndim(self.sample) - 1
+        if isinstance(self.sample, (tuple, list)):
+            return m, np.ndim(self.sample[0]) - m - 1
+        return 1 + m, np.ndim(self.sample) - m - 2
+
+    def _W(self) -> typ.Tuple[int, ...]:
+        '''The sample stack ``W``, read off the sample in its form (the container): off ``sample[0]`` for ragged input
+        jets; for a ragged index off the first of the members the index reader returns (every member read, an int
+        or a list too, and one ``W`` required); off the axes after the first for a packed one. A sample of
+        neither form is a ``TypeError``.'''
+        form = packing._form(self.sample)
+        if form is None:                                # the frontend's PackedVectors told its two ways back
+            raise TypeError('LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array '
+                            'whose first axis is the mode (packed); got %s'
+                            % ('a PackedVectors (its .unpack() is the ragged form, its .array the packed one)'
+                               if type(self.sample).__name__ == 'PackedVectors' else packing._given(self.sample)))
+        if self.kind == 'entries' and form == 'ragged':
+            members = packing._require_index_members(self.sample, 'LeastSquaresBatch: ')
+            return tuple(int(n) for n in np.shape(members[0]))
+        start, n_w = self._w_axes()
+        lead = self.sample if form == 'packed' else self.sample[0]
+        return tuple(int(n) for n in np.shape(lead)[start:start + n_w])
+
+    @property
+    def n_measurements(self) -> int:                          # |W|, the number of samples
+        '''The number of samples, ``prod(W)``: the population a draw takes from
+        (:py:func:`~t3toolbox.backend.optimizers.flat_draw`).'''
+        return math.prod(self._W())
+
+    def take(
+            self,
+            indices:  NDArray,                                # int, (b,): flat positions over W; len(indices) static
+    ) -> 'LeastSquaresBatch':                                 # the drawn batch, W flattened to (b,)
+        '''A draw: the samples at ``indices`` (flat over ``W``, which becomes one axis of ``b = len(indices)``), with
+        ``minibatch_scale = n / b`` (times this batch's own scale) and ``drawn_indices = indices``, relative to this
+        batch. The scale makes the drawn ``f`` (and every scaled output) an unbiased estimate of the full one under a
+        uniform draw of ``b`` of the ``n`` samples. Traceable, ``b`` static. A ragged entries index is read by the index
+        reader (each member one array, of the array module of its leaves), drawn member by member and returned as a
+        tuple (numpy's multi-index; a ragged sample of input jets keeps its container). For a plain subset with no
+        scale, such as a fixed validation slice, drop it: ``dataclasses.replace(sub, minibatch_scale=None)``.
+
+        ``y`` is exactly ``z``'s shape on ``W``, and is gathered at ``indices``. The full weight is drawn like ``y``, or
+        kept as it is when every one of its ``W`` axes is 1 (the same for every sample: one axis of 1 in their place,
+        no gather); a full weight with some ``W`` axes of 1 is broadcast to the batch's ``W`` first. The block weight
+        is constant over the samples and passes through unchanged. So a weight per sample is drawn with its samples,
+        and a weight per slot stays one per slot. An object with fewer axes than the sample stack needs raises.
+
+        >>> import dataclasses as dc
+        >>> import numpy as np
+        >>> from t3toolbox.backend.fitting import LeastSquaresBatch
+        >>> batch = LeastSquaresBatch('apply', (), [np.ones((10, N)) for N in (4, 5, 6)], np.zeros(10))
+        >>> sub = batch.take(np.array([0, 3]))
+        >>> print(sub.y.shape, sub.minibatch_scale, sub.drawn_indices)
+        (2,) 5.0 [0 3]
+        >>> print(dc.replace(sub, minibatch_scale=None).minibatch_scale)          # a plain subset
+        None
+
+        A full weight per sample is drawn with the samples; one constant over the samples keeps its axis of 1; the
+        block weight passes through:
+
+        >>> per_sample = dc.replace(batch, full_weight=np.arange(10.0))
+        >>> print(per_sample.take(np.array([0, 3])).full_weight)
+        [0. 3.]
+        >>> print(dc.replace(batch, full_weight=np.full((1,), 2.0)).take(np.array([0, 3])).full_weight)
+        [2.]
+        >>> print(dc.replace(batch, block_weight=0.5).take(np.array([0, 3])).block_weight)
+        0.5
+
+        An entries batch at numpy's multi-index draws each member:
+
+        >>> index = np.nonzero(np.arange(24).reshape(2, 3, 4) % 5 == 0)      # d = 3 arrays, W = (5,)
+        >>> sub = LeastSquaresBatch('entries', (), index, np.arange(5.0)).take(np.array([1, 4]))
+        >>> print(type(sub.sample).__name__, [i.tolist() for i in sub.sample], sub.y.tolist())
+        tuple [[0, 1], [1, 2], [1, 0]] [1.0, 4.0]
+        '''
+        n = self.n_measurements
+        start, n_w = self._w_axes()
+        W = self._W()
+        m = len(self.order)
+        if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):     # a tuple: numpy's index
+            sample = tuple(_flat_gather(member, 0, n_w, indices)
+                           for member in packing._require_index_members(self.sample, 'LeastSquaresBatch: '))
+        elif self.kind == 'entries':
+            sample = _flat_gather(self.sample, 1, n_w, indices)
+        elif isinstance(self.sample, (tuple, list)):
+            sample = [_flat_gather(w, m, n_w, indices) for w in self.sample]
+        else:
+            sample = _flat_gather(self.sample, 1 + m, n_w, indices)
+        y = _take_data_space(self.kind, m, W, self.y, indices, 'the data y')
+        full = _take_data_space(self.kind, m, W, self.full_weight, indices, 'the full weight')
+        scale = n / len(indices)
+        if self.minibatch_scale is not None:
+            scale = self.minibatch_scale * scale
+        return LeastSquaresBatch(self.kind, self.order, sample, y, block_weight=self.block_weight, full_weight=full,
+                                 minibatch_scale=scale, drawn_indices=indices)
 
 
-    @ft.cached_property
-    def _apply_weight(self):
-        """``apply_w(x, power) = x * omega**power`` for this kind's output layout.
+_BATCH_LEAVES = ('sample', 'y', 'block_weight', 'full_weight', 'minibatch_scale', 'drawn_indices')
 
-        A **weightable** kind declares a ``weight`` FIELD holding the canonical 2-D ``omega[mode, order]``
-        (:py:class:`ProbeKind`, the three ``*DerivativesKind``). The rest have no such field and no
-        weight, which is what the default here means -- it is asked for rather than declared on this base
-        because declaring it would place it first in every subclass's constructor signature."""
-        return _make_weight(getattr(self, 'weight', None), self._order_axis, self._mode_axis)
+if jax_available:
+    jax.tree_util.register_pytree_node(
+        LeastSquaresBatch,
+        lambda b: (tuple(getattr(b, name) for name in _BATCH_LEAVES), (b.kind, b.order)),
+        lambda aux, children: LeastSquaresBatch(*aux, **dict(zip(_BATCH_LEAVES, children))))
+
+
+def _same_leaves(
+        a:  typ.Any,                        # a direction: a pair of tuples of arrays, or a pair of supercores
+        b:  typ.Any,
+) -> bool:                                  # the same object, or the same arrays leaf by leaf (identity)
+    '''Whether two directions are the one direction: the same object, or containers of the very same arrays (a rebuilt
+    tuple of the same arrays is the same direction). Never compares values.'''
+    if a is b:
+        return True
+    if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+        return len(a) == len(b) and all(_same_leaves(p, q) for p, q in zip(a, b))
+    return False
+
+
+def _scale_tree(
+        value:  typ.Any,                    # an array, or nested tuples of arrays (the blocks)
+        scale:  typ.Any,                    # a float or a 0-d array (traced under jit)
+) -> typ.Any:
+    if isinstance(value, (tuple, list)):
+        return tuple(_scale_tree(item, scale) for item in value)
+    return value * scale
+
+
+def _y_metric_y_terms(
+        batch:  LeastSquaresBatch,          # its kind, order, y (not None), block_weight and full_weight
+        frame:  typ.Tuple,                  # a manifold frame or a corewise point: its layout, its N_i and its N
+        W:      typ.Tuple[int, ...],        # the sample stack, read off the sample
+        C:      typ.Tuple[int, ...],        # the stack of base points (frame_stack_shape)
+) -> typ.List[NDArray]:                     # y * M y at gamma = 1, at z's shape: one array per mode for a probe y on a
+                                            #   ragged frame; else one: packed (d,)+F+W+C+(N,) with zero padding, apply
+                                            #   F+W+C, entries W+C
+    '''``y * M y`` at ``gamma = 1``, entry by entry at ``z``'s shape: the terms of the oracle's two sums of the data,
+    ``<y, M y>`` per element of ``C`` and ``y_block_sumsq`` per block. ``M`` is the batch's data metric with its two
+    weights, by :py:func:`~t3toolbox.backend.jets._metric` (the scale is ``query``'s, applied once to the sums).
+
+    ``y``, the full weight and the block weight are first checked by the engine's rule, before anything is packed:
+    ``y`` of ``z``'s shape but that each ``C`` axis may be 1, the full weight of ``z``'s shape but that each ``W`` and
+    each ``C`` axis may be 1 (:py:func:`~t3toolbox.backend.packing._check_against_z`, against shapes read off the frame:
+    on a ragged frame every probe object a tuple or a list, mode by mode against ``N_i``, as the engine reads it (one
+    array: a ``TypeError``); on a uniform frame one packed array, whole against ``(d,) + F + W + C + (N,)`` (a tuple
+    or a list: a ``TypeError`` naming ``pack_batch``));
+    the block weight of exactly the block shape, ``(d,) + F``, ``F`` or ``()``
+    (:py:func:`~t3toolbox.backend.jets._read_block_weight`, ``d`` the frame's). A ``ValueError`` (a ``TypeError`` for a
+    wrong container: one array for a probe object on a ragged frame, a tuple or a list for apply or entries data or a
+    block weight), so that a sum the engine is not asked for (``y_block_sumsq`` alone) neither broadcasts a size-1
+    sample or structural axis nor places a block weight of another shape. Then ``y`` and the full weight are broadcast
+    to ``z``'s shape, so a ``y`` shared by the stack counts in every element's sum, as in ``f``.
+
+    On a ragged frame, mode by mode: one product per mode, ``F + W + C + (N_i,)``. On a uniform frame, one array: a
+    ``y`` and the full weight are masked
+    by selection on the last axis with the frame's mode sizes, ``where(mask, x, 0)`` with the zero of ``x``'s dtype, so
+    nothing of their padding is read, then one product, ``(d,) + F + W + C + (N,)``, its padding zero. Apply and
+    entries: one array, as on both layouts. The block weight sits on the leading axes, never masked. The dtype is the
+    promotion of ``y``'s with the metric's (the lowest floating precision of ``y`` and the weights given, ``_metric``'s
+    rule).'''
+    kind, order, y, block, full = batch.kind, batch.order, batch.y, batch.block_weight, batch.full_weight
+    layout, _ = sampling_variables.frame_form(frame)
+    mode_sizes = sampling_variables.frame_shape(frame)
+    d, m = len(mode_sizes), len(order)
+    F = tuple(n + 1 for n in order)
+    describe = '(F = %s, W = %s, C = %s)' % (F, W, C)
+    jets._read_block_weight(block, ((d,) if kind == 'probe' else ()) + (F if kind != 'entries' else ()), kind, order,
+                            'LeastSquaresOracle.query')
+    xnp, _, _ = get_backend(False, tree_contains_jax((y, block, full)))
+    if kind != 'probe':                                     # one array, no edge, on both layouts
+        z_shape = (F + W + C) if kind == 'apply' else (W + C)
+        first = m if kind == 'apply' else 0
+        for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
+            _check_data_space(kind, value, z_shape, first, size_one, what, len(W), len(C), describe)
+        y_z = xnp.broadcast_to(xnp.asarray(y), z_shape)
+        full_z = None if full is None else xnp.broadcast_to(xnp.asarray(full), z_shape)
+        return [y_z * jets._metric(y_z, block, full_z, None, xnp)]
+    per_mode = tuple(F + W + C + (n,) for n in mode_sizes)
+    if layout == 'ragged':                                  # mode by mode: a tuple or a list
+                                                            #   (the core refuses one array)
+        for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
+            _check_data_space(kind, value, per_mode, m, size_one, what, len(W), len(C), describe)
+        terms = []
+        for i in range(d):
+            y_z = xnp.broadcast_to(xnp.asarray(y[i]), per_mode[i])
+            full_z = None if full is None else xnp.broadcast_to(xnp.asarray(full[i]), per_mode[i])
+            terms.append(y_z * jets._metric(y_z, None if block is None else block[i], full_z, None, xnp))
+        return terms
+    N = sampling_variables.frame_padded_width(frame)
+    packed = (d,) + F + W + C + (N,)
+    for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
+        if value is not None and packing._form(value) != 'packed':     # the batch is packed once (pack_batch)
+            raise TypeError('LeastSquaresOracle.query: on a uniform frame %s of the probe kind is one packed array, '
+                            '(d,)+F+W+C+(N,)%s' % (what, packing._packed_refusal_end(
+                                value, 'pack the batch once with uniform_fitting.pack_batch(batch, N=%d)' % N)))
+        _check_data_space(kind, value, packed, 1 + m, size_one, what, len(W), len(C), describe)
+    y = _selected(y, mode_sizes, xnp)                                   # then mask, by selection
+    full = None if full is None else _selected(full, mode_sizes, xnp)
+    y_z = xnp.broadcast_to(y, packed)
+    full_z = None if full is None else xnp.broadcast_to(full, packed)
+    return [y_z * jets._metric(y_z, block, full_z, None, xnp)]          # then one product
+
+
+def _check_data_space(
+        kind:      str,
+        value:     typ.Any,                 # y or the full weight (None: nothing to check)
+        expected:  typ.Union[typ.Tuple[int, ...], typ.Sequence[typ.Tuple[int, ...]]],   # z's shape: one, or d
+        first:     int,                     # where W starts in each shape
+        size_one:  typ.Tuple[str, ...],     # ('C',) for y, ('W', 'C') for the full weight
+        what:      str,                     # 'the data y' or 'the full weight', for the messages
+        n_W:       int,
+        n_C:       int,
+        describe:  str,                     # what z's shape is made of, for the messages
+) -> None:
+    """``value`` against ``z``'s shapes read off the frame, by the rule core of :py:mod:`~t3toolbox.backend.packing`,
+    the checkers' own: the axes of the stacks in ``size_one`` may be 1."""
+    if value is None:
+        return
+    start = first if 'W' in size_one else first + n_W
+    packing._check_against_z(kind, value, expected, tuple(range(start, first + n_W + n_C)), size_one, what, describe)
+
+
+def _selected(
+        x:           NDArray,               # packed: (d,)+...+(N,)
+        mode_sizes:  typ.Tuple[int, ...],   # the real N_i
+        xnp,
+) -> NDArray:                               # x with its padding zero, by selection: nothing of the padding is read
+    """``where(mask, x, 0)``, the mask on the mode axis and the edge (host numpy), the zero of ``x``'s dtype."""
+    x = xnp.asarray(x)
+    mask = prefix_mask(np.asarray(mode_sizes), x.shape[-1])
+    mask = mask.reshape(mask.shape[:1] + (1,) * (x.ndim - 2) + mask.shape[-1:])
+    return xnp.where(mask, x, xnp.zeros((), x.dtype))
+
+
+def _take_W(
+        array:    NDArray,                  # one array of a data-space object, its W axes at w_start
+        w_start:  int,                      # m (an apply or entries array, a ragged probe mode); 1 + m (mode-leading)
+        W:        typ.Tuple[int, ...],      # the batch's sample stack
+        indices:  NDArray,                  # int, (b,): flat positions over W
+        what:     str,                      # 'the data y' or 'the full weight', for the message
+) -> NDArray:                               # W replaced by one axis: (1,) if every W axis was 1, else (b,)
+    '''One array of ``y`` or the full weight, drawn: its ``W`` axes (each 1 or ``W``'s size) kept as one axis of 1 when
+    every one is 1, else broadcast to ``W``, flattened and gathered at ``indices``.'''
+    n_w = len(W)
+    shape = tuple(np.shape(array))
+    if len(shape) < w_start + n_w or any(a not in (1, b) for a, b in zip(shape[w_start:w_start + n_w], W)):
+        raise ValueError('LeastSquaresBatch.take: %s has shape %s, whose axes %d to %d are not the sample stack W = '
+                         '%s (each axis 1 or its size): it is not of the type of z'
+                         % (what, shape, w_start, w_start + n_w - 1, W))
+    xnp, _, _ = get_backend(False, is_jax_ndarray(array))
+    if all(a == 1 for a in shape[w_start:w_start + n_w]):
+        return xnp.reshape(array, shape[:w_start] + (1,) + shape[w_start + n_w:])
+    full = xnp.broadcast_to(array, shape[:w_start] + W + shape[w_start + n_w:])
+    return _flat_gather(full, w_start, n_w, indices)
+
+
+def _take_data_space(
+        kind:     str,                      # 'probe' | 'apply' | 'entries'
+        m:        int,                      # the number of jet axes
+        W:        typ.Tuple[int, ...],      # the batch's sample stack
+        value:    typ.Any,                  # y or the full weight, of the type of z: probe a tuple or a list of d
+                                            #   arrays (ragged), or one packed array; else one array; None
+        indices:  NDArray,                  # int, (b,): flat positions over W
+        what:     str,                      # 'the data y' or 'the full weight', for the message
+) -> typ.Any:                               # value drawn, its form kept; None for None
+    '''``y`` or the full weight of a drawn batch (:py:meth:`LeastSquaresBatch.take`): its ``W`` axes start at ``m`` in
+    an apply or entries array and in each array of a ragged probe object, and at ``1 + m`` in a packed probe array.'''
+    if value is None:
+        return None
+    if kind == 'probe' and isinstance(value, (tuple, list)):
+        return [_take_W(array, m, W, indices, what) for array in value]
+    return _take_W(value, (1 + m) if kind == 'probe' else m, W, indices, what)
 
 
 @dataclass(frozen=True, eq=False)
-class ScalarOutputKind(SamplingKind):
-    """Kinds whose output is a scalar per measurement (apply / entries): every mode is contracted, so
-    there is no mode axis and a per-mode weight is a structural error."""
-
-    has_block_sumsq = True                      # implemented just below
-
-    def sumsq(self, out, n_w):
-        return sumsq_over_samples(self._apply_weight(out, 1), n_w + (1 if self.has_order else 0))
-
-    def block_sumsq(self, out, n_w):
-        return block_sumsq_over_samples(out, n_w, has_order=self.has_order)
-
-
-@dataclass(frozen=True, eq=False)
-class ProbeOutputKind(SamplingKind):
-    """Kinds whose output is a vector per measurement per mode (probe): one free mode each, so the
-    reduction also sums the free mode and the kind carries a mode axis to weight."""
-
-    has_block_sumsq = True                      # implemented just below
-
-    def sumsq(self, out, n_w):
-        return sumsq_over_probes(self._apply_weight(out, 1), n_w + (1 if self.has_order else 0))
-
-    def block_sumsq(self, out, n_w):
-        return block_sumsq_over_probes(out, n_w, has_order=self.has_order)
-
-
-# --------------------------------------------------------------------------------------------------
-# Sample-layout mixins -- where W lives differs by sample type, not by kind
-# --------------------------------------------------------------------------------------------------
-class _WwSample:
-    """``sample = ww`` (a list of d probe/apply vector stacks)."""
-    def w_axes(self, sample):
-        return sample[0].ndim - 1
-
-    def n_measurements(self, sample):
-        return _prod_w(sample[0], 0, sample[0].ndim - 1)
-
-
-class _IndexSample:
-    """``sample = index`` (an integer grid, mode index leading)."""
-    def w_axes(self, sample):
-        return sample.ndim - 1
-
-    def n_measurements(self, sample):
-        return _prod_w(sample, 1, sample.ndim - 1)
-
-
-class _WwPpSample:
-    """``sample = (ww, pp)`` -- the derivative pairing."""
-    def w_axes(self, sample):
-        return sample[0][0].ndim - 1
-
-    def n_measurements(self, sample):
-        return _prod_w(sample[0][0], 0, sample[0][0].ndim - 1)
-
-
-class _IndexPpSample:
-    """``sample = (index, pp)`` -- the derivative pairing at grid points."""
-    def w_axes(self, sample):
-        return sample[0].ndim - 1
-
-    def n_measurements(self, sample):
-        return _prod_w(sample[0], 1, sample[0].ndim - 1)
-
-
-# --------------------------------------------------------------------------------------------------
-# The six ragged kinds
-# --------------------------------------------------------------------------------------------------
-@dataclass(frozen=True, eq=False)
-class ApplyKind(_WwSample, ScalarOutputKind):
-    """The all-modes ``apply``: one scalar per measurement. Unweighted (no mode or order axis)."""
-
-    name = 'apply'
-
-    def precompute(self, frame, ww):
-        return bapply.tv_precompute_apply_frame_sweep(frame, ww)
-
-    def forward(self, v, ww, frame, sweep):
-        return bapply.tv_apply_jacobian_from_sweep(v, ww, frame, sweep)
-
-    def transpose(self, r, ww, frame, sweep):
-        return bapply.tv_apply_transpose_from_sweep(r, ww, frame, sweep, sum_over_probes=True)
-
-    def point_forward(self, x_cores, ww):
-        return bapply.t3_apply(x_cores, ww)
-
-    def take(self, sample, data, idx):
-        return _take_apply(sample, data, idx)
-
-    def corewise_hessian(self, core_directions, r, ww, frame, sweep, base_point):
-        # the lean sweep's xi / mu are base_point's own (xi through D, mu through L at the manifold frame
-        # (D, U, L, R); through B and G at the corewise frame) -- unweighted, so the residual is r itself
-        return bapply.t3_apply_corewise_hessian_from_sweep(r, ww, base_point, core_directions, sweep)
-
-
-@dataclass(frozen=True, eq=False)
-class EntriesKind(_IndexSample, ScalarOutputKind):
-    """The all-modes ``entries``: one scalar per multi-index. Unweighted."""
-
-    name = 'entries'
-
-    def precompute(self, frame, index):
-        return bentries.tv_precompute_entries_frame_sweep(frame, index)
-
-    def forward(self, v, index, frame, sweep):
-        return bentries.tv_entries_jacobian_from_sweep(v, index, frame, sweep)
-
-    def transpose(self, r, index, frame, sweep):
-        return bentries.tv_entries_transpose_from_sweep(r, index, frame, sweep, sum_over_probes=True)
-
-    def point_forward(self, x_cores, index):
-        return bentries.t3_entries(x_cores, index)
-
-    def take(self, sample, data, idx):
-        return _take_entries(sample, data, idx)
-
-    def corewise_hessian(self, core_directions, r, index, frame, sweep, base_point):
-        # as ApplyKind's: the lean (fiber-sliced) sweep is base_point's own
-        return bentries.t3_entries_corewise_hessian_from_sweep(r, index, base_point, core_directions, sweep)
-
-
-@dataclass(frozen=True, eq=False)
-class ProbeKind(_WwSample, ProbeOutputKind):
-    """The vector-valued ``probe`` (one free mode per measurement), optionally **per-mode** weighted.
-
-    Mode weighting is the order-0 case of the same residual-weight machinery as the derivative kinds:
-    the objective is ``1/2 sum_i |omega_i z_i|^2``, so ``omega`` enters ``sumsq`` (x omega) and
-    ``transpose`` (x omega^2) only. Plain probe has no order axis, so the weight is a 1-D ``(d,)``
-    per-mode vector."""
-
-    name = 'probe'
-    _bare_binds_to = 'mode'
-
-    weight:  typ.Optional[typ.Any] = None   # per-mode omega, (d,) / (d,1); None = unweighted
-
-    def __post_init__(self):
-        # canonicalize once, so equal-but-differently-spelled weights are the SAME cache key
-        object.__setattr__(self, 'weight', _weight_matrix(self.weight, 0, self._bare_binds_to))
-
-    def precompute(self, frame, ww):
-        return probing.tv_precompute_probe_frame_sweep(frame, ww)
-
-    def forward(self, v, ww, frame, sweep):
-        return probing.tv_probe_jacobian_from_sweep(v, ww, frame, sweep)
-
-    def transpose(self, r, ww, frame, sweep):
-        return probing.tv_probe_transpose_from_sweep(self._apply_weight(r, 2), ww, frame, sweep,
-                                                     sum_over_probes=True)
-
-    def point_forward(self, x_cores, ww):
-        return probing.t3_probe(ww, x_cores)
-
-    def take(self, sample, data, idx):
-        return _take_probe(sample, data, idx)
-
-    def corewise_hessian(self, core_directions, r, ww, frame, sweep, base_point):
-        # the probe sweep's xi / mu are base_point's own (its nu belongs to the manifold frame's R and is re-swept
-        # through G by the kernel); omega^2 r, exactly as transpose weights it
-        return probing.t3_probe_corewise_hessian_from_sweep(self._apply_weight(r, 2), ww, base_point,
-                                                            core_directions, sweep)
-
-
-@dataclass(frozen=True, eq=False)
-class _DerivativesKind(SamplingKind):
-    """Shared parameters of the symmetric directional-derivative (jet) kinds: the highest ``order`` and
-    an optional residual weight. The data and outputs gain a leading order axis, so the reductions count
-    it via ``n_w + 1``; ``omega`` enters ``sumsq`` (x omega) and ``transpose`` (x omega^2) only, leaving
-    ``forward`` / ``point_forward`` raw (the user passes RAW data + omega)."""
-
-    has_order = True
-
-    order:   int = 0                        # highest derivative order
-    weight:  typ.Optional[typ.Any] = None   # omega; see the concrete kinds for its shape
-
-    def __post_init__(self):
-        object.__setattr__(self, 'weight', _weight_matrix(self.weight, self.order, self._bare_binds_to))
-
-
-@dataclass(frozen=True, eq=False)
-class ApplyDerivativesKind(_WwPpSample, ScalarOutputKind, _DerivativesKind):
-    """Symmetric directional derivatives of the all-modes apply, orders ``0..order``, in direction ``P``.
-    ``sample = (ww, pp)``. All-modes apply has no mode axis, so ``weight`` is **order-only**."""
-
-    name = 'apply_derivatives'
-
-    def precompute(self, frame, s):
-        return pd.tv_precompute_apply_frame_sweep_jets(frame, s[0], s[1], self.order)
-
-    def forward(self, v, s, frame, sweep):
-        return pd.tv_apply_jacobian_derivatives_from_sweep(v, s[0], s[1], frame, sweep, self.order)
-
-    def transpose(self, r, s, frame, sweep):
-        return pd.tv_apply_transpose_derivatives_from_sweep(
-            self._apply_weight(r, 2), s[0], s[1], frame, sweep, self.order, sum_over_probes=True)
-
-    def point_forward(self, x_cores, s):
-        return pd.t3_apply_derivatives(s[0], s[1], x_cores, self.order)
-
-    def take(self, sample, data, idx):
-        return _take_deriv_apply(sample, data, idx)
-
-    def corewise_hessian(self, core_directions, r, s, frame, sweep, base_point):
-        # the lean sweep's xi / mu jets are base_point's own (xi through D, mu through L at the manifold frame
-        # (D, U, L, R); through B and G at the corewise frame); omega^2 r, exactly as transpose weights it
-        return pd.t3_apply_corewise_derivatives_hessian_from_sweep(
-            self._apply_weight(r, 2), s[0], s[1], base_point, core_directions, self.order, sweep)
-
-
-@dataclass(frozen=True, eq=False)
-class EntriesDerivativesKind(_IndexPpSample, ScalarOutputKind, _DerivativesKind):
-    """:py:class:`ApplyDerivativesKind` at integer grid points. ``sample = (index, pp)``. Order-only weight."""
-
-    name = 'entries_derivatives'
-
-    def precompute(self, frame, s):
-        return pd.tv_precompute_entries_frame_sweep_jets(frame, s[0], s[1], self.order)
-
-    def forward(self, v, s, frame, sweep):
-        return pd.tv_entries_jacobian_derivatives_from_sweep(v, s[0], s[1], frame, sweep, self.order)
-
-    def transpose(self, r, s, frame, sweep):
-        return pd.tv_entries_transpose_derivatives_from_sweep(
-            self._apply_weight(r, 2), s[0], s[1], frame, sweep, self.order, sum_over_probes=True)
-
-    def point_forward(self, x_cores, s):
-        return pd.t3_entries_derivatives(s[0], s[1], x_cores, self.order)
-
-    def take(self, sample, data, idx):
-        return _take_deriv_entries(sample, data, idx)
-
-    def corewise_hessian(self, core_directions, r, s, frame, sweep, base_point):
-        # as ApplyDerivativesKind's: the lean (fiber-sliced) jet sweep is base_point's own
-        return pd.t3_entries_corewise_derivatives_hessian_from_sweep(
-            self._apply_weight(r, 2), s[0], s[1], base_point, core_directions, self.order, sweep)
-
-
-@dataclass(frozen=True, eq=False)
-class ProbeDerivativesKind(_WwPpSample, ProbeOutputKind, _DerivativesKind):
-    """Vector-valued derivative probing: the residual is a list of ``d`` order-leading arrays.
-    ``sample = (ww, pp)``. Probe has both a mode and an order axis, so ``weight`` is the full
-    ``omega[mode, order]`` matrix (a row = per-order, a column = per-mode, a matrix = both)."""
-
-    name = 'probe_derivatives'
-
-    chunk_size:  typ.Optional[int] = 100   # W-chunk size for the J^T assembly (docs/chunking.md)
-
-    def precompute(self, frame, s):
-        return pd.tv_precompute_probe_frame_sweep_jets(frame, s[0], s[1], self.order)
-
-    def forward(self, v, s, frame, sweep):
-        return pd.tv_probe_jacobian_derivatives_from_sweep(v, s[0], s[1], frame, sweep, self.order)
-
-    def transpose(self, r, s, frame, sweep):
-        return pd.tv_probe_transpose_derivatives_from_sweep(
-            self._apply_weight(r, 2), s[0], s[1], frame, sweep, self.order,
-            sum_over_probes=True, chunk_size=self.chunk_size)
-
-    def point_forward(self, x_cores, s):
-        return pd.t3_probe_derivatives(s[0], s[1], x_cores, self.order)
-
-    def take(self, sample, data, idx):
-        return _take_deriv_probe(sample, data, idx)
-
-    def corewise_hessian(self, core_directions, r, s, frame, sweep, base_point):
-        # the sweep's xi / mu are base_point's own: the manifold frame (D, U, L, R) sweeps xi through D and mu
-        # through L, and the corewise frame (B, G, G, G) through B and G -- base_point is (D, L) / (B, G)
-        return pd.t3_probe_corewise_derivatives_hessian_from_sweep(
-            self._apply_weight(r, 2), s[0], s[1], base_point, core_directions, self.order, sweep,
-            chunk_size=self.chunk_size)
-
-
-APPLY = ApplyKind()      # the plain module singletons
-ENTRIES = EntriesKind()
-PROBE = ProbeKind()
-
-# Constructor aliases -- the pre-class spelling, kept because it reads better at a call site
-# (`probe_derivatives_kind(order, weight)`) and because it is the documented public surface.
-probe_kind = ProbeKind
-apply_derivatives_kind = ApplyDerivativesKind
-entries_derivatives_kind = EntriesDerivativesKind
-probe_derivatives_kind = ProbeDerivativesKind
+class LeastSquaresOracle(ValueHashedFields):
+    """The least-squares oracle: ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` and ``M`` the batch's data metric
+    (:py:meth:`LeastSquaresBatch.data_metric`, ``gamma * block_weight**2 * full_weight**2``), and what an optimizer
+    asks of it at a frame, through one call of the engine.
+
+    It is the objective's rule and has no fields (value-hashed, it rides as jax ``aux_data``); the measurements, their
+    kind and their jet shape are its batch's, a :py:class:`LeastSquaresBatch` (``LeastSquaresBatch('apply', (), ww,
+    y)`` for a plain fit, ``LeastSquaresBatch('probe', (2,), jets, y)`` along a line).
+
+    :py:meth:`query` answers ``want`` at a frame (a manifold frame, or a corewise point ``(B, G)``, told from its
+    structure by :py:func:`~t3toolbox.backend.sampling_variables.frame_form`). On a corewise point a direction has one
+    form, the raw one: the oracle passes ``core_directions`` when it is given, else the ``variations`` it is given, as
+    ``core_directions``; given both, they must be the same direction (the same object, or the same arrays), else a
+    ``ValueError``. The **minibatch scale** of the batch (O-21) is part of ``M``: it multiplies ``f``, ``g``,
+    ``JtJp``, ``Jp_norm_sq``, ``Kp``, ``f_resolution`` and the two block sums, and nothing else: ``r`` and ``Jp`` are
+    the plain vectors at the drawn samples. ``f_resolution`` is ``eps * (sqrt(<y, M y>) * sqrt(2 f) + |f|)``, ``eps``
+    of ``f``'s dtype: a bound on the rounding of ``f``, per element of ``C`` like ``f``, with ``<y, M y>`` summed over
+    every entry of ``z`` (``y`` broadcast to ``z``'s shape, so a ``y`` shared by the stack counts in every element's
+    sum, as in ``f``). It needs the batch's ``y`` even when ``f`` comes from a held ``r`` (a ``ValueError`` otherwise).
+
+    **The block sums** ``r_block_sumsq`` and ``y_block_sumsq`` are ``<r, M r>`` and ``<y, M y>`` per block, the block
+    shape ``(d,) + F`` (probe: a mode at a slot), ``F`` (apply: a slot) or ``()`` (entries), each summed over the
+    samples, the stack ``C`` and the mode edge, over ``z``'s shape (``y`` broadcast to it, as for ``f_resolution``).
+    Both carry the scale and the block weight, one number per block, so their ratio per block depends on neither (a
+    block weighted zero gives ``0 / 0``); with no weight they are sums of squares. On a drawn batch they estimate the
+    full batch's without bias, as ``f`` does. Each batch's sums use that batch's own weights: a validation batch with
+    another full weight (or none) gives the ratio under that full weight. On a uniform frame the oracle's own sums of
+    the data (``y_block_sumsq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight by
+    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by selection too: junk in
+    either padding, ``inf`` and ``nan`` included, reaches no output. On a uniform frame the batch is packed
+    (:py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`): a ragged sample, ``y`` or full weight is refused,
+    whatever is asked. On a ragged
+    frame these sums read the sample by the engine's rule, also when the engine is not asked (``y_block_sumsq`` alone):
+    one array, an entries index or packed input jets, is the engine's ``TypeError``, and an index of another count its
+    ``ValueError``.
+
+    **The outputs, typed** (the glossary's Symbols): ``r`` and ``Jp`` are in ``Y*``, of the type of ``z``; ``g``,
+    ``JtJp`` and ``Kp`` in ``X*``, the blocks before the geometry's projection; ``f``, ``Jp_norm_sq`` and
+    ``f_resolution`` are numbers, ``ℝ`` per element of ``C`` (``K + C`` for ``Jp_norm_sq``); the two block sums
+    ``ℝ`` per block.
+
+    **What it holds.** ``query`` returns, with its values, a
+    :py:class:`~t3toolbox.backend.sampling_variables.HeldVariables`: the ``held`` it was given plus each of ``xi``,
+    ``mu``, ``nu``, ``eta``, ``r`` that the call computed anyway (never one computed only to be held). Hand it back
+    to a later query **at the same frame and the same batch**: a held ``r`` belongs to its batch's ``y``, and the
+    sweeps to its sample. The record carries no identity of either.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.manifold as t3m
+    >>> from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.backend.jets import affine_jet
+    >>> np.random.seed(0)
+    >>> x, target = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+    >>> frame = t3m.MANIFOLD.frame(x).data
+    >>> ww, pp = ([np.random.randn(7, N) for N in x.shape] for _ in range(2))          # W = (7,)
+    >>> oracle = LeastSquaresOracle()
+    >>> batch = LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), target.probe(affine_jet(ww, pp), (1,)))
+    >>> (f, g), held = oracle.query(frame, batch, ('f', 'g'))
+    >>> print(f.shape, [b.shape for b in g[0]], held.keys())
+    () [(2, 4), (3, 5), (2, 6)] ('xi', 'mu', 'nu', 'eta', 'r')
+
+    The trap: a batch made with ``order=()`` from input jets passes every check of shapes (the jet axis is read as one
+    more sample axis), and fits a different problem -- the probes at ``ww`` and at ``pp`` separately, not along the
+    line:
+
+    >>> plain = LeastSquaresBatch('probe', (), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
+    >>> (f_wrong,), _ = oracle.query(frame, plain, ('f',))
+    >>> (f_right,), _ = oracle.query(frame, LeastSquaresBatch('probe', (1,), affine_jet(ww, pp),
+    ...                                                       x.probe(affine_jet(ww, pp), (1,))), ('f',))
+    >>> print(float(f_wrong) < 1e-20, float(f_right) < 1e-20)                 # each fits its own data exactly
+    True True
+    >>> mixed = LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
+    >>> (f_mixed,), _ = oracle.query(frame, mixed, ('f',))
+    >>> print(float(f_mixed) > 1.0)                    # the slots of the line are not the probes at ww and pp
+    True
+    """
+    optional_outputs: typ.ClassVar[typ.Tuple[str, ...]] = (
+        'Kp', 'Jp', 'r', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution')
+
+    # ------------------------------------------------------------------ the operation
+    def query(
+            self,
+            frame:            typ.Tuple,                      # a manifold frame or a corewise point (frame_form)
+            batch:            LeastSquaresBatch,              # its data
+            want:             typ.Sequence[str],              # f, g, JtJp, Jp_norm_sq; optional: optional_outputs
+            Vc:               typ.Optional[typ.Sequence[NDArray]] = None,
+            variations:       typ.Optional[typ.Tuple] = None, # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
+            core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, L_dot): Kp
+            held:             typ.Any = None,                 # a HeldVariables from an earlier query here, or None
+    ) -> typ.Tuple[
+            typ.Tuple[typ.Any, ...],                          # values, aligned with want: r, Jp Y*; g, JtJp, Kp X*
+                                                              #   (before the projection); f, Jp_norm_sq, f_resolution
+                                                              #   ℝ; r_block_sumsq, y_block_sumsq ℝ per block
+            typ.Any,                                          # held: a HeldVariables
+    ]:
+        '''The values ``want`` at ``frame`` on ``batch``, and what to hold for a later query here (the class doc).'''
+        want = tuple(want)
+        _, call = sampling_variables.frame_form(frame)
+        if call == 'corewise' and variations is not None:
+            if core_directions is None:
+                core_directions = variations
+            elif not _same_leaves(variations, core_directions):
+                raise ValueError('LeastSquaresOracle.query: a corewise point has one form of a direction, and both '
+                                 'variations and core_directions were given, not the same direction (pass one, or '
+                                 'the same arrays as both)')
+            variations = None
+        local = ('y_block_sumsq', 'f_resolution')
+        engine_want = tuple(name for name in want if name not in local)
+        if 'f_resolution' in want and 'f' not in engine_want:
+            engine_want = engine_want + ('f',)
+        values = {}
+        held_out = held if held is not None else sampling_variables.HeldVariables()
+        if engine_want:
+            # one set of arguments for the query and the call: the hold-list names the call computes anyway are
+            # added to want and split off (none is computed only to be held; TARGET_DECISIONS, the hold list)
+            args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
+                        variations=variations, core_directions=core_directions, Vc=Vc, held=held)
+            free = sampling_variables.computed_names(batch.kind, frame, batch.sample, engine_want, **args)
+            extras = tuple(name for name in _HOLD_LIST if name in free and name not in engine_want)
+            outs = sampling_variables.sampling_variables(batch.kind, frame, batch.sample, engine_want + extras, **args)
+            values = dict(zip(engine_want + extras, outs))
+            kept = {name: values[name] for name in _HOLD_LIST if name in free}
+            held_out = held_out.with_values(**kept) if kept else held_out
+        if 'y_block_sumsq' in want and batch.y is None:
+            raise ValueError('LeastSquaresOracle.query: y_block_sumsq is <y, M y> per block and needs the '
+                             'batch\'s data y, which is None')
+        if 'f_resolution' in want and batch.y is None:  # f can come from a held r; <y, M y> cannot
+            raise ValueError('LeastSquaresOracle.query: f_resolution is eps (sqrt(<y, M y>) sqrt(2 f) + |f|) and '
+                             'needs the batch\'s data y, which is None (f alone can come from a held r; the '
+                             'resolution cannot)')
+        if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
+            if sampling_variables.frame_form(frame)[0] == 'ragged':     # the sample by the engine's rule, as for f
+                sampling_variables._require_ragged_engine_sample(batch.kind, batch.sample, len(frame[0]),
+                                                                 batch.order)
+            else:
+                sampling_variables._require_uniform_engine_arguments(batch.kind, frame, batch.sample, batch.order)
+            W, C = batch._W(), sampling_variables.frame_stack_shape(frame)
+            terms = _y_metric_y_terms(batch, frame, W, C)
+            xnp, _, _ = get_backend(False, tree_contains_jax((terms,)))
+            n_C, edge = len(C), (1 if batch.kind == 'probe' else 0)
+            if 'y_block_sumsq' in want:               # the data's half of the block sums: <y, M y> per block
+                n_summed = len(W) + n_C + edge          # W, C and the edge: the last axes of each term
+                sums = [xnp.sum(t, axis=tuple(range(t.ndim - n_summed, t.ndim))) for t in terms]
+                per_mode = batch.kind == 'probe' and sampling_variables.frame_form(frame)[0] == 'ragged'
+                values['y_block_sumsq'] = xnp.stack(sums) if per_mode else sums[0]
+            if 'f_resolution' in want:                # from the unscaled batch values; the scale once, below
+                f = values['f']
+                total = None
+                for t in terms:                         # every axis but the C group, found from the end
+                    c0 = t.ndim - edge - n_C
+                    summed = xnp.sum(t, axis=tuple(k for k in range(t.ndim) if not c0 <= k < c0 + n_C))
+                    total = summed if total is None else total + summed
+                xnp, _, _ = get_backend(False, tree_contains_jax((f, batch.y, batch.block_weight, batch.full_weight)))
+                eps = float(np.finfo(np.dtype(f.dtype)).eps)
+                values['f_resolution'] = eps * (xnp.sqrt(total) * xnp.sqrt(2.0 * f) + xnp.abs(f))
+        scale = batch.minibatch_scale
+        if scale is not None:
+            for name in _SCALED + ('y_block_sumsq', 'f_resolution'):
+                if name in values and name in want:
+                    values[name] = _scale_tree(values[name], scale)
+        return tuple(values[name] for name in want), held_out

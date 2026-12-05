@@ -1,0 +1,2 @@
+mode k4, junk finite (1000.0) in the data padding, finite junk (1e3) in the cores' padding; N = 7
+rows 21, failing 0

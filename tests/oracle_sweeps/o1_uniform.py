@@ -3,6 +3,9 @@ import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from o1_common import *
 import t3toolbox.backend.ut3_conversions as ut3c
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
+import _derivative_data as dd       # derivative data from the merged methods (P13b)
 
 ORDER = 3
 PAD = dict(N=8, n=5, r=5)
@@ -61,25 +64,27 @@ def sweep(sname, struct, sh, force_pad):
                           relerr(ut3m.UT3Tangent(frame, var).to_dense(), 2 * d * X)))
         for W in WS:
             ww = rand_ww(shape, W, 7); pp = rand_ww(shape, W, 8); index = rand_index(shape, W, 9)
-            check('u_apply', sname, rep, C, W, (), sh, lambda: relerr(ux.apply(ww), dense_apply(X, ww, d)))
+            pw = ut3.PackedVectors.pack(ww, N=ux.N)              # the uniform calls' ww (K4); ux, frame, v share N
+            check('u_apply', sname, rep, C, W, (), sh, lambda: relerr(ux.apply(pw), dense_apply(X, ww, d)))
             check('u_entries', sname, rep, C, W, (), sh, lambda: relerr(ux.entries(index), dense_entries(X, index, d, shape)))
-            check('u_probe', sname, rep, C, W, (), sh, lambda: max(relerr(a, b) for a, b in zip(ux.probe(ww), dense_probe(X, ww, d))))
-            check('u_apply_derivatives', sname, rep, C, W, (), sh, lambda: relerr(ux.apply_derivatives(ww, pp, ORDER), dense_apply_jets(X, ww, pp, d, ORDER)))
-            check('u_entries_derivatives', sname, rep, C, W, (), sh, lambda: relerr(ux.entries_derivatives(index, pp, ORDER), dense_apply_jets(X, onehots(index, shape), pp, d, ORDER)))
-            check('u_probe_derivatives', sname, rep, C, W, (), sh, lambda: max(relerr(a, b) for a, b in zip(ux.probe_derivatives(ww, pp, ORDER), dense_probe_jets(X, ww, pp, d, ORDER))))
+            check('u_probe', sname, rep, C, W, (), sh, lambda: max(relerr(a, b) for a, b in zip(ux.probe(pw).unpack(), dense_probe(X, ww, d))))
+            check('u_apply_derivatives', sname, rep, C, W, (), sh, lambda: relerr(dd.forward(ux, 'apply', ww, pp, ORDER), dense_apply_jets(X, ww, pp, d, ORDER)))
+            check('u_entries_derivatives', sname, rep, C, W, (), sh, lambda: relerr(dd.forward(ux, 'entries', tuple(index), pp, ORDER), dense_apply_jets(X, onehots(index, shape), pp, d, ORDER)))
+            check('u_probe_derivatives', sname, rep, C, W, (), sh, lambda: max(relerr(a, b) for a, b in zip(dd.forward(ux, 'probe', ww, pp, ORDER), dense_probe_jets(X, ww, pp, d, ORDER))))
             # corewise transposes vs ragged (masked content)
             rng = np.random.RandomState(11)
             c = np.asarray(rng.randn(*(W + C))); zt = [rng.randn(*(W + C + (N,))) for N in shape]
+            pzt = ut3.PackedVectors.pack(zt, N=ux.N)
             cj = np.asarray(rng.randn(*((ORDER + 1,) + W + C))); ztj = [rng.randn(*((ORDER + 1,) + W + C + (N,))) for N in shape]
             def _cw_vs_ragged(kind, sum_, deriv):
                 if deriv:
-                    if kind == 'apply': gu = ux.apply_corewise_derivatives_transpose(cj, ww, pp, ORDER, sum_over_probes=sum_); gr = x.apply_corewise_derivatives_transpose(cj, ww, pp, ORDER, sum_over_probes=sum_)
-                    elif kind == 'entries': gu = ux.entries_corewise_derivatives_transpose(cj, index, pp, ORDER, sum_over_probes=sum_); gr = x.entries_corewise_derivatives_transpose(cj, index, pp, ORDER, sum_over_probes=sum_)
-                    else: gu = ux.probe_corewise_derivatives_transpose(ztj, ww, pp, ORDER, sum_over_probes=sum_); gr = x.probe_corewise_derivatives_transpose(ztj, ww, pp, ORDER, sum_over_probes=sum_)
+                    if kind == 'apply': gu = dd.corewise_transpose(ux, 'apply', cj, ww, pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'apply', cj, ww, pp, ORDER, sum_over_probes=sum_)
+                    elif kind == 'entries': gu = dd.corewise_transpose(ux, 'entries', cj, tuple(index), pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'entries', cj, tuple(index), pp, ORDER, sum_over_probes=sum_)
+                    else: gu = dd.corewise_transpose(ux, 'probe', ztj, ww, pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'probe', ztj, ww, pp, ORDER, sum_over_probes=sum_)
                 else:
-                    if kind == 'apply': gu = ux.apply_corewise_transpose(c, ww, sum_over_probes=sum_); gr = x.apply_corewise_transpose(c, ww, sum_over_probes=sum_)
-                    elif kind == 'entries': gu = ux.entries_corewise_transpose(c, index, sum_over_probes=sum_); gr = x.entries_corewise_transpose(c, index, sum_over_probes=sum_)
-                    else: gu = ux.probe_corewise_transpose(zt, ww, sum_over_probes=sum_); gr = x.probe_corewise_transpose(zt, ww, sum_over_probes=sum_)
+                    if kind == 'apply': gu = ux.apply_corewise_transpose(pw, c=c, sum_over_samples=sum_); gr = x.apply_corewise_transpose(ww, c=c, sum_over_samples=sum_)
+                    elif kind == 'entries': gu = ux.entries_corewise_transpose(index, c=c, sum_over_samples=sum_); gr = x.entries_corewise_transpose(tuple(index), c=c, sum_over_samples=sum_)
+                    else: gu = ux.probe_corewise_transpose(pw, c=pzt, sum_over_samples=sum_); gr = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=sum_)
                 # gu: uniform grads -> compare to ragged grads via adjoint identity with a random ragged delta
                 # (convert uniform grad supercores to ragged by slicing real parts using ux's masks)
                 tk_sc, tt_sc = gu[0], gu[1]
@@ -102,24 +107,25 @@ def sweep(sname, struct, sh, force_pad):
                 np.random.seed(3)
                 v = ut3m.UNIFORM_MANIFOLD.randn(frame, stack_shape=K)
                 Vd = np.asarray(v.to_dense())
-                check('utv_apply', sname, rep, C, W, K, sh, lambda: relerr(v.apply(ww), dense_apply(Vd, ww, d)))
+                check('utv_apply', sname, rep, C, W, K, sh, lambda: relerr(v.apply(pw), dense_apply(Vd, ww, d)))
                 check('utv_entries', sname, rep, C, W, K, sh, lambda: relerr(v.entries(index), dense_entries(Vd, index, d, shape)))
-                check('utv_probe', sname, rep, C, W, K, sh, lambda: max(relerr(a, b) for a, b in zip(v.probe(ww), dense_probe(Vd, ww, d))))
-                check('utv_apply_derivatives', sname, rep, C, W, K, sh, lambda: relerr(v.apply_derivatives(ww, pp, ORDER), dense_apply_jets(Vd, ww, pp, d, ORDER)))
-                check('utv_entries_derivatives', sname, rep, C, W, K, sh, lambda: relerr(v.entries_derivatives(index, pp, ORDER), dense_apply_jets(Vd, onehots(index, shape), pp, d, ORDER)))
-                check('utv_probe_derivatives', sname, rep, C, W, K, sh, lambda: max(relerr(a, b) for a, b in zip(v.probe_derivatives(ww, pp, ORDER), dense_probe_jets(Vd, ww, pp, d, ORDER))))
+                check('utv_probe', sname, rep, C, W, K, sh, lambda: max(relerr(a, b) for a, b in zip(v.probe(pw).unpack(), dense_probe(Vd, ww, d))))
+                check('utv_apply_derivatives', sname, rep, C, W, K, sh, lambda: relerr(dd.forward(v, 'apply', ww, pp, ORDER), dense_apply_jets(Vd, ww, pp, d, ORDER)))
+                check('utv_entries_derivatives', sname, rep, C, W, K, sh, lambda: relerr(dd.forward(v, 'entries', tuple(index), pp, ORDER), dense_apply_jets(Vd, onehots(index, shape), pp, d, ORDER)))
+                check('utv_probe_derivatives', sname, rep, C, W, K, sh, lambda: max(relerr(a, b) for a, b in zip(dd.forward(v, 'probe', ww, pp, ORDER), dense_probe_jets(Vd, ww, pp, d, ORDER))))
                 rng = np.random.RandomState(21)
                 rk = np.asarray(rng.randn(*(W + K + C))); ztk = [rng.randn(*(W + K + C + (N,))) for N in shape]
+                pztk = ut3.PackedVectors.pack(ztk, N=ux.N)
                 rkj = np.asarray(rng.randn(*((ORDER + 1,) + W + K + C))); ztkj = [rng.randn(*((ORDER + 1,) + W + K + C + (N,))) for N in shape]
                 def _adj(kind, sum_, deriv):
                     if deriv:
-                        if kind == 'apply': Jv = v.apply_derivatives(ww, pp, ORDER); t = ut3m.UT3Tangent.apply_derivatives_transpose(rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
-                        elif kind == 'entries': Jv = v.entries_derivatives(index, pp, ORDER); t = ut3m.UT3Tangent.entries_derivatives_transpose(rkj, index, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
-                        else: Jv = v.probe_derivatives(ww, pp, ORDER); t = ut3m.UT3Tangent.probe_derivatives_transpose(ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
+                        if kind == 'apply': Jv = dd.forward(v, 'apply', ww, pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'apply', rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        elif kind == 'entries': Jv = dd.forward(v, 'entries', tuple(index), pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'entries', rkj, tuple(index), pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        else: Jv = dd.forward(v, 'probe', ww, pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'probe', ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
                     else:
-                        if kind == 'apply': Jv = v.apply(ww); t = ut3m.UT3Tangent.apply_transpose(rk, ww, frame, sum_over_probes=sum_); r = rk
-                        elif kind == 'entries': Jv = v.entries(index); t = ut3m.UT3Tangent.entries_transpose(rk, index, frame, sum_over_probes=sum_); r = rk
-                        else: Jv = v.probe(ww); t = ut3m.UT3Tangent.probe_transpose(ztk, ww, frame, sum_over_probes=sum_); r = ztk
+                        if kind == 'apply': Jv = v.apply(pw); t = ut3m.UT3Tangent.apply_transpose(frame, pw, c=rk, sum_over_samples=sum_); r = rk
+                        elif kind == 'entries': Jv = v.entries(index); t = ut3m.UT3Tangent.entries_transpose(frame, index, c=rk, sum_over_samples=sum_); r = rk
+                        else: Jv = v.probe(pw).unpack(); t = ut3m.UT3Tangent.probe_transpose(frame, pw, c=pztk, sum_over_samples=sum_); r = ztk
                     lhs = sum(tdot(a, b) for a, b in zip(r, Jv)) if kind == 'probe' else tdot(r, Jv)
                     # <t, v> via masked corewise inner: sum over the tangent stack of t with v broadcast
                     tm = t.variations.apply_masks() if hasattr(t.variations, 'apply_masks') else t.variations
@@ -196,11 +202,12 @@ def varying_rank():
     check('vr_to_dense', 'vary', 'uniform', C, (), (), None, lambda: relerr(udense(U), Xs))
     for W in WS:
         ww = rand_ww(shape, W, 7); pp = rand_ww(shape, W, 8); index = rand_index(shape, W, 9)
-        check('vr_apply', 'vary', 'uniform', C, W, (), None, lambda: relerr(U.apply(ww), dense_apply(Xs, ww, d)))
-        check('vr_probe', 'vary', 'uniform', C, W, (), None, lambda: max(relerr(a, b) for a, b in zip(U.probe(ww), dense_probe(Xs, ww, d))))
+        pw = ut3.PackedVectors.pack(ww, N=U.N)                   # the uniform calls' ww (K4); U and V share N = 6
+        check('vr_apply', 'vary', 'uniform', C, W, (), None, lambda: relerr(U.apply(pw), dense_apply(Xs, ww, d)))
+        check('vr_probe', 'vary', 'uniform', C, W, (), None, lambda: max(relerr(a, b) for a, b in zip(U.probe(pw).unpack(), dense_probe(Xs, ww, d))))
         check('vr_entries', 'vary', 'uniform', C, W, (), None, lambda: relerr(U.entries(index), dense_entries(Xs, index, d, shape)))
-        check('vr_probe_derivatives', 'vary', 'uniform', C, W, (), None, lambda: max(relerr(a, b) for a, b in zip(U.probe_derivatives(ww, pp, ORDER), dense_probe_jets(Xs, ww, pp, d, ORDER))))
-        check('vr_apply_derivatives', 'vary', 'uniform', C, W, (), None, lambda: relerr(U.apply_derivatives(ww, pp, ORDER), dense_apply_jets(Xs, ww, pp, d, ORDER)))
+        check('vr_probe_derivatives', 'vary', 'uniform', C, W, (), None, lambda: max(relerr(a, b) for a, b in zip(dd.forward(U, 'probe', ww, pp, ORDER), dense_probe_jets(Xs, ww, pp, d, ORDER))))
+        check('vr_apply_derivatives', 'vary', 'uniform', C, W, (), None, lambda: relerr(dd.forward(U, 'apply', ww, pp, ORDER), dense_apply_jets(Xs, ww, pp, d, ORDER)))
         # tangents at varying-rank frames
         ts = []
         for x in xs:
@@ -213,14 +220,16 @@ def varying_rank():
             Vd = np.asarray(V.to_dense())
             Vref = np.stack([np.asarray(t.to_dense()) for t in tsK], axis=len(K))
             check('vr_tangent_to_dense', 'vary', 'uniform', C, W, K, None, lambda: relerr(Vd, Vref))
-            check('vr_tv_apply', 'vary', 'uniform', C, W, K, None, lambda: relerr(V.apply(ww), dense_apply(Vd, ww, d)))
-            check('vr_tv_probe', 'vary', 'uniform', C, W, K, None, lambda: max(relerr(a, b) for a, b in zip(V.probe(ww), dense_probe(Vd, ww, d))))
+            check('vr_tv_apply', 'vary', 'uniform', C, W, K, None, lambda: relerr(V.apply(pw), dense_apply(Vd, ww, d)))
+            check('vr_tv_probe', 'vary', 'uniform', C, W, K, None, lambda: max(relerr(a, b) for a, b in zip(V.probe(pw).unpack(), dense_probe(Vd, ww, d))))
             check('vr_tv_entries', 'vary', 'uniform', C, W, K, None, lambda: relerr(V.entries(index), dense_entries(Vd, index, d, shape)))
-            check('vr_tv_probe_derivatives', 'vary', 'uniform', C, W, K, None, lambda: max(relerr(a, b) for a, b in zip(V.probe_derivatives(ww, pp, ORDER), dense_probe_jets(Vd, ww, pp, d, ORDER))))
+            check('vr_tv_probe_derivatives', 'vary', 'uniform', C, W, K, None, lambda: max(relerr(a, b) for a, b in zip(dd.forward(V, 'probe', ww, pp, ORDER), dense_probe_jets(Vd, ww, pp, d, ORDER))))
             rng = np.random.RandomState(21)
             ztk = [rng.randn(*(W + K + C + (N,))) for N in shape]
+            pztk = ut3.PackedVectors.pack(ztk, N=U.N)
             def _adj(sum_):
-                Jv = V.probe(ww); t = ut3m.UT3Tangent.probe_transpose(ztk, ww, V.frame, sum_over_probes=sum_)
+                Jv = V.probe(pw).unpack()
+                t = ut3m.UT3Tangent.probe_transpose(V.frame, pw, c=pztk, sum_over_samples=sum_)
                 lhs = sum(tdot(a, b) for a, b in zip(ztk, Jv))
                 rhs = var_dot(t.variations.apply_masks().supercores, V.variations.apply_masks().supercores)
                 return abs(lhs - rhs) / max(abs(lhs), 1e-300)

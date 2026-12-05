@@ -32,6 +32,7 @@ import t3toolbox.backend.tv_operations as tv_operations
 import t3toolbox.backend.sharing as sharing_module
 import t3toolbox.backend.contractions as contractions
 from t3toolbox.backend.common import *
+from t3toolbox.backend.common import _supercore_real_slots
 
 __all__ = [
     'utv_to_ut3',
@@ -419,19 +420,21 @@ def utv_corewise_inner(
     stack-keeping; **not** the Hilbert-Schmidt metric.
 
     The raw-tuple backend twin of :py:meth:`~t3toolbox.uniform_manifold.UT3Tangent.corewise_inner` (which
-    delegates here). Masks both variation supercores once (``ufv_apply_variations_masks`` -- so the garbage
+    delegates here). Masks both variation supercores once (each by its own masks -- so the garbage
     padding is zeroed, never summed into the dot), then sums the elementwise product over the leading mode
     index ``d`` and the trailing core axes, **keeping the first** ``n_stack`` **stack axes** (one dot per
     stacked tangent). Pass ``n_stack = len(stack_shape)`` to keep the whole ``K + C`` stack, or
     ``n_stack = 0`` to collapse to a single scalar -- the unstacked optimizer's coordinate ``⟨·,·⟩``, the
     check-free twin the geometries' ``inner`` binds (it equals Hilbert-Schmidt only on an orthonormal,
-    gauged frame). Masking makes it robust to garbage padding, so the reduction needs no clean-padding
-    precondition.
+    gauged frame). The padding is selected away (``where``, not a multiply: ``0 * nan`` is ``nan``), so the
+    reduction is robust to any junk there, ``inf`` and ``nan`` included, and needs no clean-padding precondition.
     """
     use_jax = tree_contains_jax((variations_a[0], variations_a[1], variations_b[0], variations_b[1]))
     xnp, _, _ = get_backend(True, use_jax)
-    masked_a = ufv_masking.ufv_apply_variations_masks(variations_a)   # (masked_tkv, masked_ttv), stack = K + C
-    masked_b = ufv_masking.ufv_apply_variations_masks(variations_b)
+    def masked(v):   # (tkv, ttv) with the padding selected away, by its own masks (stack = K + C)
+        real = _supercore_real_slots(ufv_masking.ufv_apply_variations_masks, v[:2], v[2:])
+        return tuple(xnp.where(m, sc, xnp.zeros((), dtype=sc.dtype)) for sc, m in zip(v[:2], real))
+    masked_a, masked_b = masked(variations_a), masked(variations_b)
     total = 0.0
     for sa, sb in zip(masked_a, masked_b):
         total = total + xnp.sum(sa * sb, axis=(0,) + tuple(range(1 + n_stack, sa.ndim)))

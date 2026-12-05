@@ -1,0 +1,19 @@
+>>> import numpy as np
+>>> from t3toolbox.fitting import LeastSquaresBatch
+>>> np.random.seed(0)
+>>> ww = [np.random.randn(5, N) for N in (4, 5, 6)]                  # W = (5,)
+>>> y = [np.random.randn(5, N) for N in (4, 5, 6)]
+>>> packed = LeastSquaresBatch('probe', (), ww, y).pack(N=8)
+>>> ragged = packed.unpack()                                       # the ragged batch: the widths from the mode sizes
+>>> print(ragged)
+t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
+>>> print([a.shape for a in ragged.sample], all(bool(np.array_equal(a, b)) for a, b in zip(ragged.y, y)))
+[(5, 4), (5, 5), (5, 6)] True
+>>> index = (np.array([3, 0]), np.array([1, 4]), np.array([2, 5]))   # an entries batch: the index comes back as
+>>> back = LeastSquaresBatch('entries', (), index, np.zeros(2)).pack().unpack()   # numpy's multi-index, a tuple
+>>> print(type(back.sample).__name__, [i.tolist() for i in back.sample])
+tuple [[3, 0], [1, 4], [2, 5]]
+>>> ragged.unpack()                                                # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: t3toolbox.fitting.LeastSquaresBatch.unpack: this batch is ragged already

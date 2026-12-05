@@ -87,6 +87,37 @@ def compute_mu(
   (numpy *or* jax). Spell a dtype (`bool`, `int`) only when it actually matters. This keeps the old
   "a bare `np.` is a backend-agnosticism tell" intuition usable: a `HOST` arg is *meant* to be numpy.
 - Prefer the comma form over a period (`# len=d, elm_shape=...`, not `# len=d. elm_shape=...`).
+- **Types, in the sampling signatures:** the **algebraic type first**, then `len`, then the shape:
+  `# P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)`. With `len=` the type is the element's; without it, the whole
+  object's (`# P*, shape=F+W+[K]+C`). A function of any kind types the whole object and lists the kinds' shapes
+  after a colon (`# Y*, of the type of z: probe len=d, elm_shape=...; apply ...`). The vocabulary is the glossary's
+  Symbols: `P` (the jets) and `P*` (its dual, slot by slot), `P_in_i` (the input jets of mode `i`, on their sizes
+  `F_in_i`: `ww[i]` is `P_in_i⊗V_i`), `V_i` and `V_i*`, `X` and `X*` (parameters), `Y*` (the measurements) and
+  `Y`, `E` and `E*`, `ℝ`, `index^d` (the entries sample); `*` is the algebraic dual, and `[G]` marks a group
+  present only for some variables or settings. The algebraic types are written in **Unicode** (`⊗`, `⊕`, `ℝ`,
+  `*`), as in the glossary; identifiers stay ASCII (`omega`, `gamma`, not `ω`, `γ`), in code and in the comments that name them. A
+  **role name**, where the comment gives one (a return, mostly), comes first, with a colon:
+  `# M r: Y, in r's form`; `# z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)`. A placement or dtype
+  **tag** comes after the shape: `# len=d+1, elm_shape=C+(r,), HOST bool, static`. A signature whose arguments are
+  not data- or parameter-space objects keeps `len` first, with no type. The point of a corewise call is
+  `X` (`# the point: X, (tucker_cores, tt_cores)`); a manifold frame and its centers `Vc` take a role and no type
+  (the frame is not in its own `X`), and the two weights take no type (a weight is not an element of `Y` or `Y*`:
+  the diagonal of `M` is `gamma * block_weight**2 * full_weight**2`). A transpose at a frame returns `X*` in a
+  tangent's container, before the projection. The exemplar is `backend/probing.py`'s `t3_probe_corewise_transpose`:
+
+  ```python
+  def t3_probe_corewise_transpose(
+          x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores)
+          ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+          c:                 typ.Sequence[NDArray],        # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+          order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+          sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+  ) -> typ.Tuple[
+          typ.Tuple[NDArray, ...],                         # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
+          typ.Tuple[NDArray, ...],                         # TT-core blocks:     X*, len=d,
+                                                           #   elm_shape=[W]+[K]+C+(ri,nDi,r(i+1))
+  ]:
+  ```
 
 ## Aligning the comment column: one block, or grouped?
 

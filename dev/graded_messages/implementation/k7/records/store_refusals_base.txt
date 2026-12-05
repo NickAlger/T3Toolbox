@@ -1,0 +1,45 @@
+== F1 uniform frame, U a list of padded slices
+   sampling_variables (z)                   RUNS
+   frame_shape                              RUNS
+   frame_stack_shape                        RUNS
+   frame_padded_width                       RUNS
+   LeastSquaresOracle.query (f)             RUNS
+   fitting._frontend_frame                  AttributeError: 'list' object has no attribute 'shape'
+   a twin (ut3_probe or utv_probe)          RUNS
+   UniformManifoldGeometryOps.base_point    RUNS
+   the fix run to its end (z), bitwise the reference: True
+== F1 uniform frame, L a list of ragged cores
+   sampling_variables (z)                   ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part.
+   frame_shape                              RUNS
+   frame_stack_shape                        RUNS
+   frame_padded_width                       RUNS
+   LeastSquaresOracle.query (f)             ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part.
+   fitting._frontend_frame                  AttributeError: 'list' object has no attribute 'shape'
+   a twin (ut3_probe or utv_probe)          ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part.
+   UniformManifoldGeometryOps.base_point    RUNS
+== F2 uniform point, G a tuple of padded slices
+   sampling_variables (z)                   RUNS
+   frame_shape                              RUNS
+   frame_stack_shape                        RUNS
+   frame_padded_width                       RUNS
+   LeastSquaresOracle.query (f)             RUNS
+   fitting._frontend_frame                  AttributeError: 'tuple' object has no attribute 'shape'
+   a twin (ut3_probe or utv_probe)          RUNS
+   the fix run to its end (z), bitwise the reference: True
+== F3 ragged frame, U one padded supercore
+   sampling_variables (z)                   RUNS
+   frame_shape                              RUNS
+   frame_stack_shape                        RUNS
+   frame_padded_width                       TypeError: frame_padded_width: a ragged frame or point has no padded width (its per-mode objects are tuples or lists of d arrays, never packed); got a ragged one (tuples of cores)
+   LeastSquaresOracle.query (f)             RUNS
+   fitting._frontend_frame                  ValueError: Inconsistent T3Frame.
+== F4 ragged point, G one supercore
+   sampling_variables (z)                   ValueError: Size of label 'i' for operand 2 (4) does not match previous terms (2).
+   frame_shape                              RUNS
+   frame_stack_shape                        RUNS
+   frame_padded_width                       TypeError: frame_padded_width: a ragged frame or point has no padded width (its per-mode objects are tuples or lists of d arrays, never packed); got a ragged one (tuples of cores)
+   LeastSquaresOracle.query (f)             ValueError: Size of label 'i' for operand 2 (4) does not match previous terms (2).
+   fitting._frontend_frame                  ValueError: Inconsistent T3Frame.
+== a jax array and a tracer as a store
+   frame_form, jax stores: ('uniform', 'manifold')
+   the engine under jit, the four stores traced: runs, shape (3, 6, 7)
