@@ -184,3 +184,27 @@ named for the family in capitals like their neighbours `BLOCK_NORMS`, `TO_TAYLOR
 list, the three small text changes: named in the handover). The unsure case ruled: `RESCALE_DIRECTION`,
 `RESCALE_COORDINATES`, `FRONTEND_RESCALE_COORDINATES` stay (capitalised tables keyed by kind, family names like their
 neighbours). Job 2 waits for the orchestrator's word (part T reviewed and committed first); nothing heavy until then.
+
+## The closer, job 2 (from 2026-12-04 18:33 CT; on the working tree)
+
+- Part T committed `b066ec96`; `git diff --stat b066ec96 -- t3toolbox tests docs examples` empty; scratch `treeT`
+  equal to it. R1 to R12 applied to the working tree (one accepted long line: the glossary's `ℓ` row, 210 columns);
+  `diff -r` against scratch `tree`: equal (other sessions' files, `docs/_build`, `autoapi`, `_static`, `make.bat`'s
+  line ends aside). 21 files, +987 -1,588 against `b066ec96`.
+- ast-only evidence on the working tree (records in `partR_records/`): `dead_copies_T_vs_worktree.txt` (three
+  removed, `placed` left, AST equal otherwise); `any_count_base_vs_worktree.txt` (25 removed, 5 added);
+  `surface_base_vs_worktree.txt` (§7.3 plus `numbers`); `sites_worktree.txt` (= `sites_R12.txt`; section A empty).
+- **The suite** `PYTHONPATH=$PWD python -B -m pytest tests/ -v -n 2 -p no:cacheprovider` (18:35 to 19:17 CT):
+  **2,047 passed, 7 skipped, 1 xfailed, 95,856 subtests, 0 failed** (41:21); log `k6/partR_suite_v.log.gz`.
+  Tally against `k6/partT_suite_v.log.gz`: `k1/tally.py` 50 nodes differ, `label_tally.py` 52
+  (`partR_records/tally_partT_vs_partR_suite_{k1,labels}.txt`). All but three as the lists; **three not named
+  by the lists, each read:** `test_contractions_interpreter.py::TestJetContractDerivedStrings::
+  test_the_literal_call_sites_pass_the_record_and_the_form` and `::TestJetLiteralsStayInJetContract::
+  test_every_P_literal_is_a_jet_contract_literal` (93 -> 91 subtests; labels `site='backend/sampling_steps.py:<line>'`:
+  every other label is the same site moved by the deleted lines; the two gone are the `jet_contract` literals of the
+  dead copies of `xi_dot_step` (`:312`) and `eta_top_step` (`:679`), whose module-level originals keep theirs
+  (`partR_records/sites_labels_moved_partT_vs_partR.txt`, `tools/sitemap_labels.py`));
+  `backend/test_optimizers.py::TestOracleSeam::test_want_is_a_literal_at_every_query` (13 subtests both; label
+  `line='1875'` -> `'1878'`: the same `oracle.query` call, `optimizers.py` 3 lines longer above it). `test_dispatch`:
+  `test_jit_jets_and_data_preparation` = T's labels renamed by the list minus the 8 packed-probe-array cases (§5.2);
+  `test_one_dispatch_...` = T's renamed. Reported to the orchestrator before going on.

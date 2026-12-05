@@ -1539,3 +1539,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      asserted as before); 11 mutants killed before and after the conversion, no kill lost; the two pages and the
      six examples on both trees; every dict keyed by the kind, and the subprocess scripts the witness cannot reach,
      read by hand.
+170. **K6's part R on the working tree** (2026-12-04, 19:19 CT; steps `R1` to `R12`; 21 files; uncommitted; backed up
+     on the remote). The suite: 2,047 passed, 7 skipped, 1 xfailed, 95,856 subtests. Against part T's log about 50
+     nodes differ, each in the design's table, the fold, a loop over a shrunk list of public names, the closer's
+     label list, or new tests and rows: **but for three, accepted:** two tests that loop over the library's literal
+     `jet_contract` call sites, labelled by file and line, lose exactly the two sites inside the deleted dead
+     copies (93 to 91 subtests; the module-level originals keep their sites and strings, so no string loses
+     coverage); one label that carries a line number of `optimizers.py` moves by the three lines part R adds above
+     it. No assertion changed in any of the three. (K5's part S had the same kind of difference: a label carrying a
+     line number.)
