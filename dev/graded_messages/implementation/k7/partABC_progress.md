@@ -81,3 +81,8 @@ Records: `k7/partABC_records/`.
   Mutants rerun (`registry_mutants.tsv`): every count as before or higher (the two new rows also catch `y`, `w`,
   `D`, `L`, `R`, the product); the new `leaves_empty` (a packed result compares nothing) fails 6 rows with "the row
   compares no array". The suite's log predates ABC4; ABC4's rows are counted by the registry's own run.
+- 08:25 to 10:02 The gate and the evidence, one heavy run at a time: the slow tier PASS (85 passed, 28,831 subtests,
+  part D's count); doctest-modules 349, quickstart, examples 14: PASS (tree); doctest-pages 47 files, Sphinx `-W` 0
+  warnings: PASS (copy from `8293413d` + ABC1-ABC4; the page read as rendered; html and doctrees deleted); the floor
+  (`partABC_floor.sh`): all green, `test_dispatch.py` whole 114 passed, 1 skipped; the seed check 17/17, counter
+  mutant 0/17. **`K7_partABC_HANDOVER.md` written.** Nothing left running.
