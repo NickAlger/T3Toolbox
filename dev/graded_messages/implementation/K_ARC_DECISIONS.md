@@ -1892,3 +1892,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
      same on a prototype, numpy and jax under `jit`. One existing test changes on purpose
      (`test_project_is_identity`: the result is no longer the very tangent given; its frame is). **Found and not
      touched, for the maintainer:** `UNIFORM_COREWISE.randn` leaves random values in the variations' padding.
+202. **The local model keeps the caller's frame: done** (2026-12-05, 17:18 CT; entries 199, 201): three lines in
+     `fitting.local_model`, a clause in two texts, four tests on both layers. The suite once (2,092 passed, 96,237
+     subtests: the last run plus the four tests); the changed test file on the floor. **Reviewed by the
+     orchestrator reading the diff and the tests, without a reviewing agent**: a change of three lines whose
+     prototype had been measured did not need one. For P19: one sentence for the release notes
+     (`carried_frame/LOOK.md`).
