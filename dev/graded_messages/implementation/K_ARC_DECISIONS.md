@@ -1774,3 +1774,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      helper renamed; one call site with a single masked call; no per-leaf `None`; one test assertion rewritten so
      that it still checks the padding). Implementation: direct edits on the short side branch `corewise-mask`, by
      the plan's implementer; one review by the plan's reviewer; the gate once.
+191. **The maintainer refines the rule for padding in what a function returns** (2026-12-05, 12:45 CT; on the list
+     of known gaps): what is NEW in an output has zero padding; **what is carried through from the input is
+     returned untouched.** A frame bundled with a tangent is carried, not returned: "A user who asks for their
+     tangent vector to be projected does not intend to get a new frame. The projected tangent vector would then be
+     useless for downstream tasks in their tangent space" (equality of frames is sometimes determined exactly). So:
+     `project` on a uniform tangent zeroes the padding of the VARIATIONS it returns and returns the frame it was
+     given, the same object; `retract` returns a new point, everything about it new: zero padding throughout.
+     Measured today: both uniform geometries' `project` return the same frame object (the corewise one returns
+     the very same tangent). **This corrects the fix named in the registry's known-gap rows** ("one selection of
+     the result ... in retract / project"), which read plainly would have selected the frame too: when the fix is
+     ordered, `project` selects the variations only, and its registry row checks the variations' padding and
+     that the frame is the given object. No fix is ordered yet.
