@@ -22,18 +22,22 @@ happened since, and where to pick up:**
   CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other pushes while it runs),
   and add the line.
 - **K7, the guards, is in its plan phase** (`K7_DESIGN_NOTE.md` revision 0; `k7/REVIEWER_PRENOTES.md`;
-  `K7_DESIGN_REVIEW_r1.md`: NOT YET; entries 175, 176 are my rulings). **State (2026-12-05, 03:25 CT): a second
-  implementer revises the note to revision 1 with `K7_DESIGN_RESPONSE_r1.md`; then a FRESH reviewer makes round 2**
-  (both first agents are out of context; the reviewer's carry-over says what to rerun first). **One decision is
-  with the maintainer and not answered: how the hostile default is delivered** (the design: a test-only plugin
-  installed from `conftest.py` that wraps the library in every test run: junk padding in what a test builds, and
-  `inf`/`nan` written into the padding of every input at the engine's, the oracle's and the unscaling's doors;
-  recommended by the designer, the reviewer and me under the reviewer's conditions; the alternatives: helpers
-  only, an explicit conversion of about 750 call sites, the door alone, a plain and a hostile run in CI). **Until
-  he answers, nothing of the fixtures is built**; the note is revised on the recommended option, marked
-  provisional; the parts independent of it (the same-frame guard's fix, the refusals, the meta-test, the carried
-  tests) may be built once the design is signed off and approved. Then, as every slice: the build as step scripts
-  on a side branch `k7-wip`; the docs steps of the gate on a copy made from the commit (entry 172).
+  `K7_DESIGN_REVIEW_r1.md`; entries 175 to 177). **State (2026-12-05, 03:55 CT): the maintainer rejected the
+  direction of revision 0's mechanism** (a `conftest.py` plugin wrapping the library in every test run: "an
+  overly complicated solution" to "a small goal"; entry 177) **and I withdrew my recommendation for it. The lean
+  design is recommended to him and awaits his confirmation:** (A) one coverage test: a registry of the public
+  uniform sampling surface (the plan's list enumerated from the modules, and a short hand-written list of the
+  frontend's entry points), each case run with hostile and with clean padding built by the test itself; (B) only
+  the shared test helpers hostile by default, with a keyword to opt out; (C) the rule written once in
+  `docs/contributor/testing_strategy.md`; (D) what never depended on the mechanism (the same-frame guard's fix,
+  the refusals of entry 176, the carried tests). No plugin; no classification of every module. **A second
+  implementer writes that as revision 1 with six measurements for his decision** (`K7_DESIGN_RESPONSE_r1.md`);
+  then a FRESH reviewer makes round 2 (the first reviewer is out of context; its carry-over says what to rerun
+  first; **tell it the plugin is withdrawn and why, and ask it to hold the lean design to the goal, not to
+  coverage numbers**). Nothing is built before his confirmation and the sign-off. Then, as every slice: the build
+  as step scripts on a side branch `k7-wip`; the docs steps of the gate on a copy made from the commit (entry
+  172). **A lesson for the orchestrator (entry 177): weigh a design against the size of its goal before taking it
+  to the maintainer; a number measured with the existing guards switched off is not evidence for a new guard.**
 - **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
   slice for `c`** (entries 144, 145), then P17, P18, P19.
 - **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which
