@@ -1579,3 +1579,27 @@ added; tests that label subtests by `file:line` (`test_contractions_interpreter`
 `TestOracleSeam`) move with any edit above the site: map them through the line changes (`partR_records/tools/
 sitemap_labels.py`) before calling a difference real; `label_tally.py`'s labels in an xdist log are quoted
 `function="'...'"`, not `function='...'`.
+
+## K7: the design (the K7 implementer, 2026-12-05, plan phase, on `126b2b90`), at design revision 0
+
+**For a builder with a narrow orientation, read in this order:** `K7_DESIGN_NOTE.md` §0 (summary), §2.2 (every test
+node that fails under the default, with its disposition), §3.1 (the plugin) and §3.2 (the meta-test), §5 (the tests;
+§5.2 node by node), §7 (parts L, T, M), §9 (the open points, as ruled); `k7/prose_edits.md` §0 (the refusal rows), §1
+(the library texts), §2 (the page sections), §3 (the test modules' docstrings).
+
+**The prototypes are the build's best drafts:** `k7/proto/_hostile_padding.py` (the plugin; install from
+`conftest.py`) and `k7/proto/test_junk_coverage.py` (the meta-test: the enumeration and the registry mechanism are
+done; 25 cases of the 60 or so are written; the frontend, local-model and optimizer cases are the build's, from
+`Env`). The measuring shim `k7/k7_shim.py` is NOT the plugin (it has no opt-out, it records): do not copy it.
+
+**Tools** (`k7/`): `run_matrix.sh TREE OUT MODE JUNK [FILES]` (every test file but `test_dispatch.py`, one at a time,
+junit per file; waits for 4 GB free), `analyze.py RUN [BASE]` (the failing nodes), `run_census.sh`, `k7_census.py`
+(which public entry each uniform engine call came through, junk or not), `mutate.py TREE NAME`, `mutants.sh BASE OUT
+[NAMES]` (the default against one removed selection, the dedicated junk tests deselected), `downstream_probe.py`
+(G-2), `carried_today.py`, `bond_widths.py`, `surface.py`. Records in `k7/records/`.
+
+**Pitfalls met:** a whole-suite pass at one file at a time takes about 45 minutes here (the reviewer's runs share the
+machine); `--tb=line` loses the line number in the junit text (rerun the node with `--tb=short`); a class's
+`vars()` includes dataclass fields (the enumeration excludes them); `UT3Tangent.from_t3tangent` and `zeros` are
+staticmethods, `UniformTuckerTensorTrain.from_t3` too (a wrapper must keep the kind of descriptor); a watcher whose
+own command line contains the pattern it `pkill`s kills itself first (write it as a script file).

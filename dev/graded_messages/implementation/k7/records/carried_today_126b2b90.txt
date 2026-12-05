@@ -1,0 +1,41 @@
+== 1. a store given as a sequence
+uniform frame, U as list of padded slices                    -> True
+uniform frame, L as list of ragged cores                     -> ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part.
+uniform point, G as list of padded slices                    -> True
+uniform point, G as tuple of ragged cores                    -> ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part.
+ragged frame, U as one array (padded)                        -> ((array([[  2.85239514,   5.08511616,  -6.38850366,   6.46978315],
+       [-15.90365857,  10.11736652,  -0.25250656,   1.24070509]]), array([[ -0.52762184,  13.1639519 ,  -1.5437196 ,   8.6898261 ,
+         -7.94450725],
+       [-14.51604017, -19.41455403,   2.16445557,  -2.98611188,
+         17.44379877]]), array([[-16.61240615,   3.90047308,   5.58129003],
+       [-32.49816296,   1.47421513,  36.83477532]])),)
+ragged point, G as a supercore                               -> ValueError: Size of label 'i' for operand 2 (3) does not match previous terms (2).
+frame_form of uniform frame with list U                      -> ('uniform', 'manifold')
+== 2. entries at W = (0,)
+ragged engine z, f, g at W=(0,)                              -> [(0,), ()]
+uniform engine z, f at W=(0,)                                -> [(0,), ()]
+uniform engine g at W=(0,): blocks zero                      -> [0.0, 0.0]
+frontend x.entries(W=0)                                      -> (0,)
+frontend ux.entries(W=0)                                     -> (0,)
+pack_index / unpack_index W=0                                -> [(0,), (0,), (0,)]
+check_index W=0                                              -> None
+probe ragged W=(0,)                                          -> [(0, 4), (0, 5), (0, 3)]
+probe uniform W=(0,)                                         -> (3, 0, 5)
+== 5. the dtype of the uniform one-hot w
+uniform entries w dtype, float32 point                       -> float32
+ragged entries w dtype, float32 point                        -> [dtype('float32'), dtype('float32'), dtype('float32')]
+uniform entries w dtype, float64 point                       -> float64
+uniform entries w dtype, float32 point, float64 y wanted f too -> [dtype('float32'), dtype('float32')]
+== 6. 0/1 float masks
+uniform probe with float 0/1 masks == bool masks             -> True
+UniformTuckerTensorTrain with float masks                    -> ValueError: UniformTuckerTensorTrain: tucker_edge_mask must be a boolean array (got float64).
+== 7. E7 words, a probe f held as a PackedVectors
+probe held f as PackedVectors                                -> TypeError: sampling_variables: the held f is one array of shape (); got a PackedVectors (an apply or entries c has no mode axis: its .array is not one either)
+== 7. E8/E9: the named fixes on a point padded wider than its default ranks
+E9: ragged core_directions on the wide point                 -> TypeError: sampling_variables: on a uniform frame the direction D_dot is one supercore, (d,)+K+C+(nD,N); got a tuple (ragged); a uniform tensor's .data[:2] is (D_dot, L_dot), and ut3_conversions.t3_to_ut3 converts a ragged one
+E9 fix as named (t3_to_ut3 default widths)                   -> ValueError: sampling_variables: every direction must have the frame's d and its core sizes: D_dot has shape (3, 3, 5), where d = 3 and the stores give the core axes (4, 7)
+E9 fix with the widths, equal to ragged                      -> True
+t3_to_ut3 of a direction with boundary ranks > 1 (squash_tails) -> [(3, 4, 7), (3, 4, 4, 4)]
+padded widths: L (3, 3, 3, 3) R (3, 5, 3, 5) H (3, 3, 3, 5)
+values equal to ragged (z, Jp): True
+mutant: ValueError: sampling_variables: every direction must have the frame's d and its core sizes: H has shape (3, 3, 3, 5), where d = 3 and the stores give the core axes (5, 3, 3
