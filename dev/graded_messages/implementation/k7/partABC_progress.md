@@ -49,4 +49,14 @@ Records: `k7/partABC_records/`.
   prose §3.3's sentence (`_fits.uniform` has none: its module docstring item does).
 - `TestKpAtTTSlack`'s docstring said the controls keep finite junk as "the case's default": false once the default is
   hostile; reworded.
-- Page: prose §2 copied verbatim; it writes `--` where the page writes `—` (the carried sentence of §2.1 changes dash).
+- Page: prose §2 copied verbatim but for one dash. The sentence §2.1 carries over from the page ("Garbage includes
+  derived containers ... — the exact Hessian's tests") keeps the page's `—` (the orchestrator, 2026-12-05: a carried
+  sentence is not changed incidentally); the new text keeps the prose's `--`. `new_tests/page_2_1.md.txt` and
+  `stepABC3_page.py`'s docstring say so; `prose_edits.md` (the design record) is left as it is. Remade 06:50: the
+  registry 7 passed, 109 subtests; the page's doctest run passes (no examples).
+
+## For the handover's gate list
+
+- `tests/test_oracle_sweep.py` uses two of the helpers (`_derivative_data` through `o1_uniform`,
+  `_fits.frontend_batch` through `sweep_models`), so the slow tier on its three files is part of part ABC's gate.
+- The handover names the registry's `Env` restoring the global random state it had reseeded.

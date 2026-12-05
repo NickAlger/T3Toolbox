@@ -1,6 +1,8 @@
 """K7 part ABC, step 3: ``docs/contributor/testing_strategy.md`` (K7_DESIGN_NOTE.md §2 C; prose §2, in full).
 
-The texts are prose §2.1 to §2.3, copied verbatim into ``new_tests/page_2_{1,2,3}.md.txt``:
+The texts are prose §2.1 to §2.3, copied verbatim into ``new_tests/page_2_{1,2,3}.md.txt``, but for one dash: the
+sentence §2.1 carries over from the page ("Garbage includes derived containers ...") keeps the page's ``—`` (the
+orchestrator, 2026-12-05: a carried sentence is not changed incidentally); the new text takes the prose's ``--``:
 - §2.1: the precision "Garbage means FINITE garbage" becomes "What garbage may be depends on who holds the masks";
 - §2.2: the new section "Junk in the padding: where it is checked, and the rule for new code", after "### 2.
   Garbage-padded inputs" and before "## The stack matrix";

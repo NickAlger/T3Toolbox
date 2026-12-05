@@ -3,5 +3,5 @@
   there `inf` and `nan` in a padded slot reach nothing. The rest of the uniform library masks by multiplication, so
   a NaN or inf in a padded slot survives as `0·NaN = NaN`: there the contract is "finite garbage is don't-care", and
   the padding of a uniform tensor's cores must be finite. Garbage includes **derived containers**, not only the op's
-  direct inputs -- the exact Hessian's tests also corrupt a hand-built shared companion's padded levels and every
+  direct inputs — the exact Hessian's tests also corrupt a hand-built shared companion's padded levels and every
   edge of the direction `θ̂`, including the corewise boundary-bond slots.
