@@ -1683,7 +1683,7 @@ class TestFrontendOnlyAndUserOracles(unittest.TestCase):
         target = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
         ww, pp = ([rng.standard_normal((50, N)) / math.sqrt(N) for N in shape] for _ in range(2))
         line = fitting.affine_jet(ww, pp)                                    # the lines ww + s pp
-        derivatives = fitting.taylor_to_derivatives('probe', (order,), target.probe(line, (order,)))   # the data
+        derivatives = fitting.probe_taylor_to_derivatives((order,), target.probe(line, (order,)))      # the data
         blocks = np.tile([1.0, 0.5, 0.25], (len(shape), 1))                  # on the derivatives, per (mode, order)
         y, block, _ = fitting.prepare_probe_derivative_data((order,), derivatives, blocks)   # k! times the blocks
         oracle = fitting.LeastSquaresOracle()

@@ -64,7 +64,7 @@ target = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
 wwe = [rng.standard_normal((8, n)) for n in shape]
 ppe = [rng.standard_normal((8, n)) for n in shape]
 import t3toolbox.backend.jets as jets_
-derivatives = lambda y: jets_.taylor_to_derivatives('probe', (order,), y.probe(jets_.affine_jet(wwe, ppe), (order,)))
+derivatives = lambda y: jets_.probe_taylor_to_derivatives((order,), y.probe(jets_.affine_jet(wwe, ppe), (order,)))
 data = derivatives(target)
 frame, _ = bvf.t3_orthogonal_representations(xe)
 lift = fvo.fv_lift_factors(frame.data, 1e-6)
@@ -203,12 +203,20 @@ with warnings.catch_warnings():
             on_numpy(fitting.entries_data_metric(y, blocks, full, 2.0))
         else:
             on_numpy(getattr(fitting, kind + '_data_metric')(order, y, blocks, full, 2.0))
-        on_numpy(jets.taylor_to_derivatives(kind, order, jets.derivatives_to_taylor(kind, order, y)))
-        on_numpy(prep.equalizing_weight(prep.data_block_norms(kind, order, y)))
+        if kind != 'entries':                                                   # the converters (entries: none)
+            on_numpy({'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[kind](
+                order, {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}[kind](
+                    order, y)))
+        on_numpy(prep.equalizing_weight(prep.entries_data_block_norms(y) if kind == 'entries' else
+                                        {'probe': prep.probe_data_block_norms,
+                                         'apply': prep.apply_data_block_norms}[kind](order, y)))
         if kind != 'entries':
-            on_numpy(prep.rescale_direction(kind, order, sample, y, 2.0))
-            on_numpy(prep.rescale_coordinates(kind, order, sample, y, scales))
-            on_numpy(fitting.rescale_coordinates(kind, order, sample, y, scales))
+            on_numpy({'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}[kind](
+                order, sample, y, 2.0))
+            on_numpy({'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}[kind](
+                order, sample, y, scales))
+            on_numpy({'probe': fitting.probe_rescale_coordinates, 'apply': fitting.apply_rescale_coordinates}[kind](
+                order, sample, y, scales))
     zero = np.array([[1.0], [0.0], [1.0]])                  # per slot, of the type of z
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')  # the backend divides by zero silently by design

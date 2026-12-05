@@ -38,6 +38,7 @@ STRUCT = ((4, 5, 3), (2, 3, 2), (1, 2, 2, 1))
 W = (3,)
 KINDS = ('probe', 'apply', 'entries')
 MODULES = {'probe': probing, 'apply': bapply, 'entries': bentries}
+TO_DERIVATIVES = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}
 
 
 def leaves(x):
@@ -347,9 +348,9 @@ class TestTheSumFlag(Fixture):
 
 class TestTheDerivativeConversion(Fixture):
     """The derivative data the old ``*_derivatives`` methods returned, now made from the merged methods (P13b), pinned
-    against a reference that uses neither ``affine_jet`` nor ``taylor_to_derivatives`` and outlives P20: the ``t``-th
-    derivative in ``s`` of ``x`` contracted with ``w_j + s p_j`` (every mode for apply; all but mode ``i`` for probe),
-    by an exact polynomial fit in ``s`` (degree at most ``d``) on ``d + 1`` points, times ``t!``."""
+    against a reference that uses neither ``affine_jet`` nor the ``*_taylor_to_derivatives`` converters and outlives
+    P20: the ``t``-th derivative in ``s`` of ``x`` contracted with ``w_j + s p_j`` (every mode for apply; all but mode
+    ``i`` for probe), by an exact polynomial fit in ``s`` (degree at most ``d``) on ``d + 1`` points, times ``t!``."""
 
     def reference(self, kind, T, ww, pp, n):
         d = T.ndim
@@ -377,10 +378,10 @@ class TestTheDerivativeConversion(Fixture):
                 with self.subTest(kind=kind, order=n):
                     ww, pp = sample_of(kind, self.rng), sample_of(kind, self.rng)
                     ref = self.reference(kind, T, ww, pp, n)
-                    got = jets.taylor_to_derivatives(kind, (n,), getattr(self.x, kind)(jets.affine_jet(ww, pp), (n,)))
+                    got = TO_DERIVATIVES[kind]((n,), getattr(self.x, kind)(jets.affine_jet(ww, pp), (n,)))
                     self.assertLess(relerr(got, ref), 1e-10)
                     dense = (probing.dense_probe if kind == 'probe' else bapply.dense_apply)(T, jets.affine_jet(ww, pp), (n,))
-                    self.assertLess(relerr(jets.taylor_to_derivatives(kind, (n,), dense), ref), 1e-10)
+                    self.assertLess(relerr(TO_DERIVATIVES[kind]((n,), dense), ref), 1e-10)
 
 
 class TestNoSymmetricProblem(Fixture):

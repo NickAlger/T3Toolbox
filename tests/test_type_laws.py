@@ -12,9 +12,10 @@ library's own instances of the laws, the two rescalings: graded messages, the da
 2. **The converters** (`TestConverters`): ``probe_jet_to_dual_jet`` and ``apply_jet_to_dual_jet`` are ``Y* -> Y``
    turned (``P`` with the block weight moved, to ``P*`` turned), and with no weight ``Y -> Y`` turned (``P*`` to
    ``P*`` turned); ``probe_dual_jet_to_jet`` and ``apply_dual_jet_to_jet`` the other way.
-3. **The rescalings are the laws** (`TestRescalings`): ``rescale_direction`` is the jet law on the sample and the
-   data, and the forwards at its sample are the data's law; ``rescale_coordinates`` and ``t3_unscale_coordinates``
-   are the input law, and the probe forward at the moved point and sample is the measurement's law.
+3. **The rescalings are the laws** (`TestRescalings`): ``probe_`` and ``apply_rescale_direction`` are the jet law on
+   the sample and the data, and the forwards at its sample are the data's law; ``probe_`` and
+   ``apply_rescale_coordinates`` and ``t3_unscale_coordinates`` are the input law, and the probe forward at the moved
+   point and sample is the measurement's law.
 4. **Negative controls** (`TestTheLawsCatch`): the faults the laws are for fail them at ``O(1)``: no square, no flip,
    a flip on one axis, a jet read as a dual jet; ``c`` read as a measurement (the input law); and the helper refuses
    the vacuous settings.
@@ -38,6 +39,8 @@ from _typing_laws import JetLaw, InputLaw, assert_law, law_error
 SHAPE = (4, 5, 6)
 W, C = (3,), (2,)
 ORDERS = {(2,): (0.7,), (1, 1): (0.7, 1.9), (2, 1): (0.7, 1.9)}
+RESCALE_DIRECTION = {'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}
+RESCALE_COORDINATES = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}
 
 
 def box(order):
@@ -125,7 +128,7 @@ class TestRescalings(unittest.TestCase):
             sample = jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq)
             for kind, forward in (('probe', probing.t3_probe), ('apply', bapply.t3_apply)):
                 z = forward(self.x, sample, order=order)
-                moved_sample, moved_y = prep.rescale_direction(kind, order, sample, z, ell)
+                moved_sample, moved_y = RESCALE_DIRECTION[kind](order, sample, z, ell)
                 with self.subTest(kind=kind, order=order):
                     for a, b in zip(moved_sample, law.inputs(sample)):        # the sample: the jet law
                         self.assertLessEqual(np.linalg.norm(a - b) / np.linalg.norm(b), 1e-14)
@@ -140,7 +143,7 @@ class TestRescalings(unittest.TestCase):
             sample = (ww if not order else jets.affine_jet(ww, pp) if len(order) == 1 else jets.affine_jet(ww, pp, qq))
             for kind, forward, move_z in (('probe', probing.t3_probe, law.V_star), ('apply', bapply.t3_apply, lambda z: z)):
                 z = forward(self.x, sample, order=order)
-                moved_sample, moved_y = prep.rescale_coordinates(kind, order, sample, z, law.deltas)
+                moved_sample, moved_y = RESCALE_COORDINATES[kind](order, sample, z, law.deltas)
                 with self.subTest(kind=kind, order=order):
                     self.assertLessEqual(law_error(lambda s: s, (sample,), (moved_sample,), law.inputs), 1e-14)
                     self.assertLessEqual(law_error(lambda y: y, (z,), (moved_y,), move_z), 1e-14)

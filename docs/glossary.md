@@ -794,6 +794,6 @@ The letters below also carry other meanings on some pages.
 | `sh` | the jet shift: forward `(sh x)^(t) = t x^(t-1)` and its adjoint, reverse `(shᵀ x)^(s) = (s+1) x^(s+1)` (`backend/sampling_derivatives.py`, whose functions `_shift_down`, `_shift_up` keep their names; the exact-Hessian note's `\mathsf{sh}`); before 2026.5.0 written `D` and `U` |
 | `m` | the number of jet variables, `len(order)` (the sampling engine, `jet_contract`); the maximum derivative order in `symmetric_probe_derivatives.tex` (the code's `order`); the cone merit `m_c`; the Gauss-Newton model `m(p)`; the switch's two models' predicted changes `m_GN(s)`, `m_N(s)` (§4.14) |
 | `γ` | the minibatch scale in `M = γ · diag(ω²)`: 1 on a full batch; on a draw of `b` samples, the batch's number of samples over `b` |
-| `ℓ` | `ℓ_j`, the scale of the jet variable `s_j` (`rescale_direction`'s `length`: slot `k` multiplied by `ℓ_1^{k_1} ... ℓ_m^{k_m}`); not `λ`, the regularizer's strength |
+| `ℓ` | `ℓ_j`, the scale of the jet variable `s_j` (`probe_rescale_direction`'s and `apply_rescale_direction`'s `length`: slot `k` multiplied by `ℓ_1^{k_1} ... ℓ_m^{k_m}`); not `λ`, the regularizer's strength |
 | `ε` | the lift damping (`curvature_damping`); machine epsilon in the `objective_floor` test and the switch's rounding gate; `adam`'s `eps` |
 | `[G]` | in a family of shapes, the group `G` is present only for some variables or settings (`P + W + [K] + C`: `K` only on what carries the stack of directions); every group may also be empty (zero axes) |

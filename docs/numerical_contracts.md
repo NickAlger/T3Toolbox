@@ -88,7 +88,7 @@ certify a computed tangent's gauge, check that tangent (`Hp.is_gauged()`), not a
 >>> np.random.seed(0)
 >>> shape, ranks = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
 >>> ww, pp = [np.random.randn(20, N) for N in shape], [np.random.randn(20, N) for N in shape]
->>> derivatives = lambda t: fitting.taylor_to_derivatives('probe', (1,), t.probe(fitting.affine_jet(ww, pp), (1,)))
+>>> derivatives = lambda t: fitting.probe_taylor_to_derivatives((1,), t.probe(fitting.affine_jet(ww, pp), (1,)))
 >>> y = derivatives(t3.TuckerTensorTrain.randn(shape, *ranks))
 >>> taylor_y, taylor_block, _ = fitting.prepare_probe_derivative_data((1,), y)       # Taylor coefficients
 >>> oracle = fitting.LeastSquaresOracle()

@@ -12,8 +12,9 @@ the functions no earlier slice tested, and on the type column of the engine's va
 - **The dense functions** (`TestTheDenseFunctions`): ``E x inputs -> Y*``, ``T`` moved as ``E``.
 - **The jets and data-preparation helpers** (`TestTheHelpers`): ``affine_jet`` is the jet law's own definition; the
   Taylor/derivative converters move ``P`` to ``P`` and pair contragrediently (a ``Y`` element converts the other way:
-  the pairing is invariant, which tells ``k!`` from ``1/k!``); the weight converter keeps ``f``; ``data_block_norms``
-  is ``P`` per block, ``equalizing_weight`` ``P`` to ``P*``, and the recipe's weight leaves ``f`` invariant.
+  the pairing is invariant, which tells ``k!`` from ``1/k!``); the weight converter keeps ``f``; the
+  ``*_data_block_norms`` are ``P`` per block, ``equalizing_weight`` ``P`` to ``P*``, and the recipe's weight leaves
+  ``f`` invariant.
   ``index_to_one_hot`` and the checkers move nothing (an index does not move), so they have no law to test.
 - **The oracle's outputs** (`TestTheOracle`) on a drawn batch (``gamma = 2``): ``r``, ``Jp`` in ``Y*``; ``g``,
   ``JtJp``, ``Kp`` in ``X*``; ``f``, ``Jp_norm_sq``, ``f_resolution`` and the block sums in ``R``, invariant.
@@ -55,6 +56,9 @@ KINDS = ('probe', 'apply', 'entries')
 BACKEND = {'probe': bprobing, 'apply': bapply, 'entries': bentries}
 JET_ORDERS = {(2,): (0.7,), (1, 1): (0.7, 1.9)}
 FACTORIAL_ORDERS = {(2,): (0.7,), (2, 1): (0.7, 1.9)}        # some k! != 1: the converters are not the identity
+TO_TAYLOR = {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}
+TO_DERIVATIVES = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}
+BLOCK_NORMS = {'probe': prep.probe_data_block_norms, 'apply': prep.apply_data_block_norms}
 
 
 def box(order):
@@ -265,8 +269,8 @@ class TestTheHelpers(Fixture):
             shapes = [F + W + (n,) for n in SHAPE] if kind == 'probe' else [F + W]
             pick = (lambda a: a) if kind == 'probe' else (lambda a: a[0])
             r, c = pick([self.rng.standard_normal(s) for s in shapes]), pick([self.rng.standard_normal(s) for s in shapes])
-            to_t = lambda v: jets.derivatives_to_taylor(kind, order, v)
-            to_d = lambda v: jets.taylor_to_derivatives(kind, order, v)
+            to_t = lambda v: TO_TAYLOR[kind](order, v)
+            to_d = lambda v: TO_DERIVATIVES[kind](order, v)
             with self.subTest(kind=kind, order=order):
                 for convert in (to_t, to_d):
                     assert_law(self, convert, (r,), (law.P(r),), law.P, rtol=1e-14)
@@ -277,7 +281,7 @@ class TestTheHelpers(Fixture):
                                         for u, v in zip(*(([a], [b]) if kind == 'apply' else (a, b))))
                 # r Taylor -> derivative (Y*); c derivative -> Taylor (Y): <c_t, r_t> = <c_d, r_d>
                 self.assertAlmostEqual(pair(to_d(c), r), pair(c, to_d(r)), places=12)
-                # c Taylor -> derivative by derivatives_to_taylor (Y): <c_d, r_d> = <c_t, r_t>
+                # c Taylor -> derivative by the *_derivatives_to_taylor (Y): <c_d, r_d> = <c_t, r_t>
                 self.assertAlmostEqual(pair(to_t(c), to_d(r)), pair(c, r), places=12)
                 self.assertGreater(abs(pair(to_t(c), r) - pair(c, r)), 1e-3)          # the wrong way is not
 
@@ -298,7 +302,7 @@ class TestTheHelpers(Fixture):
             with self.subTest(kind=kind, order=order):
                 assert_law(self, convert, (block,), (law.P_star(block, lead=lead),), lambda b: law.P_star(b, lead=lead),
                            rtol=1e-14)
-                r_d = jets.taylor_to_derivatives(kind, order, r)
+                r_d = TO_DERIVATIVES[kind](order, r)
                 self.assertAlmostEqual(misfit_by_the_metric(kind, order, convert(block), r),
                                        misfit_by_hand(kind, block, r_d), places=10)
                 prepare = jets.prepare_probe_derivative_data if kind == 'probe' else jets.prepare_apply_derivative_data
@@ -307,16 +311,16 @@ class TestTheHelpers(Fixture):
                            lambda out: (law.P(out[0]), law.P_star(out[1], lead=lead), law.P(out[2])), rtol=1e-14)
 
     def test_block_norms_equalizing_and_the_recipe(self):
-        """``data_block_norms``: ``P`` per block; ``equalizing_weight``: ``P`` per block to ``P*`` per block (no block
-        at the floor); so the recipe's block weight moves by ``P*`` and the misfit ``<r, M r>`` (through the kind's
-        metric, and equal to its sum by hand) is invariant."""
+        """``probe_`` and ``apply_data_block_norms``: ``P`` per block; ``equalizing_weight``: ``P`` per block to ``P*``
+        per block (no block at the floor); so the recipe's block weight moves by ``P*`` and the misfit ``<r, M r>``
+        (through the kind's metric, and equal to its sum by hand) is invariant."""
         for kind, (order, ell) in itertools.product(('probe', 'apply'), JET_ORDERS.items()):
             law, F = JetLaw(order, ell), box(order)
             lead = 1 if kind == 'probe' else 0
             shapes = [F + W + (n,) for n in SHAPE] if kind == 'probe' else [F + W]
             pick = (lambda a: a) if kind == 'probe' else (lambda a: a[0])
             y, r = (pick([self.rng.standard_normal(s) for s in shapes]) for _ in range(2))
-            norms = lambda y: prep.data_block_norms(kind, order, y)
+            norms = lambda y: BLOCK_NORMS[kind](order, y)
             equalize = lambda b: prep.equalizing_weight(b, floor=1e-12)
             recipe = lambda y: equalize(norms(y))                       # a block weight, passed as it is
             with self.subTest(kind=kind, order=order):

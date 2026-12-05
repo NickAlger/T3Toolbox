@@ -6,11 +6,11 @@
 The ``*_derivatives*`` methods are gone. Their values are made here from the merged methods along the line
 ``w + s p``:
 - ``probe(affine_jet(ww, pp), (n,))`` gives the Taylor coefficients;
-- ``taylor_to_derivatives`` gives the derivatives (slot ``t`` times ``t!``).
+- ``probe_taylor_to_derivatives`` or ``apply_taylor_to_derivatives`` gives the derivatives (slot ``t`` times ``t!``).
 
 The entries kind is the apply kind at the one-hot jet. The old transposes took their residual in the derivatives'
 convention, ``sum_t D_t^T c_t`` with ``D_t = t! T_t``, so they are the merged transposes of the residual with slot
-``t`` multiplied by ``t!``: ``taylor_to_derivatives`` again. A packed (uniform) vector keeps its form.
+``t`` multiplied by ``t!``: the same converters again. A packed (uniform) vector keeps its form.
 
 This serves the tests that still fit with the old call form of the frontend optimizers and the tests written in
 derivative coordinates. The plan's prescription, section 5.3, P13.
@@ -38,7 +38,7 @@ def _scale(kind, n, value):
     if kind == 'probe' and packing.form_of(value) == 'packed':
         f = _factorials(n).reshape((1, n + 1) + (1,) * (np.ndim(value) - 2))
         return value * f
-    return jets.taylor_to_derivatives(kind, (n,), value)
+    return {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[kind]((n,), value)
 
 
 def _jet(kind, sample, pp, shape):

@@ -13,25 +13,16 @@ one array of shape ``F + W + C + (Ni,)`` per mode; for ``'apply'`` one array of 
 ``'entries'``, which has no jets, one array of shape ``W + C`` (``C`` the model's stack of base points, ``()`` for an
 unstacked model). The data ``y`` of a fit, the residual ``r = z - y`` and the full weight follow that type.
 
-**The kind is in the name** of each function of the two weights whose computation, or the check of its arguments,
-depends on it: the data metrics, the dual-jet converters and the preparation of derivative data are ``probe_*`` and
-``apply_*`` functions (and :py:func:`entries_data_metric`); the other functions that depend on it take ``kind``
-(below). A ``probe_*`` function takes one array per mode, a tuple or a list, and returns a tuple; a single array (probe
-values packed for the uniform layout) raises a ``TypeError`` naming
-:py:func:`~t3toolbox.backend.packing.unpack_vectors`, except in :py:func:`probe_data_metric`, which also takes
-one packed array, ``(d,) + F + ... + (N,)``, and returns that form. An ``apply_*`` function takes one array whose
-leading axes are the jet axes. The entries kind has data and no jets: it has a metric and no converter.
-
-**``kind`` says which type an object is of**, in every function that takes it; the object itself is never
-looked at to decide it. For ``'probe'`` the functions that compute (:py:func:`derivatives_to_taylor`,
-:py:func:`taylor_to_derivatives`) go over the modes along the first axis of the object and return a tuple, one
-array per mode. So a tuple, a list, and an array packed for the uniform layout, ``(d,) + F + W + ... + (N,)``,
-are all taken mode by mode, and the packed array gives what ``tuple(packed)`` gives (``xnp.stack`` packs the
-result again). For ``'apply'`` and ``'entries'`` the object is one array whose leading axes are the jet axes. An
-object of the other type than ``kind`` says is not guarded against: a tuple given with ``kind='apply'`` is made
-into one array, which fails where the modes differ in size and otherwise reads the mode axis as a jet axis. The
-entries kind takes ``order = ()`` only (its sample, an integer index, cannot carry jets): any other jet shape
-raises, and with ``()`` these functions return its data as they are.
+**The kind is in the name** of every function whose computation, or the check of its arguments, depends on it: the
+data metrics, the dual-jet converters, the derivative converters and the preparation of derivative data are
+``probe_*`` and ``apply_*`` functions (and :py:func:`entries_data_metric`); no function takes a ``kind``. A
+``probe_*`` function takes one array per mode, a tuple or a list, and returns a tuple; a single array (probe values
+packed for the uniform layout) raises a ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`,
+and the frontend's ``PackedVectors`` is told its ``.unpack()``, except in :py:func:`probe_data_metric`, which also
+takes one packed array, ``(d,) + F + ... + (N,)``, and returns that form. An ``apply_*`` function takes one array
+whose leading axes are the jet axes; a tuple, a list or a ``PackedVectors`` (one array per mode: probe data) raises a
+``TypeError`` naming its ``probe_*`` twin. The entries kind has data and no jets: it has a metric and no converter,
+and its data are given to a fit as they are.
 
 Four groups of functions:
 
@@ -44,7 +35,8 @@ Four groups of functions:
   its held tilde variables, never for a transpose. The entries kind has nothing to turn: its dual jet is
   :py:func:`entries_data_metric` with no scale.
 - **Derivative data.** The library works in Taylor coefficients, everywhere. A user whose data are derivatives
-  converts them before fitting: :py:func:`derivatives_to_taylor`, :py:func:`taylor_to_derivatives`,
+  converts them before fitting: :py:func:`probe_derivatives_to_taylor`, :py:func:`apply_derivatives_to_taylor`,
+  their reverses :py:func:`probe_taylor_to_derivatives`, :py:func:`apply_taylor_to_derivatives`,
   :py:func:`derivative_block_weight_to_taylor`, and :py:func:`prepare_probe_derivative_data` /
   :py:func:`prepare_apply_derivative_data`, which do the data, the validation data and the block weight in one
   call. The mixed derivative ``d^k / ds^k`` of ``s^k`` is ``k_1! ... k_m!``, the factor of slot ``k``. No fitting
@@ -95,9 +87,9 @@ Derivative data. The example uses the apply kind with one jet variable, whose da
 The derivatives of ``1 / (1 - s)`` at ``s = 0`` are ``0!, 1!, 2!, 3!``. Its Taylor coefficients are all 1.
 
 >>> y_derivatives = np.array([[1.0], [1.0], [2.0], [6.0]])              # shape F + W, with W = (1,)
->>> print(jets.derivatives_to_taylor('apply', order, y_derivatives)[:, 0].tolist())
+>>> print(jets.apply_derivatives_to_taylor(order, y_derivatives)[:, 0].tolist())
 [1.0, 1.0, 1.0, 1.0]
->>> y_back = jets.taylor_to_derivatives('apply', order, jets.derivatives_to_taylor('apply', order, y_derivatives))
+>>> y_back = jets.apply_taylor_to_derivatives(order, jets.apply_derivatives_to_taylor(order, y_derivatives))
 >>> print(y_back[:, 0].tolist())
 [1.0, 1.0, 2.0, 6.0]
 
@@ -132,7 +124,7 @@ In every case the objective is the one you wrote down. For a model whose Taylor 
 
 >>> z = np.array([[1.0], [0.9], [1.2], [0.8]])
 >>> objective = lambda block, prediction, data: 0.5 * float(np.sum((block[:, None] * (prediction - data)) ** 2))
->>> in_derivatives = objective(block_derivatives, jets.taylor_to_derivatives('apply', order, z), y_derivatives)
+>>> in_derivatives = objective(block_derivatives, jets.apply_taylor_to_derivatives(order, z), y_derivatives)
 >>> y, block, _ = jets.prepare_apply_derivative_data(order, y_derivatives, block_derivatives)
 >>> print(bool(np.isclose(in_derivatives, objective(block, z, y))))
 True
@@ -195,8 +187,10 @@ __all__ = [
     'probe_dual_jet_to_jet',
     'apply_dual_jet_to_jet',
     # Derivative data
-    'derivatives_to_taylor',
-    'taylor_to_derivatives',
+    'probe_derivatives_to_taylor',
+    'apply_derivatives_to_taylor',
+    'probe_taylor_to_derivatives',
+    'apply_taylor_to_derivatives',
     'derivative_block_weight_to_taylor',
     'prepare_probe_derivative_data',
     'prepare_apply_derivative_data',
@@ -205,31 +199,9 @@ __all__ = [
     'index_to_one_hot',
 ]
 
-_KINDS = ('probe', 'apply', 'entries')
-
-
 #########################################
 ########    Private helpers    ##########
 #########################################
-
-def _require_kind(kind: str) -> None:
-    if kind not in _KINDS:
-        raise ValueError("unknown sampling kind %r: expected 'probe', 'apply' or 'entries'" % (kind,))
-
-
-def _kind_and_order(
-        kind:   str,
-        order:  typ.Any,                # the jet shape as given
-        name:   str,                    # the public function, for the messages
-) -> typ.Tuple[int, ...]:               # the jet shape, read: a tuple of Python ints
-    '''The kind checked, and the jet shape read by the library's one reader (``contractions._read_order``: a tuple
-    only, of nonnegative integers). The entries kind has no jets: any jet shape but ``()`` raises.'''
-    _require_kind(kind)
-    order = contractions._read_order(order, name)
-    if kind == 'entries' and order != ():
-        raise ValueError("%s: the entries kind has no jets: its order is (), got %r" % (name, order))
-    return order
-
 
 def _lowest_precision_dtype(
         xnp,                        # numpy or jax.numpy: the module the result will be made in
@@ -246,16 +218,71 @@ def _lowest_precision_dtype(
     return min(dtypes, key=lambda dtype: dtype.itemsize) if dtypes else None
 
 
-def _arrays(kind: str, value: typ.Any) -> typ.List[typ.Any]:
-    '''The arrays of an object of the type of ``z``, as ``kind`` says: for ``'probe'`` one per mode, taken along
-    the first axis of the object (the elements of a tuple or a list, or the slices of a packed array); for
-    ``'apply'`` and ``'entries'`` the object itself, one array.'''
-    return [value[i] for i in range(len(value))] if kind == 'probe' else [value]
+def _is_packed_vectors(
+        value:  typ.Any,                    # anything a caller passed
+) -> bool:                                  # True for the frontend's PackedVectors
+    '''The frontend's ``PackedVectors``, recognised by its type's name: the backend does not import the frontend (as
+    ``packing._ragged_refusal_end`` does).'''
+    return type(value).__name__ == 'PackedVectors'
 
 
-def _of_type_of_z(kind: str, arrays: typ.List[typ.Any]) -> typ.Any:
-    '''The inverse of :py:func:`_arrays`: a tuple, one array per mode, for ``'probe'``; the one array otherwise.'''
-    return tuple(arrays) if kind == 'probe' else arrays[0]
+def _require_ragged(
+        value:  typ.Any,                    # a per-mode argument, as given
+        name:   str,                        # the public function, for the message
+        what:   str,                        # the parameter, for the message
+) -> None:
+    '''A per-mode argument of a function that takes the ragged form only: a tuple or a list of ``d >= 1`` arrays. A
+    ``TypeError`` for any other container (one packed array is told ``packing.unpack_vectors``, the frontend's
+    ``PackedVectors`` its ``.unpack()``); a ``ValueError`` for no mode.'''
+    if packing._form(value) != 'ragged':
+        raise TypeError('%s: %s is a tuple or a list of d arrays, one per mode%s'
+                        % (name, what, packing._ragged_refusal_end(value)))
+    if len(value) == 0:
+        raise ValueError('%s: %s has no mode (an empty %s)' % (name, what, type(value).__name__))
+
+
+def _require_probe_data(
+        value:  typ.Any,                    # a probe object of the type of z, as given
+        F:      typ.Tuple[int, ...],        # the box: the jet axes each array leads with
+        name:   str,                        # the public function, for the messages
+        what:   str,                        # the parameter, for the messages
+) -> None:
+    '''A probe object of the type of ``z`` on the ragged layer (:py:func:`_require_ragged`), each array leading with
+    the jet axes ``F`` exactly and then having a mode axis (a ``ValueError`` otherwise).'''
+    _require_ragged(value, name, what)
+    for i, value_X in enumerate(value):
+        _read_jet_axes(value_X, F, 0, 1, name, '%s (mode %d)' % (what, i))
+
+
+def _require_one_array(
+        value:  typ.Any,                    # an apply or entries object of the type of z, as given
+        kind:   str,                        # 'apply' | 'entries': for the message
+        name:   str,                        # the public function, for the message; its probe twin is named from it
+        what:   str,                        # the parameter, for the message
+) -> None:
+    '''An apply or entries object of the type of ``z``, which has no mode axis: one array. A ``TypeError`` for a tuple,
+    a list or the frontend's ``PackedVectors`` (each holds one array per mode: probe data), naming the probe twin, and
+    for a ``PackedVectors`` its ``.unpack()`` too (the twin takes the ragged form), so that one step fixes the call.'''
+    if isinstance(value, (tuple, list)) or _is_packed_vectors(value):
+        raise TypeError('%s: %s of the %s kind is one array, never a tuple or a list; got a %s (for probe data, one '
+                        'array per mode, call %s%s)'
+                        % (name, what, kind, type(value).__name__, name.replace(kind, 'probe', 1),
+                           ' on its .unpack()' if _is_packed_vectors(value) else ''))
+
+
+def _require_same_count(
+        name:   str,                                        # the public function, for the message
+        named:  typ.Sequence[typ.Tuple[str, typ.Sized]],    # (parameter, its per-mode sequence: only its len is
+                                                            #   read); the first is the one the others are read against
+) -> None:
+    '''Per-mode arguments that a function pairs mode by mode have one count: a ``ValueError`` naming the first that
+    disagrees with the first argument, and both counts (a short one would otherwise be paired with the wrong modes, or
+    drop modes, silently).'''
+    first, n = named[0][0], len(named[0][1])
+    for what, value in named[1:]:
+        if len(value) != n:
+            raise ValueError('%s: %s has %d arrays (modes) but %s has %d; they are paired mode by mode'
+                             % (name, what, len(value), first, n))
 
 
 def _factorials(
@@ -268,25 +295,6 @@ def _factorials(
         along_j = np.array([float(math.factorial(t)) for t in range(n + 1)])
         factors = factors * along_j.reshape((1,) * j + (n + 1,) + (1,) * (len(order) - j - 1))
     return factors
-
-
-def _scale_slots(
-        kind:     str,              # 'probe' | 'apply' | 'entries'
-        jets:     typ.Any,          # of the type of z: probe one array F+X per mode; apply F+X; entries X
-        order:    typ.Tuple[int, ...],
-        divide:   bool,             # True: slot k divided by k_1! ... k_m!; False: multiplied
-        xnp,                        # numpy or jax.numpy, chosen once over all the inputs of the call
-) -> typ.Any:                       # of the type of z, same shapes (probe: a tuple)
-    '''Slot ``k`` of the jet axes of every array divided or multiplied by ``k_1! ... k_m!``. Nothing with no jets.'''
-    out = []
-    for jet_FX in _arrays(kind, jets):
-        jet_FX = xnp.asarray(jet_FX)
-        if order:
-            factors_F = xnp.asarray(_factorials(order), dtype=_lowest_precision_dtype(xnp, jet_FX))
-            factors_F = factors_F.reshape(factors_F.shape + (1,) * (jet_FX.ndim - len(order)))
-            jet_FX = xnp.asarray(jet_FX / factors_F if divide else jet_FX * factors_F)
-        out.append(jet_FX)
-    return _of_type_of_z(kind, out)
 
 
 def _taylor_block_weight(
@@ -340,7 +348,7 @@ def _read_block_weight(
     ``ValueError`` for another shape. ``None`` passes.'''
     if block_weight is None:
         return
-    if isinstance(block_weight, (tuple, list)):
+    if isinstance(block_weight, (tuple, list)) or _is_packed_vectors(block_weight):
         raise TypeError('%s: the block weight is one array of the block shape %s (a number for entries), the same on '
                         'both layouts, never a tuple or a list; got a %s'
                         % (name, expected, type(block_weight).__name__))
@@ -410,8 +418,11 @@ def _probe_pairs(
     array with the whole table and the packed full weight.'''
     order = contractions._read_order(order, name)
     F, m = tuple(n + 1 for n in order), len(order)
-    unpack = ('a single array (packed for the uniform layout) is refused: unpack it with '
-              'packing.unpack_vectors(packed, mode_sizes)')
+    if ragged_only:                                         # the converters: the ragged form only
+        _require_ragged(r, name, what)
+    elif _is_packed_vectors(r):                             # the metric takes both forms: either way out
+        raise TypeError('%s: %s is a tuple or a list of d arrays (ragged) or one packed array; got a PackedVectors '
+                        '(its .unpack() is the ragged form, its .array the packed one)' % (name, what))
     if isinstance(r, (tuple, list)):
         d = len(r)
         if d == 0:
@@ -421,8 +432,9 @@ def _probe_pairs(
         _read_block_weight(block_weight, (d,) + F, 'probe', order, name)
         if full_weight is not None:
             if not isinstance(full_weight, (tuple, list)):
-                raise TypeError('%s: the full weight is in the form of %s, a tuple or a list of d = %d arrays; %s'
-                                % (name, what, d, unpack if ragged_only else 'pack both, or neither'))
+                raise TypeError('%s: the full weight is in the form of %s, a tuple or a list of d = %d arrays%s'
+                                % (name, what, d, packing._ragged_refusal_end(full_weight)
+                                   if ragged_only or _is_packed_vectors(full_weight) else '; pack both, or neither'))
             if len(full_weight) != d:
                 raise ValueError('%s: %s has %d arrays (modes) but the full weight has %d'
                                  % (name, what, d, len(full_weight)))
@@ -430,14 +442,15 @@ def _probe_pairs(
                 _read_full_weight(r[i], full_weight[i], m, True, name, ' (mode %d)' % i)
         return order, [(r[i], None if block_weight is None else block_weight[i],
                         None if full_weight is None else full_weight[i]) for i in range(d)], True
-    if ragged_only:
-        raise TypeError('%s: %s is one array per mode, a tuple or a list of d; %s' % (name, what, unpack))
     _read_jet_axes(r, F, 1, 1, name, what)
     _read_block_weight(block_weight, (int(np.shape(r)[0]),) + F, 'probe', order, name)
     if full_weight is not None:
         if isinstance(full_weight, (tuple, list)):
             raise TypeError('%s: the full weight is in the form of %s, one packed array; got a %s (pack both, or '
                             'neither)' % (name, what, type(full_weight).__name__))
+        if _is_packed_vectors(full_weight):
+            raise TypeError('%s: the full weight is in the form of %s, one packed array; got a PackedVectors (its '
+                            '.array is the packed array)' % (name, what))
         _read_full_weight(r, full_weight, 1 + m, True, name, '')
     return order, [(r, block_weight, full_weight)], False
 
@@ -457,9 +470,7 @@ def _apply_pair(
     order = contractions._read_order(order, name)
     F, m = tuple(n + 1 for n in order), len(order)
     for role, value in ((what, r), ('the full weight', full_weight)):
-        if isinstance(value, (tuple, list)):
-            raise TypeError('%s: %s of the %s kind is one array, never a tuple or a list; got a %s'
-                            % (name, role, kind, type(value).__name__))
+        _require_one_array(value, kind, name, role)
     _read_jet_axes(r, F, 0, 0, name, what)
     _read_block_weight(block_weight, F, kind, order, name)
     if full_weight is not None:
@@ -512,33 +523,26 @@ def _prepare_derivative_data(
         if value is None and what == 'validation':
             continue
         if kind == 'probe':
-            if not isinstance(value, (tuple, list)):
-                raise TypeError('%s: %s is one array per mode, a tuple or a list of d; a single array (packed for the '
-                                'uniform layout) is refused: unpack it with packing.unpack_vectors(packed, '
-                                'mode_sizes)' % (name, what))
-            if len(value) == 0:
-                raise ValueError('%s: %s has no mode (an empty %s)' % (name, what, type(value).__name__))
-            for i, value_X in enumerate(value):
-                _read_jet_axes(value_X, F, 0, 1, name, '%s (mode %d)' % (what, i))
+            _require_probe_data(value, F, name, what)
         else:
-            if isinstance(value, (tuple, list)):
-                raise TypeError('%s: %s of the apply kind is one array, never a tuple or a list; got a %s'
-                                % (name, what, type(value).__name__))
+            _require_one_array(value, 'apply', name, what)
             _read_jet_axes(value, F, 0, 0, name, what)
     if kind == 'probe' and validation is not None and len(validation) != len(y):
         raise ValueError('%s: validation has %d arrays (modes) but y has %d' % (name, len(validation), len(y)))
     d = (len(y),) if kind == 'probe' else ()
     _read_block_weight(block_weight, d + F, kind, order, name)
     xnp, _, _ = get_backend(False, tree_contains_jax((y, block_weight, validation)))   # once, over all the inputs
-    y_taylor = _scale_slots(kind, y, order, True, xnp)
+    taylor = lambda value: (tuple(_factorial_scaled(value_X, order, True, xnp) for value_X in value)
+                            if kind == 'probe' else _factorial_scaled(value, order, True, xnp))
+    y_taylor = taylor(y)
     if block_weight is None:
-        dtype = _lowest_precision_dtype(xnp, *_arrays(kind, y_taylor))
+        dtype = _lowest_precision_dtype(xnp, *(y_taylor if kind == 'probe' else [y_taylor]))
         dtype = np.dtype(xnp.result_type(float)) if dtype is None else dtype
         table_F = xnp.asarray(_factorials(order), dtype=dtype)
         block_taylor = table_F * xnp.ones(d + (1,) * m, dtype=dtype) if kind == 'probe' else table_F   # a new array
     else:
         block_taylor = _taylor_block_weight(block_weight, order, len(d), xnp)
-    validation_taylor = None if validation is None else _scale_slots(kind, validation, order, True, xnp)
+    validation_taylor = None if validation is None else taylor(validation)
     return y_taylor, block_taylor, validation_taylor
 
 
@@ -575,8 +579,9 @@ def probe_jet_to_dual_jet(
 
     **The jet is one array per mode**, a tuple or a list of ``d``, and the result is a tuple. A single array (a jet
     packed for the uniform layout) raises a ``TypeError`` naming
-    :py:func:`~t3toolbox.backend.packing.unpack_vectors`: the converters work on the ragged form, and packing
-    comes last. **The weights** are :py:func:`probe_data_metric`'s and are checked as it checks them: the block
+    :py:func:`~t3toolbox.backend.packing.unpack_vectors`, and the frontend's ``PackedVectors`` is told its
+    ``.unpack()``: the converters work on the ragged form, and packing comes last. **The weights** are
+    :py:func:`probe_data_metric`'s and are checked as it checks them: the block
     weight of shape ``(d,) + F`` exactly, row ``i`` on the jet axes of mode ``i``; the full weight a tuple or a list of
     ``d`` arrays, each of its mode's rank, ``F`` and the edge exact and each axis between them 1 or the jet's size. So
     a jet with a stack of directions ``K`` takes the block weight as it is and a full weight with an axis of 1 for
@@ -758,7 +763,8 @@ def probe_dual_jet_to_jet(
 
     The dual jet and the weights are taken and checked as :py:func:`probe_jet_to_dual_jet` takes them: one array per
     mode, and a single array raises a ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`
-    (on a packed array the padding of a full weight would divide by zero). **Where a weight is zero this divides by
+    (the frontend's ``PackedVectors`` its ``.unpack()``; on a packed array the padding of a full weight would divide
+    by zero). **Where a weight is zero this divides by
     zero**: the result is ``inf`` or ``nan`` there, and nothing is raised or warned, on numpy and on jax alike. The
     dual jet of a zero weight keeps nothing of the jet, so there is nothing to give back. The divisor is formed as the
     metric forms it, in the lowest floating precision of the dual jet's array and the weights given, so a weight whose
@@ -956,7 +962,7 @@ def probe_data_metric(
 
     **Coordinates.** Data are Taylor coefficients, everywhere: data given as derivatives are converted once, with their
     block weight, by :py:func:`prepare_probe_derivative_data`. A weight computed from the data is computed after the
-    conversion, on the Taylor data, for instance ``equalizing_weight(data_block_norms('probe', order, y))``, a block
+    conversion, on the Taylor data, for instance ``equalizing_weight(probe_data_block_norms(order, y))``, a block
     weight, passed as it is.
 
     **The dtype**, of each array of the result, is the lowest floating precision of ``r``'s array and the weights
@@ -1097,60 +1103,140 @@ def entries_data_metric(
 ########    Derivative data    ########
 #######################################
 
-def derivatives_to_taylor(
-        kind:   str,                       # 'probe' | 'apply' | 'entries': which type the jets are of
-        order:  typ.Tuple[int, ...],       # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...). entries: ()
-        jets:   typ.Any,                   # Y* in derivative coordinates (or Y in Taylor ones: the contragredient):
-                                           #   probe len=d, elm_shape=F+W+(Ni,); apply F+W; entries W
-) -> typ.Any:                              # Y* in Taylor coordinates (or Y in derivative ones), same shapes: slot k
-                                           #   divided by k_1! ... k_m!. probe: a tuple
-    """Derivatives to Taylor coefficients: slot ``k`` of the jet axes divided by ``k_1! ... k_m!``.
+def _factorial_scaled(
+        jet_FX:  NDArray,                   # F+X: the jet axes lead (a number at order (): a 0-d array)
+        order:   typ.Tuple[int, ...],       # the jet shape, read
+        divide:  bool,                      # True: slot k divided by k_1! ... k_m!; False: multiplied
+        xnp,                                # numpy or jax.numpy, chosen once over all the inputs of the call
+) -> NDArray:                               # F+X: slot k divided (multiplied) by k_1! ... k_m!; no jets: as given
+    '''Slot ``k`` of the jet axes of one array divided or multiplied by ``k_1! ... k_m!``, in the array's floating
+    precision (the default float for an integer array): the array-level core of the four converters and of the
+    preparation of derivative data. Nothing with no jets.'''
+    jet_FX = xnp.asarray(jet_FX)
+    if order:
+        factors_F = xnp.asarray(_factorials(order), dtype=_lowest_precision_dtype(xnp, jet_FX))
+        factors_F = factors_F.reshape(factors_F.shape + (1,) * (jet_FX.ndim - len(order)))
+        jet_FX = xnp.asarray(jet_FX / factors_F if divide else jet_FX * factors_F)
+    return jet_FX
+
+
+def probe_derivatives_to_taylor(
+        order:  typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
+        jets:   typ.Sequence[NDArray],      # Y* in derivative coordinates (or Y in Taylor ones: the contragredient):
+                                            #   len=d, elm_shape=F+X+(Ni,)
+) -> typ.Tuple[NDArray, ...]:               # Y* in Taylor coordinates (or Y in derivative ones): len=d, the shapes of
+                                            #   jets; slot k divided by k_1! ... k_m!
+    """Derivatives to Taylor coefficients, for the probe kind: slot ``k`` of the jet axes of every mode divided by
+    ``k_1! ... k_m!``.
 
     The library holds a jet as Taylor coefficients, the coefficient of ``s_1^k_1 ... s_m^k_m`` in slot ``k``. The
-    mixed derivative ``d^k / ds^k`` at ``s = 0`` is ``k_1! ... k_m!`` times it. Data measured as derivatives are
-    converted with this function before they are given to a fit (or with :py:func:`prepare_probe_derivative_data` or
-    :py:func:`prepare_apply_derivative_data`, which also convert the block weight). With no jets nothing changes (the
-    entries kind: its data as they are).
+    mixed derivative ``d^k / ds^k`` at ``s = 0`` is ``k_1! ... k_m!`` times it. Probe data measured as derivatives are
+    converted with this function before they are given to a fit, or with :py:func:`prepare_probe_derivative_data`,
+    which also converts the block weight and the validation data.
 
-    This converts a measurement, an element of ``Y*`` (data, a residual, an output). An element of ``Y`` (what
-    a data metric returns, what a transpose takes) converts the contragredient way: its pairing with a
-    measurement must not change, so slot ``k`` is multiplied where a measurement's is divided, and the conversion of an
-    element of ``Y`` from derivative to Taylor coordinates is :py:func:`taylor_to_derivatives`.
+    This converts a measurement, an element of ``Y*`` (data, a residual, an output). An element of ``Y`` (what a data
+    metric returns, what a transpose takes) converts the contragredient way: its pairing with a measurement must not
+    change, so slot ``k`` is multiplied where a measurement's is divided, and the conversion of an element of ``Y``
+    from derivative to Taylor coordinates is :py:func:`probe_taylor_to_derivatives`.
 
-    ``kind`` says which type the jets are of. For ``'probe'`` one array per mode, taken along the first axis of
-    ``jets`` (a tuple, a list, or an array packed for the uniform layout, ``(d,) + F + ...``), and a tuple is
-    returned; for ``'apply'`` and ``'entries'`` one array, its leading axes the jet axes. A tuple given with
-    ``kind='apply'`` is not of the apply type (see the module docstring); nothing here checks for it.
+    ``jets`` is one array per mode, a tuple or a list of ``d`` arrays, each leading with the jet axes ``F`` exactly and
+    ending with the mode axis; the axes between them are carried along. A tuple is returned. A single array (probe
+    values packed for the uniform layout) raises a ``TypeError`` naming
+    :py:func:`~t3toolbox.backend.packing.unpack_vectors`, and the frontend's ``PackedVectors`` is told its
+    ``.unpack()``: convert the data ragged, then pack. Each array keeps its floating precision (an integer array
+    becomes one of the default float); the result is on jax if any array is. With no jets nothing changes, and the
+    arrays returned may be the inputs themselves: copy before writing into them.
 
     Parameters
     ----------
-    kind: str
-        ``'probe'``, ``'apply'`` or ``'entries'``.
     order: tuple of int
-        The jet shape. ``()`` for no jets, and the only one the entries kind takes.
-    jets: tuple of NDArray or NDArray
-        Of the type of ``z`` (a tuple of ``d`` arrays for probe, one array otherwise).
-        Derivatives. probe: ``len=d``, ``elm_shape=F+W+(Ni,)``. apply: ``shape=F+W``. entries: ``shape=W``. Any
-        axes after the jet axes are carried along.
+        The jet shape. ``()`` for no jets.
+    jets: tuple or list of NDArray
+        Derivatives: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` any axes after the jet axes (``W + C`` for the data
+        of a fit).
 
     Returns
     -------
-    tuple of NDArray or NDArray
-        Of the type of ``z`` (a tuple of ``d`` arrays for probe, one array otherwise).
-        Taylor coefficients, with the shapes of ``jets``. probe: a tuple, one array per mode.
+    tuple of NDArray
+        Taylor coefficients, one array per mode, with the shapes of ``jets``.
 
     Raises
     ------
-    ValueError
-        If ``kind`` is not one of the three kinds, or the entries kind is given a jet shape but ``()``.
     TypeError
-        If ``order`` is not a tuple of integers.
+        If ``order`` is not a tuple of integers, or ``jets`` is not a tuple or a list.
+    ValueError
+        If a jet shape entry is negative, ``jets`` has no mode, or an array of it does not lead with ``F`` exactly and
+        then have a mode axis.
 
     See Also
     --------
-    taylor_to_derivatives
-    derivative_block_weight_to_taylor
+    probe_taylor_to_derivatives
+    apply_derivatives_to_taylor
     prepare_probe_derivative_data
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> np.random.seed(0)
+    >>> derivatives = [np.random.randn(4, 5, N) for N in (6, 7)]    # d = 2, F = (4,), W = (5,)
+    >>> taylor = jets.probe_derivatives_to_taylor((3,), derivatives)
+    >>> print(type(taylor).__name__, [t_i.shape for t_i in taylor])
+    tuple [(4, 5, 6), (4, 5, 7)]
+    >>> print(bool(np.allclose(taylor[1][3], derivatives[1][3] / 6.0)))    # mode 1, slot 3: divided by 3!
+    True
+
+    Probe values packed for the uniform layout are converted ragged, then packed:
+
+    >>> import t3toolbox.backend.packing as packing
+    >>> jets.probe_derivatives_to_taylor((3,), packing.pack_vectors(derivatives))   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    TypeError: probe_derivatives_to_taylor: jets is a tuple or a list of d arrays, one per mode; for one packed ...
+    """
+    order = contractions._read_order(order, 'probe_derivatives_to_taylor')
+    _require_probe_data(jets, tuple(n + 1 for n in order), 'probe_derivatives_to_taylor', 'jets')
+    xnp, _, _ = get_backend(False, tree_contains_jax(jets))                 # once, over all the inputs
+    return tuple(_factorial_scaled(jet_FX, order, True, xnp) for jet_FX in jets)
+
+
+def apply_derivatives_to_taylor(
+        order:  typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
+        jets:   NDArray,                    # Y* in derivative coordinates (or Y in Taylor ones: the contragredient):
+                                            #   shape=F+X
+) -> NDArray:                               # Y* in Taylor coordinates (or Y in derivative ones): the shape of jets;
+                                            #   slot k divided by k_1! ... k_m!
+    """Derivatives to Taylor coefficients, for the apply kind: slot ``k`` of the jet axes divided by ``k_1! ... k_m!``.
+
+    As :py:func:`probe_derivatives_to_taylor`, for the apply kind's one array, whose leading axes are the jet axes
+    ``F`` exactly; the axes after them are carried along. A tuple, a list or the frontend's ``PackedVectors`` (one
+    array per mode: probe data) raises a ``TypeError`` naming :py:func:`probe_derivatives_to_taylor`. The entries kind
+    has no jets, so nothing to convert: its data are given to a fit as they are. The precision, jax and what comes
+    back with no jets are :py:func:`probe_derivatives_to_taylor`'s, for one array.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. ``()`` for no jets.
+    jets: NDArray
+        Derivatives: ``shape=F+X``, ``X`` any axes after the jet axes (``W + C`` for the data of a fit).
+
+    Returns
+    -------
+    NDArray
+        Taylor coefficients, with the shape of ``jets``.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or ``jets`` is a tuple, a list or a ``PackedVectors``.
+    ValueError
+        If a jet shape entry is negative, or ``jets`` does not lead with ``F`` exactly.
+
+    See Also
+    --------
+    apply_taylor_to_derivatives
+    probe_derivatives_to_taylor
     prepare_apply_derivative_data
 
     Examples
@@ -1159,8 +1245,8 @@ def derivatives_to_taylor(
 
     >>> import numpy as np
     >>> import t3toolbox.backend.jets as jets
-    >>> derivatives = np.array([[1.0], [2.0], [4.0], [8.0]])        # apply: F + W = (4, 1)
-    >>> taylor = jets.derivatives_to_taylor('apply', (3,), derivatives)
+    >>> derivatives = np.array([[1.0], [2.0], [4.0], [8.0]])        # F + W = (4, 1)
+    >>> taylor = jets.apply_derivatives_to_taylor((3,), derivatives)
     >>> print(bool(np.allclose(taylor[:, 0], [1.0, 2.0, 2.0, 8.0 / 6.0])))
     True
 
@@ -1168,80 +1254,135 @@ def derivatives_to_taylor(
     coefficients ``2**k_1 3**k_2 / (k_1! k_2!)``:
 
     >>> derivatives = np.array([[2.0 ** k1 * 3.0 ** k2 for k2 in range(3)] for k1 in range(2)])  # F = (2, 3)
-    >>> taylor = jets.derivatives_to_taylor('apply', (1, 2), derivatives)
+    >>> taylor = jets.apply_derivatives_to_taylor((1, 2), derivatives)
     >>> print(bool(np.allclose(taylor[1, 2], 2.0 * 9.0 / 2.0)))
     True
 
-    The probe kind: one array per mode in, a tuple out.
+    A jet axis of size 1 where the jet shape says 4 is refused (it would broadcast against the factorials):
 
-    >>> np.random.seed(0)
-    >>> derivatives = [np.random.randn(4, 5, N) for N in (6, 7)]    # d = 2, F = (4,), W = (5,)
-    >>> taylor = jets.derivatives_to_taylor('probe', (3,), derivatives)
-    >>> print(type(taylor).__name__, [t_i.shape for t_i in taylor])
-    tuple [(4, 5, 6), (4, 5, 7)]
-    >>> print(bool(np.allclose(taylor[1][3], derivatives[1][3] / 6.0)))
-    True
+    >>> jets.apply_derivatives_to_taylor((3,), np.ones((1, 5)))     # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: apply_derivatives_to_taylor: jets has shape (1, 5); it leads with the jet axes F = (4,) exactly
     """
-    order = _kind_and_order(kind, order, 'derivatives_to_taylor')
+    order = contractions._read_order(order, 'apply_derivatives_to_taylor')
+    _require_one_array(jets, 'apply', 'apply_derivatives_to_taylor', 'jets')
+    _read_jet_axes(jets, tuple(n + 1 for n in order), 0, 0, 'apply_derivatives_to_taylor', 'jets')
     xnp, _, _ = get_backend(False, tree_contains_jax(jets))                 # once, over all the inputs
-    return _scale_slots(kind, jets, order, True, xnp)
+    return _factorial_scaled(jets, order, True, xnp)
 
 
-def taylor_to_derivatives(
-        kind:   str,                       # 'probe' | 'apply' | 'entries': which type the jets are of
-        order:  typ.Tuple[int, ...],       # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...). entries: ()
-        jets:   typ.Any,                   # Y* in Taylor coordinates (or Y in derivative ones: the contragredient):
-                                           #   probe len=d, elm_shape=F+W+(Ni,); apply F+W; entries W
-) -> typ.Any:                              # Y* in derivative coordinates (or Y in Taylor ones), same shapes: slot k
-                                           #   multiplied by k_1! ... k_m!. probe: a tuple
-    """Taylor coefficients to derivatives: slot ``k`` of the jet axes multiplied by ``k_1! ... k_m!``.
+def probe_taylor_to_derivatives(
+        order:  typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
+        jets:   typ.Sequence[NDArray],      # Y* in Taylor coordinates (or Y in derivative ones: the contragredient):
+                                            #   len=d, elm_shape=F+X+(Ni,)
+) -> typ.Tuple[NDArray, ...]:               # Y* in derivative coordinates (or Y in Taylor ones): len=d, the shapes of
+                                            #   jets; slot k multiplied by k_1! ... k_m!
+    """Taylor coefficients to derivatives, for the probe kind: slot ``k`` of the jet axes of every mode multiplied by
+    ``k_1! ... k_m!``.
 
-    The reverse of :py:func:`derivatives_to_taylor`, for a user who wants an output of the library (which is
+    The reverse of :py:func:`probe_derivatives_to_taylor`, for a user who wants an output of the library (which is
     always in Taylor coefficients) as mixed derivatives. On an element of ``Y`` (the dual side, what a data metric
     returns) it is the conversion the other way, from derivative to Taylor coordinates (see
-    :py:func:`derivatives_to_taylor`). ``kind`` says which type the jets are of, in the same way:
-    for ``'probe'`` one array per mode, taken along the first axis (a tuple, a list, or a packed array), a tuple
-    returned; for ``'apply'`` and ``'entries'`` one array, its leading axes the jet axes.
+    :py:func:`probe_derivatives_to_taylor`). ``jets``, what is returned, what raises, the precision and jax are
+    :py:func:`probe_derivatives_to_taylor`'s.
 
     Parameters
     ----------
-    kind: str
-        ``'probe'``, ``'apply'`` or ``'entries'``.
     order: tuple of int
-        The jet shape. ``()`` for no jets, and the only one the entries kind takes.
-    jets: tuple of NDArray or NDArray
-        Of the type of ``z`` (a tuple of ``d`` arrays for probe, one array otherwise).
-        Taylor coefficients. probe: ``len=d``, ``elm_shape=F+W+(Ni,)``. apply: ``shape=F+W``. entries:
-        ``shape=W``.
+        The jet shape. ``()`` for no jets.
+    jets: tuple or list of NDArray
+        Taylor coefficients: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` any axes after the jet axes (``W + C`` for the
+        data of a fit).
 
     Returns
     -------
-    tuple of NDArray or NDArray
-        Of the type of ``z`` (a tuple of ``d`` arrays for probe, one array otherwise).
-        Derivatives, with the shapes of ``jets``. probe: a tuple, one array per mode.
+    tuple of NDArray
+        Derivatives, one array per mode, with the shapes of ``jets``.
 
     Raises
     ------
-    ValueError
-        If ``kind`` is not one of the three kinds, or the entries kind is given a jet shape but ``()``.
     TypeError
-        If ``order`` is not a tuple of integers.
+        If ``order`` is not a tuple of integers, or ``jets`` is not a tuple or a list.
+    ValueError
+        If a jet shape entry is negative, ``jets`` has no mode, or an array of it does not lead with ``F`` exactly and
+        then have a mode axis.
 
     See Also
     --------
-    derivatives_to_taylor
+    probe_derivatives_to_taylor
+    apply_taylor_to_derivatives
+
+    Examples
+    --------
+    The probe outputs of a tensor along the line ``ww + s pp``, as derivatives in ``s``:
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.jets as jets
+    >>> import t3toolbox.backend.probing as probing
+    >>> np.random.seed(0)
+    >>> T = np.random.randn(4, 5, 6)
+    >>> ww, pp = ([np.random.randn(7, N) for N in T.shape] for _ in range(2))
+    >>> taylor = probing.dense_probe(T, jets.affine_jet(ww, pp), (2,))     # F + W + (Ni,) per mode
+    >>> derivatives = jets.probe_taylor_to_derivatives((2,), taylor)
+    >>> print(bool(np.allclose(derivatives[0][2], 2.0 * taylor[0][2])))  # slot 2 times 2!
+    True
+    """
+    order = contractions._read_order(order, 'probe_taylor_to_derivatives')
+    _require_probe_data(jets, tuple(n + 1 for n in order), 'probe_taylor_to_derivatives', 'jets')
+    xnp, _, _ = get_backend(False, tree_contains_jax(jets))                 # once, over all the inputs
+    return tuple(_factorial_scaled(jet_FX, order, False, xnp) for jet_FX in jets)
+
+
+def apply_taylor_to_derivatives(
+        order:  typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
+        jets:   NDArray,                    # Y* in Taylor coordinates (or Y in derivative ones: the contragredient):
+                                            #   shape=F+X
+) -> NDArray:                               # Y* in derivative coordinates (or Y in Taylor ones): the shape of jets;
+                                            #   slot k multiplied by k_1! ... k_m!
+    """Taylor coefficients to derivatives, for the apply kind: slot ``k`` of the jet axes multiplied by
+    ``k_1! ... k_m!``.
+
+    The reverse of :py:func:`apply_derivatives_to_taylor`; ``jets``, what is returned, what raises, the precision and
+    jax are its.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. ``()`` for no jets.
+    jets: NDArray
+        Taylor coefficients: ``shape=F+X``, ``X`` any axes after the jet axes (``W + C`` for the data of a fit).
+
+    Returns
+    -------
+    NDArray
+        Derivatives, with the shape of ``jets``.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or ``jets`` is a tuple, a list or a ``PackedVectors``.
+    ValueError
+        If a jet shape entry is negative, or ``jets`` does not lead with ``F`` exactly.
+
+    See Also
+    --------
+    apply_derivatives_to_taylor
+    probe_taylor_to_derivatives
 
     Examples
     --------
     >>> import numpy as np
     >>> import t3toolbox.backend.jets as jets
     >>> taylor = np.ones((4, 1))                                    # 1 / (1 - s): every coefficient is 1
-    >>> print(jets.taylor_to_derivatives('apply', (3,), taylor)[:, 0].tolist())
+    >>> print(jets.apply_taylor_to_derivatives((3,), taylor)[:, 0].tolist())
     [1.0, 1.0, 2.0, 6.0]
     """
-    order = _kind_and_order(kind, order, 'taylor_to_derivatives')
+    order = contractions._read_order(order, 'apply_taylor_to_derivatives')
+    _require_one_array(jets, 'apply', 'apply_taylor_to_derivatives', 'jets')
+    _read_jet_axes(jets, tuple(n + 1 for n in order), 0, 0, 'apply_taylor_to_derivatives', 'jets')
     xnp, _, _ = get_backend(False, tree_contains_jax(jets))                 # once, over all the inputs
-    return _scale_slots(kind, jets, order, False, xnp)
+    return _factorial_scaled(jets, order, False, xnp)
 
 
 def derivative_block_weight_to_taylor(
@@ -1283,7 +1424,7 @@ def derivative_block_weight_to_taylor(
     """
     order = contractions._read_order(order, 'derivative_block_weight_to_taylor')
     F, m = tuple(n + 1 for n in order), len(order)
-    if block_weight is None or isinstance(block_weight, (tuple, list)):
+    if block_weight is None or isinstance(block_weight, (tuple, list)) or _is_packed_vectors(block_weight):
         raise TypeError('derivative_block_weight_to_taylor: it converts a block weight chosen for derivative '
                         'residuals, one array, (d,)+F or F; got %s (with no weight, prepare_probe_derivative_data and '
                         'prepare_apply_derivative_data return the k! table)'
@@ -1313,7 +1454,7 @@ def prepare_probe_derivative_data(
     **The library's data coordinates are Taylor coefficients, everywhere.** Data measured as derivatives are converted
     once, at the boundary, data and block weight together, by this function, and every stored copy (the data, the
     validation data, anything compared with a model's output) stays in Taylor coordinates. The outputs of the fitted
-    tensor are Taylor coefficients too; :py:func:`taylor_to_derivatives` converts them back.
+    tensor are Taylor coefficients too; :py:func:`probe_taylor_to_derivatives` converts them back.
 
     **The block weight**, one number per mode and slot (``(d,) + F``, checked), chosen for the derivative residuals,
     becomes the Taylor block weight that gives the same misfit (:py:func:`derivative_block_weight_to_taylor`: slot ``k``
@@ -1327,15 +1468,16 @@ def prepare_probe_derivative_data(
     compute the weight from the Taylor data; it then needs no conversion::
 
         y_taylor, _, _ = prepare_probe_derivative_data(order, y_derivatives)
-        block_weight = equalizing_weight(data_block_norms('probe', order, y_taylor))
+        block_weight = equalizing_weight(probe_data_block_norms(order, y_taylor))
 
     Taylor coordinates widen the spread across slots by up to ``n!`` against derivatives, so an equalizing weight's
     relative floor depends on the coordinates; rescale the direction first, then equalize.
 
     **The data are one array per mode**, a tuple or a list of ``d`` arrays ``F + W + C + (N_i,)``, and so are the
     validation data; the data come back as tuples. A single array (data packed for the uniform layout) raises a
-    ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`: prepare the data ragged, then
-    pack. Each array leads with ``F`` exactly; nothing else of its shape is read. The block weight returned is a new
+    ``TypeError`` naming :py:func:`~t3toolbox.backend.packing.unpack_vectors`, and the frontend's ``PackedVectors``
+    is told its ``.unpack()``: prepare the data ragged, then pack. Each array leads with ``F`` exactly; nothing else
+    of its shape is read. The block weight returned is a new
     array, in the block weight's floating precision, or with none given in the lowest floating precision of the data
     (the default float for integer data). The result is on jax if any array given is a jax array. With nothing to
     apply to the data (no jets), the data and the validation data returned may be the input itself or a view of it;
@@ -1375,7 +1517,7 @@ def prepare_probe_derivative_data(
     --------
     prepare_apply_derivative_data
     derivative_block_weight_to_taylor
-    derivatives_to_taylor
+    probe_derivatives_to_taylor
 
     Examples
     --------
@@ -1557,6 +1699,11 @@ def affine_jet(
     >>> print(affine_jet(packed, packed).shape)
     (2, 2, 5, 3)
     """
+    for j, value in enumerate((ww,) + directions):
+        if _is_packed_vectors(value):
+            raise TypeError('affine_jet: %s is a tuple or a list of d arrays (ragged) or one packed array; got a '
+                            'PackedVectors (its .unpack() is the ragged form, its .array the packed one)'
+                            % ('ww' if j == 0 else 'direction %d' % (j - 1)))
     m = len(directions)
     if m == 0:
         return ww if is_ndarray(ww) else tuple(ww)

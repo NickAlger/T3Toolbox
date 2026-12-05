@@ -52,9 +52,10 @@ the least-squares well conditioned):
 >>> order, rng = 2, np.random.default_rng(0)
 >>> data  = A.apply(ww)                          # the apply measurements,        shape W
 >>> pdata = A.probe(ww)                          # the probe measurements,        len=d
->>> from t3toolbox.fitting import affine_jet, taylor_to_derivatives
->>> derivative_data = lambda kind, X, ww, pp, n: taylor_to_derivatives(       # the derivatives along w + s p,
-...     kind, (n,), getattr(X, kind)(affine_jet(ww, pp), (n,)))               #   the old optimizers' data form
+>>> from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives, probe_taylor_to_derivatives
+>>> to_derivatives = {'apply': apply_taylor_to_derivatives, 'probe': probe_taylor_to_derivatives}
+>>> derivative_data = lambda kind, X, ww, pp, n: to_derivatives[kind](       # the derivatives along w + s p,
+...     (n,), getattr(X, kind)(affine_jet(ww, pp), (n,)))                    #   the old optimizers' data form
 >>> jets  = derivative_data('apply', A, ww, pp, order)   # the apply-derivative jets, shape (order+1,)+W
 >>> x0 = t3.TuckerTensorTrain.zeros(shape, tucker_ranks, tt_ranks)
 
@@ -874,9 +875,10 @@ compiles and memory.
   finishes inside `cg` (tiny), and so does any jax work a callback starts without waiting.
 - A `Problem` subclass that overrides `local_model` is called as without timing; its whole build is reported in
   `frame`, and `sweep` through `curvature` are `None`.
-- A custom geometry's `aligned_padded_frame` is asked for its seconds per pass only when its signature names `timing`;
-  otherwise `alignment_passes` and `reference_passes` are `None` (the alignment is still timed whole). Under the
-  uniform whole-loop jit they are `None` too ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
+- A geometry's `aligned_padded_frame` takes `timing` and returns four elements, the seconds per pass last; a custom
+  member that cannot read them returns `None` there, and `alignment_passes` and `reference_passes` are then `None`
+  (the alignment is still timed whole). Under the uniform whole-loop jit they are `None` too
+  ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
 - The frontend's own setup (building the problem, reducing `x0` and `padded_from` to minimal ranks, building the
   display) runs before the backend's clock starts: `stats['timing']` describes the backend call, the same for a
   raw-`.data` user.

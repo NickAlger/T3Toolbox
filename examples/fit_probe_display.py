@@ -26,7 +26,7 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
-from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+from t3toolbox.fitting import affine_jet, probe_taylor_to_derivatives
 
 
 # --------------------------------------------------------------------------------------------------
@@ -50,9 +50,9 @@ def unit_probes(M, rng):
 
 def derivative_data(A, ww, pp):
     """The probe-derivative jets of ``A`` along the lines ``ww + s pp``: the merged ``probe`` at the input jet gives
-    the Taylor coefficients, and ``taylor_to_derivatives`` the derivatives (slot ``t`` times ``t!``), the data
+    the Taylor coefficients, and ``probe_taylor_to_derivatives`` the derivatives (slot ``t`` times ``t!``), the data
     form of the ``'probe_derivatives'`` kind."""
-    return taylor_to_derivatives('probe', (ORDER,), A.probe(affine_jet(ww, pp), (ORDER,)))
+    return probe_taylor_to_derivatives((ORDER,), A.probe(affine_jet(ww, pp), (ORDER,)))
 
 
 def main():

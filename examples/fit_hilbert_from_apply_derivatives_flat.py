@@ -45,7 +45,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 from t3toolbox.backend.apply import dense_apply
-from t3toolbox.fitting import affine_jet, taylor_to_derivatives
+from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives
 
 
 # --------------------------------------------------------------------------------------------------
@@ -111,8 +111,8 @@ def flatten_pairs(ww, pp, b):
 def dense_apply_jets(A, ww, pp, order):
     """Ground-truth apply-derivative jets of the dense tensor ``A``: shape ``(order+1,) + W`` (``W`` the probe
     stack). ``dense_apply`` at the input jet of the line ``ww + s pp`` gives the Taylor coefficients in ``s``
-    (the whole stack ``W`` at once); ``taylor_to_derivatives`` multiplies slot ``t`` by ``t!``."""
-    return taylor_to_derivatives('apply', (order,), dense_apply(A, affine_jet(ww, pp), (order,)))
+    (the whole stack ``W`` at once); ``apply_taylor_to_derivatives`` multiplies slot ``t`` by ``t!``."""
+    return apply_taylor_to_derivatives((order,), dense_apply(A, affine_jet(ww, pp), (order,)))
 
 
 def rms(x):
@@ -135,10 +135,11 @@ def apply_derivative_operator(ww, pp, order, s_vec):
     jet = affine_jet(ww, pp)                                    # the input jet of the line ww + s pp
     # derivatives = Taylor coefficients times t!: the forward multiplies by t!, its transpose too (D_t = t! T_t)
     # (the contragredient rule: the transpose takes c, an element of Y, in Taylor slots; a c in derivative coordinates
-    # converts by taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's derivatives_to_taylor)
-    forward = lambda Z: taylor_to_derivatives('apply', (order,), np.asarray(Z.apply(jet, (order,)))) / sv
+    # converts by apply_taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's
+    # apply_derivatives_to_taylor)
+    forward = lambda Z: apply_taylor_to_derivatives((order,), np.asarray(Z.apply(jet, (order,)))) / sv
     transpose = lambda r, frame: t3m.T3Tangent.apply_transpose(
-        frame, jet, taylor_to_derivatives('apply', (order,), np.asarray(r) / sv), (order,))
+        frame, jet, apply_taylor_to_derivatives((order,), np.asarray(r) / sv), (order,))
     meas_dot = lambda a, b: float(np.sum(np.asarray(a) * np.asarray(b)))
     return forward, transpose, meas_dot
 
