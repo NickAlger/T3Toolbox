@@ -200,7 +200,9 @@ class LeastSquaresBatch:
         (:py:func:`~t3toolbox.backend.jets.probe_data_metric`, ``apply_data_metric`` or ``entries_data_metric``) with
         the batch's order, its two weights and its minibatch scale. The call that cannot forget the scale of a drawn
         batch. ``r`` is checked as the metric checks it (the batch's full weight has no ``K`` axis, so an ``r`` with a
-        stack of directions raises when the batch has a full weight; the block weight needs none).
+        stack of directions raises when the batch has a full weight; the block weight needs none). It holds no masks:
+        on a packed probe batch, with zero padding in ``r`` and finite padding in the full weight, the result's padding
+        is zero (the frontend batch, which carries the mode sizes, selects the padding away).
 
         >>> import numpy as np
         >>> from t3toolbox.backend.fitting import LeastSquaresBatch
@@ -699,7 +701,8 @@ class LeastSquaresOracle(ValueHashedFields):
                              'resolution cannot)')
         if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
             if sampling_variables.frame_form(frame)[0] == 'ragged':     # the sample by the engine's rule, as for f
-                sampling_variables._require_ragged_engine_sample(batch.kind, batch.sample, len(frame[0]))
+                sampling_variables._require_ragged_engine_sample(batch.kind, batch.sample, len(frame[0]),
+                                                                 batch.order)
             else:
                 sampling_variables._require_uniform_engine_arguments(batch.kind, frame, batch.sample, batch.order)
             W, C = batch._W(), sampling_variables.frame_stack_shape(frame)

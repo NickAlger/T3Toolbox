@@ -294,11 +294,12 @@ class PackedVectors(common.ExplicitEquality):
     def corewise_equal(
             self,
             other:  'PackedVectors',
-    ) -> bool:                                     # the same mode sizes and bitwise-equal arrays (padding included)
-        """Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included.
-        A Python ``bool``, ``False`` on any mismatch (another type among them), never raises, as
-        ``UniformTuckerTensorTrain.corewise_equal`` (eager: it reads the values). For what the objects represent use
-        :py:meth:`allclose`."""
+    ) -> bool:                                     # the same mode sizes and equal stored arrays (padding included)
+        """Bitwise equality of the REPRESENTATIONS: the same mode sizes and equal stored arrays, the padding included,
+        compared by numpy's rule for ``nan`` (a ``nan`` is unequal to itself, so an object with ``nan`` in its padding
+        is not corewise-equal even to itself). A Python ``bool``, ``False`` on any mismatch (another type among them),
+        never raises, as ``UniformTuckerTensorTrain.corewise_equal`` (eager: it reads the values). For what the objects
+        represent use :py:meth:`allclose`."""
         return (type(other) is type(self) and self.mode_sizes == other.mode_sizes
                 and cw.corewise_equal(self.array, other.array))
 
@@ -688,9 +689,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             other: 'UniformTuckerTensorTrain',
     ) -> bool:  # single bool: bitwise-identical representations (supercores, shape, AND masks)
-        """Bitwise equality of the REPRESENTATIONS: same ``shape``, bitwise-equal rank masks, and
-        bitwise-equal supercores (padding included). ``False`` on any mismatch, never raises. For
-        tensor-level equality (padding and gauge don't matter) use :py:meth:`allclose`."""
+        """Bitwise equality of the REPRESENTATIONS: same ``shape``, bitwise-equal rank masks, and equal stored
+        supercores, the padding included, compared by numpy's rule for ``nan`` (a ``nan`` is unequal to itself, so a
+        tensor with ``nan`` in its padding is not corewise-equal even to itself). ``False`` on any mismatch, never
+        raises. For tensor-level equality (padding and gauge don't matter) use :py:meth:`allclose`."""
         return (type(other) is type(self) and self.shape == other.shape
                 and cw.corewise_equal(self.masks.data, other.masks.data)
                 and cw.corewise_equal(self.supercores, other.supercores))

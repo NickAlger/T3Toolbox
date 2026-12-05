@@ -167,9 +167,24 @@ class TestPackedVectors(unittest.TestCase):
         self.assertFalse(p.corewise_equal(tuple(self.y)))
 
     def test_pickle(self):
-        p = junked(PackedVectors.pack(self.y))
+        """A round trip keeps the mode sizes, the stored bytes and the real slots, whatever the padding holds
+        (``inf``, ``-inf`` and ``nan`` here). ``corewise_equal`` compares the stored arrays by numpy's rule for
+        ``nan`` (K7, its docstring): with ``nan`` in the padding an object is not corewise-equal even to itself; with
+        finite junk the round trip is corewise-equal."""
+        p = PackedVectors.pack(self.y, N=8)
+        a = np.array(p.array, copy=True)
+        for i, n in enumerate(p.mode_sizes):
+            a[i, ..., n:] = np.resize([np.inf, -np.inf, np.nan], a[i, ..., n:].size).reshape(a[i, ..., n:].shape)
+        p = PackedVectors(a, p.mode_sizes)
         q = pickle.loads(pickle.dumps(p))
-        self.assertTrue(p.corewise_equal(q))
+        self.assertEqual(q.mode_sizes, p.mode_sizes)
+        self.assertEqual(np.asarray(q.array).tobytes(), a.tobytes())
+        for u, v in zip(q.unpack(), self.y):
+            self.assertTrue(np.array_equal(u, v))
+        self.assertFalse(p.corewise_equal(p))
+        self.assertFalse(p.corewise_equal(q))
+        finite = junked(PackedVectors.pack(self.y))
+        self.assertTrue(finite.corewise_equal(pickle.loads(pickle.dumps(finite))))
 
     @unittest.skipUnless(jax_available, 'jax')
     def test_jax(self):

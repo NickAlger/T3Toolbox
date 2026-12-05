@@ -241,6 +241,21 @@ def _require_ragged(
         raise ValueError('%s: %s has no mode (an empty %s)' % (name, what, type(value).__name__))
 
 
+def _require_sample_members(
+        sample:  typ.Sequence[typ.Any],     # a ragged sample, its container already read (_require_ragged)
+        name:    str,                       # the public function, for the messages
+) -> None:
+    '''Each member of a ragged sample by the layer's rule (``packing._is_member``): an array, else a ``TypeError``;
+    a number is an array of shape (), with no mode edge to read, a ``ValueError``.'''
+    for i, w_PWo in enumerate(sample):
+        if not packing._is_member(w_PWo):
+            raise TypeError('%s: sample (mode %d) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a %s'
+                            % (name, i, type(w_PWo).__name__))
+        if np.ndim(w_PWo) == 0:
+            raise ValueError('%s: sample (mode %d) has shape (); an input jet has at least one axis, its mode edge last'
+                             % (name, i))
+
+
 def _require_probe_data(
         value:  typ.Any,                    # a probe object of the type of z, as given
         F:      typ.Tuple[int, ...],        # the box: the jet axes each array leads with
@@ -422,7 +437,7 @@ def _probe_pairs(
         _require_ragged(r, name, what)
     elif _is_packed_vectors(r):                             # the metric takes both forms: either way out
         raise TypeError('%s: %s is a tuple or a list of d arrays (ragged) or one packed array; got a PackedVectors '
-                        '(its .unpack() is the ragged form, its .array the packed one)' % (name, what))
+                        '(its .unpack() is the ragged form)' % (name, what))
     if isinstance(r, (tuple, list)):
         d = len(r)
         if d == 0:
@@ -450,7 +465,8 @@ def _probe_pairs(
                             'neither)' % (name, what, type(full_weight).__name__))
         if _is_packed_vectors(full_weight):
             raise TypeError('%s: the full weight is in the form of %s, one packed array; got a PackedVectors (its '
-                            '.array is the packed array)' % (name, what))
+                            '.array is the packed array, whose padding must be finite: this function holds no masks)'
+                            % (name, what))
         _read_full_weight(r, full_weight, 1 + m, True, name, '')
     return order, [(r, block_weight, full_weight)], False
 
@@ -1644,6 +1660,10 @@ def affine_jet(
     itself. The dtype is the one the point and the directions promote to. It checks only what it needs to stack: each
     direction has the form and the shapes of ``ww``.
 
+    It holds no masks: on vectors packed for the uniform layout each padded slot of the result is the matching slot of
+    the point or of a direction, so with zero padding in, the result's padding is zero (and junk in a padding stays in
+    the padding: it reaches no real slot).
+
     Parameters
     ----------
     ww: RaggedOrPacked
@@ -1702,7 +1722,7 @@ def affine_jet(
     for j, value in enumerate((ww,) + directions):
         if _is_packed_vectors(value):
             raise TypeError('affine_jet: %s is a tuple or a list of d arrays (ragged) or one packed array; got a '
-                            'PackedVectors (its .unpack() is the ragged form, its .array the packed one)'
+                            'PackedVectors (its .unpack() is the ragged form)'
                             % ('ww' if j == 0 else 'direction %d' % (j - 1)))
     m = len(directions)
     if m == 0:
