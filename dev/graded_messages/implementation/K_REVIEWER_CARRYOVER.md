@@ -1253,3 +1253,23 @@ rows C3/C4/C8's ".array" fix; S5 `frame_form`'s public readers). Scratch `hp/` =
 installed from `conftest.py` (`hp_orig.py` its pristine copy); `k7_frame_form_trace.py` (callers of `frame_form`,
 record `out/ff.json`). For round 2: rerun B1's three-file mutant (door raising on a well-formed call must now fail),
 check S2 by a `dirty`-returns-its-input mutant, S1 by a new backend module.
+
+## K7: the design's second round (2026-12-05, reviewer 2)
+
+`K7_DESIGN_REVIEW_r2.md`: **NOT YET** on revision 1 (the lean design): S1 keep `TestTheTwinsWithJunk` (the note's
+`TestEachTwin` does not exist; the class is the only value test of some twins against ragged, and the only junk at a
+stack); S2 F6 in `_require_ragged_engine_sample`, not the removable `_check_stacks` (the oracle's sums-only query
+bypasses it: measured); S3 `_hostile.rng()`'s global counter is order-dependent. Ten minors. Judged: the `unsafe`
+point (a mask mismatch is structural; the fix refuses in safe, unsafe and `jit`: right side); F6 as small as drafted.
+What a build reviewer inherits:
+- **Tools** (`k7/reviewer_tools/`): `r2_partD.py` (`PYTHONPATH=<tree>`: F6 through the oracle's sums-only query and
+  under `jit`; G-1 with a tangent at other masks built under `unsafe()`, then safe / unsafe / `jit`; the guard's
+  cost; `frame_form` with traced stores); `r2_mutants.sh BASE LIB OUT` (four door mutants against the registry and
+  against the one file that kills each; the registry's controls; **every test-side edit asserted**: the designer's
+  `meta_mutants.sh` sed for the finite-core control matches only the withdrawn draft).
+- **`test_dispatch.py`'s tests that use the shared helpers** (run by `-k`, never the file whole; 21 passed on the
+  hostile helpers, 234 s): test_a_derived_kind_does_not_inherit_its_parents_cache_key or test_an_eager_uniform_call_twice_compiles_nothing_the_second_time or test_exact_newton_cg_jit_compiles_the_cg_once_and_floors_at_float32 or test_frontend_exact_newton_cg_use_jit or test_jit_derivative_kind_two_holes or test_jit_exact_frontend_local_model or test_jit_fitting or test_jit_optimizer_wholestep or test_jit_plain_kind_two_holes or test_jit_ragged_local_model_parameterized_kind or test_jit_sampling_variables_on_the_uniform_layout or test_jit_shared_exact_local_model or test_jit_shared_geometry_fitting or test_jit_shared_uniform_exact or test_jit_shared_uniform_local_model or test_jit_uniform_derivatives or test_jit_uniform_local_model or test_jit_uniform_optimizer_wholestep or test_jit_uniform_weighted_gn_model or test_local_model_rebuilt_each_step_is_one_jit_cache_key or test_rounding_gate_at_float32 
+- Expected on the built tree: the registry 8 tests, about 96 subtests, about 2 s; the finite-core product mutant 0
+  failures, the non-finite 45; the no-op junk writer 34 (30 landing subtests and the 4 known rows).
+- Scratch `scratchpad/k7_reviewer2/`: the trees deleted (remake: `git archive HEAD`, then `proto_lib.py` /
+  `helpers_hostile.py`); `mut/` keeps the mutant logs. Nothing of mine is running.

@@ -1668,3 +1668,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      rule is applied in the engine's stack check, in K7**, a crash becoming the library's `TypeError`, if the
      reviewer finds it as small as it is drafted. For P19: the same-frame guard has shipped unmasked since
      2026.2.0: a "Fixed" line. Round 2 goes to a fresh reviewer.
+180. **K7's design, round 2 (2026-12-05, 04:41 CT): NOT YET, three small should-fix findings; "the lean design is the
+     right size for its goal, and its measurements held"** (a sample of four mutants killed by today's suite, by
+     the tests the note names, and by the registry alone; a new name without a case fails; the helpers' tests of
+     the dispatch file green on the hostile-helper tree). **All taken:** the twins' junk test of K5 is kept, not
+     absorbed (it compares all 19 twins against ragged on stacked inputs, which the registry does not; the note's
+     reason named a test that does not exist); the member check goes in the reader that both the engine and the
+     oracle's sums-only route call (not in the stack check, where a list member was refused for one query and ran
+     for another); the helpers' junk is seeded by the test, not by a module-global counter. **Of the minors: the
+     registry's precondition bucket is dropped** (nothing enforced it; the one piece larger than the goal), the two
+     precondition sentences staying; the rest as the review has them. **The reviewer's judgement on the same-frame
+     guard, accepted:** a difference of rank masks is structural (on the uniform layer the masks are the ranks),
+     so the fix refuses it in safe mode, in unsafe mode and under `jit`; today's released guard both refuses
+     wrongly (frames differing in the padding only, safe mode) and accepts wrongly (frames of other masks, unsafe
+     mode and under `jit`): P19's "Fixed" line names both halves. The engine's member check is as small as
+     drafted and refuses nothing that runs.
