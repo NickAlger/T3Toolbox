@@ -1220,3 +1220,26 @@ vs T 2,063 SAME by label; witness 0 DIFFER (184 SAME-VALUES, 20 SAME, 13,530 cal
 only in handover §3's 8 nodes; kill sets of 11 mutants: none lost. **Part R's "before" for values:**
 `scratchpad/k6_build_reviewer/runs/T.gw*.jsonl`, `runs/T_v.log.gz`, frozen tree `T/`. `b_mutants.py` takes
 `B6M_TARGETS` to override the targets (kill-set comparisons); `b_examples.sh` runs the six examples on two trees.
+
+## K7: prepared for the design review (2026-12-05)
+
+Reviewer of K7's design (Claude), a fresh agent. **My first look: `k7/REVIEWER_PRENOTES.md`** (written before the
+design note; on `126b2b90`, the library K6's `e2dbba9b`). What a successor needs beyond it:
+- **K7 in one line:** two guards (hostile fixtures by default; a coverage meta-test) plus the carried items of K5 and K6
+  (`LOG.md`, "Carried"), measured in the prenotes' §5.
+- **What I expect to matter most:** which builds the fixtures reach (1,090 builder calls in the tests, 836 of them
+  inline, not in a helper); the meta-test's enumeration (a fixed module list misses a new module) and its non-vacuity
+  (the harness junks and checks junk landed; the padding judged against an independent real region); non-finite junk
+  somewhere always-on (finite junk cannot tell a product from a selection).
+- **My tools** (`k7/reviewer_tools/`, `PYTHONPATH=<tree>:<tools>`, `python -B`): `k7_scan.py TREE` (builders by helper
+  / test body); `k7_hostile.py` (pytest plugin: library builders return junk padding when called from `tests/`;
+  exposure of every uniform engine call by public caller; `report PREFIX [-v]`); `k7_run.sh TREE OUT MODE [SCOPE]`
+  (single process, the 52 uniform test files, `K7_FILES` to override, refuses below 4 GB free); `k7_tally.py CONTROL
+  RUN`. A full run takes 30 to 40 min single-process.
+- **Records** (`scratchpad/k7_reviewer/out/`): `off` (control: 1,656 passed, 0 failed), `finite` (19 nodes fail, all
+  classified), `inf` (18 files; 4 more), `helpers` (finite, helpers-only scope). Scripts of the carried items:
+  `scratchpad/k7_reviewer/scripts/carried.py`, `carried2.py`, `dm.py`.
+- **For the build review:** rerun `k7_run.sh` `finite` on the built tree with the plugin `off` (the build's own
+  fixtures should then show the exposure my plugin produced) and compare exposure by caller; run the prenotes' §3
+  mutants.
+- Nothing of mine is running at the end of a turn unless I say so.
