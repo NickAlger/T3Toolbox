@@ -30,13 +30,15 @@ happened since, and where to pick up:**
   branch `k7-wip` (checked out; started 2026-12-05, 04:58 CT), in two parts as step scripts in `k7/steps/`:**
   **part D** (library: the frontend same-frame guard's fix, the refusals, changed words, docstring sentences;
   the tests that pin them) and then **part ABC** (the registry `tests/test_junk_coverage.py`, `tests/_hostile.py`,
-  the helpers, two controls, the page: tests and one page only). **Now:** part D's builder has the machine
-  (scratch proof, then the tree, the suite, the gate with its docs steps on a copy, the slow tier, the floor,
-  `K7_partD_HANDOVER.md`); a fresh build reviewer prepares (`k7/BUILD_REVIEWER_PLAN.md`). When part D's steps are
-  proven on its copy: launch part ABC's builder on a scratch copy (bounded orientation; the design review's n1).
-  On each handover: back up the unreviewed tree (a temporary index, each changed file by name, a branch
-  `k7-part<X>-unreviewed-backup`), commit the records by name, hand to the reviewer (first long run before
-  reading); on sign-off commit the part and delete the backup. After part ABC: the log's entry ("K7 complete":
+  the helpers, two controls, the page: tests and one page only). **State (2026-12-05, 07:44 CT): part D is committed (`8293413d`; `K7_partD_HANDOVER.md`,
+  `K7_partD_REVIEW_r1.md`; entries 182, 184, 185). Part ABC's three steps are proven on a scratch copy
+  (`k7/partABC_progress.md`) and its builder is putting them on the working tree (the suite, the slow tier, the
+  gate with its docs steps on a copy, the floor, `K7_partABC_HANDOVER.md`); a fresh reviewer for it prepares
+  (`k7/PARTABC_REVIEWER_PLAN.md`).** On the handover: back up the unreviewed tree (a temporary index; the changed
+  tracked files by name **and the two new files `tests/_hostile.py`, `tests/test_junk_coverage.py` by name**; a
+  branch `k7-partABC-unreviewed-backup`), commit the records by name, hand to the reviewer (first long run
+  before reading). On sign-off commit the part (the two new test files added by name) and delete the backup.
+  After part ABC: the log's entry ("K7 complete":
   the packing sub-arc K0 to K7 is then done), squash onto `graded-messages`, push, CI on both legs. **THE MAINTAINER'S INSTRUCTION (2026-12-05, 05:21 CT): "Once K7 is complete, please pause." When K7 is
   squashed, pushed, its CI read and the log written: STOP. Start no further slice, launch no agent; report to him
   that K7 and the packing sub-arc are complete and wait for his word.** What would come next, only on his word,
