@@ -112,7 +112,7 @@ class UniformCase:
     (their names: ``'D'``, ``'U'``, ``'L'``, ``'R'``, ``'Vc'``, ``'V'``, ``'H'``, ``'D_dot'``, ``'L_dot'``, ``'w'``,
     ``'y'``, ``'full_weight'``; None: all), zero in the others."""
 
-    def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0, junk='finite', junk_in=None):
+    def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0, junk='hostile', junk_in=None):
         rng = np.random.default_rng(seed)
         self.junk, self.junk_in = junk, junk_in
         self.kind, self.C, self.K, self.order, self.call, self.W = kind, C, K, order, call, W
@@ -504,8 +504,9 @@ class TestKpAtTTSlack(unittest.TestCase):
     (every input masked on entry, every output on exit; the real blocks are right as long as every OTHER operand is
     masked), so each permanent negative control removes one entry family AND the exit mask: without the directions'
     masks the frame's padding of ``mu_dot`` is not zero; without the sample's mask on ``N``, that of ``Kp``. The
-    controls keep finite junk (the case's default): with ``inf`` or ``nan`` there a missing entry selection would fail
-    on the junk itself, not on the padding it leaves, so the controls would test nothing of the layering."""
+    controls keep finite junk (each builds its own case with ``junk='finite'``; the check takes the hostile default):
+    with ``inf`` or ``nan`` there a missing entry selection would fail on the junk itself, not on the padding it
+    leaves, so the controls would test nothing of the layering."""
 
     NAMES = ('Kp', 'mu_dot', 'nu_L_tilde_dot')
     KIND, ORDER, F_IN = 'probe', (2,), (2,)                     # the kind, its jet shape, its input jets' jet sizes
@@ -527,6 +528,8 @@ class TestKpAtTTSlack(unittest.TestCase):
     def test_without_the_directions_and_exit_masks_the_padding_is_not_zero(self):
         """The directions' masks are the first layer: with them alone (no exit mask) everything is right; without them
         and without the exit mask, the directions' values in the frame's padding reach the padding of ``mu_dot``."""
+        self.case = UniformCase(self.KIND, (2,), (), True, True, self.ORDER, self.F_IN, '_manifold', seed=16,
+                                junk='finite')                      # a negative control: finite junk (K5 F8)
         identity = lambda name, value, setting: value
         with unittest.mock.patch.object(sv, '_mask_variable', identity):
             self.check()                                                    # the entry masks alone suffice
@@ -539,6 +542,8 @@ class TestKpAtTTSlack(unittest.TestCase):
         """The masks are layered: the exit mask is the second layer behind the sample's mask on ``N`` (with the sample
         masked, the ``V`` readouts' padded columns are already zero). Without both, the garbage in the sample's mode
         padding reaches the padding of ``Kp``."""
+        self.case = UniformCase(self.KIND, (2,), (), True, True, self.ORDER, self.F_IN, '_manifold', seed=16,
+                                junk='finite')                      # a negative control: finite junk (K5 F8)
         table = dict(sv._UNIFORM_MASKS, w=())
         with unittest.mock.patch.object(sv, '_UNIFORM_MASKS', table):
             self.check()                                                    # the exit mask alone suffices
