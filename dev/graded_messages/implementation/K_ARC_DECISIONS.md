@@ -1809,3 +1809,11 @@ Disk: 19 GB free now (8 GB when the session stopped).
      deleted (`T3Frame`, `T3Variations`, `UT3Variations`), the mask wiring of `UT3Variations.allclose` on the
      surviving definition, tests for the symmetric reference and the default tolerance, a test that no class
      defines a method twice, a "Fixed" line for P19. Light: one implementer, one review, the gate once.
+194. **A survey ordered by the maintainer** (2026-12-05, 12:55 CT): "Please have an agent survey the library looking
+     for cases where a blind reading of the junk-in clean-out rule may have led to unintended or undesirable
+     consequences, similar to the narrowly avoided idea of zeroing a frame that is just carried along." One agent,
+     read-only, on the committed state (the working tree holds the mask mini-arc's uncommitted edits); it measures
+     each finding; report: `JUNK_RULE_SURVEY.md`. Candidates given to it, not conclusions: the engine's `'w'`
+     echo selected on exit; `ut3_unscale_coordinates`' TT supercore (an `assertIs` on it was converted in K5); a
+     frame given by the caller to the local model or the optimizers; the batch's operations; every test whose
+     identity or bitwise assertion was weakened during K2 to K7; the sentences that state the rule.
