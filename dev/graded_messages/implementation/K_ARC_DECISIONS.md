@@ -1786,3 +1786,21 @@ Disk: 19 GB free now (8 GB when the session stopped).
      the result ... in retract / project"), which read plainly would have selected the frame too: when the fix is
      ordered, `project` selects the variations only, and its registry row checks the variations' padding and
      that the frame is the given object. No fix is ordered yet.
+192. **The doubled `allclose`: its history, looked into at the maintainer's request** (2026-12-05, 12:51 CT). Three
+     classes define `allclose` twice: `T3Frame`, `T3Variations` (ragged) and `UT3Variations`. **The older
+     definitions** (`T3Variations` and `UT3Variations`: `bbe0f483`, 2026-06-29, the uniform slice "2c-G2,
+     uniform-native per-element checkers + allclose"; `T3Frame`: `7f9788d5`, 2026-07-10) have a fixed
+     `rtol=1e-9` and the reference `||other||`. **The newer** (`707653d8`, 2026-08-24, cluster 3a-1 of the
+     whole-library review, the explicit-equality ruling: "ONE name, ONE ... semantic with the symmetric
+     atol + rtol*max(norms) reference, safety-aware default rtol") were added ABOVE the older ones in each class.
+     That commit's message lists only three pre-existing `allclose` methods (`T3Tangent`, `UT3Tangent`,
+     `UT3Frame`), which it edited in place, and says "T3Frame gains the ragged twin": its author did not know the
+     other three existed, so it added new ones and left the old. **In Python the later definition in a class body
+     wins: the three OLD ones are live and the three NEW ones are dead code**, in every release since 2026.2.0,
+     whose changelog describes the new semantics for all twelve classes. An `ast` scan of every class in the
+     library finds no other method defined twice. No test tells the two apart. **What differs for a user:** the
+     default tolerance is fixed at 1e-9 where the ruling made it follow the array type (looser for jax's float32),
+     and the reference is one-sided, so `a.allclose(b)` and `b.allclose(a)` can disagree near zero.
+     Recommended to the maintainer: delete the three older definitions (the ruling's intent and the changelog's
+     claim), as a small fix of its own right after the corewise mask mini-arc, which then wires its mask into the
+     surviving `UT3Variations.allclose`; a test that no class defines a method twice; a "Fixed" line for P19.
