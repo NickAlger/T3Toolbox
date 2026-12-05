@@ -2005,3 +2005,7 @@ Suite 2,083 passed, 7 skipped, 1 xfailed, 96,223 subtests. CI green on both legs
 `T3Frame`, `T3Variations` and `UT3Variations` each defined `allclose` twice, the older definition live since
 2026.2.0 (`K_ARC_DECISIONS.md` 192, 193, 197; `allclose_fix/NOTES.md`, `REVIEW.md`). The older definitions are
 deleted; a test fails if a class defines a method twice. Suite 2,088 passed, 7 skipped, 1 xfailed, 96,229 subtests.
+
+The doubled-`allclose` fix's CI (`ba58cc4a`): green on both legs (py3.11 / numpy 2 / jax; py3.9 / numpy 1 / jax
+0.4.30), the examples and the docs. **Paused again (2026-12-05), waiting on the maintainer:** the survey
+`JUNK_RULE_SURVEY.md` and the process discussion (`K_ARC_DECISIONS.md` 194, 195).
