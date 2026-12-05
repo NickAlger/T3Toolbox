@@ -276,6 +276,8 @@ FRONTEND = {   # hand-written: the frontend's entry points that take padded obje
                                      max_iter=2), 'point', cores=F, known=KNOWN_G2)],
     'UNIFORM_COREWISE.project': [case(lambda e: um.UNIFORM_COREWISE.project(e.ut), 'tangent', cores=F,
                                       known=KNOWN_G2)],
+    'UT3Tangent.corewise_norm': [case(lambda e: e.ut.corewise_norm())],
+    'UT3Tangent.allclose': [case(lambda e: e.ut.allclose(e.ut))],
 }
 _TENSOR_ROWS = {   # method: (its arguments from the Env, the output's padding)
     'entries': (lambda e: (e.index,), None), 'apply': (lambda e: (e.pww,), None), 'probe': (lambda e: (e.pww,), 'pv'),

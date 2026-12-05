@@ -194,10 +194,12 @@ def corewise_sum(
 
 
 def corewise_dot(
-        X:  NDArrayTree,  # any nested tree of ints/floats/arrays
-        Y:  NDArrayTree,  # same tree structure as X; matching leaf shapes
-) -> NDArray:  # X.Y, a scalar (collapses EVERY axis, stacks included)
-    '''Dot product of nested objects, X,Y -> X.Y.
+        X:     NDArrayTree,                       # any nested tree of ints/floats/arrays
+        Y:     NDArrayTree,                       # same tree structure as X; matching leaf shapes
+
+        mask:  typ.Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves, each broadcast to its leaf
+) -> NDArray:  # X.Y, a scalar (collapses EVERY axis, stacks included); entries outside mask contribute 0
+    '''Dot product of nested objects, X,Y -> X.Y. With ``mask``, the entries outside it contribute nothing.
 
     Examples
     --------
@@ -216,21 +218,24 @@ def corewise_dot(
             raise TypeError('corewise: expected a list/tuple of arrays matching X, got %s' % type(Y).__name__)
         if len(X) != len(Y):
             raise ValueError('corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y)))
-        return xnp.sum(xnp.array([corewise_dot(x, y) for x, y in zip(X, Y)]))
+        return xnp.sum(xnp.array([corewise_dot(x, y, m) for x, y, m in zip(X, Y, _mask_children(X, mask))]))
     else:
-        return xnp.sum(X * Y)
+        return xnp.sum(_selected(X, mask) * _selected(Y, mask))
 
 
 def corewise_stack_dot(
-        X:          NDArrayTree,  # tree; each leaf shape = stack_shape + (core dims)
-        Y:          NDArrayTree,  # same tree structure / leaf shapes as X
-        n_stack:    int,          # number of leading stack axes kept (contract the rest)
-) -> NDArray:  # array of shape = common stack_shape (scalar when n_stack==0)
+        X:          NDArrayTree,                       # tree; each leaf shape = stack_shape + (core dims)
+        Y:          NDArrayTree,                       # same tree structure / leaf shapes as X
+        n_stack:    int,                               # number of leading stack axes kept (contract the rest)
+
+        mask:       typ.Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves, each broadcast to its leaf
+) -> NDArray:  # array of shape = common stack_shape (scalar when n_stack==0); entries outside mask contribute 0
     '''Like corewise_dot, but vectorized over the leading ``n_stack`` (stack) axes.
 
     Each leaf is contracted over its trailing (non-stack) axes only, keeping the leading ``n_stack``
     axes, and the per-leaf results are summed. Returns an array of shape equal to the common leading
-    stack shape (a scalar when ``n_stack == 0``, matching :py:func:`corewise_dot`).
+    stack shape (a scalar when ``n_stack == 0``, matching :py:func:`corewise_dot`). With ``mask``, the
+    entries outside it contribute nothing (a mask may carry the stack axes: one per stack slice).
 
     Examples
     --------
@@ -240,6 +245,9 @@ def corewise_stack_dot(
     >>> Y = (2*np.ones((2, 3)), np.ones((2, 4, 5)))
     >>> print(cw.corewise_stack_dot(X, Y, 1))       # per-stack-slice: 2*3 + 4*5 = 26
     [26. 26.]
+    >>> M = (np.array([[True, True, False], [True, True, True]]), np.ones((2, 4, 5), dtype=bool))
+    >>> print(cw.corewise_stack_dot(X, Y, 1, mask=M))   # slice 0 without its last Tucker entry: 2*2 + 20
+    [24. 26.]
     '''
     use_jax = tree_contains_jax((X, Y))
     xnp, _, _ = get_backend(False, use_jax)
@@ -249,13 +257,13 @@ def corewise_stack_dot(
             raise TypeError('corewise: expected a list/tuple of arrays matching X, got %s' % type(Y).__name__)
         if len(X) != len(Y):
             raise ValueError('corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y)))
-        terms = [corewise_stack_dot(x, y, n_stack) for x, y in zip(X, Y)]
+        terms = [corewise_stack_dot(x, y, n_stack, m) for x, y, m in zip(X, Y, _mask_children(X, mask))]
         out = terms[0]
         for term in terms[1:]:
             out = out + term
         return out
     else:
-        return xnp.sum(X * Y, axis=tuple(range(n_stack, xnp.ndim(X))))
+        return xnp.sum(_selected(X, mask) * _selected(Y, mask), axis=tuple(range(n_stack, xnp.ndim(X))))
 
 
 def corewise_stack_scale(
@@ -316,9 +324,11 @@ def corewise_stack_sum(
 
 
 def corewise_norm(
-        X,  # any nested tree of ints/floats/arrays
-) -> NDArray:  # ||X||, a scalar (collapses EVERY axis, stacks included)
-    '''Norm of nested objects, X -> ||X||
+        X,                                         # any nested tree of ints/floats/arrays
+
+        mask:  typ.Optional[NDArrayTree] = None,   # None, or X's tree of HOST bool leaves (as corewise_dot)
+) -> NDArray:  # ||X||, a scalar (collapses EVERY axis, stacks included); over the entries inside mask
+    '''Norm of nested objects, X -> ||X||. With ``mask``, over the entries inside it only.
 
     Examples
     --------
@@ -332,20 +342,23 @@ def corewise_norm(
     '''
     use_jax = tree_contains_jax(X)
     xnp, _, _ = get_backend(False, use_jax)
-    norm_sq = corewise_dot(X, X)
+    norm_sq = corewise_dot(X, X, mask)
     return xnp.sqrt(xnp.abs(norm_sq))
 
 
 def corewise_stack_norm(
-        X:          NDArrayTree,  # tree; each leaf shape = stack_shape + (core dims)
-        n_stack:    int,          # number of leading stack axes kept (one norm per stack slice)
-) -> NDArray:  # array of shape = common stack_shape (scalar when n_stack==0)
+        X:          NDArrayTree,                       # tree; each leaf shape = stack_shape + (core dims)
+        n_stack:    int,                               # number of leading stack axes kept (one norm per stack slice)
+
+        mask:       typ.Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_stack_dot)
+) -> NDArray:  # array of shape = common stack_shape (scalar when n_stack==0); over the entries inside mask
     '''Like :py:func:`corewise_norm`, but vectorized over the leading ``n_stack`` (stack) axes.
 
     Returns an array of shape equal to the common leading stack shape -- one norm per stack slice
     (a scalar when ``n_stack == 0``, matching :py:func:`corewise_norm`). It is the ``sqrt`` of the
     per-slice :py:func:`corewise_stack_dot` of ``X`` with itself. Use this (not
     :py:func:`corewise_norm`, which collapses *every* axis including the stack) for a vectorized norm.
+    With ``mask``, over the entries inside it only.
 
     Examples
     --------
@@ -357,21 +370,25 @@ def corewise_stack_norm(
     '''
     use_jax = tree_contains_jax(X)
     xnp, _, _ = get_backend(False, use_jax)
-    return xnp.sqrt(xnp.abs(corewise_stack_dot(X, X, n_stack)))
+    return xnp.sqrt(xnp.abs(corewise_stack_dot(X, X, n_stack, mask)))
 
 
 def corewise_err(
-        X_true,  # reference tree of ints/floats/arrays
-        X,       # same tree structure as X_true
-) -> NDArray:  # ||X_true - X||, a scalar
-    return corewise_norm(corewise_sub(X_true, X))
+        X_true,                                    # reference tree of ints/floats/arrays
+        X,                                         # same tree structure as X_true
+
+        mask:  typ.Optional[NDArrayTree] = None,   # None, or X's tree of HOST bool leaves (as corewise_dot)
+) -> NDArray:  # ||X_true - X||, a scalar; over the entries inside mask
+    return corewise_norm(corewise_sub(X_true, X), mask)
 
 
 def corewise_relerr(
-        X_true,  # reference tree of ints/floats/arrays
-        X,       # same tree structure as X_true
-) -> NDArray:  # ||X_true - X|| / ||X_true||, a scalar
-    return corewise_err(X_true, X) / corewise_norm(X_true)
+        X_true,                                    # reference tree of ints/floats/arrays
+        X,                                         # same tree structure as X_true
+
+        mask:  typ.Optional[NDArrayTree] = None,   # None, or X's tree of HOST bool leaves (as corewise_dot)
+) -> NDArray:  # ||X_true - X|| / ||X_true||, a scalar; over the entries inside mask
+    return corewise_err(X_true, X, mask) / corewise_norm(X_true, mask)
 
 
 def corewise_logical_not(X: NDArrayTree) -> NDArrayTree:
@@ -400,17 +417,56 @@ def corewise_logical_not(X: NDArrayTree) -> NDArrayTree:
 
 
 def corewise_equal(
-        X:  NDArrayTree,  # tree of arrays
-        Y:  NDArrayTree,  # tree to compare against
-) -> bool:                # single bool: bitwise-identical trees
+        X:     NDArrayTree,                       # tree of arrays
+        Y:     NDArrayTree,                       # tree to compare against
+
+        mask:  typ.Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves, each broadcast to its leaf
+) -> bool:                                        # single bool: identical trees (inside mask)
     """Bitwise equality of two array trees: the same nesting structure and every leaf
     ``np.array_equal`` (shape and values exactly). Returns ``False`` on ANY mismatch -- structure,
     shape, or values -- and never raises: representational equality is a total question (the
     ``np.array_equal`` convention). The representation-level half of the library's explicit equality
-    checks (the numerical half is each class's ``allclose``)."""
+    checks (the numerical half is each class's ``allclose``).
+
+    With ``mask``, the structure and the leaf shapes are compared as before, and the values only inside
+    the mask (by numpy's rule: a ``nan`` inside is unequal to itself); entries outside it are ignored. A
+    mask whose tree does not match ``X``'s raises ``ValueError`` (a caller's error, not an inequality).
+    """
     if isinstance(X, typ.Sequence) != isinstance(Y, typ.Sequence):
         return False
     if isinstance(X, typ.Sequence):
-        return len(X) == len(Y) and all(corewise_equal(x, y) for x, y in zip(X, Y))
-    return bool(np.array_equal(np.asarray(X), np.asarray(Y)))
+        masks = _mask_children(X, mask)
+        return len(X) == len(Y) and all(corewise_equal(x, y, m) for x, y, m in zip(X, Y, masks))
+    x, y = np.asarray(X), np.asarray(Y)
+    if mask is None:
+        return bool(np.array_equal(x, y))
+    return x.shape == y.shape and bool(np.array_equal(_selected(x, mask), _selected(y, mask)))
+
+
+def _mask_children(
+        X:     typ.Sequence,                      # a tuple/list node of a tree
+        mask:  typ.Optional[NDArrayTree],         # None, or the matching node of a mask tree
+) -> typ.Sequence:                                # one mask (or None) per child of X
+    """The masks of ``X``'s children: all ``None`` without a mask; else ``mask``'s own children, which must
+    match ``X``'s (a ``ValueError`` otherwise)."""
+    if mask is None:
+        return [None] * len(X)
+    if not isinstance(mask, (list, tuple)) or len(mask) != len(X):
+        raise ValueError('corewise: the mask tree does not match X (a %s where X has a %d-tuple)'
+                         % (type(mask).__name__, len(X)))
+    return mask
+
+
+def _selected(
+        x:     NDArray,                           # a leaf of X (numpy or jax)
+        mask:  typ.Optional[NDArrayTree],         # None, or the matching node of a mask tree
+) -> NDArray:                                     # x, or where(mask, x, 0) on x's own array module and dtype
+    """``x`` with the entries outside ``mask`` set to zero by selection (a multiply would leave ``0 * nan``);
+    ``x`` itself when there is no mask, so ``mask=None`` runs today's code."""
+    if mask is None:
+        return x
+    if isinstance(mask, (list, tuple)) or np.broadcast_shapes(np.shape(mask), np.shape(x)) != np.shape(x):
+        raise ValueError('corewise: the mask leaf does not broadcast to the leaf of shape %s' % (np.shape(x),))
+    xnp, _, _ = get_backend(False, is_jax_ndarray(x))
+    return xnp.where(np.asarray(mask, dtype=bool), x, xnp.zeros((), dtype=xnp.result_type(x)))
 

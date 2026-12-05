@@ -675,7 +675,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **eager jax**. Running jax operations outside `jit`: each new structure compiles op by op, slowly and with many
   memory mappings. With jax inputs, pass `use_jit=True`. [Jit or eager](aligned_padded_frame.md#jit-or-eager)
 - **equality is explicit** (`allclose`, `corewise_equal`; `ExplicitEquality`). `==` raises on the runtime classes;
-  `allclose` compares what objects represent, per stack element; `corewise_equal` compares stored bits.
+  `allclose` compares what objects represent, per stack element; `corewise_equal` compares stored bits (a uniform
+  object's on its real slots).
   [Equality is explicit](numerical_contracts.md#equality-is-explicit)
 - **exact output-mask assertion / garbage-padded inputs** (also: tautology trap). The two uniform test tools: assert
   output masks against an independent derivation, and fill padding with large finite garbage and require the same

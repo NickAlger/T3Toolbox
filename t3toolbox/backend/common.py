@@ -552,7 +552,8 @@ class ExplicitEquality:
     - ``a.allclose(b[, rtol=, atol=])`` -- numerical equality of what the objects REPRESENT
       (per stack element; for frames: the base point, with ``safety.frames_equal`` answering the
       same-FRAME question);
-    - ``a.corewise_equal(b)`` -- bitwise equality of the stored representation;
+    - ``a.corewise_equal(b)`` -- bitwise equality of the stored representation (of a uniform
+      object: its masks, and its supercores on the real slots; the padding is not compared);
     - ``a is b`` -- object identity (``x == x`` is True via the identity fast path).
 
     Consequences: instances are **unhashable** (no dict keys / sets -- key by ``id(obj)`` and keep
@@ -567,7 +568,8 @@ class ExplicitEquality:
         raise TypeError(
             '%s does not define ==: say which equality you mean. a.allclose(b[, rtol=, atol=]) '
             'compares what the objects REPRESENT (numerically, per stack element); '
-            'a.corewise_equal(b) compares the stored representation bitwise; `a is b` is object '
+            'a.corewise_equal(b) compares the stored representation bitwise (a uniform object\'s '
+            'real slots); `a is b` is object '
             'identity. (Unhashable for the same reason -- key by id(obj) if you must.)'
             % type(self).__name__)
 
@@ -833,3 +835,14 @@ def prefix_mask(
     [1, 0, 0]
     """
     return np.arange(pad) < np.asarray(ranks)[..., None]
+
+
+def _supercore_real_slots(
+        apply_masks:  typ.Callable,                # ut3_apply_masks, ufv_apply_frame_masks or ufv_apply_variations_masks
+        supercores:   typ.Sequence[NDArray],       # the supercores (numpy, jax or tracers: only their shapes are read)
+        statics:      typ.Tuple,                   # (shape, masks): the rest of the .data that apply_masks takes
+) -> typ.Tuple[NDArray, ...]:                      # HOST bool, one per supercore, its shape: True on the real slots
+    """The elementwise masks of a uniform object's supercores: the mask chokepoint applied to host ones. Host
+    numpy, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions."""
+    real = apply_masks(tuple(np.ones(np.shape(sc)) for sc in supercores) + tuple(statics))
+    return tuple(np.asarray(r) != 0 for r in real)

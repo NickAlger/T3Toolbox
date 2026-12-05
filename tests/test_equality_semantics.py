@@ -12,6 +12,7 @@ norm-of-difference route; for frames the BASE POINT, gauge-invariant -- the pre-
 Part 2 (TestExplicitEqOperator): ``==`` is intentionally undefined -- identity-True, else a
 directive TypeError -- and the classes are unhashable; hash/eq belongs to the jit-cache-key (aux)
 objects only."""
+import dataclasses as dc
 import unittest
 
 import numpy as np
@@ -147,3 +148,102 @@ class TestExplicitEqOperator(unittest.TestCase):
             x == y
         self.assertTrue(bool(x.allclose(y)))                     # ... and the named check answers
         self.assertTrue(x.corewise_equal(y))
+
+
+def _ones_like(ragged):
+    """The same ragged object with every core entry one (its ranks and shapes unchanged)."""
+    return type(ragged)(*cw.corewise_map(np.ones_like, ragged.data))
+
+
+class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
+    """The uniform padding is don't-care (the equivalence contract): ``corewise_equal`` compares the masks and the
+    supercores on the real slots, and the masked ``allclose`` methods and the tangent's corewise reductions ignore junk
+    (``nan``, ``inf``, finite) in the padding. The real slots are derived from the RAGGED objects (the converter applied
+    to cores of ones), never from the library's own mask helper."""
+
+    def setUp(self):
+        np.random.seed(0)
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
+        fr, var = bvf.t3_orthogonal_representations(x)
+        W = t3.T3Weights.from_t3svd(x)
+        pads = dict(N=8, nD=4, nU=5, rL=4, rR=5)
+        conv = dict(   # name: (ragged, its converter at padded widths)
+            train=(x, lambda r: ut3.UniformTuckerTensorTrain.from_t3(r, N=8, n=4, r=5)),
+            frame=(fr, lambda r: ubvf.UT3Frame.from_t3frame(r, **pads)),
+            variations=(var, lambda r: ubvf.UT3Variations.from_t3variations(r, **pads)),
+            weights=(W, lambda r: ut3.UT3Weights.from_t3weights(r, n=4, r=5)),
+            frame_weights=(bvf.T3FrameWeights.from_t3weights(W),
+                           lambda r: ubvf.UT3FrameWeights.from_t3frameweights(r, nD=4, nU=5, rL=4, rR=5)))
+        self.clean, self.real = {}, {}
+        for name, (ragged, to_uniform) in conv.items():
+            self.clean[name] = to_uniform(ragged)
+            self.real[name] = [np.asarray(a) != 0 for a in _arrays(to_uniform(_ones_like(ragged)))]
+            for r in self.real[name]:
+                self.assertTrue((~r).any())                     # there is padding to junk
+        ww = [np.random.randn(3, n) for n in (5, 6, 7)]
+        self.clean['packed'] = ut3.PackedVectors.pack(ww, N=8)
+        self.real['packed'] = [np.asarray(ut3.PackedVectors.pack([np.ones_like(w) for w in ww], N=8).array) != 0]
+
+    def junked(self, name, junk):
+        obj, real = self.clean[name], self.real[name]
+        rng = np.random.default_rng(1)
+        new = [np.where(r, a, 1e6 * rng.standard_normal(a.shape) if junk == 'finite' else junk)
+               for a, r in zip(_arrays(obj), real)]
+        return dc.replace(obj, **dict(zip(_array_fields(obj), new)))
+
+    def test_corewise_equal_ignores_the_padding(self):
+        for name in self.clean:
+            for junk in (np.nan, np.inf, 'finite'):
+                with self.subTest(cls=type(self.clean[name]).__name__, junk=repr(junk)):
+                    j = self.junked(name, junk)
+                    self.assertTrue(j.corewise_equal(j))
+                    self.assertTrue(j.corewise_equal(self.clean[name]))
+                    self.assertTrue(self.clean[name].corewise_equal(j))
+                    self.assertFalse(cw.corewise_equal(_arrays(j), _arrays(self.clean[name])))   # the bitwise route
+            with self.subTest(cls=type(self.clean[name]).__name__, real_entry='changed'):
+                obj = self.clean[name]
+                field, a, r = _array_fields(obj)[0], _arrays(obj)[0], self.real[name][0]
+                changed = np.array(a, copy=True)
+                changed[tuple(np.argwhere(r)[0])] += 1.0
+                self.assertFalse(dc.replace(obj, **{field: changed}).corewise_equal(obj))
+
+    def test_a_different_width_is_still_unequal(self):
+        x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
+        a, b = (ut3.UniformTuckerTensorTrain.from_t3(x, N=8, n=4, r=r) for r in (4, 5))
+        self.assertFalse(a.corewise_equal(b))
+        p = self.clean['packed']
+        self.assertFalse(p.corewise_equal(ut3.PackedVectors.pack(p.unpack(), N=9)))
+
+    def test_masked_allclose_ignores_the_padding(self):
+        for name in ('variations', 'weights', 'frame_weights', 'packed'):
+            for junk in (np.nan, np.inf, 'finite'):
+                with self.subTest(cls=type(self.clean[name]).__name__, junk=repr(junk)):
+                    j = self.junked(name, junk)
+                    self.assertTrue(bool(np.all(j.allclose(self.clean[name]))))
+                    self.assertTrue(bool(np.all(self.clean[name].allclose(j))))
+                    self.assertTrue(bool(np.all(j.allclose(j))))
+
+    def test_tangent_reductions_ignore_the_padding(self):
+        """``UT3Tangent.corewise_inner`` / ``corewise_norm`` / ``allclose`` (through ``utv_corewise_inner``, which
+        selects): the same values, bitwise, as on the clean tangent."""
+        fr = self.clean['frame']
+        t = ut3m.UT3Tangent(fr, self.clean['variations'])
+        u = ut3m.UT3Tangent(fr, ubvf.UT3Variations.randn_like(self.clean['variations']))
+        for junk in (np.nan, np.inf, -np.inf, 'finite'):
+            with self.subTest(junk=repr(junk)):
+                tj = ut3m.UT3Tangent(fr, self.junked('variations', junk))
+                self.assertEqual(np.asarray(tj.corewise_norm()).tobytes(), np.asarray(t.corewise_norm()).tobytes())
+                self.assertEqual(np.asarray(tj.corewise_inner(u)).tobytes(), np.asarray(t.corewise_inner(u)).tobytes())
+                self.assertEqual(np.asarray(u.corewise_inner(tj)).tobytes(), np.asarray(u.corewise_inner(t)).tobytes())
+                self.assertTrue(bool(np.all(tj.allclose(t))))
+                self.assertFalse(bool(np.all(tj.allclose(t * 1.001))))
+                self.assertTrue(tj.corewise_equal(t))
+                self.assertTrue(ut3m.UT3Tangent(self.junked('frame', junk), tj.variations).corewise_equal(t))
+
+
+def _array_fields(obj):
+    return [f.name for f in dc.fields(obj) if isinstance(getattr(obj, f.name), np.ndarray)]
+
+
+def _arrays(obj):
+    return tuple(getattr(obj, name) for name in _array_fields(obj))

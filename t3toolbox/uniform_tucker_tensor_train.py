@@ -294,14 +294,15 @@ class PackedVectors(common.ExplicitEquality):
     def corewise_equal(
             self,
             other:  'PackedVectors',
-    ) -> bool:                                     # the same mode sizes and equal stored arrays (padding included)
-        """Bitwise equality of the REPRESENTATIONS: the same mode sizes and equal stored arrays, the padding included,
-        compared by numpy's rule for ``nan`` (a ``nan`` is unequal to itself, so an object with ``nan`` in its padding
-        is not corewise-equal even to itself). A Python ``bool``, ``False`` on any mismatch (another type among them),
-        never raises, as ``UniformTuckerTensorTrain.corewise_equal`` (eager: it reads the values). For what the objects
-        represent use :py:meth:`allclose`."""
+    ) -> bool:                                     # the same mode sizes and width, equal arrays on the real slots
+        """Bitwise equality of the REPRESENTATIONS: the same mode sizes, the same array shape (width ``N`` included),
+        and equal stored arrays on the real slots, compared by numpy's rule for ``nan``; the padding is not compared
+        (it is don't-care: ``nan`` there leaves an object corewise-equal to itself). A Python ``bool``, ``False`` on
+        any mismatch (another type among them), never raises, as ``UniformTuckerTensorTrain.corewise_equal`` (eager:
+        it reads the values). For what the objects represent use :py:meth:`allclose`."""
         return (type(other) is type(self) and self.mode_sizes == other.mode_sizes
-                and cw.corewise_equal(self.array, other.array))
+                and cw.corewise_equal(self.array, other.array,
+                                      mask=_real_slots(self.mode_sizes, self.N, np.ndim(self.array))))
 
 
 def _given_where_packed(
@@ -688,14 +689,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def corewise_equal(
             self,
             other: 'UniformTuckerTensorTrain',
-    ) -> bool:  # single bool: bitwise-identical representations (supercores, shape, AND masks)
+    ) -> bool:  # single bool: identical representations (shape, masks, AND supercores on the real slots)
         """Bitwise equality of the REPRESENTATIONS: same ``shape``, bitwise-equal rank masks, and equal stored
-        supercores, the padding included, compared by numpy's rule for ``nan`` (a ``nan`` is unequal to itself, so a
-        tensor with ``nan`` in its padding is not corewise-equal even to itself). ``False`` on any mismatch, never
-        raises. For tensor-level equality (padding and gauge don't matter) use :py:meth:`allclose`."""
+        supercores on the real slots, compared by numpy's rule for ``nan``; the padding is not compared (it is
+        don't-care: ``nan`` there leaves a tensor corewise-equal to itself). ``False`` on any mismatch, never raises.
+        For tensor-level equality (gauge doesn't matter) use :py:meth:`allclose`."""
         return (type(other) is type(self) and self.shape == other.shape
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.supercores, other.supercores))
+                and cw.corewise_equal(self.supercores, other.supercores, mask=common._supercore_real_slots(
+                    ut3_masking.ut3_apply_masks, self.supercores, (self.shape, self.masks.data))))
 
     def __neg__(self) -> 'UniformTuckerTensorTrain':
         return self * (-1.0)
@@ -1679,7 +1681,7 @@ class UT3Weights(common.ExplicitEquality):
     ) -> NDArray:  # bool, shape=stack_shape (0-d unstacked); reduce with .all()
         """True where the MASKED edge-weight vectors are numerically equal, per stack element
         (padding is don't-care; norm-based ``atol + rtol * max`` reference). Different rank masks
-        raise. Bitwise incl. padding: :py:meth:`corewise_equal`; ``==`` is intentionally not
+        raise. Bitwise on the real slots: :py:meth:`corewise_equal`; ``==`` is intentionally not
         defined."""
         if not cw.corewise_equal(self.masks.data, other.masks.data):
             raise ValueError('UT3Weights.allclose: different rank masks')
@@ -1688,22 +1690,24 @@ class UT3Weights(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(True, use_jax)
-        masked = lambda w: tuple(sc * m for sc, m in zip(w.supercores, w.masks.data))
-        sq = lambda pair: sum(xnp.sum(a * a, axis=(0, -1)) for a in pair)   # (d,)+stack+(w,) -> stack
-        a, b = masked(self), masked(other)
-        dn = sq(tuple(x - y for x, y in zip(a, b))) ** 0.5
-        rn = xnp.maximum(sq(a), sq(b)) ** 0.5
+        n = len(self.stack_shape)
+        def sq(u, v):   # per family (Tucker (d,), TT (d+1,) lead): (len,)+stack+(w,) -> stack, the padding selected away
+            return sum(cw.corewise_stack_dot(a, b, 1 + n, mask=m).sum(axis=0) for a, b, m in zip(u, v, self.masks.data))
+        a, b = self.supercores, other.supercores
+        diff = cw.corewise_sub(a, b)
+        dn = sq(diff, diff) ** 0.5
+        rn = xnp.maximum(sq(a, a), sq(b, b)) ** 0.5
         return dn <= atol + rtol * rn
 
     def corewise_equal(
             self,
             other: 'UT3Weights',
     ) -> bool:
-        """Bitwise equality of the stored representation -- masks and raw supercores including
-        padding (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- masks, and supercores on the real slots
+        (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self)
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.supercores, other.supercores))
+                and cw.corewise_equal(self.supercores, other.supercores, mask=self.masks.data))
 
     # ----------------------------------------------------------------- constructors
     @classmethod
