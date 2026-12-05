@@ -21,7 +21,11 @@ happened since, and where to pick up:**
   side branch `k6-wip` kept local and on the remote as the record of the parts). **If `LOG.md` has no line on K6's
   CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other pushes while it runs),
   and add the line.
-- **The next slice is K7: the guards** (`PACKING_PLAN.md` §7 "K7"). Start as every slice: a fresh implementer
+- **K7, the guards, is in its plan phase (started 2026-12-04, 23:41 CT):** a fresh implementer writes
+  `K7_DESIGN_NOTE.md` and `k7/prose_edits.md`; a fresh reviewer writes `k7/REVIEWER_PRENOTES.md` before seeing the
+  note; both flip the test fixtures to hostile padding on scratch copies and were told to report a genuine leak at
+  once. When both have reported: commit their files by name, send the note to the reviewer
+  (`K7_DESIGN_REVIEW_r1.md`), rounds until sign-off, my approval, the build. (`PACKING_PLAN.md` §7 "K7".) As every slice: a fresh implementer
   orients fully, measures and writes `K7_DESIGN_NOTE.md` with its texts in full (`k7/prose_edits.md`); a fresh
   reviewer writes its own first look before the note exists (`k7/REVIEWER_PRENOTES.md`: K6 showed what that is
   worth); rounds until sign-off; my approval; then the build as step scripts on a side branch `k7-wip`. **What
