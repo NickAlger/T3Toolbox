@@ -15,8 +15,12 @@ This script checks, for every page given:
 3. the checked-in ``examples/howdoi/<name>.py`` equals the code on the page;
 4. every API link, ``[text](#t3toolbox.module.name)``, names something that imports, by the name
    of the place it is defined (the name the API reference indexes);
-5. every relative markdown link points at a file that exists;
+5. every relative markdown link points at a file that exists, and a link to a section of this
+   page or of another page in this folder (``#anchor``, ``page.md#anchor``) names a heading there;
 6. when every page of the folder is given, no program file is left that no page links to.
+
+A program that imports an optional package (jax, scipy, optax) which is not importable here is
+skipped, with a line saying so: its file is still compared with the page, but it is not run.
 
 (The Sphinx build, run with ``-W``, also fails on an API link or a heading anchor with no target.)
 
@@ -49,6 +53,9 @@ PAGE_URL = 'https://nickalger.github.io/T3Toolbox/howdoi/{}.html'
 MD_LINK = re.compile(r'\]\(([^)\s]+)\)')
 HEADING = re.compile(r'^(#{1,6})\s+(.*?)\s*$')
 SENTINEL = '@@howdoi-block-{}@@'
+OPTIONAL_PACKAGES = ('jax', 'scipy', 'optax')
+IMPORT_LINE = re.compile(r'^\s*(?:import|from)\s+([A-Za-z_]\w*)', flags=re.MULTILINE)
+_importable: typ.Dict[str, bool] = {}
 
 
 @dc.dataclass
@@ -151,6 +158,15 @@ def run_blocks(blocks: typ.List[Block]) -> typ.Tuple[typ.Optional[typ.List[str]]
     return outs, ''
 
 
+def missing_packages(blocks: typ.List[Block]) -> typ.List[str]:
+    """The optional packages a program imports that cannot be imported here."""
+    wanted = {m for b in blocks for m in IMPORT_LINE.findall(b.code)} & set(OPTIONAL_PACKAGES)
+    for m in wanted - set(_importable):
+        proc = subprocess.run([sys.executable, '-c', f'import {m}'], capture_output=True, timeout=600)
+        _importable[m] = proc.returncode == 0
+    return sorted(m for m in wanted if not _importable[m])
+
+
 def normalize(s: str) -> str:
     return '\n'.join(ln.rstrip() for ln in s.strip('\n').split('\n')).strip('\n')
 
@@ -199,8 +215,24 @@ def check_api(target: str) -> typ.Optional[str]:
     return f'API link does not resolve: {target}'
 
 
+def heading_anchors(lines: typ.List[str]) -> typ.Set[str]:
+    """The link anchors of a page's headings, as MyST makes them (levels 1 to 3)."""
+    anchors, seen, in_fence = set(), {}, False
+    for line in lines:
+        if FENCE.match(line):
+            in_fence = not in_fence
+        h = None if in_fence else HEADING.match(line)
+        if h and len(h.group(1)) <= 3:
+            slug = re.sub(r'[^\w\- ]', '', h.group(2).strip().lower()).replace(' ', '-')
+            n = seen.get(slug, 0)
+            seen[slug] = n + 1
+            anchors.add(slug if n == 0 else f'{slug}-{n}')
+    return anchors
+
+
 def check_links(page: Path, lines: typ.List[str]) -> typ.List[str]:
     errors, in_fence = [], False
+    anchors = {'': heading_anchors(lines)}                 # '' is this page
     for n, line in enumerate(lines, 1):
         if FENCE.match(line):
             in_fence = not in_fence
@@ -212,13 +244,19 @@ def check_links(page: Path, lines: typ.List[str]) -> typ.List[str]:
             if problem:
                 errors.append(f'line {n}: {problem}')
         for target in MD_LINK.findall(line):
-            if re.match(r'[a-z]+:', target) or target.startswith('#'):
-                continue                                # external link or same-page anchor
-            path = target.split('#')[0]
+            if re.match(r'[a-z]+:', target) or target.startswith('#t3toolbox'):
+                continue                                # external link, or an API link (checked above)
+            path, _, anchor = target.partition('#')
             if PROGRAM_LINK.search(f']({target})'):
                 continue                                # checked with the programs
-            if not (page.parent / path).exists():
+            if path and not (page.parent / path).exists():
                 errors.append(f'line {n}: linked file does not exist: {path}')
+                continue
+            if anchor and '/' not in path and (not path or path.endswith('.md')):
+                if path not in anchors:                 # another page in this folder
+                    anchors[path] = heading_anchors((page.parent / path).read_text().split('\n'))
+                if anchor not in anchors[path]:
+                    errors.append(f'line {n}: no heading with the anchor #{anchor} in {path or page.name}')
     return errors
 
 
@@ -233,6 +271,15 @@ def check_page(page: Path, update: bool, program_files: typ.Set[Path]) -> typ.Li
         if not name.startswith(page.stem + '_'):
             errors.append(f'program {name}.py: name it {page.stem}_<layer>.py, after its page')
         if not blocks:
+            continue
+        program_file = (page.parent / paths[name]).resolve()
+        source = tangle(page, title, name, blocks)
+        missing = missing_packages(blocks)
+        if missing:
+            print(f'{page}: {name}.py skipped, not run (needs {", ".join(missing)})')
+            if not program_file.exists() or program_file.read_text() != source:
+                errors.append(f'{program_file} is missing or out of date, and cannot be regenerated '
+                              f'here without {", ".join(missing)}')
             continue
         outs, err = run_blocks(blocks)
         if outs is None:
@@ -255,8 +302,6 @@ def check_page(page: Path, update: bool, program_files: typ.Set[Path]) -> typ.Li
                     f'{name}.py, block at line {b.first_line + 1}: output differs.\n'
                     f'--- page shows ---\n{normalize(b.expected)}\n--- program prints ---\n{normalize(actual)}'
                 )
-        program_file = (page.parent / paths[name]).resolve()
-        source = tangle(page, title, name, blocks)
         if update:
             program_file.parent.mkdir(parents=True, exist_ok=True)
             if not program_file.exists() or program_file.read_text() != source:

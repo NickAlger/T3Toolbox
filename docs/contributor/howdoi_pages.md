@@ -168,8 +168,10 @@ True
 - **Conventions:** `import t3toolbox as t3t`; shape `(10, 11, 12)`; `x`, `y` for T3s and `X`, `Y`
   for their dense copies; `u`, `v` and `U`, `V` for tangent vectors; `ux` for a uniform object;
   `xs` for a stacked one.
-- **Keep jax out of a program that does not need it.** Put code that needs jax in a program of
-  its own.
+- **Keep optional packages out of a program that does not need them.** Put code that needs jax in
+  a program of its own, and code that needs scipy or optax in another. The guard skips a program
+  whose optional package is not installed, so the remaining programs are still checked there. Code
+  that uses jax must run on the oldest jax the library supports as well as the newest.
 
 ## Links
 

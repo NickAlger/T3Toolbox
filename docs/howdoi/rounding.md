@@ -271,8 +271,8 @@ Complete program: [rounding_uniform.py](../../examples/howdoi/rounding_uniform.p
 
 The uniform
 [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd) rounds by
-maximum rank only. A tolerance would make the output shape depend on the data, which `jit` cannot
-compile. It agrees with the ragged `t3svd`, and the ranks are arrays:
+maximum rank only. A tolerance would make the ranks depend on the data, and the ranks of a uniform
+T3 are fixed when `jit` compiles ([NumPy and JAX](numpy_jax.md#rank-caps-and-tolerances)). It agrees with the ragged `t3svd`, and the ranks are arrays:
 
 ```python
 import numpy as np

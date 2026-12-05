@@ -24,8 +24,22 @@ All three signed off by their critics; the exchanges are in `dev/howdoi/reviews/
 confirmed the mathematics of the passages flagged to him (project versus project oblique, the
 retraction's quadratic error, not expanding a distance into norms and inner products).
 
-Proposed wave 2: 20 (sums and marginals), 19 (outside tools, the flattening half), 7 with 30
-(change ranks).
+Nick signed off all three on 2026-12-04; committed to `howdoi-docs`.
+
+## Wave 2 of step 7 (six pairs), started 2026-12-04
+
+- `marginals.md`: sum, average or marginalize over modes, or integrate against weights? (item 20)
+- `outside_tools.md`: hand a T3 or a tangent vector to an outside tool? (item 19, the flattening
+  and pytree half; no gradients)
+- `ranks.md`: change the ranks of a T3? (items 7 and 30)
+- `numpy_jax.md`: use NumPy or JAX arrays, and jit-compile my code? (item 4; no `jax.grad`)
+- `orthogonalize.md`: orthogonalize a T3? (item 5)
+- `tensor_trains.md`: move between tensor trains and T3s, or port code from another tensor-train
+  library? (item 22)
+
+Left for a later wave: 6 (weights), 8 (safety checks), 9 (shared factors, the non-fitting half),
+21 (segment, reverse, concatenate), 23 (fix a shape or rank error), 24 (compress to an accuracy),
+26 (own jit function on uniform T3s), 31 (reproducibility), and 25, 27, 29.
 
 ## Follow-ups owed to the refactor
 

@@ -126,7 +126,8 @@ True
 You set them when two uniform objects must share a layout. Stacking uniform T3s needs equal `N`,
 `n` and `r` ([below](#stacked-tucker-tensor-trains)); `+` needs equal `N` (it adds the padded ranks
 itself). Room above the real ranks also lets an algorithm raise the ranks later without changing
-array shapes, which is what keeps a jitted program from recompiling.
+array shapes, so the grown T3 still stacks with the old layout. A jitted function still recompiles:
+the ranks are compiled in, not only the padded sizes ([what recompiles](numpy_jax.md#uniform-objects-under-jit)).
 
 ```python
 try:

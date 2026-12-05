@@ -95,6 +95,89 @@ and backend), and every section is a complete program you can download and run.
 
 toctree entry: `checking`
 
+**... sum, average or marginalize over modes, or integrate against weights?** → [Marginals and integrals](marginals.md)
+
+- [sum over some modes, or all of them](marginals.md#sum-over-modes)
+- [take a mean](marginals.md#averages)
+- [integrate against quadrature or probability weights](marginals.md#weighted-sums-and-integrals)
+- [marginals and expectations of a probability table](marginals.md#marginals-of-a-probability-table)
+- do the same with [stacked T3s](marginals.md#stacked-tucker-tensor-trains),
+  [uniform T3s](marginals.md#uniform-tucker-tensor-trains) or
+  [tangent vectors](marginals.md#tangent-vectors)
+- do it all with the [backend functions](marginals.md#backend)
+
+**... change the ranks of a Tucker tensor train?** → [Ranks](ranks.md)
+
+- [raise the ranks without changing the tensor](ranks.md#raise-the-ranks), or
+  [change the mode sizes](ranks.md#change-the-mode-sizes)
+- [lower them (and why not with `resize`)](ranks.md#lower-the-ranks)
+- [choose ranks: minimal ranks, cost, and which ranks to raise next](ranks.md#choose-the-ranks)
+- [raise the ranks of a uniform T3, or only its padding](ranks.md#uniform-tucker-tensor-trains)
+- [build a frame at the grown point for tangent vectors](ranks.md#frames-for-a-grown-point), and
+  [align its new directions with a tensor](ranks.md#align-the-new-directions-with-a-tensor)
+- do it all with the backend functions, for [T3s](ranks.md#ragged-cores) or
+  [frames](ranks.md#ragged-frame-data)
+
+toctree entry: `ranks`
+
+**... orthogonalize a Tucker tensor train?** → [Orthogonalizing](orthogonalize.md)
+
+- [put a T3 in left- or right-orthogonal form](orthogonalize.md#left--and-right-orthogonal-forms)
+- [orthogonalize around one core, and read the norm off it](orthogonalize.md#orthogonal-relative-to-one-core)
+- [get the non-orthogonal core of every relative form from one sweep](orthogonalize.md#every-relative-form-at-once)
+- [take one SVD step at one edge, and get that edge's singular values](orthogonalize.md#one-edge-at-a-time)
+- [what orthogonalizing does to the ranks](orthogonalize.md#ranks)
+- orthogonalize [stacked](orthogonalize.md#stacked-tucker-tensor-trains) or
+  [uniform](orthogonalize.md#uniform-tucker-tensor-trains) T3s, or
+  [frames](orthogonalize.md#frames)
+- do it all with the backend functions, for [ragged](orthogonalize.md#ragged-cores) or
+  [uniform](orthogonalize.md#uniform-supercores) data
+
+toctree entry: `orthogonalize`
+
+**... move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?** → [Tensor trains](tensor_trains.md)
+
+- [the conventions a port must get right](tensor_trains.md#conventions): core layout, Tucker cores
+  `(n, N)`, boundary ranks (and tensor rings), mode order
+- [convert a tensor train to a T3 and back](tensor_trains.md#tucker-tensor-trains), and
+  [round a tensor train](tensor_trains.md#round-a-tensor-train)
+- [convert a Tucker decomposition to a T3 and back](tensor_trains.md#from-and-to-a-tucker-decomposition)
+- do the same with [uniform T3s](tensor_trains.md#uniform-tucker-tensor-trains), or with the backend
+  functions for [T3s](tensor_trains.md#backend-tucker-tensor-trains) and
+  [plain tensor trains](tensor_trains.md#backend-plain-tensor-trains)
+
+toctree entry: `tensor_trains`
+
+**... use NumPy or JAX arrays, and jit-compile my code?** → [NumPy and JAX](numpy_jax.md)
+
+- [choose numpy or jax, convert between them, and mix them](numpy_jax.md#numpy-or-jax-arrays)
+- [compute in float64 with jax](numpy_jax.md#float32-and-float64)
+- [jit-compile a function of T3s, and know what recompiles](numpy_jax.md#jit-compile-a-function)
+- [round under jit: rank caps, not tolerances](numpy_jax.md#rank-caps-and-tolerances)
+- jit [uniform T3s](numpy_jax.md#uniform-objects-under-jit) and
+  [tangent vectors](numpy_jax.md#tangent-vectors-under-jit), and
+  [why safe mode is off under jit](numpy_jax.md#safe-mode-is-off-under-jit)
+- [use `jax.vmap`, or the stack](numpy_jax.md#vmap-and-the-stack)
+- do it all with the backend functions, for [ragged cores](numpy_jax.md#backend-ragged-cores) or
+  [uniform supercores](numpy_jax.md#backend-uniform-supercores)
+
+(toctree entry: `numpy_jax`)
+
+**... hand a T3 or a tangent vector to an outside tool (scipy, jax, optax)?** → [Outside tools](outside_tools.md)
+
+- [flatten a T3 to one vector and rebuild it](outside_tools.md#flat-vectors), and
+  [why the dot product of two such vectors is not the inner product](outside_tools.md#the-dot-product-of-two-vectors-is-not-the-inner-product)
+- [flatten a tangent vector](outside_tools.md#tangent-vectors-as-flat-vectors), and
+  [when its dot product is the inner product](outside_tools.md#the-dot-product-is-right-for-gauged-vectors)
+- [solve a linear system on the tangent space with scipy](outside_tools.md#a-linear-solve-with-scipy)
+- [flatten uniform objects](outside_tools.md#uniform-objects)
+- [use the objects as jax pytrees](outside_tools.md#pytrees-for-jax), and
+  [take an optax step](outside_tools.md#an-optax-step)
+- do it with the backend functions, for [ragged](outside_tools.md#backend-ragged-cores-and-variations)
+  or [uniform](outside_tools.md#backend-uniform-supercores) data
+
+toctree entry: `outside_tools`
+
 ```{toctree}
 :hidden:
 
@@ -105,4 +188,10 @@ stacking
 ragged_uniform
 tangent_vectors
 checking
+marginals
+ranks
+orthogonalize
+tensor_trains
+numpy_jax
+outside_tools
 ```
