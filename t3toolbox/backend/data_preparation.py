@@ -101,7 +101,7 @@ import t3toolbox.backend.contractions as contractions
 import t3toolbox.backend.packing as packing
 from t3toolbox.backend.jets import _lowest_precision_dtype, _read_jet_axes, _require_one_array
 from t3toolbox.backend.jets import _is_packed_vectors, _require_probe_data, _require_ragged
-from t3toolbox.backend.jets import _require_same_count
+from t3toolbox.backend.jets import _require_same_count, _require_sample_members
 from t3toolbox.backend.common import *
 
 __all__ = [
@@ -467,11 +467,12 @@ def probe_rescale_direction(
     Raises
     ------
     TypeError
-        If ``order`` is not a tuple of integers, or ``sample`` or ``y`` is not a tuple or a list.
+        If ``order`` is not a tuple of integers, ``sample`` or ``y`` is not a tuple or a list, or a member of
+        ``sample`` is not an array (numpy or jax).
     ValueError
-        If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` or ``y`` has no mode, an array
-        of ``y`` does not lead with ``F`` exactly and then have a mode axis, or ``length`` has neither one value nor
-        ``m`` of them.
+        If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` or ``y`` has no mode, a member
+        of ``sample`` is a number (it has no mode edge), an array of ``y`` does not lead with ``F`` exactly and then
+        have a mode axis, or ``length`` has neither one value nor ``m`` of them.
 
     See Also
     --------
@@ -502,6 +503,7 @@ def probe_rescale_direction(
     name = 'probe_rescale_direction'
     order = _read_direction_order(order, name)
     _require_ragged(sample, name, 'sample')
+    _require_sample_members(sample, name)
     _require_probe_data(y, tuple(n + 1 for n in order), name, 'y')
     lengths = _read_lengths(length, len(order), name)
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, length)))  # once, over all the inputs
@@ -549,11 +551,12 @@ def apply_rescale_direction(
     Raises
     ------
     TypeError
-        If ``order`` is not a tuple of integers, ``sample`` is not a tuple or a list, or ``y`` is a tuple, a list or a
-        ``PackedVectors``.
+        If ``order`` is not a tuple of integers, ``sample`` is not a tuple or a list, a member of ``sample`` is not an
+        array (numpy or jax), or ``y`` is a tuple, a list or a ``PackedVectors``.
     ValueError
-        If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` has no mode, ``y`` does not lead
-        with ``F`` exactly, or ``length`` has neither one value nor ``m`` of them.
+        If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` has no mode, a member of
+        ``sample`` is a number (it has no mode edge), ``y`` does not lead with ``F`` exactly, or ``length`` has neither
+        one value nor ``m`` of them.
 
     See Also
     --------
@@ -594,6 +597,7 @@ def apply_rescale_direction(
     name = 'apply_rescale_direction'
     order = _read_direction_order(order, name)
     _require_ragged(sample, name, 'sample')
+    _require_sample_members(sample, name)
     _require_one_array(y, 'apply', name, 'y')
     _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, name, 'y')
     lengths = _read_lengths(length, len(order), name)
@@ -657,10 +661,12 @@ def probe_rescale_coordinates(
     Raises
     ------
     TypeError
-        If ``order`` is not a tuple of integers, or ``sample``, ``y`` or ``scales`` is not a tuple or a list.
+        If ``order`` is not a tuple of integers, ``sample``, ``y`` or ``scales`` is not a tuple or a list, or a member
+        of ``sample`` is not an array (numpy or jax).
     ValueError
-        If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, their counts differ, or an array
-        of ``y`` does not lead with ``F`` exactly and then have a mode axis.
+        If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, their counts differ, a member of
+        ``sample`` is a number (it has no mode edge), or an array of ``y`` does not lead with ``F`` exactly and then
+        have a mode axis.
 
     See Also
     --------
@@ -698,6 +704,7 @@ def probe_rescale_coordinates(
     name = 'probe_rescale_coordinates'
     order = contractions._read_order(order, name)
     _require_ragged(sample, name, 'sample')
+    _require_sample_members(sample, name)
     _require_probe_data(y, tuple(n + 1 for n in order), name, 'y')
     _require_ragged(scales, name, 'scales')
     _require_same_count(name, (('sample', sample), ('y', y), ('scales', scales)))   # paired mode by mode
@@ -749,11 +756,11 @@ def apply_rescale_coordinates(
     Raises
     ------
     TypeError
-        If ``order`` is not a tuple of integers, ``sample`` or ``scales`` is not a tuple or a list, or ``y`` is a
-        tuple, a list or a ``PackedVectors``.
+        If ``order`` is not a tuple of integers, ``sample`` or ``scales`` is not a tuple or a list, a member of
+        ``sample`` is not an array (numpy or jax), or ``y`` is a tuple, a list or a ``PackedVectors``.
     ValueError
-        If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, their counts differ, or ``y`` does not
-        lead with ``F`` exactly.
+        If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, their counts differ, a member of
+        ``sample`` is a number (it has no mode edge), or ``y`` does not lead with ``F`` exactly.
 
     See Also
     --------
@@ -784,6 +791,7 @@ def apply_rescale_coordinates(
     name = 'apply_rescale_coordinates'
     order = contractions._read_order(order, name)
     _require_ragged(sample, name, 'sample')
+    _require_sample_members(sample, name)
     _require_one_array(y, 'apply', name, 'y')
     _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, name, 'y')
     _require_ragged(scales, name, 'scales')

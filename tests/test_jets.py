@@ -712,7 +712,10 @@ class TestTheCarriedRefusals(unittest.TestCase):
     (``k6/prose_edits.md`` §0, rows C1 to C8): the exception type and the whole message, and each named fix run to its
     end against the call it names (equal values). The probe converters name ``unpack_vectors`` for one packed array
     and a ``PackedVectors``' ``.unpack()``; the apply and entries faces name their probe twin; the functions that take
-    both forms (``probe_data_metric``, ``affine_jet``) name both of a ``PackedVectors``' forms."""
+    both forms (``probe_data_metric``, ``affine_jet``) name a ``PackedVectors``' ``.unpack()`` (K7: they hold no
+    masks, so its ``.array``, whose padding may hold anything, is not a fix), and the full weight of a packed ``r``
+    states that its padding must be finite; their fixes are also run on hostile objects
+    (``test_the_named_fixes_on_hostile_PackedVectors``)."""
 
     def rows(self):
         rng = np.random.default_rng(40)
@@ -724,7 +727,6 @@ class TestTheCarriedRefusals(unittest.TestCase):
         packed, pv = packing.pack_vectors(y), ut3.PackedVectors.pack(y)
         unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)'
         pv_unpack = '; got a PackedVectors (its .unpack() is the ragged form)'
-        pv_both = '; got a PackedVectors (its .unpack() is the ragged form, its .array the packed one)'
         rows = []                                   # (label, call, exception, words, the fix, the call it names)
         # C1: the probe dual-jet converters and the probe preparation, the ragged form only
         for name, what, f in (('probe_jet_to_dual_jet', 'the jet',
@@ -755,14 +757,11 @@ class TestTheCarriedRefusals(unittest.TestCase):
                  TypeError, head + pv_unpack, lambda f=f: f(ut3.PackedVectors.pack(full).unpack()),
                  lambda f=f: f(full)),
             ]
-        # C3, C4: the probe metric takes both forms; a PackedVectors is told both
+        # C3, C4: the probe metric takes both forms; a PackedVectors is told its .unpack()
         metric = lambda r, w=None: jets.probe_data_metric(order, r, None, w, None)
         rows += [
             ('C3 probe_data_metric r a PackedVectors', lambda: metric(pv), TypeError,
-             'probe_data_metric: r is a tuple or a list of d arrays (ragged) or one packed array' + pv_both,
-             lambda: metric(pv.array), lambda: metric(packed)),
-            ('C3 probe_data_metric r a PackedVectors, the ragged fix', lambda: metric(pv), TypeError,
-             'probe_data_metric: r is a tuple or a list of d arrays (ragged) or one packed array' + pv_both,
+             'probe_data_metric: r is a tuple or a list of d arrays (ragged) or one packed array' + pv_unpack,
              lambda: metric(pv.unpack()), lambda: metric(y)),
             ('C4 probe_data_metric ragged r, the full weight a PackedVectors',
              lambda: metric(y, ut3.PackedVectors.pack(full)), TypeError,
@@ -775,7 +774,7 @@ class TestTheCarriedRefusals(unittest.TestCase):
             ('C4 probe_data_metric packed r, the full weight a PackedVectors',
              lambda: metric(packed, ut3.PackedVectors.pack(full)), TypeError,
              'probe_data_metric: the full weight is in the form of r, one packed array; got a PackedVectors (its '
-             '.array is the packed array)',
+             '.array is the packed array, whose padding must be finite: this function holds no masks)',
              lambda: metric(packed, ut3.PackedVectors.pack(full).array),
              lambda: metric(packed, packing.pack_vectors(full))),
         ]
@@ -825,18 +824,18 @@ class TestTheCarriedRefusals(unittest.TestCase):
                      'one array, (d,)+F or F; got a PackedVectors (with no weight, prepare_probe_derivative_data and '
                      'prepare_apply_derivative_data return the k! table)',
                      lambda: jets.prepare_apply_derivative_data(order, ya)[1], lambda: factorials(order)))
-        # C8: affine_jet takes both forms; a PackedVectors, in either place, is told both
+        # C8: affine_jet takes both forms; a PackedVectors, in either place, is told its .unpack()
         pw = ut3.PackedVectors.pack(ww)
         rows += [
             ('C8 affine_jet ww a PackedVectors', lambda: jets.affine_jet(pw, ww), TypeError,
-             'affine_jet: ww is a tuple or a list of d arrays (ragged) or one packed array' + pv_both,
+             'affine_jet: ww is a tuple or a list of d arrays (ragged) or one packed array' + pv_unpack,
              lambda: jets.affine_jet(pw.unpack(), ww), lambda: jets.affine_jet(ww, ww)),
             ('C8 affine_jet a direction a PackedVectors', lambda: jets.affine_jet(ww, pw), TypeError,
-             'affine_jet: direction 0 is a tuple or a list of d arrays (ragged) or one packed array' + pv_both,
+             'affine_jet: direction 0 is a tuple or a list of d arrays (ragged) or one packed array' + pv_unpack,
              lambda: jets.affine_jet(ww, pw.unpack()), lambda: jets.affine_jet(ww, ww)),
             ('C8 affine_jet no direction, ww a PackedVectors', lambda: jets.affine_jet(pw), TypeError,
-             'affine_jet: ww is a tuple or a list of d arrays (ragged) or one packed array' + pv_both,
-             lambda: jets.affine_jet(pw.array), lambda: jets.affine_jet(packing.pack_vectors(ww))),
+             'affine_jet: ww is a tuple or a list of d arrays (ragged) or one packed array' + pv_unpack,
+             lambda: jets.affine_jet(pw.unpack()), lambda: jets.affine_jet(ww)),
         ]
         return rows
 
@@ -847,6 +846,46 @@ class TestTheCarriedRefusals(unittest.TestCase):
                     call()
                 if fix is not None:
                     self.assertTrue(same_values(fix(), reference()))
+
+    def test_the_named_fixes_on_hostile_PackedVectors(self):
+        """K7 (S4): the fixes the words name, on ``PackedVectors`` with ``inf``, ``-inf`` and ``nan`` in the padding."""
+        rng = np.random.default_rng(40)
+        order = (2,)
+        y = [rng.standard_normal((3, 7, N)) for N in SHAPE]
+        full = [1.0 + rng.random((3, 1, N)) for N in SHAPE]
+        ww = [rng.standard_normal((7, N)) for N in SHAPE]
+        metric = lambda r, w=None: jets.probe_data_metric(order, r, None, w, None)
+
+        def hostile(vectors, finite):
+            """``PackedVectors.pack(vectors)`` with junk in every padded slot: finite, or inf, -inf and nan."""
+            pv = ut3.PackedVectors.pack(vectors)
+            a = np.array(pv.array, copy=True)
+            for i, N in enumerate(SHAPE):
+                n = a[i, ..., N:].size
+                a[i, ..., N:] = (1e3 * (1.0 + rng.random(n)) if finite else
+                                 np.resize([np.inf, -np.inf, np.nan], n)).reshape(a[i, ..., N:].shape)
+            self.assertTrue(finite or np.isnan(a).any() and np.isinf(a).any())     # the junk landed
+            return ut3.PackedVectors(a, pv.mode_sizes)
+
+        with self.subTest(row='C3'):
+            self.assertTrue(same_values(metric(hostile(y, False).unpack()), metric(y)))
+        with self.subTest(row='C8'):
+            self.assertTrue(same_values(jets.affine_jet(hostile(ww, False).unpack(), ww), jets.affine_jet(ww, ww)))
+            self.assertTrue(same_values(jets.affine_jet(ww, hostile(ww, False).unpack()), jets.affine_jet(ww, ww)))
+        r = np.zeros((3, 3, 7, max(SHAPE)))                                          # r packed, zero padding
+        for i, N in enumerate(SHAPE):
+            r[i, ..., :N] = y[i]
+        want = metric(y, full)
+        for finite in (True, False):
+            with self.subTest(row='C4c', junk='finite' if finite else 'inf and nan'), np.errstate(invalid='ignore'):
+                out = metric(r, hostile(full, finite).array)
+                self.assertTrue(same_values([out[i, ..., :N] for i, N in enumerate(SHAPE)], want))     # real slots
+                padding = np.concatenate([out[i, ..., N:].ravel() for i, N in enumerate(SHAPE)])
+                self.assertTrue(padding.size > 0)
+                if finite:
+                    self.assertTrue(np.all(padding == 0))
+                else:
+                    self.assertFalse(np.all(np.isfinite(padding)))                    # what the words warn of
 
 
 class TestTheModule(unittest.TestCase):

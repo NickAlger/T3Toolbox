@@ -28,7 +28,9 @@ The builders:
   element of ``C``;
 - :func:`uniform` -- the same fit on the uniform layout: the geometry ``from_point`` of the packed start, the batch
   ``pack_batch``-ed when its sample is ragged (an entries index given as one array is the packed form already), and
-  the start's bare supercore pair.
+  the start's bare supercore pair; ``junk`` (the default): junk in the padding of what it packs, ``inf``/``nan`` in
+  the packed members' edge and finite junk in the start's supercores (``tests/_hostile.py``); ``False`` for a test
+  whose subject is the zeros.
 """
 import dataclasses
 import typing as typ
@@ -40,6 +42,8 @@ import t3toolbox.backend.geometry as bgeo
 import t3toolbox.backend.jets as jets
 import t3toolbox.backend.uniform_fitting as uf
 from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
+
+import _hostile
 
 
 class Fit(typ.NamedTuple):
@@ -169,6 +173,7 @@ def uniform(
         ragged:      Fit,                            # the fit on the ragged layout (its geometry names the uniform one)
         ux,                                          # the UniformTuckerTensorTrain start (minimal ranks)
         sharing=None,
+        junk=True,                                   # junk in the padding of the packed batch and of the start
 ) -> typ.Tuple[Fit, typ.Tuple]:                      # (the uniform fit, the start's bare supercore pair)
     manifold = isinstance(ragged.geom, bgeo.ManifoldGeometryOps)
     cls = bgeo.UniformManifoldGeometryOps if manifold else bgeo.UniformCorewiseGeometryOps
@@ -176,7 +181,14 @@ def uniform(
     batch = ragged.batch
     if isinstance(batch.sample, (tuple, list)):                  # one array (an entries index) is packed already
         batch = uf.pack_batch(batch, ux.N)
-    return Fit(geom, ragged.oracle, batch, ragged.regularizer), (ux.data[0], ux.data[1])
+        if junk:                                                 # inf/nan in the edge of the members with one
+            edged = {'probe': ('sample', 'y', 'full_weight'), 'apply': ('sample',)}.get(batch.kind, ())
+            batch = dataclasses.replace(batch, **{name: _hostile.packed(getattr(batch, name), ux.shape)
+                                                  for name in edged if getattr(batch, name) is not None})
+    start = (ux.data[0], ux.data[1])
+    if junk:                                                     # finite junk in the start's padding
+        start = _hostile.point_pair(ux.data[0], ux.data[1], ux.shape, ux.data[3])
+    return Fit(geom, ragged.oracle, batch, ragged.regularizer), start
 
 
 def old_vocabulary(
@@ -206,20 +218,27 @@ def old_vocabulary(
 def frontend_batch(
         batch:  LeastSquaresBatch,            # a backend batch (ragged), as the harness makes them
         x=None,                               # the point it goes to: a UniformTuckerTensorTrain -> packed to its N
+        junk=True,                            # junk in the padding of the packed members
 ):                                            # the frontend t3toolbox.fitting.LeastSquaresBatch of the same members
     """The frontend batch of a backend batch, for a frontend entry (``fitting.local_model``, the frontend optimizers):
     the same members (K4: the frontend takes its own batch and hands the backend its ``.data``), packed with
     ``pack(N=x.N)`` for a uniform point when its sample is ragged (what the frontend did with a ragged backend batch:
     ``pack_batch(batch, x.N)``); an entries index given as one array ``(d,) + W`` is the packed form already (the
     uniform layer's index), so such a batch is handed over as it is. The backend calls of the harness keep the backend
-    batch."""
+    batch. ``junk`` (the default): ``inf``/``nan`` in the padding of the members it packs (``tests/_hostile.py``);
+    ``False`` for a test whose subject is the zeros."""
     import t3toolbox.fitting as fitting
     import t3toolbox.uniform_tucker_tensor_train as ut3
     front = fitting.LeastSquaresBatch(batch.kind, batch.order, batch.sample, batch.y, block_weight=batch.block_weight,
                                       full_weight=batch.full_weight, minibatch_scale=batch.minibatch_scale,
                                       drawn_indices=batch.drawn_indices)
     if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(batch.sample, (tuple, list)):
-        return front.pack(N=x.N)
+        packed = front.pack(N=x.N)
+        if not junk:
+            return packed
+        return dataclasses.replace(packed, **{name: _hostile.packed_vectors(getattr(packed, name))
+                                              for name in ('sample', 'y', 'full_weight')
+                                              if isinstance(getattr(packed, name), ut3.PackedVectors)})
     return front
 
 

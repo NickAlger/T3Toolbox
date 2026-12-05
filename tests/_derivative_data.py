@@ -16,7 +16,8 @@ This serves the tests that still fit with the old call form of the frontend opti
 derivative coordinates. The plan's prescription, section 5.3, P13.
 
 On a uniform object the merged method takes a ``PackedVectors`` (K4): a ragged sample or residual is packed to the
-object's ``N`` and a probe-type result is read back ragged; one packed array is passed on as given (the old form).
+object's ``N``, with junk in its padding (``tests/_hostile.py``), and a probe-type result is read back ragged; one
+packed array is passed on as given (the old form).
 """
 import math
 
@@ -26,6 +27,8 @@ import t3toolbox.backend.jets as jets
 import t3toolbox.backend.packing as packing
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
+
+import _hostile
 
 
 def _factorials(n):
@@ -48,11 +51,13 @@ def _jet(kind, sample, pp, shape):
     return kind, jets.affine_jet(sample, pp)
 
 
-def _packed(value, N, order=()):
+def _packed(value, N, order=(), junk=True):
     """A per-mode value for a uniform method: ragged, ``PackedVectors.pack(value, N=N, order=order)``; anything
-    else (one packed array, the old form) as given."""
+    else (one packed array, the old form) as given. ``junk`` (the default): ``inf``/``nan`` in the padding of what
+    it packs (``tests/_hostile.py``); ``False`` for a test whose subject is the zeros."""
     if isinstance(value, (tuple, list)):
-        return ut3.PackedVectors.pack(value, N=N, order=order)
+        packed = ut3.PackedVectors.pack(value, N=N, order=order)
+        return _hostile.packed_vectors(packed) if junk else packed
     return value
 
 

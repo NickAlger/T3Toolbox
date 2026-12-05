@@ -30,6 +30,9 @@
 8. **The cast** (`TestTheCast`): a float64 ``1e200`` in the padding of the data of a float32 frame is never cast.
 9. **The dense reference** (`TestAgainstTheDenseReference`): the packed data-space steps against
    ``sampling_definitions``, which shares no code with the engine.
+10. **The carried cases** (`TestTheCarriedCases`, K7): a frame padded to unequal left and right TT widths against
+    ragged, every name that reads the right store or ``H``; the one-hot ``'w'``'s dtype; 0/1 float masks bitwise the
+    boolean ones; an entries index at ``W = (0,)``.
 
 numpy only; the jit and sharding cases are in ``test_dispatch.py`` and ``test_contractions_sharding.py``.
 """
@@ -48,6 +51,11 @@ import t3toolbox.backend.packing as packing
 import t3toolbox.backend.sampling_variables as sv
 import t3toolbox.backend.ut3_operations as ut3_operations
 import t3toolbox.backend.sampling_definitions as dense
+import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.ut3_conversions as ut3_conversions
+import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.manifold as t3m
+import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.common import prefix_mask
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -104,7 +112,7 @@ class UniformCase:
     (their names: ``'D'``, ``'U'``, ``'L'``, ``'R'``, ``'Vc'``, ``'V'``, ``'H'``, ``'D_dot'``, ``'L_dot'``, ``'w'``,
     ``'y'``, ``'full_weight'``; None: all), zero in the others."""
 
-    def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0, junk='finite', junk_in=None):
+    def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0, junk='hostile', junk_in=None):
         rng = np.random.default_rng(seed)
         self.junk, self.junk_in = junk, junk_in
         self.kind, self.C, self.K, self.order, self.call, self.W = kind, C, K, order, call, W
@@ -496,8 +504,9 @@ class TestKpAtTTSlack(unittest.TestCase):
     (every input masked on entry, every output on exit; the real blocks are right as long as every OTHER operand is
     masked), so each permanent negative control removes one entry family AND the exit mask: without the directions'
     masks the frame's padding of ``mu_dot`` is not zero; without the sample's mask on ``N``, that of ``Kp``. The
-    controls keep finite junk (the case's default): with ``inf`` or ``nan`` there a missing entry selection would fail
-    on the junk itself, not on the padding it leaves, so the controls would test nothing of the layering."""
+    controls keep finite junk (each builds its own case with ``junk='finite'``; the check takes the hostile default):
+    with ``inf`` or ``nan`` there a missing entry selection would fail on the junk itself, not on the padding it
+    leaves, so the controls would test nothing of the layering."""
 
     NAMES = ('Kp', 'mu_dot', 'nu_L_tilde_dot')
     KIND, ORDER, F_IN = 'probe', (2,), (2,)                     # the kind, its jet shape, its input jets' jet sizes
@@ -519,6 +528,8 @@ class TestKpAtTTSlack(unittest.TestCase):
     def test_without_the_directions_and_exit_masks_the_padding_is_not_zero(self):
         """The directions' masks are the first layer: with them alone (no exit mask) everything is right; without them
         and without the exit mask, the directions' values in the frame's padding reach the padding of ``mu_dot``."""
+        self.case = UniformCase(self.KIND, (2,), (), True, True, self.ORDER, self.F_IN, '_manifold', seed=16,
+                                junk='finite')                      # a negative control: finite junk (K5 F8)
         identity = lambda name, value, setting: value
         with unittest.mock.patch.object(sv, '_mask_variable', identity):
             self.check()                                                    # the entry masks alone suffice
@@ -531,6 +542,8 @@ class TestKpAtTTSlack(unittest.TestCase):
         """The masks are layered: the exit mask is the second layer behind the sample's mask on ``N`` (with the sample
         masked, the ``V`` readouts' padded columns are already zero). Without both, the garbage in the sample's mode
         padding reaches the padding of ``Kp``."""
+        self.case = UniformCase(self.KIND, (2,), (), True, True, self.ORDER, self.F_IN, '_manifold', seed=16,
+                                junk='finite')                      # a negative control: finite junk (K5 F8)
         table = dict(sv._UNIFORM_MASKS, w=())
         with unittest.mock.patch.object(sv, '_UNIFORM_MASKS', table):
             self.check()                                                    # the exit mask alone suffices
@@ -711,6 +724,134 @@ class TestTheUniformStackCheck(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'the up mask has shape'):
             sv.sampling_variables('probe', (D, U, L, R, shape, (down, up[:, :1], left, right)), self.case.sample,
                                   ('z',))
+
+
+def ragged_shape_match(test, uniform, ragged, label, rtol=1e-12):
+    '''A uniform output against the ragged one: an array of d entries (per mode, per site) against a list of d arrays,
+    each ragged array the leading block of its entry (a prefix of every axis, read off the RAGGED shape) and the rest
+    exactly zero; anything else (a number, an apply or entries array) the same shape and close.'''
+    if isinstance(uniform, (tuple, list)):
+        for k, (u, r) in enumerate(zip(uniform, ragged)):
+            ragged_shape_match(test, u, r, '%s[%d]' % (label, k), rtol)
+        return
+    if isinstance(ragged, (tuple, list)):
+        test.assertEqual(len(uniform), len(ragged), label)
+        for i, r in enumerate(ragged):
+            u = np.asarray(uniform[i])
+            real = tuple(slice(0, n) for n in np.shape(r))
+            test.assertEqual(u.ndim, np.ndim(r), label)
+            test.assertTrue(np.allclose(u[real], r, rtol=rtol, atol=rtol * max(1.0, float(np.max(np.abs(r)))),
+                                        equal_nan=False), '%s, element %d' % (label, i))
+            rest = np.ones(u.shape, dtype=bool)
+            rest[real] = False
+            test.assertTrue(np.all(u[rest] == 0), '%s, element %d: the padding' % (label, i))
+        return
+    test.assertEqual(np.shape(uniform), np.shape(ragged), label)
+    test.assertTrue(np.allclose(uniform, ragged, rtol=rtol, atol=rtol), label)
+
+
+class TestTheCarriedCases(unittest.TestCase):
+    '''K7: the cases earlier slices carried (decisions 153, K2, K3), each on objects built by the library's converters
+    from a ragged tensor, against the ragged engine or written-out values.'''
+
+    SHAPE = (4, 5, 3)
+
+    def setUp(self):
+        np.random.seed(0)
+        self.rng = np.random.default_rng(0)
+        self.x = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1))
+        self.rf = t3m.MANIFOLD.frame(self.x)
+        self.rv = t3m.MANIFOLD.randn(self.rf).variations
+
+    def test_unequal_padded_bond_widths(self):
+        """Decision 153: a frame whose left and right TT widths differ, every width its own (``N=7, nD=4, nU=5, rL=3,
+        rR=5``; the converters' defaults pad both to the same), and its variations at the same widths: every name of
+        the manifold call that reads the right store or ``H``, per kind, against the ragged engine (a reader that took
+        one width for the other would not run, or would read another block)."""
+        widths = dict(N=7, nD=4, nU=5, rL=3, rR=5)
+        uf = ufv_conversions.t3frame_to_ut3frame(self.rf.data, **widths)
+        uv = ufv_conversions.t3variations_to_ut3variations(self.rv.data, **widths)
+        self.assertEqual((uf[2].shape[-3], uf[3].shape[-3], uv[1].shape[-3], uv[1].shape[-1]), (3, 5, 3, 5))
+        names = ('z', 'r', 'f', 'r_block_sumsq', 'g', 'Jp', 'Jp_norm_sq', 'JtJp')
+        ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
+        index = tuple(self.rng.integers(0, n, size=6) for n in self.SHAPE)
+        y_probe = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
+        y = self.rng.standard_normal(6)
+        cases = (('probe', ww, packing.pack_vectors(ww, N=7), y_probe, packing.pack_vectors(y_probe, N=7)),
+                 ('apply', ww, packing.pack_vectors(ww, N=7), y, y),
+                 ('entries', index, packing.pack_index(index), y, y))
+        for kind, sample, packed, y_ragged, y_packed in cases:
+            got = sv.sampling_variables(kind, uf, packed, names, y=y_packed, variations=uv[:2])
+            want = sv.sampling_variables(kind, self.rf.data, sample, names, y=y_ragged, variations=self.rv.data)
+            for name, u, r in zip(names, got, want):
+                with self.subTest(kind=kind, name=name):
+                    ragged_shape_match(self, u, r, name)
+
+    def test_the_uniform_one_hot_w_is_in_the_result_dtype(self):
+        """Decision 153: entries' one-hot ``'w'`` on the uniform layout is in the result dtype, as the ragged engine's
+        members: float32 on a float32 point, float64 on a float64 one, float32 with a float64 ``y`` on a float32
+        point (the lowest floating precision of the counted inputs)."""
+        point = ut3_conversions.t3_to_ut3(self.x.data, N=7)
+        index = tuple(np.array([0, 1, 2]) for _ in self.SHAPE)
+        for dtype in (np.float32, np.float64):
+            u = (point[0].astype(dtype), point[1].astype(dtype)) + tuple(point[2:])
+            r = tuple(tuple(c.astype(dtype) for c in cores) for cores in self.x.data)
+            with self.subTest(point=np.dtype(dtype).name):
+                (w,) = sv.sampling_variables('entries', u, packing.pack_index(index), ('w',))
+                (w_ragged,) = sv.sampling_variables('entries', r, index, ('w',))
+                self.assertEqual(w.dtype, np.dtype(dtype))
+                self.assertEqual({a.dtype for a in w_ragged}, {np.dtype(dtype)})
+            with self.subTest(point=np.dtype(dtype).name, y='float64'):
+                w, f = sv.sampling_variables('entries', u, packing.pack_index(index), ('w', 'f'),
+                                             y=np.zeros(3, dtype=np.float64))
+                self.assertEqual((w.dtype, np.asarray(f).dtype), (np.dtype(dtype),) * 2)
+
+    def test_float_0_1_masks_are_the_boolean_masks(self):
+        """Decision 153: masks given as float 0/1 arrays (a backend user's; the frontend refuses them) select as the
+        boolean masks do: every output bitwise the boolean masks' call, with ``inf``, ``-inf`` and ``nan`` in the
+        padding of both supercores (so a product by a 0.0 mask would show)."""
+        B, G, shape, (tucker_edge, tt_edge) = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)
+        hostile = []
+        for supercore, cores in ((B, self.x.data[0]), (G, self.x.data[1])):
+            real = np.zeros(supercore.shape, dtype=bool)
+            for i, core in enumerate(cores):
+                real[(i,) + tuple(slice(0, n) for n in core.shape)] = True
+            self.assertTrue(np.any(~real))
+            junk = np.resize([np.inf, -np.inf, np.nan], supercore.size).reshape(supercore.shape)
+            hostile.append(np.where(real, supercore, junk))
+        ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
+        y = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
+        names = ('z', 'r', 'f', 'g')
+        call = lambda masks: sv.sampling_variables('probe', (hostile[0], hostile[1], shape, masks),
+                                                   packing.pack_vectors(ww, N=7), names,
+                                                   y=packing.pack_vectors(y, N=7))
+        want = call((tucker_edge, tt_edge))
+        got = call((tucker_edge.astype(np.float64), tt_edge.astype(np.float64)))
+        for name, a, b in zip(names, got, want):
+            with self.subTest(name=name):
+                for u, v in zip(defs_arrays(a), defs_arrays(b)):
+                    self.assertTrue(np.all(np.isfinite(u)))
+                    self.assertTrue(np.array_equal(u, v))
+
+    def test_an_entries_index_at_W_0(self):
+        """K2, K3: an index of no grid point, ``W = (0,)``, on both layers and both frontends: ``z`` of shape ``(0,)``,
+        ``f`` zero, the blocks of ``g`` exactly zero; probe at ``W = (0,)`` likewise."""
+        ux = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=7)
+        point = ut3_conversions.t3_to_ut3(self.x.data, N=7)
+        index = tuple(np.zeros((0,), dtype=int) for _ in self.SHAPE)
+        for layout, p, idx in (('ragged', self.x.data, index), ('uniform', point, packing.pack_index(index))):
+            with self.subTest(layout=layout, kind='entries'):
+                z, f, g = sv.sampling_variables('entries', p, idx, ('z', 'f', 'g'), y=np.zeros((0,)))
+                self.assertEqual((np.shape(z), np.shape(f), float(f)), ((0,), (), 0.0))
+                self.assertTrue(all(np.all(a == 0) for a in defs_arrays(g)))
+            ww = [np.zeros((0, n)) for n in self.SHAPE]
+            with self.subTest(layout=layout, kind='probe'):
+                sample = ww if layout == 'ragged' else packing.pack_vectors(ww, N=7)
+                (z,) = sv.sampling_variables('probe', p, sample, ('z',))
+                self.assertEqual([np.shape(a) for a in z] if layout == 'ragged' else np.shape(z),
+                                 [(0, n) for n in self.SHAPE] if layout == 'ragged' else (3, 0, 7))
+        self.assertEqual(np.shape(self.x.entries(index)), (0,))
+        self.assertEqual(np.shape(ux.entries(packing.pack_index(index))), (0,))
 
 
 if __name__ == '__main__':

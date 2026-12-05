@@ -21,8 +21,10 @@ down) with tangents in and out. The geometry is one of
 Every input and output is a :py:class:`~t3toolbox.manifold.T3Tangent` (``UT3Tangent``) at ``model.frame`` --
 including the **corewise** case, where the tangent lives at the non-orthonormal frame ``(B,G,G,G)`` (a core
 perturbation; see :py:class:`~t3toolbox.manifold.CorewiseGeometry`). Build trial steps at ``model.frame``
-(e.g. ``geometry.randn(model.frame)``); a step at a different frame raises the numerical same-frame guard
-(skipped under ``safety.unsafe()`` / a jax trace), like :py:class:`~t3toolbox.manifold.T3Tangent`.
+(e.g. ``geometry.randn(model.frame)``); a step at a different frame is refused by the same-frame guard, like
+:py:class:`~t3toolbox.manifold.T3Tangent`'s: other core shapes, mode sizes or rank masks always (a structural check,
+in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the real slots by a numerical check
+(made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
 
 The model's build makes one oracle query and keeps what it computed (``held``); each action is one more query
 at the same frame on the same batch with it. ``LocalModel`` is a registered jax pytree (the backend model is
@@ -83,6 +85,7 @@ import t3toolbox.backend.packing as packing
 import t3toolbox.backend.jets as backend_jets
 import t3toolbox.backend.fv_conversions as fv_conversions
 import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.ufv_masking as ufv_masking
 import t3toolbox.backend.common as common
 from t3toolbox.backend.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
 from t3toolbox.backend.jets import (                # reachable here under their backend names
@@ -493,12 +496,10 @@ def _sample_widths(
 ) -> typ.Tuple[int, ...]:                  # (N_0, ..., N_{d-1}): the last axis of each member
     """The mode sizes read off a ragged sample, its form first: the container (``jets._require_ragged``: a single
     array names :py:func:`~t3toolbox.backend.packing.unpack_vectors`, a ``PackedVectors`` its ``.unpack()``), then
-    each member's axis (a member with none, a number, has no width to read: a ``ValueError``)."""
+    each member by ``jets._require_sample_members`` (one that is not an array, a ``TypeError``; one with no axis, a
+    number, has no width to read: a ``ValueError``)."""
     backend_jets._require_ragged(sample, name, 'sample')
-    for i, w_PWo in enumerate(sample):
-        if np.ndim(w_PWo) == 0:
-            raise ValueError('%s: sample (mode %d) has shape (); an input jet has at least one axis, its mode edge last'
-                             % (name, i))
+    backend_jets._require_sample_members(sample, name)
     return tuple(np.shape(w_PWo)[-1] for w_PWo in sample)
 
 
@@ -553,7 +554,8 @@ def probe_rescale_coordinates(
     Raises
     ------
     TypeError
-        If ``sample``, ``y`` or ``scales`` is not a tuple or a list, or ``order`` is not a tuple of integers.
+        If ``sample``, ``y`` or ``scales`` is not a tuple or a list, a member of ``sample`` is not an array (numpy
+        or jax), or ``order`` is not a tuple of integers.
     ValueError
         If a member of ``sample`` has no axis, ``scales`` is not one vector of ``Ni`` scales per mode, ``y`` has
         another count than the sample, or an array of ``y`` another mode size; or (from the backend function) a jet
@@ -635,8 +637,8 @@ def apply_rescale_coordinates(
     Raises
     ------
     TypeError
-        If ``sample`` or ``scales`` is not a tuple or a list, ``y`` is a tuple, a list or a ``PackedVectors``, or
-        ``order`` is not a tuple of integers.
+        If ``sample`` or ``scales`` is not a tuple or a list, a member of ``sample`` is not an array (numpy or jax),
+        ``y`` is a tuple, a list or a ``PackedVectors``, or ``order`` is not a tuple of integers.
     ValueError
         If a member of ``sample`` has no axis, or ``scales`` is not one vector of ``Ni`` scales per mode; or (from the
         backend function) a jet shape entry is negative, ``sample`` has no mode, or ``y`` does not lead with ``F``
@@ -685,10 +687,21 @@ def _is_uniform_frame(frame) -> bool:
 def _require_at_frame(frame, p) -> None:
     '''Same-frame guard: a trial tangent must live at the model's frame. The ``is`` fast-path, else a
     NUMERICAL frame compare (safe mode, eager-only; skips under ``safety.unsafe()`` / a jax trace), like
-    ``T3Tangent``'s same-tangent-space guard. On the uniform layer the compare is on the four supercores
-    (``frame.data[:4]``) -- the full ``.data`` carries the int-tuple ``shape`` that safety's array compare
-    cannot take -- mirroring ``UT3Tangent._check_same_tangent_space``.'''
-    a, b = (frame.data[:4], p.frame.data[:4]) if _is_uniform_frame(frame) else (frame.data, p.frame.data)
+    ``T3Tangent``'s same-tangent-space guard. On the uniform layer, as in ``UT3Tangent``'s guard and
+    ``stack_tangents``: once the four supercores' shapes agree (frames padded to other widths are refused below, as
+    of different core shapes), the mode sizes and the rank masks are compared (structural, always: different masks
+    are a different tangent space), then the four supercores masked (``ufv_masking.ufv_apply_frame_masks``), since
+    the tangent space depends only on the real slots and frames equal up to don't-care padding are the same frame.'''
+    if _is_uniform_frame(frame) and isinstance(p.frame, ubv.UT3Frame):
+        same_shapes = all(np.shape(u) == np.shape(v) for u, v in zip(p.frame.data[:4], frame.data[:4]))
+        if p.frame is not frame and same_shapes and (tuple(p.frame.shape) != tuple(frame.shape)
+                                                     or p.frame.masks != frame.masks):
+            raise ValueError("trial tangent must live at the model's frame: its frame has %s, a different tangent "
+                             'space' % ('other mode sizes (%s vs %s)' % (tuple(p.frame.shape), tuple(frame.shape))
+                                        if tuple(p.frame.shape) != tuple(frame.shape) else 'other rank masks'))
+        a, b = ufv_masking.ufv_apply_frame_masks(frame.data), ufv_masking.ufv_apply_frame_masks(p.frame.data)
+    else:
+        a, b = (frame.data[:4], p.frame.data[:4]) if _is_uniform_frame(frame) else (frame.data, p.frame.data)
     if p.frame is not frame:
         # structural first, always: different core shapes are different tangent spaces whatever the values
         # (the numerical compare below is skipped under unsafe()/jit and must not be the only guard)
@@ -809,8 +822,9 @@ class LocalModel:
     ``gradient``, ``jacobian``, ``residual``, ``gn_hessian``, ``gn_quadratic``, ``objective_value`` and
     :py:meth:`retract` mean the same in both modes. Each action is one query of the oracle at the model's frame, on
     its batch, with the ``held`` of its build (:py:class:`~t3toolbox.backend.optimizers.LocalModel`). A trial step
-    must be a tangent at :py:attr:`frame` (the same-frame guard, numerical, skipped under ``safety.unsafe()`` and a
-    jax trace).
+    must be a tangent at :py:attr:`frame`. The same-frame guard refuses other core shapes, mode sizes or rank masks
+    always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the
+    real slots by a numerical check (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
 
     Examples
     --------
