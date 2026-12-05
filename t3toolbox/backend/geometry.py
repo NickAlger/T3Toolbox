@@ -429,14 +429,13 @@ class ManifoldGeometryOps(ValueHashedFields):
             alternate:           bool  = ALIGN_ALTERNATE,
             seed:                int   = ZERO_FRAME_SEED,
             use_jit:             bool  = False,             # passed to the loop
-            timing:              bool  = False,             # True: a third element, the seconds per pass
-    ) -> typ.Union[
-        typ.Tuple[
-            typ.Tuple,                 # the aligned frame of x0
-            typ.Tuple,                 # its centers (Vc, Hc): the old point's, zero-padded (zeros from the zero tensor)
-            typ.Tuple[NDArray, ...],   # movements, one per pass, each shape=C
-        ],
-        typ.Tuple[typ.Tuple, typ.Tuple, typ.Tuple[NDArray, ...], typ.Tuple[float, ...]],   # timing=True: the three, then the seconds per pass
+            timing:              bool  = False,             # True: the fourth element is the seconds per pass
+    ) -> typ.Tuple[
+        typ.Tuple,                              # the aligned frame of x0
+        typ.Tuple,                              # its centers (Vc, Hc): the old point's, zero-padded (zeros from the
+                                                #   zero tensor)
+        typ.Tuple[NDArray, ...],                # movements, one per pass, each shape=C
+        typ.Optional[typ.Tuple[float, ...]],    # the seconds per pass (() when no pass runs); None unless timing
     ]:
         """The aligned padded frame of ``x0`` from ``x_old``
         (:py:func:`~t3toolbox.backend.padded_frames.fv_aligned_padded_frame`), with its centers, as :py:meth:`frame`
@@ -444,8 +443,9 @@ class ManifoldGeometryOps(ValueHashedFields):
         old frame bitwise in its leading slots and ``x0`` has zero coordinates on the new slots, so these are centers
         of the aligned frame; from the zero tensor they are zeros.
 
-        ``timing=True`` adds the seconds per pass (``()`` when no pass runs), each from a synchronized start to a
-        synchronized end; the frame, centers and movements are those of ``timing=False``, bitwise."""
+        Four elements always: the fourth is ``None`` unless ``timing=True``, which gives the seconds per pass (``()``
+        when no pass runs), each from a synchronized start to a synchronized end; the frame, centers and movements are
+        those of ``timing=False``, bitwise."""
         tucker = tuple(int(B.shape[-2]) for B in x0[0])
         tt = (int(x0[1][0].shape[-3]),) + tuple(int(G.shape[-1]) for G in x0[1])
         point = x0 if x_old is None else x_old
@@ -463,7 +463,7 @@ class ManifoldGeometryOps(ValueHashedFields):
         frame, movements, seconds = padded_frames._fv_aligned_padded_frame(old, tucker, tt, hint, project, **options,
                                                                            timing=timing)
         centers = padded_frames._fv_padded_centers(old_centers, frame)
-        return (frame, centers, movements, seconds) if timing else (frame, centers, movements)
+        return frame, centers, movements, seconds
 
     def require_frame_structure(
             self,
@@ -978,23 +978,24 @@ class UniformManifoldGeometryOps(ValueHashedFields):
             alternate:           bool  = ALIGN_ALTERNATE,
             seed:                int   = ZERO_FRAME_SEED,
             use_jit:             bool  = False,             # passed to the loop (the whole-loop jit)
-            timing:              bool  = False,             # True: a third element, the seconds per pass (None under use_jit)
-    ) -> typ.Union[
-        typ.Tuple[
-            typ.Tuple,   # the aligned frame of x0 at the widths of self.var_masks, prefix masks
-            typ.Tuple,   # its centers (Vc_sc, Hc_sc): the old point's, zero-padded (zeros from the zero tensor)
-            NDArray,     # movements, (max_passes,)+C, NaN after the last pass
-        ],
-        typ.Tuple[typ.Tuple, typ.Tuple, NDArray, typ.Optional[typ.Tuple[float, ...]]],   # timing=True: the three, then the seconds per pass
+            timing:              bool  = False,             # True: the fourth element is the seconds per pass
+    ) -> typ.Tuple[
+        typ.Tuple,                              # the aligned frame of x0 at the widths of self.var_masks, prefix masks
+        typ.Tuple,                              # its centers (Vc_sc, Hc_sc): the old point's, zero-padded (zeros from
+                                                #   the zero tensor)
+        NDArray,                                # movements, (max_passes,)+C, NaN after the last pass
+        typ.Optional[typ.Tuple[float, ...]],    # the seconds per pass (() when no pass runs); None unless timing, and
+                                                #   under use_jit
     ]:
         """The aligned padded frame of ``x0`` from ``x_old``
         (:py:func:`~t3toolbox.backend.uniform_padded_frames.ufv_aligned_padded_frame`), with its centers as the two
         supercores :py:meth:`frame` returns: the old point's centers in the leading real slots, zeros elsewhere (zeros
         from the zero tensor), as on the ragged layout (:py:meth:`ManifoldGeometryOps.aligned_padded_frame`).
 
-        ``timing=True`` adds the seconds per pass (``()`` when no pass runs), each from a synchronized start to a
-        synchronized end; under ``use_jit`` the whole loop is one program and the fourth element is ``None``. The
-        frame, centers and movements are those of ``timing=False``, bitwise."""
+        Four elements always: the fourth is ``None`` unless ``timing=True``, which gives the seconds per pass (``()``
+        when no pass runs), each from a synchronized start to a synchronized end; under ``use_jit`` the whole loop is
+        one program and the fourth element is ``None`` then too. The frame, centers and movements are those of
+        ``timing=False``, bitwise."""
         tucker, tt = (np.asarray(m).sum(axis=-1) for m in self.masks)
         C = self.stack_shape(x0)
         N = int(x0[0].shape[-1])
@@ -1016,7 +1017,7 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         frame, movements, seconds = uniform_padded_frames._ufv_aligned_padded_frame(old, tucker, tt, hint, project,
                                                                                     widths, **options, timing=timing)
         centers = _ufv_padded_centers(old_centers, frame)
-        return (frame, centers, movements, seconds) if timing else (frame, centers, movements)
+        return frame, centers, movements, seconds
 
     def require_frame_structure(
             self,

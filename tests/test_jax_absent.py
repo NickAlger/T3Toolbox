@@ -203,9 +203,7 @@ with warnings.catch_warnings():
             on_numpy(fitting.entries_data_metric(y, blocks, full, 2.0))
         else:
             on_numpy(getattr(fitting, kind + '_data_metric')(order, y, blocks, full, 2.0))
-        if kind == 'entries':                                                   # the converters: no successor
-            on_numpy(jets.taylor_to_derivatives(kind, order, jets.derivatives_to_taylor(kind, order, y)))
-        else:
+        if kind != 'entries':                                                   # the converters (entries: none)
             on_numpy({'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[kind](
                 order, {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}[kind](
                     order, y)))

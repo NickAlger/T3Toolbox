@@ -34,15 +34,20 @@ Preparing data, and the jet helpers
 The functions a user calls before fitting are reachable here under their backend names, so that a fit needs no
 import from ``t3toolbox.backend``:
 
-  * derivative data to the library's Taylor coefficients: :py:func:`derivatives_to_taylor`,
-    :py:func:`taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
+  * derivative data to the library's Taylor coefficients: :py:func:`probe_derivatives_to_taylor`,
+    :py:func:`apply_derivatives_to_taylor`, their reverses :py:func:`probe_taylor_to_derivatives` and
+    :py:func:`apply_taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
     :py:func:`prepare_probe_derivative_data` / :py:func:`prepare_apply_derivative_data`, which do the data, the
     validation data and the block weight in one call (:py:mod:`t3toolbox.backend.jets`);
-  * badly scaled data: :py:func:`data_block_norms`, :py:func:`equalizing_weight`, :py:func:`rescale_direction`
-    and :py:func:`t3_unscale_coordinates` (:py:mod:`t3toolbox.backend.data_preparation`), and this module's own
-    :py:func:`rescale_coordinates`, which checks the form of the scales (one per coordinate) and then calls the
+  * badly scaled data: :py:func:`probe_data_block_norms`, :py:func:`apply_data_block_norms`,
+    :py:func:`entries_data_block_norms`, :py:func:`equalizing_weight`, :py:func:`probe_rescale_direction`,
+    :py:func:`apply_rescale_direction` and :py:func:`t3_unscale_coordinates`
+    (:py:mod:`t3toolbox.backend.data_preparation`), and this module's own :py:func:`probe_rescale_coordinates` and
+    :py:func:`apply_rescale_coordinates`, which check the form of the scales (one per coordinate) and then call the
     backend function of the same name, which does not; a tensor fitted in rescaled coordinates also has the
     method ``x.unscale_coordinates(scales)``, which makes the same check;
+  * the kind is in each name; the functions take the ragged form, and refuse a ``PackedVectors``, naming its
+    ``.unpack()``: prepare the data ragged, then pack the batch once;
   * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
     ``gamma * block_weight**2 * full_weight**2 * r``, what a transpose is applied to for the gradient of a weighted
     fit (a batch has the metric of its kind as the method ``batch.data_metric(r)``);
@@ -81,8 +86,6 @@ import t3toolbox.backend.ufv_conversions as ufv_conversions
 import t3toolbox.backend.common as common
 from t3toolbox.backend.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
 from t3toolbox.backend.jets import (                # reachable here under their backend names
-    derivatives_to_taylor,
-    taylor_to_derivatives,
     probe_derivatives_to_taylor,
     apply_derivatives_to_taylor,
     probe_taylor_to_derivatives,
@@ -98,12 +101,10 @@ from t3toolbox.backend.jets import (                # reachable here under their
 )
 import t3toolbox.backend.data_preparation as backend_preparation
 from t3toolbox.backend.data_preparation import (    # reachable here under their backend names
-    data_block_norms,
     probe_data_block_norms,
     apply_data_block_norms,
     entries_data_block_norms,
     equalizing_weight,
-    rescale_direction,
     probe_rescale_direction,
     apply_rescale_direction,
     t3_unscale_coordinates,
@@ -113,16 +114,15 @@ from t3toolbox.backend.common import *
 __all__ = ['LocalModel', 'local_model',
            'LeastSquaresOracle', 'LeastSquaresBatch',
            # derivative data and the data metric (the backend functions)
-           'derivatives_to_taylor', 'taylor_to_derivatives', 'derivative_block_weight_to_taylor',
            'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
-           'apply_taylor_to_derivatives',
+           'apply_taylor_to_derivatives', 'derivative_block_weight_to_taylor',
            'prepare_probe_derivative_data', 'prepare_apply_derivative_data',
            'probe_data_metric', 'apply_data_metric', 'entries_data_metric',
            # the input jets (the backend functions)
            'affine_jet', 'index_to_one_hot',
-           # preparing the data of a fit (the backend functions, and this module's own rescale_coordinates)
-           'data_block_norms', 'equalizing_weight', 'rescale_direction', 'rescale_coordinates',
-           'probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms',
+           # preparing the data of a fit (the backend functions, and this module's own probe_ and
+           # apply_rescale_coordinates)
+           'probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms', 'equalizing_weight',
            'probe_rescale_direction', 'apply_rescale_direction',
            'probe_rescale_coordinates', 'apply_rescale_coordinates',
            't3_unscale_coordinates']
@@ -487,87 +487,19 @@ class LeastSquaresBatch:
         return self.data.n_measurements
 
 
-def rescale_coordinates(
-        kind:    str,                      # 'probe' | 'apply'
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        sample:  typ.Any,                  # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        y:       typ.Any,                  # Y*, the data: probe len=d, elm_shape=F+W+(Ni,); apply F+W
-        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
-) -> typ.Tuple[
-        typ.Any,                           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
-                                           #   scales
-        typ.Any,                           # y: Y*; for probe, mode i's data divided by scales[i]; for apply, as given
-]:
-    """Rescale the coordinates of each mode: the inputs times ``scales``, the probe data divided by them.
-
-    The frontend's function over :py:func:`t3toolbox.backend.data_preparation.rescale_coordinates`, with the
-    same arguments and the same result (its docstring has the mathematics and an example): coordinate ``j`` of
-    mode ``i`` of every slot of every input jet is multiplied by ``scales[i][j]``, and for the probe kind the data of
-    mode ``i`` are divided by ``scales[i]``. This changes the unknowns: after the fit,
-    ``x.unscale_coordinates(scales)`` gives the fitted tensor in the original coordinates.
-
-    **What this function adds is the check of ``scales``**, which the backend function does not make: one
-    vector of ``Ni`` scales per mode, with the mode sizes read off the sample (the last axis of each ``ww[i]``).
-    Scales of a wrong count, of a wrong length for a mode (a length of 1 included) or that are not vectors
-    raise a ``ValueError`` here, through
-    :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`, where the backend function would
-    silently drop a mode or broadcast. The check is structural, so it is made always: in safe and in unsafe
-    mode, and under ``jax.jit`` (shapes are static). No value is checked: a zero scale passes.
-
-    Parameters
-    ----------
-    kind: str
-        ``'probe'`` or ``'apply'`` (``'entries'`` has no coordinates to rescale, and raises).
-    order: tuple of int
-        The jet shape (``()`` for no jets).
-    sample
-        The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
-    y: tuple of NDArray or NDArray
-        Of the type of ``z`` (a tuple of ``d`` arrays for probe, one array otherwise).
-        The data. probe: ``len=d``, ``elm_shape=F+W+(Ni,)``. apply: ``shape=F+W``.
-    scales: Sequence[NDArray]
-        One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
-
-    Returns
-    -------
-    sample
-        The rescaled input jets, a tuple.
-    y: tuple of NDArray or NDArray
-        Of the type of ``z`` (a tuple of ``d`` arrays for probe, one array otherwise).
-        The data for the rescaled sample.
-
-    Raises
-    ------
-    ValueError
-        If ``scales`` is not one vector of ``Ni`` scales per mode; if ``kind`` is not ``'probe'`` or ``'apply'``.
-    TypeError
-        If ``order`` is not a tuple of integers.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.fitting as fitting
-    >>> np.random.seed(0)
-    >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> ww = [np.random.randn(7, N) for N in x.shape]
-    >>> y = x.apply(ww)
-    >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per coordinate
-    >>> ww_rescaled, y_rescaled = fitting.rescale_coordinates('apply', (), ww, y, scales)
-    >>> print(np.allclose(ww_rescaled[1], ww[1] * scales[1]), y_rescaled is y)
-    True True
-
-    One number per mode is not the form, and is refused here (the backend function would broadcast it):
-
-    >>> fitting.rescale_coordinates('apply', (), ww, y, [np.ones(1) for N in x.shape])   # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
-    """
-    backend_jets._kind_and_order(kind, order, 'rescale_coordinates')   # the kind and the jet shape first
-    if kind in ('probe', 'apply'):                      # any other kind: the backend function raises
-        backend_preparation.check_coordinate_scales(scales, tuple(np.shape(w_PWo)[-1] for w_PWo in sample))
-    return backend_preparation.rescale_coordinates(kind, order, sample, y, scales)
+def _sample_widths(
+        sample:  typ.Sequence[NDArray],    # the input jets ww: len=d, elm_shape=F_in_i+W+(Ni,)
+        name:    str,                      # the calling function, for the messages
+) -> typ.Tuple[int, ...]:                  # (N_0, ..., N_{d-1}): the last axis of each member
+    """The mode sizes read off a ragged sample, its form first: the container (``jets._require_ragged``: a single
+    array names :py:func:`~t3toolbox.backend.packing.unpack_vectors`, a ``PackedVectors`` its ``.unpack()``), then
+    each member's axis (a member with none, a number, has no width to read: a ``ValueError``)."""
+    backend_jets._require_ragged(sample, name, 'sample')
+    for i, w_PWo in enumerate(sample):
+        if np.ndim(w_PWo) == 0:
+            raise ValueError('%s: sample (mode %d) has shape (); an input jet has at least one axis, its mode edge last'
+                             % (name, i))
+    return tuple(np.shape(w_PWo)[-1] for w_PWo in sample)
 
 
 def probe_rescale_coordinates(
@@ -595,9 +527,10 @@ def probe_rescale_coordinates(
     length for a mode (a length of 1 included) or that are not vectors, and data whose mode sizes are not the
     sample's, raise a ``ValueError``, where the backend function would broadcast, or read one mode's data against
     another mode's scales on a coincidence of sizes. The sample is read first, so a single array or a
-    ``PackedVectors`` there is refused before any width is read off it (its ``.unpack()`` is the ragged form). The
-    checks are structural, so they are made always: in safe and in unsafe mode, and under ``jax.jit`` (shapes are
-    static). No value is checked: a zero scale passes.
+    ``PackedVectors`` there is refused before any width is read off it (its ``.unpack()`` is the ragged form), and so
+    is a member with no axis to read a width from (a number: a ``ValueError``). The checks are structural, so they are
+    made always: in safe and in unsafe mode, and under ``jax.jit`` (shapes are static). No value is checked: a zero
+    scale passes.
 
     Parameters
     ----------
@@ -622,9 +555,10 @@ def probe_rescale_coordinates(
     TypeError
         If ``sample``, ``y`` or ``scales`` is not a tuple or a list, or ``order`` is not a tuple of integers.
     ValueError
-        If ``scales`` is not one vector of ``Ni`` scales per mode, ``y`` has another count than the sample, or an array
-        of ``y`` another mode size; or (from the backend function) a jet shape entry is negative, ``sample`` has no
-        mode, or an array of ``y`` does not lead with ``F`` exactly and then have a mode axis.
+        If a member of ``sample`` has no axis, ``scales`` is not one vector of ``Ni`` scales per mode, ``y`` has
+        another count than the sample, or an array of ``y`` another mode size; or (from the backend function) a jet
+        shape entry is negative, ``sample`` has no mode, or an array of ``y`` does not lead with ``F`` exactly and then
+        have a mode axis.
 
     See Also
     --------
@@ -652,8 +586,7 @@ def probe_rescale_coordinates(
     ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
     """
     name = 'probe_rescale_coordinates'
-    backend_jets._require_ragged(sample, name, 'sample')               # the form first: the widths are read off it
-    widths = tuple(np.shape(w_PWo)[-1] for w_PWo in sample)
+    widths = _sample_widths(sample, name)                               # the form first: the widths are read off it
     backend_preparation.check_coordinate_scales(scales, widths)
     backend_jets._require_ragged(y, name, 'y')                          # y's widths against the sample's: a mode of
     backend_jets._require_same_count(name, (('sample', sample), ('y', y)))   #   y that is another mode's is named here
@@ -705,8 +638,9 @@ def apply_rescale_coordinates(
         If ``sample`` or ``scales`` is not a tuple or a list, ``y`` is a tuple, a list or a ``PackedVectors``, or
         ``order`` is not a tuple of integers.
     ValueError
-        If ``scales`` is not one vector of ``Ni`` scales per mode; or (from the backend function) a jet shape entry is
-        negative, ``sample`` has no mode, or ``y`` does not lead with ``F`` exactly.
+        If a member of ``sample`` has no axis, or ``scales`` is not one vector of ``Ni`` scales per mode; or (from the
+        backend function) a jet shape entry is negative, ``sample`` has no mode, or ``y`` does not lead with ``F``
+        exactly.
 
     See Also
     --------
@@ -734,8 +668,7 @@ def apply_rescale_coordinates(
     ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
     """
     name = 'apply_rescale_coordinates'
-    backend_jets._require_ragged(sample, name, 'sample')               # the form first: the widths are read off it
-    backend_preparation.check_coordinate_scales(scales, tuple(np.shape(w_PWo)[-1] for w_PWo in sample))
+    backend_preparation.check_coordinate_scales(scales, _sample_widths(sample, name))   # the sample's form first
     return backend_preparation.apply_rescale_coordinates(order, sample, y, scales)
 
 

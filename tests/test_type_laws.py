@@ -12,9 +12,10 @@ library's own instances of the laws, the two rescalings: graded messages, the da
 2. **The converters** (`TestConverters`): ``probe_jet_to_dual_jet`` and ``apply_jet_to_dual_jet`` are ``Y* -> Y``
    turned (``P`` with the block weight moved, to ``P*`` turned), and with no weight ``Y -> Y`` turned (``P*`` to
    ``P*`` turned); ``probe_dual_jet_to_jet`` and ``apply_dual_jet_to_jet`` the other way.
-3. **The rescalings are the laws** (`TestRescalings`): ``rescale_direction`` is the jet law on the sample and the
-   data, and the forwards at its sample are the data's law; ``rescale_coordinates`` and ``t3_unscale_coordinates``
-   are the input law, and the probe forward at the moved point and sample is the measurement's law.
+3. **The rescalings are the laws** (`TestRescalings`): ``probe_`` and ``apply_rescale_direction`` are the jet law on
+   the sample and the data, and the forwards at its sample are the data's law; ``probe_`` and
+   ``apply_rescale_coordinates`` and ``t3_unscale_coordinates`` are the input law, and the probe forward at the moved
+   point and sample is the measurement's law.
 4. **Negative controls** (`TestTheLawsCatch`): the faults the laws are for fail them at ``O(1)``: no square, no flip,
    a flip on one axis, a jet read as a dual jet; ``c`` read as a measurement (the input law); and the helper refuses
    the vacuous settings.

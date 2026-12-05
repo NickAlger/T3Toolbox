@@ -292,25 +292,6 @@ def H_tilde_step(
                 + contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_tilde_PWCb,
                                             lens=lens, order=order, over_orders=form))
 
-
-    ###############################################
-    ########    The dot grade (5.2)    ############
-    ###############################################
-    # A dot step serves both forms of the direction: the frame's (V, H), and P8's raw (D_dot, L_dot) at the base point.
-    # The direction's core carries K in the strings; with the frame's form the core over the leaf of the direction's site
-    # is U (over xi_U_dot), with the raw form L (over xi_dot).
-
-    def xi_dot_step(
-            B_dot_KCio:  NDArray,               # the direction's Tucker core at site i: V[i], K+C+(n, N)
-            w_PWo:       NDArray,               # the input jet of the site
-            *,
-            lens:        contractions.GroupLengths,
-            order:       typ.Tuple[int, ...],
-            form:        str,
-    ) -> NDArray:                               # xi_U_dot[i]: min(F_in, F)+W+K+C+(n,), a leaf
-        '''``xi_U_dot[i] = xi_term(V[i], w[i])``: the direction's Tucker core applied to the input jet, a leaf.'''
-        return contractions.jet_contract('PWo,KCio->PWKCi', w_PWo, B_dot_KCio,
-                                         lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
     return (contractions.jet_contract('PWKCa,PWCi,PWCb->KCaib', mu_tilde_PWCa, xi_PWCi, nu_PWCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,PWKCi,PWCb->KCaib', mu_PWCa, xi_tilde_PWCi, nu_PWCb,
@@ -649,36 +630,6 @@ def H_tilde_dot_step(
                 + contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_PWCa, xi_tilde_PWCi, nu_dot_PWKCb,
                                             lens=lens, order=order, over_orders=form))
 
-
-    #####################################################
-    ########    The adjoint of apply (5.3)    ###########
-    #####################################################
-    # For the apply kind the seed sits on the ones that close bond d: a right side or a trunk is the plain recurrence
-    # started from the seed (nu_step, eta_step; the tilde-dot: nu_dot_step, eta_dot_step and H_tilde_step with the tilde
-    # forms in the plain ones' places), and a left side or a leaf has no tilde. What is new are the readouts of one
-    # term: the short forms of eta_step and eta_dot_step, and the blocks with no seed at a leaf.
-
-    def eta_top_step(
-            mu_PWCa:   NDArray,                 # mu at bond i, F+W+C+(ra,)
-            G_Caib:    NDArray,                 # U[i], or L[i] for eta_D_tilde
-            nu_PWKCb:  NDArray,                 # the apply kind's nu_tilde at bond i+1, F+W+[K]+C+(rb,)
-            w_PWo:     NDArray,                 # the input jet of site i: only its jet sizes are read
-            *,
-            lens:      contractions.GroupLengths,
-            order:     typ.Tuple[int, ...],
-            form:      str,
-    ) -> NDArray:                               # the top slots of eta_tilde[i]: a+W+[K]+C+(n,), a = min(F_in, F)
-        '''The short form of ``eta_step``: the slots ``[c - a + 1 : c + 1]`` of ``eta_term(mu[i], G[i], nu[i+1])`` on
-        every jet axis (``c`` the corner, ``a`` the input's jet sizes clipped to the box), each a readout at a lowered
-        corner. With the apply kind's ``nu_tilde`` it is the short form of its ``eta_tilde``.'''
-        xnp, _, _ = get_backend(False, tree_contains_jax((mu_PWCa, G_Caib, nu_PWKCb)))
-        a = tuple(f + 1 for f in _leaf_order(w_PWo, order))
-        slots = []
-        for j in np.ndindex(*a):
-            corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
-            slots.append(contractions.jet_contract('PWCa,Caib,PWKCb->WKCi', mu_PWCa, G_Caib, nu_PWKCb,
-                                                   lens=lens, order=corner, over_orders=form))
-        return xnp.stack(slots).reshape(a + slots[0].shape)
     return (contractions.jet_contract('PWKCa,PWCi,PWCb->KCaib', mu_tilde_dot_PWKCa, xi_PWCi, nu_PWCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,PWKCi,PWCb->KCaib', mu_PWCa, xi_tilde_dot_PWKCi, nu_PWCb,
@@ -796,28 +747,6 @@ def H_readout_step(
         return contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
                                          lens=lens, order=order, over_orders=form)
 
-
-    #####################################################
-    ########    The entries kind's leaf (5.1, 6)    #####
-    #####################################################
-    # The entries kind's input at a site is the unit vector e_index: the leaf is a gather (a slice of the Tucker core,
-    # not a product), and a block of the Tucker core's shape is a scatter-add of the trunk's tilde into the columns
-    # index. No jets: the entries kind has order () only.
-
-    def xi_gather_step(
-            B_Cio:     NDArray,                 # a Tucker core, or a direction in its shape: [K]+C+(n, N)
-            index_W:   NDArray,                 # the grid points' coordinate at this site, int, shape=W
-            *,
-            lens:      contractions.GroupLengths,
-            order:     typ.Tuple[int, ...],     # () (the entries kind has no jets)
-            form:      str,
-    ) -> NDArray:                               # the leaf: W+[K]+C+(n,)
-        '''The entries kind's leaf, ``xi[i] = D[i][..., index[i]]`` moved to ``W + C + (n,)``: the columns of the core at
-        the grid points (a gather, no contraction). Of ``V`` it is ``xi_U_dot``, of ``D_dot`` the raw ``xi_dot``.'''
-        xnp, _, _ = get_backend(False, tree_contains_jax((B_Cio, index_W)))
-        n_W = np.ndim(index_W)
-        taken = B_Cio[..., index_W]                                     # [K]+C+(n,)+W
-        return xnp.moveaxis(taken, tuple(range(taken.ndim - n_W, taken.ndim)), tuple(range(n_W)))
     return contractions.jet_contract('PWCa,PWCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
                                      lens=lens, order=order, over_orders=form)
 

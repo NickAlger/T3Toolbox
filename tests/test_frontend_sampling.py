@@ -348,9 +348,9 @@ class TestTheSumFlag(Fixture):
 
 class TestTheDerivativeConversion(Fixture):
     """The derivative data the old ``*_derivatives`` methods returned, now made from the merged methods (P13b), pinned
-    against a reference that uses neither ``affine_jet`` nor ``taylor_to_derivatives`` and outlives P20: the ``t``-th
-    derivative in ``s`` of ``x`` contracted with ``w_j + s p_j`` (every mode for apply; all but mode ``i`` for probe),
-    by an exact polynomial fit in ``s`` (degree at most ``d``) on ``d + 1`` points, times ``t!``."""
+    against a reference that uses neither ``affine_jet`` nor the ``*_taylor_to_derivatives`` converters and outlives
+    P20: the ``t``-th derivative in ``s`` of ``x`` contracted with ``w_j + s p_j`` (every mode for apply; all but mode
+    ``i`` for probe), by an exact polynomial fit in ``s`` (degree at most ``d``) on ``d + 1`` points, times ``t!``."""
 
     def reference(self, kind, T, ww, pp, n):
         d = T.ndim

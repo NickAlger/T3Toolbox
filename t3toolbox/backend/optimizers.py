@@ -35,7 +35,6 @@ check). Tangent vectors are raw ``(tucker_var, tt_var)`` tuples; vector arithmet
 """
 import dataclasses as dc
 import functools as ft
-import inspect
 import math
 import numbers
 import time
@@ -117,15 +116,16 @@ class Geometry(typ.Protocol):
       this geometry's frame at ``x_cores``, from integers and held masks only (never orthogonalizes); needed by
       ``local_model(frame=)``.
     * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
-      alternate, seed, use_jit)`` -- ``(frame, centers, movements)``: the padded frame of ``x0`` from ``x_old``
-      (``None``: the zero tensor) aligned with ``hint`` through ``project(frame, hint)``, its centers as ``frame(x)``
-      returns them (the old point's zero-padded; zeros from the zero tensor; ``None`` if the geometry has none), and
-      the movements; needed by ``padded_start``, ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. One more
-      keyword is optional, ``timing=False``: with ``timing=True`` the member returns a fourth element, the seconds
-      per pass (``None`` when it cannot read them,
-      as under the uniform whole-loop jit). The optimizers pass ``timing`` only to a member whose signature names it
-      (a ``**kwargs`` catch-all does not count), so a member without it keeps working: ``newton_cg(timing=True)``,
-      the only caller that asks, then reports ``alignment_passes`` and ``reference_passes`` as ``None``.
+      alternate, seed, use_jit, timing)`` -- a tuple of four elements always, ``(frame, centers, movements,
+      seconds)``: the padded frame of ``x0`` from ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through
+      ``project(frame, hint)``, its centers as ``frame(x)`` returns them (the old point's zero-padded; zeros from the
+      zero tensor; ``None`` if the geometry has none), the movements, and the seconds per pass: ``None`` unless
+      ``timing=True`` (and ``None`` then too when the member cannot read them, as under the uniform whole-loop jit);
+      needed by ``padded_start``, ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. The optimizers always pass
+      the keyword ``timing``, ``True`` only from ``newton_cg(timing=True)``, which reports a member's ``None`` as
+      ``alignment_passes`` and ``reference_passes`` of ``None``. A member that does not take ``timing`` meets
+      Python's ``TypeError``; one that returns anything but a tuple of four, the optimizers' ``ValueError`` (a
+      ``TypeError`` if it is not a tuple), naming this protocol.
 
     **The exact-mode members** -- needed **only** for ``hessian='exact'``.
     ``local_model(hessian='exact')`` checks that all four exist (a structural ``ValueError`` naming
@@ -1061,12 +1061,13 @@ def _padded_start(
     typ.Optional[typ.Tuple[float, ...]],     # the seconds per pass; None unless timing and the member reports them
 ]:
     """:py:func:`padded_start` after its option validation, with ``timing`` (``newton_cg(padded_from=)``'s call)."""
-    return _aligned_padded_frame(_alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle), batch,
-                                 options, use_jit, timing)
+    return _aligned_padded_frame(geom, _alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle),
+                                 batch, options, use_jit, timing)
 
 
 def _aligned_padded_frame(
-        member:   typ.Callable,              # a geometry's aligned_padded_frame
+        geom:     typ.Any,                   # the fit's geometry: its class names the member in the message
+        member:   typ.Callable,              # its aligned_padded_frame
         x0:       Cores,
         x_old:    typ.Optional[typ.Any],
         project:  typ.Callable,              # _alignment_projector(geom, oracle)
@@ -1076,22 +1077,24 @@ def _aligned_padded_frame(
         timing:   bool,
 ) -> typ.Tuple[
     typ.Any,                                 # the aligned frame of x0
-    typ.Any,                                 # its centers (None if the member returns none)
+    typ.Any,                                 # its centers (None if the geometry has none)
     typ.Any,                                 # movements, as the member returns them
     typ.Optional[typ.Tuple[float, ...]],     # the member's seconds per pass, or None
 ]:
-    """The optimizers' call of the member. With ``timing``, ``timing=True`` is passed only when the member's
-    signature names it: a ``**kwargs`` catch-all is no evidence (it may forward to a loop without the keyword), and a
-    diagnostic must not break a working run. Otherwise the call is the untimed one and the seconds are ``None``."""
-    if timing:
-        try:
-            parameter = inspect.signature(member).parameters.get('timing')
-        except (TypeError, ValueError):      # no signature to read
-            parameter = None
-        if parameter is not None and parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY):
-            return member(x0, x_old, project, hint, use_jit=use_jit, timing=True, **options)
-    frame, centers, movements = member(x0, x_old, project, hint, use_jit=use_jit, **options)
-    return frame, centers, movements, None
+    """The optimizers' one call of the member (``padded_start``, ``newton_cg(padded_from=)``, the ``'cone'``
+    reference), with ``timing`` always, and the one check of what it returns: the protocol's tuple of four elements
+    (:py:class:`Geometry`), a ``ValueError`` for a tuple of another length and a ``TypeError`` for anything else, so
+    that a member written to an older protocol is told so where it first answers, and ``padded_start`` passes no other
+    shape on. A member that does not take ``timing`` meets Python's own ``TypeError``."""
+    out = member(x0, x_old, project, hint, use_jit=use_jit, timing=timing, **options)
+    if not isinstance(out, tuple) or len(out) != 4:
+        given = 'a tuple of %d elements' % len(out) if isinstance(out, tuple) else 'a %s' % type(out).__name__
+        raise (ValueError if isinstance(out, tuple) else TypeError)(
+            "%s.aligned_padded_frame returned %s; the Geometry protocol's member returns a tuple of four elements, "
+            "(frame, centers, movements, seconds), seconds None unless timing=True (see "
+            "t3toolbox.backend.optimizers.Geometry)"
+            % (type(geom).__name__, given))
+    return out
 
 
 def _cone_options(
@@ -1128,8 +1131,8 @@ def _cone_reference(
         raise ValueError("%s: g0_reference='cone' needs a geometry with an aligned_padded_frame member; %s has none "
                          "(pass %s)" % (who, type(geom).__name__, hint))
     project = _alignment_projector(geom, oracle)
-    frame, _centers, movements, pass_seconds = _aligned_padded_frame(member, x0, None, project, batch, options,
-                                                                     use_jit, timing)
+    frame, _centers, movements, pass_seconds = _aligned_padded_frame(geom, member, x0, None, project, batch,
+                                                                     options, use_jit, timing)
     g = project(frame, batch)                       # the frames of the cone's loop are at the zero tensor
     value = float(geom.with_frame(frame).inner(g, g)) ** 0.5
     if not value > 0.0:
@@ -2207,7 +2210,7 @@ def newton_cg(
     slower than an untimed one; work dispatched without waiting (a callback's, or ``-g`` before CG) is charged to the
     next phase that waits for it. The compile listener is process-global: compiles in other threads, or in a timed
     run nested inside a callback, are counted too. The geometry member ``aligned_padded_frame`` is
-    asked for its seconds per pass only when its signature names ``timing`` (see :py:class:`Geometry`). With
+    asked for its seconds per pass with ``timing=True`` (see :py:class:`Geometry`). With
     :py:func:`~t3toolbox.backend.optimizer_display.make_newton_display` as the callback, each row prints a ``time``
     line and the run ends with a closing table. What each phase covers, what the synchronization costs and how the
     compile column reads under ``use_jit`` and eager jax: the user guide, ``docs/fitting_and_optimization.md`` §4.13.

@@ -597,13 +597,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def unscale_coordinates(
             self:    'UniformTuckerTensorTrain',
-            scales:  'PackedVectors',       # (d, N), mode_sizes = self.shape: as given to rescale_coordinates, packed
+            scales:  'PackedVectors',       # (d, N), mode_sizes = self.shape: as given to the rescaling, packed
     ) -> 'UniformTuckerTensorTrain':        # same structure and masks: the Tucker supercore's last axis scaled
         """This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
 
         The uniform twin of :py:meth:`t3toolbox.tucker_tensor_train.TuckerTensorTrain.unscale_coordinates`: if the
         sample of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``
-        (:py:func:`t3toolbox.fitting.rescale_coordinates`), this returns the fitted tensor in the original coordinates.
+        (:py:func:`t3toolbox.fitting.probe_rescale_coordinates` or
+        :py:func:`t3toolbox.fitting.apply_rescale_coordinates`), this returns the fitted tensor in the original
+        coordinates.
         ``scales`` is the ragged sequence that was given there, packed: a :py:class:`~.PackedVectors` of shape
         ``(d, N)`` with this tensor's mode sizes and ``N`` (``PackedVectors.pack(scales, N=x.N)``); its padding may hold
         anything, ``inf`` and ``nan`` included; it does not reach any entry of the result. The ranks and the masks

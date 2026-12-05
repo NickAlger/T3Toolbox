@@ -17,7 +17,7 @@
   display's ratio was off by ``sqrt |C|`` before M3); a full weight shared by the samples likewise ``|W|`` times. A
   ``y`` shared by the samples (a ``W`` of 1) is refused since K1's part 4, even for ``y_block_sumsq`` alone.
 - **No weight is the sum of squares**: no weight, a full weight of ones and a block weight of ones give ``Σ r²``
-  bitwise; ``y_block_sumsq`` unweighted on a full ``y`` is ``data_block_norms(y)**2``.
+  bitwise; ``y_block_sumsq`` unweighted on a full ``y`` is the square of the ``*_data_block_norms``.
 - **The scale**: on a drawn batch both sums are ``n / b`` times the dense sums over the drawn samples, and their ratio
   is the plain subset's; the law ``1/2 Σ_b r_block_sumsq = Σ_C f`` (two routes of the engine, a consistency check).
 

@@ -1180,11 +1180,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def unscale_coordinates(
             self:    'TuckerTensorTrain',
-            scales:  Sequence[NDArray],     # len=d, elm_shape=(Ni,): as given to rescale_coordinates
+            scales:  Sequence[NDArray],     # len=d, elm_shape=(Ni,): as given to <kind>_rescale_coordinates
     ) -> 'TuckerTensorTrain':               # same structure: column j of Tucker core i times scales[i][j]
         """This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
 
-        The inverse of :py:func:`t3toolbox.fitting.rescale_coordinates` on the fitted tensor. If the sample
+        The inverse of :py:func:`t3toolbox.fitting.probe_rescale_coordinates` (or
+        :py:func:`t3toolbox.fitting.apply_rescale_coordinates`) on the fitted tensor. If the sample
         of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``, the fitted tensor lives in
         the rescaled coordinates. This returns the tensor that gives the same values at the original inputs:
         entry ``(j_0, ..., j_(d-1))`` is multiplied by ``scales[0][j_0] * ... * scales[d-1][j_(d-1)]``. Only the
@@ -1194,7 +1195,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Parameters
         ----------
         scales: Sequence[NDArray]
-            The scales that were given to ``rescale_coordinates``: one per coordinate, ``len=d``,
+            The scales that were given to ``<kind>_rescale_coordinates``: one per coordinate, ``len=d``,
             ``elm_shape=(Ni,)``.
 
         Returns
@@ -1204,9 +1205,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Raises
         ------
-        ValueError
-            If ``scales`` is not one vector of length ``Ni`` per mode (checked, always, by
+        TypeError
+            If ``scales`` is not a tuple or a list (a ``PackedVectors``: its ``.unpack()``; checked, always, by
             :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`).
+        ValueError
+            If ``scales`` is not one vector of length ``Ni`` per mode (the same checker).
 
         Examples
         --------
@@ -1218,7 +1221,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> ww = [np.random.randn(7, N) for N in x_true.shape]              # inputs in the original coordinates
         >>> y = x_true.apply(ww)
         >>> scales = [10.0 ** np.random.randn(N) for N in x_true.shape]     # one scale per coordinate
-        >>> ww_rescaled, y_rescaled = fitting.rescale_coordinates('apply', (), ww, y, scales)
+        >>> ww_rescaled, y_rescaled = fitting.apply_rescale_coordinates((), ww, y, scales)
 
         A tensor that fits the rescaled sample (here it is written down, where a fit would find it):
 

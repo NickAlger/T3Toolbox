@@ -502,8 +502,8 @@ class TestDispatch(unittest.TestCase):
         to_taylor = {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}
         to_derivatives = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}
         block_norms = {'probe': prep.probe_data_block_norms, 'apply': prep.apply_data_block_norms}
-        rescale_direction = {'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}
-        rescale_coordinates = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}
+        direction_rescalers = {'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}
+        coordinate_rescalers = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2, 2)
         f = lambda a: np.asarray(a, dtype=dtype)
@@ -541,22 +541,24 @@ class TestDispatch(unittest.TestCase):
                      (y, blocks)),
                     ('prepare_%s_derivative_data, no weight' % label + tag,
                      lambda y, fn=getattr(jets, 'prepare_%s_derivative_data' % label), order=order: fn(order, y)[:2], (y,)),
-                    ('derivatives_to_taylor' + tag,
+                    ('%s_derivatives_to_taylor' % label + tag,
                      lambda y, kind=label, order=order: to_taylor[kind](order, y), (y,)),
-                    ('taylor_to_derivatives' + tag,
+                    ('%s_taylor_to_derivatives' % label + tag,
                      lambda y, kind=label, order=order: to_derivatives[kind](order, y), (y,)),
-                    ('data_block_norms' + tag, lambda y, kind=label, order=order: block_norms[kind](order, y), (y,)),
+                    ('%s_data_block_norms' % label + tag,
+                     lambda y, kind=label, order=order: block_norms[kind](order, y), (y,)),
                     ('equalizing_weight' + tag, lambda blocks: prep.equalizing_weight(blocks), (blocks,)),
-                    ('rescale_direction' + tag,
-                     lambda sample, y, kind=label, order=order: rescale_direction[kind](order, sample, y, 3.0),
+                    ('%s_rescale_direction' % label + tag,
+                     lambda sample, y, kind=label, order=order: direction_rescalers[kind](order, sample, y, 3.0),
                      (sample, y)),
-                    ('rescale_direction, the length an array' + tag,      # traced under jit; closed over in the mixed case
+                    # the length: traced under jit; closed over in the mixed case
+                    ('%s_rescale_direction, the length an array' % label + tag,
                      lambda sample, y, length, kind=label, order=order:
-                     rescale_direction[kind](order, sample, y, length),
+                     direction_rescalers[kind](order, sample, y, length),
                      (sample, y, lengths)),
-                    ('rescale_coordinates' + tag,
+                    ('%s_rescale_coordinates' % label + tag,
                      lambda sample, y, scales, kind=label, order=order:
-                     rescale_coordinates[kind](order, sample, y, scales),
+                     coordinate_rescalers[kind](order, sample, y, scales),
                      (sample, y, scales)),
                 ]
             packed = f(rng.standard_normal((3,) + F + W + (5,)))          # a probe jet packed for the uniform layout
@@ -564,18 +566,16 @@ class TestDispatch(unittest.TestCase):
             cases += [
                 ('probe_data_metric' + tag, lambda y, blocks, order=order: jets.probe_data_metric(order, y, blocks, None, None),
                  (packed, b_probe)),
-                ('derivatives_to_taylor' + tag, lambda y, order=order: jets.derivatives_to_taylor('probe', order, y), (packed,)),
-                ('taylor_to_derivatives' + tag, lambda y, order=order: jets.taylor_to_derivatives('probe', order, y), (packed,)),
             ]
         y_entries = f(rng.standard_normal(W))
         cases += [
             ('entries_data_metric ()', lambda y, block: jets.entries_data_metric(y, block, None, 2.0),
              (y_entries, f(2.0))),
-            ('data_block_norms/entries ()', lambda y: prep.entries_data_block_norms(y), (y_entries,)),
-            ('rescale_coordinates, no jets/probe',
+            ('entries_data_block_norms ()', lambda y: prep.entries_data_block_norms(y), (y_entries,)),
+            ('probe_rescale_coordinates, no jets',
              lambda ww, y, scales: prep.probe_rescale_coordinates((), ww, y, scales),
              (ww, [f(rng.standard_normal(W + (n,))) for n in shape], scales)),
-            ('data_block_norms, no jets/apply', lambda y: prep.apply_data_block_norms((), y),
+            ('apply_data_block_norms, no jets', lambda y: prep.apply_data_block_norms((), y),
              (f(rng.standard_normal(W)),)),
             ('t3_unscale_coordinates', lambda cores, scales: prep.t3_unscale_coordinates(cores, scales), (cores, scales)),
         ]
@@ -727,16 +727,16 @@ class TestDispatch(unittest.TestCase):
                                                                                                 mixed),
             'prepare_apply_derivative_data, a jax block weight': jets.prepare_apply_derivative_data(
                 order, y[0][..., 0], jnp.asarray(blocks[0]))[:2],
-            'derivatives_to_taylor': jets.probe_derivatives_to_taylor(order, mixed),
-            'taylor_to_derivatives': jets.probe_taylor_to_derivatives(order, mixed),
-            'data_block_norms': prep.probe_data_block_norms(order, mixed),
-            'rescale_direction, a jax length': (lambda out: (out[0][1], out[1]))(
+            'probe_derivatives_to_taylor': jets.probe_derivatives_to_taylor(order, mixed),
+            'probe_taylor_to_derivatives': jets.probe_taylor_to_derivatives(order, mixed),
+            'probe_data_block_norms': prep.probe_data_block_norms(order, mixed),
+            'probe_rescale_direction, a jax length': (lambda out: (out[0][1], out[1]))(
                 prep.probe_rescale_direction(order, line, y, jnp.asarray(2.0))),
-            'rescale_direction, mixed data': (lambda out: (out[0][1], out[1]))(
+            'probe_rescale_direction, mixed data': (lambda out: (out[0][1], out[1]))(
                 prep.probe_rescale_direction(order, line, mixed, 2.0)),
-            'rescale_direction, one jax length of two': prep.apply_rescale_direction((1, 2), plane, y_plane,
-                                                                                     [2.0, jnp.asarray(3.0)]),
-            'rescale_coordinates, mixed scales': prep.probe_rescale_coordinates(order, line, y, jscales),
+            'apply_rescale_direction, one jax length of two': prep.apply_rescale_direction((1, 2), plane, y_plane,
+                                                                                           [2.0, jnp.asarray(3.0)]),
+            'probe_rescale_coordinates, mixed scales': prep.probe_rescale_coordinates(order, line, y, jscales),
             't3_unscale_coordinates, mixed scales': prep.t3_unscale_coordinates(
                 (x[0], x[1]), [0.5 + rng.random(N) if i else jnp.ones(N) for i, N in enumerate(STRUCT[0])])[0],
         }
@@ -795,10 +795,10 @@ class TestDispatch(unittest.TestCase):
             jax.config.update('jax_enable_x64', x64)
 
     def test_the_frontend_rescale_coordinates_under_jit(self):
-        """``fitting.rescale_coordinates`` under ``jax.jit``: the check of the scales is structural and shapes are
-        static, so it is made on tracers too (a wrong count, a wrong length for a mode and a length-1 scale raise
-        while the function is traced, also inside ``safety.unsafe()``); on good input the numbers are the backend's
-        on numpy."""
+        """``fitting.probe_rescale_coordinates`` and ``fitting.apply_rescale_coordinates`` under ``jax.jit``: the check
+        of the scales is structural and shapes are static, so it is made on tracers too (a wrong count, a wrong length
+        for a mode and a length-1 scale raise while the function is traced, also inside ``safety.unsafe()``); on good
+        input the numbers are the backend's on numpy."""
         import t3toolbox.safety as safety
         import t3toolbox.backend.data_preparation as prep
         import t3toolbox.backend.jets as jets
@@ -838,9 +838,9 @@ class TestDispatch(unittest.TestCase):
     # ------------------------------------------------- jit bucket: the kind-first preparation functions (K6 part A)
     def _kind_first_cases(self, dtype):
         """(name, function of arrays only, numpy arguments) for the eleven kind-first functions of ``backend.jets`` and
-        ``backend.data_preparation`` and the frontend's two ``rescale_coordinates``: probe (a tuple per mode) and apply
-        at the jet shapes ``(3,)`` and ``(1, 2)``, the entries kind's norms, the coordinates with no jets; the order and
-        the length static where a number, the length traced where an array."""
+        ``backend.data_preparation`` and the frontend's ``probe_`` and ``apply_rescale_coordinates``: probe (a tuple
+        per mode) and apply at the jet shapes ``(3,)`` and ``(1, 2)``, the entries kind's norms, the coordinates with
+        no jets; the order and the length static where a number, the length traced where an array."""
         import t3toolbox.backend.jets as jets
         import t3toolbox.backend.data_preparation as prep
         rng = np.random.default_rng(0)
@@ -3600,8 +3600,9 @@ class TestPaddedStartSeam(unittest.TestCase):
 
     def test_members_and_padded_start(self):
         """numpy in -> numpy out, jax in -> jax out, the same movements; and (the Newton timing plan's T7, eager jax)
-        the member with timing=True on jax: its frame, centers (P16 part 1) and movements those of the untimed call,
-        bitwise, then one positive float per pass. The member's centers are jax too."""
+        the member's four elements, the seconds None untimed, and with timing=True on jax its frame, centers (P16
+        part 1) and movements those of the untimed call, bitwise, then one positive float per pass. The member's
+        centers are jax too."""
         import t3toolbox.backend.optimizers as bopt
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for layer in ('ragged', 'uniform'):
@@ -3619,8 +3620,10 @@ class TestPaddedStartSeam(unittest.TestCase):
                 jproblem = problem.with_(batch=bopt._prepare_jit_inputs(True, x, problem.batch)[1])
                 for name, args in (('member', None), ('padded_start', None)):
                     if name == 'member':
-                        F, centers, m = geom.aligned_padded_frame(jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
-                                                                  max_passes=2, tol=0.0)
+                        F, centers, m, seconds = geom.aligned_padded_frame(
+                            jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
+                            max_passes=2, tol=0.0)
+                        self.assertIsNone(seconds)                                  # untimed: four, the fourth None
                         timed = geom.aligned_padded_frame(jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
                                                           max_passes=2, tol=0.0, timing=True)
                         self.assertEqual(len(timed), 4)
@@ -3681,8 +3684,9 @@ class TestAlignmentTiming(unittest.TestCase):
         """use_jit=True, timing off then on at one structure: the ragged jitted step and the uniform whole-loop program
         compile nothing more for the timed run (the jitted kernel never receives the clock), and the frame and
         movements are equal. The caches are cleared first, so the untimed run's compiles prove the member uses that
-        very program. The uniform member's third element is None (the whole loop is one program); the ragged member's
-        is one positive float per pass (a host loop around the jitted step)."""
+        very program. Both runs return four elements, the untimed one's fourth None; the timed uniform member's fourth
+        is None too (the whole loop is one program), the ragged member's one positive float per pass (a host loop
+        around the jitted step)."""
         import t3toolbox.backend.optimizers as bopt
         programs = {'ragged': padded_frames._jitted(padded_frames.tv_align_padded_frame, padded_frames._STEP_STATICS),
                     'uniform': padded_frames._jitted(uniform_padded_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))}
@@ -3704,7 +3708,8 @@ class TestAlignmentTiming(unittest.TestCase):
                 on = call(timing=True)
                 self.assertEqual(program._cache_size(), size, 'timing=True compiled another program')
                 arrays = (lambda F: F) if layer == 'ragged' else (lambda F: F[:4])
-                self.assertEqual((len(off), len(on)), (3, 4))                 # (frame, centers, movements[, seconds])
+                self.assertEqual((len(off), len(on)), (4, 4))                 # (frame, centers, movements, seconds)
+                self.assertIsNone(off[3])
                 for a, b in zip(jax.tree_util.tree_leaves(arrays(on[0])) + jax.tree_util.tree_leaves(on[1]) + [on[2]],
                                 jax.tree_util.tree_leaves(arrays(off[0])) + jax.tree_util.tree_leaves(off[1])
                                 + [off[2]]):

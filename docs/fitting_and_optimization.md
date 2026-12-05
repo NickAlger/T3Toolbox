@@ -875,9 +875,10 @@ compiles and memory.
   finishes inside `cg` (tiny), and so does any jax work a callback starts without waiting.
 - A `Problem` subclass that overrides `local_model` is called as without timing; its whole build is reported in
   `frame`, and `sweep` through `curvature` are `None`.
-- A custom geometry's `aligned_padded_frame` is asked for its seconds per pass only when its signature names `timing`;
-  otherwise `alignment_passes` and `reference_passes` are `None` (the alignment is still timed whole). Under the
-  uniform whole-loop jit they are `None` too ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
+- A geometry's `aligned_padded_frame` takes `timing` and returns four elements, the seconds per pass last; a custom
+  member that cannot read them returns `None` there, and `alignment_passes` and `reference_passes` are then `None`
+  (the alignment is still timed whole). Under the uniform whole-loop jit they are `None` too
+  ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
 - The frontend's own setup (building the problem, reducing `x0` and `padded_from` to minimal ranks, building the
   display) runs before the backend's clock starts: `stats['timing']` describes the backend call, the same for a
   raw-`.data` user.
