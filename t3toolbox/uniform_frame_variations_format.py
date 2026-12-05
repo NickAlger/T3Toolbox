@@ -330,7 +330,7 @@ class UT3Frame(common.ExplicitEquality):
         (gauge-invariant): ``||self.to_ut3() - other.to_ut3()|| <= atol + rtol * max(norms)``. Three
         distinct equality questions exist for a frame; say which you mean: this method (same base
         point, any gauge); ``safety.frames_equal`` on the masked supercores (the same-FRAME /
-        same-tangent-space question); :py:meth:`corewise_equal` (bitwise incl. padding). ``==`` is
+        same-tangent-space question); :py:meth:`corewise_equal` (bitwise on the real slots). ``==`` is
         intentionally not defined."""
         a, b = self.to_ut3(), other.to_ut3()
         if rtol is None:
@@ -365,11 +365,12 @@ class UT3Frame(common.ExplicitEquality):
             self,
             other: 'UT3Frame',
     ) -> bool:
-        """Bitwise equality of the whole stored representation -- shape, rank masks, and raw
-        supercores including padding (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- shape, rank masks, and supercores on
+        the real slots (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self) and self.shape == other.shape
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.data[:4], other.data[:4]))
+                and cw.corewise_equal(self.data[:4], other.data[:4], mask=common._supercore_real_slots(
+                    masking.ufv_apply_frame_masks, self.data[:4], self.data[4:])))
 
     def to_t3frame(self):  # -> bvf.T3Frame, or a nested tree (shaped like stack_shape) of them if stacked
         """Convert to a ragged :py:class:`~t3toolbox.frame_variations_format.T3Frame` (or, if stacked, an
@@ -719,11 +720,12 @@ class UT3Variations(common.ExplicitEquality):
             self,
             other: 'UT3Variations',
     ) -> bool:
-        """Bitwise equality of the whole stored representation -- shape, masks, raw supercores
-        including padding (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- shape, masks, and supercores on the
+        real slots (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self) and self.shape == other.shape
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.supercores, other.supercores))
+                and cw.corewise_equal(self.supercores, other.supercores, mask=common._supercore_real_slots(
+                    masking.ufv_apply_variations_masks, self.supercores, (self.shape, self.masks.data))))
 
     def apply_masks(self) -> 'UT3Variations':
         """Apply masks to the variation supercores, zeroing out unmasked entries."""
@@ -904,14 +906,12 @@ class UT3Variations(common.ExplicitEquality):
         use_jax = self.contains_jax or other.contains_jax
         xnp, _, _ = get_backend(True, use_jax)
 
-        def stack_norm(supercores):  # sqrt of summed squares over non-stack axes (d + core), keep the stack
-            total = 0.0
-            for sc in supercores:
-                total = total + xnp.sum(sc ** 2, axis=(0,) + tuple(range(1 + n_stack, sc.ndim)))
-            return xnp.sqrt(total)
+        real = common._supercore_real_slots(masking.ufv_apply_variations_masks, self.supercores,
+                                            (self.shape, self.masks.data))   # HOST bool: the padding selected away
+        stack_norm = lambda sc: xnp.sqrt(cw.corewise_stack_dot(sc, sc, 1 + n_stack, mask=real).sum(axis=0))
 
-        dn = stack_norm((self - other).apply_masks().supercores)
-        rn = stack_norm(other.apply_masks().supercores)
+        dn = stack_norm((self - other).supercores)              # `-` checks the structure, as before
+        rn = stack_norm(other.supercores)
         return dn <= atol + rtol * rn
 
     # ------------------------------------------------------------- constructors (fill complete; masks optional)
@@ -1389,7 +1389,7 @@ class UT3FrameWeights(common.ExplicitEquality):
             atol:  typ.Optional[float] = None,  # None: 0.0
     ) -> NDArray:  # bool, shape = stack_shape (C); scalar unstacked; reduce with .all()
         """True where the MASKED weight supercores are numerically equal, per stack element
-        (norm-based ``atol + rtol * max`` reference). Different masks raise. Bitwise incl. padding:
+        (norm-based ``atol + rtol * max`` reference). Different masks raise. Bitwise on the real slots:
         :py:meth:`corewise_equal`; ``==`` is undefined."""
         if not cw.corewise_equal(self.masks.data, other.masks.data):
             raise ValueError('UT3FrameWeights.allclose: different rank masks')
@@ -1398,22 +1398,23 @@ class UT3FrameWeights(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(True, use_jax)
-        masked = lambda w: tuple(sc * m for sc, m in zip(w.supercores, w.masks.data))
-        sq = lambda fams: sum(xnp.sum(a * a, axis=(0, -1)) for a in fams)   # (d,)+stack+(w,) -> stack
-        a, b = masked(self), masked(other)
-        dn = sq(tuple(x - y for x, y in zip(a, b))) ** 0.5
-        rn = xnp.maximum(sq(a), sq(b)) ** 0.5
+        sq = lambda u, v: cw.corewise_stack_dot(u, v, 1 + len(self.stack_shape),   # (d,)+stack+(w,) -> stack
+                                                mask=self.masks.data).sum(axis=0)
+        a, b = self.supercores, other.supercores
+        diff = cw.corewise_sub(a, b)
+        dn = sq(diff, diff) ** 0.5
+        rn = xnp.maximum(sq(a, a), sq(b, b)) ** 0.5
         return dn <= atol + rtol * rn
 
     def corewise_equal(
             self,
             other: 'UT3FrameWeights',
     ) -> bool:
-        """Bitwise equality of the stored representation -- masks and raw supercores including
-        padding (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- masks, and supercores on the real slots
+        (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self)
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.supercores, other.supercores))
+                and cw.corewise_equal(self.supercores, other.supercores, mask=self.masks.data))
 
     def to_t3frameweights(self):  # -> T3FrameWeights (unstacked) or a nested tree (shaped like C) of them
         """Convert back to ragged form. Unstacked: one

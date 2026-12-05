@@ -285,8 +285,8 @@ class UT3Tangent(common.ExplicitEquality):
             self,
             other: 'UT3Tangent',
     ) -> bool:
-        """Bitwise equality of the whole stored representation -- frame and variations, padding
-        included (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- frame and variations, each on its real
+        slots (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self) and self.frame.corewise_equal(other.frame)
                 and self.variations.corewise_equal(other.variations))
 
@@ -387,7 +387,7 @@ class UT3Tangent(common.ExplicitEquality):
         Checks ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` via
         :py:meth:`corewise_norm` (masked; padding don't-care), **per stacked element** (reduce with
         ``.all()``). The same-frame precondition is checked (by ``-``, as for arithmetic). Bitwise
-        (frame AND variations, padding included): :py:meth:`corewise_equal`; ``==`` is intentionally
+        (frame AND variations, on the real slots): :py:meth:`corewise_equal`; ``==`` is intentionally
         not defined -- say which you mean."""
         if rtol is None:
             rtol = safety.comparison_rtol(self.variations.supercores + other.variations.supercores)

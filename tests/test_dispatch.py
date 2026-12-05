@@ -4527,3 +4527,26 @@ class TestTheGradientThroughTheSelection(unittest.TestCase):
                 for i, mode in enumerate(modes):
                     self.assertLessEqual(norm(packed[i, :, :shape[i]] - np.asarray(mode)) / norm(np.asarray(mode)),
                                          1e-12)
+
+
+@unittest.skipUnless(HAS_JAX, "jax not available")
+class TestTheCorewiseMask(unittest.TestCase):
+    """The corewise ``mask=`` under jax: ``jax.jit`` of a masked ``corewise_stack_dot`` with the mask a host constant
+    (jax in, jax out, the value of the reference on the real entries), and ``jax.grad`` of a masked norm with ``nan``
+    and ``inf`` outside the mask: finite, and zero there (the operands are selected before the product)."""
+
+    def test_jit_and_grad(self):
+        rng = np.random.default_rng(0)
+        X = (rng.standard_normal((2, 3, 4)), rng.standard_normal((2, 5)))
+        M = (rng.random((2, 3, 4)) < 0.6, rng.random((2, 5)) < 0.6)         # HOST bool, per stack slice
+        J = tuple(jnp.asarray(np.where(m, x, j)) for x, m, j in zip(X, M, (np.nan, np.inf)))
+        out = jax.jit(lambda a, b: _cw.corewise_stack_dot(a, b, 1, mask=M))(J, J)
+        self.assertIsInstance(out, jnp.ndarray)
+        ref = sum(np.sum(np.where(m, x, 0.0) ** 2, axis=tuple(range(1, x.ndim))) for x, m in zip(X, M))
+        self.assertTrue(np.allclose(np.asarray(out), ref, rtol=1e-13, atol=0.0))
+        g = jax.grad(lambda a: _cw.corewise_norm(a, mask=M))(J)
+        for gi, x, m in zip(g, X, M):
+            gi = np.asarray(gi)
+            self.assertTrue(np.isfinite(gi).all())
+            self.assertFalse(gi[~m].any())
+            self.assertTrue(np.allclose(gi[m], x[m] / np.sqrt(np.sum(ref)), rtol=1e-12, atol=0.0))

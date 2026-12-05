@@ -163,14 +163,14 @@ class TestPackedVectors(unittest.TestCase):
                 self.assertEqual(bool(junked(p).allclose(q, rtol=rtol)), bool(diff <= rtol * ref))   # junk in both
         self.assertEqual(np.shape(p.allclose(q)), ())
         self.assertTrue(p.corewise_equal(PackedVectors.pack(self.y)))
-        self.assertFalse(p.corewise_equal(junked(PackedVectors.pack(self.y))))   # the padding differs
+        self.assertTrue(p.corewise_equal(junked(PackedVectors.pack(self.y))))    # only the padding differs: not compared
         self.assertFalse(p.corewise_equal(tuple(self.y)))
 
     def test_pickle(self):
         """A round trip keeps the mode sizes, the stored bytes and the real slots, whatever the padding holds
-        (``inf``, ``-inf`` and ``nan`` here). ``corewise_equal`` compares the stored arrays by numpy's rule for
-        ``nan`` (K7, its docstring): with ``nan`` in the padding an object is not corewise-equal even to itself; with
-        finite junk the round trip is corewise-equal."""
+        (``inf``, ``-inf`` and ``nan`` here). ``corewise_equal`` compares the real slots only (the corewise mask arc,
+        reversing K7's padding-included rule): with ``nan`` in the padding an object is corewise-equal to itself and to
+        its round trip."""
         p = PackedVectors.pack(self.y, N=8)
         a = np.array(p.array, copy=True)
         for i, n in enumerate(p.mode_sizes):
@@ -181,8 +181,8 @@ class TestPackedVectors(unittest.TestCase):
         self.assertEqual(np.asarray(q.array).tobytes(), a.tobytes())
         for u, v in zip(q.unpack(), self.y):
             self.assertTrue(np.array_equal(u, v))
-        self.assertFalse(p.corewise_equal(p))
-        self.assertFalse(p.corewise_equal(q))
+        self.assertTrue(p.corewise_equal(p))                  # the padding (nan here) is not compared
+        self.assertTrue(p.corewise_equal(q))
         finite = junked(PackedVectors.pack(self.y))
         self.assertTrue(finite.corewise_equal(pickle.loads(pickle.dumps(finite))))
 
@@ -456,7 +456,8 @@ class TestTheFrontendBatch(unittest.TestCase):
                     for a, b in zip(getattr(back, name), ragged):
                         self.assertTrue(np.array_equal(a, b))
                 again = back.pack(N=N)
-                self.assertTrue(again.y.corewise_equal(p.y))                  # zero padding where p's held junk
+                self.assertTrue(np.array_equal(again.y.array, p.y.array))     # zero padding where p's held junk
+                #                 (the arrays: corewise_equal no longer reads the padding)
 
     def test_jets_of_sizes_differing_by_mode_and_y_only(self):
         ww = jets(self.x.shape, (4,), (1,), self.rng)

@@ -37,7 +37,9 @@ ulp), and a tolerance inside `==` would not be an equivalence relation. The name
   is `safety.frames_equal`; for tangents it checks the same-frame precondition first. Default
   `rtol` is the ambient jax-aware tolerance (`safety.comparison_rtol`).
 - **`a.corewise_equal(b)`** -- bitwise equality of the stored representation (shape, masks, and
-  cores exactly; `False` on any mismatch, never raises).
+  cores exactly; `False` on any mismatch, never raises). A uniform object's cores are compared on
+  their real slots only: the padding is don't-care, so junk there (even `nan`) does not count. To
+  compare the padding too: `corewise.corewise_equal(a.supercores, b.supercores)`.
 
 Value-based `hash`/`eq` exists exactly where jit requires it: the aux_data family (mask holders,
 geometries, sampling kinds), whose equality decides compiled-program reuse
