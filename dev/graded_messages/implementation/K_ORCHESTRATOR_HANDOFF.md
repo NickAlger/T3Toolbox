@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 14:43 CT: K0 to K7 complete; the corewise mask mini-arc landed; the doubled-allclose fix in progress; otherwise paused)
+## 0. RESUME HERE (written 2026-12-05, 15:21 CT: K0 to K7 complete; the corewise mask mini-arc and the doubled-allclose fix landed; PAUSED, waiting on the maintainer)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -30,14 +30,16 @@ happened since, and where to pick up:**
   into anything complicated"): (a) survey `t3toolbox/corewise.py`; (b) `mask=` on the functions that compare or
   reduce, `None` meaning today's behaviour; (c) wire it in where a uniform object calls them. One implementer and
   one reviewer, Opus, **medium effort**, no required reading of the tensor class. **DONE (entry 196): squashed onto `graded-messages` (`8cea63d9` code, `19d19955` records) and pushed
-  2026-12-05; its CI run is watched (if `LOG.md` has no line on it, read CI and add one).** **IN PROGRESS (14:43 CT), ordered by the maintainer (entries 192, 193), on the short branch `allclose-fix`
-  (checked out): one implementer (Opus, medium effort) editing directly, notes in `allclose_fix/NOTES.md`; then
-  one light review by the mask mini-arc's reviewer; commit, squash, push, CI, a line in `LOG.md`. The fix:
-  three classes (`T3Frame`, `T3Variations`, `UT3Variations`) define `allclose` twice and the OLDER definition
-  is the live one (since 2026.2.0): delete the three older definitions, put the mask wiring of
-  `UT3Variations.allclose` on the surviving one, tests for the symmetric reference and the default tolerance, a
-  test that no class defines a method twice, a "Fixed" line for P19; light (one implementer, one review, the gate
-  once).** Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
+  2026-12-05; its CI run is watched (if `LOG.md` has no line on it, read CI and add one).** **The doubled `allclose` is fixed (entries 192, 193, 197): squashed onto `graded-messages` (`ba58cc4a`
+  code, `20c76446` records) and pushed 2026-12-05, 15:21 CT; its CI run is watched (if `LOG.md` has no line on its
+  CI, read CI and add one; hold other pushes to `graded-messages` while it runs).** **Nothing else is in progress
+  and no agent is running.** **With the maintainer, unanswered:** (1) the survey `JUNK_RULE_SURVEY.md` (nine
+  findings: carried objects that come back altered: the engine's `'w'` echo on the uniform layout,
+  `ut3_unscale_coordinates`' TT supercore, a frame given to `local_model(frame=)`; K7's registry demanding that
+  carried outputs be cleaned; the wording of the rule in 14 places): nothing changes without his word; the one
+  where his view matters most is the unscaling's TT supercore; (2) the process discussion (entry 195; my reply
+  given; an offer of one plain-language page on what Part 1 built, its vocabulary and which decisions were
+  tentative: only if he asks). Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
   (entry 191: what is new has zero padding; a carried frame is returned untouched: `project` selects the
   variations only): no fix ordered.** After his word: direct edits on a short side branch (no
   step scripts, no parts), one review, the gate (docs steps on a copy), squash, CI. **Also open with him:** the
