@@ -1243,3 +1243,13 @@ design note; on `126b2b90`, the library K6's `e2dbba9b`). What a successor needs
   fixtures should then show the exposure my plugin produced) and compare exposure by caller; run the prenotes' §3
   mutants.
 - Nothing of mine is running at the end of a turn unless I say so.
+
+### K7 design, round 1 (2026-12-05)
+
+`K7_DESIGN_REVIEW_r1.md`: **NOT YET** (B1: the door's silent pass-through hides a broken plugin, measured by the `V`
+selection mutant on three files, 6 kills with the door working and 0 with it raising; S1 the meta-test's fixed module
+list; S2 the meta-test's `Env` non-vacuity, clean-under-plugin and finite cores; S3 rebinding by module attribute; S4
+rows C3/C4/C8's ".array" fix; S5 `frame_form`'s public readers). Scratch `hp/` = `base/` + the design's prototype
+installed from `conftest.py` (`hp_orig.py` its pristine copy); `k7_frame_form_trace.py` (callers of `frame_form`,
+record `out/ff.json`). For round 2: rerun B1's three-file mutant (door raising on a well-formed call must now fail),
+check S2 by a `dirty`-returns-its-input mutant, S1 by a new backend module.

@@ -1597,3 +1597,31 @@ Disk: 19 GB free now (8 GB when the session stopped).
      the door alone, a plain and a hostile run in CI). The designer's three other questions (refusing a frame's
      stores by their container; the uniform corewise optimizers returning the start's padding junk, to the
      backlog; `None`, string or list members of a sample refused) are mine, after the reviewer's view.
+176. **K7's design, round 1 (2026-12-05, 03:24 CT): NOT YET: one blocking finding, five should-fix; the substance
+     holds under the reviewer's own tools** (its census of failures under hostile padding equal to the note's node
+     for node; the bug in the frontend same-frame guard reproduced; the eight compile-once tests green under the
+     prototype plugin). **Blocking:** the plugin's door passes a call through unread when its own code raises, so a
+     broken plugin is silent (shown: a selection mutant killed 6 times with the door working, 0 times with it
+     raising, nothing reported). **My rulings.** *O1, the mechanism:* **put to the maintainer** (a plugin that wraps
+     the library in every test run), with the designer's, the reviewer's and my recommendation for it under the
+     reviewer's conditions (the blocking finding and the bypass by a new import form fixed; a test file for the
+     plugin itself; a switch, a line in the report header; the gate run with the plugin on and off, and one run
+     without it kept in the release checklist; the note says what each layer does not reach); the revision of the
+     note proceeds on that option, marked provisional; **nothing of the fixtures is built before his answer.**
+     *O2:* a frame's stores are refused by their container, both layers (a `TypeError`), the public readers that
+     reach the refusal named in the table and one test row through a reader; a jax array or a tracer as a store
+     reads as one array. *O3:* the uniform corewise optimizers and projection passing the start's padding through:
+     registered as KNOWN with its reason and the fix named (one selection in the corewise retraction), the audit of
+     the uniform retractions being the backlog's; the KNOWN and BACKLOG entries each carry a reason, so that the
+     buckets cannot grow silently. *O4:* `None`, a string or a list as a member of a sample is refused with a
+     `TypeError` on the frontend rescalings, **and on the backend faces too** (a `None` member there returned an
+     array of `nan` of the wrong shape, silently). **The refusal rows whose named fix is "its `.array`"** (true only
+     of a zero-padded object): the words name `.unpack()` where the function takes a ragged object, or state the
+     precondition; the fix is run on a hostile object. **`corewise_equal` with `nan` in the padding** (an object
+     unequal to itself; a released method on the uniform tensor): no change of behaviour in K7; the two docstrings
+     say that the stored arrays are compared, padding included, with numpy's rule for `nan`; whether equality of
+     uniform objects should read the real parts only is kept for the discussion after the arc. The other
+     should-fix findings and minors of the review are all taken (the meta-test classifying every module and
+     failing on an unclassified one; its cases asserting that the junk landed, with a clean run that is clean and
+     non-finite junk where a mask is held; an identity scan against a bypass of the door; the same-frame fix
+     comparing the masks too; a transpose's padding judged by masks derived from the input frame).
