@@ -1536,3 +1536,46 @@ deleted; nothing running.
 `t3_unscale_coordinates` refuses a uniform `x` (m4); `docs/aligned_padded_frame.md` edited (S3). `K6_DESIGN_RESPONSE_r1.md`
 lists where. The prototype scripts carry all of it; `prose_edits.md` §2/§3 regenerated. Pitfall: in `refusals.py` a
 lambda inside a loop must bind the loop's values as defaults (one row's fix read the loop's last `name`).
+
+## K6 part A: built (the part A implementer, 2026-12-04; on the working tree, uncommitted)
+
+**What stands:** part A on the working tree (7 files: `jets.py`, `data_preparation.py`, `fitting.py`; `test_jets.py`,
+`test_data_preparation.py`, `test_dispatch.py`, `test_import_graph.py`); `K6_partA_HANDOVER.md` (the evidence, every
+row read); `k6/partA_progress.md`; records in `k6/partA_records/` (gate, floor, mutants, battery, tally, surface,
+`typ.Any`); the suite log `k6/partA_suite_v.log.gz`. **Remake:** `cd k6/steps && BASE=984732a4 TREE=<dir> ./remake.sh
+A1 A2 A3 A4_tests` (`984732a4` and `a2eb848c` have the same library, tests, docs, examples).
+
+**Where the texts came from:** the designer's fragments `k6/proto/{jets,prep,fitting}_A.py`, split at their marker
+lines (`# KEY (...)`) into `k6/steps/new_code/<KEY>.py.txt`, verbatim; the steps insert them where `proto_edit.py`'s
+`part_A` did. Checked: `make_prose_texts.py` on the prototype regenerates prose §2 exactly, and `diff -r` of
+`t3toolbox/` between `proto_edit.py ROOT A` and A1 to A3 is empty. So prose §2 = `new_code/` = the tree. If part R
+changes a text of §2, regenerate prose §2 from the built tree (`make_prose_texts.py ROOT`) or edit both.
+
+**For part T:** A's new tests call only the new names; leave them alone (ruled, R3). Today's tests are T's.
+**For part R:** (1) R3 ruled: fold A's value tests (`test_jets.py::TestTheKindFirstConverters`'s five value tests;
+`test_data_preparation.py::TestTheKindFirstFunctions`'s norms, direction, coordinates, round trip, dtype tests) into
+the converted classes, keeping every assertion that is not a duplicate (the list: `K6_partA_HANDOVER.md` §5). Keep
+`TestTheKindFirstConverters::test_the_refusals`, `TestTheRaggedOnlyHelpers`, the frontend and counts tests, and the
+four `test_dispatch` methods (no T test duplicates them). (2) `TestPublicNames::test_the_public_names_are_these` (renamed
+in A, no count in the name) to the final eleven. (3) R4: the frontend docstrings already state D1's `TypeError`; add
+the container rows of `wrong_scales` (now `TypeError`) to A's frontend test with D1's words. (4) The mutant runner
+`k6/mutants_A.py` is the model for R's.
+
+**Pitfalls met:** a lambda in a loop must bind its loop values as defaults (once again: `given` in a fix lambda);
+replacing a docstring's first line only leaves the rest of its line behind (two lines of 140 columns: check `awk
+'length>120'` on the texts before running a step, `_edit.py` refuses them anyway); a long line identical to one
+already in the file passes `_edit.py`'s check (it compares against the file's old lines), so wrap copied lines too;
+the head moved under me (`a2eb848c`, dev files only): check `git diff --stat BASE HEAD -- t3toolbox tests docs
+examples` before applying steps to the working tree; `test_dispatch.py` alone takes ~20 min at `-n 2`, the suite 40.
+
+## K6 part R: the closer (2026-12-04; part R applied to the WORKING TREE, uncommitted)
+
+**What stands:** R1 to R12 on the working tree (from `b066ec96`; `remake.sh`'s part R chain reproduces it);
+`K6_partR_HANDOVER.md` (the evidence, every node of the tally named); `k6/partR_progress.md` ("The closer"); records in
+`k6/partR_records/` (gate, slow tier, floor, battery, refusals, mutants, tallies, label maps), the suite log
+`k6/partR_suite_v.log.gz`. **Pitfalls met:** `remake.sh` archives no top-level file but `README.md` and
+`pyproject.toml`, and `docs/release_notes.md` includes `../CHANGELOG.md`: a Sphinx build on a remade copy needs it
+added; tests that label subtests by `file:line` (`test_contractions_interpreter`'s literal-site tests,
+`TestOracleSeam`) move with any edit above the site: map them through the line changes (`partR_records/tools/
+sitemap_labels.py`) before calling a difference real; `label_tally.py`'s labels in an xdist log are quoted
+`function="'...'"`, not `function='...'`.

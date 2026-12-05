@@ -1163,3 +1163,60 @@ What a build reviewer inherits:
   battery does not cover the tests' own values), and the 34 variable-kind conversions read by hand.
 - **Scratch:** `scratchpad/k6_reviewer/` (`A/`, `R/` prototypes of revision 1; records `rec2_*`). May be cleared.
 - Nothing of mine is running. Context at the end of the design: about 80% used; a fresh reviewer takes the builds.
+
+## K6, the build reviewer: prepared (2026-12-04, before part A's handover)
+
+Reviewer of K6's build (Claude), a fresh agent, parts A, T, R as far as its context goes. **Plan:
+`k6/BUILD_REVIEWER_PLAN.md`** (each part's runs in order and its bars; three questions on the design).
+- **My tools (`k6/reviewer_tools/b_*`):** `b_snap.sh OUT` (freeze the working tree, the other sessions' files left
+  out); `b_suite.sh TREE PREFIX [args]` (the suite detached, `-v`, with the witness; prints the PID);
+  `b_witness.py` (pytest plugin: per node, every outermost call of a K6 function by its old or new name normalized
+  to one key, `compare A B` classes SAME / SAME-VALUES / DIFFER / ONLY; validated on hand conversions: a wrong-kind
+  dict inside an `assertRaises` and a to_taylor/to_derivatives swap show as DIFFER); `b_extra.py [--x64]` (bar 2
+  beyond the battery: empty stacks, orders with zeros and three variables, `d = 1`, float16 / complex / int32, mixed
+  precisions, the length's forms, jax f32 and x64, `jit`); `b_records.py old|member` (the rows `k6_today compare`
+  skips); `b_mutants.py list|run TREE OUT` (29 mutants of A's functions and refusals; baseline-red nodes excluded).
+- **Records on my copies** (`scratchpad/k6_build_reviewer/`: `base/` = `git archive HEAD`, `protoA/` = the
+  designer's part-A prototype, `out/`): `k6_today` base = the design reviewer's record (644 arrays); base vs protoA
+  359 bitwise, old rows and arrays 0 differ; battery inprocess 5,620 / 0; `b_extra` 3,688 / 0 (f32 and x64);
+  `refusals.py` on protoA 94 of 149 (A's rows), the other 55 R's; `k6_member` = its record (196); K5's
+  `r4_static.py base protoA`: the 7 + 4 + 11 names, `data_preparation -> contractions`, four `typ.Any`s added.
+- **The base suite log** for part A's tally is `k5/partR_final_suite_v.log.gz` (the library has not changed since
+  K5's `9bf45937`): 2,034 passed, 95,204 subtests.
+- Nothing of mine is running.
+
+### K6, the build reviewer: part A reviewed (2026-12-04)
+
+`K6_partA_REVIEW_r1.md`: **SIGN OFF**, three minors (m1 the frontend docstrings' interim `TypeError`, accepted, with
+part R's frontend test to gain D1's container rows; m2 a J4 fix row that runs a variant of the named call; m3 other
+processes' memory during the suite). **Part T's "before" record:** `scratchpad/k6_build_reviewer/runs/A.gw*.jsonl`
+(the `b_witness` records: 2,063 nodes, 13,530 K6 calls) and `runs/A_v.log.gz` (2,055 passed, 95,790 subtests,
+identical node for node to the builder's log). Frozen tree `scratchpad/k6_build_reviewer/A/`. `b_mutants.py`'s
+kill parser was fixed to read `SUBFAILED` lines (a first run counted no subtest failure); B13 needs `test_dispatch`.
+Floor on A: green (`floor/`). Nothing of mine is running.
+
+## K6, part R's reviewer: prepared (2026-12-04, before part R's handover)
+
+Part R's build reviewer (Claude), a fresh agent. **Plan: `k6/PARTR_REVIEWER_PLAN.md`** (the order at the handover,
+the six bars and their checks, entry 167's two points decided, my mutants, what I measured on the steps as of
+`f084d718`).
+- **My tools (`k6/reviewer_tools/c_*`):** `c_member.py record|compare|arity` (the stock members' first three
+  elements and the optimizers' results with a padded start and the cone, canonical, on any tree; and the custom
+  members of every wrong return, through every call site); `c_jit_refusals.py` (`refusals.py`'s rows inside `jax.jit`,
+  its arrays traced); `c_fold.py T R` (every assertion of T without a verbatim match in R, for reading by hand);
+  `c_mutants.py list|run TREE OUT` (20: C1..C18, C19 with its control C19c that must survive); `c_expect_R.txt` (the
+  nodes allowed to differ in the tally, from the design, not the build's record).
+- `k6_member.py` and `member_arity.py` import part T's custom members, gone at R: use `c_member.py` there.
+- **Scratch:** `scratchpad/k6_partR_reviewer/` (`pre/` = `984732a4`, `base/` = `25b8ef96`, `T/`, `R/` remade by the
+  steps; `out/` records: `battery_pre.pkl`, `today_pre.*`, `cmember_pre.pkl`; `mut/work` a copy of R for mutants).
+- **Not in the steps as of `f084d718`:** decision 167's renames of `tests/test_dispatch.py`'s labels and local names
+  that carry the old functions' names (`'derivatives_to_taylor' + tag`, ...). Expected with the handover.
+- Nothing of mine is running.
+
+### K6, the build reviewer: part T reviewed (2026-12-04)
+
+`K6_partT_REVIEW_r1.md`: **SIGN OFF**, no finding. Suite on T with the witness: 2,055 passed, 95,790 subtests; tally A
+vs T 2,063 SAME by label; witness 0 DIFFER (184 SAME-VALUES, 20 SAME, 13,530 calls each side); old names at run time
+only in handover §3's 8 nodes; kill sets of 11 mutants: none lost. **Part R's "before" for values:**
+`scratchpad/k6_build_reviewer/runs/T.gw*.jsonl`, `runs/T_v.log.gz`, frozen tree `T/`. `b_mutants.py` takes
+`B6M_TARGETS` to override the targets (kill-set comparisons); `b_examples.sh` runs the six examples on two trees.

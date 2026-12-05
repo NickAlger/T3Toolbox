@@ -1,0 +1,830 @@
+before: 2063 nodes; {'PASSED': 2055, 'SKIPPED': 7, 'SUBPASSED': 95790, 'XFAIL': 1}
+after: 2055 nodes; {'PASSED': 2047, 'SKIPPED': 7, 'SUBPASSED': 95856, 'XFAIL': 1}
+DIFFERS: tests/backend/test_optimizers.py::TestOracleSeam::test_want_is_a_literal_at_every_query outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 13 -> 13
+    SUBPASSED (line='1875'): 1 -> 0
+    SUBPASSED (line='1878'): 0 -> 1
+ONLY IN after: tests/backend/test_padded_start.py::TestMemberTiming::test_four_elements_off_and_on
+ONLY IN before: tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+ONLY IN after: tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_that_reads_no_seconds
+ONLY IN before: tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing
+ONLY IN after: tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing_meets_python_s_type_error
+ONLY IN after: tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_every_call_passes_timing
+ONLY IN after: tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_the_member_s_return_is_checked
+ONLY IN before: tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing
+DIFFERS: tests/test_contractions_interpreter.py::TestJetContractDerivedStrings::test_the_literal_call_sites_pass_the_record_and_the_form outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 93 -> 91
+    SUBPASSED (site="'backend/sampling_steps.py:295'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:297'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:299'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:312'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:314'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:316'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:318'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:319'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:340'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:342'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:357'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:359'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:363'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:365'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:380'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:382'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:386'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:388'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:407'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:422'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:443'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:447'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:449'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:451'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:453'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:455'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:457'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:466'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:468'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:470'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:472'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:474'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:476'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:480'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:482'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:484'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:486'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:488'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:490'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:499'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:501'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:503'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:505'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:507'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:509'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:513'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:515'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:517'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:519'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:521'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:523'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:532'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:534'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:536'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:538'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:540'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:542'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:553'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:555'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:557'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:559'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:561'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:563'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:572'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:574'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:576'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:578'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:580'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:584'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:586'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:588'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:601'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:603'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:605'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:607'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:614'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:616'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:618'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:620'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:622'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:624'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:626'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:628'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:630'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:682'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:684'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:686'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:688'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:690'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:692'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:694'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:696'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:698'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:707'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:709'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:711'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:730'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:747'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:750'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:756'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:758'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:760'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:777'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:779'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:796'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:821'"): 1 -> 0
+DIFFERS: tests/test_contractions_interpreter.py::TestJetLiteralsStayInJetContract::test_every_P_literal_is_a_jet_contract_literal outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 93 -> 91
+    SUBPASSED (site="'backend/sampling_steps.py:295'", subs="'PWKCa,PWCi,PWCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:297'", subs="'PWCa,PWKCi,PWCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:299'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:312'", subs="'PWo,KCio->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:314'", subs="'PWKCa,PWCi,PWCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:316'", subs="'PWCa,PWKCi,PWCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:318'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:319'", subs="'PWo,KCio->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:338'", subs="'PWKCa,Caib,PWCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:338'", subs="'PWo,KCio->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:340'", subs="'PWCa,KCaib,PWCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:342'", subs="'PWCa,Caib,PWKCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:357'", subs="'PWKCa,Caib,PWCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:359'", subs="'PWCa,KCaib,PWCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:361'", subs="'Caib,PWCi,PWKCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:361'", subs="'PWCa,Caib,PWKCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:363'", subs="'KCaib,PWCi,PWCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:365'", subs="'Caib,PWKCi,PWCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:380'", subs="'Caib,PWCi,PWKCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:382'", subs="'KCaib,PWCi,PWCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:384'", subs="'Caib,PWKCi,PWCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:384'", subs="'PWKCa,Caib,PWCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:386'", subs="'PWCa,KCaib,PWCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:388'", subs="'PWCa,Caib,PWKCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:403'", subs="'PWKCa,Caib,PWCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:403'", subs="'PWKCi,Cio->PWKCo'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:405'", subs="'PWCa,KCaib,PWCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:405'", subs="'PWCi,KCio->PWKCo'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:407'", subs="'PWCa,Caib,PWKCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:422'", subs="'PWKCi,Cio->PWKCo'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:424'", subs="'PWCi,KCio->PWKCo'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:424'", subs="'PWCo,KCio->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:443'", subs="'PWCo,KCio->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:447'", subs="'PWKCa,Caib,PWCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:449'", subs="'PWKCa,Caib,PWCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:451'", subs="'PWCa,Caib,PWKCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:453'", subs="'PWCa,Caib,PWKCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:455'", subs="'PWCa,KCaib,PWCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:457'", subs="'PWCa,KCaib,PWCi->PWKCb'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:466'", subs="'PWKCa,Caib,PWCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:468'", subs="'PWKCa,Caib,PWCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:470'", subs="'PWCa,Caib,PWKCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:472'", subs="'PWCa,Caib,PWKCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:474'", subs="'PWCa,KCaib,PWCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:476'", subs="'PWCa,KCaib,PWCi->PWKCb'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:480'", subs="'Caib,PWCi,PWKCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:482'", subs="'Caib,PWCi,PWKCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:484'", subs="'Caib,PWKCi,PWCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:486'", subs="'Caib,PWKCi,PWCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:488'", subs="'KCaib,PWCi,PWCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:490'", subs="'KCaib,PWCi,PWCb->PWKCa'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:499'", subs="'Caib,PWCi,PWKCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:501'", subs="'Caib,PWCi,PWKCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:503'", subs="'Caib,PWKCi,PWCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:505'", subs="'Caib,PWKCi,PWCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:507'", subs="'KCaib,PWCi,PWCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:509'", subs="'KCaib,PWCi,PWCb->PWKCa'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:513'", subs="'PWKCa,Caib,PWCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:515'", subs="'PWKCa,Caib,PWCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:517'", subs="'PWCa,Caib,PWKCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:519'", subs="'PWCa,Caib,PWKCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:521'", subs="'PWCa,KCaib,PWCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:523'", subs="'PWCa,KCaib,PWCb->PWKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:532'", subs="'PWKCa,Caib,PWCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:534'", subs="'PWKCa,Caib,PWCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:536'", subs="'PWCa,Caib,PWKCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:538'", subs="'PWCa,Caib,PWKCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:540'", subs="'PWCa,KCaib,PWCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:542'", subs="'PWCa,KCaib,PWCb->PWKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:553'", subs="'PWKCa,Caib,PWCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:555'", subs="'PWKCa,Caib,PWCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:557'", subs="'PWCa,Caib,PWKCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:559'", subs="'PWCa,Caib,PWKCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:561'", subs="'PWCa,KCaib,PWCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:563'", subs="'PWCa,KCaib,PWCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:572'", subs="'PWKCa,Caib,PWCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:574'", subs="'PWKCa,Caib,PWCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:576'", subs="'PWCa,Caib,PWKCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:578'", subs="'PWCa,Caib,PWKCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:580'", subs="'PWCa,KCaib,PWCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:582'", subs="'PWCa,KCaib,PWCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:582'", subs="'PWKCi,PWo->WKCio'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:584'", subs="'PWKCi,PWCo->WKCio'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:586'", subs="'PWKCi,PWo->KCio'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:588'", subs="'PWKCi,PWCo->KCio'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:601'", subs="'PWKCi,PWo->WKCio'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:603'", subs="'PWKCi,PWCo->WKCio'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:605'", subs="'PWKCi,PWo->KCio'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:607'", subs="'PWKCi,PWCo->KCio'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:614'", subs="'PWKCa,PWCi,PWCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:616'", subs="'PWCa,PWKCi,PWCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:618'", subs="'PWCa,PWCi,PWKCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:620'", subs="'PWKCa,PWCi,PWCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:622'", subs="'PWKCa,PWCi,PWCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:624'", subs="'PWCa,PWKCi,PWCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:626'", subs="'PWCa,PWKCi,PWCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:628'", subs="'PWCa,PWCi,PWKCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:630'", subs="'PWCa,PWCi,PWKCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:633'", subs="'PWKCa,PWCi,PWCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:633'", subs="'PWKCa,PWCi,PWCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:635'", subs="'PWCa,PWKCi,PWCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:635'", subs="'PWCa,PWKCi,PWCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:637'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:637'", subs="'PWCa,PWCi,PWKCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:639'", subs="'PWKCa,PWCi,PWCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:639'", subs="'PWKCa,PWCi,PWCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:641'", subs="'PWKCa,PWCi,PWCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:641'", subs="'PWKCa,PWCi,PWCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:643'", subs="'PWCa,PWKCi,PWCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:643'", subs="'PWCa,PWKCi,PWCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:645'", subs="'PWCa,PWKCi,PWCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:645'", subs="'PWCa,PWKCi,PWCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:647'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:647'", subs="'PWCa,PWCi,PWKCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:649'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:649'", subs="'PWCa,PWCi,PWKCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:682'", subs="'PWKCa,PWCi,PWCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:684'", subs="'PWCa,PWKCi,PWCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:686'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:688'", subs="'PWKCa,PWCi,PWCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:690'", subs="'PWKCa,PWCi,PWCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:692'", subs="'PWCa,PWKCi,PWCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:694'", subs="'PWCa,PWKCi,PWCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:696'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:698'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:707'", subs="'PWKCa,Caib,PWCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:709'", subs="'PWCa,KCaib,PWCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:711'", subs="'PWCa,Caib,PWKCb->WKCi'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:728'", subs="'PWCa,Caib,PWKCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:728'", subs="'PWKCi,PWo->WKCio'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:730'", subs="'PWKCi,PWo->KCio'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:747'", subs="'PWCa,PWCi,PWKCb->WKCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:750'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 0 -> 1
+    SUBPASSED (site="'backend/sampling_steps.py:756'", subs="'PWKCa,Caib,PWCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:758'", subs="'PWCa,KCaib,PWCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:760'", subs="'PWCa,Caib,PWKCb->WKCi'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:777'", subs="'PWKCi,PWo->WKCio'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:779'", subs="'PWKCi,PWo->KCio'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:796'", subs="'PWCa,PWCi,PWKCb->WKCaib'"): 1 -> 0
+    SUBPASSED (site="'backend/sampling_steps.py:821'", subs="'PWCa,PWCi,PWKCb->KCaib'"): 1 -> 0
+DIFFERS: tests/test_data_preparation.py::TestEqualizing::test_the_block_norms_are_the_norms_of_the_blocks outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 9 -> 39
+    SUBPASSED (kind="'apply'", order='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='()', W='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='()', W='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='()', W='(7,)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='(7,)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1,)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1,)', W='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1,)', W='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1,)', W='(7,)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(3,)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(3,)', W='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(3,)', W='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(3,)', W='(7,)', container='None'): 0 -> 1
+    SUBPASSED (kind="'entries'", order='()'): 1 -> 0
+    SUBPASSED (kind="'entries'", order='()', W='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'entries'", order='()', W='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'entries'", order='()', W='(7,)', container='None'): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='()', W='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(2, 3)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(7,)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(7,)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(2, 3)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(7,)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(7,)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1,)', W='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(2, 3)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(7,)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(7,)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(3,)', W='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(2, 3)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(7,)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(7,)', container="'tuple'"): 0 -> 1
+DIFFERS: tests/test_data_preparation.py::TestEqualizing::test_the_weighted_blocks_of_real_data_have_norm_one outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 2 -> 4
+    SUBPASSED (kind="'apply'", order='(1, 1)'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(2,)'): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 1)'): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2,)'): 0 -> 1
+    SUBPASSED (order='(1, 1)'): 1 -> 0
+    SUBPASSED (order='(2,)'): 1 -> 0
+DIFFERS: tests/test_data_preparation.py::TestPublicNames::test_every_public_name_is_a_function_of_the_module outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 14 -> 11
+    SUBPASSED (name="'data_block_norms'"): 1 -> 0
+    SUBPASSED (name="'rescale_coordinates'"): 1 -> 0
+    SUBPASSED (name="'rescale_direction'"): 1 -> 0
+ONLY IN after: tests/test_data_preparation.py::TestRescaleCoordinates::test_an_integer_order_raises
+DIFFERS: tests/test_data_preparation.py::TestRescaleCoordinates::test_check_coordinate_scales_passes_good_scales_and_raises_on_each_wrong_form outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 9 -> 11
+    SUBPASSED (pattern="'^scales\\\\ must\\\\ be\\\\ a\\\\ tuple\\\\ or\\\\ a\\\\ list\\\\ with\\\\ one\\\\ array\\\\ per\\\\ mode\\\\ \\\\(l...\ use\\\\ packing\\\: 0 -> 2
+    SUBPASSED (pattern="'^scales\\\\ must\\\\ be\\\\ a\\\\ tuple\\\\ or\\\\ a\\\\ list\\\\ with\\\\ one\\\\ array\\\\ per\\\\ mode\\\\ \\\\(l...\\\);\\\\ got\\\\ a\: 0 -> 1
+    SUBPASSED (pattern="'^scales\\\\[1\\\\]\\\\ is\\\\ one\\\\ array\\\\ of\\\\ shape\\\\ \\\\(N_1,\\\\)\\\\ =\\\\ \\\\(5,\\\\);\\\\ got\\\\ a\\\\ list$'"): 0 -> 1
+    SUBPASSED (pattern="'^scales\\\\[1\\\\]\\\\ is\\\\ one\\\\ array\\\\ of\\\\ shape\\\\ \\\\(N_1,\\\\)\\\\ =\\\\ \\\\(5,\\\\);\\\\ got\\\\ a\\\\ tuple$'"): 0 -> 1
+    SUBPASSED (pattern="'one array per mode .*got a ndarray'"): 2 -> 0
+    SUBPASSED (pattern="'scales\\\\[1\\\\] has a list'"): 1 -> 0
+ONLY IN before: tests/test_data_preparation.py::TestRescaleCoordinates::test_entries_an_unknown_kind_and_an_integer_order_raise
+ONLY IN after: tests/test_data_preparation.py::TestRescaleCoordinates::test_rescale_then_unscale_gives_back_the_data_in_the_original_coordinates
+ONLY IN before: tests/test_data_preparation.py::TestRescaleCoordinates::test_rescale_then_unscale_gives_back_the_probe_values_in_the_original_coordinates
+ONLY IN after: tests/test_data_preparation.py::TestRescaleCoordinates::test_the_counts_of_the_per_mode_arguments_paired_by_index
+ONLY IN after: tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays
+ONLY IN before: tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+DIFFERS: tests/test_data_preparation.py::TestRescaleCoordinates::test_the_rescaled_data_are_the_data_of_the_tensor_in_the_new_coordinates outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 6 -> 12
+    SUBPASSED (kind="'apply'", order='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='()', scales="'list'"): 0 -> 1
+    SUBPASSED (kind="'apply'", order='()', scales="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1, 2)', scales="'list'"): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)', scales="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(2,)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(2,)', scales="'list'"): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(2,)', scales="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='()', scales="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', scales="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1, 2)', scales="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', scales="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2,)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(2,)', scales="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2,)', scales="'tuple'"): 0 -> 1
+ONLY IN after: tests/test_data_preparation.py::TestRescaleDirection::test_no_jets_and_an_integer_order_raise
+ONLY IN before: tests/test_data_preparation.py::TestRescaleDirection::test_no_jets_entries_an_unknown_kind_and_an_integer_order_raise
+DIFFERS: tests/test_data_preparation.py::TestRescaleDirection::test_the_length_may_be_a_zero_dimensional_array_or_a_sequence outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 7 -> 16
+    SUBPASSED (bad="'(2.0, 3.0)'"): 1 -> 0
+    SUBPASSED (bad="'[[2.0]]'"): 1 -> 0
+    SUBPASSED (bad="'array([[1.]])'"): 1 -> 0
+    SUBPASSED (kind="'apply'", bad="'(2.0, 3.0)'"): 0 -> 1
+    SUBPASSED (kind="'apply'", bad="'[[2.0]]'"): 0 -> 1
+    SUBPASSED (kind="'apply'", bad="'array([[1.]])'"): 0 -> 1
+    SUBPASSED (kind="'apply'", dtype="'float32 data'"): 0 -> 1
+    SUBPASSED (kind="'apply'", length="'(3.0,)'"): 0 -> 1
+    SUBPASSED (kind="'apply'", length="'[3.0]'"): 0 -> 1
+    SUBPASSED (kind="'apply'", length="'array(3.)'"): 0 -> 1
+    SUBPASSED (kind="'apply'", length="'array([3.])'"): 0 -> 1
+    SUBPASSED (kind="'probe'", bad="'(2.0, 3.0)'"): 0 -> 1
+    SUBPASSED (kind="'probe'", bad="'[[2.0]]'"): 0 -> 1
+    SUBPASSED (kind="'probe'", bad="'array([[1.]])'"): 0 -> 1
+    SUBPASSED (kind="'probe'", dtype="'float32 data'"): 0 -> 1
+    SUBPASSED (kind="'probe'", length="'(3.0,)'"): 0 -> 1
+    SUBPASSED (kind="'probe'", length="'[3.0]'"): 0 -> 1
+    SUBPASSED (kind="'probe'", length="'array(3.)'"): 0 -> 1
+    SUBPASSED (kind="'probe'", length="'array([3.])'"): 0 -> 1
+    SUBPASSED (length="'(3.0,)'"): 1 -> 0
+    SUBPASSED (length="'[3.0]'"): 1 -> 0
+    SUBPASSED (length="'array(3.)'"): 1 -> 0
+    SUBPASSED (length="'array([3.])'"): 1 -> 0
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_rescale_then_unscale_gives_back_the_data_in_the_original_coordinates
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_block_norms_are_the_norms_of_the_blocks_in_the_block_shape
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_counts_of_the_per_mode_arguments_paired_by_index
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_length_s_forms_and_the_dtype_of_the_rescaled_direction
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_coordinates_give_the_data_of_the_tensor_in_the_new_coordinates
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_coordinates_have_the_lower_precision_of_the_arrays_that_meet
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_direction_gives_the_data_of_the_same_tensor
+ONLY IN before: tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_weighted_blocks_of_real_data_have_norm_one
+DIFFERS: tests/test_data_preparation.py::TestTheRaggedOnlyHelpers::test_every_refusal_with_its_words_and_its_fix outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 90 -> 129
+    SUBPASSED (row="'D1 TuckerTensorTrain.unscale_coordinates a member a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D1 TuckerTensorTrain.unscale_coordinates a member a list'"): 0 -> 1
+    SUBPASSED (row="'D1 TuckerTensorTrain.unscale_coordinates a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'D1 TuckerTensorTrain.unscale_coordinates one short (a ValueError, as before)'"): 0 -> 1
+    SUBPASSED (row="'D1 TuckerTensorTrain.unscale_coordinates the scales a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D1 TuckerTensorTrain.unscale_coordinates the scales a dict'"): 0 -> 1
+    SUBPASSED (row="'D1 TuckerTensorTrain.unscale_coordinates the scales a number'"): 0 -> 1
+    SUBPASSED (row="'D1 TuckerTensorTrain.unscale_coordinates the scales packed'"): 0 -> 1
+    SUBPASSED (row="'D1 check_coordinate_scales a member a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D1 check_coordinate_scales a member a list'"): 0 -> 1
+    SUBPASSED (row="'D1 check_coordinate_scales a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'D1 check_coordinate_scales one short (a ValueError, as before)'"): 0 -> 1
+    SUBPASSED (row="'D1 check_coordinate_scales the scales a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D1 check_coordinate_scales the scales a dict'"): 0 -> 1
+    SUBPASSED (row="'D1 check_coordinate_scales the scales a number'"): 0 -> 1
+    SUBPASSED (row="'D1 check_coordinate_scales the scales packed'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.apply_rescale_coordinates a member a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.apply_rescale_coordinates a member a list'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.apply_rescale_coordinates a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.apply_rescale_coordinates one short (a ValueError, as before)'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.apply_rescale_coordinates the scales a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.apply_rescale_coordinates the scales a dict'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.apply_rescale_coordinates the scales a number'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.apply_rescale_coordinates the scales packed'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.probe_rescale_coordinates a member a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.probe_rescale_coordinates a member a list'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.probe_rescale_coordinates a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.probe_rescale_coordinates one short (a ValueError, as before)'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.probe_rescale_coordinates the scales a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.probe_rescale_coordinates the scales a dict'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.probe_rescale_coordinates the scales a number'"): 0 -> 1
+    SUBPASSED (row="'D1 fitting.probe_rescale_coordinates the scales packed'"): 0 -> 1
+    SUBPASSED (row="'D2 t3_unscale_coordinates the scales a PackedVectors'"): 0 -> 1
+    SUBPASSED (row="'D2 t3_unscale_coordinates the scales empty'"): 0 -> 1
+    SUBPASSED (row="'D2 t3_unscale_coordinates the scales packed'"): 0 -> 1
+    SUBPASSED (row="'F3 fitting.apply_rescale_coordinates a number in the sample'"): 0 -> 1
+    SUBPASSED (row="'F3 fitting.probe_rescale_coordinates a number in the sample'"): 0 -> 1
+    SUBPASSED (row="'M4 t3_unscale_coordinates a uniform x'"): 0 -> 1
+    SUBPASSED (row="'S2 t3_unscale_coordinates the scales one mode short'"): 0 -> 1
+DIFFERS: tests/test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 284 -> 276
+    SUBPASSED (function="'apply_data_block_norms, no jets'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_data_block_norms, no jets'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_data_block_norms/apply (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_data_block_norms/apply (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_data_block_norms/apply (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_data_block_norms/apply (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_derivatives_to_taylor/apply (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_derivatives_to_taylor/apply (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_derivatives_to_taylor/apply (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_derivatives_to_taylor/apply (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (1, 2)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (1, 2)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (1, 2)'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (1, 2)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (1, 2)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (1, 2)'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (3,)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (3,)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (3,)'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (3,)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (3,)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_coordinates/apply (3,)'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (1, 2)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (1, 2)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (1, 2)'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (1, 2)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (1, 2)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (1, 2)'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (3,)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (3,)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (3,)'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (3,)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (3,)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction, the length an array/apply (3,)'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (1, 2)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (1, 2)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (1, 2)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (1, 2)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (3,)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (3,)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (3,)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'apply_rescale_direction/apply (3,)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'apply_taylor_to_derivatives/apply (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_taylor_to_derivatives/apply (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'apply_taylor_to_derivatives/apply (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'apply_taylor_to_derivatives/apply (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'data_block_norms, no jets/apply'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms, no jets/apply'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/apply (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/apply (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/apply (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/apply (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/entries ()'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/entries ()'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/probe (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/probe (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/probe (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'data_block_norms/probe (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor, a packed probe array (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor, a packed probe array (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor, a packed probe array (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor, a packed probe array (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor/apply (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor/apply (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor/apply (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor/apply (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor/probe (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor/probe (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor/probe (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'derivatives_to_taylor/probe (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'entries_data_block_norms ()'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'entries_data_block_norms ()'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_data_block_norms/probe (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_data_block_norms/probe (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_data_block_norms/probe (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_data_block_norms/probe (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_derivatives_to_taylor/probe (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_derivatives_to_taylor/probe (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_derivatives_to_taylor/probe (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_derivatives_to_taylor/probe (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates, no jets'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates, no jets'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates, no jets'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates, no jets'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates, no jets'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates, no jets'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates, no jets'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates, no jets'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (1, 2)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (1, 2)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (1, 2)'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (1, 2)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (1, 2)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (1, 2)'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (3,)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (3,)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (3,)'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (3,)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (3,)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_coordinates/probe (3,)'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (1, 2)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (1, 2)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (1, 2)'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (1, 2)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (1, 2)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (1, 2)'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (3,)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (3,)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (3,)'", dtype="'float32'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (3,)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (3,)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction, the length an array/probe (3,)'", dtype="'float64'", numpy_argument='2'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (1, 2)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (1, 2)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (1, 2)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (1, 2)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (3,)'", dtype="'float32'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (3,)'", dtype="'float32'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (3,)'", dtype="'float64'", numpy_argument='0'): 0 -> 1
+    SUBPASSED (function="'probe_rescale_direction/probe (3,)'", dtype="'float64'", numpy_argument='1'): 0 -> 1
+    SUBPASSED (function="'probe_taylor_to_derivatives/probe (1, 2)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_taylor_to_derivatives/probe (1, 2)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'probe_taylor_to_derivatives/probe (3,)'", dtype="'float32'"): 0 -> 1
+    SUBPASSED (function="'probe_taylor_to_derivatives/probe (3,)'", dtype="'float64'"): 0 -> 1
+    SUBPASSED (function="'rescale_coordinates, no jets/probe'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates, no jets/probe'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates, no jets/probe'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates, no jets/probe'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates, no jets/probe'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates, no jets/probe'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates, no jets/probe'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates, no jets/probe'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (1, 2)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (1, 2)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (1, 2)'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (1, 2)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (1, 2)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (1, 2)'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (3,)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (3,)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (3,)'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (3,)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (3,)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/apply (3,)'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (1, 2)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (1, 2)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (1, 2)'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (1, 2)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (1, 2)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (1, 2)'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (3,)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (3,)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (3,)'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (3,)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (3,)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_coordinates/probe (3,)'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (1, 2)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (1, 2)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (1, 2)'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (1, 2)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (1, 2)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (1, 2)'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (3,)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (3,)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (3,)'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (3,)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (3,)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/apply (3,)'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (1, 2)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (1, 2)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (1, 2)'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (1, 2)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (1, 2)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (1, 2)'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (3,)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (3,)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (3,)'", dtype="'float32'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (3,)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (3,)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction, the length an array/probe (3,)'", dtype="'float64'", numpy_argument='2'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (1, 2)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (1, 2)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (1, 2)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (1, 2)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (3,)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (3,)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (3,)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/apply (3,)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (1, 2)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (1, 2)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (1, 2)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (1, 2)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (3,)'", dtype="'float32'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (3,)'", dtype="'float32'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (3,)'", dtype="'float64'", numpy_argument='0'): 1 -> 0
+    SUBPASSED (function="'rescale_direction/probe (3,)'", dtype="'float64'", numpy_argument='1'): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives, a packed probe array (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives, a packed probe array (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives, a packed probe array (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives, a packed probe array (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives/apply (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives/apply (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives/apply (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives/apply (3,)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives/probe (1, 2)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives/probe (1, 2)'", dtype="'float64'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives/probe (3,)'", dtype="'float32'"): 1 -> 0
+    SUBPASSED (function="'taylor_to_derivatives/probe (3,)'", dtype="'float64'"): 1 -> 0
+DIFFERS: tests/test_dispatch.py::TestDispatch::test_one_dispatch_over_all_the_inputs_of_a_call outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 20 -> 20
+    SUBPASSED (case="'apply_rescale_direction, one jax length of two'"): 0 -> 1
+    SUBPASSED (case="'data_block_norms'"): 1 -> 0
+    SUBPASSED (case="'derivatives_to_taylor'"): 1 -> 0
+    SUBPASSED (case="'probe_data_block_norms'"): 0 -> 1
+    SUBPASSED (case="'probe_derivatives_to_taylor'"): 0 -> 1
+    SUBPASSED (case="'probe_rescale_coordinates, mixed scales'"): 0 -> 1
+    SUBPASSED (case="'probe_rescale_direction, a jax length'"): 0 -> 1
+    SUBPASSED (case="'probe_rescale_direction, mixed data'"): 0 -> 1
+    SUBPASSED (case="'probe_taylor_to_derivatives'"): 0 -> 1
+    SUBPASSED (case="'rescale_coordinates, mixed scales'"): 1 -> 0
+    SUBPASSED (case="'rescale_direction, a jax length'"): 1 -> 0
+    SUBPASSED (case="'rescale_direction, mixed data'"): 1 -> 0
+    SUBPASSED (case="'rescale_direction, one jax length of two'"): 1 -> 0
+    SUBPASSED (case="'taylor_to_derivatives'"): 1 -> 0
+DIFFERS: tests/test_jets.py::TestDerivativeData::test_an_analytic_function outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 0 -> 3
+    SUBPASSED (mode='0'): 0 -> 1
+    SUBPASSED (mode='1'): 0 -> 1
+    SUBPASSED (mode='2'): 0 -> 1
+DIFFERS: tests/test_jets.py::TestDerivativeData::test_slot_by_slot_and_the_round_trip outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 44 -> 60
+    SUBPASSED (kind="'apply'", order='()', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='()', W='()', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='()', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='()', W='(2, 3)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='()', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='()', W='(7,)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='()', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='()', W='(7,)', extra='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='()', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='(2, 3)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='(7,)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1, 2)', W='(7,)', extra='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1,)', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1,)', W='()', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1,)', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1,)', W='(2, 3)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1,)', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1,)', W='(7,)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(1,)', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(1,)', W='(7,)', extra='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(2, 0)', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(2, 0)', W='()', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(2, 0)', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(2, 0)', W='(2, 3)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(2, 0)', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(2, 0)', W='(7,)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(2, 0)', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(2, 0)', W='(7,)', extra='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(3,)', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(3,)', W='()', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(3,)', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(3,)', W='(2, 3)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(3,)', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(3,)', W='(7,)', extra='()', container='None'): 0 -> 1
+    SUBPASSED (kind="'apply'", order='(3,)', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'apply'", order='(3,)', W='(7,)', extra='(2, 3)', container='None'): 0 -> 1
+    SUBPASSED (kind="'entries'", order='()', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'entries'", order='()', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'entries'", order='()', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'entries'", order='()', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='()', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='()', W='()', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='()', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='()', W='(2, 3)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(2, 3)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='()', W='(7,)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(7,)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='()', W='(7,)', extra='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='()', W='(7,)', extra='(2, 3)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='()', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='()', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(2, 3)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(2, 3)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(7,)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(7,)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(7,)', extra='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1, 2)', W='(7,)', extra='(2, 3)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1,)', W='()', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='()', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1,)', W='(2, 3)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(2, 3)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1,)', W='(7,)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(7,)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(1,)', W='(7,)', extra='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(1,)', W='(7,)', extra='(2, 3)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='()', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='()', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(2, 3)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(2, 3)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(7,)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(7,)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(7,)', extra='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(2, 0)', W='(7,)', extra='(2, 3)', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='()', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(3,)', W='()', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='()', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(2, 3)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(3,)', W='(2, 3)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(2, 3)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(7,)', extra='()'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(3,)', W='(7,)', extra='()', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(7,)', extra='()', container="'tuple'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(7,)', extra='(2, 3)'): 1 -> 0
+    SUBPASSED (kind="'probe'", order='(3,)', W='(7,)', extra='(2, 3)', container="'list'"): 0 -> 1
+    SUBPASSED (kind="'probe'", order='(3,)', W='(7,)', extra='(2, 3)', container="'tuple'"): 0 -> 1
+ONLY IN after: tests/test_jets.py::TestDerivativeData::test_the_dtype_is_kept
+ONLY IN before: tests/test_jets.py::TestDerivativeData::test_the_dtype_is_kept_and_an_unknown_kind_raises
+ONLY IN after: tests/test_jets.py::TestDerivativeData::test_the_dtype_of_the_converters_and_an_integer_array_becomes_the_default_float
+DIFFERS: tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 15 -> 10
+    SUBPASSED (name="'data_block_norms'"): 1 -> 0
+    SUBPASSED (name="'derivatives_to_taylor'"): 1 -> 0
+    SUBPASSED (name="'rescale_direction'"): 1 -> 0
+    SUBPASSED (name="'taylor_to_derivatives'"): 1 -> 0
+    SUBPASSED (own="'rescale_coordinates'"): 1 -> 0
+ONLY IN after: tests/test_jets.py::TestTheCarriedRefusals::test_every_refusal_with_its_words_and_its_fix
+ONLY IN before: tests/test_jets.py::TestTheKindFirstConverters::test_against_derivatives_of_the_dense_tensor_s_outputs
+ONLY IN before: tests/test_jets.py::TestTheKindFirstConverters::test_against_mixed_partial_derivatives_of_a_polynomial_in_two_variables
+ONLY IN before: tests/test_jets.py::TestTheKindFirstConverters::test_an_analytic_function
+ONLY IN before: tests/test_jets.py::TestTheKindFirstConverters::test_slot_by_slot_and_the_round_trip
+ONLY IN before: tests/test_jets.py::TestTheKindFirstConverters::test_the_dtype_is_kept_and_an_integer_array_becomes_the_default_float
+DIFFERS: tests/test_jets.py::TestTheModule::test_every_public_function_has_a_doctest outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 18 -> 16
+    SUBPASSED (name="'derivatives_to_taylor'"): 1 -> 0
+    SUBPASSED (name="'taylor_to_derivatives'"): 1 -> 0
+ONLY IN after: tests/test_jets.py::TestTheModule::test_the_kind_switched_helpers_are_gone
+nodes differing: 52

@@ -163,5 +163,9 @@ Two other sessions of the maintainer's work in this same checkout and write untr
 (`dev/validator/`), one writes documentation (new pages under `docs/`, today `docs/howdoi/`, and `dev/howdoi/`;
 additive only). **Leave their files alone: do not edit, move, format or delete them, and do not report them as
 strays.** A `diff -r` of a remade tree against the working tree will show them: not a finding. The gate's page
-doctests and the Sphinx build read every page under `docs/`, theirs too: if one of their pages fails or warns, say
-so in your report and go on with a docs run on a copy made from the commit (`git archive`); do not fix their page.
+doctests and the Sphinx build read every page under `docs/`, theirs too, and their pages are drafts in progress (a
+dead link for a while is normal there). **So the docs steps of the gate (the page doctests, Sphinx `-W`) are always
+run on a copy made from the commit (`git archive`, plus the part's steps; `CHANGELOG.md` and the root files the docs
+include go into the copy too), never on the working tree** (the maintainer's relay of the documentation session's
+caution, 2026-12-04). A warning or failure under `docs/howdoi/`, `examples/howdoi/` or another of their files is
+not a finding and is not yours to fix.

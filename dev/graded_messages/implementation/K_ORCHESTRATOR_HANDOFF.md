@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-04, 10:35 CT, when K5 was squashed and pushed)
+## 0. RESUME HERE (written 2026-12-04, 23:16 CT, when K6 was squashed and pushed)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -17,17 +17,17 @@ happened since, and where to pick up:**
   141 to 158; the side branch `k5-wip` kept local and on the remote as the record of the parts). **If `LOG.md`
   has no line on K5's CI: read CI on both legs for the squash commit on `graded-messages` first**, and add the
   line. (Done: green on both legs, the examples and the docs.)
-- **K6, the remaining helpers, is in its plan phase (started 2026-12-04, 10:58 CT):** a fresh implementer writes
-  `K6_DESIGN_NOTE.md` and `k6/prose_edits.md`; a fresh reviewer writes `k6/REVIEWER_PRENOTES.md` before seeing the
-  note. When both have reported: commit their files by name, send the note to the reviewer
-  (`K6_DESIGN_REVIEW_r1.md`), rounds until its sign-off, then my approval (decisions the designer marks "for the
-  orchestrator": rule, or take a big one to the maintainer), then the build. (`PACKING_PLAN.md` §7 "K6".) As every slice: a fresh
-  implementer orients fully, measures and writes `K6_DESIGN_NOTE.md` with the texts in full (`k6/prose_edits.md`);
-  a fresh reviewer writes its own first look before seeing the note; rounds until sign-off; then the build as step
-  scripts on a side branch `k6-wip`, tests first where a call form changes. Carried into K6 from earlier slices:
-  `check_coordinate_scales`' exception type; objects with no edge given as a `PackedVectors`; raw-backend refusals
-  not naming `.unpack()`; the dead nested copies in `sampling_steps.py`. K7's list is in `LOG.md`, "K5 complete",
-  "Carried".
+- **K6, the remaining helpers: DONE** (2026-12-04, 23:16 CT; `LOG.md`, "K6 complete"; entries 160 to 174; the
+  side branch `k6-wip` kept local and on the remote as the record of the parts). **If `LOG.md` has no line on K6's
+  CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other pushes while it runs),
+  and add the line.
+- **The next slice is K7: the guards** (`PACKING_PLAN.md` §7 "K7"). Start as every slice: a fresh implementer
+  orients fully, measures and writes `K7_DESIGN_NOTE.md` with its texts in full (`k7/prose_edits.md`); a fresh
+  reviewer writes its own first look before the note exists (`k7/REVIEWER_PRENOTES.md`: K6 showed what that is
+  worth); rounds until sign-off; my approval; then the build as step scripts on a side branch `k7-wip`. **What
+  earlier slices carried into K7 is in `LOG.md`: "K5 complete" and "K6 complete", each under "Carried"** (among
+  them: refusing a uniform frame's store by its container; an index at `W = (0,)`; hostile fixtures with an
+  opt-out for `TestKpAtTTSlack`'s controls; a test with unequal padded bond widths; the fixes of rows E8, E9, E7).
 - **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
   slice for `c`** (entries 144, 145), then P17, P18, P19.
 - **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which
@@ -43,9 +43,10 @@ happened since, and where to pick up:**
   records commit names `dev/graded_messages` and `dev/HANDOFF.md` only, as before); a `diff -r` of a remade tree
   against the working tree's `docs/` will show its pages: they are not a finding; **the gate's page doctests and
   the Sphinx build read every page under `docs/`, its untracked ones too: a failure or a warning in a page of
-  `docs/howdoi/` is not this arc's, is not fixed by an agent of this arc, and is told to the maintainer**; agents
-  run the gate's docs steps on a copy made from the commit (`git archive`), not on the working tree, when its
-  pages are in the way; its files ride along untracked when this session switches branches.
+  `docs/howdoi/` is not this arc's and is not fixed by an agent of this arc**; **since entry 172 the gate's docs
+  steps (page doctests, Sphinx `-W`) are always run on a copy made from the commit plus the part's steps, never on
+  the working tree** (its pages are drafts in progress; it also writes under `examples/howdoi/` and
+  `docs/contributor/`); its files ride along untracked when this session switches branches.
 - **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
   lasts about one phase, and a full orientation costs half its context**: the designer and the first reviewer orient
   fully; a builder, a closer or a fixer gets a bounded orientation (the brief, the paths it changes, the

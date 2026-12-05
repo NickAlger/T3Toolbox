@@ -1,0 +1,8 @@
+TestJetContractDerivedStrings::test_the_literal_call_sites_pass_the_record_and_the_form
+  T labels mapped == R labels: True
+  gone: ('(site="\'backend/sampling_steps.py:312\'")', 1, "return contractions.jet_contract('PWo,KCio->PWKCi', w_PWo, B_dot_KCio,")
+  gone: ('(site="\'backend/sampling_steps.py:679\'")', 1, "slots.append(contractions.jet_contract('PWCa,Caib,PWKCb->WKCi', mu_PWCa, G_Caib,")
+TestJetLiteralsStayInJetContract::test_every_P_literal_is_a_jet_contract_literal
+  T labels mapped == R labels: True
+  gone: ('(site="\'backend/sampling_steps.py:312\'", subs="\'PWo,KCio->PWKCi\'")', 1, "return contractions.jet_contract('PWo,KCio->PWKCi', w_PWo, B_dot_KCio,")
+  gone: ('(site="\'backend/sampling_steps.py:679\'", subs="\'PWCa,Caib,PWKCb->WKCi\'")', 1, "slots.append(contractions.jet_contract('PWCa,Caib,PWKCb->WKCi', mu_PWCa, G_Caib,")

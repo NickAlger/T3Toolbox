@@ -1,0 +1,150 @@
+# today_verdicts: the functions K6 touches, on the tree on PYTHONPATH
+
+## jets.derivatives_to_taylor
+derivatives_to_taylor('probe', (2,), list)                             OK  tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6))
+derivatives_to_taylor('probe', (2,), tuple)                            OK  tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6))
+derivatives_to_taylor('probe', (2,), packed array)                     OK  tuple(ndarray(3, 7, 6), ndarray(3, 7, 6), ndarray(3, 7, 6))
+derivatives_to_taylor('probe', (2,), PackedVectors)                    TypeError: object of type 'PackedVectors' has no len()
+derivatives_to_taylor('probe', (2,), one mode short)                   OK  tuple(ndarray(3, 7, 4), ndarray(3, 7, 5))
+derivatives_to_taylor('probe', (2,), a number)                         TypeError: object of type 'float' has no len()
+derivatives_to_taylor('probe', (2,), size-1 jet axis (mode 1))         OK  tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6))
+derivatives_to_taylor('probe', (2,), modes of other F)                 ValueError: operands could not be broadcast together with shapes (2,7,5) (3,1,1) 
+derivatives_to_taylor('apply', (2,), array)                            OK  ndarray(3, 7)
+derivatives_to_taylor('apply', (2,), a tuple of arrays)                OK  ndarray(3, 7)
+derivatives_to_taylor('apply', (2,), a list (probe y))                 ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 3 dimensions. The detected shape was (3, 3, 7) + inhomogeneous part.
+derivatives_to_taylor('apply', (2,), a number)                         OK  ndarray(3,)
+derivatives_to_taylor('apply', (2,), size-1 jet axis)                  OK  ndarray(3, 7)
+derivatives_to_taylor('apply', (2,), jet axis of other size)           ValueError: operands could not be broadcast together with shapes (2,7) (3,1) 
+derivatives_to_taylor('entries', (), W-array)                          OK  ndarray(7,)
+derivatives_to_taylor('entries', (1,), ...)                            ValueError: derivatives_to_taylor: the entries kind has no jets: its order is (), got (1,)
+derivatives_to_taylor('probe', 2, ...) (an int order)                  TypeError: derivatives_to_taylor: order is the jet shape, a tuple of maximum orders, one per jet variable (() for none, (n,) for one), got 2.
+
+## jets.taylor_to_derivatives
+taylor_to_derivatives('probe', (2,), list)                             OK  tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6))
+taylor_to_derivatives('probe', (2,), tuple)                            OK  tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6))
+taylor_to_derivatives('probe', (2,), packed array)                     OK  tuple(ndarray(3, 7, 6), ndarray(3, 7, 6), ndarray(3, 7, 6))
+taylor_to_derivatives('probe', (2,), PackedVectors)                    TypeError: object of type 'PackedVectors' has no len()
+taylor_to_derivatives('probe', (2,), one mode short)                   OK  tuple(ndarray(3, 7, 4), ndarray(3, 7, 5))
+taylor_to_derivatives('probe', (2,), a number)                         TypeError: object of type 'float' has no len()
+taylor_to_derivatives('probe', (2,), size-1 jet axis (mode 1))         OK  tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6))
+taylor_to_derivatives('probe', (2,), modes of other F)                 ValueError: operands could not be broadcast together with shapes (2,7,5) (3,1,1) 
+taylor_to_derivatives('apply', (2,), array)                            OK  ndarray(3, 7)
+taylor_to_derivatives('apply', (2,), a tuple of arrays)                OK  ndarray(3, 7)
+taylor_to_derivatives('apply', (2,), a list (probe y))                 ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 3 dimensions. The detected shape was (3, 3, 7) + inhomogeneous part.
+taylor_to_derivatives('apply', (2,), a number)                         OK  ndarray(3,)
+taylor_to_derivatives('apply', (2,), size-1 jet axis)                  OK  ndarray(3, 7)
+taylor_to_derivatives('apply', (2,), jet axis of other size)           ValueError: operands could not be broadcast together with shapes (2,7) (3,1) 
+taylor_to_derivatives('entries', (), W-array)                          OK  ndarray(7,)
+taylor_to_derivatives('entries', (1,), ...)                            ValueError: taylor_to_derivatives: the entries kind has no jets: its order is (), got (1,)
+taylor_to_derivatives('probe', 2, ...) (an int order)                  TypeError: taylor_to_derivatives: order is the jet shape, a tuple of maximum orders, one per jet variable (() for none, (n,) for one), got 2.
+
+## data_preparation.data_block_norms
+data_block_norms('probe', (2,), list)                                  OK  ndarray(3, 3)
+data_block_norms('probe', (2,), tuple)                                 OK  ndarray(3, 3)
+data_block_norms('probe', (2,), packed array)                          OK  ndarray(3, 3)
+data_block_norms('probe', (2,), PackedVectors)                         TypeError: 'PackedVectors' object is not iterable
+data_block_norms('probe', (2,), one mode short)                        OK  ndarray(2, 3)
+data_block_norms('probe', (2,), a number)                              TypeError: 'float' object is not iterable
+data_block_norms('probe', (2,), size-1 jet axis (mode 1))              ValueError: all input arrays must have the same shape
+data_block_norms('probe', (2,), modes of other F)                      ValueError: all input arrays must have the same shape
+data_block_norms('apply', (2,), array)                                 OK  ndarray(3,)
+data_block_norms('apply', (2,), a tuple of arrays)                     OK  ndarray(3,)
+data_block_norms('apply', (2,), a list (probe y))                      ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 3 dimensions. The detected shape was (3, 3, 7) + inhomogeneous part.
+data_block_norms('apply', (2,), a number)                              OK  ndarray()
+data_block_norms('apply', (2,), size-1 jet axis)                       OK  ndarray(1,)
+data_block_norms('apply', (2,), jet axis of other size)                OK  ndarray(2,)
+data_block_norms('entries', (), W-array)                               OK  ndarray()
+data_block_norms('entries', (), a tuple)                               OK  ndarray()
+data_block_norms('probe', (), packed, junk in padding)                 OK  ndarray(3,)
+
+## data_preparation.rescale_direction (length 2.0)
+rescale_direction('probe', (2,), ww list, y list)                      OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+rescale_direction('probe', (2,), ww list, y tuple)                     OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+rescale_direction('probe', (2,), ww list, y packed array)              OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 6), ndarray(3, 7, 6), ndarray(3, 7, 6)))
+rescale_direction('probe', (2,), ww list, y PackedVectors)             TypeError: 'PackedVectors' object is not iterable
+rescale_direction('probe', (2,), ww packed, y list)                    OK  tuple(tuple(ndarray(3, 7, 6), ndarray(3, 7, 6), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+rescale_direction('probe', (2,), ww packed, y tuple)                   OK  tuple(tuple(ndarray(3, 7, 6), ndarray(3, 7, 6), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+rescale_direction('probe', (2,), ww packed, y packed array)            OK  tuple(tuple(ndarray(3, 7, 6), ndarray(3, 7, 6), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 6), ndarray(3, 7, 6), ndarray(3, 7, 6)))
+rescale_direction('probe', (2,), ww packed, y PackedVectors)           TypeError: 'PackedVectors' object is not iterable
+rescale_direction('probe', (2,), ww PackedVectors, y list)             TypeError: 'PackedVectors' object is not iterable
+rescale_direction('probe', (2,), ww PackedVectors, y tuple)            TypeError: 'PackedVectors' object is not iterable
+rescale_direction('probe', (2,), ww PackedVectors, y packed array)     TypeError: 'PackedVectors' object is not iterable
+rescale_direction('probe', (2,), ww PackedVectors, y PackedVectors)    TypeError: 'PackedVectors' object is not iterable
+rescale_direction('probe', ww list, y one mode short)                  OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5)))
+rescale_direction('probe', ww one mode short, y list)                  OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+rescale_direction('apply', (2,), ww list, y array)                     OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), ndarray(3, 7))
+rescale_direction('apply', (2,), ww list, y a tuple of arrays)         OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), ndarray(3, 7))
+rescale_direction('apply', (2,), ww list, y a list (probe y))          ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 3 dimensions. The detected shape was (3, 3, 7) + inhomogeneous part.
+rescale_direction('apply', (2,), ww list, y a number)                  OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), float64())
+rescale_direction('apply', (2,), ww list, y size-1 jet axis)           OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), ndarray(1, 7))
+rescale_direction('apply', (2,), ww list, y jet axis of other size)    OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), ndarray(2, 7))
+rescale_direction('apply', ww packed, y array)                         OK  tuple(tuple(ndarray(3, 7, 6), ndarray(3, 7, 6), ndarray(3, 7, 6)), ndarray(3, 7))
+
+## data_preparation.rescale_coordinates (backend)
+rescale_coordinates('probe', (2,), ww list, y list)                    OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+rescale_coordinates('probe', (2,), ww list, y tuple)                   OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+rescale_coordinates('probe', (2,), ww list, y packed array)            ValueError: operands could not be broadcast together with shapes (3,7,6) (4,) 
+rescale_coordinates('probe', (2,), ww list, y PackedVectors)           TypeError: 'PackedVectors' object is not iterable
+rescale_coordinates('probe', (2,), ww packed, y list)                  ValueError: operands could not be broadcast together with shapes (3,7,6) (4,) 
+rescale_coordinates('probe', (2,), ww packed, y tuple)                 ValueError: operands could not be broadcast together with shapes (3,7,6) (4,) 
+rescale_coordinates('probe', (2,), ww packed, y packed array)          ValueError: operands could not be broadcast together with shapes (3,7,6) (4,) 
+rescale_coordinates('probe', (2,), ww packed, y PackedVectors)         ValueError: operands could not be broadcast together with shapes (3,7,6) (4,) 
+rescale_coordinates('probe', (2,), ww PackedVectors, y list)           TypeError: 'PackedVectors' object is not iterable
+rescale_coordinates('probe', (2,), ww PackedVectors, y tuple)          TypeError: 'PackedVectors' object is not iterable
+rescale_coordinates('probe', (2,), ww PackedVectors, y packed array)   TypeError: 'PackedVectors' object is not iterable
+rescale_coordinates('probe', (2,), ww PackedVectors, y PackedVectors)  TypeError: 'PackedVectors' object is not iterable
+rescale_coordinates('probe', ww list, y one mode short)                OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5)))
+rescale_coordinates('probe', ww list, y list, scales packed)           ValueError: operands could not be broadcast together with shapes (3,7,4) (6,) 
+rescale_coordinates('apply', (2,), ww list, y array)                   OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), ndarray(3, 7))
+rescale_coordinates('apply', (2,), ww list, y a tuple of arrays)       OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(7,), ndarray(7,), ndarray(7,)))
+rescale_coordinates('apply', (2,), ww list, y a list (probe y))        OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), list(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+rescale_coordinates('apply', (2,), ww list, y a number)                OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), float)
+rescale_coordinates('apply', (2,), ww list, y size-1 jet axis)         OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), ndarray(1, 7))
+rescale_coordinates('apply', (2,), ww list, y jet axis of other size)  OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), ndarray(2, 7))
+
+## fitting.rescale_coordinates (frontend)
+fitting.rescale_coordinates('probe', (2,), ww list, y list)            OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+fitting.rescale_coordinates('probe', (2,), ww list, y tuple)           OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)))
+fitting.rescale_coordinates('probe', (2,), ww list, y packed array)    ValueError: operands could not be broadcast together with shapes (3,7,6) (4,) 
+fitting.rescale_coordinates('probe', (2,), ww list, y PackedVectors)   TypeError: 'PackedVectors' object is not iterable
+fitting.rescale_coordinates('probe', (2,), ww packed, y list)          ValueError: scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates('probe', (2,), ww packed, y tuple)         ValueError: scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates('probe', (2,), ww packed, y packed array)  ValueError: scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates('probe', (2,), ww packed, y PackedVectors) ValueError: scales[0] has shape (4,); expected (N_0,) = (6,): one scale per coordinate of mode 0
+fitting.rescale_coordinates('probe', (2,), ww PackedVectors, y list)   TypeError: 'PackedVectors' object is not iterable
+fitting.rescale_coordinates('probe', (2,), ww PackedVectors, y tuple)  TypeError: 'PackedVectors' object is not iterable
+fitting.rescale_coordinates('probe', (2,), ww PackedVectors, y packed array) TypeError: 'PackedVectors' object is not iterable
+fitting.rescale_coordinates('probe', (2,), ww PackedVectors, y PackedVectors) TypeError: 'PackedVectors' object is not iterable
+fitting.rescale_coordinates('probe', ww list, y list, scales PackedVectors) ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+fitting.rescale_coordinates('apply', ww list, y tuple)                 OK  tuple(tuple(ndarray(3, 7, 4), ndarray(3, 7, 5), ndarray(3, 7, 6)), tuple(ndarray(7,), ndarray(7,), ndarray(7,)))
+
+## data_preparation.check_coordinate_scales
+check_coordinate_scales(list, SHAPE)                                   OK  NoneType
+check_coordinate_scales(tuple, SHAPE)                                  OK  NoneType
+check_coordinate_scales(packed array (d, N), SHAPE)                    ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+check_coordinate_scales(PackedVectors, SHAPE)                          ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+check_coordinate_scales(a dict, SHAPE)                                 ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a dict
+check_coordinate_scales(a number, SHAPE)                               ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a float
+check_coordinate_scales(a generator, SHAPE)                            ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a generator
+check_coordinate_scales(one short, SHAPE)                              ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+check_coordinate_scales(a length of 1, SHAPE)                          ValueError: scales[1] has shape (1,); expected (N_1,) = (5,): one scale per coordinate of mode 1
+TuckerTensorTrain.unscale_coordinates(a PackedVectors)                 ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a PackedVectors
+t3_unscale_coordinates(x, a PackedVectors)                             TypeError: 'PackedVectors' object is not iterable
+TuckerTensorTrain.unscale_coordinates(a packed array)                  ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+t3_unscale_coordinates(x, a packed array)                              ValueError: operands could not be broadcast together with shapes (2,4) (6,) 
+
+## jets: the probe helpers of K1 given a PackedVectors or an array (the carried refusal words)
+prepare_probe_derivative_data(order, PackedVectors)                    TypeError: prepare_probe_derivative_data: y is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_probe_derivative_data(order, packed array)                     TypeError: prepare_probe_derivative_data: y is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_probe_derivative_data(order, list, validation=PackedVectors)   TypeError: prepare_probe_derivative_data: validation is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+prepare_apply_derivative_data(order, PackedVectors)                    ValueError: prepare_apply_derivative_data: y has shape (); it leads with the jet axes F = (3,) exactly
+probe_data_metric(order, PackedVectors, None, None, None)              ValueError: probe_data_metric: r has shape (); it leads with the mode axis, then the jet axes F = (3,) exactly, then has a mode edge
+probe_data_metric(order, list, None, PackedVectors, None)              TypeError: probe_data_metric: the full weight is in the form of r, a tuple or a list of d = 3 arrays; pack both, or neither
+probe_jet_to_dual_jet(order, PackedVectors, None, None)                TypeError: probe_jet_to_dual_jet: the jet is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+probe_jet_to_dual_jet(order, packed array, None, None)                 TypeError: probe_jet_to_dual_jet: the jet is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+probe_dual_jet_to_jet(order, PackedVectors, None, None)                TypeError: probe_dual_jet_to_jet: the dual jet is one array per mode, a tuple or a list of d; a single array (packed for the uniform layout) is refused: unpack it with packing.unpack_vectors(packed, mode_sizes)
+apply_data_metric(order, PackedVectors, None, None, None)              ValueError: apply_data_metric: r has shape (); it leads with the jet axes F = (3,) exactly
+apply_jet_to_dual_jet(order, PackedVectors, None, None)                ValueError: apply_jet_to_dual_jet: the jet has shape (); it leads with the jet axes F = (3,) exactly
+entries_data_metric(PackedVectors, None, None, None)                   TypeError: float() argument must be a string or a real number, not 'PackedVectors'
+affine_jet(PackedVectors, PackedVectors)                               TypeError: object of type 'PackedVectors' has no len()
+index_to_one_hot(PackedVectors, SHAPE)                                 TypeError: index_to_one_hot: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got a PackedVectors

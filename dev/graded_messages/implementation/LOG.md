@@ -1880,3 +1880,47 @@ numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs.
 
 K6 started (2026-12-04, 10:58): a fresh implementer orients, measures and writes `K6_DESIGN_NOTE.md` with its texts
 (`k6/prose_edits.md`); a fresh reviewer writes its own first look (`k6/REVIEWER_PRENOTES.md`) before seeing the note.
+
+### K6 complete (2026-12-04, 23:16 CT): the remaining helpers, kind-first and ragged only
+
+The squash of the side branch `k6-wip` (kept local and on the remote as the record of the parts: `25b8ef96` part A,
+`b066ec96` part T, `816e8199` part R). Design in two rounds (`K6_DESIGN_NOTE.md`, revision 1; `k6/prose_edits.md`:
+every docstring and the refusal table reviewed before code and run on a prototype; `k6/REVIEWER_PRENOTES.md`,
+`K6_DESIGN_REVIEW_r1.md`, `_r2.md`). **Built in three parts**, each as step scripts in `k6/steps/`, reproducible
+from the commit before it by `remake.sh`. *Part A, additive:* the new functions beside the old
+(`K6_partA_HANDOVER.md`, `K6_partA_REVIEW_r1.md`). *Part T:* the call forms of the tests, the examples and two pages
+converted on part A's library (`K6_partT_HANDOVER.md`, `K6_partT_REVIEW_r1.md`: every node and subtest label the
+same; 13,530 calls of the helpers with the same values, test by test). *Part R, the end state*
+(`K6_partR_HANDOVER.md`, `K6_partR_REVIEW_r1.md`). Decisions `K_ARC_DECISIONS.md` 160 to 174.
+**What K6 is:** the five kind-switched helpers (`jets.derivatives_to_taylor`, `taylor_to_derivatives`;
+`data_preparation.data_block_norms`, `rescale_direction`, `rescale_coordinates`; none of them released) and the
+frontend's `fitting.rescale_coordinates` are replaced by eleven kind-first backend functions and two frontend ones
+(`probe_`, `apply_`, and `entries_data_block_norms`; the entries kind has no jets and so no converters), one
+operation and one return type each, ragged only, with structural refusals that name their fix (the data against
+the jet shape, where a size-1 jet axis was broadcast silently; a count mismatch among per-mode objects, where a
+`y` missing a mode was divided by another mode's scales; a packed array, a tuple or a `PackedVectors` given to
+the wrong face). The geometry protocol's member `aligned_padded_frame` returns four elements always, the
+optimizers pass `timing` always and check the return in one place; the signature inspection is gone.
+`check_coordinate_scales` raises a `TypeError` for a wrong container; `t3_unscale_coordinates` checks its scales'
+container and count and refuses a uniform `x` naming its twin; three nested functions in `sampling_steps.py`
+that were defined and never read are deleted.
+**Values:** nothing moves (each new function bitwise and dtype-equal the one it replaced on 5,620 cases and 3,688
+more; of 13,048 helper calls of the suite with an input recorded before part R, 13,030 identical and 18 the
+designed change of an exception's type).
+**Evidence at the end:** suite 2,047 passed, 7 skipped, 1 xfailed, 95,856 subtests; slow tier on its three files 81
+passed, 28,795 subtests; module doctests 349; quickstart; pages; 14 examples, output equal but for timings; Sphinx
+0 warnings on a copy made from the commit (entry 172: the docs steps are run so, since another session drafts pages
+in the working tree); the refusal table 151 of 151 rows, 146 again under `jit`; the local floor environment green.
+**Carried.** *K7 (the guards):* with K5's list (`LOG.md`, "K5 complete"): `None` or a string among the sample's
+members gets the shape's `ValueError`; a list or tuple member of the sample is accepted where the scales' are
+refused (entry 168). *P19:* the upgrade note for authors of a custom geometry (the member takes `timing` and
+returns a tuple of four; a 2026.5.0 member was already broken on this branch by P16's centers: entry 161); the
+deleted names and their successors for a user of the branch; `docs/naming_conventions.md`
+(`K6_partR_HANDOVER.md`'s list). *The `typ.Any` audit (the matcher arc):* the five added on private readers and
+the helper's `geom`. *Not closable, recorded:* a sample with no jet axes has its `W` axis scaled as a jet axis by
+the direction rescalings (the function is not told `len(W)`).
+**Process, for the discussion after the arc:** K6 took about twelve hours (11:00 to 23:16 CT) against K5's
+eighteen: the design's reviewer wrote its
+first look before the note existed and the library change was the designer's reviewed prototype copied
+mechanically, so each part's review signed off in its first round; the tests, which the design described and did
+not write, were where the builders' judgement went, and where a reviewer found the one lost assertion.

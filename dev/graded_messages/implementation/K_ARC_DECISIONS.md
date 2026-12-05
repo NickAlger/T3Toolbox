@@ -1453,3 +1453,129 @@ Disk: 19 GB free now (8 GB when the session stopped).
      lines with them; R, the end state), each as step scripts, each reviewed by a fresh reviewer. What the reviewer
      named as taking the most care: part T's 34 call sites that pass the kind as a variable, and the new tests,
      which the note describes and does not write.
+163. **From the K6 build reviewer's preparation** (2026-12-04, 12:34 CT; its tools on the designer's prototype of part
+     A: 359 arrays bitwise, 5,620 battery cases, 94 of the table's 149 rows being part A's; a witness of the values
+     at K6's functions per test, validated on planted wrong-kind conversions). Three points, ruled: **(1)** part
+     T's bar is "the old names only in the nodes whose subject is today's `kind` argument" (part R's table), and
+     none at R: not "no old name left at T". **(2)** The converters' test loops over kinds include `'entries'`,
+     which gets no successor: at T those subtests keep the old call (they are part R's to remove with their
+     subject); an identity stand-in that keeps a subtest's label and tests nothing is not acceptable. **(3)** Both
+     frontend faces read the last axis of every sample member before any member is checked, so a number in the
+     sample gets a raw `IndexError` (today's function does the same): the new faces are K6's own code, so **part R
+     orders the checks (the members' form before their widths) with a row in the table**, marked as added after
+     the design's sign-off, for the build reviewer to judge.
+164. **K6's part A built and on the working tree** (2026-12-04, 13:35 CT; uncommitted; backed up on the remote). Four
+     step scripts on the designer's prototype fragments verbatim (the prose's texts regenerate identically); the new
+     tests written by the builder. The suite: 2,055 passed, 7 skipped, 1 xfailed, 95,790 subtests; 25 differences
+     from K5's final log, all named (22 new nodes; one pinned-list test renamed, since a count in its name would be
+     false at one of the parts; two tests that loop over a module's public names gain subtests). The battery 5,620
+     cases bitwise; today's names unchanged in every verdict and word; 94 of the table's 149 rows (the rest part
+     R's); 14 of 14 mutants. **Ruled:** part A's value tests of the new functions overlap today's tests once part T
+     converts them: **part R folds them into the converted classes**, keeping every assertion that is not a
+     duplicate. Noted: until part R, the frontend's new docstrings say a wrong container for the scales is a
+     `TypeError` while `check_coordinate_scales` still raises today's `ValueError` (its change is part R's).
+165. **K6's part T built on a scratch copy** (2026-12-04, 14:54 CT; twelve step scripts; light runs only, while part
+     A is reviewed). The 93 test calls converted; the 34 sites that pass the kind as a variable tabulated (kinds per
+     site, the function each maps to); each converted file run on part A's tree and on part T's with a witness of
+     every call of an old or new K6 function (the arguments' and the result's hashes, per test): no node differs;
+     the witness validated on three planted wrong conversions (one of which passes its test: entries norms sent to
+     the apply face). The `ast` of the 11 converted test files equal to part A's once old and new calls are folded
+     to one form. 17 old-name calls left in the tests, each in a node of part R's table or the converters' entries
+     case (entry 163). **Ruled:** the examples' seven docstring and comment lines that name the old converter are
+     renamed in part T, as the reviewed prose (§4) has them (my brief said "the call lines only": the prose governs:
+     a comment naming a function that part R deletes would be false); the tests' docstrings and comments naming the
+     old functions are part R's.
+166. **K6's part A approved and committed on `k6-wip`** (2026-12-04, 15:23 CT; signed off in round 1, no blocking or
+     should-fix finding). The reviewer's evidence: the library byte-identical to its own build of the designer's
+     prototype; the suite on a frozen copy with its witness (the builder's counts; by label 2,039 nodes unchanged,
+     22 new, 2 with more subtests, 1 renamed); the old names unchanged (360 rows in verdict and whole words, 644
+     arrays bitwise); the new functions bitwise the old on the designer's 5,620 cases and on 3,688 more of its own
+     (empty stacks, jet shapes with zeros, `d = 1`, float16, complex and integer data, mixed precisions, jax eager
+     and under `jit`, float32 and x64); 29 of its own mutants and the designer's 14 killed; the floor, the
+     dispatch file included. The new tests each against an independent reference. **Accepted with a condition on
+     part R:** until part R the new frontend docstrings say a wrong container for the scales is a `TypeError`
+     while it is today's `ValueError`: part R's frontend test adds the container rows with the designed words for
+     both faces. **Noted for the machine:** during the reviewer's suite, free memory fell to about 2 GB (a light
+     run of another agent of this arc and a Sphinx build of another session at the same time): an agent told
+     "light runs only" checks free memory before each and keeps to one process; the maintainer is told that the
+     documentation session's Sphinx builds share the machine with this arc's suites.
+167. **K6's part R built and proven on a scratch copy by light runs** (2026-12-04, 16:28 CT; eleven step scripts: the
+     library by the designer's prototype steps copied by `ast` into the step form; the pages; the tests). The table
+     151 of 151 (the 149 rows and entry 163 (3)'s row for each frontend face); the battery 5,620 cases bitwise
+     against the commit before part A; the three dead copies removed with the syntax tree otherwise equal; no call
+     of a deleted name anywhere; every changed test file green alone; every difference of node and subtest label
+     from part T in the design's table, in the fold of entry 164, or in a test that loops over a module's shrunk
+     list of public names; 12 of 12 mutants. Part T's suite on the working tree meanwhile: identical to part A's
+     node for node and label for label (2,055 passed, 95,790 subtests). **Ruled on the builder's point:** subtest
+     labels and local names in `tests/test_dispatch.py` that still carry the old functions' names **are renamed in
+     part R** to names that exist (a label naming a deleted function sends the reader of a failure looking for
+     it), the label changes listed in the handover beside the design's table. **For the build reviewer to judge:**
+     the words of the row added by entry 163 (3) (a number among the sample's members: a `ValueError` on its
+     shape, by the ragged layer's rule that a number is read as a 0-d array (entry 89), where the uniform reader's
+     rule (entry 152) made a Python float a `TypeError`); the pages' paragraphs re-wrapped where the prototype's
+     replacements left lines over 120 columns. The builder being at the end of its context, a successor takes the
+     tree after part T's commit.
+168. **From part R's reviewer's preparation** (2026-12-04, 16:47 CT; its tools on its own remake of parts T and R: no
+     value moves (the battery; 359 arrays; 41 rows on the member and the optimizers' results with a padded start
+     and the cone); 151 of 151 rows, 146 of them again with the arrays traced under `jit`; the member's refusals
+     through all three call sites; the surface, imports and `typ.Any`s exactly the design's; 20 of its own mutants
+     as expected and the builder's 12). **Its two decisions on entry 167, accepted:** a number among the sample's
+     members is a `ValueError` (on the ragged layer the sequence is the container and a number is read as a 0-d
+     array, so only the shape is wrong; entry 152 was about a float standing where the whole one-array sample is
+     due: the two rules do not pull apart); re-wrapping a page's paragraph is acceptable (a Markdown paragraph's
+     line breaks carry no meaning; the words equal the prose token for token; the glossary's table row kept on one
+     line), the rendering still to be read. **For part R's successor, before the tree:** one assertion lost in the
+     fold is restored (the shape of probe norms given as a tuple); the label and local renames of entry 167, which
+     are not yet in the steps, with their list. **Carried to K7:** `None` or a string among the sample's members
+     gets the shape's `ValueError` where the layer's rule would make it a `TypeError`; a list or tuple member of
+     the sample is accepted while the scales' are refused (the design leaves sample members unchecked: a question,
+     not a finding).
+169. **K6's part T approved and committed on `k6-wip`** (2026-12-04, 18:35 CT; signed off in round 1, no finding).
+     The reviewer's evidence: no library line between its frozen trees of A and T; the suite with its witness
+     (2,063 nodes the same by node and subtest label); **the witness per node: 13,530 calls of K6's functions on
+     each side, 0 nodes differing** (184 with the same values through the new names; a call converted to the wrong
+     kind's function would show as another kind or a raise); the old names called at run time only in the 8 nodes
+     the handover lists; the converters' entries case an honest keep (the old function runs and its result is
+     asserted as before); 11 mutants killed before and after the conversion, no kill lost; the two pages and the
+     six examples on both trees; every dict keyed by the kind, and the subprocess scripts the witness cannot reach,
+     read by hand.
+170. **K6's part R on the working tree** (2026-12-04, 19:19 CT; steps `R1` to `R12`; 21 files; uncommitted; backed up
+     on the remote). The suite: 2,047 passed, 7 skipped, 1 xfailed, 95,856 subtests. Against part T's log about 50
+     nodes differ, each in the design's table, the fold, a loop over a shrunk list of public names, the closer's
+     label list, or new tests and rows: **but for three, accepted:** two tests that loop over the library's literal
+     `jet_contract` call sites, labelled by file and line, lose exactly the two sites inside the deleted dead
+     copies (93 to 91 subtests; the module-level originals keep their sites and strings, so no string loses
+     coverage); one label that carries a line number of `optimizers.py` moves by the three lines part R adds above
+     it. No assertion changed in any of the three. (K5's part S had the same kind of difference: a label carrying a
+     line number.)
+171. **K6's part R closed** (2026-12-04, 21:28 CT; `K6_partR_HANDOVER.md`): the gate without its suite green (349
+     module doctests, 48 pages, 14 examples with output equal to part T's but for timings); the slow tier on three
+     files (81 passed, 28,795 subtests); the floor; the battery bitwise against the commit before part A; 151 of
+     151 rows; 12 of 12 mutants. **Sphinx `-W` on the working tree gave one warning, in the documentation
+     session's untracked page (`docs/howdoi/index.md:125`, a local id not found in `howdoi/orthogonalize`): not
+     this arc's, not fixed, told to the maintainer; on a copy made from the commit and the steps: 0 warnings**
+     (entry 159's rule, used for the first time). The built HTML has no role pointing at a deleted name.
+172. **The maintainer's relay of the documentation session's caution** (2026-12-04, 22:16 CT): the warning of entry
+     171 is fixed there; its pages are drafts in progress (seven writers), and a warning under `docs/howdoi/`
+     during that time is likely transient and its own; building from a copy of the commit is the right approach.
+     **Made the rule of this arc:** the gate's docs steps (the page doctests, Sphinx `-W`) are always run on a copy
+     made from the commit plus the part's steps, never on the working tree. Written into the agents' brief and the
+     resume file.
+173. **K6's part R signed off by its reviewer in round 1** (2026-12-04, 23:14 CT; no blocking or should-fix finding;
+     "K6 can be squashed and pushed as it stands"). Its evidence: the remake equal to the working tree; the suite
+     with the value witness (the closer's numbers); the tally by label (52 nodes differ, each on the list it wrote
+     from the design before seeing the build, or a renamed or folded destination of a listed node, or one of entry
+     170's three, which it checked site by site); **no value moved** (the battery; 359 arrays; 41 rows on the member
+     and the optimizers with a padded start and the cone; **of 13,048 calls of the helpers in the suite with an
+     input part T also recorded, 13,030 identical, the other 18 the designed change of the scales' container from a
+     `ValueError` to a `TypeError`**); 151 of 151 rows, 146 again under `jit`; the member through all three call
+     sites; the fold assertion by assertion; its 20 mutants and the builder's 12; the static checks; Sphinx on a
+     copy, the three changed passages rendered whole; the slow tier serially (81 passed, 28,795 subtests); the
+     floor. **Its one minor is fixed in K6, as one more step (`R13`, texts only):** a docstring and a comment that
+     still say "the frontend's two `rescale_coordinates` functions" in code font, naming a function that no
+     longer exists (the signed-off prose's own words: changed after the sign-off, marked so); I read the step's
+     diff myself in place of a second review round.
+174. **K6's part R approved and committed on `k6-wip`** (2026-12-04, 23:16 CT; `816e8199`), with step `R13`: I read
+     its diff on the tree (the docstring's and the comment's two lines each; no library text names a deleted
+     function; the modules import; the frontend's public list holds the two new names and not the old). K6 is
+     complete on the side branch: A `25b8ef96`, T `b066ec96`, R `816e8199`.
