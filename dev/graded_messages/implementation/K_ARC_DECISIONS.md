@@ -1579,3 +1579,21 @@ Disk: 19 GB free now (8 GB when the session stopped).
      its diff on the tree (the docstring's and the comment's two lines each; no library text names a deleted
      function; the modules import; the frontend's public list holds the two new names and not the old). K6 is
      complete on the side branch: A `25b8ef96`, T `b066ec96`, R `816e8199`.
+175. **K7's plan phase** (2026-12-05, 03:07 CT): the reviewer's first look written before the note
+     (`k7/REVIEWER_PRENOTES.md`), the design note revision 0 (`K7_DESIGN_NOTE.md`, `k7/prose_edits.md`), the review
+     under way. **Both measured, independently, that the maintainer's concern is real today:** of about 41,600
+     uniform engine calls in the suite, 7% see junk in the padding and 0.4% non-finite junk; the optimizers see
+     none. **No genuine leak in the sampling layer under hostile padding** (the reviewer: 19 failing nodes, the
+     designer: 30 and 5; each a test of canonical output, a comparison of padding, a raw primitive under its
+     precondition, a negative control, or the bug below). **A library bug found by the flip:** the frontend
+     `LocalModel`'s same-frame guard compares uniform frames unmasked, so a tangent whose frame differs from the
+     model's only in the padding is wrongly refused in safe mode: fixed in K7 (it refuses nothing that runs today).
+     **The design departs from the plan's "test helpers":** the tests build uniform objects mostly by the library's
+     constructors (hundreds of call sites), so it proposes a test-only plugin installed from `conftest.py` that
+     (1) puts junk in the padding of what a test builds and (2) writes `inf`/`nan` into the padding of every input
+     at the engine's, the oracle's and the unscaling's doors. **This is a decision about how every test runs: it
+     goes to the maintainer with a recommendation, after the reviewer's view** (asked for both sides: what a
+     wrapped library costs in trust, and the alternatives: helpers only, an explicit conversion of the call sites,
+     the door alone, a plain and a hostile run in CI). The designer's three other questions (refusing a frame's
+     stores by their container; the uniform corewise optimizers returning the start's padding junk, to the
+     backlog; `None`, string or list members of a sample refused) are mine, after the reviewer's view.
