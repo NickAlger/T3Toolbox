@@ -1879,3 +1879,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      planned to ride with the carried-frame piece, is dropped there and done here). The frontend batch's `take`
      holds what the caller gave and is left. Light: look first, direct edits, one review, the gate once (with the
      slow tier: the corewise retraction is on the optimizers' path), after the carried-frame piece lands.
+201. **The two small pieces, looked into before any edit** (2026-12-05, 16:53 CT). *The local model keeping the
+     caller's frame:* three lines in `fitting.local_model`: when a frame is given, the model's cached `frame`
+     property is seeded with the caller's object (no field added; P16 had rejected a stored frame because it would
+     be held and traced twice); after a pytree round trip the frame is derived again, as today. It went ahead
+     without going back to the maintainer, being three lines and adding no field; he was told the idiom (a write
+     into the instance's `__dict__`). `model.batch`, also rebuilt on every access, is left: a separate decision.
+     *The padding gaps:* about twenty library lines: a shared selection helper; the corewise retraction selected
+     (backend and `utv_corewise_retract`); the corewise `project` returning the given frame object with selected
+     variations, on the frontend and (for a backend user) in the backend; `utv_to_ut3` selected (it concatenates:
+     the brief's "multiplies" was wrong). With clean padding in, the corewise optimizers' iterates are bitwise the
+     same on a prototype, numpy and jax under `jit`. One existing test changes on purpose
+     (`test_project_is_identity`: the result is no longer the very tangent given; its frame is). **Found and not
+     touched, for the maintainer:** `UNIFORM_COREWISE.randn` leaves random values in the variations' padding.
