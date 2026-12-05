@@ -25,9 +25,7 @@ happened since, and where to pick up:**
   `k7-wip` kept local and on the remote as the record of the parts). **The packing sub-arc, slices K0 to K7, is
   complete.**
 - **THE MAINTAINER'S INSTRUCTION (2026-12-05, entry 183): "Once K7 is complete, please pause." STOP HERE. Start no
-  further slice and launch no agent. If `LOG.md` has no line on K7's CI, read CI on both legs for the squash
-  commit on `graded-messages` and add the line (that is part of completing K7); then report to him and wait for
-  his word.**
+  further slice and launch no agent. K7's CI is read and green on both legs (`LOG.md`); the report to him is made. Wait for his word.**
 - **What would come next, only on his word, before P17:** the small `from_t3` slice and **the seed-route slice for
   `c`** (entries 144, 145; `dev/validator/FOR_THE_REFACTOR.md` item 1), each with plan and implementation phases;
   then P17, P18, P19 (P19's accumulated list is in the `LOG.md` entries "K2 complete" to "K7 complete", under

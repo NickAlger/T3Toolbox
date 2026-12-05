@@ -1747,3 +1747,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
      their counts; the registry mutated itself still killing every library mutant; the seed check; the page
      followed as a contributor would; the slow tier, the docs on a copy, the floor. **K7 is complete on the side
      branch: D `8293413d`, ABC `955290e5`. With it the packing sub-arc, slices K0 to K7, is complete.**
+188. **K7's CI green on both legs, the examples and the docs; the arc is paused** (2026-12-05, 11:53 CT), as the
+     maintainer asked (entry 183). State: `graded-messages` at K7's squash (`37415450` code, `a6895a2e` records, and
+     this records commit); the side branches `k5-wip`, `k6-wip`, `k7-wip` kept as the records of the parts; no agent
+     running; nothing uncommitted of this arc's. The packing sub-arc, slices K0 to K7, is complete.

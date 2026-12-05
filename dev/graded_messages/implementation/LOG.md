@@ -1983,3 +1983,10 @@ proportion to its goal, having let a proxy (the share of engine calls that see j
 on a number measured with the existing guards switched off (entry 177); the correction cost one revision and made
 the slice smaller and its reviews shorter. A reviewer writing its first look before the design existed again paid
 for itself (the same bug and the same census found independently).
+
+K7's CI (`37415450`, read on the records commit `a6895a2e` after it, the same code): green on both legs (py3.11 /
+numpy 2 / jax; py3.9 / numpy 1 / jax 0.4.30), the examples and the docs.
+
+**Paused (2026-12-05, 11:53 CT) at the maintainer's word** (`K_ARC_DECISIONS.md` 183: "Once K7 is complete, please
+pause."): no further slice is started and no agent launched until he says so. Next on his word, before P17: the
+small `from_t3` slice and the seed-route slice for `c`.
