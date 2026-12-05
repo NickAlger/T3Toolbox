@@ -1693,3 +1693,14 @@ Disk: 19 GB free now (8 GB when the session stopped).
      library changes and the tests that pin them (new refusals, the same-frame guard's fix: reviewed alone); then
      part ABC, the registry, the junk module, the shared helpers, the two controls and the page (tests and one
      page only). One part would not do: the registry fails on today's library, by the guard's bug.
+182. **From the K7 build reviewer's preparation** (2026-12-05, 05:20 CT; its tools on the designer's draft: the
+     guard's rows as designed, the refusal rows and their fixes, 1,396 malformed calls with none going from refused
+     to running and every newly refused one under the designed rules, 550 and 384 arrays bitwise). Three points,
+     ruled, the first two built in part D: **(1)** a trial tangent at the model's frame padded wider is refused,
+     rightly, but with the new words "other rank masks", which are false there: the guard compares the masks only
+     once the supercores' shapes agree, so that today's words ("different core shapes") stay for that case.
+     **(2)** A number as a member of a sample still ran on the oracle's sums-only query while the engine refuses
+     it: the reader refuses it there too (one check), so that the verdict is one whatever is asked. **(3)** The
+     stores' refusal is by the rule "not a tuple or a list" on a ragged frame and "not one array" on a uniform one,
+     so a generator as a store, which ran in four readers, is refused: P19's line states the rule, not an example.
+     Not taken: masking both frames when they are the same object costs nothing measurable.

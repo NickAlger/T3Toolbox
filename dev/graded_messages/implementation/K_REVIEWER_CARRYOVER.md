@@ -1293,3 +1293,27 @@ the start's Tucker supercore). Two parts on `k7-wip`: **D** (library + its tests
   `_hostile.rng()`); `test_sampling_uniform.py` whole (27 passed, 2 skipped, 5,357 subtests); the helpers'
   `test_dispatch.py` tests by `-k` (list in round 2's section above); `TestTheTwinsWithJunk` still present.
 - My round-3 scratch (`scratchpad/k7_reviewer2/r3*`) is deleted; nothing of mine is running.
+
+## K7, the build reviewer: prepared (2026-12-05, before part D's handover)
+
+Reviewer of K7's build (Claude), a fresh agent: part D, then part ABC as far as its context goes. **Plan:
+`k7/BUILD_REVIEWER_PLAN.md`** (each part's bars and checks; four points read fresh on the design, q1 to q4).
+- **My tools (`k7/reviewer_tools/b_*`, `PYTHONPATH=<tree>`, `python -B`):** `b_guard.py` (the frontend guard as a
+  matrix: 2 uniform geometries x GN/exact x every trial-tangent operation x 9 frames x safe/unsafe/jit, the ragged rows,
+  the cost; run on base and built and diff); `b_refusals.py` (every row of prose §0, words whole, through every route,
+  fixes run, jit); `b_sweep.py` (1,396 malformed calls; `--diff BASE BUILT`); `b_mutants_D.py list|run TREE OUT`
+  (26 part-D mutants, edits asserted; targets by `B7M_TARGETS_<ID>`); `b_fold.py OLD NEW [files]` (K6's fold on the
+  changed test files); `b_seed_counter.sh TREE FILE OUT` (S3's check with a module-global counter: must give 0).
+- **Records on my copies** (`scratchpad/k7_build_reviewer/`: `base/` = `git archive f832a93a`, `lib/` = base +
+  `proto_lib.py`, `abc/` = lib + `helpers_hostile.py` + the registry draft; `out/`): the designer's `g1_check`,
+  `members_today`, `store_refusals`, `s4_fixes` reproduce their records byte for byte on base and lib; `r2_partD.py`
+  as round 2; the registry 7 passed / 108 subtests; `r2_registry_mutants.sh` 22 rows equal to the record;
+  `r2_seed_check.sh` 17 of 17. `b_refusals` on lib: every F/C row OK, E7/E8/E9 differ (prose-only, not in the draft:
+  expected). `b_sweep` base vs lib: 506 rows change, none refused -> RUNS, every RUNS -> refused inside F1 to F6's rules.
+- **Base log for the tally:** `k6/partR_suite_v.log.gz` (2,047 passed, 7 skipped, 1 xfailed, 95,856 subtests).
+- Also on my copies: `b_seed_counter.sh` on `abc/` gives 0 of 17 the same (the check can fail); `b_guard.py` on lib:
+  junk/copy/K-stack accepted with the own frame's values in every mode (jit against jit), masks/sizes/wider refused in
+  all three modes, moved refused in safe mode only, the corewise `retract` the only accepted DIFFERS (G-2); cost noise.
+  Values: `k5/reviewer_tools/k5_values.py` base vs lib 550 BITWISE; `k6/reviewer_tools/k6_today.py record` base vs lib
+  384 arrays bytewise equal, the text differing only in C3/C8's words (its `compare` pairs old/new names: use a plain
+  diff of the two records after K6). Nothing of mine is running.
