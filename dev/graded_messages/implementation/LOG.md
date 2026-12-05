@@ -2015,3 +2015,5 @@ The doubled-`allclose` fix's CI (`ba58cc4a`): green on both legs (py3.11 / numpy
 From the survey of the junk rule (`JUNK_RULE_SURVEY.md`, finding 5; `K_ARC_DECISIONS.md` 199, 201, 202;
 `carried_frame/LOOK.md`): three lines in `fitting.local_model`. Suite 2,092 passed, 7 skipped, 1 xfailed, 96,237
 subtests.
+
+The carried-frame piece's CI (`99f0d17a`): green on both legs, the examples and the docs.
