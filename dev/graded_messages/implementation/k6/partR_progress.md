@@ -208,3 +208,22 @@ neighbours). Job 2 waits for the orchestrator's word (part T reviewed and commit
   `line='1875'` -> `'1878'`: the same `oracle.query` call, `optimizers.py` 3 lines longer above it). `test_dispatch`:
   `test_jit_jets_and_data_preparation` = T's labels renamed by the list minus the 8 packed-probe-array cases (§5.2);
   `test_one_dispatch_...` = T's renamed. Reported to the orchestrator before going on.
+- Decision 170: the three nodes accepted ("labels that carry a file and line, moved or removed by part R's edits").
+- **The gate without its suite** (`run_gate.sh --detach -n 2 -l scratch/gate doctest-modules doctest-quickstart
+  doctest-pages examples sphinx`, 19:22 to ~20:20 CT): modules 349 passed; quickstart 0 failed; pages 48 files, 0
+  failed (the other session's `docs/howdoi/` included); examples 14, 0 failed (outputs equal part T's gate logs, the
+  timing lines aside: 366 of 374 lines compared, 7 files byte-identical); **Sphinx 1 warning, in the other session's
+  page** `docs/howdoi/index.md:125` (`local id not found in doc 'howdoi/orthogonalize'`). Pages read as rendered
+  (the three passages, the code span over a line break renders whole). Built HTML: no deleted name but
+  `check_coordinate_scales`' docstring, "the frontend's two ``rescale_coordinates`` functions" (pair-naming prose of
+  `prose_edits.md` §3, a literal, no role). Logs `partR_records/gate/`. Sphinx output deleted.
+- Sphinx on a copy (`remake.sh` from `b066ec96` with R1 to R12 = `scratch/tree_fromT`, which `diff -r` finds equal to
+  the working tree): first run 1 CRITICAL, `CHANGELOG.md` absent (remake.sh archives no top-level file but README,
+  pyproject): added from `b066ec96`, rerun.
+- `battery.py compare` (working tree, record of `984732a4`): 5,620 cases, 0 differ. `refusals.py`: 151 of 151.
+- Sphinx on the copy with `CHANGELOG.md`: 0 warnings. Mutants on a scratch copy equal to the tree: 12 of 12.
+  `remake.sh` from `b066ec96` with R1 to R12 reproduces the working tree (`diff -r`).
+- The slow tier (`run_gate.sh slow`, serial, 20:24 to 20:53 CT): 81 passed, 28,795 subtests, 0 failed.
+- The floor (`tttt`, 3.9.19 / numpy 1.22.4 / jax 0.4.30), each changed test file alone, `test_dispatch` last (20:54 to
+  21:27 CT): all passed (`test_dispatch` 114 passed, 1 skipped); `partR_records/floor_logs.tgz`.
+- **`K6_partR_HANDOVER.md` written (21:27 CT). Part R done; nothing running; scratch trees deleted.**

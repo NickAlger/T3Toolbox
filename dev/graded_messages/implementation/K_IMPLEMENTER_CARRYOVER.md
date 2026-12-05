@@ -1567,3 +1567,15 @@ replacing a docstring's first line only leaves the rest of its line behind (two 
 already in the file passes `_edit.py`'s check (it compares against the file's old lines), so wrap copied lines too;
 the head moved under me (`a2eb848c`, dev files only): check `git diff --stat BASE HEAD -- t3toolbox tests docs
 examples` before applying steps to the working tree; `test_dispatch.py` alone takes ~20 min at `-n 2`, the suite 40.
+
+## K6 part R: the closer (2026-12-04; part R applied to the WORKING TREE, uncommitted)
+
+**What stands:** R1 to R12 on the working tree (from `b066ec96`; `remake.sh`'s part R chain reproduces it);
+`K6_partR_HANDOVER.md` (the evidence, every node of the tally named); `k6/partR_progress.md` ("The closer"); records in
+`k6/partR_records/` (gate, slow tier, floor, battery, refusals, mutants, tallies, label maps), the suite log
+`k6/partR_suite_v.log.gz`. **Pitfalls met:** `remake.sh` archives no top-level file but `README.md` and
+`pyproject.toml`, and `docs/release_notes.md` includes `../CHANGELOG.md`: a Sphinx build on a remade copy needs it
+added; tests that label subtests by `file:line` (`test_contractions_interpreter`'s literal-site tests,
+`TestOracleSeam`) move with any edit above the site: map them through the line changes (`partR_records/tools/
+sitemap_labels.py`) before calling a difference real; `label_tally.py`'s labels in an xdist log are quoted
+`function="'...'"`, not `function='...'`.
