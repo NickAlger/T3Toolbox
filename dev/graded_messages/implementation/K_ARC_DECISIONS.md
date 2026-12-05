@@ -1861,3 +1861,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      So "carried" is not "any array that passes through unchanged": it is what the function's contract promises
      to hand back as the same thing, and what downstream use depends on being the same. The survey's
      recommendation on this finding is not taken; my ruling of entry 142 on it stands.
+199. **The maintainer on the survey's other findings, with how firmly he holds each** (2026-12-05, 16:38 CT). **Leave
+     as they are (the engine's `'w'` echo on the uniform layout a zeroed copy, its three docstrings corrected in
+     the documentation slice; a held variable returned as a cleaned copy): TENTATIVE.** His words: "it seems the
+     best to me at this moment, but the preference is weak, and the decision may be reversed later with little
+     fanfare if it causes undue complications." **Change (a frame given to the local model is kept as the caller's
+     object; the registry's known-gap rows name the fix by his rule): MEDIUM CONFIDENCE.** "These definitely seem
+     like the right approach here. However, I am not so confident in it as to make it a hard rule or constraint
+     that should bind future decisions going forward." Neither is to be quoted to an agent or a later slice as a
+     binding rule. Done as one light piece: the smallest change for the local model looked into first (why P16
+     derives the model's frame from the backend's tuple), then direct edits, one review, the gate once.
