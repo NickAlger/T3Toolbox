@@ -1648,3 +1648,7 @@ Disk: 19 GB free now (8 GB when the session stopped).
      design as revision 1 with six measurements for his decision (among them the mutants with the dedicated tests
      left on, and what the lean design does not catch that the plugin did). His confirmation is pending; nothing
      is built.
+178. **The maintainer confirms the lean design for K7** (2026-12-05, 04:20 CT: "This sounds about right."): one
+     coverage test (the registry), the shared test helpers hostile by default with an opt-out, the rule in the
+     testing page, and the items that never depended on the mechanism. No plugin. The design proceeds on it:
+     revision 1 by the second implementer, round 2 by a fresh reviewer, my approval, the build.

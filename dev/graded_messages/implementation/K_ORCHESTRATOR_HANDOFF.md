@@ -25,7 +25,7 @@ happened since, and where to pick up:**
   `K7_DESIGN_REVIEW_r1.md`; entries 175 to 177). **State (2026-12-05, 03:55 CT): the maintainer rejected the
   direction of revision 0's mechanism** (a `conftest.py` plugin wrapping the library in every test run: "an
   overly complicated solution" to "a small goal"; entry 177) **and I withdrew my recommendation for it. The lean
-  design is recommended to him and awaits his confirmation:** (A) one coverage test: a registry of the public
+  design is confirmed by him (entry 178: "This sounds about right."):** (A) one coverage test: a registry of the public
   uniform sampling surface (the plan's list enumerated from the modules, and a short hand-written list of the
   frontend's entry points), each case run with hostile and with clean padding built by the test itself; (B) only
   the shared test helpers hostile by default, with a keyword to opt out; (C) the rule written once in
@@ -34,7 +34,7 @@ happened since, and where to pick up:**
   implementer writes that as revision 1 with six measurements for his decision** (`K7_DESIGN_RESPONSE_r1.md`);
   then a FRESH reviewer makes round 2 (the first reviewer is out of context; its carry-over says what to rerun
   first; **tell it the plugin is withdrawn and why, and ask it to hold the lean design to the goal, not to
-  coverage numbers**). Nothing is built before his confirmation and the sign-off. Then, as every slice: the build
+  coverage numbers**). Nothing is built before the design's sign-off and my approval. Then, as every slice: the build
   as step scripts on a side branch `k7-wip`; the docs steps of the gate on a copy made from the commit (entry
   172). **A lesson for the orchestrator (entry 177): weigh a design against the size of its goal before taking it
   to the maintainer; a number measured with the existing guards switched off is not evidence for a new guard.**
