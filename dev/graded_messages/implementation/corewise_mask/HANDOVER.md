@@ -133,3 +133,8 @@ red.
   selection). The answer is right. Silencing it would add an `errstate` at three sites; not done.
 - Not checked: the examples step; the full suite on the floor (only the changed files were run there); jax under the
   floor for the new tests beyond `test_dispatch`.
+
+## After the review (trims, for size)
+
+- The sentence "to compare the padding too: `corewise.corewise_equal(...)`" is removed from the six `corewise_equal` docstrings and now appears only in `docs/numerical_contracts.md`. The two "bitwise route" assertions in `tests/test_packed_frontend.py`, which repeated `test_corewise`, are removed, along with the `cw` import they used and the `test_pickle` docstring clause about them.
+- Checks: doctests of the two touched modules (25 passed); `tests/test_packed_frontend.py` alone (45 passed, 474 subtests); doctests of `docs/numerical_contracts.md` (pass). Not run: the suite and Sphinx, as asked.

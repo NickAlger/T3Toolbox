@@ -1830,3 +1830,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      become dogma. **This log is itself part of what he describes: its entries record what was decided and rarely
      the purpose and the limit; an entry is not thereby a hard constraint.** The orchestrator's reply and what was
      agreed follow in the conversation; nothing in the process is changed by this entry.
+196. **The corewise mask mini-arc is done on its side branch** (2026-12-05, 14:41 CT; `ecdf0ad4`): the plan, one review of
+     it, the maintainer's two decisions (entry 190), direct edits, the gate once (the suite 2,083 passed, 96,223
+     subtests; the slow tier; the docs on a copy; the floor), one review of the diff (sign off, nothing that had to
+     change), two trims for size (a sentence the orchestrator's brief had put into six docstrings kept in one page
+     only; two redundant assertions). The library diff: about 170 lines added and 90 removed in six files, against
+     a plan's estimate of about 70: the difference is seven signatures rewritten one argument per line and the
+     docstrings that J1 and J2 made false. Left as they are: a `None` leaf in a mask tree is accepted silently;
+     numpy's warning for `inf` in the padding is not silenced. About three hours from the maintainer's word to the
+     commit, most of it the gate's runs. For P19: uniform `corewise_equal` reads the real slots (a change of
+     released behaviour).
