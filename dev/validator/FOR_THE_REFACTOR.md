@@ -3,7 +3,7 @@
 Written 2026-12-03 by Claude, for the maintainer to hand on as he sees fit; items 5 and 6 and the doctest point
 of item 1 were updated the same day, after it was first handed on (ruling 18). The matcher arc itself is planned in
 `PLAN.md`; these are the items that came out of its planning and belong to the graded-messages refactor instead,
-because they change the sampling layer or its schedule. Nothing here has been put into `dev/graded_messages/` or
+because they change the sampling layer or its schedule. Nothing here has been put into `dev/archive/graded_messages_2026-12-05/` or
 `dev/HANDOFF.md`: this session wrote only in `dev/validator/`. Each item names its ruling in `DECISIONS.md`.
 
 ## Rulings that change the refactor
@@ -58,7 +58,7 @@ because they change the sampling layer or its schedule. Nothing here has been pu
 
 - `backend/sampling_steps.py` has three dead nested copies of functions, added in P10 (`fcb20bcd`)
   (`survey/I_duality_lint.md`).
-- `dev/graded_messages/SAMPLE_VARIABLES.md` section 7 states both the older letter-variance rule and the decided
+- `dev/archive/graded_messages_2026-12-05/SAMPLE_VARIABLES.md` section 7 states both the older letter-variance rule and the decided
   arrow rule, which disagree (`survey/I_duality_lint.md`).
 - The arrow convention (every frame arrow points away from its store, towards the hole; row 9.5) is in no file
   under `t3toolbox/` or `docs/`.

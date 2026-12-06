@@ -8,9 +8,9 @@ review by the arc's sixth K4 reviewer while this was written; a suite run of tha
 `file:line` below is in that working tree. Lines in `sampling_variables.py`, `packing.py`, `fitting.py`,
 `uniform_tucker_tensor_train.py` and `tucker_tensor_train.py` will move when part R is squashed, and again in K5.
 
-Abbreviations: **KAD n** = entry n of `dev/graded_messages/implementation/K_ARC_DECISIONS.md`; **PP** =
-`dev/graded_messages/PACKING_PLAN.md`; **PR** = `dev/graded_messages/PACKING_REFACTOR.md`; **PPN** =
-`PACKING_PLAN_NOTES.md`; **TD** = `dev/graded_messages/TARGET_DECISIONS.md`; **KOH** =
+Abbreviations: **KAD n** = entry n of `dev/archive/graded_messages_2026-12-05/implementation/K_ARC_DECISIONS.md`; **PP** =
+`dev/archive/graded_messages_2026-12-05/PACKING_PLAN.md`; **PR** = `dev/archive/graded_messages_2026-12-05/PACKING_REFACTOR.md`; **PPN** =
+`PACKING_PLAN_NOTES.md`; **TD** = `dev/archive/graded_messages_2026-12-05/TARGET_DECISIONS.md`; **KOH** =
 `implementation/K_ORCHESTRATOR_HANDOFF.md`.
 
 ---

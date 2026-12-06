@@ -1,7 +1,10 @@
 # The "How do I ...?" pages: where things are and what is owed
 
-Started 2026-12-04. Twenty task-oriented pages are written and signed off by Nick. They live on the
-branch `howdoi-docs` (off `main`; new files only). This folder is the project's working record.
+Started 2026-12-04. Twenty task-oriented pages are written and signed off by Nick. They were written on
+a branch of their own, `howdoi-docs`, which was merged into `graded-messages` on 2026-12-05 (merge commit
+`8530f679`); the pages and this folder now live there with the rest of the refactor. This folder is the
+project's working record. How the project fits into the refactor's plan: `dev/refactor/08_ROADMAP.md`,
+section 3.
 
 ## Where things are
 
@@ -21,21 +24,21 @@ branch `howdoi-docs` (off `main`; new files only). This folder is the project's 
 ## How a page is checked
 
 `python docs/howdoi/check_howdoi.py docs/howdoi/*.md` from the repository root, with the library
-importable. Every page passes against the released library and the refactor head, each under the
-oldest supported Python / numpy / jax and the current ones. The Sphinx build with `-W` is the
-second check. Neither is wired into CI yet.
+importable. Every page passed against the released library and the refactor head as of 2026-12-05,
+02:19, each under the oldest supported Python / numpy / jax and the current ones. The guard has not
+been re-run since slice K7 and the fixes of 2026-12-05 landed (they changed `allclose`, `corewise_equal`
+and the uniform `randn` and padding behaviour): re-run it before relying on the pages. The Sphinx build
+with `-W` is the second check. Neither is wired into CI yet.
 
 ## What is owed, by milestone
 
-**Any time the refactor allows edits outside `docs/howdoi/`:**
+**Owed now (the pages are on `graded-messages`; these steps edit files outside `docs/howdoi/`):**
 
 - Run the guard in CI (at least one leg needs jax, scipy and optax installed, or the programs that
   use them are never run).
 - Link the landing page from `docs/index.rst` and the contributor page from
   `docs/contributor_guide.rst`, and remove their `orphan` marks. Consider a "How do I ...?" list
   in the README.
-- When `howdoi-docs` is merged into a branch whose working tree holds these files untracked,
-  remove the untracked copies first.
 
 **After Part 1 of the graded-messages refactor (before the matcher/validator arc):**
 
@@ -67,10 +70,8 @@ second check. Neither is wired into CI yet.
 
 **At the end of the refactor:** item 32 (upgrading between releases).
 
-## How to commit while the refactor session is active in this checkout
+## How to commit
 
-Do not check out `howdoi-docs`. Build the commit with a separate index: `GIT_INDEX_FILE=<temp>`,
-`git read-tree howdoi-docs`, `git add -- docs/howdoi docs/contributor/howdoi_pages.md
-examples/howdoi dev/howdoi`, `git write-tree`, `git commit-tree -p howdoi-docs`,
-`git update-ref refs/heads/howdoi-docs`, then push. This touches neither the working tree, nor the
-shared index, nor `HEAD`.
+The pages are ordinary tracked files on `graded-messages` since the merge of 2026-12-05: edit and commit
+them there. (Until then they were committed to `howdoi-docs` with a separate index, so as not to disturb
+the refactor's working tree; that recipe is no longer needed.)

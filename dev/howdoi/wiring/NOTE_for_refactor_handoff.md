@@ -1,5 +1,9 @@
 # Lines for the refactor's own handoff (`dev/HANDOFF.md`)
 
+_Note of 2026-12-06: overtaken. The branch `howdoi-docs` was merged into `graded-messages` on 2026-12-05, and
+the pointers below are now carried by `dev/HANDOFF.md` and `dev/refactor/08_ROADMAP.md` (sections 1 and 3) and
+`dev/refactor/07_REMAINING_PART1.md` (P17). Kept as the record of what the documentation session asked for._
+
 The documentation session cannot edit `dev/HANDOFF.md`. These are the pointers it would add.
 
 - **After Part 1, before the matcher/validator arc** (Nick's ruling, 2026-12-04): fix the silent

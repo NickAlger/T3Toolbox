@@ -1,5 +1,9 @@
 # Wiring plan: making the "How do I ...?" pages prominent, and checked in CI
 
+_Note of 2026-12-06: the branch `howdoi-docs` was merged into `graded-messages` on 2026-12-05, so the reasons
+given below for not applying these steps (a separate session that could not touch the refactor's files; untracked
+copies in the working tree) no longer hold. The steps themselves are still not applied and are still owed._
+
 A plan, not applied: every step edits a file that the documentation session may not touch while
 the refactor is in flight. Nick's requirements (2026-12-05): the pages should be one of the
 top-level categories, shown near the start of the documentation landing page and along the top of

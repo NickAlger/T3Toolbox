@@ -13,3 +13,5 @@ code, and nothing in `t3toolbox/`, `tests/` or `docs/` was changed by this work.
 To rerun a demo: `PYTHONPATH=<repo root> <env python> dev/validator/prototype/demo_basic.py`.
 
 Not part of the graded-messages refactor or the K arc (their decision 138 notes this session).
+
+Where this arc sits in the order of the refactor, and what it waits on: `dev/refactor/08_ROADMAP.md`, section 2.

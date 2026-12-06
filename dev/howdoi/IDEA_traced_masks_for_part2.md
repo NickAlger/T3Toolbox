@@ -33,9 +33,9 @@ the masks to be traced data, at least somewhere.
 - `backend/linalg.py::pad_safe_svd` accepts traced masks, and
   `tests/test_dispatch.py::test_jit_pad_safe_svd` shows one compile covering every mask pattern.
   Every caller passes host masks today, and no T3-level operation accepts traced ones.
-- `dev/graded_messages/PACKING_PLAN.md` (about line 403) notes in passing that masking by `where`
+- `dev/archive/graded_messages_2026-12-05/PACKING_PLAN.md` (about line 403) notes in passing that masking by `where`
   "would work with traced masks".
-- The current plans keep today's behaviour on purpose: `dev/graded_messages/PART1_PLAN.md`
+- The current plans keep today's behaviour on purpose: `dev/archive/graded_messages_2026-12-05/PART1_PLAN.md`
   (about line 2451) and `TARGET_DECISIONS.md` (about line 2826) both say "a rank change
   recompiles, as today".
 

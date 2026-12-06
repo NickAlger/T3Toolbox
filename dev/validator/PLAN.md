@@ -587,7 +587,7 @@ None. The last two were ruled on 2026-12-03 (`DECISIONS.md`, rounds 3 and 4):
 
 - **The dense reference** stays public, in a reference tier of its own, where other reference code may be added.
 - **A transpose's `c` enters the engine at its own type.** The types are the catalog's
-  (`dev/graded_messages/TYPE_CATALOG.md` sections 2, 5, 6): `z`, `y`, `r` and `Jp` are in `Y*`; the seed `w_tilde`
+  (`dev/archive/graded_messages_2026-12-05/TYPE_CATALOG.md` sections 2, 5, 6): `z`, `y`, `r` and `Jp` are in `Y*`; the seed `w_tilde`
   and a transpose's `c` are in `Y`; the data Riesz map `M: Y* -> Y` is applied in the seed step and is the only
   Riesz map in the sampling layer. Today 18 backend wrappers hold `c` in the `Jp` or `r` slot, a `Y` in a `Y*`
   slot. Ruled: the seed route. `c` is handed to the engine as the seed, which is of type `Y`

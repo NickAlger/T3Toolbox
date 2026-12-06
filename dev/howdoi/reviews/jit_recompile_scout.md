@@ -53,11 +53,11 @@ Nothing for objects or optimizers. Specifically:
 
 - **No implementation, test, plan or design note** proposes traced masks, rank bucketing, or growing
   `r` rarely while the ranks grow often. A grep of `t3toolbox/`, `tests/`, `docs/`, `docs/contributor/`
-  and `dev/` (including `dev/HANDOFF.md`, `dev/sharded_fitting_plan.md`, `dev/graded_messages/` and
+  and `dev/` (including `dev/HANDOFF.md`, `dev/sharded_fitting_plan.md`, `dev/archive/graded_messages_2026-12-05/` and
   `dev/archive/`) for recompil, retrace, traced mask, device_put, bucket and dynamic rank finds only
   the opposite stance. The graded-messages refactor keeps it explicitly:
-  `dev/graded_messages/PART1_PLAN.md` l.2451 ("a rank change does [recompile], as today") and
-  `dev/graded_messages/TARGET_DECISIONS.md` l.2826 ("A rank change recompiles, as today").
+  `dev/archive/graded_messages_2026-12-05/PART1_PLAN.md` l.2451 ("a rank change does [recompile], as today") and
+  `dev/archive/graded_messages_2026-12-05/TARGET_DECISIONS.md` l.2826 ("A rank change recompiles, as today").
   `dev/archive/uniform_fix_plan.md` l.110-112 and `docs/contributor/uniform_internals.md` l.83 call a
   recompile at a rank-continuation stage boundary "correct and rare".
 - **The one kernel that takes masks as data:** `backend/linalg.py::pad_safe_svd` (docstring around
@@ -66,7 +66,7 @@ Nothing for objects or optimizers. Specifically:
   `tests/test_dispatch.py::test_jit_pad_safe_svd` (asserts `_cache_size() == 1` over 4 patterns). It is
   an internal SVD primitive: every library caller passes host-numpy masks, and no T3-level
   operation accepts traced masks.
-- **Passing remarks:** `dev/graded_messages/PACKING_PLAN.md` l.403 and `PACKING_PLAN_NOTES.md` l.296
+- **Passing remarks:** `dev/archive/graded_messages_2026-12-05/PACKING_PLAN.md` l.403 and `PACKING_PLAN_NOTES.md` l.296
   note that masking by selection (`where`) "would work with traced masks". That is a property, not a plan.
 - **`jax.device_put`** appears only as a deferred option for the *eager* per-call mask transfer
   (`docs/contributor/uniform_pytree_composition.md` l.126; `uniform_rank_masks_rationale.md` l.141). It

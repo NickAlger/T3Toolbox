@@ -1,14 +1,14 @@
 # Survey H: what the graded-messages refactor already plans, on four questions of the validator's design
 
 Written by Claude (a survey agent of the validator-planning session) on 2026-12-03, 16:25 CT. Read-only on the
-library and on `dev/graded_messages/`. Tree: `graded-messages` at `b7f54141` (K4 squashed as `614676f9`; the next
+library and on `dev/archive/graded_messages_2026-12-05/`. Tree: `graded-messages` at `b7f54141` (K4 squashed as `614676f9`; the next
 slice is K5). One new script, `dev/validator/tools/h_kind_alts.py` (the grouping of section 1); one light script of the
 refactor's was run (`scripts/review/arrow_type_check.py`, section 3.4). The `file:line` of `survey/F_comment_lint.jsonl`
 and `survey/signature_corpus.jsonl` were taken on `k4-wip` with K4 part R uncommitted; spot checks (`data_preparation.py:133`,
 `:200`, `:283`, `:395`, `jets.py:1103`, `sampling_variables.py:1899`, `fitting.py:221`, `:480`, `packing.py:873`,
 `sampling_definitions.py:3093`, `sampling_steps.py:1094`, `backend/fitting.py:146`) match `b7f54141` line for line.
 
-Abbreviations (all under `dev/graded_messages/` unless a path is given):
+Abbreviations (all under `dev/archive/graded_messages_2026-12-05/` unless a path is given):
 **PR** `PACKING_REFACTOR.md`; **PP** `PACKING_PLAN.md`; **PPN** `PACKING_PLAN_NOTES.md`; **TD** `TARGET_DECISIONS.md`;
 **DMP** `DATA_METRIC_PLAN.md`; **SA** `SAMPLING_AUDIT.md`; **TC** `TYPE_CATALOG.md`; **SV** `SAMPLE_VARIABLES.md`;
 **P1P** `PART1_PLAN.md`; **KAD n** entry n of `implementation/K_ARC_DECISIONS.md`; **MAD n** entry n of
@@ -322,7 +322,7 @@ checked at import."
   or variable, is labelled with its edge and a sign: `+` where the arrow enters the array, `-` where it leaves. A
   contraction is well typed when the two legs are the two ends of one arrow: the same edge, opposite signs. A sum is
   well typed when the legs agree." Result: "The whole program type checks: 424 contractions over network indices and
-  176 sums, in the 22 step functions, at order 2 with `d = 4`." Script: `dev/graded_messages/scripts/review/arrow_type_check.py`.
+  176 sums, in the 22 step functions, at order 2 with `d = 4`." Script: `dev/archive/graded_messages_2026-12-05/scripts/review/arrow_type_check.py`.
   **It checks the explicit prototype program of `scripts/review/jet_steps_check.py`, not the library's engine**
   ("The seven term functions were replaced by typed ones; the step functions were not touched"); probe kind, ragged,
   numpy, one sample axis. **It still runs:** it imports only `jet_steps_check` and `type_catalog_check` (neither

@@ -168,7 +168,7 @@ On an edge, plain and dual are a matter of the arrow alone. Only at the exterior
 
 ### 1.5 The script of TYPE_CATALOG section 9
 
-`dev/graded_messages/scripts/review/arrow_type_check.py` (with `jet_steps_check.py` and `type_catalog_check.py`)
+`dev/archive/graded_messages_2026-12-05/scripts/review/arrow_type_check.py` (with `jet_steps_check.py` and `type_catalog_check.py`)
 **runs on the current tree**, in seconds. It reports 424 contractions and 176 sums at order 2 with `d = 4`, no
 error, and the seven rejections of section 9. But it is a runtime typed-array check of a **standalone prototype
 program**. It never imports the library, and it covers the probe kind only, on ragged cores with one sample axis.
