@@ -18,22 +18,14 @@ corewise `mask=`; the doubled `allclose`; `local_model(frame=F)` keeps the calle
 (`from_t3`, the seed route for `c`, P17, P18, P19) are NOT to be started in this session**: he is developing a new
 process in another session (handoff for it: `dev/PROCESS_HANDOFF.md`) and will test it on them.
 
-### In progress right now (updated 21:14 CT)
+### In progress right now (updated 22:24 CT)
 
-1. **The `zero_padding` keyword: DONE locally** (entry 221): squashed onto `graded-messages` as `6ade2284` (code,
-   the guidelines page, its table-of-contents line) and `4f92179c` (records). **Not yet pushed at the time of
-   writing:** a Sphinx `-W` build on a copy of the commit runs first (scratch `land_docs/sphinx.log`); when it
-   passes: `git push origin graded-messages`, watch CI on PR #26 through the harness's background mode, add the
-   CI line to `LOG.md`. (Check `git log origin/graded-messages -1` to see whether the push happened.)
-2. **Fixes A and B from the library survey** (entry 219; plan `dev/zeroing_validation/AB_LOOK.md`, about seven
-   library lines, PRODUCT masks only, no selection): the implementer has the word and works in the tree on branch
-   **`padding-ab`** (off `graded-messages` at `4f92179c`; checked out). Its gate: changed modules' doctests,
-   changed test files alone, the suite once (last recorded: 2,095 passed, 7 skipped, 1 xfailed, 96,254 subtests),
-   the slow tier serially with the full release command (both files), the floor. When it reports: read the diff
-   (a reviewer only at my judgement), commit by name, a decision entry and a `LOG.md` entry, squash onto
-   `graded-messages` (code commit, then the records by path), push when the earlier CI is done, CI, the CI line.
-   For P19: "Fixed" lines (`UT3Variations.sum_stack` with varying masks read the padding; tensor `+`, `-`,
-   `sum_stack`, `squash_tails` and the TT orthogonalization sweeps now return zero Tucker padding).
+Nothing is being built. Both pieces are on `graded-messages`:
+1. The `zero_padding` keyword and the guidelines page (`6ade2284`; entry 221): CI green.
+2. Fixes A and B from the library survey (`b58752e3`, records `c4ea004c`; entry 222): pushed; **CI was running
+   at the time of writing: check `gh pr checks 26`; when green, add the CI line to `LOG.md`** (commit, push).
+
+No agent is running. Working tree: on `graded-messages`.
 
 ### Decided today, to respect (each with how firmly the maintainer holds it)
 
