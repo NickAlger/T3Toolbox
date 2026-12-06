@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/orthogonalize.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ut3_orthogonalization as ut3_orth
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense
+from t3toolbox.backend.algebra import ut3_orthogonalization as ut3_orth
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
 w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 6, 6, 1))
@@ -24,7 +24,7 @@ print(x[3][1].sum(axis=-1), xl[3][1].sum(axis=-1), xr[3][1].sum(axis=-1))
 print(np.allclose(ut3_to_dense(xl), X), np.isclose(np.linalg.norm(xl[1][-1]), np.linalg.norm(X)))
 print(np.allclose(ut3_to_dense(ut3_orth.ut3_up_orthogonalize_tt_cores(x)), X))
 
-from t3toolbox.backend import ufv_conversions, ufv_operations
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations
 
 frame, var = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)

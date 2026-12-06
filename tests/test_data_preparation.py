@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.data_preparation``, and ``unscale_coordinates`` on the two tensor classes.
+"""``backend.sampling.data_preparation``, and ``unscale_coordinates`` on the two tensor classes.
 
 The jet shape ``order = (n_1, ..., n_m)`` is a tuple, the box ``F = (n_1 + 1, ...)``, and a sample of the probe and
 apply kinds is its input jets ``ww`` (``F_in_i + W + (Ni,)``); the entries kind has no jets.
@@ -43,14 +43,14 @@ import t3toolbox.fitting as fitting
 import t3toolbox.safety as safety
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.apply as bapply
-import t3toolbox.backend.data_preparation as prep
-import t3toolbox.backend.entries as bentries
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.ut3_conversions as ut3_conversions
-from t3toolbox.backend.fitting import LeastSquaresBatch
+import t3toolbox.backend.sampling.apply as bapply
+import t3toolbox.backend.sampling.data_preparation as prep
+import t3toolbox.backend.sampling.entries as bentries
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 
 TOL = 1e-12
 SHAPE = (4, 5, 6)           # the mode sizes N_i

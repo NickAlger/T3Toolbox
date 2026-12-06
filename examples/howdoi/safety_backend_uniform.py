@@ -10,7 +10,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/safety.html
 import numpy as np
 import t3toolbox as t3t
 from t3toolbox import safety
-from t3toolbox.backend import ufv_masking, ufv_operations, utv_operations
+from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operations
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.from_t3(

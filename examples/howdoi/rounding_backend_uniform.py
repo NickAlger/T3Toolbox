@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/rounding.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ranks, ut3_svd
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense
+from t3toolbox.backend.algebra import ranks, ut3_svd
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/tangent_vectors.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # a random point

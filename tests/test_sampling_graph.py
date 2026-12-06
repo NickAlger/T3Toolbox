@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables``: the declared graph, the closure, and what the engine checks. Structural.
+"""``backend.sampling.sampling_variables``: the declared graph, the closure, and what the engine checks. Structural.
 
 1. **The graph as data** (`TestGraph`): the docstring's table equals the graph row for row (the probe kind's, and the
    apply kind's own rows), and the shape table equals ``_SHAPES``; every graph is made of the shared blocks and its
@@ -29,8 +29,8 @@ import unittest.mock
 
 import numpy as np
 
-import t3toolbox.backend.sampling_steps as sampling_steps
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.sampling.sampling_steps as sampling_steps
+import t3toolbox.backend.sampling.sampling_variables as sv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs

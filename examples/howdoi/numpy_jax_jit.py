@@ -69,7 +69,7 @@ print(r, round_jit(x + y, r=r).tt_ranks)
 # --- Timing ---
 
 import time
-from t3toolbox.backend.common import tree_block_until_ready
+from t3toolbox.backend.base.common import tree_block_until_ready
 
 start = time.perf_counter()
 z = sum_and_round(x, y)

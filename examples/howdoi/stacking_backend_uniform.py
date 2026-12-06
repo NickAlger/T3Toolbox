@@ -8,8 +8,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/stacking.html
 # --- Uniform supercores ---
 
 import numpy as np
-from t3toolbox.backend import ut3_constructors, ut3_linalg, ut3_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import ut3_constructors, ut3_linalg, ut3_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 xs = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))

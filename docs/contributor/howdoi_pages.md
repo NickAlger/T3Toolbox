@@ -186,8 +186,8 @@ True
   | a method | `` [`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) `` |
   | an operator | `` [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) `` |
   | a dataclass field | `` [`tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores) `` |
-  | a backend function | `` [`t3_add(x, y)`](#t3toolbox.backend.t3_linalg.t3_add) `` |
-  | a module | `` [`corewise`](#t3toolbox.corewise) `` |
+  | a backend function | `` [`t3_add(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_add) `` |
+  | a module | `` [`corewise`](#t3toolbox.backend.base.corewise) `` |
   | a method of `MANIFOLD` | `` [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner) `` |
 
   The last row is the trap: `MANIFOLD` is an instance, and its methods are defined on the class

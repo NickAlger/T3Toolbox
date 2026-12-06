@@ -73,24 +73,24 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sgm
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.sharing as sharing_module
-import t3toolbox.backend.common as common
-import t3toolbox.backend.tv_operations as tvo
-import t3toolbox.backend.utv_operations as utvo
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.ufv_operations as ufvo
-import t3toolbox.backend.ufv_masking as umasking
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.sampling_variables as sv
-import t3toolbox.corewise as cw
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.algebra.tv_operations as tvo
+import t3toolbox.backend.algebra.utv_operations as utvo
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.algebra.ufv_operations as ufvo
+import t3toolbox.backend.algebra.ufv_masking as umasking
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.base.corewise as cw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _padded_frame_oracles as oracles
@@ -549,7 +549,7 @@ class TestSeamNumerics(unittest.TestCase):
         x_rot = (tuple(q.T @ B for q, B in zip(Q, x[0])), tuple(np.einsum('anb,nm->amb', G, q) for G, q in zip(x[1], Q)))
         F_rot = problem.geom.frame(x_rot)[0]
         default, rotated = problem.local_model(x, hessian='exact'), problem.local_model(x, frame=F_rot, hessian='exact')
-        import t3toolbox.backend.tv_operations as tvo
+        import t3toolbox.backend.algebra.tv_operations as tvo
         S = np.random.randn(*shape)
         p, p_rot = tvo.tv_project_dense_onto_tangent_space(default.frame, S), tvo.tv_project_dense_onto_tangent_space(F_rot, S)
         q, q_rot = float(default.quadratic(p)), float(rotated.quadratic(p_rot))
@@ -876,7 +876,7 @@ class TestNewtonTimingAtTheSeam(unittest.TestCase):
         setup, old, _, _ = fit_case('ragged')
         x = setup.x0_cores
         protocol = ("; the Geometry protocol's member returns a tuple of four elements, (frame, centers, movements, "
-                    "seconds), seconds None unless timing=True (see t3toolbox.backend.optimizers.Geometry)")
+                    "seconds), seconds None unless timing=True (see t3toolbox.backend.optimization.optimizers.Geometry)")
         calls = {'padded_start': lambda p: p.padded_start(x, old, max_passes=2),
                  'newton_cg(padded_from=)': lambda p: optimizer_tests.untimed(p.newton_cg(x, max_newton=1,
                                                                                           padded_from=old)),

@@ -25,14 +25,14 @@ import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sg
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.sharing as bsharing
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.uniform_fitting as ufit
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.algebra.sharing as bsharing
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.uniform_fitting as ufit
 import t3toolbox.fitting as fitting
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 import t3toolbox.safety as safety
-from t3toolbox.backend.common import jax_available
+from t3toolbox.backend.base.common import jax_available
 from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
@@ -962,7 +962,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
 
     def test_from_frame_is_from_point_without_the_orthogonalization(self):
         from unittest import mock
-        import t3toolbox.backend.ufv_conversions as ufc
+        import t3toolbox.backend.algebra.ufv_conversions as ufc
         rng = np.random.default_rng(61)
         cases = [('minimal', _EX_MINIMAL, (), None), ('stacked', _EX_MINIMAL, (2,), None),
                  ('shared', _EX_SHAREABLE, (), (0, 0, 1)),
@@ -1067,7 +1067,7 @@ class TestExactLocalModel(unittest.TestCase):
 
     def _check_actions(self, m, blm, geom, coords, Ks=((), (2,)), companion=None):
         '''Every action of the frontend exact model against its backend twin's, bit for bit, a tangent stack K
-        included. ``companion``: the name of the ``backend.sharing`` function that builds a shared companion, which the
+        included. ``companion``: the name of the ``backend.algebra.sharing`` function that builds a shared companion, which the
         model's actions must not call (they run on the stored one).'''
         from unittest import mock
         self.assertTrue(_bitwise(m.backend.frame, blm.frame))
@@ -1138,7 +1138,7 @@ class TestExactLocalModel(unittest.TestCase):
         the tied lift is load-bearing: the per-mode lift would differ.'''
         import dataclasses
         from unittest import mock
-        import t3toolbox.backend.ufv_operations as ufo
+        import t3toolbox.backend.algebra.ufv_operations as ufo
         rng = np.random.default_rng(82)
         cases = [('ceiling', ((6, 6, 4), (4, 4, 2), (1, 2, 2, 1)), (0, 0, 1), 2, 'row'),
                  ('all_modes', ((5, 5, 5), (3, 3, 3), (1, 2, 2, 1)), (0, 0, 0), 1, None)]
@@ -1295,7 +1295,7 @@ class TestExactLocalModel(unittest.TestCase):
         ``fv_lift_factors(frame, value)`` call's, bit for bit (``None`` -> ``DEFAULT_CURVATURE_DAMPING``); a value
         with ``hessian='gauss_newton'`` raises with the backend's message, as does one on a corewise geometry
         (shared included) and a negative one.'''
-        import t3toolbox.backend.fv_operations as fvo
+        import t3toolbox.backend.algebra.fv_operations as fvo
         rng = np.random.default_rng(77)
         x, sample, data = _ex_problem(_EX_MINIMAL, 1, 8, rng)
         for cd, ref in ((0.0, 0.0), (1e-3, 1e-3), (None, bgeo.DEFAULT_CURVATURE_DAMPING)):
@@ -1440,7 +1440,7 @@ class TestExactLocalModel(unittest.TestCase):
         per-mode lift would differ.'''
         import dataclasses
         from unittest import mock
-        import t3toolbox.backend.fv_operations as fvo
+        import t3toolbox.backend.algebra.fv_operations as fvo
         rng = np.random.default_rng(81)
         cases = [('shareable', _EX_SHAREABLE, (0, 0, 1), 1, None),
                  ('ceiling', ((6, 6, 4), (4, 4, 2), (1, 2, 2, 1)), (0, 0, 1), 2, 'row'),
@@ -1496,7 +1496,7 @@ class TestFiniteDifferenceHessianCheckInSafeMode(unittest.TestCase):
 
     def test_fd_minus_exact_hessian_passes_safe_mode(self):
         import t3toolbox.safety as safety
-        import t3toolbox.backend.tv_operations as tvo
+        import t3toolbox.backend.algebra.tv_operations as tvo
         M = t3m.MANIFOLD
         np.random.seed(0)
         shape, ranks = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))

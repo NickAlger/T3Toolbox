@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.jets``: the dual jet and derivative data, in the jet shape; and their reach from ``t3toolbox.fitting``
+"""``backend.sampling.jets``: the dual jet and derivative data, in the jet shape; and their reach from ``t3toolbox.fitting``
 and ``t3toolbox``.
 
 The jet shape ``order = (n_1, ..., n_m)`` is a tuple; the box is ``F = (n_1 + 1, ..., n_m + 1)``; the entries kind
@@ -32,7 +32,7 @@ order 0).
    its fix run.
 5. **The module** (`TestTheModule`): the validators of ``pp`` are gone, and so are the kind-switched helpers of
    earlier builds; every public function has an example. (The checkers of a sample and its data are
-   :py:mod:`~t3toolbox.backend.packing`'s, tested in ``tests/test_packing.py``.)
+   :py:mod:`~t3toolbox.backend.sampling.packing`'s, tested in ``tests/test_packing.py``.)
 6. **The reach from the frontend** (`TestFrontendReach`): the names of ``t3toolbox.fitting`` and of ``t3toolbox``.
 
 Numerical comparisons are to a tolerance, structural ones exact. numpy only, by the house convention; the functions
@@ -52,11 +52,11 @@ import numpy as np
 import t3toolbox
 import t3toolbox.fitting as fitting
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.apply as bapply
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.probing as probing
-from t3toolbox.backend.fitting import LeastSquaresBatch
+import t3toolbox.backend.sampling.apply as bapply
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.probing as probing
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 
 TOL = 1e-13
 SHAPE = (4, 5, 6)           # the mode sizes N_i
@@ -232,7 +232,7 @@ class TestDualJet(unittest.TestCase):
         self.assertTrue(np.isinf(other[1]).all() and np.isinf(tiny[1]).all())
 
     def test_the_refusals(self):
-        from t3toolbox.backend.packing import pack_vectors
+        from t3toolbox.backend.sampling.packing import pack_vectors
         rng = np.random.default_rng(44)
         jet, block, full = self.problem(rng, (2,), (4,), (), (5, 6, 7))
         a = jet[0][..., 0]
@@ -417,7 +417,7 @@ class TestTheDerivativeBlockWeight(unittest.TestCase):
         self.assertFalse(any(np.shares_memory(a, b) for a, b in zip(y_t, y_jets)))
 
     def test_the_forms_and_the_validation_data(self):
-        from t3toolbox.backend.packing import pack_vectors
+        from t3toolbox.backend.sampling.packing import pack_vectors
         rng = np.random.default_rng(54)
         y = [rng.standard_normal((3, 4, N)) for N in (5, 6)]
         _, _, validation = jets.prepare_probe_derivative_data((2,), y, validation=[2.0 * x for x in y])
@@ -901,7 +901,7 @@ class TestTheModule(unittest.TestCase):
         """The kind is in the name of every function that depends on it: the five kind-switched helpers of earlier
         builds (two converters here, three in ``data_preparation``, all re-exported by ``t3toolbox.fitting``) are in
         no module, nor are the private helpers that read a ``kind``; the four converters are in ``__all__``."""
-        import t3toolbox.backend.data_preparation as data_preparation
+        import t3toolbox.backend.sampling.data_preparation as data_preparation
         for name in ('probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
                      'apply_taylor_to_derivatives'):
             self.assertIn(name, jets.__all__)
@@ -912,7 +912,7 @@ class TestTheModule(unittest.TestCase):
                     self.assertNotIn(name, module.__all__)
                     self.assertFalse(hasattr(module, name))
         for name in ('_require_kind', '_kind_and_order', '_KINDS', '_arrays', '_of_type_of_z', '_scale_slots'):
-            with self.subTest(module='t3toolbox.backend.jets', name=name):
+            with self.subTest(module='t3toolbox.backend.sampling.jets', name=name):
                 self.assertFalse(hasattr(jets, name))
 
     def test_every_public_function_has_a_doctest(self):
@@ -930,7 +930,7 @@ class TestFrontendReach(unittest.TestCase):
         next test's). The checkers are not re-exported, and neither are the dual-jet converters: the engine's turned
         form is the backend's (M1, 9.2), so no frontend name takes or returns it. Nor are the kind-switched helpers of
         earlier builds, which are gone."""
-        import t3toolbox.backend.data_preparation as data_preparation
+        import t3toolbox.backend.sampling.data_preparation as data_preparation
         from_jets = ('affine_jet', 'index_to_one_hot', 'derivative_block_weight_to_taylor',
                      'prepare_probe_derivative_data', 'prepare_apply_derivative_data', 'probe_data_metric',
                      'apply_data_metric', 'entries_data_metric')
@@ -955,7 +955,7 @@ class TestFrontendReach(unittest.TestCase):
         """The kind-first names are reachable from ``t3toolbox.fitting``: nine are the backend functions themselves, and
         two, ``probe_rescale_coordinates`` and ``apply_rescale_coordinates``, are the frontend's own, with the backend's
         names and parameters (they check the scales, then call the backend's). Each is in its module's ``__all__``."""
-        import t3toolbox.backend.data_preparation as data_preparation
+        import t3toolbox.backend.sampling.data_preparation as data_preparation
         from_jets = ('probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
                      'apply_taylor_to_derivatives')
         from_preparation = ('probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms',

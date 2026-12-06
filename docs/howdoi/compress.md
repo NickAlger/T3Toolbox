@@ -13,17 +13,17 @@ compress to a ragged T3 and convert it. Backend: `x` is the raw data (`.data`).
 
 | To do | [Frontend](#compress-a-function-sampled-on-a-grid) | [Ragged backend](#backend) |
 |---|---|---|
-| Compress to a relative tolerance | [`TuckerTensorTrain.t3svd_dense(T, rtol=1e-6)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense) | [`dense_t3svd(T, rtol=1e-6)`](#t3toolbox.backend.t3_svd.dense_t3svd) |
+| Compress to a relative tolerance | [`TuckerTensorTrain.t3svd_dense(T, rtol=1e-6)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense) | [`dense_t3svd(T, rtol=1e-6)`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd) |
 | Compress to an absolute tolerance | `TuckerTensorTrain.t3svd_dense(T, atol=1e-6)` | `dense_t3svd(T, atol=1e-6)` |
 | [Cap the ranks](#cap-the-ranks-instead) | `TuckerTensorTrain.t3svd_dense(T, max_tucker_ranks=4, max_tt_ranks=4)` | `dense_t3svd(T, max_tucker_ranks=4, max_tt_ranks=4)` |
 | [A stack of arrays](#stacked-arrays) | `TuckerTensorTrain.t3svd_dense(TS, stack_shape=(3,), max_tucker_ranks=4, max_tt_ranks=4)` | `dense_t3svd(TS, stack_shape=(3,), ...)` |
 | Check the error | `np.linalg.norm(x.to_dense() - T)` | `np.linalg.norm(t3_to_dense(x) - T)` |
 | Count what is stored | [`x.size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.size), [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size), [`x.ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.ranks) | `T.size`, `sum(a.size for a in x[0] + x[1])` |
-| [Round further](#choose-the-accuracy) | [`x.t3svd(rtol=1e-4)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, rtol=1e-4)`](#t3toolbox.backend.t3_svd.t3svd) |
-| Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.t3_svd.t3_rank_adjustment_sweep) |
-| Save | [`x.save('x.npz')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save) | [`save_core_families('x.npz', x)`](#t3toolbox.backend.common.save_core_families) |
-| Go uniform | [`UniformTuckerTensorTrain.from_t3(x)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) | [`t3_to_ut3(x)`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) |
-| [A tensor train, or a Tucker decomposition, instead](#other-formats) | none; convert a T3 ([Tensor trains](tensor_trains.md)) | [`dense_ttsvd(T)`](#t3toolbox.backend.t3_svd.dense_ttsvd), [`dense_tucker_svd(T)`](#t3toolbox.backend.t3_svd.dense_tucker_svd) |
+| [Round further](#choose-the-accuracy) | [`x.t3svd(rtol=1e-4)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, rtol=1e-4)`](#t3toolbox.backend.algebra.t3_svd.t3svd) |
+| Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) |
+| Save | [`x.save('x.npz')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save) | [`save_core_families('x.npz', x)`](#t3toolbox.backend.base.common.save_core_families) |
+| Go uniform | [`UniformTuckerTensorTrain.from_t3(x)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) | [`t3_to_ut3(x)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
+| [A tensor train, or a Tucker decomposition, instead](#other-formats) | none; convert a T3 ([Tensor trains](tensor_trains.md)) | [`dense_ttsvd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_ttsvd), [`dense_tucker_svd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_tucker_svd) |
 | [The array does not fit in memory](#when-the-array-does-not-fit-in-memory) | none; fit a T3 from samples instead | none |
 
 How to read the singular values that `t3svd_dense` also returns, and how rounding works, is on
@@ -264,15 +264,16 @@ can instead be fitted from samples of it, which a later page will cover; meanwhi
 
 Complete program: [compress_backend.py](../../examples/howdoi/compress_backend.py)
 
-[`dense_t3svd`](#t3toolbox.backend.t3_svd.dense_t3svd) returns `((tucker_cores, tt_cores),
+[`dense_t3svd`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd) returns `((tucker_cores, tt_cores),
 ss_tucker, ss_tt)`. Count what is stored from the core sizes, and convert to uniform data with
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3):
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3):
 
 ```python
 import numpy as np
-from t3toolbox.backend import common, t3_svd
-from t3toolbox.backend.t3_conversions import t3_to_dense
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense
+from t3toolbox.backend.base import common
+from t3toolbox.backend.algebra import t3_svd
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 axes = [np.linspace(0, 1, N) for N in (20, 21, 22, 23)]
 x0, x1, x2, x3 = np.meshgrid(*axes, indexing='ij', sparse=True)
@@ -307,8 +308,8 @@ True
 
 ### Other formats
 
-[`dense_ttsvd`](#t3toolbox.backend.t3_svd.dense_ttsvd) compresses to a plain tensor train, and
-[`dense_tucker_svd`](#t3toolbox.backend.t3_svd.dense_tucker_svd) to a Tucker decomposition, whose
+[`dense_ttsvd`](#t3toolbox.backend.algebra.t3_svd.dense_ttsvd) compresses to a plain tensor train, and
+[`dense_tucker_svd`](#t3toolbox.backend.algebra.t3_svd.dense_tucker_svd) to a Tucker decomposition, whose
 core is a dense array of `n_1 n_2 ... n_d` entries, so it grows exponentially with `d`. A tensor
 train stores about `N r^2` numbers per mode, so a T3 gains when its Tucker ranks are well below the
 mode sizes. Which is smallest depends on the data; compare them on yours. On this page's function,
@@ -372,17 +373,17 @@ Everything used on this page.
 [`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense),
 [`data`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.data)
 
-Backend. [`t3_svd`](#t3toolbox.backend.t3_svd):
-[`dense_t3svd`](#t3toolbox.backend.t3_svd.dense_t3svd),
-[`dense_ttsvd`](#t3toolbox.backend.t3_svd.dense_ttsvd),
-[`dense_tucker_svd`](#t3toolbox.backend.t3_svd.dense_tucker_svd),
-[`t3svd`](#t3toolbox.backend.t3_svd.t3svd),
-[`t3_rank_adjustment_sweep`](#t3toolbox.backend.t3_svd.t3_rank_adjustment_sweep).
-[`t3_conversions`](#t3toolbox.backend.t3_conversions):
-[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense).
-[`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3),
-[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense).
-[`common`](#t3toolbox.backend.common):
-[`save_core_families`](#t3toolbox.backend.common.save_core_families),
-[`load_core_families`](#t3toolbox.backend.common.load_core_families)
+Backend. [`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
+[`dense_t3svd`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd),
+[`dense_ttsvd`](#t3toolbox.backend.algebra.t3_svd.dense_ttsvd),
+[`dense_tucker_svd`](#t3toolbox.backend.algebra.t3_svd.dense_tucker_svd),
+[`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd),
+[`t3_rank_adjustment_sweep`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep).
+[`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions):
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense).
+[`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
+[`common`](#t3toolbox.backend.base.common):
+[`save_core_families`](#t3toolbox.backend.base.common.save_core_families),
+[`load_core_families`](#t3toolbox.backend.base.common.load_core_families)

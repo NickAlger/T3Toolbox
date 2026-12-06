@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables`` on a corewise point ``(B, G)``: one basis on each edge.
+"""``backend.sampling.sampling_variables`` on a corewise point ``(B, G)``: one basis on each edge.
 
 1. **By definition** (`TestByDefinition`): every name a corewise call accepts against the reference module on the
    frame ``(B, G, G, G)``, through the table of ``SAMPLE_VARIABLES.md`` section 9 (``nu`` is the reference's ``nu_L``,
@@ -27,8 +27,8 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.sampling_variables as sv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs

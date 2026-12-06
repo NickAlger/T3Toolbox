@@ -50,8 +50,8 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox
-import t3toolbox.backend.contractions as contractions
-from t3toolbox.backend.contractions import contract
+import t3toolbox.backend.base.contractions as contractions
+from t3toolbox.backend.base.contractions import contract
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _jet_contract_cases as jet_cases     # the 29 literal jet_contract strings of the sampling terms: test-only
@@ -363,11 +363,11 @@ HISTORICAL = {
     'dWKCa,dWCib->dKCaib': 'W',
     'dWCa,dWKCib->dKCaib': 'W',
     # The padded frame (2026.4.0): the pinned truncated SVD's projection off the pinned columns, P^T A and
-    # P (P^T A) (backend.linalg.pinned_leading_columns). One group C on every operand, fixed lowercase
+    # P (P^T A) (backend.base.linalg.pinned_leading_columns). One group C on every operand, fixed lowercase
     # counts, so C is solved from any operand ('').
     'Cia,Cib->Cab': '',
     'Cia,Cab->Cib': '',
-    # ... the alignment step (backend.padded_frames.tv_align_padded_frame, the plan's Appendix C, ragged forms c1-c31;
+    # ... the alignment step (backend.algebra.padded_frames.tv_align_padded_frame, the plan's Appendix C, ragged forms c1-c31;
     # c19 'Caxb,Caub->Cxu' and c22 / c23 above are reused). Far-side messages: up (c1, c2), left (c3-c8), right
     # (c9-c14), down (c15-c20); new completions: the content g_old Phi / g_old Xi (c21), D+ g_new (c24), a slot in the
     # new coordinates (c8 first axis, c25 Tucker axis, c14 last axis), the near terms of the left (c26, c27), right

@@ -63,7 +63,7 @@ Per-call expansion removes the flatten and the residue with it — see the shard
 - **`K`-stacked residuals for the `apply`/`entries` adjoints shipped** (once deferred as a
   `probe_transpose`-style extension). The adjoint-state transpose takes a residual of shape
   `W + K + C` (`K` optional) and carries `K` into the variation gradient — see
-  `_apply_transpose_adjoint` in `backend/apply.py`, reused by `tv_entries_transpose_from_sweep`.
+  `_apply_transpose_adjoint` in `backend/sampling/apply.py`, reused by `tv_entries_transpose_from_sweep`.
   Build history: `dev/archive/apply_entries_handoff.md`.
 
 ## Test-writing guidance (batching-specific)

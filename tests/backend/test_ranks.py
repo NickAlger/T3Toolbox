@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for the backend rank-policy helpers (``t3toolbox.backend.ranks``).
+"""Tests for the backend rank-policy helpers (``t3toolbox.backend.algebra.ranks``).
 
 Focus: the Section 5.4.1 rank-continuation update ``compute_continuation_ranks`` and the
 ``edge_condition_numbers`` it is built on. Expected new ranks are worked by hand against
@@ -11,7 +11,7 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.ranks as ranks
+import t3toolbox.backend.algebra.ranks as ranks
 
 
 class TestEdgeConditionNumbers(unittest.TestCase):

@@ -10,9 +10,9 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sg
 import t3toolbox.fitting as fitting
-import t3toolbox.backend.jets as jets
-import t3toolbox.corewise as cw
-from t3toolbox.backend.regularization import IdentityRegularizer
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)

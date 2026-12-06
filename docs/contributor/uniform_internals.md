@@ -84,7 +84,7 @@ recomputed only at rank-continuation stage boundaries** (where a recompile is co
 while the per-step jitted kernel is pure supercore work with masks as fixed constants. The
 frontend's value-hashed mask holders (`uniform_pytree_composition.md`) give the OO path this
 cache-stability automatically; the backend gets it by **object reuse**. (If the finest separation
-is ever wanted, `backend/fv_conversions.t3_orthogonal_representations` already returns *just the
+is ever wanted, `backend/algebra/fv_conversions.t3_orthogonal_representations` already returns *just the
 cores*, mask-free, so a kernel could orthogonalize supercores inside and attach held masks
 outside — but the bundled `ut3_orthogonal_representations` inside a close-over kernel is already
 recompile-free, so this is optional.)

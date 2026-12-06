@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables``: identities between calls of the engine, with no reference.
+"""``backend.sampling.sampling_variables``: identities between calls of the engine, with no reference.
 
 1. **No jets is slot zero** (`TestSlotZero`): every variable at ``order = ()`` equals slot ``(0, ..., 0)`` of the
    same variable at any jet shape, at the input jets whose slot ``(0, ..., 0)`` is the sample.
@@ -30,9 +30,9 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.sampling_variables as sv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs            # the problems and the jet matrix of the reference's tests
@@ -205,8 +205,8 @@ class TestTheTwoFormsOfADirection(unittest.TestCase):
     public ``nu_L_dot`` and ``eta_D_dot`` are the raw form and ``Jp`` the frame's."""
 
     def test_along_the_lift_and_with_both(self):
-        import t3toolbox.backend.fv_operations as fvo
-        import t3toolbox.backend.tv_operations as tvo
+        import t3toolbox.backend.algebra.fv_operations as fvo
+        import t3toolbox.backend.algebra.tv_operations as tvo
         frame, _ = tsv.consistent_frame(seed=21)
         np.random.seed(22)
         v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), ()))

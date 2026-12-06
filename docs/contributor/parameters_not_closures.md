@@ -108,8 +108,8 @@ The exact Hessian's lift damping is the worked case (2026.3.0). It is not a prop
 manifold: changing it does not change the set being optimized over (unlike `groups`), so it is not
 geometry identity. So it is **not** a geometry field: `newton_cg(hessian='exact', curvature_damping=…)` →
 `Problem.local_model(x, hessian, curvature_damping)` → `geom.curvature_precompute(frame, misfit_gradient,
-aux, curvature_damping)`, which resolves `None` to `backend.geometry.DEFAULT_CURVATURE_DAMPING` (the only
-T3-specific thing, kept out of `backend/optimizers.py`, which stays T3-free — a float passing through
+aux, curvature_damping)`, which resolves `None` to `backend.optimization.geometry.DEFAULT_CURVATURE_DAMPING` (the only
+T3-specific thing, kept out of `backend/optimization/optimizers.py`, which stays T3-free — a float passing through
 imports nothing). It reaches the computation only as the traced `LiftFactors.eps` leaf, so it never
 enters any aux, cannot go stale, and a different damping does not recompile (`test_dispatch` asserts it).
 A non-`None` value where nothing would read it (Gauss-Newton, a corewise geometry) is a structural error,

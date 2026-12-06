@@ -16,6 +16,11 @@ says where we are and what is next, and points to where the detail lives. Keep i
   examples and the CHANGELOG still describe the 2026.5.0 interface. Nothing of the refactor is released,
   and the draft pull request #26 (which gives CI on every push) is not to be merged before Part 1 and
   Part 2 are both done.
+- **The backend is in folders (2026-12-06, on the branch `backend-folders`).** Its modules moved, unchanged,
+  into `t3toolbox/backend/{base,algebra,sampling,optimization,reference}/`, and `t3toolbox/corewise.py` is
+  now `backend/base/corewise.py`; which module went where is the table in `dev/backend_folders/PLAN.md`.
+  The documents in `dev/refactor/` and `CLAUDE.md` still write the old flat paths: read a folder into
+  them. The CHANGELOG entry for the move belongs to the documentation slice, with the refactor's others.
 - **No building is under way.** The maintainer closed the last building session on 2026-12-05. The notes
   were then consolidated: **everything about the refactor is now in `dev/refactor/`; start at
   `dev/refactor/README.md`.**

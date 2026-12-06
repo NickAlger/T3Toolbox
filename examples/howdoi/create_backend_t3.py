@@ -8,8 +8,9 @@ https://nickalger.github.io/T3Toolbox/howdoi/create.html
 # --- Ragged cores ---
 
 import numpy as np
-import t3toolbox.corewise as corewise
-from t3toolbox.backend import common, t3_constructors, t3_conversions, t3_operations, t3_svd
+import t3toolbox.backend.base.corewise as corewise
+from t3toolbox.backend.base import common
+from t3toolbox.backend.algebra import t3_constructors, t3_conversions, t3_operations, t3_svd
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

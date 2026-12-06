@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/shared_factors.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import sharing, ufv_conversions, ufv_masking, ut3_svd, utv_operations
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense
+from t3toolbox.backend.algebra import sharing, ufv_conversions, ufv_masking, ut3_svd, utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
 labels = (0, 0, 1)

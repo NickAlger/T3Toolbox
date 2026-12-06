@@ -26,20 +26,20 @@ import t3toolbox.uniform_frame_variations_format as ufv
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.optimizers as topt
 import t3toolbox.fitting as fitting
-import t3toolbox.backend.entries as entries
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.sampling_variables as sv
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.ut3_sampling as ut3_sampling
-import t3toolbox.backend.utv_sampling as utv_sampling
-import t3toolbox.backend.ufv_conversions as ufv_conversions
-import t3toolbox.backend.ut3_conversions as ut3_conversions
-from t3toolbox.backend.fitting import LeastSquaresBatch, LeastSquaresOracle
-from t3toolbox.backend.uniform_fitting import pack_batch
-from t3toolbox.backend.common import jax_available
+import t3toolbox.backend.sampling.entries as entries
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
+import t3toolbox.backend.sampling.utv_sampling as utv_sampling
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch, LeastSquaresOracle
+from t3toolbox.backend.optimization.uniform_fitting import pack_batch
+from t3toolbox.backend.base.common import jax_available
 
 if jax_available:
     import jax
@@ -560,7 +560,7 @@ class TestRaggedFacesRefuseAUniformObject(unittest.TestCase):
                     section = re.search(r'\nSee Also\n-+\n(.*?)(\n\n|\Z)', doc, re.S)
                     self.assertIsNotNone(section)
                     names = re.findall(r'^(\S+) :', section.group(1), re.M)
-                    self.assertIn('t3toolbox.backend.' + self._twin(face), names)
+                    self.assertIn('t3toolbox.backend.sampling.' + self._twin(face), names)
 
     def test_the_twin_takes_the_same_arguments(self):
         for module, faces in self.FACES.items():
@@ -1142,7 +1142,7 @@ class TestTheUniformBackend(unittest.TestCase):
         }
 
     def test_T1_each_twin_refuses_a_ragged_point_or_frame(self):
-        import t3toolbox.backend.t3_operations as t3_operations
+        import t3toolbox.backend.algebra.t3_operations as t3_operations
         modules = dict(probing=probing, apply=apply, entries=entries, t3_operations=t3_operations)
         calls = self.twin_calls()
         self.assertEqual(sorted(calls), sorted(ut3_sampling.__all__ + utv_sampling.__all__))      # all 19
@@ -1187,7 +1187,7 @@ class TestTheUniformBackend(unittest.TestCase):
 
     # ------------------------------------------------------------------------------ ut3_unscale_coordinates: S1 to S3
     def test_S1_S2_S3_ut3_unscale_coordinates(self):
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.data_preparation as prep
         scales = [1.0 + self.rng.random(n) for n in self.SHAPE]
         packed = packing.pack_vectors(scales, N=7)
         self.refused(TypeError, "ut3_unscale_coordinates is the uniform layer's function: x is a "
@@ -1204,8 +1204,8 @@ class TestTheUniformBackend(unittest.TestCase):
         for d in (1, 2):                                        # another d: (1, N) would broadcast, never allowed
             self.refused(ValueError, 'ut3_unscale_coordinates: scales has shape (%d, 7)' % d, 'packed: (d, N) = (3, 7)',
                          lambda: prep.ut3_unscale_coordinates(self.u.data, packed[:d]))
-        import t3toolbox.backend.t3_conversions as t3_conversions
-        import t3toolbox.backend.ut3_conversions as ut3_conversions
+        import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+        import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
         got = prep.ut3_unscale_coordinates(self.u.data, packed)                                     # the fix, run
         want = prep.t3_unscale_coordinates(self.x.data, scales)
         self.assertLess(_rel(ut3_conversions.ut3_to_dense(got), t3_conversions.t3_to_dense(want)), 1e-12)
@@ -1215,7 +1215,7 @@ class TestTheUniformBackend(unittest.TestCase):
         anything is selected: each part alone wrong, every other part good, a ``TypeError`` for a TT supercore that is
         not one array and a ``ValueError`` naming the part, the shape found and the shape due (numpy's broadcast error
         from the selection before)."""
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.data_preparation as prep
         packed = packing.pack_vectors([1.0 + self.rng.random(n) for n in self.SHAPE], N=7)
         B, G, shape, (down, left) = self.u.data                 # (3, 3, 7), (3, 2, 3, 2): d = 3, n = 3, N = 7, r = 2
         self.refused(TypeError, 'ut3_unscale_coordinates: x[1] (the TT supercore) is one array, (d,)+C+(r,n,r)',
@@ -1525,8 +1525,8 @@ class TestTheUniformBackend(unittest.TestCase):
 
     def test_the_deleted_names_are_gone(self):
         """What a caller of 2026.5.0 meets for the names that moved or went: an ``AttributeError`` (Python's)."""
-        import t3toolbox.backend.ut3_operations as ut3_operations
-        import t3toolbox.backend.uniform_fitting as uniform_fitting
+        import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+        import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
         for module, name in ((ut3_operations, 'pack_vectors'), (ut3_operations, 'unpack_vectors'),
                              (ut3_operations, 'is_packed'), (ut3_operations, 'pack_if_ragged'),
                              (uniform_fitting, 'pack_sample')):

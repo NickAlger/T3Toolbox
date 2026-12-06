@@ -1,7 +1,7 @@
 # Signature style — shape comments as the real type system
 
 A house convention for T3Toolbox function signatures. Read this once; apply the **principle**
-everywhere, the mechanics **within reason**. Reference exemplar: `t3toolbox/backend/probing.py`.
+everywhere, the mechanics **within reason**. Reference exemplar: `t3toolbox/backend/sampling/probing.py`.
 Shape vocabulary (`C`/`W`/`K` blocks, `elm_shape`, single-axis letters): `docs/batching_and_stacking.md`.
 
 ## The principle (this is the part that matters)
@@ -103,7 +103,7 @@ def compute_mu(
   `X` (`# the point: X, (tucker_cores, tt_cores)`); a manifold frame and its centers `Vc` take a role and no type
   (the frame is not in its own `X`), and the two weights take no type (a weight is not an element of `Y` or `Y*`:
   the diagonal of `M` is `gamma * block_weight**2 * full_weight**2`). A transpose at a frame returns `X*` in a
-  tangent's container, before the projection. The exemplar is `backend/probing.py`'s `t3_probe_corewise_transpose`:
+  tangent's container, before the projection. The exemplar is `backend/sampling/probing.py`'s `t3_probe_corewise_transpose`:
 
   ```python
   def t3_probe_corewise_transpose(

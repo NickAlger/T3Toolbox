@@ -48,9 +48,9 @@ import unittest.mock
 
 import numpy as np
 
-import t3toolbox.backend.common as common
-import t3toolbox.backend.contractions as contractions
-from t3toolbox.backend.contractions import GroupLengths, jet_contract
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.base.contractions as contractions
+from t3toolbox.backend.base.contractions import GroupLengths, jet_contract
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _jet_contract_cases as cases     # the 38 strings, their operand shapes and their reference: test-only
@@ -1051,7 +1051,7 @@ class TestOrderInsideAStep(unittest.TestCase):
         WHEN THIS TEST STARTS PASSING (the suite then reports an unexpected success, which is a failure): the order
         was fixed. Remove the ``expectedFailure`` decorator, so that the test guards the fix, update the counts of
         ``test_on_numpy_what_a_product_step_pairs_first_today`` (which fails at the same moment), and remove the
-        PART 2 (row 5.5) notes in ``backend/contractions.py``.
+        PART 2 (row 5.5) notes in ``backend/base/contractions.py``.
         """
         offenders = []
         for family, string, label, sizes in self.PRODUCT_CASES:

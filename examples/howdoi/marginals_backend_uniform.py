@@ -9,8 +9,9 @@ https://nickalger.github.io/T3Toolbox/howdoi/marginals.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, ut3_sampling, utv_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.sampling import ut3_sampling
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x_object = t3t.UniformTuckerTensorTrain.from_t3(

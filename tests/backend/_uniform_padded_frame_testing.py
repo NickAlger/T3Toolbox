@@ -10,7 +10,7 @@ layouts).
 """
 import numpy as np
 
-import t3toolbox.backend.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_conversions as ufc
 
 
 def _pick(rng, width, count, gappy):

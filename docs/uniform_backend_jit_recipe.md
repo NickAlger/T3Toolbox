@@ -21,8 +21,8 @@ Jit the **whole per-step kernel once**, closing over the loop-invariant masks; t
 >>> import numpy as np, jax
 >>> import t3toolbox.tucker_tensor_train as t3
 >>> import t3toolbox.uniform_tucker_tensor_train as ut3
->>> from t3toolbox.backend.ufv_conversions import ut3_orthogonal_representations
->>> from t3toolbox.backend.utv_operations import utv_retract
+>>> from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
+>>> from t3toolbox.backend.algebra.utv_operations import utv_retract
 >>> np.random.seed(0)
 >>> x = ut3.UniformTuckerTensorTrain.from_t3(
 ...         t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))

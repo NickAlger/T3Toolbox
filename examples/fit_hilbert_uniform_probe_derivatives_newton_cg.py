@@ -51,7 +51,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m                     # for manifold_dim (the tangent-space DOF)
 import t3toolbox.uniform_manifold as ut3m            # UNIFORM_MANIFOLD
 import t3toolbox.optimizers as optimizers
-from t3toolbox.backend.probing import dense_probe          # dense ground-truth jets (data generation only)
+from t3toolbox.backend.sampling.probing import dense_probe  # dense ground-truth jets (data generation only)
 from t3toolbox.fitting import affine_jet, probe_taylor_to_derivatives
 
 

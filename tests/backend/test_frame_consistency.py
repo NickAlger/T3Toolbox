@@ -30,14 +30,14 @@ import warnings
 import numpy as np
 
 import t3toolbox
-import t3toolbox.backend.t3_constructors as t3_constructors
-import t3toolbox.backend.t3_conversions as t3_conversions
-import t3toolbox.backend.fv_conversions as fv_conversions
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.ufv_conversions as ufv_conversions
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.ufv_operations as ufvo
-import t3toolbox.backend.ut3_masking as ut3_masking
+import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ufv_operations as ufvo
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 
 # (shape, tucker_ranks, tt_ranks): squashed tails and open tails, d = 1, over-ranked Tucker cores, a long chain
 _STRUCTS = [
@@ -812,7 +812,7 @@ class TestCheckersNotGuarantees(unittest.TestCase):
                  'ufv_frame_consistency_residual', 'ufv_centers_consistency_residual'}
         backend = pathlib.Path(t3toolbox.__file__).resolve().parent / 'backend'
         uses = set()
-        for path in sorted(backend.glob('*.py')):
+        for path in sorted(backend.rglob('*.py')):
             tree = ast.parse(path.read_text(), filename=str(path))
             for function in ast.walk(tree):
                 if not isinstance(function, ast.FunctionDef):

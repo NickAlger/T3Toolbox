@@ -19,16 +19,16 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.backend.apply as bapply
-import t3toolbox.backend.entries as bentries
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.probing as bprobing
-import t3toolbox.backend.sampling_variables as sampling_variables
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.ut3_masking as ut3_masking
-import t3toolbox.backend.ut3_operations as uops
-import t3toolbox.backend.ut3_sampling as ut3s
-import t3toolbox.backend.utv_sampling as utvs
+import t3toolbox.backend.sampling.apply as bapply
+import t3toolbox.backend.sampling.entries as bentries
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.probing as bprobing
+import t3toolbox.backend.sampling.sampling_variables as sampling_variables
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+import t3toolbox.backend.algebra.ut3_operations as uops
+import t3toolbox.backend.sampling.ut3_sampling as ut3s
+import t3toolbox.backend.sampling.utv_sampling as utvs
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd       # derivative data from the merged methods (P13b)

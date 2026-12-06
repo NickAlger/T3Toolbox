@@ -28,11 +28,11 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
-from t3toolbox.backend import apply as bapply
-from t3toolbox.backend import entries as bentries
-from t3toolbox.backend import probing
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+from t3toolbox.backend.sampling import apply as bapply
+from t3toolbox.backend.sampling import entries as bentries
+from t3toolbox.backend.sampling import probing
 
 STRUCT = ((4, 5, 3), (2, 3, 2), (1, 2, 2, 1))
 W = (3,)

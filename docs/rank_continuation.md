@@ -256,7 +256,7 @@ to the backend. If you bypass the OO frontend, call the backend directly with si
 have (e.g. from `t3svd`):
 
 ```python
->>> import t3toolbox.backend.ranks as ranks
+>>> import t3toolbox.backend.algebra.ranks as ranks
 >>> _, tucker_singular_values, tt_singular_values = X.t3svd()      # or singular values you already have
 >>> new_tucker, new_tt = ranks.compute_continuation_ranks(X.shape, tucker_singular_values, tt_singular_values)
 >>> print((new_tucker, new_tt) == X.continuation_ranks())          # the frontend is exactly this call

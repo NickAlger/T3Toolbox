@@ -11,12 +11,12 @@ import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as optimizers
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
-import t3toolbox.backend.sharing as sharing
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.t3_svd as bt3svd
-import t3toolbox.backend.ut3_svd as but3svd
-import t3toolbox.backend.uniform_fitting as uf
-import t3toolbox.backend.tv_operations as tvo
+import t3toolbox.backend.algebra.sharing as sharing
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.t3_svd as bt3svd
+import t3toolbox.backend.algebra.ut3_svd as but3svd
+import t3toolbox.backend.optimization.uniform_fitting as uf
+import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.safety as safety
 
 np.random.seed(0)
@@ -575,7 +575,7 @@ def _dense_tied_projector(frame_d, groups, variation_shapes):
     spanning set of gauged ambient E (built independently of the post-pass implementation)."""
     DD, UU = frame_d[0], frame_d[1]
     # centers via a fresh right sweep of the frame's left chain (independent route)
-    import t3toolbox.backend.tt_orthogonalization as tth
+    import t3toolbox.backend.algebra.tt_orthogonalization as tth
     _, HH = tth.tt_right_orthogonalize(frame_d[2], return_variation_cores=True)
     tkshapes, ttshapes = variation_shapes
     d = len(tkshapes)
@@ -667,7 +667,7 @@ class TestSharedPostPass(unittest.TestCase):
         var_tied = tvo.tv_project_dense_onto_tangent_space(frame_d, Z, shared_data=sfd)
         group = sharing.nontrivial_groups(groups)[0]
         UU = frame_d[1]
-        import t3toolbox.backend.tt_orthogonalization as tth
+        import t3toolbox.backend.algebra.tt_orthogonalization as tth
         _, HH = tth.tt_right_orthogonalize(frame_d[2], return_variation_cores=True)
         M = np.concatenate([np.einsum('axb,aub->xu', np.asarray(UU[ii]), np.asarray(HH[ii]))
                             for ii in group], axis=0)        # stacked S^T, (sum nU, 4)
@@ -1118,13 +1118,13 @@ class TestUniformSharedTangent(unittest.TestCase):
 
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.ranks as ranks
+        import t3toolbox.backend.algebra.ranks as ranks
         for shape, n, r, spec in self._CASES:
             assert ranks.compute_minimal_ranks(shape, n, r, sharing=spec) == (n, r)
 
     @staticmethod
     def _frames_and_companions(shape, n, r, spec):
-        import t3toolbox.backend.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
         x = _tied_t3(shape, n, r, spec)
         groups = sharing.validate_sharing(spec, shape)
         u = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -1159,8 +1159,8 @@ class TestUniformSharedTangent(unittest.TestCase):
         # project a fixed ambient T3 onto the tied tangent space in each layer; compare the
         # represented dense tangents. Also: the shared_data= threading through the gauge projection
         # equals the separate post-pass, and the post-pass is idempotent.
-        import t3toolbox.backend.ufv_conversions as ufvc
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.utv_operations as utvo
         for shape, n, r, spec in self._CASES:
             with self.subTest(shape=shape, sharing=spec):
                 x, u, frame_r, frame_u, sfd_r, sfd_u, groups = \
@@ -1194,8 +1194,8 @@ class TestUniformSharedTangent(unittest.TestCase):
                                             atol=1e-12 * float(np.linalg.norm(d_r))))
 
     def test_tied_retract_matches_ragged(self):
-        import t3toolbox.backend.ufv_conversions as ufvc
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.utv_operations as utvo
         from t3toolbox.uniform_tucker_tensor_train import _from_data
         for shape, n, r, spec in self._CASES:
             with self.subTest(shape=shape, sharing=spec):
@@ -1221,12 +1221,12 @@ class TestUniformSharedTangent(unittest.TestCase):
         # the corewise twin: the uniform drift-form mean == the ragged mean on the masked slices
         shape, n, r, spec = self._CASES[0]
         _, u, _, frame_u, _, _, groups = self._frames_and_companions(shape, n, r, spec)
-        import t3toolbox.backend.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
         _, var_u = ufvc.ut3_orthogonal_representations(u.data)
         tkv = np.random.randn(*np.asarray(var_u[0]).shape)
         var_d = (tkv, var_u[1], var_u[2], var_u[3])
         out = sharing.ufv_share_tucker_variations_corewise(var_d, groups)
-        import t3toolbox.backend.ufv_masking as ufv_masking
+        import t3toolbox.backend.algebra.ufv_masking as ufv_masking
         tkv_m, _ = ufv_masking.ufv_apply_variations_masks(var_d)
         ref, _ = sharing.fv_share_tucker_variations_corewise((tkv_m, var_u[1]), groups)
         for ii in range(len(shape)):
@@ -1235,8 +1235,8 @@ class TestUniformSharedTangent(unittest.TestCase):
     def test_garbage_robust_tangent_ops(self):
         # garbage in the VARIATION padding must not change the tied projection or retraction
         # (the frame is used as stored -- its padding is part of the construction, by design)
-        import t3toolbox.backend.ufv_masking as ufv_masking
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+        import t3toolbox.backend.algebra.utv_operations as utvo
         shape, n, r, spec = self._CASES[1]                       # unequal nU: real padding to corrupt
         _, u, _, frame_u, _, sfd_u, groups = self._frames_and_companions(shape, n, r, spec)
         z = t3.TuckerTensorTrain.randn(shape, n, r)
@@ -1311,7 +1311,7 @@ class TestUniformSharedGeometry(unittest.TestCase):
         # the frontend fitting-model path: shared uniform GaussNewton model == shared ragged model on
         # every gauge-invariant quantity; the companion rides as the backend model's geom_aux leaf
         import t3toolbox.uniform_manifold as um
-        from t3toolbox.backend.regularization import IdentityRegularizer
+        from t3toolbox.backend.optimization.regularization import IdentityRegularizer
         shape, spec = (6, 6, 5), (0, 0, 1)
         x = _tied_t3(shape, (3, 3, 2), (1, 3, 2, 1), spec)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -1336,7 +1336,7 @@ class TestUniformSharedGeometry(unittest.TestCase):
         # regularized shared matvec must NOT rebuild the SF-T3 companion per call -- previously the
         # one per-matvec leak (regularizer.hessian/quadratic called geom.project 2-arg)
         from unittest import mock
-        from t3toolbox.backend.regularization import IdentityRegularizer
+        from t3toolbox.backend.optimization.regularization import IdentityRegularizer
         spec = (0, 0, 1)
         x = _tied_t3((6, 6, 5), (3, 3, 2), (1, 3, 2, 1), spec)
         ww = [np.random.randn(15, N) for N in x.shape]
@@ -1791,8 +1791,8 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
         import t3toolbox.uniform_manifold as ut3m
-        import t3toolbox.backend.utv_operations as utvo
-        import t3toolbox.backend.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
         self.ut3m, self.utvo, self.ufvc = ut3m, utvo, ufvc
         self.groups = sharing.validate_sharing(self._SPEC, self._SHAPE)
         leaves = tuple(_tied_t3(self._SHAPE, self._N, self._R, self._SPEC)

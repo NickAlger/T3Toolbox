@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables`` for the apply kind: one number per sample and slot, the seed on bond ``d``.
+"""``backend.sampling.sampling_variables`` for the apply kind: one number per sample and slot, the seed on bond ``d``.
 
 1. **By definition** (`TestByDefinition`): every name an apply call accepts against the reference module, on a
    manifold frame and on a corewise point ``(B, G)`` (through the table of ``SAMPLE_VARIABLES.md`` section 9), with
@@ -30,9 +30,9 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.contractions as contractions
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.sampling_variables as sv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs

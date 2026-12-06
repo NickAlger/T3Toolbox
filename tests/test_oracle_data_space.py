@@ -43,10 +43,10 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.backend.jets as jets
-from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
-from t3toolbox.backend.uniform_fitting import pack_batch
-from t3toolbox.backend.packing import pack_vectors
+import t3toolbox.backend.sampling.jets as jets
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.uniform_fitting import pack_batch
+from t3toolbox.backend.sampling.packing import pack_vectors
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
 import oracle as dense_oracle                    # noqa: E402  the dense oracle: expand (np.repeat), misfit_full, S_taylor

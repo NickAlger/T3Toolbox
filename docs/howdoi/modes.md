@@ -19,10 +19,10 @@ original exactly. Two T3s with boundary TT ranks 1 join into their
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment), ragged only | [`t3_segment(x, a, b)`](#t3toolbox.backend.t3_operations.t3_segment) | `(x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))`, for `0 <= a < b <= d` |
-| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate), ragged only | [`t3_concatenate([x, y])`](#t3toolbox.backend.t3_operations.t3_concatenate) | concatenate the supercores ([how](#uniform-supercores)) |
-| Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.tt_operations.tt_reverse)`)` | [`ut3_reverse(x)`](#t3toolbox.backend.ut3_operations.ut3_reverse) |
-| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.ut3_operations.ut3_squash_tails) |
+| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment), ragged only | [`t3_segment(x, a, b)`](#t3toolbox.backend.algebra.t3_operations.t3_segment) | `(x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))`, for `0 <= a < b <= d` |
+| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate), ragged only | [`t3_concatenate([x, y])`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate) | concatenate the supercores ([how](#uniform-supercores)) |
+| Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse) |
+| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) |
 
 On a uniform T3 the frontend has `reverse` and `squash_tails`; to take a segment or join, convert
 an unstacked one [with `to_t3`](#uniform-tucker-tensor-trains), or slice the supercores, which
@@ -34,11 +34,11 @@ how to do each.
 
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-variations) | [Uniform backend](#uniform-frame-and-variations) |
 |---|---|---|---|
-| Reverse a frame | [`frame.reverse()`](#t3toolbox.frame_variations_format.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.ufv_operations.ufv_frame_reverse) |
-| Reverse variations | [`variations.reverse()`](#t3toolbox.frame_variations_format.T3Variations.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.tt_operations.tt_reverse)`)` | [`ufv_variations_reverse(v)`](#t3toolbox.backend.ufv_operations.ufv_variations_reverse) |
+| Reverse a frame | [`frame.reverse()`](#t3toolbox.frame_variations_format.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse) |
+| Reverse variations | [`variations.reverse()`](#t3toolbox.frame_variations_format.T3Variations.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ufv_variations_reverse(v)`](#t3toolbox.backend.algebra.ufv_operations.ufv_variations_reverse) |
 | Reverse a tangent vector | [`u.reverse()`](#t3toolbox.manifold.T3Tangent.reverse) | both of the above | both of the above |
-| Gauge it again | [`MANIFOLD.project_oblique(u.reverse())`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.utv_operations.utv_oblique_gauge_projection) |
-| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.utv_operations.utv_to_ut3) first |
+| Gauge it again | [`MANIFOLD.project_oblique(u.reverse())`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
 the "gauge it again" row (on uniform objects, with `UNIFORM_MANIFOLD`).
@@ -404,14 +404,14 @@ slice of the core tuples or supercores does the job.
 Complete program: [modes_backend_t3.py](../../examples/howdoi/modes_backend_t3.py)
 
 A T3 is the pair `(tucker_cores, tt_cores)`.
-[`t3_segment`](#t3toolbox.backend.t3_operations.t3_segment) also accepts `None` for either end, as
+[`t3_segment`](#t3toolbox.backend.algebra.t3_operations.t3_segment) also accepts `None` for either end, as
 a slice does. A reversed T3 is the reversed Tucker cores with
-[`tt_reverse`](#t3toolbox.backend.tt_operations.tt_reverse) of the TT cores:
+[`tt_reverse`](#t3toolbox.backend.algebra.tt_operations.tt_reverse) of the TT cores:
 
 ```python
 import numpy as np
-from t3toolbox.backend import t3_constructors, t3_operations, tt_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import t3_constructors, t3_operations, tt_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -450,8 +450,8 @@ and `None` do not work here as they do in `t3_segment`.
 
 ```python
 import numpy as np
-from t3toolbox.backend import t3_operations, ut3_constructors, ut3_conversions, ut3_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import t3_operations, ut3_constructors, ut3_conversions, ut3_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
@@ -477,7 +477,7 @@ True
 A join concatenates the supercores, the shapes and the Tucker masks, and the TT masks without the
 last row of `x`. The padded sizes `N`, `n`, `r` must be equal (here 12, 5 and 3), and so must the TT
 ranks at the joint; nothing checks this. Pad `n` and `r` with
-[`ut3_pad_ranks`](#t3toolbox.backend.ut3_operations.ut3_pad_ranks):
+[`ut3_pad_ranks`](#t3toolbox.backend.algebra.ut3_operations.ut3_pad_ranks):
 
 ```python
 z = (np.concatenate([x[0], y[0]]), np.concatenate([x[1], y[1]]), x[2] + y[2],
@@ -490,8 +490,8 @@ print(z[2], np.allclose(ut3_to_dense(z), np.einsum('sijk,slm->sijklm', X, Y)))
 ```
 
 An unstacked uniform T3 can also go through the ragged functions:
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3), then `t3_segment` or
-`t3_concatenate`, then [`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) with
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3), then `t3_segment` or
+`t3_concatenate`, then [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) with
 `squash_tails=False` to keep open bonds. On a stack, `ut3_to_t3` returns a nested tuple of T3s,
 one per element.
 
@@ -511,7 +511,7 @@ Ragged variations reverse like a T3's cores:
 
 ```python
 import numpy as np
-from t3toolbox.backend import fv_conversions, fv_operations, t3_constructors, tt_operations, tv_operations
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, t3_constructors, tt_operations, tv_operations
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -543,8 +543,8 @@ The uniform functions reverse the supercores and the masks:
 
 ```python
 import numpy as np
-from t3toolbox.backend import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -622,30 +622,30 @@ Tangent vectors: [`T3Tangent.reverse`](#t3toolbox.manifold.T3Tangent.reverse),
 [`UT3Variations.reverse`](#t3toolbox.uniform_frame_variations_format.UT3Variations.reverse),
 [`UNIFORM_MANIFOLD.project_oblique`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project_oblique)
 
-Backend, ragged. [`t3_operations`](#t3toolbox.backend.t3_operations):
-[`t3_segment`](#t3toolbox.backend.t3_operations.t3_segment),
-[`t3_concatenate`](#t3toolbox.backend.t3_operations.t3_concatenate),
-[`t3_squash_tails`](#t3toolbox.backend.t3_operations.t3_squash_tails).
-[`tt_operations`](#t3toolbox.backend.tt_operations):
-[`tt_reverse`](#t3toolbox.backend.tt_operations.tt_reverse).
-[`fv_operations`](#t3toolbox.backend.fv_operations):
-[`fv_frame_reverse`](#t3toolbox.backend.fv_operations.fv_frame_reverse).
-[`tv_operations`](#t3toolbox.backend.tv_operations):
-[`tv_oblique_gauge_projection`](#t3toolbox.backend.tv_operations.tv_oblique_gauge_projection),
-[`tv_gauge_residual`](#t3toolbox.backend.tv_operations.tv_gauge_residual),
-[`tv_to_t3`](#t3toolbox.backend.tv_operations.tv_to_t3)
+Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
+[`t3_segment`](#t3toolbox.backend.algebra.t3_operations.t3_segment),
+[`t3_concatenate`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate),
+[`t3_squash_tails`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails).
+[`tt_operations`](#t3toolbox.backend.algebra.tt_operations):
+[`tt_reverse`](#t3toolbox.backend.algebra.tt_operations.tt_reverse).
+[`fv_operations`](#t3toolbox.backend.algebra.fv_operations):
+[`fv_frame_reverse`](#t3toolbox.backend.algebra.fv_operations.fv_frame_reverse).
+[`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
+[`tv_oblique_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection),
+[`tv_gauge_residual`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual),
+[`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3)
 
-Backend, uniform. [`ut3_operations`](#t3toolbox.backend.ut3_operations):
-[`ut3_reverse`](#t3toolbox.backend.ut3_operations.ut3_reverse),
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails),
-[`ut3_pad_ranks`](#t3toolbox.backend.ut3_operations.ut3_pad_ranks).
-[`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3),
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3).
-[`ufv_operations`](#t3toolbox.backend.ufv_operations):
-[`ufv_frame_reverse`](#t3toolbox.backend.ufv_operations.ufv_frame_reverse),
-[`ufv_variations_reverse`](#t3toolbox.backend.ufv_operations.ufv_variations_reverse).
-[`utv_operations`](#t3toolbox.backend.utv_operations):
-[`utv_oblique_gauge_projection`](#t3toolbox.backend.utv_operations.utv_oblique_gauge_projection),
-[`utv_gauge_residual`](#t3toolbox.backend.utv_operations.utv_gauge_residual),
-[`utv_to_ut3`](#t3toolbox.backend.utv_operations.utv_to_ut3)
+Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_reverse`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse),
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails),
+[`ut3_pad_ranks`](#t3toolbox.backend.algebra.ut3_operations.ut3_pad_ranks).
+[`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3).
+[`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
+[`ufv_frame_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse),
+[`ufv_variations_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_variations_reverse).
+[`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+[`utv_oblique_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection),
+[`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual),
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)

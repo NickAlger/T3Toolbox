@@ -8,7 +8,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/tensor_trains.html
 # --- Backend: plain tensor trains ---
 
 import numpy as np
-from t3toolbox.backend import t3_svd, tt_operations, tt_orthogonalization
+from t3toolbox.backend.algebra import t3_svd, tt_operations, tt_orthogonalization
 
 np.random.seed(0)
 tt = (np.random.randn(1, 10, 3), np.random.randn(3, 11, 2), np.random.randn(2, 12, 1))
@@ -51,7 +51,7 @@ print([G.shape for G in cores], np.allclose(dense(cores), T))
 
 # --- Round through a T3 ---
 
-from t3toolbox.backend import t3_conversions, t3_linalg
+from t3toolbox.backend.algebra import t3_conversions, t3_linalg
 
 x = t3_conversions.t3_from_tensor_train(tt)
 s = t3_linalg.t3_add(x, x)

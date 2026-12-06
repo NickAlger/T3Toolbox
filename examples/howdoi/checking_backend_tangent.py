@@ -9,9 +9,9 @@ https://nickalger.github.io/T3Toolbox/howdoi/checking.html
 
 import numpy as np
 import t3toolbox as t3t
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 from t3toolbox import safety
-from t3toolbox.backend import fv_operations, tv_operations
+from t3toolbox.backend.algebra import fv_operations, tv_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

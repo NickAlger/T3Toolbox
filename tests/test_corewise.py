@@ -7,7 +7,7 @@ finding R4-15): ``corewise_err``, ``corewise_logical_not``, ``corewise_stack_sca
 import unittest
 import numpy as np
 
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 
 
 def _tree():

@@ -16,25 +16,25 @@ import math
 import numpy as np
 import numbers
 import typing as typ
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 import functools as ft
 from dataclasses import dataclass
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.frame_variations_format as bvf
-import t3toolbox.corewise as cw
-import t3toolbox.backend.fv_operations as fv_operations
-import t3toolbox.backend.fv_conversions as fv_conversions
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.safety as safety
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.tv_operations as tv_operations
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.entries as entries
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.padded_frames as padded_frames
-from t3toolbox.backend.common import *
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.tv_operations as tv_operations
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.entries as entries
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+from t3toolbox.backend.base.common import *
 
 __all__ = [
     'T3Tangent',
@@ -58,7 +58,7 @@ def manifold_dim(
     within each group (cf. Molozhavenko & Rakhuba (2026); arbitrary partitions are our extension):
     the minimal-rank reduction is the shared one, and each group contributes ONE Stiefel term
     ``n_g*(N_g - n_g)`` instead of one per mode. See
-    :py:func:`~t3toolbox.backend.ranks.compute_manifold_dim`.
+    :py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`.
 
     Examples
     --------
@@ -536,7 +536,7 @@ class T3Tangent(common.ExplicitEquality):
         :py:meth:`corewise_norm`, this is the coordinate metric (= HS on an orthonormal, gauged frame).
         ``weights`` is frame-like: its stack must equal the frame's ``C`` (checked --
         :py:func:`~t3toolbox.frame_variations_format.check_fw_pair`), and it broadcasts over ``K``.
-        Backend twin: :py:func:`~t3toolbox.backend.fv_operations.fv_weighted_norm`.
+        Backend twin: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_weighted_norm`.
         """
         bvf.check_fw_pair(self.frame, weights)
         return fv_operations.fv_weighted_norm(self.variations.data, weights.data, len(self.stack_shape))
@@ -547,7 +547,7 @@ class T3Tangent(common.ExplicitEquality):
         precondition is checked, as is the frame-like stack of ``weights``
         (:py:func:`~t3toolbox.frame_variations_format.check_fw_pair`); vectorized over the stack (returns
         shape ``K + C``). Backend twin:
-        :py:func:`~t3toolbox.backend.fv_operations.fv_weighted_inner`."""
+        :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_weighted_inner`."""
         self._check_same_tangent_space(other)
         bvf.check_fw_pair(self.frame, weights)
         return fv_operations.fv_weighted_inner(self.variations.data, other.variations.data,
@@ -654,7 +654,7 @@ class T3Tangent(common.ExplicitEquality):
         when the arithmetic runs with checks active (safe mode, eager) and it is not part of the jax pytree: a tangent
         built under ``safety.unsafe()``/a trace, or rebuilt by ``jax.tree_util`` (a jit round-trip), is
         measured self-relative -- the conservative default. Backend twin:
-        :py:func:`~t3toolbox.backend.tv_operations.tv_gauge_residual` (its ``scale=``).
+        :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_gauge_residual` (its ``scale=``).
 
         Examples
         --------
@@ -720,10 +720,10 @@ class T3Tangent(common.ExplicitEquality):
         ------
         TypeError
             If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
-            :py:func:`~t3toolbox.backend.packing.unpack_vectors` with ``self.shape``).
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
         ValueError
             If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
-            (:py:func:`~t3toolbox.backend.packing.check_vectors`).
+            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
 
         See Also
         --------
@@ -735,7 +735,7 @@ class T3Tangent(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.frame_variations_format as bvf
         >>> import t3toolbox.manifold as t3m
-        >>> import t3toolbox.backend.probing as t3p
+        >>> import t3toolbox.backend.sampling.probing as t3p
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
         >>> frame, variations = bvf.t3_orthogonal_representations(x)
         >>> v = t3m.T3Tangent(frame, variations)
@@ -864,10 +864,10 @@ class T3Tangent(common.ExplicitEquality):
         ------
         TypeError
             If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
-            :py:func:`~t3toolbox.backend.packing.unpack_vectors` with ``self.shape``).
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
         ValueError
             If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
-            (:py:func:`~t3toolbox.backend.packing.check_vectors`).
+            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
 
         See Also
         --------
@@ -914,7 +914,7 @@ class T3Tangent(common.ExplicitEquality):
             If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
         ValueError
             If ``index`` has not ``d`` members, a member is not of an integer dtype (a bool included), or the members'
-            shapes differ (:py:func:`~t3toolbox.backend.packing.check_index`).
+            shapes differ (:py:func:`~t3toolbox.backend.sampling.packing.check_index`).
 
         See Also
         --------
@@ -969,7 +969,7 @@ class T3Tangent(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.frame_variations_format as bvf
         >>> import t3toolbox.manifold as t3m
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
         >>> frame, _ = bvf.t3_orthogonal_representations(x)
         >>> v = t3m.COREWISE.randn(frame)

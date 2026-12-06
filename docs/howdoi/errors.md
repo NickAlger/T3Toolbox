@@ -135,7 +135,7 @@ an error, and the signature that explains it. These TT cores store their axes as
 import inspect
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_conversions
+from t3toolbox.backend.algebra import t3_conversions
 
 np.random.seed(0)
 tt = [np.random.randn(10, 1, 3), np.random.randn(11, 3, 2), np.random.randn(12, 2, 1)]
@@ -564,7 +564,7 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=3, r=2)
 ValueError: Cannot add UniformTuckerTensorTrains with different padded mode widths N: 12 vs 16 (the same shape padded differently -- re-pad one operand with from_t3(..., N=16)).
-ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same static layout (shape, d, N, n, r); got [((10, 11, 12), 3, 12, 3, 2), ((10, 11, 12), 3, 12, 5, 3)]. Ranks may vary, padded sizes may not -- re-pad first (from_t3(x, n=, r=) or backend.ut3_operations.ut3_pad_ranks).
+ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same static layout (shape, d, N, n, r); got [((10, 11, 12), 3, 12, 3, 2), ((10, 11, 12), 3, 12, 5, 3)]. Ranks may vary, padded sizes may not -- re-pad first (from_t3(x, n=, r=) or backend.algebra.ut3_operations.ut3_pad_ranks).
 ```
 
 Pad up, to the larger of the two sizes: here, pad `y` like `x`. Padding below an object's ranks
@@ -782,7 +782,7 @@ result. Here the Tucker cores are transposed:
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_conversions, t3_operations
+from t3toolbox.backend.algebra import t3_conversions, t3_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data  # (tucker_cores, tt_cores)
@@ -811,7 +811,7 @@ ValueError: Inconsistent TuckerTensorTrain.
 10 = tucker_cores[0].shape[-2] != tt_cores[0].shape[-2] = 3
 ```
 
-[`t3_core_shapes`](#t3toolbox.backend.t3_operations.t3_core_shapes) gives the shapes the cores
+[`t3_core_shapes`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes) gives the shapes the cores
 should have, to compare with the shapes they do have:
 
 ```python
@@ -828,13 +828,13 @@ print(actual[0])
 
 For the raw data of a tangent vector, a frame `(down, up, left, right)` and variations
 `(tucker_variations, tt_variations)`,
-[`fv_variation_shapes`](#t3toolbox.backend.fv_operations.fv_variation_shapes) gives the shapes the
+[`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes) gives the shapes the
 variations must have at that frame (without stack axes), and building
 [`T3Tangent`](#t3toolbox.manifold.T3Tangent) checks the pair. Here the variations belong to a
 point of other ranks:
 
 ```python
-from t3toolbox.backend import fv_operations
+from t3toolbox.backend.algebra import fv_operations
 
 point = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 other = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
@@ -876,7 +876,7 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 ValueError: Inconsistent UniformTuckerTensorTrain: tt_supercore.shape = (3, 3, 5, 3), expected (3, 3, 4, 3) (d=3, stack_shape=(), n=4, N=12, r=3).
 ```
 
-For uniform frames, [`ufv_variation_shapes`](#t3toolbox.backend.ufv_operations.ufv_variation_shapes)
+For uniform frames, [`ufv_variation_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_variation_shapes)
 gives the variation supercore shapes.
 
 ## See also
@@ -955,8 +955,8 @@ Geometries: [`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
 [`UNIFORM_MANIFOLD.transport`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.transport).
 Safety: [`unsafe`](#t3toolbox.safety.unsafe)
 
-Backend: [`t3_from_tensor_train`](#t3toolbox.backend.t3_conversions.t3_from_tensor_train),
-[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense),
-[`t3_core_shapes`](#t3toolbox.backend.t3_operations.t3_core_shapes),
-[`fv_variation_shapes`](#t3toolbox.backend.fv_operations.fv_variation_shapes),
-[`ufv_variation_shapes`](#t3toolbox.backend.ufv_operations.ufv_variation_shapes)
+Backend: [`t3_from_tensor_train`](#t3toolbox.backend.algebra.t3_conversions.t3_from_tensor_train),
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
+[`t3_core_shapes`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes),
+[`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes),
+[`ufv_variation_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_variation_shapes)

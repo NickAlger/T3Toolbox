@@ -12,7 +12,7 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 
 
 # minimal-rank structures so t3svd preserves ranks (from_t3svd stays consistent with x)
@@ -256,7 +256,7 @@ class TestT3FrameWeights(unittest.TestCase):
 
     def test_reciprocal_identity(self):
         """up->V, down/left/right->H legs undo under reciprocal: absorb then reciprocal-absorb recovers v."""
-        import t3toolbox.backend.fv_operations as fv
+        import t3toolbox.backend.algebra.fv_operations as fv
         rng = np.random.default_rng(2)
         v = make_tangent(STRUCTURES[0], (), (2,))
         W = rand_frame_weights(v, rng)
@@ -280,7 +280,7 @@ class TestT3FrameWeights(unittest.TestCase):
         one frame share the one metric) and gives the same numbers as an explicitly K-tiled weight. This is
         the canonical Grasedyck-Kramer shape -- from_t3weights(from_t3svd(x)) is C-stacked -- and was the
         case the pre-S0 predicate wrongly rejected."""
-        import t3toolbox.backend.fv_operations as fv
+        import t3toolbox.backend.algebra.fv_operations as fv
         rng = np.random.default_rng(11)
         C, K = (3,), (5,)
         v = make_tangent(STRUCTURES[0], C, K)
@@ -333,7 +333,7 @@ class TestT3FrameWeights(unittest.TestCase):
 
     def test_backend_norm_inner_match_frontend(self):
         """The backend fv_weighted_norm / fv_weighted_inner equal the T3Tangent methods."""
-        import t3toolbox.backend.fv_operations as fv
+        import t3toolbox.backend.algebra.fv_operations as fv
         rng = np.random.default_rng(7)
         v = make_tangent(STRUCTURES[0], (), (2,))
         w = t3m.COREWISE.randn(v.frame, stack_shape=(2,))

@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import fv_conversions, fv_operations, padded_frames, tv_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, padded_frames, tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))

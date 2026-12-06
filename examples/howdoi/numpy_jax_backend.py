@@ -9,11 +9,11 @@ https://nickalger.github.io/T3Toolbox/howdoi/numpy_jax.html
 
 import numpy as np
 import jax
-from t3toolbox.backend.common import tree_to_jax, tree_contains_jax
-from t3toolbox.backend.t3_constructors import t3_corewise_randn
-from t3toolbox.backend.t3_conversions import t3_to_dense
-from t3toolbox.backend.t3_linalg import t3_add, t3_norm
-from t3toolbox.backend.t3_svd import t3svd
+from t3toolbox.backend.base.common import tree_to_jax, tree_contains_jax
+from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra.t3_linalg import t3_add, t3_norm
+from t3toolbox.backend.algebra.t3_svd import t3svd
 
 np.random.seed(0)
 x = t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), use_jax=True)

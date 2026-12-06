@@ -1,6 +1,6 @@
 # The grouped-einsum interpreter — implementation internals
 
-How `backend.contractions.contract('WCa,Caib,WCi->WCb', *operands, len_W=...)` works, and why each
+How `backend.base.contractions.contract('WCa,Caib,WCi->WCb', *operands, len_W=...)` works, and why each
 piece is the way it is. The user-facing story (dialect, usage, guarantees) is
 [`../grouped_contractions`](../grouped_contractions.md); the design history that led here — the
 named-contraction era, its drift and fusion bugs, the un-rejection of per-call subscript generation

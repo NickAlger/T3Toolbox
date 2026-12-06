@@ -8,9 +8,10 @@ https://nickalger.github.io/T3Toolbox/howdoi/compress.html
 # --- Backend ---
 
 import numpy as np
-from t3toolbox.backend import common, t3_svd
-from t3toolbox.backend.t3_conversions import t3_to_dense
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense
+from t3toolbox.backend.base import common
+from t3toolbox.backend.algebra import t3_svd
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 axes = [np.linspace(0, 1, N) for N in (20, 21, 22, 23)]
 x0, x1, x2, x3 = np.meshgrid(*axes, indexing='ij', sparse=True)

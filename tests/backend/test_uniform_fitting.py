@@ -1,4 +1,4 @@
-"""Tests for the uniform-layer fitting seams (backend/uniform_fitting.py) -- optimizers-on-uniform U2.
+"""Tests for the uniform-layer fitting seams (backend/optimization/uniform_fitting.py) -- optimizers-on-uniform U2.
 
 Correctness gold standard: the backend uniform ``GeometryOps`` factories (raw supercore pairs, masks
 closed over) must reproduce the already-verified frontend ``UNIFORM_MANIFOLD`` / ``UNIFORM_COREWISE``
@@ -16,13 +16,13 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.manifold as t3m
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.apply as bapply
-import t3toolbox.backend.fitting as bfit
-import t3toolbox.backend.uniform_fitting as uf
-import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.packing as packing
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.sampling.apply as bapply
+import t3toolbox.backend.optimization.fitting as bfit
+import t3toolbox.backend.optimization.uniform_fitting as uf
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.sampling.packing as packing
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -149,7 +149,7 @@ class TestUniformProblem(unittest.TestCase):
     _GEOMS = [('manifold', bgeo.ManifoldGeometryOps(), t3m.MANIFOLD), ('corewise', bgeo.CorewiseGeometryOps(), t3m.COREWISE)]
 
     def setUp(self):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         self.cw = cw
         np.random.seed(0)
         self.x0 = t3.TuckerTensorTrain.randn(*_STRUCT)
@@ -297,7 +297,7 @@ class TestUniformMinimalRank(unittest.TestCase):
         """With sharing, minimal means the shared notion (the group ceiling admits a group rank the per-mode bound
         clips): Tucker (2, 2, 1), TT (1, 1, 1, 1) on (6, 6, 6) with modes 0 and 1 shared is shared-minimal and not
         minimal per mode, so from_point accepts it with the sharing and raises without it."""
-        import t3toolbox.backend.ranks as ranks
+        import t3toolbox.backend.algebra.ranks as ranks
         shape, sharing, tk, tt = (6, 6, 6), (0, 0, 1), (2, 2, 1), (1, 1, 1, 1)
         self.assertEqual([int(n) for n in ranks.compute_minimal_ranks(shape, tk, tt, sharing=sharing)[0]], list(tk))
         self.assertNotEqual([int(n) for n in ranks.compute_minimal_ranks(shape, tk, tt)[0]], list(tk))
@@ -309,8 +309,8 @@ class TestUniformMinimalRank(unittest.TestCase):
     def test_a_local_model_at_a_nonminimal_point(self):
         """D5's other half: from_frame (the frame in hand) builds the geometry of a non-minimal point, and the model's
         gradient, gn_quadratic and hvp there agree with the ragged model's (<g, p>, <p, Hp> at the same tangent)."""
-        import t3toolbox.backend.ufv_conversions as ufc
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.algebra.ufv_conversions as ufc
+        import t3toolbox.backend.base.corewise as cw
         x = t3.TuckerTensorTrain.randn((6, 6, 6), (2, 2, 2), (1, 3, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         self.assertFalse(bool(np.all(ux.has_minimal_ranks)))

@@ -22,26 +22,26 @@ residuals.)
 
 | To do | [Frontend, ragged](#tucker-tensor-trains) | [Frontend, uniform](#uniform-tucker-tensor-trains) | [Backend, ragged](#backend-ragged) | [Backend, uniform](#backend-uniform) |
 |---|---|---|---|---|
-| Make weights | [`T3Weights(tucker, tt)`](#t3toolbox.tucker_tensor_train.T3Weights) | [`UT3Weights.from_t3weights(w, n, r)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights), or [`UT3Weights(tucker, tt, masks)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights) | a pair of tuples of vectors | two supercores and the T3's masks, or [`t3weights_to_ut3weights(w, n, r)`](#t3toolbox.backend.ut3_conversions.t3weights_to_ut3weights) |
-| Check that they fit | [`w.is_consistent_with(x)`](#t3toolbox.tucker_tensor_train.T3Weights.is_consistent_with) | [`w.is_consistent_with(x)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.is_consistent_with) | [`t3_weights_consistent(x, w)`](#t3toolbox.backend.t3_operations.t3_weights_consistent) | [`ut3_weights_consistent(x, w)`](#t3toolbox.backend.ut3_operations.ut3_weights_consistent) |
-| Absorb into the cores | [`t3_absorb_weights(x, w)`](#t3toolbox.tucker_tensor_train.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.uniform_tucker_tensor_train.ut3_absorb_weights) | [`t3_absorb_weights(x, w)`](#t3toolbox.backend.t3_operations.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.backend.ut3_operations.ut3_absorb_weights) |
-| Weighted norm | [`t3_weighted_norm(x, w)`](#t3toolbox.tucker_tensor_train.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_norm) | [`t3_weighted_norm(x, w)`](#t3toolbox.backend.t3_linalg.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.backend.ut3_linalg.ut3_weighted_norm) |
-| Weighted inner product | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.tucker_tensor_train.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_inner) | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.backend.t3_linalg.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.backend.ut3_linalg.ut3_weighted_inner) |
-| Reciprocal, square root | [`w.reciprocal()`](#t3toolbox.tucker_tensor_train.T3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.tucker_tensor_train.T3Weights.sqrt) | [`w.reciprocal()`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.sqrt) | `tuple(tuple(1 / a for a in f) for f in w)`, `tuple(tuple(np.sqrt(a) for a in f) for f in w)` | [`ut3_reciprocal_weights(w)`](#t3toolbox.backend.ut3_operations.ut3_reciprocal_weights), [`ut3_sqrt_weights(w)`](#t3toolbox.backend.ut3_operations.ut3_sqrt_weights) |
-| Weights of a sum `x + y` | [`w.concatenate(wy)`](#t3toolbox.tucker_tensor_train.T3Weights.concatenate) | [`w.concatenate(wy)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.concatenate), [fits `ut3_add`, not `+`](#uniform-tucker-tensor-trains) | [`t3_concatenate_weights(w, wy)`](#t3toolbox.backend.t3_operations.t3_concatenate_weights) | [`ut3_concatenate_weights(w, wy)`](#t3toolbox.backend.ut3_operations.ut3_concatenate_weights) |
-| Weights of a product `x * y` | [`w.kronecker(wy)`](#t3toolbox.tucker_tensor_train.T3Weights.kronecker) | [`w.kronecker(wy)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.kronecker) (no uniform product to absorb into) | [`t3_kronecker_weights(w, wy)`](#t3toolbox.backend.t3_operations.t3_kronecker_weights) | [`ut3_kronecker_weights(w, wy)`](#t3toolbox.backend.ut3_operations.ut3_kronecker_weights) (no uniform product to absorb into) |
+| Make weights | [`T3Weights(tucker, tt)`](#t3toolbox.tucker_tensor_train.T3Weights) | [`UT3Weights.from_t3weights(w, n, r)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights), or [`UT3Weights(tucker, tt, masks)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights) | a pair of tuples of vectors | two supercores and the T3's masks, or [`t3weights_to_ut3weights(w, n, r)`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights) |
+| Check that they fit | [`w.is_consistent_with(x)`](#t3toolbox.tucker_tensor_train.T3Weights.is_consistent_with) | [`w.is_consistent_with(x)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.is_consistent_with) | [`t3_weights_consistent(x, w)`](#t3toolbox.backend.algebra.t3_operations.t3_weights_consistent) | [`ut3_weights_consistent(x, w)`](#t3toolbox.backend.algebra.ut3_operations.ut3_weights_consistent) |
+| Absorb into the cores | [`t3_absorb_weights(x, w)`](#t3toolbox.tucker_tensor_train.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.uniform_tucker_tensor_train.ut3_absorb_weights) | [`t3_absorb_weights(x, w)`](#t3toolbox.backend.algebra.t3_operations.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights) |
+| Weighted norm | [`t3_weighted_norm(x, w)`](#t3toolbox.tucker_tensor_train.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_norm) | [`t3_weighted_norm(x, w)`](#t3toolbox.backend.algebra.t3_linalg.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_weighted_norm) |
+| Weighted inner product | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.tucker_tensor_train.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_inner) | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.backend.algebra.t3_linalg.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_weighted_inner) |
+| Reciprocal, square root | [`w.reciprocal()`](#t3toolbox.tucker_tensor_train.T3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.tucker_tensor_train.T3Weights.sqrt) | [`w.reciprocal()`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.reciprocal), [`w.sqrt()`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.sqrt) | `tuple(tuple(1 / a for a in f) for f in w)`, `tuple(tuple(np.sqrt(a) for a in f) for f in w)` | [`ut3_reciprocal_weights(w)`](#t3toolbox.backend.algebra.ut3_operations.ut3_reciprocal_weights), [`ut3_sqrt_weights(w)`](#t3toolbox.backend.algebra.ut3_operations.ut3_sqrt_weights) |
+| Weights of a sum `x + y` | [`w.concatenate(wy)`](#t3toolbox.tucker_tensor_train.T3Weights.concatenate) | [`w.concatenate(wy)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.concatenate), [fits `ut3_add`, not `+`](#uniform-tucker-tensor-trains) | [`t3_concatenate_weights(w, wy)`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate_weights) | [`ut3_concatenate_weights(w, wy)`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate_weights) |
+| Weights of a product `x * y` | [`w.kronecker(wy)`](#t3toolbox.tucker_tensor_train.T3Weights.kronecker) | [`w.kronecker(wy)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.kronecker) (no uniform product to absorb into) | [`t3_kronecker_weights(w, wy)`](#t3toolbox.backend.algebra.t3_operations.t3_kronecker_weights) | [`ut3_kronecker_weights(w, wy)`](#t3toolbox.backend.algebra.ut3_operations.ut3_kronecker_weights) (no uniform product to absorb into) |
 
 **Metrics on tangent vectors**
 
 | To do | [Frontend, ragged](#tangent-vectors) | [Frontend, uniform](#uniform-tangent-vectors) | [Backend, ragged](#backend-ragged) | [Backend, uniform](#backend-uniform) |
 |---|---|---|---|---|
-| Metric from T3 weights | [`T3FrameWeights.from_t3weights(w)`](#t3toolbox.frame_variations_format.T3FrameWeights.from_t3weights) | [`UT3FrameWeights.from_ut3weights(w)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_ut3weights) | [`t3weights_to_t3frameweights(w)`](#t3toolbox.backend.fv_operations.t3weights_to_t3frameweights) | [`ufv_weights_from_ut3_weights(w)`](#t3toolbox.backend.ufv_operations.ufv_weights_from_ut3_weights) |
-| Check that it fits | [`fw.is_consistent_with(u)`](#t3toolbox.frame_variations_format.T3FrameWeights.is_consistent_with); against the frame, [`check_fw_pair(frame, fw)`](#t3toolbox.frame_variations_format.check_fw_pair) (raises) | [`fw.is_consistent_with(u)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.is_consistent_with); against the frame, [`check_ufw_pair(frame, fw)`](#t3toolbox.uniform_frame_variations_format.check_ufw_pair) (raises) | [`fv_weights_consistent(u, fw)`](#t3toolbox.backend.fv_operations.fv_weights_consistent) | [`ufv_weights_consistent(u, fw)`](#t3toolbox.backend.ufv_operations.ufv_weights_consistent) |
-| Absorb into the variations | [`u.absorb_weights(fw)`](#t3toolbox.manifold.T3Tangent.absorb_weights); on bare variations, [`fv_absorb_weights(u.variations, fw)`](#t3toolbox.frame_variations_format.fv_absorb_weights) | [`u.absorb_weights(fw)`](#t3toolbox.uniform_manifold.UT3Tangent.absorb_weights); on bare variations, [`ufv_absorb_weights(u.variations, fw)`](#t3toolbox.uniform_frame_variations_format.ufv_absorb_weights) | [`fv_absorb_weights(u, fw)`](#t3toolbox.backend.fv_operations.fv_absorb_weights) | [`ufv_absorb_weights(u, fw)`](#t3toolbox.backend.ufv_operations.ufv_absorb_weights) |
-| Weighted norm | [`u.weighted_norm(fw)`](#t3toolbox.manifold.T3Tangent.weighted_norm) | [`u.weighted_norm(fw)`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.fv_operations.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.utv_operations.ufv_weighted_norm) |
-| Weighted inner product | [`u.weighted_inner(v, fw)`](#t3toolbox.manifold.T3Tangent.weighted_inner) | [`u.weighted_inner(v, fw)`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.fv_operations.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.utv_operations.ufv_weighted_inner) |
-| Reciprocal, square root | [`fw.reciprocal()`](#t3toolbox.frame_variations_format.T3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.frame_variations_format.T3FrameWeights.sqrt) | [`fw.reciprocal()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.sqrt) | `tuple(tuple(1 / a for a in f) for f in fw)`, `tuple(tuple(np.sqrt(a) for a in f) for f in fw)` | [`ufv_reciprocal_weights(fw)`](#t3toolbox.backend.ufv_operations.ufv_reciprocal_weights), [`ufv_sqrt_weights(fw)`](#t3toolbox.backend.ufv_operations.ufv_sqrt_weights) |
-| Concatenate, Kronecker | [`fw.concatenate(f2)`](#t3toolbox.frame_variations_format.T3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.frame_variations_format.T3FrameWeights.kronecker) | [`fw.concatenate(f2)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.kronecker) | [`fv_concatenate_weights`](#t3toolbox.backend.fv_operations.fv_concatenate_weights), [`fv_kronecker_weights`](#t3toolbox.backend.fv_operations.fv_kronecker_weights) | [`ufv_concatenate_weights`](#t3toolbox.backend.ufv_operations.ufv_concatenate_weights), [`ufv_kronecker_weights`](#t3toolbox.backend.ufv_operations.ufv_kronecker_weights) |
+| Metric from T3 weights | [`T3FrameWeights.from_t3weights(w)`](#t3toolbox.frame_variations_format.T3FrameWeights.from_t3weights) | [`UT3FrameWeights.from_ut3weights(w)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_ut3weights) | [`t3weights_to_t3frameweights(w)`](#t3toolbox.backend.algebra.fv_operations.t3weights_to_t3frameweights) | [`ufv_weights_from_ut3_weights(w)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_from_ut3_weights) |
+| Check that it fits | [`fw.is_consistent_with(u)`](#t3toolbox.frame_variations_format.T3FrameWeights.is_consistent_with); against the frame, [`check_fw_pair(frame, fw)`](#t3toolbox.frame_variations_format.check_fw_pair) (raises) | [`fw.is_consistent_with(u)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.is_consistent_with); against the frame, [`check_ufw_pair(frame, fw)`](#t3toolbox.uniform_frame_variations_format.check_ufw_pair) (raises) | [`fv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_weights_consistent) | [`ufv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent) |
+| Absorb into the variations | [`u.absorb_weights(fw)`](#t3toolbox.manifold.T3Tangent.absorb_weights); on bare variations, [`fv_absorb_weights(u.variations, fw)`](#t3toolbox.frame_variations_format.fv_absorb_weights) | [`u.absorb_weights(fw)`](#t3toolbox.uniform_manifold.UT3Tangent.absorb_weights); on bare variations, [`ufv_absorb_weights(u.variations, fw)`](#t3toolbox.uniform_frame_variations_format.ufv_absorb_weights) | [`fv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights) | [`ufv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights) |
+| Weighted norm | [`u.weighted_norm(fw)`](#t3toolbox.manifold.T3Tangent.weighted_norm) | [`u.weighted_norm(fw)`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm) |
+| Weighted inner product | [`u.weighted_inner(v, fw)`](#t3toolbox.manifold.T3Tangent.weighted_inner) | [`u.weighted_inner(v, fw)`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner) |
+| Reciprocal, square root | [`fw.reciprocal()`](#t3toolbox.frame_variations_format.T3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.frame_variations_format.T3FrameWeights.sqrt) | [`fw.reciprocal()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.sqrt) | `tuple(tuple(1 / a for a in f) for f in fw)`, `tuple(tuple(np.sqrt(a) for a in f) for f in fw)` | [`ufv_reciprocal_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights), [`ufv_sqrt_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_sqrt_weights) |
+| Concatenate, Kronecker | [`fw.concatenate(f2)`](#t3toolbox.frame_variations_format.T3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.frame_variations_format.T3FrameWeights.kronecker) | [`fw.concatenate(f2)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.kronecker) | [`fv_concatenate_weights`](#t3toolbox.backend.algebra.fv_operations.fv_concatenate_weights), [`fv_kronecker_weights`](#t3toolbox.backend.algebra.fv_operations.fv_kronecker_weights) | [`ufv_concatenate_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_concatenate_weights), [`ufv_kronecker_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_kronecker_weights) |
 
 In the backend, `0` in `fv_weighted_norm(u, fw, 0)` is the number of stack axes to keep. To
 convert weights between ragged and uniform, see
@@ -495,13 +495,13 @@ True
 Complete program: [weights_backend.py](../../examples/howdoi/weights_backend.py)
 
 T3 weights are `(tucker_weights, tt_weights)`, two tuples of vectors. The functions are in
-[`t3_operations`](#t3toolbox.backend.t3_operations) and [`t3_linalg`](#t3toolbox.backend.t3_linalg):
+[`t3_operations`](#t3toolbox.backend.algebra.t3_operations) and [`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
 
 ```python
 import numpy as np
-import t3toolbox.corewise as cw
-from t3toolbox.backend import fv_conversions, fv_operations, t3_constructors, t3_linalg, t3_operations, tv_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, t3_constructors, t3_linalg, t3_operations, tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -535,7 +535,7 @@ True
 ```
 
 A metric is `(down, up, left, right)`, four tuples of vectors. The functions are in
-[`fv_operations`](#t3toolbox.backend.fv_operations). They do not check that the metric belongs to
+[`fv_operations`](#t3toolbox.backend.algebra.fv_operations). They do not check that the metric belongs to
 the frame:
 
 ```python
@@ -563,14 +563,14 @@ Complete program: [weights_backend_uniform.py](../../examples/howdoi/weights_bac
 
 Uniform T3 weights are `(tucker_weights, tt_weights, masks)`: two supercores of shapes `(d, n)` and
 `(d + 1, r)`, and the masks of the T3 they weight, which have the same shapes. Keep the padding
-zero. The functions are in [`ut3_operations`](#t3toolbox.backend.ut3_operations) and
-[`ut3_linalg`](#t3toolbox.backend.ut3_linalg). They do not check the masks, so call
+zero. The functions are in [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations) and
+[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg). They do not check the masks, so call
 `ut3_weights_consistent` first:
 
 ```python
 import numpy as np
-from t3toolbox.backend import ufv_conversions, ufv_operations, ut3_constructors, ut3_linalg, ut3_operations, utv_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -615,8 +615,8 @@ True
 ```
 
 A uniform metric is `(down, up, left, right, masks)`. The functions are in
-[`ufv_operations`](#t3toolbox.backend.ufv_operations), except the weighted norm and inner product,
-which are in [`utv_operations`](#t3toolbox.backend.utv_operations). Fill the variations' supercores
+[`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations), except the weighted norm and inner product,
+which are in [`utv_operations`](#t3toolbox.backend.algebra.utv_operations). Fill the variations' supercores
 with random numbers and gauge them, as on the
 [tangent vectors page](tangent_vectors.md#backend-uniform-frames-and-variations):
 
@@ -754,57 +754,57 @@ Functions: [`ufv_absorb_weights`](#t3toolbox.uniform_frame_variations_format.ufv
 [`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
 [`randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn)
 
-Backend, ragged. [`t3_operations`](#t3toolbox.backend.t3_operations):
-[`t3_absorb_weights`](#t3toolbox.backend.t3_operations.t3_absorb_weights),
-[`t3_weights_consistent`](#t3toolbox.backend.t3_operations.t3_weights_consistent),
-[`t3_concatenate_weights`](#t3toolbox.backend.t3_operations.t3_concatenate_weights),
-[`t3_kronecker_weights`](#t3toolbox.backend.t3_operations.t3_kronecker_weights).
-[`t3_linalg`](#t3toolbox.backend.t3_linalg):
-[`t3_weighted_norm`](#t3toolbox.backend.t3_linalg.t3_weighted_norm),
-[`t3_weighted_inner`](#t3toolbox.backend.t3_linalg.t3_weighted_inner),
-[`t3_add`](#t3toolbox.backend.t3_linalg.t3_add),
-[`t3_mult`](#t3toolbox.backend.t3_linalg.t3_mult).
-[`t3_constructors.t3_corewise_randn`](#t3toolbox.backend.t3_constructors.t3_corewise_randn).
-[`fv_conversions.t3_orthogonal_representations`](#t3toolbox.backend.fv_conversions.t3_orthogonal_representations).
-[`fv_operations`](#t3toolbox.backend.fv_operations):
-[`t3weights_to_t3frameweights`](#t3toolbox.backend.fv_operations.t3weights_to_t3frameweights),
-[`fv_absorb_weights`](#t3toolbox.backend.fv_operations.fv_absorb_weights),
-[`fv_weights_consistent`](#t3toolbox.backend.fv_operations.fv_weights_consistent),
-[`fv_weighted_norm`](#t3toolbox.backend.fv_operations.fv_weighted_norm),
-[`fv_weighted_inner`](#t3toolbox.backend.fv_operations.fv_weighted_inner),
-[`fv_concatenate_weights`](#t3toolbox.backend.fv_operations.fv_concatenate_weights),
-[`fv_kronecker_weights`](#t3toolbox.backend.fv_operations.fv_kronecker_weights),
-[`fv_variation_shapes`](#t3toolbox.backend.fv_operations.fv_variation_shapes),
-[`fv_variations_randn`](#t3toolbox.backend.fv_operations.fv_variations_randn).
-[`tv_operations.tv_orthogonal_gauge_projection`](#t3toolbox.backend.tv_operations.tv_orthogonal_gauge_projection).
-[`corewise`](#t3toolbox.corewise):
-[`corewise_norm`](#t3toolbox.corewise.corewise_norm),
-[`corewise_dot`](#t3toolbox.corewise.corewise_dot)
+Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
+[`t3_absorb_weights`](#t3toolbox.backend.algebra.t3_operations.t3_absorb_weights),
+[`t3_weights_consistent`](#t3toolbox.backend.algebra.t3_operations.t3_weights_consistent),
+[`t3_concatenate_weights`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate_weights),
+[`t3_kronecker_weights`](#t3toolbox.backend.algebra.t3_operations.t3_kronecker_weights).
+[`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
+[`t3_weighted_norm`](#t3toolbox.backend.algebra.t3_linalg.t3_weighted_norm),
+[`t3_weighted_inner`](#t3toolbox.backend.algebra.t3_linalg.t3_weighted_inner),
+[`t3_add`](#t3toolbox.backend.algebra.t3_linalg.t3_add),
+[`t3_mult`](#t3toolbox.backend.algebra.t3_linalg.t3_mult).
+[`t3_constructors.t3_corewise_randn`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn).
+[`fv_conversions.t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations).
+[`fv_operations`](#t3toolbox.backend.algebra.fv_operations):
+[`t3weights_to_t3frameweights`](#t3toolbox.backend.algebra.fv_operations.t3weights_to_t3frameweights),
+[`fv_absorb_weights`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights),
+[`fv_weights_consistent`](#t3toolbox.backend.algebra.fv_operations.fv_weights_consistent),
+[`fv_weighted_norm`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_norm),
+[`fv_weighted_inner`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner),
+[`fv_concatenate_weights`](#t3toolbox.backend.algebra.fv_operations.fv_concatenate_weights),
+[`fv_kronecker_weights`](#t3toolbox.backend.algebra.fv_operations.fv_kronecker_weights),
+[`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes),
+[`fv_variations_randn`](#t3toolbox.backend.algebra.fv_operations.fv_variations_randn).
+[`tv_operations.tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection).
+[`corewise`](#t3toolbox.backend.base.corewise):
+[`corewise_norm`](#t3toolbox.backend.base.corewise.corewise_norm),
+[`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot)
 
-Backend, uniform. [`ut3_operations`](#t3toolbox.backend.ut3_operations):
-[`ut3_absorb_weights`](#t3toolbox.backend.ut3_operations.ut3_absorb_weights),
-[`ut3_weights_consistent`](#t3toolbox.backend.ut3_operations.ut3_weights_consistent),
-[`ut3_reciprocal_weights`](#t3toolbox.backend.ut3_operations.ut3_reciprocal_weights),
-[`ut3_sqrt_weights`](#t3toolbox.backend.ut3_operations.ut3_sqrt_weights),
-[`ut3_concatenate_weights`](#t3toolbox.backend.ut3_operations.ut3_concatenate_weights),
-[`ut3_kronecker_weights`](#t3toolbox.backend.ut3_operations.ut3_kronecker_weights).
-[`ut3_linalg`](#t3toolbox.backend.ut3_linalg):
-[`ut3_weighted_norm`](#t3toolbox.backend.ut3_linalg.ut3_weighted_norm),
-[`ut3_weighted_inner`](#t3toolbox.backend.ut3_linalg.ut3_weighted_inner),
-[`ut3_add`](#t3toolbox.backend.ut3_linalg.ut3_add).
-[`ut3_constructors.ut3_corewise_randn`](#t3toolbox.backend.ut3_constructors.ut3_corewise_randn).
-[`ut3_conversions.t3weights_to_ut3weights`](#t3toolbox.backend.ut3_conversions.t3weights_to_ut3weights).
-[`ufv_conversions.ut3_orthogonal_representations`](#t3toolbox.backend.ufv_conversions.ut3_orthogonal_representations).
-[`ufv_operations`](#t3toolbox.backend.ufv_operations):
-[`ufv_weights_from_ut3_weights`](#t3toolbox.backend.ufv_operations.ufv_weights_from_ut3_weights),
-[`ufv_absorb_weights`](#t3toolbox.backend.ufv_operations.ufv_absorb_weights),
-[`ufv_weights_consistent`](#t3toolbox.backend.ufv_operations.ufv_weights_consistent),
-[`ufv_reciprocal_weights`](#t3toolbox.backend.ufv_operations.ufv_reciprocal_weights),
-[`ufv_sqrt_weights`](#t3toolbox.backend.ufv_operations.ufv_sqrt_weights),
-[`ufv_concatenate_weights`](#t3toolbox.backend.ufv_operations.ufv_concatenate_weights),
-[`ufv_kronecker_weights`](#t3toolbox.backend.ufv_operations.ufv_kronecker_weights).
-[`utv_operations`](#t3toolbox.backend.utv_operations):
-[`ufv_weighted_norm`](#t3toolbox.backend.utv_operations.ufv_weighted_norm),
-[`ufv_weighted_inner`](#t3toolbox.backend.utv_operations.ufv_weighted_inner),
-[`utv_corewise_inner`](#t3toolbox.backend.utv_operations.utv_corewise_inner),
-[`utv_orthogonal_gauge_projection`](#t3toolbox.backend.utv_operations.utv_orthogonal_gauge_projection)
+Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_absorb_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights),
+[`ut3_weights_consistent`](#t3toolbox.backend.algebra.ut3_operations.ut3_weights_consistent),
+[`ut3_reciprocal_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_reciprocal_weights),
+[`ut3_sqrt_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_sqrt_weights),
+[`ut3_concatenate_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate_weights),
+[`ut3_kronecker_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_kronecker_weights).
+[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
+[`ut3_weighted_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_weighted_norm),
+[`ut3_weighted_inner`](#t3toolbox.backend.algebra.ut3_linalg.ut3_weighted_inner),
+[`ut3_add`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add).
+[`ut3_constructors.ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn).
+[`ut3_conversions.t3weights_to_ut3weights`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights).
+[`ufv_conversions.ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
+[`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
+[`ufv_weights_from_ut3_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_from_ut3_weights),
+[`ufv_absorb_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights),
+[`ufv_weights_consistent`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent),
+[`ufv_reciprocal_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights),
+[`ufv_sqrt_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_sqrt_weights),
+[`ufv_concatenate_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_concatenate_weights),
+[`ufv_kronecker_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_kronecker_weights).
+[`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+[`ufv_weighted_norm`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm),
+[`ufv_weighted_inner`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner),
+[`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
+[`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection)

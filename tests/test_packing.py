@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""The two forms of a per-mode object (``backend/packing.py``, K2 of the packing arc).
+"""The two forms of a per-mode object (``backend/sampling/packing.py``, K2 of the packing arc).
 
 Each test is checked against something other than the function under test: index loops (the packers and unpackers),
 the old checkers' rejection tables written out row by row with their exception types and words (the checkers), the
@@ -18,10 +18,10 @@ import unittest
 import numpy as np
 
 import t3toolbox
-import t3toolbox.backend.common as common
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.manifold as t3m
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_manifold as uniform_manifold
@@ -759,11 +759,11 @@ class TestTheModule(unittest.TestCase):
         for name in packing.__all__:
             with self.subTest(name=name):
                 self.assertIn('>>> ', getattr(packing, name).__doc__)
-                self.assertEqual('t3toolbox.backend.packing', getattr(packing, name).__module__)
+                self.assertEqual('t3toolbox.backend.sampling.packing', getattr(packing, name).__module__)
 
     def test_the_packers_are_not_re_exported(self):
         """The packers are this module's only: ``ut3_operations`` has none of the four names it once exported."""
-        import t3toolbox.backend.ut3_operations as ut3_operations
+        import t3toolbox.backend.algebra.ut3_operations as ut3_operations
         for name in ('pack_vectors', 'unpack_vectors', 'is_packed', 'pack_if_ragged'):
             with self.subTest(name=name):
                 self.assertFalse(hasattr(ut3_operations, name))
@@ -773,7 +773,7 @@ class TestTheModule(unittest.TestCase):
         tree = ast.parse(inspect.getsource(packing))
         imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names} | \
             {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-        self.assertEqual({'numbers', 'typing', 'numpy', 't3toolbox.backend.contractions', 't3toolbox.backend.common'},
+        self.assertEqual({'numbers', 'typing', 'numpy', 't3toolbox.backend.base.contractions', 't3toolbox.backend.base.common'},
                          imported)
         used = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)
                 and isinstance(node.value, ast.Name) and node.value.id == 'contractions'}
@@ -786,7 +786,7 @@ class TestTheModule(unittest.TestCase):
         names = {name for name in packing.__all__ if name.startswith('check_')}
         self.assertEqual(8, len(names))
         backend = pathlib.Path(t3toolbox.__file__).resolve().parent / 'backend'
-        for path in sorted(backend.glob('*.py')):
+        for path in sorted(backend.rglob('*.py')):
             if path.name == 'packing.py':
                 continue
             tree = ast.parse(path.read_text())
@@ -818,14 +818,14 @@ class TestABackendUsersWalk(unittest.TestCase):
     the ragged objects."""
 
     def test_check_pack_sample_unpack(self):
-        import t3toolbox.backend.fv_conversions as fv_conversions
-        import t3toolbox.backend.probing as probing
-        import t3toolbox.backend.sampling_variables as sv
-        import t3toolbox.backend.t3_constructors as t3_constructors
-        import t3toolbox.backend.ufv_conversions as ufv_conversions
-        import t3toolbox.backend.ut3_conversions as ut3_conversions
-        import t3toolbox.backend.ut3_sampling as ut3_sampling
-        import t3toolbox.backend.utv_sampling as utv_sampling
+        import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+        import t3toolbox.backend.sampling.probing as probing
+        import t3toolbox.backend.sampling.sampling_variables as sv
+        import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+        import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+        import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+        import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
+        import t3toolbox.backend.sampling.utv_sampling as utv_sampling
         np.random.seed(0)
         rng = np.random.default_rng(0)
         x = t3_constructors.t3_corewise_randn((4, 5, 3), (2, 3, 2), (1, 2, 2, 1))

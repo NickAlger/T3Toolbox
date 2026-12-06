@@ -33,7 +33,7 @@ print(captured(UFa) > 1.5 * captured(UF))
 UF1, movement = t3t.UNIFORM_MANIFOLD.project_ambient(UF, uhint).align_padded(split)
 print(UF1.is_orthogonal(), float(movement) > 0.1)
 
-from t3toolbox.backend.ufv_masking import ufv_frame_widths
+from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
 
 uw = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 uw0 = t3t.UniformTuckerTensorTrain.from_t3(x.resize(x.shape, n, r), n=8, r=6)

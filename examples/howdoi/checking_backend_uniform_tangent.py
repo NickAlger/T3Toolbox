@@ -10,8 +10,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/checking.html
 import numpy as np
 import t3toolbox as t3t
 from t3toolbox import safety
-from t3toolbox.backend import ufv_masking, ufv_operations, utv_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(

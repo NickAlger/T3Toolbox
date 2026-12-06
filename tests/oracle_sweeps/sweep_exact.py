@@ -34,7 +34,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sg
 import t3toolbox.fitting as fitting
-from t3toolbox.backend.regularization import IdentityRegularizer
+from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 
 LAM = 0.3
 TOL = 1e-9          # observed <= ~1e-12 (the oracle's pinv conditions the error, not the library)

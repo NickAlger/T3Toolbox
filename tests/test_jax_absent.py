@@ -21,7 +21,7 @@ import sys, warnings
 sys.modules['jax'] = None            # make `import jax` raise ImportError
 sys.modules['jax.numpy'] = None
 import numpy as np
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.optimizers as topt
@@ -52,10 +52,10 @@ assert common.tree_block_until_ready(x.data) is None
 # T28: the exact mode's classes, constructed without jax
 import t3toolbox.fitting as fitting
 import t3toolbox.frame_variations_format as bvf
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.fitting as bfit
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 rng = np.random.default_rng(0)
 np.random.seed(0)
 shape, order = (4, 5, 3), 1
@@ -63,7 +63,7 @@ xe = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
 target = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
 wwe = [rng.standard_normal((8, n)) for n in shape]
 ppe = [rng.standard_normal((8, n)) for n in shape]
-import t3toolbox.backend.jets as jets_
+import t3toolbox.backend.sampling.jets as jets_
 derivatives = lambda y: jets_.probe_taylor_to_derivatives((order,), y.probe(jets_.affine_jet(wwe, ppe), (order,)))
 data = derivatives(target)
 frame, _ = bvf.t3_orthogonal_representations(xe)
@@ -108,11 +108,11 @@ import sys
 sys.modules['jax'] = None            # make `import jax` raise ImportError
 sys.modules['jax.numpy'] = None
 import numpy as np
-import t3toolbox.backend.common as common
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.entries as entries
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.entries as entries
 assert not common.jax_available
 
 rng = np.random.default_rng(0)
@@ -150,10 +150,10 @@ import sys, warnings
 sys.modules['jax'] = None            # make `import jax` raise ImportError
 sys.modules['jax.numpy'] = None
 import numpy as np
-import t3toolbox.backend.common as common
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.data_preparation as prep
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.data_preparation as prep
 import t3toolbox.fitting as fitting
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -258,9 +258,9 @@ import sys, warnings
 sys.modules['jax'] = None            # make `import jax` raise ImportError
 sys.modules['jax.numpy'] = None
 import numpy as np
-import t3toolbox.backend.common as common
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.ufv_operations as ufvo
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.algebra.ufv_operations as ufvo
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.tucker_tensor_train as t3
@@ -291,9 +291,9 @@ import sys, warnings
 sys.modules['jax'] = None            # make `import jax` raise ImportError
 sys.modules['jax.numpy'] = None
 import numpy as np
-import t3toolbox.backend.common as common
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.sampling_variables as sv
 assert not common.jax_available
 
 rng = np.random.default_rng(0)

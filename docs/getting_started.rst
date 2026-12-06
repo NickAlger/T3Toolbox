@@ -155,7 +155,7 @@ only no-input constructors take a ``use_jax`` flag. Frontend objects are jax pyt
 	>>> import jax
 	>>> import jax.numpy as jnp
 	>>> import t3toolbox as t3t
-	>>> from t3toolbox.backend.common import is_jax_ndarray
+	>>> from t3toolbox.backend.base.common import is_jax_ndarray
 	>>> np.random.seed(0)
 	>>> x_np  = t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
 	>>> x_jax = t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), use_jax=True)

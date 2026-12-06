@@ -26,9 +26,9 @@ import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubvf
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 import t3toolbox.safety as safety
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 
 
 def _fixtures():
@@ -308,7 +308,7 @@ class TestNoMethodDefinedTwice(unittest.TestCase):
     def test_no_class_defines_a_method_twice(self):
         root = pathlib.Path(t3.__file__).resolve().parent
         found = []
-        for path in sorted(list(root.glob('*.py')) + list(root.glob('backend/*.py'))):
+        for path in sorted(root.rglob('*.py')):
             for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
                 if isinstance(node, ast.ClassDef):
                     names = collections.Counter(

@@ -8,7 +8,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/modes.html
 # --- Ragged frame and variations ---
 
 import numpy as np
-from t3toolbox.backend import fv_conversions, fv_operations, t3_constructors, tt_operations, tv_operations
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, t3_constructors, tt_operations, tv_operations
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

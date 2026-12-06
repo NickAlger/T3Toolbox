@@ -8,8 +8,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/modes.html
 # --- Ragged cores ---
 
 import numpy as np
-from t3toolbox.backend import t3_constructors, t3_operations, tt_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import t3_constructors, t3_operations, tt_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

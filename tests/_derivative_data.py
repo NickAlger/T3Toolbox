@@ -23,8 +23,8 @@ import math
 
 import numpy as np
 
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
 

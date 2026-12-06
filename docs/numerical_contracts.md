@@ -43,7 +43,7 @@ ulp), and a tolerance inside `==` would not be an equivalence relation. The name
 
 Value-based `hash`/`eq` exists exactly where jit requires it: the aux_data family (mask holders,
 geometries, sampling kinds), whose equality decides compiled-program reuse
-(`backend.common.ExplicitEquality` records the rule).
+(`backend.base.common.ExplicitEquality` records the rule).
 
 ## The numerical properties and their checkers
 
@@ -53,7 +53,7 @@ geometries, sampling kinds), whose equality decides compiled-program reuse
 | **orthogonal** (`ORTH`) | the frame is orthonormal (D/U/L/R conditions) | `T3Frame.is_orthogonal(atol)` |
 | **gauged** (`GAUGE`) | the variations satisfy the gauge conditions (47)–(48), relative to the tangent's scale (its operands' for an arithmetic result — [below](#the-gauge-check-scale-own-norm-or-operand-scale)) | `T3Tangent.is_gauged(atol)` |
 | **minimal rank** | no stored rank is redundant | `has_minimal_ranks` (structural) / `has_numerically_minimal_ranks` (numerical) — **diagnostic only, never enforced** (see the verdict below) |
-| **tied factors** (`TIED`) | the Tucker factors are numerically equal within each sharing group ([`sharing.md`](sharing.md)) | `has_shared_tucker_factors(sharing, rtol)` (ragged and uniform; the residual is `backend.sharing.t3_sharing_residual` / `ut3_sharing_residual`) |
+| **tied factors** (`TIED`) | the Tucker factors are numerically equal within each sharing group ([`sharing.md`](sharing.md)) | `has_shared_tucker_factors(sharing, rtol)` (ragged and uniform; the residual is `backend.algebra.sharing.t3_sharing_residual` / `ut3_sharing_residual`) |
 
 Checkers are **per stack element** (they return a verdict of shape `stack_shape`); a safe-mode
 precondition requires **all** elements to pass. The checks are cheap in loops: the underlying
@@ -85,7 +85,7 @@ certify a computed tangent's gauge, check that tangent (`Hp.is_gauged()`), not a
 >>> import t3toolbox.tucker_tensor_train as t3
 >>> import t3toolbox.manifold as t3m
 >>> import t3toolbox.fitting as fitting
->>> import t3toolbox.backend.tv_operations as tvo
+>>> import t3toolbox.backend.algebra.tv_operations as tvo
 >>> M = t3m.MANIFOLD
 >>> np.random.seed(0)
 >>> shape, ranks = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))

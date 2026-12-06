@@ -37,11 +37,11 @@ import typing as typ
 
 import numpy as np
 
-import t3toolbox.backend.optimizers as opt
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.uniform_fitting as uf
-from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
+import t3toolbox.backend.optimization.optimizers as opt
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.optimization.uniform_fitting as uf
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 
 import _hostile
 

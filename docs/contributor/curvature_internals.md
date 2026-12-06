@@ -30,14 +30,14 @@ App. A for the frame and gauge, Psenka–Boumal (arXiv:2011.13395) for the secon
 | the filter `f(σ) = σ/(σ²+ε²)`, clipped, `f(0) = 0` | `linalg.filtered_reciprocal`, `damped_pseudo_inverse` | `ε = curvature_damping·‖X‖_HS`; `eps=None` is the tied solve's filter, bit for bit |
 | `K_c θ̂ = d/ds ∇_θ⟨c, S(Φ(θ + sθ̂))⟩` | `t3_<kind>_corewise[_derivatives]_hessian[_from_sweep]`; `SamplingKind.corewise_hessian` | the two-hole sweep, raw `K + C` |
 | `Z = grad f` as a doubled-rank T3; `K_Z θ̂` | `tv_to_t3(frame, g)`; `t3_linalg.t3_inner_product_corewise_hessian[_from_sweep]` | the geometry's `tangential_curvature` |
-| the model | `backend.optimizers.LocalModel.hvp` / `curvature_hvp`; `Problem.local_model(hessian='exact')` | `hvp` projects `𝒥ᵀz + y` once |
+| the model | `backend.optimization.optimizers.LocalModel.hvp` / `curvature_hvp`; `Problem.local_model(hessian='exact')` | `hvp` projects `𝒥ᵀz + y` once |
 | corewise exact | `GN + K_{Aᵀω²r}` | no lift, no gradient term: the plain Hessian of `f ∘ Φ` |
 | regularizer | `H_R = λΠ` | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
 
 The curvature body (`LocalModel.curvature_hvp`) is four calls, each a geometry or kind member: `θ̂ =
 geom.lift(frame, Πp, data)`, `k = kind.corewise_hessian(θ̂, residual, sample, frame, sweep, base_point)`,
 `k −= geom.tangential_curvature(frame, θ̂, data)` (`None` on corewise), `y = geom.lift_transpose(frame,
-k, data)`. Everything T3-specific is behind those members, so `backend/optimizers.py` still imports no
+k, data)`. Everything T3-specific is behind those members, so `backend/optimization/optimizers.py` still imports no
 T3 module.
 
 ## The lift and its one-sided exactness
@@ -54,9 +54,9 @@ both directions, so `Lᵀ_ε K L_ε` stays symmetric for every `ε`.
 ```python
 >>> import numpy as np
 >>> import t3toolbox.tucker_tensor_train as t3
->>> import t3toolbox.backend.fv_conversions as fvc
->>> import t3toolbox.backend.fv_operations as fvo
->>> import t3toolbox.backend.tv_operations as tvo
+>>> import t3toolbox.backend.algebra.fv_conversions as fvc
+>>> import t3toolbox.backend.algebra.fv_operations as fvo
+>>> import t3toolbox.backend.algebra.tv_operations as tvo
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
 >>> frame, _ = fvc.t3_orthogonal_representations(x.data)
@@ -74,7 +74,7 @@ True
 **The damping is a solver parameter, not a geometry field** (the "options are not parameters" rule
 of [`parameters_not_closures.md`](parameters_not_closures.md)). It reaches the computation only through the
 traced `LiftFactors.eps` leaf — so a new damping never recompiles — and the default `1e-6` lives in
-`backend/geometry.py` (`DEFAULT_CURVATURE_DAMPING`), which resolves `None`. At a zero-padded warm start the new
+`backend/optimization/geometry.py` (`DEFAULT_CURVATURE_DAMPING`), which resolves `None`. At a zero-padded warm start the new
 singular values are roundoff (~1e-17); the relative clip zeroes them, which is what makes restarts need no
 special case (the trust region bounds the rest).
 

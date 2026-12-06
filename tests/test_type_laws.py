@@ -27,12 +27,12 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.apply as bapply
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.data_preparation as prep
-from t3toolbox.backend.t3_constructors import t3_corewise_randn
-from t3toolbox.backend.fitting import LeastSquaresBatch
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.apply as bapply
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.data_preparation as prep
+from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 
 from _typing_laws import JetLaw, InputLaw, assert_law, law_error
 
@@ -158,7 +158,7 @@ class TestRescalings(unittest.TestCase):
         Tucker blocks."""
         rng = np.random.default_rng(7)
         law = InputLaw([0.5 + 1.5 * rng.random(n) for n in SHAPE])
-        import t3toolbox.backend.entries as bentries
+        import t3toolbox.backend.sampling.entries as bentries
         index = tuple(rng.integers(0, n, size=W) for n in SHAPE)
         assert_law(self, lambda x: bentries.t3_entries(x, index), (self.x,), (law.tucker(self.x),),
                    lambda z: law.entries(z, index))

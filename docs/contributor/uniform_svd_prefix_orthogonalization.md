@@ -68,15 +68,15 @@ For the mask to mark them real, though, they must actually **live in the real sl
 SVD does not promise that: the zero-σ eigenspace *contains the pad coordinates*, and LAPACK may place
 the completion there, which the masks then erase — a silently lost tangent direction (it hit
 every zero-padded `resize` warm start). Since 2026-08 every kept-basis SVD in the sweeps is therefore
-the **pad-safe** one (`backend.linalg.pad_safe_svd`): the masks are handed to the factorization as
+the **pad-safe** one (`backend.base.linalg.pad_safe_svd`): the masks are handed to the factorization as
 data, the completion is confined to the real rows bitwise, and the prefix property and the
 real-support property are enforced by the same mechanism. Deterministic (fixed sketch), one jit
 compile across mask patterns.
 
 ## Code
 
-SVD throughout: `backend/ut3_orthogonalization.py` and `backend/t3_orthogonalization.py`; the uniform
-mask-aware sites route through `backend.linalg.pad_safe_svd`, the rest through `xnp.linalg.svd`; the
+SVD throughout: `backend/algebra/ut3_orthogonalization.py` and `backend/algebra/t3_orthogonalization.py`; the uniform
+mask-aware sites route through `backend.base.linalg.pad_safe_svd`, the rest through `xnp.linalg.svd`; the
 functions are named `down_svd_*` / `left_svd_*` / `right_svd_*`; the pad-safe SVD's full
 derivation is [`../pad_safe_svd.tex`](../pad_safe_svd.tex) (+pdf). There is **no QR** in any
 orthogonalization path in the sense of this note — `pad_safe_svd` uses Householder QR *internally*
@@ -84,7 +84,7 @@ orthogonalization path in the sense of this note — `pad_safe_svd` uses Househo
 content), which is what the mask design needs.
 
 One QR is used as such, and it is not an orthogonalization: the seeded completion of the hint-free padded frame
-(`backend.linalg.pad_safe_pinned_completion`, called by `backend.uniform_padded_frames.ufv_padded_frame`). It
+(`backend.base.linalg.pad_safe_pinned_completion`, called by `backend.algebra.uniform_padded_frames.ufv_padded_frame`). It
 completes an already orthonormal old block with Gaussian seeds in Gram–Schmidt order, a convention defined by the
 ORDER of the seeds, which an SVD (ordering by singular value) would not reproduce. The ragged twin uses the same
 sign-fixed Householder completion (`pinned_completion`), so the layers' starts agree to rounding. Its padded form

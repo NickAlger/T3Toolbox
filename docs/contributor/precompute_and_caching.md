@@ -21,7 +21,7 @@ wrong place breaks the execution model. So the design question is never "should 
    because mutation is impossible. Safe, but limited to things derivable from one object alone.
 2. **Explicit aux threading at scope boundaries** — compute X at the moment its inputs settle and
    pass it along as a value: the sampling `sweep`, the SF-T3 companion (the geometry's `precompute` →
-   `backend.optimizers.LocalModel.geom_aux` / the frontend `fitting.LocalModel.geometry_aux`), the packed sample. This is the
+   `backend.optimization.optimizers.LocalModel.geom_aux` / the frontend `fitting.LocalModel.geometry_aux`), the packed sample. This is the
    functionally *pure* form of caching: reuse follows **provenance** (the same object flowing
    through the loop), invalidation is structural (a new frame simply *is* a new aux), and it
    composes with jit (the aux is a pytree **leaf**, like `sweep`).

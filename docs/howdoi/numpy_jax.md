@@ -19,10 +19,10 @@ Backend: `x` is the raw arrays an object holds (`.data`). Every program on this 
 
 | To | [Frontend](#numpy-or-jax-arrays) | [Ragged backend](#backend-ragged-cores) | [Uniform backend](#backend-uniform-supercores) |
 |---|---|---|---|
-| Make jax objects from nothing | [`TuckerTensorTrain.randn(..., use_jax=True)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn), also `zeros`, `ones`, `load` | [`t3_corewise_randn(..., use_jax=True)`](#t3toolbox.backend.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., use_jax=True)`](#t3toolbox.backend.ut3_constructors.ut3_corewise_randn) |
-| Convert to jax | [`x.to_jax()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_jax) | [`tree_to_jax(x)`](#t3toolbox.backend.common.tree_to_jax) | [`tuple(to_jax(a) for a in x[:-2]) + x[-2:]`](#t3toolbox.backend.common.to_jax) (supercores only) |
+| Make jax objects from nothing | [`TuckerTensorTrain.randn(..., use_jax=True)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn), also `zeros`, `ones`, `load` | [`t3_corewise_randn(..., use_jax=True)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., use_jax=True)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
+| Convert to jax | [`x.to_jax()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_jax) | [`tree_to_jax(x)`](#t3toolbox.backend.base.common.tree_to_jax) | [`tuple(to_jax(a) for a in x[:-2]) + x[-2:]`](#t3toolbox.backend.base.common.to_jax) (supercores only) |
 | Convert to numpy | [`x.to_numpy()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_numpy) | `jax.tree_util.tree_map(np.asarray, x)` | `tuple(np.asarray(a) for a in x[:-2]) + x[-2:]` |
-| Ask whether it holds jax arrays | [`x.contains_jax`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.contains_jax) | [`tree_contains_jax(x)`](#t3toolbox.backend.common.tree_contains_jax); one array: `is_jax_ndarray(a)` | `tree_contains_jax(x)` |
+| Ask whether it holds jax arrays | [`x.contains_jax`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.contains_jax) | [`tree_contains_jax(x)`](#t3toolbox.backend.base.common.tree_contains_jax); one array: `is_jax_ndarray(a)` | `tree_contains_jax(x)` |
 | Compute in float64 with jax | `jax.config.update('jax_enable_x64', True)` ([below](#float32-and-float64)) | the same | the same |
 
 **Compile with jax.jit**
@@ -31,8 +31,8 @@ Backend: `x` is the raw arrays an object holds (`.data`). Every program on this 
 |---|---|---|---|
 | Compile a function | `jax.jit(f)`, objects as arguments | `jax.jit(f)`, `.data` tuples as arguments | `jax.jit(f)` on the supercores, closing over `shape` and the masks |
 | Pass a rank cap | `jax.jit(f, static_argnames='r')` | the same | the same |
-| Round under jit | [`x.t3svd(max_tt_ranks=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), caps only, [no tolerance](#rank-caps-and-tolerances) | [`t3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.t3_svd.t3svd) | [`ut3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.ut3_svd.ut3svd) |
-| Wait for the result, to time it | [`tree_block_until_ready(z)`](#t3toolbox.backend.common.tree_block_until_ready) | the same | the same |
+| Round under jit | [`x.t3svd(max_tt_ranks=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), caps only, [no tolerance](#rank-caps-and-tolerances) | [`t3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, max_tt_ranks=...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Wait for the result, to time it | [`tree_block_until_ready(z)`](#t3toolbox.backend.base.common.tree_block_until_ready) | the same | the same |
 | Batch | the stack, or [`jax.vmap` over `.data`](#vmap-and-the-stack), ragged only | `jax.vmap`, or the stack | the stack only |
 
 The sections: [numpy or jax arrays](#numpy-or-jax-arrays), [float32 and float64](#float32-and-float64),
@@ -112,7 +112,7 @@ True True
 The same holds on every class: `to_jax`, `to_numpy` and `contains_jax` exist on
 `UniformTuckerTensorTrain`, `T3Frame`, `T3Variations`, `T3Tangent` and their uniform twins, and
 their constructors with no array input take `use_jax`. Without jax installed, a request for jax
-warns and runs on numpy; `t3toolbox.backend.common.jax_available` says whether jax is installed.
+warns and runs on numpy; `t3toolbox.backend.base.common.jax_available` says whether jax is installed.
 
 ## Float32 and float64
 
@@ -266,12 +266,12 @@ compiled in, so new ranks recompile there too ([below](#uniform-objects-under-ji
 ### Timing
 
 jax returns before the work is done. To time a call, wait for the result with
-[`tree_block_until_ready`](#t3toolbox.backend.common.tree_block_until_ready), which takes any
+[`tree_block_until_ready`](#t3toolbox.backend.base.common.tree_block_until_ready), which takes any
 object or tuple of them and does nothing on numpy:
 
 ```python
 import time
-from t3toolbox.backend.common import tree_block_until_ready
+from t3toolbox.backend.base.common import tree_block_until_ready
 
 start = time.perf_counter()
 z = sum_and_round(x, y)
@@ -510,19 +510,19 @@ on a GPU copy the small masks to the device each time, so jit them.
 
 Complete program: [numpy_jax_backend.py](../../examples/howdoi/numpy_jax_backend.py)
 
-The backend follows the same rule. [`tree_to_jax`](#t3toolbox.backend.common.tree_to_jax) converts
+The backend follows the same rule. [`tree_to_jax`](#t3toolbox.backend.base.common.tree_to_jax) converts
 any nest of tuples of arrays, such as a T3's `(tucker_cores, tt_cores)` or a tangent vector's
-`(frame.data, variations.data)`, and [`tree_contains_jax`](#t3toolbox.backend.common.tree_contains_jax) asks
+`(frame.data, variations.data)`, and [`tree_contains_jax`](#t3toolbox.backend.base.common.tree_contains_jax) asks
 whether one holds jax:
 
 ```python
 import numpy as np
 import jax
-from t3toolbox.backend.common import tree_to_jax, tree_contains_jax
-from t3toolbox.backend.t3_constructors import t3_corewise_randn
-from t3toolbox.backend.t3_conversions import t3_to_dense
-from t3toolbox.backend.t3_linalg import t3_add, t3_norm
-from t3toolbox.backend.t3_svd import t3svd
+from t3toolbox.backend.base.common import tree_to_jax, tree_contains_jax
+from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra.t3_linalg import t3_add, t3_norm
+from t3toolbox.backend.algebra.t3_svd import t3svd
 
 np.random.seed(0)
 x = t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), use_jax=True)
@@ -565,10 +565,10 @@ tt_supercore, shape, masks)` for a T3, four supercores for a frame. Convert the 
 ```python
 import numpy as np
 import jax
-from t3toolbox.backend.common import to_jax, tree_to_jax, tree_contains_jax
-from t3toolbox.backend.ut3_constructors import ut3_corewise_randn
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.ut3_linalg import ut3_norm
+from t3toolbox.backend.base.common import to_jax, tree_to_jax, tree_contains_jax
+from t3toolbox.backend.algebra.ut3_constructors import ut3_corewise_randn
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_linalg import ut3_norm
 
 np.random.seed(0)
 x = ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -668,19 +668,19 @@ Tangent vectors:
 [`T3Frame.is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal),
 [`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold)
 
-[`backend.common`](#t3toolbox.backend.common):
-[`to_jax`](#t3toolbox.backend.common.to_jax),
-[`tree_to_jax`](#t3toolbox.backend.common.tree_to_jax),
-[`tree_contains_jax`](#t3toolbox.backend.common.tree_contains_jax),
-[`tree_block_until_ready`](#t3toolbox.backend.common.tree_block_until_ready).
+[`backend.base.common`](#t3toolbox.backend.base.common):
+[`to_jax`](#t3toolbox.backend.base.common.to_jax),
+[`tree_to_jax`](#t3toolbox.backend.base.common.tree_to_jax),
+[`tree_contains_jax`](#t3toolbox.backend.base.common.tree_contains_jax),
+[`tree_block_until_ready`](#t3toolbox.backend.base.common.tree_block_until_ready).
 Ragged backend:
-[`t3_corewise_randn`](#t3toolbox.backend.t3_constructors.t3_corewise_randn),
-[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense),
-[`t3_add`](#t3toolbox.backend.t3_linalg.t3_add),
-[`t3_norm`](#t3toolbox.backend.t3_linalg.t3_norm),
-[`t3svd`](#t3toolbox.backend.t3_svd.t3svd).
+[`t3_corewise_randn`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn),
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
+[`t3_add`](#t3toolbox.backend.algebra.t3_linalg.t3_add),
+[`t3_norm`](#t3toolbox.backend.algebra.t3_linalg.t3_norm),
+[`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd).
 Uniform backend:
-[`ut3_corewise_randn`](#t3toolbox.backend.ut3_constructors.ut3_corewise_randn),
-[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense),
-[`ut3_norm`](#t3toolbox.backend.ut3_linalg.ut3_norm),
-[`ut3svd`](#t3toolbox.backend.ut3_svd.ut3svd).
+[`ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense),
+[`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm),
+[`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd).

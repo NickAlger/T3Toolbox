@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables`` with stacks: ``W`` of any number of axes, ``K`` on the directions, ``C`` on every
+"""``backend.sampling.sampling_variables`` with stacks: ``W`` of any number of axes, ``K`` on the directions, ``C`` on every
 core, ``sum_over_samples=False``, the stack check, and the dtype rule.
 
 1. **The stack matrix** (`TestTheStackMatrix`): the stack configurations of ``docs/contributor/testing_strategy.md``
@@ -36,9 +36,9 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.sampling_variables as sv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs
@@ -444,7 +444,7 @@ class TestTheDtypeMatrix(unittest.TestCase):
     def test_the_index_and_the_one_hot_vectors(self):
         """An integer index does not count; entries' one-hot ``'w'`` is in the result dtype; the one-hot vectors of
         ``index_to_one_hot`` given to apply count like any float array."""
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.jets as jets
         case = Case('entries', (), (), (3,), (), '_manifold', seed=52)
         frame32 = tuple(tuple(np.asarray(core, np.float32) for core in store) for store in case.frame)
         for index_dtype in (np.int32, np.int64):

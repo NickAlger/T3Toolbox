@@ -30,18 +30,18 @@ import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sgm
 import t3toolbox.optimizers as topt
 import t3toolbox.safety as safety
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.tv_operations as tvo
-import t3toolbox.backend.utv_operations as utvo
-import t3toolbox.backend.uniform_fitting as uniform_fitting
-import t3toolbox.backend.geometry as bgeo
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.tv_operations as tvo
+import t3toolbox.backend.algebra.utv_operations as utvo
+import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
+import t3toolbox.backend.optimization.geometry as bgeo
 from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
-import t3toolbox.backend.ranks as ranks
+import t3toolbox.backend.algebra.ranks as ranks
 
 SHAPE, OLD, TARGET = (5, 6, 5), ((2, 2, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
 ZERO = ((0, 0, 0), (1, 0, 0, 1))

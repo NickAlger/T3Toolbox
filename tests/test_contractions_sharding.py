@@ -23,7 +23,7 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 
 # Must precede the first jax device query. If jax was already initialized by another test module in the
 # same process, the flag is ignored -- hence the device-count skip in setUpClass rather than an assert.
@@ -96,7 +96,7 @@ class TestInterpreterAnyAxisSharding(unittest.TestCase):
 
     def test_every_sub_axis_of_every_group_shards_free(self):
         from jax.sharding import PartitionSpec as P
-        import t3toolbox.backend.contractions as ctr
+        import t3toolbox.backend.base.contractions as ctr
 
         vocab = sorted(_scan_vocabulary())
         # A sanity floor against a scan that silently finds nothing (a moved root, skipped files), not a tolerance:
@@ -156,7 +156,7 @@ class TestInterpreterAnyAxisSharding(unittest.TestCase):
         math requires.
         """
         from jax.sharding import PartitionSpec as P
-        import t3toolbox.backend.contractions as ctr
+        import t3toolbox.backend.base.contractions as ctr
 
         checked = 0
         two_variables = ['PWCa,KCaib,PWCi->PWKCb', 'KCaib,PWCi,PWCb->PWKCa', 'PWCa,Caib,PWKCb->PWKCi',
@@ -261,7 +261,7 @@ class TestTheEngineShardsOverW(unittest.TestCase):
     def test_g_and_Kp_shard_over_W(self):
         import sys
         from jax.sharding import PartitionSpec as P
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.sampling_variables as sv
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import test_sampling_uniform as tsu
         W = (2 * self.n_dev,)

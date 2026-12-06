@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables``: every variable the engine makes, against its definition.
+"""``backend.sampling.sampling_variables``: every variable the engine makes, against its definition.
 
 1. **By definition** (`TestByDefinition`): every name the engine accepts against the reference module
    (``sampling_definitions``, one dense contraction per variable), with a random weight and data, over the jet
@@ -39,11 +39,11 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox.safety as safety
-import t3toolbox.backend.contractions as contractions
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.sampling_steps as sampling_steps
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.sampling_steps as sampling_steps
+import t3toolbox.backend.sampling.sampling_variables as sv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs        # the problems and the jet matrix of the reference's tests
@@ -177,8 +177,8 @@ class TestByDefinition(unittest.TestCase):
 
 def consistent_frame(seed):
     """A frame of a random Tucker tensor train, its stores consistent, and its Tucker centers ``Vc``."""
-    import t3toolbox.backend.fv_conversions as fv_conversions
-    import t3toolbox.backend.t3_constructors as t3_constructors
+    import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+    import t3toolbox.backend.algebra.t3_constructors as t3_constructors
     np.random.seed(seed)
     x = t3_constructors.t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     frame, (Vc, Hc) = fv_conversions.t3_orthogonal_representations(x)

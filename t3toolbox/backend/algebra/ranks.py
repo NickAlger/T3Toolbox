@@ -1,0 +1,759 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+# Documentation: https://nickalger.github.io/T3Toolbox/index.html
+"""Rank bookkeeping: minimal/continuation ranks, manifold dimension, rank-spec normalization.
+
+Mostly cheap structural integer arithmetic -- bare ``minimal_ranks`` means the structural notion,
+per the naming convention; the SVD-based ``numerically_minimal`` checkers live with their
+operations -- plus edge condition-number diagnostics.
+"""
+import operator
+import numpy as np
+import typing as typ
+
+import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.algebra.sharing as sharing_module
+from t3toolbox.backend.base.common import *
+
+__all__ = [
+    'compute_minimal_ranks',
+    'compute_continuation_ranks',
+    'oversampled_ranks',
+    'edge_condition_numbers',
+    'compute_raw_sweep_ranks',
+    'compute_orthogonal_representation_ranks',
+    'compute_manifold_dim',
+    'frame_has_minimal_ranks',
+    'normalize_max_ranks',
+]
+
+
+def normalize_max_ranks(
+        spec,            # None | int | Sequence[int or None]
+        length: int,     # d for Tucker ranks, d+1 for TT ranks
+) -> typ.Tuple:          # length-`length` tuple of (int or None); None entry = no cap at that position
+    '''Normalize a max-rank specification to a per-position tuple.
+
+    ``None`` -> no cap anywhere; a scalar caps every position uniformly; a sequence is per-position
+    (length-checked). Shared by :py:func:`t3svd` and the elementwise-multiply (``t3m``) backends so a
+    scalar like ``max_tt_ranks=4`` works the same everywhere.
+    '''
+    if spec is None:
+        return (None,) * length
+    if isinstance(spec, (int, np.integer)):
+        return (int(spec),) * length
+    spec = tuple(spec)
+    if len(spec) != length:
+        raise ValueError(
+            'max-rank sequence has length %d, expected %d' % (len(spec), length))
+    return spec
+
+
+def compute_minimal_ranks(
+        shape: typ.Sequence[int], # (N0, ..., N(d-1))
+        tucker_ranks: typ.Union[
+            typ.Sequence[int], # (n0,...,n(d-1))
+            NDArray, # dtype=int, shape=(d,) + stack_shape
+        ],
+        tt_ranks: typ.Union[
+            typ.Sequence[int], # (r0,...,rd)
+            NDArray, # dtype=int, shape=(d+1,) + stack_shape
+        ],
+        sharing: typ.Optional[typ.Sequence] = None, # len=d, static; one hashable group label per mode (None = unshared)
+        use_jax: bool = False,
+) -> typ.Tuple[
+    typ.Union[
+        typ.Tuple[int,...],  # (n0',...,n(d-1)')
+        NDArray,  # dtype=int, shape=(d,) + stack_shape
+    ], # new_tucker_ranks
+    typ.Union[
+        typ.Tuple[int,...],  # (r0',...,rd')
+        NDArray,  # dtype=int, shape=(d+1,) + stack_shape
+    ], # new_tt_ranks
+]:
+    '''Find minimal ranks for a generic Tucker tensor train with a given structure.
+
+    With ``sharing`` (one hashable group label per mode --
+    :py:func:`~t3toolbox.backend.algebra.sharing.validate_sharing`),
+    minimality is with respect to Tucker factors tied within each group: Tucker reductions apply
+    group-wide, and the per-mode ceiling ``n_i <= min(N_i, rL_i*rR_i)`` is replaced by the group
+    ceiling
+
+        ``n_g <= min(N_g, sum_{i in g} min(N_g, rL_i*rR_i))``
+
+    re-evaluated at every group-mode visit of the left-to-right phase. A shared basis column is
+    useless only if it is useless for EVERY mode of the group, so the per-mode ceilings ADD across
+    the group and ``n_g`` may legitimately exceed ``rL_i*rR_i`` at individual modes -- the unshared
+    reduction applied to a shared structure clips such ranks and unties the group. The result equals
+    the generic dense edge-cut ranks of a tied T3 (group Tucker rank = the rank of the concatenated
+    matricization ``[X_(i1)|...|X_(ik)]``), and a single pass reaches the fixed point -- a second
+    pass changes nothing (asserted property-based in the tests, per the single-pass theorem's
+    sensitivity to the phase ordering). Input Tucker ranks must already be equal within each group
+    (structural error otherwise -- an unequal proposal is not a shared rank vector).
+    ``sharing=None`` or an all-singleton partition is the existing unshared reduction exactly.
+    '''
+    groups = None
+    if sharing is not None:
+        all_groups = sharing_module.validate_sharing(sharing, shape)
+        if sharing_module.nontrivial_groups(all_groups):
+            groups = all_groups
+        # trivial partition -> the unshared sweep below (identical: singleton ceilings reduce per-mode)
+
+    xnp, _, _ = get_backend(False, use_jax)
+
+    is_sequence: bool = False
+    if isinstance(tucker_ranks, typ.Sequence):
+        is_sequence = True
+
+    tucker_ranks = xnp.array(tucker_ranks)
+    tt_ranks = xnp.array(tt_ranks)
+
+    d = len(shape)
+    if len(tucker_ranks) != d:
+        raise ValueError('len(tucker_ranks) = %d != d = %d' % (len(tucker_ranks), d))
+    if len(tt_ranks) != d + 1:
+        raise ValueError('len(tt_ranks) = %d != d + 1 = %d' % (len(tt_ranks), d + 1))
+
+    if groups is not None:
+        for group in sharing_module.nontrivial_groups(groups):
+            for jj in group[1:]:
+                if not np.array_equal(np.asarray(tucker_ranks[group[0]]), np.asarray(tucker_ranks[jj])):
+                    raise ValueError(
+                        'input Tucker ranks must be equal within a sharing group (an unequal proposal '
+                        'is not a shared rank vector); group %r has unequal ranks at modes %d and %d'
+                        % (group, group[0], jj))
+
+    new_tucker_ranks   = list(tucker_ranks)
+    new_tt_ranks       = list(tt_ranks)
+
+    for ii in range(d):
+        new_tucker_ranks[ii] = xnp.minimum(new_tucker_ranks[ii], shape[ii])
+
+    new_tt_ranks[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    for ii in range(d-1, 0, -1):
+        n   = new_tucker_ranks[ii]
+        rL  = new_tt_ranks[ii]
+        rR  = new_tt_ranks[ii+1]
+
+        new_tt_ranks[ii] = xnp.minimum(rL, n*rR)
+
+    new_tt_ranks[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    if groups is None:
+        for ii in range(d):
+            n   = new_tucker_ranks[ii]
+            rL  = new_tt_ranks[ii]
+            rR  = new_tt_ranks[ii+1]
+
+            n = xnp.minimum(n, rL*rR)
+            rR = xnp.minimum(rR, rL*n)
+            new_tucker_ranks[ii] = n
+            new_tt_ranks[ii+1] = rR
+    else:
+        # Left-to-right phase, Tucker step BEFORE TT step at each core (the single-pass theorem
+        # depends on this ordering): a group mode re-evaluates the group ceiling with the CURRENT
+        # bond ranks and assigns the cap group-wide; the TT step is the standard per-mode cap.
+        mode_group = {ii: group for group in groups for ii in group}
+        for ii in range(d):
+            group = mode_group[ii]
+            N_g = shape[ii]
+            ceiling = xnp.minimum(N_g, new_tt_ranks[group[0]] * new_tt_ranks[group[0] + 1])
+            for jj in group[1:]:
+                ceiling = ceiling + xnp.minimum(N_g, new_tt_ranks[jj] * new_tt_ranks[jj + 1])
+            n_g = xnp.minimum(new_tucker_ranks[ii], xnp.minimum(N_g, ceiling))
+            for jj in group:
+                new_tucker_ranks[jj] = n_g
+            new_tt_ranks[ii+1] = xnp.minimum(new_tt_ranks[ii+1], new_tt_ranks[ii] * n_g)
+
+    if is_sequence:
+        new_tucker_ranks = tuple(int(n) for n in new_tucker_ranks)
+        new_tt_ranks = tuple(int(r) for r in new_tt_ranks)
+    else:
+        new_tucker_ranks = xnp.array(new_tucker_ranks)
+        new_tt_ranks = xnp.array(new_tt_ranks)
+
+    return new_tucker_ranks, new_tt_ranks
+
+
+def oversampled_ranks(
+        shape:         typ.Sequence[int],                               # len=d
+        tucker_ranks:  typ.Union[typ.Sequence[int], NDArray],           # len=d, or HOST int (d,)+C
+        tt_ranks:      typ.Union[typ.Sequence[int], NDArray],           # len=d+1, or HOST int (d+1,)+C
+        p:             int,                                             # the rank increment, p >= 0 (structural)
+        sharing:       typ.Optional[typ.Sequence] = None,               # len=d group labels; None = unshared
+) -> typ.Tuple[
+    typ.Union[typ.Tuple[int, ...], NDArray],   # tucker ranks: int tuple for sequences, HOST int (d,)+C for arrays
+    typ.Union[typ.Tuple[int, ...], NDArray],   # tt ranks:     int tuple for sequences, HOST int (d+1,)+C for arrays
+]:
+    '''Oversampled working ranks: ``+p`` on every Tucker rank and interior bond, structurally minimal,
+    never below the input.
+
+    Returns the elementwise maximum of the input ranks and
+    ``compute_minimal_ranks(shape, n + p, (1, r1 + p, ..., r(d-1) + p, 1), sharing)``. The reduction is the
+    structural one (integer arithmetic, no SVD), with the shared notion under ``sharing``, so a sharing group
+    keeps one Tucker rank. Consequences, all structural:
+
+    * a minimal input gives a minimal output (the reduction is monotone, so the maximum is the reduced
+      ``+p`` ranks), and ``p = 0`` returns a minimal input unchanged;
+    * the output is never below the input -- a non-minimal input keeps its slack, so a working structure
+      built from these ranks never undercuts the structure it oversamples.
+
+    This is the one home of the working-rank rule of the padded start (iterate at the oversampled ranks,
+    then truncate to the target). Integer sequences give Python-int tuples. HOST integer arrays ``(d,)+C`` /
+    ``(d+1,)+C`` -- ranks per stack element, as :py:func:`compute_minimal_ranks` takes them -- give HOST integer
+    arrays of the same shapes, every element its own sequence call. Boundary bonds above 1 (an unsquashed T3
+    sum) are kept as given, but the interior caps are computed as for boundary bonds 1 -- conservative. A
+    negative or non-integer ``p`` is a ``ValueError``, as are wrong lengths and arrays of different stacks;
+    non-integer ranks are a ``TypeError``.
+
+    Examples
+    --------
+    ``+p`` where the structure has room for it, capped where it does not (``N0 = 3``; the last interior bond
+    is capped by ``N2 = 4`` through the boundary bond):
+
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> ranks.oversampled_ranks((3, 10, 4), (2, 3, 2), (1, 2, 2, 1), 1)
+    ((3, 4, 3), (1, 3, 3, 1))
+    >>> ranks.oversampled_ranks((3, 10, 4), (2, 3, 2), (1, 2, 2, 1), 5)
+    ((3, 8, 4), (1, 3, 4, 1))
+
+    ``p = 0`` returns a minimal input unchanged, and a non-minimal input keeps its slack (here Tucker rank 5
+    at ``N0 = 3``) -- the output is never below the input:
+
+    >>> ranks.oversampled_ranks((3, 10, 4), (2, 3, 2), (1, 2, 2, 1), 0)
+    ((2, 3, 2), (1, 2, 2, 1))
+    >>> ranks.oversampled_ranks((3, 10, 4), (5, 3, 2), (1, 2, 2, 1), 1)
+    ((5, 4, 3), (1, 3, 3, 1))
+
+    With sharing, a group keeps one Tucker rank. Modes 0 and 2 tied: the group ceiling adds the per-mode
+    ceilings, so the tied rank grows to 3 although mode 0's bond product is ``1 * 2``; unshared, the same
+    input grows only to 2 there:
+
+    >>> ranks.oversampled_ranks((8, 3, 8), (2, 1, 2), (1, 1, 1, 1), 1, sharing=('a', 'b', 'a'))
+    ((3, 2, 3), (1, 2, 2, 1))
+    >>> ranks.oversampled_ranks((8, 3, 8), (2, 1, 2), (1, 1, 1, 1), 1)
+    ((2, 2, 2), (1, 2, 2, 1))
+
+    Ranks per stack element (columns of ``(d,)+C`` arrays, here ``C = (2,)``) are oversampled element by element:
+
+    >>> import numpy as np
+    >>> tucker, tt = ranks.oversampled_ranks((3, 10, 4), np.array([[2, 2], [3, 5], [2, 1]]),
+    ...                                      np.array([[1, 1], [2, 2], [2, 1], [1, 1]]), 1)
+    >>> print(tucker.tolist(), tt.tolist())
+    [[3, 3], [4, 6], [3, 2]] [[1, 1], [3, 3], [3, 2], [1, 1]]
+    >>> print(ranks.oversampled_ranks((3, 10, 4), (2, 5, 1), (1, 2, 1, 1), 1))     # the second column alone
+    ((3, 6, 2), (1, 3, 2, 1))
+    '''
+    if isinstance(p, bool) or not isinstance(p, (int, np.integer)) or p < 0:
+        raise ValueError('p must be a non-negative int, got %r' % (p,))
+    p = int(p)
+    d = len(shape)
+    if isinstance(tucker_ranks, typ.Sequence) and isinstance(tt_ranks, typ.Sequence):
+        tucker_ranks = tuple(operator.index(n) for n in tucker_ranks)
+        tt_ranks = tuple(operator.index(r) for r in tt_ranks)
+        if len(tucker_ranks) != d:
+            raise ValueError('len(tucker_ranks) = %d != d = %d' % (len(tucker_ranks), d))
+        if len(tt_ranks) != d + 1:
+            raise ValueError('len(tt_ranks) = %d != d + 1 = %d' % (len(tt_ranks), d + 1))
+
+        plus_tucker = tuple(n + p for n in tucker_ranks)
+        plus_tt = (1,) + tuple(r + p for r in tt_ranks[1:-1]) + (1,)
+        min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing)
+        return (tuple(max(a, b) for a, b in zip(tucker_ranks, min_tucker)),
+                tuple(max(a, b) for a, b in zip(tt_ranks, min_tt)))
+
+    tucker_ranks = np.asarray(tucker_ranks)                           # HOST: ranks are static structure
+    tt_ranks = np.asarray(tt_ranks)
+    for name, ranks_arr in (('tucker_ranks', tucker_ranks), ('tt_ranks', tt_ranks)):
+        if not np.issubdtype(ranks_arr.dtype, np.integer):
+            raise TypeError('%s must be integers; got dtype %s' % (name, ranks_arr.dtype))
+    if tucker_ranks.ndim == 0 or len(tucker_ranks) != d:             # before the boundaries are spliced below
+        raise ValueError('len(tucker_ranks) = %d != d = %d' % (tucker_ranks.size if tucker_ranks.ndim == 0
+                                                               else len(tucker_ranks), d))
+    if tt_ranks.ndim == 0 or len(tt_ranks) != d + 1:
+        raise ValueError('len(tt_ranks) = %d != d + 1 = %d' % (tt_ranks.size if tt_ranks.ndim == 0
+                                                               else len(tt_ranks), d + 1))
+    if tucker_ranks.shape[1:] != tt_ranks.shape[1:]:
+        raise ValueError('tucker_ranks %r and tt_ranks %r must share one stack C: shapes (d,)+C and (d+1,)+C'
+                         % (tucker_ranks.shape, tt_ranks.shape))
+
+    plus_tucker = tucker_ranks + p
+    plus_tt = np.concatenate([np.ones_like(tt_ranks[:1]), tt_ranks[1:-1] + p, np.ones_like(tt_ranks[-1:])], axis=0)
+    min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing)
+    return np.maximum(tucker_ranks, min_tucker), np.maximum(tt_ranks, min_tt)
+
+
+def _edge_condition_number(
+        singular_values: NDArray,  # (k,), nonnegative, descending
+) -> float:                        # sigma_1 / sigma_k, with degenerate-edge conventions (see below)
+    s = np.asarray(singular_values, dtype=float)
+    if s.size == 0:
+        return 1.0
+    s_max = float(s.max())
+    s_min = float(s.min())
+    if s_max <= 0.0:   # entire edge ~ zero (e.g. the zero tensor): trivial, treat as well conditioned
+        return 1.0
+    if s_min <= 0.0:   # rank-deficient edge (sigma_1 > 0, sigma_k ~ 0): worst-conditioned, never grow it
+        return float(np.inf)
+    return s_max / s_min
+
+
+def edge_condition_numbers(
+        tucker_singular_values: typ.Sequence[NDArray],  # len=d,   elm_shape=(n_i,), descending
+        tt_singular_values:     typ.Sequence[NDArray],  # len=d+1, elm_shape=(r_i,), descending
+) -> typ.Tuple[
+    typ.Tuple[float, ...],  # len=d,   Tucker edge condition numbers (kappa^Tucker)
+    typ.Tuple[float, ...],  # len=d+1, TT edge condition numbers (kappa^TT); length-1 boundary bonds = 1.0
+]:
+    '''Edge condition numbers ``kappa_i = sigma_{i,1} / sigma_{i,r_i}`` of the matricizations and unfoldings.
+
+    Section 5.4.1 of Alger et al. (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141): the
+    ratio of the largest to the smallest *retained* singular value on each Tucker matricization and each
+    TT unfolding, as returned by the implicit T3-SVD (:py:meth:`TuckerTensorTrain.t3svd`). The two
+    length-1 boundary TT bonds give ``1.0``. Degenerate-edge conventions keep the value defined on any
+    iterate (including the zero tensor): an all-zero edge -> ``1.0``; a rank-deficient edge -> ``+inf``.
+    '''
+    kappa_tucker = tuple(_edge_condition_number(s) for s in tucker_singular_values)
+    kappa_tt     = tuple(_edge_condition_number(s) for s in tt_singular_values)
+    return kappa_tucker, kappa_tt
+
+
+def _grow_capped_edges(
+        shape:        typ.Sequence[int],  # (N0, ..., N(d-1))
+        tucker_ranks: typ.Tuple[int,...], # (n_i),  current
+        tt_ranks:     typ.Tuple[int,...], # (r_i),  current
+        candidates:   typ.Sequence[typ.Tuple[float, int, int]],  # (kappa, kind, index); kind 0=Tucker mode, 1=TT bond
+
+        n_chunk:      int,
+        max_grow:     int,                # >= 1
+        sharing:      typ.Optional[typ.Sequence] = None,  # len=d; group labels: a kind-0 candidate is a whole GROUP
+) -> typ.Tuple[
+    typ.Tuple[int,...],  # new_tucker_ranks
+    typ.Tuple[int,...],  # new_tt_ranks
+]:
+    '''Grow up to ``max_grow`` of the candidate edges, best-conditioned (smallest kappa) first, taking
+    each only if it survives useless-rank removal -- so a structurally-capped edge is skipped and the
+    next candidate tried. Ties break deterministically (kappa, then Tucker before TT, then index).
+    With ``sharing``, a kind-0 candidate (indexed by the group's first mode) is a whole sharing group:
+    it counts as ONE candidate, the increment applies group-wide, and the cleanup is the shared
+    useless-rank removal.
+    '''
+    mode_group = None
+    if sharing is not None:
+        groups = sharing_module.validate_sharing(sharing, shape)
+        mode_group = {ii: group for group in groups for ii in group}
+    tucker = list(tucker_ranks)
+    tt = list(tt_ranks)
+    grown = 0
+    for _, kind, index in sorted(candidates):   # ascending (kappa, kind, index)
+        if grown >= max_grow:
+            break
+        trial_tucker = list(tucker)
+        trial_tt = list(tt)
+        if kind == 0:
+            for jj in (mode_group[index] if mode_group is not None else (index,)):
+                trial_tucker[jj] += n_chunk
+        else:
+            trial_tt[index] += n_chunk
+        clean_tucker, clean_tt = compute_minimal_ranks(shape, tuple(trial_tucker), tuple(trial_tt),
+                                                       sharing=sharing)
+        if (tuple(clean_tucker), tuple(clean_tt)) != (tuple(tucker), tuple(tt)):
+            tucker, tt = list(clean_tucker), list(clean_tt)   # this edge actually grew -> keep it
+            grown += 1
+    return tuple(tucker), tuple(tt)
+
+
+def compute_continuation_ranks(
+        shape:                  typ.Sequence[int],      # (N0, ..., N(d-1))
+        tucker_singular_values: typ.Sequence[NDArray],  # len=d,   elm_shape=(n_i,), descending
+        tt_singular_values:     typ.Sequence[NDArray],  # len=d+1, elm_shape=(r_i,), descending
+        tau:                    float = 10.0,           # grow edge i only if kappa_i < kappa_max / tau  (tau > 1)
+        n_chunk:                int   = 1,              # rank increment added to each grown edge
+        kappa_guard:            float = 1e12,           # absolute safety cap: never grow an edge with kappa_i >= this
+        max_grow:               typ.Optional[int] = None,  # cap on #edges grown per call (None = all eligible)
+        sharing:                typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+) -> typ.Tuple[
+    typ.Tuple[int, ...],  # (n0', ..., n(d-1)')  new Tucker ranks
+    typ.Tuple[int, ...],  # (r0', ..., rd')      new TT ranks
+]:
+    '''Rank-continuation update: choose new ranks from the current iterate's matricization and unfolding singular values.
+
+    Section 5.4.1 ("Choosing the new ranks") of Alger et al. (2026), "Tucker Tensor Train Taylor Series"
+    (arXiv:2603.21141). Grow only the *well-conditioned* edges -- those a factor ``tau`` below the
+    worst-conditioned edge -- so the increases bring all edges toward comparable conditioning::
+
+        n_i' = n_i + n_chunk  if kappa^Tucker_i < kappa_max / tau  else n_i
+        r_i' = r_i + n_chunk  if kappa^TT_i     < kappa_max / tau  else r_i
+
+    with ``kappa_max`` the largest (finite) edge condition number (:py:func:`edge_condition_numbers`).
+    The current ranks ``n_i = len(tucker_singular_values[i])`` and ``r_i = len(tt_singular_values[i])``
+    are read off the provided singular values, so pass the structural-rank T3-SVD output (``t3svd()``
+    with no truncation); a truncated SVD instead grows from the numerical rank. The boundary TT bonds
+    ``r_0, r_d`` are never grown.
+
+    .. warning::
+        **Do not pass uniform (``ut3svd``) singular values here.** This is a ragged, host-side function
+        and it infers the current ranks from ``len(s[i])``. Uniform spectra are padded to the supercore's
+        *nominal* rank, so every ``len`` is the padded width rather than the true rank, and the padding
+        zeros make ``kappa_i`` infinite -- the call type-checks and returns silently wrong ranks (in a
+        measured case ``((2,2,2),(1,2,2,1))`` where the truth was ``((3,3,3),(1,3,3,1))``, i.e. a
+        spurious "stop continuing"). Rank continuation is deliberately a ragged-layer activity: run the
+        bookkeeping on the ragged point and drop into the uniform layer only for the fit itself
+        (``docs/rank_continuation.md``, "On the uniform layer").
+
+    Proposed ranks are then de-degenerated by
+    :py:func:`compute_minimal_ranks` (the paper's "useless-rank removal" -- shape and ranks only, no
+    linear algebra); if that leaves the ranks unchanged (every edge already comparably conditioned, or
+    all increases removed) every (below-guard) rank is bumped by ``n_chunk`` and re-cleaned, so
+    continuation makes progress unless the structure is already maximal.
+
+    **Absolute conditioning guard** (``kappa_guard``, a numerical safety net distinct from the relative
+    ``tau`` rule): an edge is grown only if ``kappa_i < kappa_guard`` as well -- so an edge that is well
+    conditioned *relative to a catastrophic edge* but ill conditioned *in absolute terms* is still
+    frozen. If **no** edge is below the guard (every growable edge is extremely ill conditioned or
+    rank-deficient), nothing grows and the returned ranks **equal the input ranks** -- the caller's
+    signal to stop the whole continuation. The default ``1e12`` is large: it should fire only on genuine
+    near-degeneracy, never during a well-behaved fit. (Note "ranks unchanged" is also returned when the
+    structure is already maximal; both mean "stop". The caller can call :py:func:`edge_condition_numbers`
+    to tell the two apart for reporting.)
+
+    **Edges per round** (``max_grow``): ``None`` (default) grows *every* eligible edge at once -- the
+    Section 5.4.1 rule. An integer ``k`` grows only the ``k`` **best-conditioned** eligible edges that
+    survive useless-rank removal (greedy, smallest condition number first, skipping a structurally-capped
+    edge for the next candidate). ``max_grow=1`` is **one edge at a time** (the ``tau -> infinity``
+    intent, made robust against the spectrum-dependence and structural caps that make a large ``tau``
+    unreliable); pair it with ``tau=1.0`` to grow the single best-conditioned edge each round regardless
+    of the conditioning spread. The uniform-bump fallback is **not** capped by ``max_grow``, so
+    continuation can still escape a degenerate start (e.g. all-ones, where no *single* edge can grow --
+    a Tucker rank and its neighboring bond must grow together).
+
+    The paper uses ``tau = 10.0`` and typically ``n_chunk = 1``. Pure host arithmetic on ranks
+    (structure), hence numpy-only -- a between-solves decision, never inside a jit trace.
+
+    With ``sharing`` (one hashable group label per mode --
+    :py:func:`~t3toolbox.backend.algebra.sharing.validate_sharing`), a sharing group's Tucker edges are ONE
+    edge: the group modes must carry the IDENTICAL spectrum (the group spectrum ``s_g``, as the
+    grouped ``t3svd`` reports at every group mode; a mismatch raises -- unequal spectra are not a
+    shared spectrum family), the group contributes one ``kappa_g = s_g[0]/s_g[-1]`` to the pool, one
+    growth decision applies group-wide (``kappa_guard`` guards ``kappa_g``; ``max_grow`` counts the
+    group as ONE candidate; the uniform-bump fallback bumps the group once), and useless-rank
+    removal is the shared one (:py:func:`compute_minimal_ranks` with ``sharing`` -- the group
+    ceiling, so a shared rank is never clipped to a single mode's local ceiling).
+
+    ``s_g`` is representation-independent -- the singular values of the concatenated matricization
+    ``[T_(i1)|...|T_(ik)]``, equivalently the Jacobian spectrum of a gauged tied motion of the
+    shared factor (see :py:class:`~t3toolbox.backend.algebra.sharing.SharedFrameData`) -- so ``kappa_g``
+    is exactly the conditioning of the tied Tucker subproblem, playing the same role the per-edge
+    condition number plays for unshared edges in Section 5.4.1. It is never worse than the group's
+    worst per-mode condition number, and can be far better (under tying, a direction is
+    well-determined if SOME mode of the group informs it); the ``sqrt(k)`` scale inflation of
+    ``s_g`` cancels in every ratio, so group and singleton edges compete fairly in one pool.
+    Cf. Molozhavenko & Rakhuba (2026, SF-ETT); the shared-factor format originates with SF-Tucker
+    (Peshekhonov, Arzhantsev & Rakhuba, 2024).
+    '''
+    if not (max_grow is None or max_grow >= 1):
+        raise ValueError('max_grow must be None or >= 1; got %r' % (max_grow,))
+    groups = None
+    if sharing is not None:
+        all_groups = sharing_module.validate_sharing(sharing, shape)
+        if sharing_module.nontrivial_groups(all_groups):
+            groups = all_groups
+        # trivial partition -> the per-mode logic below (identical: every group is one mode)
+
+    d = len(shape)
+    tucker_ranks = tuple(int(np.asarray(s).size) for s in tucker_singular_values)  # (n_i),  len d
+    tt_ranks     = tuple(int(np.asarray(s).size) for s in tt_singular_values)      # (r_i),  len d+1
+    if len(tucker_ranks) != d:
+        raise ValueError('len(tucker_ranks) = %d != d = %d' % (len(tucker_ranks), d))
+    if len(tt_ranks) != d + 1:
+        raise ValueError('len(tt_ranks) = %d != d + 1 = %d' % (len(tt_ranks), d + 1))
+
+    if groups is not None:
+        for group in sharing_module.nontrivial_groups(groups):
+            for jj in group[1:]:
+                if not np.array_equal(np.asarray(tucker_singular_values[group[0]]),
+                                      np.asarray(tucker_singular_values[jj])):
+                    raise ValueError(
+                        'sharing group %r: modes %d and %d carry different Tucker spectra -- a shared '
+                        'group has ONE spectrum s_g (t3svd(sharing=...) reports it at every group '
+                        'mode); pass the grouped t3svd singular values' % (group, group[0], jj))
+
+    kappa_tucker, kappa_tt = edge_condition_numbers(tucker_singular_values, tt_singular_values)
+    finite_kappas = [k for k in (kappa_tucker + kappa_tt) if np.isfinite(k)]
+    kappa_max = max(finite_kappas) if finite_kappas else 1.0   # +inf edges never grow, never set the max
+    threshold = kappa_max / tau
+
+    # An edge is eligible only if it is well conditioned relative to the worst edge (the Section 5.4.1
+    # rule) AND below the absolute safety guard; boundary TT bonds (i in {0, d}) are structural, never grow.
+    grow_tucker = tuple(kappa_tucker[i] < threshold and kappa_tucker[i] < kappa_guard
+                        for i in range(d))
+    grow_tt = tuple((0 < i < d) and kappa_tt[i] < threshold and kappa_tt[i] < kappa_guard
+                    for i in range(d + 1))
+
+    if max_grow is None:
+        # per-mode decisions are group-consistent for free: group modes carry the identical spectrum,
+        # hence identical kappa and identical grow verdicts -- the increment applies group-wide
+        proposed_tucker = tuple(n + n_chunk if grow_tucker[i] else n for i, n in enumerate(tucker_ranks))
+        proposed_tt     = tuple(r + n_chunk if grow_tt[i]     else r for i, r in enumerate(tt_ranks))
+        new_tucker, new_tt = compute_minimal_ranks(shape, proposed_tucker, proposed_tt,
+                                                   sharing=sharing)  # useless-rank removal
+    else:
+        if groups is None:
+            eligible_tucker = [(kappa_tucker[i], 0, i) for i in range(d) if grow_tucker[i]]
+        else:
+            # one candidate per GROUP (indexed by its first mode; a group is one edge) -- the greedy
+            # trials the group-wide increment, so max_grow counts the group as one
+            eligible_tucker = [(kappa_tucker[g[0]], 0, g[0]) for g in groups if grow_tucker[g[0]]]
+        eligible = eligible_tucker + [(kappa_tt[i], 1, i) for i in range(d + 1) if grow_tt[i]]
+        new_tucker, new_tt = _grow_capped_edges(shape, tucker_ranks, tt_ranks, eligible, n_chunk,
+                                                max_grow, sharing=sharing)
+
+    if tuple(new_tucker) == tucker_ranks and tuple(new_tt) == tt_ranks:
+        # Nothing grew by the rule -> uniform-bump fallback over every below-guard edge (NOT capped by
+        # max_grow: this is the "edges comparably conditioned / get off the ground" escape, and from a
+        # degenerate start no single edge can grow). If no edge is below the guard the bump is empty ->
+        # ranks return unchanged -> the caller stops (the safety stop). Boundary bonds are held fixed.
+        bump_tucker = tuple(n + n_chunk if kappa_tucker[i] < kappa_guard else n
+                            for i, n in enumerate(tucker_ranks))   # group modes bump together (equal kappa)
+        bump_tt = tuple(r + n_chunk if (0 < i < d and kappa_tt[i] < kappa_guard) else r
+                        for i, r in enumerate(tt_ranks))
+        new_tucker, new_tt = compute_minimal_ranks(shape, bump_tucker, bump_tt, sharing=sharing)
+
+    return new_tucker, new_tt
+
+
+def compute_raw_sweep_ranks(
+        shape:        typ.Sequence[int],  # (N0, ..., N(d-1))
+        tucker_ranks,                     # current Tucker ranks: seq (n0,...) or array (d,)+stack
+        tt_ranks,                         # current TT ranks:     seq (r0,...) or array (d+1,)+stack
+        cap_tucker_ranks,                 # min(current, max) Tucker ranks, same form as tucker_ranks
+        cap_tt_ranks,                     # min(current, max) TT ranks,     same form as tt_ranks
+        sharing: typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+        use_jax: bool = False,
+) -> typ.Tuple:                           # (raw_tucker_ranks, raw_tt_ranks), same form as inputs
+    '''Ranks the T3-SVD sweep produces under hard rank caps -- i.e. the ranks ``t3svd`` returns (it does
+    not minimize; see :py:func:`rank_adjustment_sweep`). The sweep is down-orthogonalize,
+    right-orthogonalize, then a left-to-right pass that caps each Tucker/TT edge: at each mode the SVD
+    keeps ``min(structural rank, cap)``, so a downstream cap can leave an upstream rank above the
+    structural minimum (non-minimal -- see :py:func:`compute_minimal_ranks`). The caps enter the forward
+    pass via the pre-capped ranks. (Used by uniform ``ut3svd`` to shrink the padded supercore to the
+    actual content ranks.)
+
+    With ``sharing`` (a partition with a real group), the predicted ranks are those of the TWO-PHASE
+    grouped sweep (``_t3svd_shared`` / its uniform twin), which is a different pipeline: TT-bond
+    rounding first (capped), then a lossless right sweep, then all Tucker truncations at once (each
+    group keeps ``min(n_g, sum_{i in g} rL_i*rR_i, cap)`` of its concatenation -- the structural size
+    of the group SVD, assigned group-wide), then a lossless left re-orthogonalization that can shrink
+    bonds against the reduced Tucker ranks. Verified == the ragged grouped ``t3svd`` output ranks over
+    randomized structures/caps. Input Tucker ranks and caps must be equal within each group
+    (structural error otherwise). ``sharing=None`` or an all-singleton partition is the unshared
+    recurrence above.
+    '''
+    groups = None
+    if sharing is not None:
+        all_groups = sharing_module.validate_sharing(sharing, shape)
+        if sharing_module.nontrivial_groups(all_groups):
+            groups = all_groups
+
+    xnp, _, _ = get_backend(False, use_jax)
+
+    is_sequence = isinstance(tucker_ranks, typ.Sequence)
+    tucker_ranks = xnp.array(tucker_ranks)
+    tt_ranks = xnp.array(tt_ranks)
+    cap_tucker_ranks = xnp.array(cap_tucker_ranks)
+    cap_tt_ranks = xnp.array(cap_tt_ranks)
+
+    if groups is not None:
+        for group in sharing_module.nontrivial_groups(groups):
+            for jj in group[1:]:
+                for name, arr in (('Tucker ranks', tucker_ranks), ('Tucker rank caps', cap_tucker_ranks)):
+                    if not np.array_equal(np.asarray(arr[group[0]]), np.asarray(arr[jj])):
+                        raise ValueError(
+                            'input %s must be equal within a sharing group (one shared rank per group); '
+                            'group %r differs at modes %d and %d' % (name, group, group[0], jj))
+
+    d = len(shape)
+    n = list(tucker_ranks)
+    r = list(tt_ranks)
+
+    for ii in range(d):
+        n[ii] = xnp.minimum(n[ii], shape[ii])              # down-orthogonalize: n_i <= N_i
+
+    r[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    r[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    for ii in range(d - 1, 0, -1):                          # right-orthogonalize: r_i <- min(r_i, n_i*r_{i+1})
+        r[ii] = xnp.minimum(r[ii], n[ii] * r[ii + 1])
+
+    if groups is None:
+        for ii in range(d):                                 # L->R sweep, each edge capped
+            n[ii] = xnp.minimum(xnp.minimum(n[ii], r[ii] * r[ii + 1]), cap_tucker_ranks[ii])
+            r[ii + 1] = xnp.minimum(xnp.minimum(r[ii] * n[ii], r[ii + 1]), cap_tt_ranks[ii + 1])
+    else:
+        for ii in range(d - 1):                             # phase 1: L->R TT-bond rounding, capped
+            r[ii + 1] = xnp.minimum(xnp.minimum(r[ii + 1], r[ii] * n[ii]), cap_tt_ranks[ii + 1])
+        for ii in range(d - 1, 0, -1):                      # phase 2: lossless right sweep (collect)
+            r[ii] = xnp.minimum(r[ii], n[ii] * r[ii + 1])
+        for group in groups:                                # phase 3: group SVDs of the concatenations
+            cols = r[group[0]] * r[group[0] + 1]
+            for jj in group[1:]:
+                cols = cols + r[jj] * r[jj + 1]
+            n_g = xnp.minimum(xnp.minimum(n[group[0]], cols), cap_tucker_ranks[group[0]])
+            for jj in group:
+                n[jj] = n_g
+        for ii in range(d - 1):                             # phase 4: lossless left re-orthogonalization
+            r[ii + 1] = xnp.minimum(r[ii + 1], r[ii] * n[ii])
+
+    if is_sequence:
+        return tuple(int(v) for v in n), tuple(int(v) for v in r)
+    return xnp.array(n), xnp.array(r)
+
+
+def compute_orthogonal_representation_ranks(
+        shape: typ.Sequence[int], # (N0, ..., N(d-1))
+        tucker_ranks: typ.Union[
+            typ.Sequence[int], # (n0,...,n(d-1))
+            NDArray, # dtype=int, shape=(d,) + stack_shape
+        ],
+        tt_ranks: typ.Union[
+            typ.Sequence[int], # (r0,...,rd)
+            NDArray, # dtype=int, shape=(d+1,) + stack_shape
+        ],
+        use_jax: bool = False,
+) -> typ.Tuple[
+    typ.Union[
+        typ.Tuple[int,...],  # (nD0,...,nD(d-1))
+        NDArray,  # dtype=int, shape=(d,) + stack_shape
+    ], # down_ranks
+    typ.Union[
+        typ.Tuple[int, ...],  # (nU0',...,nU(d-1)')
+        NDArray,  # dtype=int, shape=(d,) + stack_shape
+    ],  # up_ranks
+    typ.Union[
+        typ.Tuple[int,...],  # (rL0',...,rLd')
+        NDArray,  # dtype=int, shape=(d+1,) + stack_shape
+    ], # left_tt_ranks
+    typ.Union[
+        typ.Tuple[int, ...],  # (rR0',...,rRd')
+        NDArray,  # dtype=int, shape=(d+1,) + stack_shape
+    ],  # right_tt_ranks
+]:
+    '''The ranks the orthogonal-representation sweep (``fv_conversions.t3_orthogonal_representations``)
+    produces, without running it -- the uniform frame masks are built from these, so this recurrence must
+    follow the sweep's ORDER exactly:
+
+    1. Tucker down-orthogonalization: ``down_i = min(n_i, N_i)``;
+    2. a LEFT sweep on the original TT bonds: ``left_{i+1} = min(left_i * down_i, r_{i+1})``;
+    3. a RIGHT sweep over the left-orthogonal chain: ``right_i = min(left_i, down_i * right_{i+1})``;
+    4. the up cores: ``up_i = min(down_i, left_i * right_{i+1})``.
+
+    The boundary bonds are 1 (the sweep squashes the tails). Until 2026-08-22 this ran the paper's
+    right-then-left order on the original bonds; on minimal-rank structures the two agree, on any
+    non-minimal TT bond they do not, and the uniform frame's left/up masks were too small.
+    Host numpy throughout: ranks are static structure (``use_jax`` is accepted for compatibility and ignored).
+    '''
+    tucker_ranks_arr = np.asarray(tucker_ranks)
+    tt_ranks_arr = np.asarray(tt_ranks)
+    d = len(shape)
+    if len(tucker_ranks_arr) != d:
+        raise ValueError('len(tucker_ranks) = %d != d = %d' % (len(tucker_ranks_arr), d))
+    if len(tt_ranks_arr) != d + 1:
+        raise ValueError('len(tt_ranks) = %d != d + 1 = %d' % (len(tt_ranks_arr), d + 1))
+    stack_shape = tt_ranks_arr.shape[1:]
+    one = np.ones(stack_shape, dtype=int)
+    down = [np.minimum(tucker_ranks_arr[i], shape[i]) * one for i in range(d)]
+    left = [tt_ranks_arr[i] * one for i in range(d + 1)]
+    left[0] = one
+    for i in range(d - 1):                                   # left sweep on the ORIGINAL bonds
+        left[i + 1] = np.minimum(left[i] * down[i], tt_ranks_arr[i + 1])
+    left[d] = one
+    right = list(left)                                       # right sweep over the LEFT-orthogonal chain
+    right[d] = one
+    for i in range(d - 1, 0, -1):
+        right[i] = np.minimum(left[i], down[i] * right[i + 1])
+    right[0] = one
+    up = [np.minimum(down[i], left[i] * right[i + 1]) for i in range(d)]
+    if isinstance(tucker_ranks, typ.Sequence):
+        return (tuple(int(n) for n in down), tuple(int(n) for n in up),
+                tuple(int(r) for r in left), tuple(int(r) for r in right))
+    return np.stack(down), np.stack(up), np.stack(left), np.stack(right)
+
+def compute_manifold_dim(
+        shape:          typ.Sequence[int],  # (N0, ..., N(d-1))
+        tucker_ranks:   typ.Sequence[int],  # (n0, ..., n(d-1))
+        tt_ranks:       typ.Sequence[int],  # (r0, ..., rd)
+
+        sharing:        typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+) -> int:
+    '''Dimension of the fixed-rank Tucker tensor train manifold for the given structure.
+
+    Computed from the structurally-minimal ranks (gauge already quotiented). Because the reduction to
+    minimal ranks happens here, this is the true tangent-space dimension for **any** structure of the
+    given ranks, minimal or not: a rank the rest of the network cannot support adds no tangent
+    directions, and passing the non-reduced ranks gives the same answer as passing the reduced ones.
+
+    With ``sharing``, the dimension of the shared-factor manifold (Tucker factors tied within each
+    group): the reduction to minimal ranks is the SHARED one (:py:func:`compute_minimal_ranks` with
+    ``sharing`` -- the unshared reduction can clip a group rank the group ceiling admits, and the
+    formula applied to the clipped ranks miscounts), the TT-core term is unchanged (TT cores are
+    never tied), and there is one Stiefel term ``n_g*(N_g - n_g)`` per GROUP instead of per mode.
+    Cf. Molozhavenko & Rakhuba (2026), Thm. 5, which proves a single trailing block (and
+    over-subtracts by one: the boundary bond ``r_d = 1`` carries no gauge); arbitrary partitions
+    are our extension, validated empirically against dense tied-tangent ranks.
+    '''
+    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, tucker_ranks, tt_ranks,
+                                                           sharing=sharing)
+
+    num_cores = len(shape)
+    manifold_dim: int = 0
+    for ii in range(num_cores):
+        n  = min_tucker_ranks[ii]
+        rL = min_tt_ranks[ii]
+        rR = min_tt_ranks[ii + 1]
+        if ii == num_cores - 1:
+            manifold_dim += rL * n * rR
+        else:
+            manifold_dim += (rL * n - rR) * rR
+
+    if sharing is None:
+        groups = tuple((ii,) for ii in range(num_cores))
+    else:
+        groups = sharing_module.validate_sharing(sharing, shape)
+    for group in groups:   # one Stiefel term per group (a singleton group = the standard per-mode term)
+        n = min_tucker_ranks[group[0]]
+        N = shape[group[0]]
+        manifold_dim += (N - n) * n
+
+    return int(manifold_dim)
+
+
+def frame_has_minimal_ranks(
+        shape:          typ.Sequence[int],
+        down_ranks:     typ.Sequence[int],
+        up_ranks:       typ.Sequence[int],
+        left_ranks:     typ.Sequence[int],
+        right_ranks:    typ.Sequence[int],
+
+        sharing:        typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+) -> bool:
+    '''True if a T3Frame with these (redundant) ranks is structurally minimal.
+
+    Requires the left/right and down/up rank stores to agree, and the down/left ranks to equal the
+    minimal ranks for the shape. With ``sharing``, minimality is the SHARED notion
+    (:py:func:`compute_minimal_ranks` with ``sharing``): down ranks must additionally be equal within
+    each group (False otherwise -- untied ranks cannot carry tied factors), and the group ceiling
+    can keep a rank the per-mode reduction would clip. A diagnostic, never a precondition (minimal
+    rank -- shared or not -- is not a correctness precondition for any verified operation, and a
+    freshly rank-padded warm start legitimately sits below full shared rank).
+    '''
+    if tuple(left_ranks) != tuple(right_ranks):
+        return False
+    if tuple(down_ranks) != tuple(up_ranks):
+        return False
+    if sharing is not None:
+        for group in sharing_module.validate_sharing(sharing, shape):
+            if len(set(int(down_ranks[jj]) for jj in group)) > 1:   # untied ranks: not shared-minimal
+                return False
+    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, down_ranks, left_ranks,
+                                                           sharing=sharing)
+    return (tuple(int(n) for n in min_tucker_ranks) == tuple(int(n) for n in down_ranks)
+            and tuple(int(r) for r in min_tt_ranks) == tuple(int(r) for r in left_ranks))

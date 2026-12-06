@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for ``backend.uniform_padded_frames`` and ``ufv_masking.ufv_frame_widths`` (the aligned-padded-frame plan's
+"""Tests for ``backend.algebra.uniform_padded_frames`` and ``ufv_masking.ufv_frame_widths`` (the aligned-padded-frame plan's
 T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.py``, where x64 is on).
 
 - **T8, the start.** ``ufv_padded_frame`` against the ragged ``fv_padded_frame`` through the scatter of
@@ -53,23 +53,23 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.sharing as sharing_module
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _padded_frame_oracles as oracles
 import _uniform_padded_frame_testing as testing
 import test_padded_frame as ragged_tests                 # T1's cases and setup (as a module: no re-collection)
 
-import t3toolbox.backend.tv_operations as tvo
-import t3toolbox.backend.utv_operations as utvo
-import t3toolbox.backend.geometry as geometry
-import t3toolbox.backend.ut3_conversions as ut3_conversions
+import t3toolbox.backend.algebra.tv_operations as tvo
+import t3toolbox.backend.algebra.utv_operations as utvo
+import t3toolbox.backend.optimization.geometry as geometry
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 
 
 CASES = [  # label, seed, shape, old ranks (None: the zero tensor), target ranks, sharing

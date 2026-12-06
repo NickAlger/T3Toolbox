@@ -13,14 +13,14 @@ and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Round losslessly | [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x)`](#t3toolbox.backend.t3_svd.t3svd) | [`ut3svd(x)`](#t3toolbox.backend.ut3_svd.ut3svd) |
+| Round losslessly | [`x.t3svd()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Cap the ranks | `x.t3svd(max_tucker_ranks=4, max_tt_ranks=3)` | `t3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` | `ut3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` |
 | Truncate to a tolerance | `x.t3svd(rtol=1e-4)`, ragged and unstacked only | `t3svd(x, rtol=1e-4)`, unstacked only | none |
-| Make the ranks minimal after a cap | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.ut3_svd.ut3_rank_adjustment_sweep) |
-| Minimal ranks | [`x.minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
+| Make the ranks minimal after a cap | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
+| Minimal ranks | [`x.minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
 | Is any rank numerically redundant? | [`x.has_numerically_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_numerically_minimal_ranks), ragged only | compare the ranks of `t3svd(x, rtol=1e-9)` | none |
-| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.ut3_operations.ut3_squash_tails) |
-| A T3 from a dense array | [`TuckerTensorTrain.t3svd_dense(T)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense), ragged only | [`dense_t3svd(T)`](#t3toolbox.backend.t3_svd.dense_t3svd) | none; convert with `t3_to_ut3` |
+| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) |
+| A T3 from a dense array | [`TuckerTensorTrain.t3svd_dense(T)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense), ragged only | [`dense_t3svd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd) | none; convert with `t3_to_ut3` |
 
 In the uniform backend, `n` and `r` are the rank arrays read from the masks. To round `x + u`, for
 a tangent vector `u`, back to the ranks of `x`, use
@@ -382,8 +382,8 @@ print(x_new.ranks, np.allclose(x_new.to_dense(), by_hand.to_dense()))
 ```
 
 The uniform twin is `UNIFORM_MANIFOLD.retract`, and the backend functions are
-[`tv_retract`](#t3toolbox.backend.tv_operations.tv_retract) and
-[`utv_retract`](#t3toolbox.backend.utv_operations.utv_retract).
+[`tv_retract`](#t3toolbox.backend.algebra.tv_operations.tv_retract) and
+[`utv_retract`](#t3toolbox.backend.algebra.utv_operations.utv_retract).
 [How do I work with tangent vectors?](tangent_vectors.md#retract) covers `retract` with the rest of
 the tangent-vector operations.
 
@@ -396,15 +396,15 @@ Every method above delegates to a plain function on raw arrays.
 Complete program: [rounding_backend_t3.py](../../examples/howdoi/rounding_backend_t3.py)
 
 The raw data of a T3 is `(tucker_cores, tt_cores)`. Read the ranks off the core shapes. The
-rounding functions are in [`t3toolbox.backend.t3_svd`](#t3toolbox.backend.t3_svd), and
-[`t3svd`](#t3toolbox.backend.t3_svd.t3svd) returns `((tucker_cores, tt_cores), ss_tucker, ss_tt)`
+rounding functions are in [`t3toolbox.backend.algebra.t3_svd`](#t3toolbox.backend.algebra.t3_svd), and
+[`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd) returns `((tucker_cores, tt_cores), ss_tucker, ss_tt)`
 with `d` and `d + 1` singular-value arrays:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ranks, t3_linalg, t3_operations, t3_svd
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import ranks, t3_linalg, t3_operations, t3_svd
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 
 def ranks_of(x):  # (Tucker ranks, TT ranks) of raw T3 data
@@ -441,7 +441,7 @@ print(ranks_of(d))
 ((3, 5, 2), (1, 3, 2, 1))
 ```
 
-[`dense_t3svd`](#t3toolbox.backend.t3_svd.dense_t3svd) builds T3 data from a dense array, with the
+[`dense_t3svd`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd) builds T3 data from a dense array, with the
 same return layout:
 
 ```python
@@ -462,14 +462,14 @@ Complete program: [rounding_backend_uniform.py](../../examples/howdoi/rounding_b
 The raw data of a uniform T3 is
 `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
 and a rank is the number of `True` entries in its mask row.
-[`ut3svd`](#t3toolbox.backend.ut3_svd.ut3svd) returns `(new data, ss_tucker, ss_tt)`, the singular
+[`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) returns `(new data, ss_tucker, ss_tt)`, the singular
 values as padded arrays of shape `(d,) + stack_shape + (n,)` and `(d + 1,) + stack_shape + (r,)`:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ranks, ut3_svd
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense
+from t3toolbox.backend.algebra import ranks, ut3_svd
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -549,28 +549,28 @@ Tangent vectors. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`T3Tangent.to_t3`](#t3toolbox.manifold.T3Tangent.to_t3).
 [`UniformManifoldGeometry.retract`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.retract)
 
-Backend, ragged T3s. [`t3_svd`](#t3toolbox.backend.t3_svd):
-[`t3svd`](#t3toolbox.backend.t3_svd.t3svd),
-[`t3_rank_adjustment_sweep`](#t3toolbox.backend.t3_svd.t3_rank_adjustment_sweep),
-[`dense_t3svd`](#t3toolbox.backend.t3_svd.dense_t3svd).
-[`ranks`](#t3toolbox.backend.ranks):
-[`compute_minimal_ranks`](#t3toolbox.backend.ranks.compute_minimal_ranks).
-[`t3_operations`](#t3toolbox.backend.t3_operations):
-[`t3_squash_tails`](#t3toolbox.backend.t3_operations.t3_squash_tails).
-[`t3_linalg`](#t3toolbox.backend.t3_linalg):
-[`t3_add`](#t3toolbox.backend.t3_linalg.t3_add).
-[`t3_conversions`](#t3toolbox.backend.t3_conversions):
-[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense).
-[`tv_operations`](#t3toolbox.backend.tv_operations):
-[`tv_retract`](#t3toolbox.backend.tv_operations.tv_retract)
+Backend, ragged T3s. [`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
+[`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd),
+[`t3_rank_adjustment_sweep`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep),
+[`dense_t3svd`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd).
+[`ranks`](#t3toolbox.backend.algebra.ranks):
+[`compute_minimal_ranks`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks).
+[`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
+[`t3_squash_tails`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails).
+[`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
+[`t3_add`](#t3toolbox.backend.algebra.t3_linalg.t3_add).
+[`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions):
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense).
+[`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
+[`tv_retract`](#t3toolbox.backend.algebra.tv_operations.tv_retract)
 
-Backend, uniform T3s. [`ut3_svd`](#t3toolbox.backend.ut3_svd):
-[`ut3svd`](#t3toolbox.backend.ut3_svd.ut3svd),
-[`ut3_rank_adjustment_sweep`](#t3toolbox.backend.ut3_svd.ut3_rank_adjustment_sweep).
-[`ut3_operations`](#t3toolbox.backend.ut3_operations):
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails).
-[`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3),
-[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense).
-[`utv_operations`](#t3toolbox.backend.utv_operations):
-[`utv_retract`](#t3toolbox.backend.utv_operations.utv_retract)
+Backend, uniform T3s. [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):
+[`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd),
+[`ut3_rank_adjustment_sweep`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep).
+[`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
+[`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
+[`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+[`utv_retract`](#t3toolbox.backend.algebra.utv_operations.utv_retract)

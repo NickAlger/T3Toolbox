@@ -13,27 +13,27 @@ import functools as ft
 from dataclasses import dataclass
 from functools import cached_property
 
-import t3toolbox.backend.t3_conversions as t3_conversions
-import t3toolbox.backend.t3_constructors as t3_constructors
-import t3toolbox.backend.tt_operations as tt_operations
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.entries as entries
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.data_preparation as data_preparation
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.tt_orthogonalization as orth
-import t3toolbox.backend.t3_operations as ragged_operations
-import t3toolbox.backend.t3_orthogonalization as ragged_orthogonalization
-import t3toolbox.backend.t3_linalg as ragged_linalg
-import t3toolbox.backend.t3_svd as ragged_t3svd
-import t3toolbox.backend.sharing as backend_sharing
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.corewise as corewise
+import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+import t3toolbox.backend.algebra.tt_operations as tt_operations
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.entries as entries
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.data_preparation as data_preparation
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.tt_orthogonalization as orth
+import t3toolbox.backend.algebra.t3_operations as ragged_operations
+import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orthogonalization
+import t3toolbox.backend.algebra.t3_linalg as ragged_linalg
+import t3toolbox.backend.algebra.t3_svd as ragged_t3svd
+import t3toolbox.backend.algebra.sharing as backend_sharing
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.safety as safety
 
-import t3toolbox.backend.common as common
-from t3toolbox.backend.common import NDArray
+import t3toolbox.backend.base.common as common
+from t3toolbox.backend.base.common import NDArray
 from collections.abc import Sequence
 from typing import Tuple
 
@@ -297,7 +297,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     it may be useful to perform truncated T3SVDs between operations
     (using either ``max_tucker_ranks``, ``rtol``, or ``atol`` as parameters in :py:meth:`t3svd`).
 
-    For corewise operations, see :py:mod:`t3toolbox.corewise`
+    For corewise operations, see :py:mod:`t3toolbox.backend.base.corewise`
 
     Examples:
 
@@ -667,7 +667,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``n_g <= min(N_g, sum_{i in g} min(N_g, ri*r(i+1)))``. Per-mode ceilings ADD across a group
         (a shared basis column is useless only if it is useless for every mode of the group), so a
         shared rank may exceed ``ri*r(i+1)`` at individual modes. See
-        :py:func:`~t3toolbox.backend.ranks.compute_minimal_ranks`.
+        :py:func:`~t3toolbox.backend.algebra.ranks.compute_minimal_ranks`.
 
         Examples
         --------
@@ -733,7 +733,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ]:
         """This point's ranks plus ``p`` on every Tucker rank and interior bond, made structurally minimal and never
         below the current ones: the working ranks of an oversampled alignment (``fv_aligned_padded_frame``'s
-        ``oversampling``). See :py:func:`~t3toolbox.backend.ranks.oversampled_ranks`.
+        ``oversampling``). See :py:func:`~t3toolbox.backend.algebra.ranks.oversampled_ranks`.
 
         Examples
         --------
@@ -818,7 +818,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         remainder).
 
         Non-enforcing convenience checker (max-abs deviation from the identities ``<= atol``; see
-        :py:func:`~t3toolbox.backend.t3_orthogonalization.t3_orthogonality_residual`). A
+        :py:func:`~t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual`). A
         :py:meth:`t3svd` result is left-orthogonal, as is the result of
         ``rank_adjustment_sweep('left_to_right')``. **Per-stack-element bool array** (scalar when
         unstacked); reduce with ``.all()`` for a single verdict.
@@ -867,7 +867,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """True (per stack element) if the Tucker factors are tied within every sharing group.
 
         Non-enforcing convenience checker (relative factor deviation ``<= rtol``; see
-        :py:func:`~t3toolbox.backend.sharing.t3_sharing_residual`). Structural problems -- wrong
+        :py:func:`~t3toolbox.backend.algebra.sharing.t3_sharing_residual`). Structural problems -- wrong
         ``sharing`` length, unequal mode sizes or Tucker ranks within a group -- raise
         unconditionally. **Per-stack-element bool array** (scalar when unstacked); reduce with
         ``.all()`` for a single verdict. A tied T3 is what :py:meth:`share` returns and what the
@@ -1190,7 +1190,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         the rescaled coordinates. This returns the tensor that gives the same values at the original inputs:
         entry ``(j_0, ..., j_(d-1))`` is multiplied by ``scales[0][j_0] * ... * scales[d-1][j_(d-1)]``. Only the
         Tucker cores change, and the ranks stay. It calls
-        :py:func:`t3toolbox.backend.data_preparation.t3_unscale_coordinates`.
+        :py:func:`t3toolbox.backend.sampling.data_preparation.t3_unscale_coordinates`.
 
         Parameters
         ----------
@@ -1207,7 +1207,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         TypeError
             If ``scales`` is not a tuple or a list (a ``PackedVectors``: its ``.unpack()``; checked, always, by
-            :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`).
+            :py:func:`t3toolbox.backend.sampling.data_preparation.check_coordinate_scales`).
         ValueError
             If ``scales`` is not one vector of length ``Ni`` per mode (the same checker).
 
@@ -1298,7 +1298,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             safety.require(bool((residual <= atol_check).all()),
                            'resize(sharing=...) requires the Tucker factors to be tied within each '
                            'sharing group (the resized group factor is ONE shared array). Tie them '
-                           'first (backend.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           'first (backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
 
         new_tucker_cores = ragged_operations.tucker_change_core_shapes(tucker_cores, new_shape, new_tucker_ranks)
@@ -1434,7 +1434,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,6,2), (1,4,2,1), stack_shape=(3,5))
         >>> xx = x.unstack()
         >>> print(len(xx))
@@ -1778,7 +1778,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,4,5), stack_shape=(2,3))
         >>> x_flat = x.to_vector()
         >>> x2 = t3.TuckerTensorTrain.from_vector(x_flat, x.shape, x.tucker_ranks, x.tt_ranks, stack_shape=x.stack_shape)
@@ -1826,7 +1826,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,4,5), stack_shape=(2,3))
         >>> x_flat = x.to_vector()
         >>> x2 = t3.TuckerTensorTrain.from_vector(x_flat, x.shape, x.tucker_ranks, x.tt_ranks, stack_shape=x.stack_shape)
@@ -1953,7 +1953,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Addition is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
         is *represented* by the TuckerTensorTrain.
 
-        For corewise addition, see :func:`t3toolbox.corewise.corewise_add`
+        For corewise addition, see :func:`t3toolbox.backend.base.corewise.corewise_add`
 
         Allowed types are as follows:
 
@@ -2070,7 +2070,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Multiplication is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
         is *represented* by the TuckerTensorTrain.
 
-        For corewise scaling, see :func:`t3toolbox.corewise.corewise_scale`
+        For corewise scaling, see :func:`t3toolbox.backend.base.corewise.corewise_scale`
 
         Allowed types are as follows:
 
@@ -2324,7 +2324,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Subtraction is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
         is *represented* by this TuckerTensorTrains.
 
-        For corewise subtraction, see :func:`t3toolbox.corewise.corewise_sub`
+        For corewise subtraction, see :func:`t3toolbox.backend.base.corewise.corewise_sub`
 
         Allowed types are as follows:
 
@@ -2413,7 +2413,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         The Hilbert-Schmidt inner product is defined with respect to the dense ``N0 x ... x N(d-1)``
         tensor *represented* by the TuckerTensorTrain.
 
-        For corewise dot product, see :func:`t3toolbox.corewise.corewise_dot`
+        For corewise dot product, see :func:`t3toolbox.backend.base.corewise.corewise_dot`
 
         Allowed types are as follows:
 
@@ -2553,7 +2553,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         ``x.norm() = np.linalg.norm(x.to_dense())``
 
-        For corewise norm, see :func:`t3toolbox.corewise.corewise_norm`
+        For corewise norm, see :func:`t3toolbox.backend.base.corewise.corewise_norm`
 
         Parameters
         ----------
@@ -2613,7 +2613,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         The sum is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor
         that is *represented* by the TuckerTensorTrain.
 
-        For corewise norm, see :func:`t3toolbox.corewise.corewise_norm`
+        For corewise norm, see :func:`t3toolbox.backend.base.corewise.corewise_norm`
 
         If all axes are summed over, returns NDArray or scalar, depending on whether or not self is stacked.
         If at least one axis is not summed over, returns TuckerTensorTrain.
@@ -2782,7 +2782,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         '''Sum the *core arrays* of a stacked TuckerTensorTrain over one or more stack axes.
 
         This is a corewise sum: the Tucker and TT core arrays are summed directly along the chosen
-        stack axes (see :py:func:`t3toolbox.corewise.corewise_sum`). Because a Tucker tensor train
+        stack axes (see :py:func:`t3toolbox.backend.base.corewise.corewise_sum`). Because a Tucker tensor train
         is multilinear in its cores, this is generally **not** the tensor sum of the represented
         tensors (for that, use :py:meth:`.TuckerTensorTrain.sum_stack`). It is useful when the cores carry an additive
         structure of their own (e.g. stacked tangent-vector variations), and it leaves ranks unchanged.
@@ -2802,13 +2802,13 @@ class TuckerTensorTrain(common.ExplicitEquality):
         See Also
         --------
         :py:meth:`.TuckerTensorTrain.sum_stack`
-        :py:func:`t3toolbox.corewise.corewise_sum`
+        :py:func:`t3toolbox.backend.base.corewise.corewise_sum`
 
         Examples
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((4,5,6), (2,3,2), (1,2,2,1), stack_shape=(2,3))
         >>> y = x.sum_stack_corewise(axis=0)
         >>> print(y.stack_shape)
@@ -3492,7 +3492,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
         ValueError
             If ``index`` has not ``d`` members, a member is not of an integer dtype (a bool included), or the members'
-            shapes differ (:py:func:`~t3toolbox.backend.packing.check_index`).
+            shapes differ (:py:func:`~t3toolbox.backend.sampling.packing.check_index`).
 
         See Also
         --------
@@ -3581,7 +3581,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import numpy as np
         >>> import jax
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> jax.config.update("jax_enable_x64", True)   # double precision for the finite difference
         >>> np.random.seed(0)
         >>> get_entry_123 = lambda x: x.entries((1,2,3))
@@ -3625,10 +3625,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         TypeError
             If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
-            :py:func:`~t3toolbox.backend.packing.unpack_vectors` with ``self.shape``).
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
         ValueError
             If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
-            (:py:func:`~t3toolbox.backend.packing.check_vectors`).
+            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
 
         See Also
         --------
@@ -3721,10 +3721,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         TypeError
             If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
-            :py:func:`~t3toolbox.backend.packing.unpack_vectors` with ``self.shape``).
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
         ValueError
             If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
-            (:py:func:`~t3toolbox.backend.packing.check_vectors`).
+            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
 
         See Also
         --------
@@ -3781,7 +3781,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         **Input jets** (``order``): ``probe`` is evaluated along the line ``ww + s pp`` (or the plane
         ``ww + s pp + t qq``) and returns its Taylor coefficients in ``s`` (and ``t``), the jet axes outermost:
 
-        >>> from t3toolbox.backend.jets import affine_jet
+        >>> from t3toolbox.backend.sampling.jets import affine_jet
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         >>> ww, pp, qq = ([np.random.randn(7, N) for N in x.shape] for _ in range(3))   # W = (7,)
@@ -3828,7 +3828,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         TypeError
             If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
-            :py:func:`~t3toolbox.backend.packing.unpack_vectors`); for probe, likewise ``c``.
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`); for probe, likewise ``c``.
 
         See Also
         --------
@@ -3962,7 +3962,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         TypeError
             If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
-            :py:func:`~t3toolbox.backend.packing.unpack_vectors`); for probe, likewise ``c``.
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`); for probe, likewise ``c``.
 
         See Also
         --------
@@ -4485,7 +4485,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         singular values of the concatenated matricization ``[T_(i1) | ... | T_(ik)]`` -- the
         shared factor's analog of a per-mode Tucker spectrum (its Jacobian spectrum; note
         ``sum(s_g**2) = k * ||T||**2``, so it is ``sqrt(k)``-inflated relative to a single mode --
-        see :py:class:`~t3toolbox.backend.sharing.SharedFrameData`):
+        see :py:class:`~t3toolbox.backend.algebra.sharing.SharedFrameData`):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
@@ -4505,7 +4505,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         (2, 2, 2) True
 
         Untied factors with ``sharing`` raise in safe mode (grouped truncation assumes one basis
-        per group -- tie first, e.g. ``backend.sharing.t3_tie_tucker_factors``, or run inside
+        per group -- tie first, e.g. ``backend.algebra.sharing.t3_tie_tucker_factors``, or run inside
         ``safety.unsafe()``):
 
         >>> x_untied = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
@@ -4526,7 +4526,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             safety.require(bool((residual <= atol_check).all()),
                            't3svd(sharing=...) requires the Tucker factors to be tied within each '
                            'sharing group (grouped truncation picks ONE basis per group). Tie them '
-                           'first (backend.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           'first (backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
 
         result = ragged_t3svd.t3svd(
@@ -4619,7 +4619,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         '''Rank-continuation update (Section 5.4.1): the ranks to grow to next, from this iterate's spectra.
 
         Computes the implicit T3-SVD of ``self`` and feeds the matricization and unfolding singular values to
-        :py:func:`t3toolbox.backend.ranks.compute_continuation_ranks`, which grows the well-conditioned
+        :py:func:`t3toolbox.backend.algebra.ranks.compute_continuation_ranks`, which grows the well-conditioned
         edges (each edge's condition number a factor ``tau`` below the worst) so the ranks trend toward
         comparable conditioning across edges. Pair with :py:meth:`resize` for the zero-padded warm start
         of the next fit -- this is the outer loop of Riemannian fitting with rank continuation::
@@ -4651,8 +4651,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         See Also
         --------
-        :py:func:`t3toolbox.backend.ranks.compute_continuation_ranks`
-        :py:func:`t3toolbox.backend.ranks.edge_condition_numbers`
+        :py:func:`t3toolbox.backend.algebra.ranks.compute_continuation_ranks`
+        :py:func:`t3toolbox.backend.algebra.ranks.edge_condition_numbers`
         :py:meth:`.TuckerTensorTrain.resize`
         :py:meth:`.TuckerTensorTrain.t3svd`
 
@@ -4679,7 +4679,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         edges are comparably conditioned (~15--24), so none is a factor ``tau=10`` below the worst and
         the fallback grows them uniformly:
 
-        >>> import t3toolbox.backend.ranks as ranks
+        >>> import t3toolbox.backend.algebra.ranks as ranks
         >>> _, ss_tucker, ss_tt = X.t3svd()
         >>> kappa_tucker, kappa_tt = ranks.edge_condition_numbers(ss_tucker, ss_tt)
         >>> print([round(k, 2) for k in kappa_tucker])
@@ -4799,7 +4799,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             safety.require(bool((residual <= atol_check).all()),
                            'rank_adjustment_sweep(sharing=...) requires the Tucker factors to be '
                            'tied within each sharing group. Tie them first '
-                           '(backend.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           '(backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
         return TuckerTensorTrain(*ragged_t3svd.t3_rank_adjustment_sweep(self.data, direction,
                                                                         sharing=sharing))
@@ -5002,7 +5002,7 @@ class T3Weights(common.ExplicitEquality):
         T3 keeps it tied (Tucker weights scale the factors; equal group weights scale a shared
         factor identically). TT-bond weights are unconstrained (they never touch the factors).
 
-        Non-enforcing checker (see :py:func:`~t3toolbox.backend.sharing.t3_tucker_weights_sharing_residual`):
+        Non-enforcing checker (see :py:func:`~t3toolbox.backend.algebra.sharing.t3_tucker_weights_sharing_residual`):
         absorbing group-unequal weights is legitimate -- it just unties the result. Weights built
         from the grouped T3-SVD (``from_t3svd(x, sharing=...)``) are group-equal by construction,
         and ``reciprocal``/``sqrt``/``concatenate``/``kronecker`` preserve group-equality.
@@ -5134,7 +5134,7 @@ def t3_absorb_weights(x: 'TuckerTensorTrain', weights: T3Weights) -> 'TuckerTens
     """Contract diagonal edge weights into ``x``'s cores (shape-preserving): the returned
     ``TuckerTensorTrain`` represents the fully-weighted network. ``weights`` must match ``x``'s ranks;
     its stack must equal ``x``'s or be ``()`` (broadcast). See
-    :py:func:`t3toolbox.backend.t3_operations.t3_absorb_weights` for the side-conventions."""
+    :py:func:`t3toolbox.backend.algebra.t3_operations.t3_absorb_weights` for the side-conventions."""
     _require_t3_weights_consistent(x, weights, 't3_absorb_weights')
     return TuckerTensorTrain(*ragged_operations.t3_absorb_weights(x.data, weights.data))
 

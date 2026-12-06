@@ -2,7 +2,7 @@
 
 The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the mathematics is the math
 note [`../padded_frame_cone.tex`](../padded_frame_cone.tex) (+pdf). This page is for whoever changes
-`backend/padded_frames.py`, `backend/uniform_padded_frames.py` or the optimizer seam that uses them.
+`backend/algebra/padded_frames.py`, `backend/algebra/uniform_padded_frames.py` or the optimizer seam that uses them.
 
 ## The step as message passing
 
@@ -138,7 +138,7 @@ Nothing jits unless asked.
 
 ## The optimizer seam (T3-free)
 
-`backend/optimizers.py` imports no T3 module for this feature. Three optional geometry members carry the
+`backend/optimization/optimizers.py` imports no T3 module for this feature. Three optional geometry members carry the
 layer-specific work. They are defined on `ManifoldGeometryOps` and `UniformManifoldGeometryOps`, with sharing
 through their `groups` field:
 
@@ -157,7 +157,7 @@ through their `groups` field:
 evaluates the frame-gradient norm with `with_frame(frame).inner`.
 
 **A problem's aligned frame without Newton.** Build the problem (`least_squares_problem`, the public constructor)
-and call `backend.optimizers.padded_start(problem, x0, x_old, ...)`. It returns the member's frame and movements;
+and call `backend.optimization.optimizers.padded_start(problem, x0, x_old, ...)`. It returns the member's frame and movements;
 `Problem.local_model(x0, frame=F)` linearizes there. That is the route for a custom optimizer, and the one
 `newton_cg(padded_from=)` takes internally.
 

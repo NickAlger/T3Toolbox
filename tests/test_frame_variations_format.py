@@ -6,8 +6,8 @@ import unittest
 
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.corewise as cw
-import t3toolbox.backend.fv_conversions as fvc
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.fv_conversions as fvc
 
 np.random.seed(0)
 tol = 1e-9
@@ -464,7 +464,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
         # cached like orthogonality_residual: a frame checked again and again is contracted once, and the cache
         # is the frame's own (another frame computes its own).
         import unittest.mock as mock
-        import t3toolbox.backend.fv_operations as fvo
+        import t3toolbox.backend.algebra.fv_operations as fvo
         x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))
         frame = bvf.T3Frame.from_t3(x)
         other = bvf.T3Frame.from_t3(x)

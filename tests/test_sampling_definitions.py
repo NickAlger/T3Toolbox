@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend/sampling_definitions.py``: the reference module, pinned to the definitions.
+"""``backend/reference/sampling_definitions.py``: the reference module, pinned to the definitions.
 
 The reference computes every sampling variable by one dense contraction of its part of the network. Here it is
 checked by lines of evidence that share nothing with it but the library's conversions to dense tensors:
@@ -51,15 +51,15 @@ import unittest.mock
 
 import numpy as np
 
-import t3toolbox.backend.common as common
-import t3toolbox.backend.contractions as contractions
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.entries as entries
-import t3toolbox.backend.t3_conversions as t3_conversions
-import t3toolbox.backend.tv_operations as tv_operations
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.entries as entries
+import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+import t3toolbox.backend.algebra.tv_operations as tv_operations
 
 KINDS = ('probe', 'apply', 'entries')
 TOL = 1e-10                 # relative, float64: sums of products of a dozen O(1) arrays, and a small solve
@@ -1485,9 +1485,9 @@ class TestCorewiseFrame(unittest.TestCase):
                 self.assertGreater(relative_error(a, c), 1e-2)
 
 
-ALLOWED_MODULES = {'probing': ('t3toolbox.backend.probing', 'dense_probe'),      # name in the module: (module,
-                   'apply': ('t3toolbox.backend.apply', 'dense_apply'),          #   the one attribute of it that
-                   'entries': ('t3toolbox.backend.entries', 'dense_entries')}    #   the reference may touch)
+ALLOWED_MODULES = {'probing': ('t3toolbox.backend.sampling.probing', 'dense_probe'),     # name in the module: (module,
+                   'apply': ('t3toolbox.backend.sampling.apply', 'dense_apply'),         #   the one attribute of it that
+                   'entries': ('t3toolbox.backend.sampling.entries', 'dense_entries')}   #   the reference may touch)
 ALLOWED_OUTSIDE = {'math', 'typing', 'dataclasses', 'numpy', 'jax'}              # everything else it imports
 ALLOWED_FROM_COMMON = {'NDArray', 'jax_available', 'get_backend', 'tree_contains_jax', 'tree_to_jax'}
 FORBIDDEN_NAMES = {'contract', 'jet_contract', 'contractions', 'safety', 'xscan', 'xmap', 't3toolbox',
@@ -1498,7 +1498,7 @@ FORBIDDEN_NAMES = {'contract', 'jet_contract', 'contractions', 'safety', 'xscan'
 
 def independence_violations(source):
     """What a source of the reference module reaches of the library beyond what it may: a list of messages, empty
-    if it is independent. It may: ``from t3toolbox.backend.common import *`` and use the names in
+    if it is independent. It may: ``from t3toolbox.backend.base.common import *`` and use the names in
     `ALLOWED_FROM_COMMON`; import the three sampling modules under their own names and touch, of each, the one
     dense function, as ``probing.dense_probe``. Nothing else of the library, by any road: no other import of it,
     no name imported from a module, no other attribute, no module passed around or looked into by name."""
@@ -1518,7 +1518,7 @@ def independence_violations(source):
             if node.level > 0:
                 found.append('a relative import')
             elif (node.module or '').split('.')[0] == 't3toolbox':
-                if node.module != 't3toolbox.backend.common' or [alias.name for alias in node.names] != ['*']:
+                if node.module != 't3toolbox.backend.base.common' or [alias.name for alias in node.names] != ['*']:
                     found.append('from %s import %s' % (node.module, ', '.join(alias.name for alias in node.names)))
             elif (node.module or '').split('.')[0] not in ALLOWED_OUTSIDE:
                 found.append('from %s import ...' % node.module)
@@ -1601,26 +1601,26 @@ class TestStructure(unittest.TestCase):
         source = inspect.getsource(sdef)
         roads = (
             "_old = probing.t3_probe",                                              # another attribute
-            "from t3toolbox.backend.probing import t3_probe as _old",               # a name imported FROM it
-            "from t3toolbox.backend.probing import dense_probe",                    # even an allowed function
+            "from t3toolbox.backend.sampling.probing import t3_probe as _old",      # a name imported FROM it
+            "from t3toolbox.backend.sampling.probing import dense_probe",           # even an allowed function
             "_old = getattr(probing, 't3_' + 'probe')",                             # getattr on the module
             "_old = getattr(probing, 'dense_probe')",
             "_module = probing",                                                    # the module under another name
             "_old = probing.__dict__['t3_probe']",
             "_old = vars(apply)['t3_apply']",
-            "import t3toolbox.backend.contractions as _c",                          # another library module
-            "import t3toolbox.backend.probing as _p",                               # an allowed one, renamed
-            "import t3toolbox.backend.probing",                                     # ... or not renamed at all
-            "from t3toolbox.backend import probing as _p",
-            "from t3toolbox.backend.common import jax_scan as _scan",               # a named import from common
+            "import t3toolbox.backend.base.contractions as _c",                     # another library module
+            "import t3toolbox.backend.sampling.probing as _p",                      # an allowed one, renamed
+            "import t3toolbox.backend.sampling.probing",                            # ... or not renamed at all
+            "from t3toolbox.backend.sampling import probing as _p",
+            "from t3toolbox.backend.base.common import jax_scan as _scan",          # a named import from common
             "from . import probing as _p",                                          # a relative import
             "_scan = ragged_scan",                                                  # a scan out of common's star
             "_, _map, _ = get_backend(True, False)",                                # a map out of get_backend
             "_xnp, xmap, xscan = get_backend(True, False)",
-            "_old = __import__('t3toolbox.backend.probing')",
+            "_old = __import__('t3toolbox.backend.sampling.probing')",
             "import importlib",
             "from importlib import import_module",
-            "_old = sys.modules['t3toolbox.backend.probing']",
+            "_old = sys.modules['t3toolbox.backend.sampling.probing']",
             "_old = globals()['probing']",
             "_old = eval('probing.t3_probe')",
         )
@@ -2064,7 +2064,7 @@ class TestDenseFunctions(unittest.TestCase):
         along ``pp``, in Taylor coefficients. Against its definition written out: slot ``t`` is the sum, over the
         ``t``-subsets ``S`` of the modes, of the tensor contracted with ``pp[i]`` in the modes of ``S`` and indexed at
         ``index[i]`` in the others (zero above ``d``)."""
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.jets as jets
         T = self.T                                  # one grid point of an unstacked tensor at a time
         d = T.ndim
         for n in (1, 2, 4):
@@ -2158,7 +2158,7 @@ class TestInputJets(unittest.TestCase):
         self.directions = [[self.rng.standard_normal((5, n)) for n in self.shape] for _ in range(3)]
 
     def test_the_slots_of_affine_jet(self):
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.jets as jets
         for m in (1, 2, 3):
             directions = self.directions[:m]
             jet = jets.affine_jet(self.ww, *directions)
@@ -2184,7 +2184,7 @@ class TestInputJets(unittest.TestCase):
         self.assertTrue(np.all(jets.affine_jet(nan_point, *self.directions[:2])[0][1, 1] == 0))   # not 0 * w
 
     def test_affine_jet_of_packed_vectors_is_packed(self):
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.jets as jets
         same = [self.rng.standard_normal((4, 5, 3)) for _ in range(3)]                    # (d,) + W + (N,), d = 4
         for m in (1, 2):
             packed = jets.affine_jet(same[0], *same[1:1 + m])
@@ -2195,7 +2195,7 @@ class TestInputJets(unittest.TestCase):
         self.assertIs(same[0], jets.affine_jet(same[0]))
 
     def test_affine_jet_promotes_and_checks_only_the_shapes(self):
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.jets as jets
         w32 = [w.astype(np.float32) for w in self.ww]
         self.assertEqual(np.float32, jets.affine_jet(w32, [p.astype(np.float32) for p in self.directions[0]])[0].dtype)
         self.assertEqual(np.float64, jets.affine_jet(w32, self.directions[0])[0].dtype)
@@ -2209,7 +2209,7 @@ class TestInputJets(unittest.TestCase):
             jets.affine_jet(self.ww, np.stack([w[:, :2] for w in self.ww]))             # packed beside a tuple
 
     def test_index_to_one_hot_is_the_rows_of_the_identity(self):
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.jets as jets
         index = np.stack([self.rng.integers(-n, n, size=(2, 3)) for n in self.shape])
         e = jets.index_to_one_hot(tuple(index), self.shape)
         self.assertIsInstance(e, tuple)

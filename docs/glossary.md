@@ -110,7 +110,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **oversample** (`t3m(method='swap', oversample=k)`). Relax every truncation criterion by `k` during the swap merge,
   then truncate once at the targets. Unrelated to the alignment's `oversampling`.
   [Oversampling](t3m_methods.md#oversampling-methodswap-only)
-- **packed vectors** (`backend.packing`; the frontend's `PackedVectors`). Mode vectors as one `(d,) + … + (N,)`
+- **packed vectors** (`backend.sampling.packing`; the frontend's `PackedVectors`). Mode vectors as one `(d,) + … + (N,)`
   zero-padded array instead of a length-`d` list. Each layer takes its own form; nothing converts for its caller:
   the uniform layer, backend and frontend, takes and returns the packed form (the frontend as a `PackedVectors`, the
   array with its mode sizes).
@@ -164,7 +164,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **squash tails** (`squash_tails`). Make the boundary bonds 1 by summing them into the end cores; the represented
   tensor is unchanged. [User guide](user_guide.rst)
 - **stack** (also: stacking, batching). Three meanings: (1) the leading `stack_shape` axes on one object's cores;
-  (2) `backend/stacking.py`'s conversion between a tree of objects and one stacked object; (3) the uniform supercore.
+  (2) `backend/algebra/stacking.py`'s conversion between a tree of objects and one stacked object; (3) the uniform supercore.
   [Three meanings](batching_and_stacking.md#1-stacking-means-three-different-things)
 - **stack_shape**. The leading batch axes shared by all of an object's cores, `core.shape = stack_shape + (…)`; `()`
   when unstacked. It is the frame stack `C`. [Glossary of batching](batching_and_stacking.md#glossary)
@@ -553,7 +553,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **lift** (`L`; `tv_corewise_lift`, `LiftFactors`, `fv_lift_factors`; `lift_sigma_min`). Map gauged frame coordinates
   to raw core directions of the base point, `θ̂ = L v`, through damped pseudo-inverses; `lift_sigma_min` is the
   smallest singular value it inverts. [The exact Hessian](fitting_and_optimization.md#412-the-exact-hessian-and-the-trust-region)
-- **local model** (`fitting.LocalModel`, `backend.optimizers.LocalModel`; formerly `GaussNewtonModel`). The objective's
+- **local model** (`fitting.LocalModel`, `backend.optimization.optimizers.LocalModel`; formerly `GaussNewtonModel`). The objective's
   model at a base point, over one geometry: value, gradient, Hessian actions and retraction, with the frame sweep
   computed once. Built by the `*_model` factories. It has one Hessian, so `'switch'` is a `newton_cg` option only.
   [Build the local model](fitting_and_optimization.md#22-build-the-local-model-roll-your-own-optimizer)
@@ -653,7 +653,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **checker** (`is_*` / `has_*`; backend `<family>_<subject>_<predicate>`; paired `_residual`). A non-enforcing
   predicate returning a verdict per stack element; safe mode raises at the call site that uses it.
   [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)
-- **`contract`** (`backend.contractions.contract`; also: grouped einsum, grouped contraction, `len_<G>=`). An einsum
+- **`contract`** (`backend.base.contractions.contract`; also: grouped einsum, grouped contraction, `len_<G>=`). An einsum
   whose uppercase letters each stand for a group of zero or more axes, solved from the operand shapes; `len_<G>=`
   pins a split the string cannot. No reshape ever happens. [Grouped contractions](grouped_contractions.md)
 - **converters** (`from_t3`, `to_t3`, `from_ut3`, `to_ut3`, `from_t3frame`, `to_t3tangent`, …). On uniform classes `t3`
@@ -694,7 +694,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **HOST tag** (`HOST bool, static`). A shape-comment tag: the array must be host numpy, never jax or traced, because
   it is static structure (the masks). [The decode table](reading_signatures.md#the-decode-table)
 - **import-graph test** (`tests/test_import_graph.py`). Checks that the backend import graph is acyclic and that
-  `backend/optimizers.py` imports only `common`, `regularization` and `corewise`.
+  `backend/optimization/optimizers.py` imports only `common`, `regularization` and `corewise`.
   [The optimizer seam](contributor/padded_frame_internals.md#the-optimizer-seam-t3-free)
 - **intended asymmetries**. Places where the uniform layer deliberately offers less (no `to_vector`, no `rtol`/`atol`
   truncation, …); not TODOs. [Intended asymmetries](naming_conventions.md#intended-asymmetries-uniform-vs-ragged)

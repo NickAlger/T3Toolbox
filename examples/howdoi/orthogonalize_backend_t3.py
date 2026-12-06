@@ -9,9 +9,9 @@ https://nickalger.github.io/T3Toolbox/howdoi/orthogonalize.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_orthogonalization as t3_orth
-from t3toolbox.backend import tt_orthogonalization as tt_orth
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import t3_orthogonalization as t3_orth
+from t3toolbox.backend.algebra import tt_orthogonalization as tt_orth
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data
@@ -36,7 +36,7 @@ y2, ss = t3_orth.t3_down_svd_tucker_core(y, 1)
 X_1 = np.moveaxis(X, 1, 0).reshape(11, -1)
 print(np.allclose(ss, np.linalg.svd(X_1, compute_uv=False)[:5]), np.allclose(t3_to_dense(y2), X))
 
-from t3toolbox.backend import fv_conversions, fv_operations
+from t3toolbox.backend.algebra import fv_conversions, fv_operations
 
 frame, (tucker_vars, tt_vars) = fv_conversions.t3_orthogonal_representations(x)
 down, up, left, right = frame

@@ -11,8 +11,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
-import t3toolbox.corewise as cw
-import t3toolbox.backend.tv_operations as tv
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.tv_operations as tv
 
 _STRUCT = ((5, 6, 7), (3, 2, 4), (1, 2, 3, 1))               # asymmetric everywhere
 _NONMIN = ((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))               # over-ranked Tucker: nD != nU slack

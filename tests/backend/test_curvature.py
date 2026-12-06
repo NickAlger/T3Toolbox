@@ -77,29 +77,29 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.corewise as cw
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.linalg as linalg
-import t3toolbox.backend.sharing as sharing
-import t3toolbox.backend.t3_constructors as t3k
-import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.t3_linalg as t3la
-import t3toolbox.backend.tt_operations as tto
-import t3toolbox.backend.tv_operations as tv
-from t3toolbox.backend import apply as bapply
-from t3toolbox.backend import entries as bentries
-import t3toolbox.backend.probing as probing
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.algebra.sharing as sharing
+import t3toolbox.backend.algebra.t3_constructors as t3k
+import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.t3_linalg as t3la
+import t3toolbox.backend.algebra.tt_operations as tto
+import t3toolbox.backend.algebra.tv_operations as tv
+from t3toolbox.backend.sampling import apply as bapply
+from t3toolbox.backend.sampling import entries as bentries
+import t3toolbox.backend.sampling.probing as probing
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _curvature_oracles as oracles
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
-from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
-from t3toolbox.backend.sampling_variables import frame_form
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.sampling.sampling_variables import frame_form
 
 _MINIMAL = ((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
 _TUCKER_SLACK = ((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))        # frame up ranks (2, 4, 2) < down (4, 4, 4)
@@ -743,9 +743,9 @@ class TestPlainKindsTwoHole(unittest.TestCase):
     def test_uniform_supercores(self):
         """The uniform twins (``ut3_sampling``; the ragged functions refuse a uniform point and name them) on packed
         uniform supercores (clean padding) give the ragged real block."""
-        import t3toolbox.backend.ut3_conversions as u3c
-        import t3toolbox.backend.packing as packing
-        import t3toolbox.backend.ut3_sampling as ut3_sampling
+        import t3toolbox.backend.algebra.ut3_conversions as u3c
+        import t3toolbox.backend.sampling.packing as packing
+        import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
         rng = np.random.default_rng(57)
         for kind in _PLAIN_KINDS:
             hess = _plain_ops(kind)[0]

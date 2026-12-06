@@ -24,12 +24,12 @@ the section its heading links to.
 
 | To do | [Frontend](#stacked-tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Make a random stack | [`randn(..., stack_shape=(2, 3))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) | [`t3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.ut3_constructors.ut3_corewise_randn) |
+| Make a random stack | [`randn(..., stack_shape=(2, 3))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) | [`t3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(..., stack_shape=(2, 3))`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
 | Read the stack shape | [`x.stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape) | `x[0][0].shape[:-2]` | `x[0].shape[1:-2]` |
-| Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.ut3_operations.ut3_stack) |
-| Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.t3_operations.t3_unstack) | [`ut3_unstack(x)`](#t3toolbox.backend.ut3_operations.ut3_unstack) |
-| Sum the tensors over the stack (ranks grow) | [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack); uniform: all axes only | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.t3_linalg.t3_sum_stack) | [`ut3_sum_stack(x)`](#t3toolbox.backend.ut3_linalg.ut3_sum_stack), all axes only |
-| Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.t3_linalg.t3_norm) | [`ut3_norm(x)`](#t3toolbox.backend.ut3_linalg.ut3_norm) |
+| Join a nested tuple of T3s | [`TuckerTensorTrain.stack(xx)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) | [`t3_stack(xx)`](#t3toolbox.backend.algebra.t3_operations.t3_stack) | [`ut3_stack(xx)`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack) |
+| Split into a nested tuple | [`x.unstack()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack) | [`t3_unstack(x)`](#t3toolbox.backend.algebra.t3_operations.t3_unstack) | [`ut3_unstack(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack) |
+| Sum the tensors over the stack (ranks grow) | [`x.sum_stack(axis=0)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack); uniform: all axes only | [`t3_sum_stack(x, axis=0)`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack) | [`ut3_sum_stack(x)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_sum_stack), all axes only |
+| Norm of each element | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(x)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
 
 **Tangent vectors**
 
@@ -38,11 +38,11 @@ the section its heading links to.
 | Frame stack `C` | [`MANIFOLD.frame(x)`](#t3toolbox.manifold.ManifoldGeometry.frame) of a stacked `x` | `frame[0][0].shape[:-2]` | `frame[0].shape[1:-2]` |
 | Tangent stack `K` at each frame | [`MANIFOLD.randn(frame, stack_shape=(4,))`](#t3toolbox.manifold.ManifoldGeometry.randn) | `u[0][0].shape[:-2]` is `K + C` | `u[0].shape[1:-2]` is `K + C` |
 | Read the stack shapes | [`u.tangent_stack_shape`](#t3toolbox.manifold.T3Tangent.tangent_stack_shape), [`u.frame_stack_shape`](#t3toolbox.manifold.T3Tangent.frame_stack_shape), [`u.stack_shape`](#t3toolbox.manifold.T3Tangent.stack_shape) | as above | as above |
-| Split, join `K` | [`u.unstack_tangents()`](#t3toolbox.manifold.T3Tangent.unstack_tangents), [`T3Tangent.stack_tangents(tree)`](#t3toolbox.manifold.T3Tangent.stack_tangents) | [`tv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.tv_operations.tv_unstack_tangent_stack), [`tv_stack_tangent_stack(tree)`](#t3toolbox.backend.tv_operations.tv_stack_tangent_stack) | [`utv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.utv_operations.utv_unstack_tangent_stack), [`utv_stack_tangent_stack(tree)`](#t3toolbox.backend.utv_operations.utv_stack_tangent_stack) |
-| Split, join `C` | [`u.unstack_frame()`](#t3toolbox.manifold.T3Tangent.unstack_frame), [`T3Tangent.stack_frame(tree)`](#t3toolbox.manifold.T3Tangent.stack_frame) | [`tv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.tv_operations.tv_unstack_frame_stack), [`tv_stack_frame_stack(tree)`](#t3toolbox.backend.tv_operations.tv_stack_frame_stack) | [`utv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.utv_operations.utv_unstack_frame_stack), [`utv_stack_frame_stack(tree)`](#t3toolbox.backend.utv_operations.utv_stack_frame_stack) |
-| Sum over `K` | [`u.sum_tangents()`](#t3toolbox.manifold.T3Tangent.sum_tangents) | [`corewise_stack_sum(u, None, len(K))`](#t3toolbox.corewise.corewise_stack_sum) | [`utv_sum_tangent_stack(u, len(K))`](#t3toolbox.backend.utv_operations.utv_sum_tangent_stack) |
-| Inner product of each element (gauged) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_stack_dot(u, v, len(K + C))`](#t3toolbox.corewise.corewise_stack_dot) | [`utv_corewise_inner(u, v, len(K + C))`](#t3toolbox.backend.utv_operations.utv_corewise_inner) |
-| Norm of each element (gauged) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_stack_norm(u, len(K + C))`](#t3toolbox.corewise.corewise_stack_norm) | `utv_corewise_inner(u, u, len(K + C)) ** 0.5` |
+| Split, join `K` | [`u.unstack_tangents()`](#t3toolbox.manifold.T3Tangent.unstack_tangents), [`T3Tangent.stack_tangents(tree)`](#t3toolbox.manifold.T3Tangent.stack_tangents) | [`tv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_tangent_stack), [`tv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_tangent_stack) | [`utv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_tangent_stack), [`utv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack) |
+| Split, join `C` | [`u.unstack_frame()`](#t3toolbox.manifold.T3Tangent.unstack_frame), [`T3Tangent.stack_frame(tree)`](#t3toolbox.manifold.T3Tangent.stack_frame) | [`tv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_frame_stack), [`tv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_frame_stack) | [`utv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_frame_stack), [`utv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack) |
+| Sum over `K` | [`u.sum_tangents()`](#t3toolbox.manifold.T3Tangent.sum_tangents) | [`corewise_stack_sum(u, None, len(K))`](#t3toolbox.backend.base.corewise.corewise_stack_sum) | [`utv_sum_tangent_stack(u, len(K))`](#t3toolbox.backend.algebra.utv_operations.utv_sum_tangent_stack) |
+| Inner product of each element (gauged) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_stack_dot(u, v, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_dot) | [`utv_corewise_inner(u, v, len(K + C))`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
+| Norm of each element (gauged) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_stack_norm(u, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_norm) | `utv_corewise_inner(u, u, len(K + C)) ** 0.5` |
 
 On uniform objects the class is `UT3Tangent` and the geometry is `UNIFORM_MANIFOLD`.
 
@@ -559,8 +559,8 @@ True
 ## Backend: Tucker tensor trains
 
 Every method above delegates to a plain function on raw arrays. The general tool underneath is
-[`t3toolbox.backend.stacking`](#t3toolbox.backend.stacking): its
-[`stack`](#t3toolbox.backend.stacking.stack) and [`unstack`](#t3toolbox.backend.stacking.unstack)
+[`t3toolbox.backend.algebra.stacking`](#t3toolbox.backend.algebra.stacking): its
+[`stack`](#t3toolbox.backend.algebra.stacking.stack) and [`unstack`](#t3toolbox.backend.algebra.stacking.unstack)
 move between a nested tuple of trees of arrays and one tree of stacked arrays, at array axes you
 choose.
 
@@ -568,14 +568,14 @@ choose.
 
 Complete program: [stacking_backend_t3.py](../../examples/howdoi/stacking_backend_t3.py)
 
-The functions are in [`t3_operations`](#t3toolbox.backend.t3_operations) and
-[`t3_linalg`](#t3toolbox.backend.t3_linalg):
+The functions are in [`t3_operations`](#t3toolbox.backend.algebra.t3_operations) and
+[`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
 
 ```python
 import numpy as np
-from t3toolbox.backend import stacking, t3_linalg, t3_operations
-from t3toolbox.backend.t3_constructors import t3_corewise_randn
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import stacking, t3_linalg, t3_operations
+from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 xs = t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2, 3))
@@ -603,14 +603,14 @@ True
 True
 ```
 
-[`t3toolbox.corewise`](#t3toolbox.corewise), the arithmetic on core arrays, needs the number of
-stack axes to keep them: [`corewise_dot`](#t3toolbox.corewise.corewise_dot) and
-[`corewise_norm`](#t3toolbox.corewise.corewise_norm) sum over every axis, stack axes included, while
-[`corewise_stack_dot`](#t3toolbox.corewise.corewise_stack_dot) and
-[`corewise_stack_norm`](#t3toolbox.corewise.corewise_stack_norm) keep the first `n_stack` axes:
+[`t3toolbox.backend.base.corewise`](#t3toolbox.backend.base.corewise), the arithmetic on core arrays, needs the number of
+stack axes to keep them: [`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot) and
+[`corewise_norm`](#t3toolbox.backend.base.corewise.corewise_norm) sum over every axis, stack axes included, while
+[`corewise_stack_dot`](#t3toolbox.backend.base.corewise.corewise_stack_dot) and
+[`corewise_stack_norm`](#t3toolbox.backend.base.corewise.corewise_stack_norm) keep the first `n_stack` axes:
 
 ```python
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 
 print(np.ndim(cw.corewise_dot(xs, xs)), cw.corewise_stack_dot(xs, xs, 2).shape)
 print(np.isclose(cw.corewise_stack_dot(xs, xs, 2).sum(), cw.corewise_dot(xs, xs)))
@@ -627,14 +627,14 @@ True
 
 Complete program: [stacking_backend_uniform.py](../../examples/howdoi/stacking_backend_uniform.py)
 
-The functions are in [`ut3_operations`](#t3toolbox.backend.ut3_operations) and
-[`ut3_linalg`](#t3toolbox.backend.ut3_linalg). The stack axes start at axis 1 of the supercores and
+The functions are in [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations) and
+[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg). The stack axes start at axis 1 of the supercores and
 of the masks:
 
 ```python
 import numpy as np
-from t3toolbox.backend import ut3_constructors, ut3_linalg, ut3_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import ut3_constructors, ut3_linalg, ut3_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 xs = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
@@ -662,7 +662,7 @@ True
 ```
 
 The frontend `sum_stack` also applies
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails), which resets the boundary
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), which resets the boundary
 TT ranks to 1 without changing the tensor.
 
 ## Backend: tangent vectors
@@ -674,14 +674,14 @@ split by comparing the two, so the split functions take the frame as well.
 
 Complete program: [stacking_backend_tangent.py](../../examples/howdoi/stacking_backend_tangent.py)
 
-The functions are in [`tv_operations`](#t3toolbox.backend.tv_operations), and the per-element sum,
+The functions are in [`tv_operations`](#t3toolbox.backend.algebra.tv_operations), and the per-element sum,
 dot product and norm are the `corewise_stack_*` functions:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-import t3toolbox.corewise as cw
-from t3toolbox.backend import tv_operations
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import tv_operations
 
 np.random.seed(0)
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
@@ -723,14 +723,14 @@ True
 
 Complete program: [stacking_backend_uniform_tangent.py](../../examples/howdoi/stacking_backend_uniform_tangent.py)
 
-The functions are in [`utv_operations`](#t3toolbox.backend.utv_operations). The stack axes start at
+The functions are in [`utv_operations`](#t3toolbox.backend.algebra.utv_operations). The stack axes start at
 axis 1 of the supercores:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import utv_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 xs = t3t.UniformTuckerTensorTrain.from_t3(
@@ -855,46 +855,46 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
 [`stack_shape`](#t3toolbox.frame_variations_format.T3Frame.stack_shape)
 
-Backend, ragged T3s. [`stacking`](#t3toolbox.backend.stacking):
-[`stack`](#t3toolbox.backend.stacking.stack),
-[`unstack`](#t3toolbox.backend.stacking.unstack).
-[`t3_operations`](#t3toolbox.backend.t3_operations):
-[`t3_stack`](#t3toolbox.backend.t3_operations.t3_stack),
-[`t3_unstack`](#t3toolbox.backend.t3_operations.t3_unstack).
-[`t3_linalg`](#t3toolbox.backend.t3_linalg):
-[`t3_sum_stack`](#t3toolbox.backend.t3_linalg.t3_sum_stack),
-[`t3_norm`](#t3toolbox.backend.t3_linalg.t3_norm),
-[`t3_inner_product`](#t3toolbox.backend.t3_linalg.t3_inner_product).
-[`t3_corewise_randn`](#t3toolbox.backend.t3_constructors.t3_corewise_randn),
-[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense)
+Backend, ragged T3s. [`stacking`](#t3toolbox.backend.algebra.stacking):
+[`stack`](#t3toolbox.backend.algebra.stacking.stack),
+[`unstack`](#t3toolbox.backend.algebra.stacking.unstack).
+[`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
+[`t3_stack`](#t3toolbox.backend.algebra.t3_operations.t3_stack),
+[`t3_unstack`](#t3toolbox.backend.algebra.t3_operations.t3_unstack).
+[`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
+[`t3_sum_stack`](#t3toolbox.backend.algebra.t3_linalg.t3_sum_stack),
+[`t3_norm`](#t3toolbox.backend.algebra.t3_linalg.t3_norm),
+[`t3_inner_product`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product).
+[`t3_corewise_randn`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn),
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)
 
-Backend, uniform T3s. [`ut3_operations`](#t3toolbox.backend.ut3_operations):
-[`ut3_stack`](#t3toolbox.backend.ut3_operations.ut3_stack),
-[`ut3_unstack`](#t3toolbox.backend.ut3_operations.ut3_unstack),
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails).
-[`ut3_linalg`](#t3toolbox.backend.ut3_linalg):
-[`ut3_sum_stack`](#t3toolbox.backend.ut3_linalg.ut3_sum_stack),
-[`ut3_norm`](#t3toolbox.backend.ut3_linalg.ut3_norm).
-[`ut3_corewise_randn`](#t3toolbox.backend.ut3_constructors.ut3_corewise_randn),
-[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense)
+Backend, uniform T3s. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_stack`](#t3toolbox.backend.algebra.ut3_operations.ut3_stack),
+[`ut3_unstack`](#t3toolbox.backend.algebra.ut3_operations.ut3_unstack),
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
+[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
+[`ut3_sum_stack`](#t3toolbox.backend.algebra.ut3_linalg.ut3_sum_stack),
+[`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm).
+[`ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense)
 
-Backend, tangent vectors. [`corewise`](#t3toolbox.corewise):
-[`corewise_dot`](#t3toolbox.corewise.corewise_dot),
-[`corewise_norm`](#t3toolbox.corewise.corewise_norm),
-[`corewise_stack_dot`](#t3toolbox.corewise.corewise_stack_dot),
-[`corewise_stack_norm`](#t3toolbox.corewise.corewise_stack_norm),
-[`corewise_stack_sum`](#t3toolbox.corewise.corewise_stack_sum).
-[`tv_operations`](#t3toolbox.backend.tv_operations):
-[`tv_unstack_tangent_stack`](#t3toolbox.backend.tv_operations.tv_unstack_tangent_stack),
-[`tv_stack_tangent_stack`](#t3toolbox.backend.tv_operations.tv_stack_tangent_stack),
-[`tv_unstack_frame_stack`](#t3toolbox.backend.tv_operations.tv_unstack_frame_stack),
-[`tv_stack_frame_stack`](#t3toolbox.backend.tv_operations.tv_stack_frame_stack),
-[`tv_to_dense`](#t3toolbox.backend.tv_operations.tv_to_dense).
-[`utv_operations`](#t3toolbox.backend.utv_operations):
-[`utv_unstack_tangent_stack`](#t3toolbox.backend.utv_operations.utv_unstack_tangent_stack),
-[`utv_stack_tangent_stack`](#t3toolbox.backend.utv_operations.utv_stack_tangent_stack),
-[`utv_unstack_frame_stack`](#t3toolbox.backend.utv_operations.utv_unstack_frame_stack),
-[`utv_stack_frame_stack`](#t3toolbox.backend.utv_operations.utv_stack_frame_stack),
-[`utv_sum_tangent_stack`](#t3toolbox.backend.utv_operations.utv_sum_tangent_stack),
-[`utv_corewise_inner`](#t3toolbox.backend.utv_operations.utv_corewise_inner),
-[`utv_to_ut3`](#t3toolbox.backend.utv_operations.utv_to_ut3)
+Backend, tangent vectors. [`corewise`](#t3toolbox.backend.base.corewise):
+[`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot),
+[`corewise_norm`](#t3toolbox.backend.base.corewise.corewise_norm),
+[`corewise_stack_dot`](#t3toolbox.backend.base.corewise.corewise_stack_dot),
+[`corewise_stack_norm`](#t3toolbox.backend.base.corewise.corewise_stack_norm),
+[`corewise_stack_sum`](#t3toolbox.backend.base.corewise.corewise_stack_sum).
+[`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
+[`tv_unstack_tangent_stack`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_tangent_stack),
+[`tv_stack_tangent_stack`](#t3toolbox.backend.algebra.tv_operations.tv_stack_tangent_stack),
+[`tv_unstack_frame_stack`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_frame_stack),
+[`tv_stack_frame_stack`](#t3toolbox.backend.algebra.tv_operations.tv_stack_frame_stack),
+[`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense).
+[`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+[`utv_unstack_tangent_stack`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_tangent_stack),
+[`utv_stack_tangent_stack`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack),
+[`utv_unstack_frame_stack`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_frame_stack),
+[`utv_stack_frame_stack`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack),
+[`utv_sum_tangent_stack`](#t3toolbox.backend.algebra.utv_operations.utv_sum_tangent_stack),
+[`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)

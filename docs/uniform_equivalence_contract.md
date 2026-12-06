@@ -82,7 +82,7 @@ Until 2026-08 the uniform frame happened to match ragged **bitwise**, because bo
 matrices to the same LAPACK kernel. That was never the contract, and it could not survive the pad-safe SVD fix (2026.2.0):
 at a numerically rank-deficient point LAPACK's null-space completion may live in the *padded* slots, so
 the uniform sweep MUST choose a different — real-supported — completion there
-(`backend.linalg.pad_safe_svd`, derived in [`pad_safe_svd.tex`](pad_safe_svd.tex); the sweep is
+(`backend.base.linalg.pad_safe_svd`, derived in [`pad_safe_svd.tex`](pad_safe_svd.tex); the sweep is
 still fully deterministic: the same input always produces the same frame). At such a point the completion directions are a *choice* in both layers, so even their
 spans legitimately differ; at a numerically full-rank point the spans coincide and only the gauge
 differs.

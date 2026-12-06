@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/create.html
 
 import numpy as np
 import math
-import t3toolbox.corewise as corewise
-from t3toolbox.backend import t3_conversions, ut3_constructors, ut3_conversions
+import t3toolbox.backend.base.corewise as corewise
+from t3toolbox.backend.algebra import t3_conversions, ut3_constructors, ut3_conversions
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

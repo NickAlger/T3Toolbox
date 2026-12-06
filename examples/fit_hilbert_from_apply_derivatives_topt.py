@@ -29,7 +29,7 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
-from t3toolbox.backend.apply import dense_apply
+from t3toolbox.backend.sampling.apply import dense_apply
 from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives
 
 

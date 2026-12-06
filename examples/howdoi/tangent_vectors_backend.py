@@ -9,9 +9,9 @@ https://nickalger.github.io/T3Toolbox/howdoi/tangent_vectors.html
 
 import numpy as np
 import t3toolbox as t3t
-import t3toolbox.corewise as cw
-from t3toolbox.backend import fv_conversions, fv_operations, ranks, t3_constructors, tv_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, ranks, t3_constructors, tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # a random point

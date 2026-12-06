@@ -10,10 +10,10 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.common as common
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.linalg as linalg
-import t3toolbox.backend.t3_linalg as t3_linalg
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.tucker_tensor_train as t3
 
 

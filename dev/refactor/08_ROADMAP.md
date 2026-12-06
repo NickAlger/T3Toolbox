@@ -1211,6 +1211,11 @@ promoted set. By kind:
     `dev/check_t3svd_retraction_second_order.py` to the research repo; fix the stale paths in
     `dev/glossary_naming_decisions*.md` (moot once they are folded and archived, item above). (Survey 26, O-32,
     O-49, O-51.)
+56a. **Lines past 120 columns since the backend moved into folders** (2026-12-06). The longer module paths pushed 251
+    lines past 120 columns: 244 of them by 13 characters or fewer, 167 of them docstring prose in the library (mostly
+    cross-references). Nothing fails. Nick, 2026-12-06: fine for now, to be considered for Part 3. Re-wrapping means
+    re-flowing about 200 docstring paragraphs, so the diff has to be read for diagrams and aligned comments. (The
+    move's plan and script: `dev/backend_folders/`, in the archive once swept.)
 
 #### 5h. Downstream: T3Polynomial's migration
 

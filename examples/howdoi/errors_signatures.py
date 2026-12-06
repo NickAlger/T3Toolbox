@@ -10,7 +10,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/errors.html
 import inspect
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_conversions
+from t3toolbox.backend.algebra import t3_conversions
 
 np.random.seed(0)
 tt = [np.random.randn(10, 1, 3), np.random.randn(11, 3, 2), np.random.randn(12, 2, 1)]

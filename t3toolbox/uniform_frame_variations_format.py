@@ -14,23 +14,23 @@ import t3toolbox.safety as safety_mod
 import functools as ft
 from dataclasses import dataclass
 
-import t3toolbox.backend.fv_conversions
-import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.fv_conversions
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
-import t3toolbox.corewise as cw
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.ufv_operations as ufv_operations
-import t3toolbox.backend.ufv_masking as masking
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.uniform_fitting as uniform_fitting
-from t3toolbox.backend.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.ufv_masking as masking
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
+from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
+from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
-import t3toolbox.backend.common as common
-from t3toolbox.backend.common import *
+import t3toolbox.backend.base.common as common
+from t3toolbox.backend.base.common import *
 
 
 __all__ = [
@@ -51,7 +51,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     Slot ``j`` of an edge is real iff its mask is ``True`` there; canonically a prefix, gappy in a padded frame's
     block layout. Held as a separate object so it can ride as jax ``aux_data``; hash/eq are **value-based** (the
-    :py:class:`~t3toolbox.backend.common.ValueHashedMasks` mixin) so a rebuilt-but-identical frame is the *same*
+    :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin) so a rebuilt-but-identical frame is the *same*
     jit cache key (no per-iteration recompile when the orthogonal frame is rebuilt in an optimization loop). The
     plain-layer :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks` pattern; see
     ``docs/contributor/uniform_pytree_composition.md``. (The physical ``shape`` is a separate static int tuple on
@@ -226,7 +226,7 @@ class UT3Frame(common.ExplicitEquality):
         """Max deviation of the (masked) frame supercores from orthonormality, **per stack element**
         (uniform analog of :py:attr:`~t3toolbox.frame_variations_format.T3Frame.orthogonality_residual`;
         masked-Gram over the four senses -- see
-        :py:func:`~t3toolbox.backend.ufv_operations.ufv_frame_orthogonality_residual`). **cached**."""
+        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual`). **cached**."""
         return ufv_operations.ufv_frame_orthogonality_residual(self.data)
 
     @staticmethod
@@ -307,7 +307,7 @@ class UT3Frame(common.ExplicitEquality):
         """Relative mismatch between the left- and right-canonical reconstructions of the base point,
         ``||T(D, L) - T(D, R)|| / max(1, ||T(D, R)||)``, **per stack element** (uniform analog of
         :py:attr:`~t3toolbox.frame_variations_format.T3Frame.consistency_residual`; through the cores, no
-        dense tensor -- see :py:func:`~t3toolbox.backend.ufv_operations.ufv_frame_consistency_residual`).
+        dense tensor -- see :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_consistency_residual`).
         **cached**."""
         return ufv_operations.ufv_frame_consistency_residual(self.data)
 
@@ -542,7 +542,7 @@ class UT3Frame(common.ExplicitEquality):
 class UT3VariationsMasks(common.ValueHashedMasks):
     """The static rank structure of a :py:class:`UT3Variations`: its four boolean edge masks.
 
-    Value-hashed (the :py:class:`~t3toolbox.backend.common.ValueHashedMasks` mixin) so a rebuilt-but-
+    Value-hashed (the :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin) so a rebuilt-but-
     identical holder is the same jit cache key. NOTE: the left/right masks are ``(d,)`` here (not
     ``(d+1,)`` as on :py:class:`UT3FrameMasks`) -- a variation occupies one TT slot, not a boundary edge.
     """
@@ -1327,7 +1327,7 @@ class UT3FrameWeights(common.ExplicitEquality):
         """Elementwise ``1/w`` on the real slots of all four families (e.g. the inverse-singular-value /
         Grasedyck-Kramer metric); the padding stays a canonical, **finite** zero rather than becoming
         ``inf``. Masks unchanged. See
-        :py:func:`~t3toolbox.backend.ufv_operations.ufv_reciprocal_weights`."""
+        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights`."""
         return _frame_weights_from_data(ufv_operations.ufv_reciprocal_weights(self.data))
 
     def sqrt(self) -> 'UT3FrameWeights':
@@ -1505,7 +1505,7 @@ def ufv_absorb_weights(variations: UT3Variations, weights: UT3FrameWeights) -> U
 
     The ``C``-stacked metric broadcasts over the variations' ``K`` for free. Uniform twin of
     :py:func:`t3toolbox.frame_variations_format.fv_absorb_weights`; see
-    :py:func:`~t3toolbox.backend.ufv_operations.ufv_absorb_weights`."""
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights`."""
     if not weights.is_consistent_with(variations):
         raise ValueError(
             'Inconsistent (UT3Variations, UT3FrameWeights) pair in absorb_weights.\n'
@@ -1549,7 +1549,7 @@ if common.jax_available:
 
 
 # --------------------------------------------------------------------------------------------------
-# The aligned padded frame (frontend twins of backend.uniform_padded_frames)
+# The aligned padded frame (frontend twins of backend.algebra.uniform_padded_frames)
 # --------------------------------------------------------------------------------------------------
 def _frame_of(
         frame_data:  typ.Tuple,   # uniform frame .data (any mask pattern)

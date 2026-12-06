@@ -21,25 +21,25 @@ from __future__ import annotations
 
 import numpy as np
 import typing as typ
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 import functools as ft
 from dataclasses import dataclass
 
 import t3toolbox.uniform_frame_variations_format as ubv
-import t3toolbox.backend.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.safety as safety
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.ufv_conversions as ufv_conversions
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.ufv_operations as ufv_operations
-import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.utv_sampling as utv_sampling
-from t3toolbox.backend.common import *
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.sampling.utv_sampling as utv_sampling
+from t3toolbox.backend.base.common import *
 
 __all__ = [
     'UT3Tangent',
@@ -344,7 +344,7 @@ class UT3Tangent(common.ExplicitEquality):
         orthonormal, gauged frame). ``weights`` is frame-like: its stack must equal the frame's ``C``
         (checked -- :py:func:`~t3toolbox.uniform_frame_variations_format.check_ufw_pair`), and it
         broadcasts over ``K``. Backend twin:
-        :py:func:`~t3toolbox.backend.utv_operations.ufv_weighted_norm`.
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm`.
         """
         ubv.check_ufw_pair(self.frame, weights)
         return utv_operations.ufv_weighted_norm(self.variations.data, weights.data,
@@ -355,7 +355,7 @@ class UT3Tangent(common.ExplicitEquality):
         """The **weighted** coordinate inner product ``<absorb(W, self), absorb(W, other)>`` w.r.t. one
         metric ``weights``. The same-tangent-space precondition is checked, as is the frame-like stack of
         ``weights``; vectorized over the stack (returns shape ``K + C``). Backend twin:
-        :py:func:`~t3toolbox.backend.utv_operations.ufv_weighted_inner`."""
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner`."""
         self._check_same_tangent_space(other)
         ubv.check_ufw_pair(self.frame, weights)
         return utv_operations.ufv_weighted_inner(self.variations.data, other.variations.data,
@@ -411,7 +411,7 @@ class UT3Tangent(common.ExplicitEquality):
 
         An ``int`` when unstacked (``C == ()``), else an int array of shape ``C``. Computed from the
         structurally-minimal ranks (gauge already quotiented); see
-        :py:func:`~t3toolbox.backend.ranks.compute_manifold_dim`. Masks are host numpy, so the ranks --
+        :py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`. Masks are host numpy, so the ranks --
         and this dimension -- are host quantities (a small loop over the frame stack, computed once)."""
         down = np.asarray(self.frame.down_ranks)    # (d,)   + C
         left = np.asarray(self.frame.left_ranks)    # (d+1,) + C
@@ -461,7 +461,7 @@ class UT3Tangent(common.ExplicitEquality):
         """Max gauge-condition violation **relative to the tangent's scale**, per stack element (shape =
         variation stack ``K+C``; atol-independent; **cached**). The expensive part of :py:meth:`is_gauged` -- a
         fixed tangent reused across an inner loop (e.g. the safe-mode GAUGE precondition of the manifold inner
-        product) is contracted once. See :py:func:`~t3toolbox.backend.utv_operations.utv_gauge_residual`.
+        product) is contracted once. See :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_gauge_residual`.
 
         The scale is the ragged twin's (:py:attr:`T3Tangent.gauge_residual
         <t3toolbox.manifold.T3Tangent.gauge_residual>`): a tangent built by ``+``/``-``/scalar ``*`` /
@@ -490,7 +490,7 @@ class UT3Tangent(common.ExplicitEquality):
         The Tucker and TT ranks are (roughly) doubled (masks double via concatenation). With
         ``include_shift=True`` the result represents ``base point + v`` (used by retraction). The uniform
         mirror of :py:meth:`T3Tangent.to_t3`; see
-        :py:func:`~t3toolbox.backend.utv_operations.utv_to_ut3` (Appendix A.3.1)."""
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3` (Appendix A.3.1)."""
         tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(
             self.frame.data, self.variations.data, include_shift=include_shift)
         return ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(tucker_mask, tt_mask))
@@ -569,7 +569,7 @@ class UT3Tangent(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.uniform_tucker_tensor_train as ut3
         >>> import t3toolbox.uniform_manifold as ut3m
-        >>> import t3toolbox.backend.probing as t3p
+        >>> import t3toolbox.backend.sampling.probing as t3p
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
@@ -1237,7 +1237,7 @@ class UniformCorewiseGeometry:
 
         Recovers the point ``(B, G)`` from ``p.frame`` (which :py:meth:`frame` built as ``(B, G, G, G)``) and
         adds the variations. ``p`` must be a corewise tangent (a frame from :py:meth:`frame`). See
-        :py:func:`~t3toolbox.backend.utv_operations.utv_corewise_retract`."""
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_retract`."""
         return _ut3_from_data(utv_operations.utv_corewise_retract(p.frame.data, p.variations.data))
 
 

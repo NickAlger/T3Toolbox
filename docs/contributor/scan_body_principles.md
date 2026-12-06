@@ -133,7 +133,7 @@ device was default then — a constant built during a CPU call would be reused o
 costs nothing (it is traced once and folded into the jaxpr) and removes the whole class of problem.
 
 A related pattern, not a precedent: the uniform aligned loop's whole-loop jit
-(`backend.uniform_padded_frames._ufv_aligned_loop_kernel`) binds its statics to its loop bodies with one
+(`backend.algebra.uniform_padded_frames._ufv_aligned_loop_kernel`) binds its statics to its loop bodies with one
 `functools.partial` *inside* the single jit, where every binding is traced once per compile and no fresh object
 reaches a cache key. That binding is accepted in this instance only and sets no precedent for other loop bodies;
 new bodies follow principles 1–4. Its bound statics carry one host-side slot, `clock` (2026.5.0, for the geometry

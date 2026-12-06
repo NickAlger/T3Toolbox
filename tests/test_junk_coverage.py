@@ -37,14 +37,14 @@ import t3toolbox.uniform_manifold as um
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as fopt
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.sampling_variables as sv
-import t3toolbox.backend.ut3_sampling as ut3s
-import t3toolbox.backend.utv_sampling as utvs
-import t3toolbox.backend.data_preparation as prep
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ut3_conversions as u3c
-from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.sampling.ut3_sampling as ut3s
+import t3toolbox.backend.sampling.utv_sampling as utvs
+import t3toolbox.backend.sampling.data_preparation as prep
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ut3_conversions as u3c
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 
 import _hostile
 from _hostile import edge

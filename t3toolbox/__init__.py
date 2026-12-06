@@ -9,7 +9,7 @@ This package root re-exports the **frontend** surface: the tensor classes (ragge
 per-mode object ``PackedVectors``, the frame/variations/tangent classes, the geometry singletons, the local model
 (``local_model``, ``LocalModel``, the least-squares ``LeastSquaresOracle`` and the frontend ``LeastSquaresBatch``), and
 the optimizers. **Backend users import submodules explicitly** (e.g.
-``from t3toolbox.backend import probing``) -- the backend is namespaced by module and
+``from t3toolbox.backend.sampling import probing``) -- the backend is namespaced by module and
 deliberately not re-exported here. Naming conventions: ``docs/naming_conventions.md``.
 """
 from t3toolbox.tucker_tensor_train import (

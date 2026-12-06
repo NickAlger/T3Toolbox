@@ -16,7 +16,7 @@ relative-error table ``‖S(x)_ij − y_ij‖ / ‖y_ij‖`` per ``(mode, order)
 
 The per-iteration records are also returned in ``stats['diagnostics']`` (the same data, for plotting).
 Everything here is a thin convenience over the **backend** display: a raw-``.data`` user gets the identical
-output via ``backend.optimizer_display.make_newton_display`` + ``backend.optimizers.newton_cg`` (no frontend).
+output via ``backend.optimization.optimizer_display.make_newton_display`` + ``backend.optimization.optimizers.newton_cg`` (no frontend).
 
 Run from the repo root:  ``python examples/fit_probe_display.py``
 (or with ``PYTHONPATH`` set to the repo root from elsewhere).

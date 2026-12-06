@@ -13,7 +13,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.optimizers as topt
-from t3toolbox.backend.common import jax_available
+from t3toolbox.backend.base.common import jax_available
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd
@@ -101,7 +101,7 @@ class TestFrontendOptimizers(unittest.TestCase):
     def test_newton_cg_use_jit_returns_jax(self):
         """use_jit=True auto-converts the numpy inputs to jax through the adapter and returns a jax-backed
         TuckerTensorTrain (the 'opting into jit = opting into jax world' contract)."""
-        from t3toolbox.backend.common import is_jax_ndarray
+        from t3toolbox.backend.base.common import is_jax_ndarray
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
         x, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0, use_jit=True, max_newton=3)
         self.assertIsInstance(x, t3.TuckerTensorTrain)
@@ -322,7 +322,7 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         """S3: identity regularization on the uniform layer (1) matches the ragged reg fit exactly (the
         equivalence contract), (2) shrinks the solution, and (3) is robust to garbage in the input padding
         (the §7 tripwire) -- 1e6 written into the masked-out padding must not change the fit."""
-        import t3toolbox.backend.ut3_masking as ut3mask
+        import t3toolbox.backend.algebra.ut3_masking as ut3mask
         lam = 0.1
         xr0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
         xu0 = ut3.UniformTuckerTensorTrain.from_t3(xr0)
@@ -467,7 +467,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
     def test_gradient_matches_frontend_local_model(self):
         """The backend model at the setup's cores has the frontend local model's gradient (and the dense one)."""
         import t3toolbox.fitting as fitting
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         s = topt._setup(t3m.MANIFOLD, self.batch, self.x0, 'newton_cg')
         g_tucker, g_tt = bopt.local_model(s.geom, self.oracle, s.batch, s.x0_cores).gradient
         model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, self.x0)
@@ -516,7 +516,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         optimizer takes the same bad batch without a check (it fails later, inside the engine, or not at all)."""
         from unittest import mock
         from t3toolbox.fitting import LeastSquaresBatch
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         bad = LeastSquaresBatch('apply', (), self.ww[:2], self.b)                    # two vectors for a 3-mode tensor
         calls = (('newton_cg', lambda: topt.newton_cg(t3m.MANIFOLD, self.oracle, bad, self.x0, max_newton=1)),
                  ('gradient_descent', lambda: topt.gradient_descent(t3m.MANIFOLD, self.oracle, bad, self.x0, n_iter=1)))
@@ -542,7 +542,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         """Every backend newton_cg option is an explicit frontend keyword with the backend's default, and every
         keyword T3Polynomial passes is among them."""
         import inspect
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         front = inspect.signature(topt.newton_cg).parameters
         back = inspect.signature(bopt.newton_cg).parameters
         self.assertFalse(any(p.kind is inspect.Parameter.VAR_KEYWORD for p in front.values()))
@@ -558,7 +558,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
     def test_newton_cg_forwards_each_keyword(self):
         """Each solver keyword reaches the backend loop with the value passed (none dropped or swapped)."""
         from unittest import mock
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         opts = dict(max_newton=7, gtol_rel=3e-5, cg_maxiter=11, c_armijo=2e-3, on_line_search_failure='accept',
                     g0_reference='warm_start', g0norm_newton=5.0, g0norm_cg=4.0, cg_forcing_power=0.75,
                     use_jit=False, hessian='exact', curvature_damping=1e-4, step_control='trust_region',
@@ -574,7 +574,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         backend as ``timing=True`` only when set; a numpy bool is a bool."""
         import inspect
         from unittest import mock
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         front = inspect.signature(topt.newton_cg).parameters
         names = list(front)
         self.assertEqual(names[names.index('timing') - 1], 'cone_seed')
@@ -628,7 +628,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
 
 
 def bgeo_manifold():
-    import t3toolbox.backend.geometry as bgeo
+    import t3toolbox.backend.optimization.geometry as bgeo
     return bgeo.ManifoldGeometryOps()
 
 
@@ -661,8 +661,8 @@ def _twin(geometry, oracle, batch, x0):
     """The backend twin of a frontend call, built independently of ``optimizers._setup``: the backend geometry
     (shared: ``with_sharing``), ``x0`` reduced to minimal ranks (on a manifold geometry; always on the uniform
     layer), the batch packed for a uniform ``x0``."""
-    import t3toolbox.backend.geometry as bgeo
-    import t3toolbox.backend.uniform_fitting as ufit
+    import t3toolbox.backend.optimization.geometry as bgeo
+    import t3toolbox.backend.optimization.uniform_fitting as ufit
     import t3toolbox.shared_geometry as sg
     sharing = geometry.sharing if isinstance(geometry, sg.SharedGeometry) else None
     base = geometry.base if isinstance(geometry, sg.SharedGeometry) else geometry
@@ -683,8 +683,8 @@ def _restart_problem(W):
     """T21's set-up (tests/backend/test_curvature.py, c24's template): probe derivatives of order 2 with
     omega = [1, .5, .25], 5 % noise, a rank-4 target; level 1 fitted at rank 2 to 1e-10, then zero-padded to rank 3.
     Returns (oracle, batch, restart)."""
-    import t3toolbox.backend.optimizers as bopt
-    import t3toolbox.backend.geometry as bgeo
+    import t3toolbox.backend.optimization.optimizers as bopt
+    import t3toolbox.backend.optimization.geometry as bgeo
     rng = np.random.default_rng(7)
     np.random.seed(7)
     shape = (6, 6, 6)
@@ -705,9 +705,9 @@ def _shared_restart_problem(W):
     """T22's set-up (tests/backend/test_curvature.py): ``_restart_problem`` on ``shared_manifold((0, 0, 1))`` -- a
     tied rank-4 target, a shared rank-2 fit (30 Gauss-Newton steps), zero-padded to rank 3 with ``resize(...,
     sharing=)``. Returns (oracle, batch, restart)."""
-    import t3toolbox.backend.optimizers as bopt
-    import t3toolbox.backend.geometry as bgeo
-    import t3toolbox.backend.sharing as bsharing
+    import t3toolbox.backend.optimization.optimizers as bopt
+    import t3toolbox.backend.optimization.geometry as bgeo
+    import t3toolbox.backend.algebra.sharing as bsharing
     rng = np.random.default_rng(7)
     np.random.seed(7)
     shape, labels = (6, 6, 6), (0, 0, 1)
@@ -734,7 +734,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         """The frontend newton_cg is the backend newton_cg on its backend twin's geometry, batch
         and x0, bit for bit, for the exact Hessian with each step control, a damping, a radius and a forcing
         power, and for Gauss-Newton; and the uniform Gauss-Newton run likewise."""
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         import t3toolbox.uniform_tucker_tensor_train as ut3
         import t3toolbox.uniform_manifold as ut3m
         oracle, batch, restart = _restart_problem(40)
@@ -794,7 +794,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         corewise geometry, ``tr_radius0`` with the line search, an unknown ``step_control``; the exact Hessian
         runs on both shared geometries (the shared manifold's tied lift: S7) and on their uniform twins (S9)."""
         import t3toolbox.shared_geometry as sg
-        import t3toolbox.backend.sharing as bsharing
+        import t3toolbox.backend.algebra.sharing as bsharing
         oracle, batch, restart = _restart_problem(30)
         call = lambda geom, x, **kw: topt.newton_cg(geom, oracle, F.frontend_batch(batch, x), x,
                                                      max_newton=3, **kw)
@@ -832,7 +832,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         zero group-spectrum level (``lift_sigma_min == 0``), every iterate tied; the run is the backend run on
         its backend twin (``_twin``), bit for bit. |W| = 40 here (the backend T22 uses 60); observed 8
         outer steps, 0 rejected, 31 CG iterations."""
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         import t3toolbox.shared_geometry as sg
         oracle, batch, restart = _shared_restart_problem(40)
         geom = sg.shared_manifold((0, 0, 1))
@@ -858,7 +858,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         frames legitimately differ (``docs/uniform_equivalence_contract.md``) -- but it reaches the same minimizer.
         |W| = 40 (the ragged frontend twin above); observed 11 outer steps, 0 rejected, 44 CG iterations (ragged
         8 / 0 / 31), the same final objective."""
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         import t3toolbox.shared_geometry as sg
         oracle, batch, restart = _shared_restart_problem(40)
         urestart = ut3.UniformTuckerTensorTrain.from_t3(restart)
@@ -914,7 +914,7 @@ class TestFrontendExactNewtonPlainKinds(unittest.TestCase):
         self._converges_and_is_the_backend_run('entries')
 
     def _converges_and_is_the_backend_run(self, kind):
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         sample, data, x0 = _plain_fit_problem(kind)
         weight = [0.5, 1.0, 2.0] if kind == 'probe' else None
         oracle, batch = F.old_vocabulary(kind, sample, data, x0.shape, weight=weight)
@@ -973,7 +973,7 @@ class TestFrontendExactNewtonDerivativeKinds(unittest.TestCase):
         self._converges_and_is_the_backend_run('entries_derivatives')
 
     def _converges_and_is_the_backend_run(self, kind):
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         sample, data, x0 = _derivative_fit_problem(kind)
         weight = [1.0, 0.5, 0.25]
         oracle, batch = F.old_vocabulary(kind, sample, data, x0.shape, order=2, weight=weight)
@@ -1039,7 +1039,7 @@ class TestFrontendSwitchNewton(unittest.TestCase):
         """The four keywords close the signature after ``timing``, keyword-only, default ``None``, in the backend's
         order."""
         import inspect
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         front = inspect.signature(topt.newton_cg).parameters
         back = inspect.signature(bopt.newton_cg).parameters
         self.assertEqual(list(front)[-5:], ['timing', *self.NAMES])
@@ -1090,7 +1090,7 @@ class TestFrontendSwitchNewton(unittest.TestCase):
         dropped, swapped or converted), beside the mode and the solver options; each alone is forwarded alone, a zero
         included; unset, none is forwarded, in every mode."""
         from unittest import mock
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         stub = lambda geom, oracle, batch, x0, reg, **kw: (x0, {})
         opts = dict(hessian='Switch', switch_tau=0.125, switch_k=3, switch_cg_forcing_power=0.875, switch_track='All',
                     step_control='line_search', cg_forcing_power=0.75)
@@ -1120,7 +1120,7 @@ class TestFrontendSwitchNewton(unittest.TestCase):
         Gauss-Newton-phase row, the mark on one."""
         import contextlib
         import io
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         oracle, batch, x0 = _switch_problem()
         for layer, geometry, x, kw, track in (
                 ('ragged', t3m.MANIFOLD, x0, {}, 'countable'),
@@ -1238,7 +1238,7 @@ class TestReview4aChecks(unittest.TestCase):
         and so is a ragged batch on a uniform point (E2)."""
         from unittest import mock
         import t3toolbox.fitting as fitting
-        import t3toolbox.backend.fitting as bfit
+        import t3toolbox.backend.optimization.fitting as bfit
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
         packed = self.batch.pack(N=ux.N)
         for x, batch in ((self.x, self.batch), (ux, packed)):
@@ -1251,7 +1251,7 @@ class TestReview4aChecks(unittest.TestCase):
                     self.assertEqual(isinstance(out.sample, (tuple, list)), x is self.x)
         for x, backend_batch in ((self.x, self.batch.data), (ux, packed.data)):
             with self.subTest(refused='E1', layer=type(x).__name__):
-                with self.assertRaisesRegex(TypeError, r"^newton_cg: the batch is a t3toolbox\.backend\.fitting\."
+                with self.assertRaisesRegex(TypeError, r"^newton_cg: the batch is a t3toolbox\.backend\.optimization\.fitting\."
                                                        r"LeastSquaresBatch, the backend's; the frontend takes"):
                     fitting.prepare_batch(backend_batch, x, 'newton_cg')
         with self.subTest(refused='E2'):
@@ -1585,7 +1585,7 @@ class TestTheTranslation(unittest.TestCase):
         mode's array checked against its real size); K1 part 4's translation unpacks it first (P4-5), which restores
         the released run: the ragged dataset's, bitwise (the losses and the result's cores). Plain probe and probe
         derivatives, weighted."""
-        from t3toolbox.backend.packing import pack_vectors
+        from t3toolbox.backend.sampling.packing import pack_vectors
         for kind, n, weight in (('probe', 0, [1., 2., .5]), ('probe_derivatives', 1, [[1., .5], [2., .3], [.7, 1.1]])):
             sample, data = _tr_problem(kind, n)
             ux0 = _tr_x0(uniform=True)
@@ -1702,7 +1702,7 @@ class TestFrontendOnlyAndUserOracles(unittest.TestCase):
 
     def test_a_user_batch_without_a_draw(self):
         from unittest import mock
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         from t3toolbox.fitting import LeastSquaresOracle
         _, _, batch, x0 = self._apply_fit()
         oracle = LeastSquaresOracle()
@@ -1725,7 +1725,7 @@ class TestFrontendOnlyAndUserOracles(unittest.TestCase):
         ``f_resolution`` never asks for it, reads the floor ``eps (|f| + |rho|)`` with ``eps`` of ``f``'s dtype, and is
         the backend run on the same oracle (the frontend forwards the oracle)."""
         from unittest import mock
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         _, _, batch, x0 = self._apply_fit()
         oracle = _NoResolutionOracle()
         asked = []
@@ -1770,7 +1770,7 @@ class _NoDrawBatch:
     the default draw cannot use it.'''
 
     def __init__(self, kind, order, sample, y):
-        from t3toolbox.backend.fitting import LeastSquaresBatch
+        from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
         self._batch = LeastSquaresBatch(kind, order, sample, y)
 
     def __getattr__(self, name):

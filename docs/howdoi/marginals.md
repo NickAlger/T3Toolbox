@@ -14,17 +14,17 @@ section its heading links to. Frontend: `x` is an object. Backend: `x` is the ra
 
 | To compute | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Sum over some modes | [`x.sum(axis=(1, 2))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum), ragged only | [`t3_sum(x, axis=(1, 2))`](#t3toolbox.backend.t3_operations.t3_sum) | [`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3), then `t3_sum` |
-| Sum over all modes | [`x.sum()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum) | `t3_sum(x)` | [`ut3_full_sum(x)`](#t3toolbox.backend.ut3_sampling.ut3_full_sum) |
+| Sum over some modes | [`x.sum(axis=(1, 2))`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum), ragged only | [`t3_sum(x, axis=(1, 2))`](#t3toolbox.backend.algebra.t3_operations.t3_sum) | [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3), then `t3_sum` |
+| Sum over all modes | [`x.sum()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum) | `t3_sum(x)` | [`ut3_full_sum(x)`](#t3toolbox.backend.sampling.ut3_sampling.ut3_full_sum) |
 | Mean | `x.sum() / math.prod(x.shape)`; `x.sum(axis=1) / x.shape[1]` ragged only | the sum divided by the mode sizes | the sum divided by the mode sizes |
 | Weight each mode | scale the Tucker cores, or [`x * W`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__); ragged only (uniform: via `to_t3`) | `(tuple(B * w for B, w in zip(x[0], ws)), x[1])` | multiply the Tucker supercore by the weights, zero-padded to `(d, N)` |
-| Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(x, W)`](#t3toolbox.backend.ut3_linalg.ut3_inner) |
-| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)`.`[`squash_tails()`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.utv_operations.utv_to_ut3), then [`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails), first |
+| Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(x, W)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
+| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)`.`[`squash_tails()`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3), then [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), first |
 
 On uniform objects the frontend partial sum raises; convert with `to_t3` first. In the backend, `W`
 is the raw data of a rank-1 T3, from
-[`t3_from_canonical`](#t3toolbox.backend.t3_conversions.t3_from_canonical) (uniform: then
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3)); weighting then summing needs no `W`.
+[`t3_from_canonical`](#t3toolbox.backend.algebra.t3_conversions.t3_from_canonical) (uniform: then
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3)); weighting then summing needs no `W`.
 
 Two neighbours are different operations. [`sum_stack`](stacking.md#sum-over-the-stack) adds the
 elements of a stack to each other, not the entries of a tensor. Contracting every mode with a
@@ -345,15 +345,15 @@ The frontend `sum` delegates to plain functions on the raw arrays.
 
 Complete program: [marginals_backend_t3.py](../../examples/howdoi/marginals_backend_t3.py)
 
-[`t3_sum`](#t3toolbox.backend.t3_operations.t3_sum) takes the pair `(tucker_cores, tt_cores)` and
+[`t3_sum`](#t3toolbox.backend.algebra.t3_operations.t3_sum) takes the pair `(tucker_cores, tt_cores)` and
 returns the same kind of pair, or a number when every mode is summed. Weighting is a multiply on
 the Tucker cores:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_conversions, t3_linalg, t3_operations, tv_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import t3_conversions, t3_linalg, t3_operations, tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x_object = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -379,7 +379,7 @@ True
 True
 ```
 
-For a tangent vector, [`tv_to_t3`](#t3toolbox.backend.tv_operations.tv_to_t3) gives the cores of
+For a tangent vector, [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) gives the cores of
 a T3 first:
 
 ```python
@@ -399,17 +399,18 @@ True
 
 Complete program: [marginals_backend_uniform.py](../../examples/howdoi/marginals_backend_uniform.py)
 
-[`ut3_full_sum`](#t3toolbox.backend.ut3_sampling.ut3_full_sum) takes
+[`ut3_full_sum`](#t3toolbox.backend.sampling.ut3_sampling.ut3_full_sum) takes
 `(tucker_supercore, tt_supercore, shape, masks)`. The Tucker supercore has shape `(d, n, N)`, with
 every mode padded to the largest size `N` (and stack axes after `d`, if any), so pad the weights to
 `(d, N)` with zeros and reshape them to broadcast. For a partial sum, convert with
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3) and use `t3_sum`.
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3) and use `t3_sum`.
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, ut3_sampling, utv_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.sampling import ut3_sampling
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x_object = t3t.UniformTuckerTensorTrain.from_t3(
@@ -443,9 +444,9 @@ True
 True
 ```
 
-For a tangent vector, [`utv_to_ut3`](#t3toolbox.backend.utv_operations.utv_to_ut3) gives the
+For a tangent vector, [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) gives the
 supercores of a uniform T3 first. The full sum is right on them as they are; `ut3_inner` needs
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails) first:
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) first:
 
 ```python
 point = t3t.UNIFORM_MANIFOLD.frame(x_object)
@@ -513,26 +514,26 @@ Tangent vectors: [`T3Tangent.to_t3`](#t3toolbox.manifold.T3Tangent.to_t3),
 [`UNIFORM_MANIFOLD.frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
 [`UNIFORM_MANIFOLD.randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn)
 
-Backend, ragged. [`t3_operations`](#t3toolbox.backend.t3_operations):
-[`t3_sum`](#t3toolbox.backend.t3_operations.t3_sum).
-[`t3_linalg`](#t3toolbox.backend.t3_linalg):
-[`t3_inner_product`](#t3toolbox.backend.t3_linalg.t3_inner_product).
-[`t3_conversions`](#t3toolbox.backend.t3_conversions):
-[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense),
-[`t3_from_canonical`](#t3toolbox.backend.t3_conversions.t3_from_canonical).
-[`tv_operations`](#t3toolbox.backend.tv_operations):
-[`tv_to_t3`](#t3toolbox.backend.tv_operations.tv_to_t3),
-[`tv_to_dense`](#t3toolbox.backend.tv_operations.tv_to_dense)
+Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
+[`t3_sum`](#t3toolbox.backend.algebra.t3_operations.t3_sum).
+[`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
+[`t3_inner_product`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product).
+[`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions):
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
+[`t3_from_canonical`](#t3toolbox.backend.algebra.t3_conversions.t3_from_canonical).
+[`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
+[`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3),
+[`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense)
 
-Backend, uniform. [`ut3_sampling`](#t3toolbox.backend.ut3_sampling):
-[`ut3_full_sum`](#t3toolbox.backend.ut3_sampling.ut3_full_sum).
-[`ut3_linalg`](#t3toolbox.backend.ut3_linalg):
-[`ut3_inner`](#t3toolbox.backend.ut3_linalg.ut3_inner).
-[`ut3_operations`](#t3toolbox.backend.ut3_operations):
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails).
-[`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3),
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3),
-[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense).
-[`utv_operations`](#t3toolbox.backend.utv_operations):
-[`utv_to_ut3`](#t3toolbox.backend.utv_operations.utv_to_ut3)
+Backend, uniform. [`ut3_sampling`](#t3toolbox.backend.sampling.ut3_sampling):
+[`ut3_full_sum`](#t3toolbox.backend.sampling.ut3_sampling.ut3_full_sum).
+[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
+[`ut3_inner`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner).
+[`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
+[`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
+[`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)

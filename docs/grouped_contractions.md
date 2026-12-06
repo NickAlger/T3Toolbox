@@ -1,11 +1,11 @@
 # Grouped einsum — the `contract` interpreter
 
-`backend.contractions.contract` is an einsum whose **UPPERCASE letters each stand for a *group* of
+`backend.base.contractions.contract` is an einsum whose **UPPERCASE letters each stand for a *group* of
 zero or more axes**:
 
 ```python
 >>> import numpy as np
->>> from t3toolbox.backend.contractions import contract
+>>> from t3toolbox.backend.base.contractions import contract
 >>> rng = np.random.default_rng(0)
 >>> A, x = rng.standard_normal((2, 4, 3)), rng.standard_normal((5, 2, 3))
 

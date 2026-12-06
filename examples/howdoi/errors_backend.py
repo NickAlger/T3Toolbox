@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/errors.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_conversions, t3_operations
+from t3toolbox.backend.algebra import t3_conversions, t3_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data  # (tucker_cores, tt_cores)
@@ -29,7 +29,7 @@ actual = (tuple(B.shape for B in bad[0]), tuple(G.shape for G in bad[1]))
 print(expected[0])
 print(actual[0])
 
-from t3toolbox.backend import fv_operations
+from t3toolbox.backend.algebra import fv_operations
 
 point = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 other = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))

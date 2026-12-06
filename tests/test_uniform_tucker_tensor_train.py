@@ -6,7 +6,7 @@ import unittest
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.packing as packing
+import t3toolbox.backend.sampling.packing as packing
 
 np.random.seed(0)
 norm = np.linalg.norm
@@ -546,8 +546,8 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
     # ---- backend-only path: constructors/IO reproducible on raw .data ----
     def test_constructors_backend_only(self):
         # every constructor/IO frontend method is a thin wrapper over a ut3_constructors backend function
-        import t3toolbox.backend.ut3_constructors as bc
-        import t3toolbox.backend.ut3_conversions as conv
+        import t3toolbox.backend.algebra.ut3_constructors as bc
+        import t3toolbox.backend.algebra.ut3_conversions as conv
         z = bc.ut3_zeros((5, 6, 7), (3, 4, 2), (1, 3, 2, 1))
         self.assertEqual(float(norm(conv.ut3_to_dense(z))), 0.0)
         self.assertEqual(z[2], (5, 6, 7))   # .data[2] is the static int-tuple shape
@@ -569,10 +569,10 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
 
     # ---- backend-only path: every frontend op is reproducible on the raw .data tuple ----
     def test_backend_only_on_data(self):
-        import t3toolbox.backend.ut3_conversions as conv
-        import t3toolbox.backend.ut3_orthogonalization as bo
-        import t3toolbox.backend.ut3_operations as bops
-        import t3toolbox.backend.ut3_linalg as bl
+        import t3toolbox.backend.algebra.ut3_conversions as conv
+        import t3toolbox.backend.algebra.ut3_orthogonalization as bo
+        import t3toolbox.backend.algebra.ut3_operations as bops
+        import t3toolbox.backend.algebra.ut3_linalg as bl
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         y = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
@@ -735,7 +735,7 @@ class TestStructuralGuards(unittest.TestCase):
         except ImportError:
             self.skipTest('jax not installed')
         mn = self.ux.to_jax().minimal_ranks
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         for fam in mn:
             self.assertTrue(common.is_numpy_ndarray(np.asarray(fam)))
             self.assertFalse(common.tree_contains_jax((fam,)))
@@ -906,9 +906,9 @@ class TestUt3svdSupercores(unittest.TestCase):
 
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.ut3_svd as usvd
-        import t3toolbox.backend.ut3_masking as um
-        import t3toolbox.backend.ut3_conversions as uc
+        import t3toolbox.backend.algebra.ut3_svd as usvd
+        import t3toolbox.backend.algebra.ut3_masking as um
+        import t3toolbox.backend.algebra.ut3_conversions as uc
         self.usvd, self.um, self.uc = usvd, um, uc
 
     def test_direct_call_matches_ragged(self):

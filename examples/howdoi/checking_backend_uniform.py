@@ -9,11 +9,11 @@ https://nickalger.github.io/T3Toolbox/howdoi/checking.html
 
 import numpy as np
 import t3toolbox as t3t
-import t3toolbox.corewise as cw
-from t3toolbox.backend import ut3_linalg, ut3_svd
-from t3toolbox.backend.ut3_operations import ut3_squash_tails
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.ut3_orthogonalization import ut3_orthogonality_residual
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import ut3_linalg, ut3_svd
+from t3toolbox.backend.algebra.ut3_operations import ut3_squash_tails
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_orthogonalization import ut3_orthogonality_residual
 
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(

@@ -3,7 +3,7 @@
 # Github: https://github.com/NickAlger/T3Toolbox
 """Frontend adapter for the geometry-agnostic optimizers.
 
-A thin wrapper over :py:mod:`t3toolbox.backend.optimizers` (where the algorithms live -- check-free, so a
+A thin wrapper over :py:mod:`t3toolbox.backend.optimization.optimizers` (where the algorithms live -- check-free, so a
 raw-``.data`` user can call them directly). Each optimizer takes ``(geometry, oracle, batch, x0, ...)``: the
 frontend geometry, the objective's **oracle** (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresOracle`), its **batch**
 of data (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresBatch`) and the start. This layer (1) takes the batch in
@@ -20,7 +20,7 @@ re-wraps the result. Design: ``docs/contributor/fitting_internals.md`` §"Backen
 * a **uniform** ``UniformTuckerTensorTrain`` x0 with a uniform geometry
   (``uniform_manifold.UNIFORM_MANIFOLD`` / ``UNIFORM_COREWISE``) -- the optimizer runs on the packed
   supercore pair (``lax.scan`` over the mode axis; the speed path). The uniform path requires a
-  **minimal-rank** start; it calls :py:func:`~t3toolbox.backend.uniform_fitting.uniform_minimal`
+  **minimal-rank** start; it calls :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal`
   transparently so a frontend user never meets that requirement.
 
 The geometry must match ``x0``'s representation (a uniform x0 with a ragged geometry, or vice versa, is a
@@ -29,8 +29,8 @@ structural error). The result is returned in the same representation as ``x0``.
 **``use_jit=True``** (an explicit kwarg on ``mc_sgd`` / ``adam`` / ``newton_cg``) opts into jax: the
 optimizer **auto-converts** ``x0`` and the batch onto jax and jit-compiles, so the result comes
 back **jax-backed** in jax's default float32 (enable jax x64 for float64); if jax is not installed it
-runs eager on numpy with a one-time warning (the jax-absent policy, ``backend.common.jax_or_warn``). See
-:py:func:`t3toolbox.backend.optimizers.newton_cg`.
+runs eager on numpy with a one-time warning (the jax-absent policy, ``backend.base.common.jax_or_warn``). See
+:py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
 
     >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, x0)       # ragged
     >>> # x_opt, stats = optimizers.newton_cg(UNIFORM_MANIFOLD, oracle, batch, ux0)  # uniform
@@ -49,19 +49,19 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.fitting as _fitting
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.optimizer_display as bdisp
-import t3toolbox.backend.uniform_fitting as uf
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.optimizer_display as bdisp
+import t3toolbox.backend.optimization.uniform_fitting as uf
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.safety as safety
-import t3toolbox.backend.common as common
-from t3toolbox.backend.fitting import LeastSquaresOracle
+import t3toolbox.backend.base.common as common
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle
 from t3toolbox.fitting import LeastSquaresBatch
 
 # Regularizers live in the backend (check-free; a raw-.data user constructs them directly) and are
 # re-exported here for frontend convenience -- neither user is privileged (``docs/contributor/fitting_internals.md`` §Regularization).
-from t3toolbox.backend.regularization import Regularizer, IdentityRegularizer
+from t3toolbox.backend.optimization.regularization import Regularizer, IdentityRegularizer
 
 __all__ = [
     'gradient_descent',
@@ -79,7 +79,7 @@ Point = typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]
 
 def _ragged_minimal(x0, sharing):
     """Reduce a ragged manifold start to minimal ranks (the SAME tensor) -- the mirror of
-    :py:func:`~t3toolbox.backend.uniform_fitting.uniform_minimal`. A non-minimal ``x0`` is legal, but the
+    :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal`. A non-minimal ``x0`` is legal, but the
     first retraction drops the redundant rank anyway, and an optimizer that allocates state at ``x0``'s
     core shapes (adam's moments) then broke at step 2. With ``sharing`` the SHARED-minimal notion applies.
     No-op when already minimal, so a minimal start is untouched (same gauge, same trajectory)."""
@@ -390,7 +390,7 @@ def gradient_descent(
         x0:       Point,                # initial point (any cores; the geometry orthogonalizes internally)
         regularizer: typ.Any = None,    # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
         g0_reference: typ.Optional[str] = None,   # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero' | 'warm_start' | 'cone'
-        **kwargs,                       # forwarded to backend.optimizers.gradient_descent (n_iter, gtol_rel, ...)
+        **kwargs,                       # forwarded to backend.optimization.optimizers.gradient_descent (n_iter, gtol_rel, ...)
 ) -> typ.Tuple[Point, dict]:            # (x_opt, stats)
     """Fit by steepest descent (Cauchy step + Armijo line search) on ``geometry``: minimize ``oracle``'s objective on
     ``batch`` (plus ``regularizer``'s ``ρ(x)``).
@@ -405,7 +405,7 @@ def gradient_descent(
     ``g0_reference='cone'`` and its six ``cone_*`` options (``cone_oversampling``, ``cone_oversampled_passes``,
     ``cone_max_passes``, ``cone_tol``, ``cone_alternate``, ``cone_seed``) reach the backend through ``**kwargs``;
     they are as in :py:func:`newton_cg`, and the alignment runs eagerly here. See
-    :py:func:`t3toolbox.backend.optimizers.gradient_descent`.
+    :py:func:`t3toolbox.backend.optimization.optimizers.gradient_descent`.
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -438,14 +438,14 @@ def mc_sgd(
         regularizer: typ.Any = None,    # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
         draw:     typ.Optional[typ.Callable] = None,  # custom draw(rng) -> a batch; None = the flat draw
         use_jit:  bool = False,         # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result; warns + runs eager if jax absent
-        **kwargs,                       # forwarded to backend.optimizers.mc_sgd (max_iter, check_every, ...)
+        **kwargs,                       # forwarded to backend.optimization.optimizers.mc_sgd (max_iter, check_every, ...)
 ) -> typ.Tuple[Point, dict]:
     """Manifold Cauchy SGD -- minibatched, tuning-free Cauchy step. Ragged or uniform ``x0`` (see
     :py:func:`gradient_descent`). Each step builds a model afresh on a drawn batch: the oracle scales the misfit to
     estimate the full one, and the ``regularizer`` is not scaled. A custom ``draw(rng)`` returns a batch of the full
     batch's kind and jet shape and in ``x0``'s form (packed for a uniform ``x0``: ``batch.take(...)`` of the packed
     batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
-    :py:func:`t3toolbox.backend.optimizers.mc_sgd`."""
+    :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`."""
     s = _setup(geometry, batch, x0, 'mc_sgd')
     x_cores, stats = bopt.mc_sgd(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
                                  draw=_frontend_draw(draw, batch, s.x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
@@ -463,13 +463,13 @@ def adam(
         regularizer: typ.Any = None,    # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
         draw:     typ.Optional[typ.Callable] = None,  # custom draw(rng) -> a batch; None = the flat draw
         use_jit:  bool = False,         # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result; warns + runs eager if jax absent
-        **kwargs,                       # forwarded to backend.optimizers.adam (lr, max_iter, ...)
+        **kwargs,                       # forwarded to backend.optimization.optimizers.adam (lr, max_iter, ...)
 ) -> typ.Tuple[Point, dict]:
     """Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is
     supported on. On a manifold geometry it runs with a ``RuntimeWarning``: ill-advised and unsupported (its moments
     are taken over the core entries, which depend on the gauge). Ragged or uniform ``x0`` (see
     :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
-    :py:func:`t3toolbox.backend.optimizers.adam`."""
+    :py:func:`t3toolbox.backend.optimization.optimizers.adam`."""
     if _fitting._is_manifold(geometry):
         warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
                       "are taken over the entries of the core representation, which have no meaning on the "
@@ -602,7 +602,7 @@ def newton_cg(
         switch_track:               typ.Optional[str]   = None,   # None = 'countable'; or 'all': the rows that track
 ) -> typ.Tuple[Point, dict]:
     """Inexact Riemannian Newton-CG with a line search or a trust region -- the manifold workhorse. Ragged or
-    uniform ``x0`` (see :py:func:`gradient_descent`). See :py:func:`t3toolbox.backend.optimizers.newton_cg`.
+    uniform ``x0`` (see :py:func:`gradient_descent`). See :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
 
     ``hessian`` picks the local model's Hessian: ``'gauss_newton'`` (the default) or ``'exact'``, the exact
     Riemannian Hessian -- the Gauss-Newton term plus the curvature term the Gauss-Newton model drops, which
@@ -617,7 +617,7 @@ def newton_cg(
     exact Hessian is implemented for every sampling kind, on every geometry (``MANIFOLD`` / ``COREWISE``, their
     uniform twins, and the shared wrappers of all four); it needs an oracle that supplies ``Kp`` (the
     least-squares oracle does). Details,
-    stop reasons and the trust-region rules: the backend :py:func:`t3toolbox.backend.optimizers.newton_cg`.
+    stop reasons and the trust-region rules: the backend :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
 
     Both stopping tests are relative to a reference ‖g0‖. By default (``g0_reference=None``) a manifold
     geometry uses the gradient norm at the **zero tensor of x0's ranks** -- the right scale after a
@@ -643,8 +643,8 @@ def newton_cg(
     (the ``½‖ω⊙r‖²`` data misfit vs ``ρ(x)``); both parts are on every record as ``misfit`` / ``regularization`` (the
     latter ``None`` when unregularized), in ``stats['history']`` (always) and ``stats['diagnostics']`` (when verbose).
     This is a thin convenience over the **backend** display -- a raw-``.data`` user builds the same callback with
-    :py:func:`t3toolbox.backend.optimizer_display.make_newton_display` and passes it as ``callback=`` to
-    :py:func:`t3toolbox.backend.optimizers.newton_cg`; this one hands the display the very batch the run uses (under
+    :py:func:`t3toolbox.backend.optimization.optimizer_display.make_newton_display` and passes it as ``callback=`` to
+    :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`; this one hands the display the very batch the run uses (under
     ``use_jit`` the converted one), so each row reads the residual the model's build computed. A custom ``callback``
     overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` in ``x0``'s form:
     packed with ``LeastSquaresBatch.pack`` for a uniform ``x0``).
@@ -653,7 +653,7 @@ def newton_cg(
     restarts Newton from ``x0`` = the previous level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of
     such a point is arbitrary on the new slots, so the first Gauss-Newton step can miss the directions the fit needs.
     ``padded_from=x_old`` builds iteration 0's frame by aligning the new slots with the misfit gradient
-    (:py:func:`t3toolbox.backend.optimizers.padded_start`; the ``padded_*`` options: ``padded_max_passes=0`` is the
+    (:py:func:`t3toolbox.backend.optimization.optimizers.padded_start`; the ``padded_*`` options: ``padded_max_passes=0`` is the
     hint-free padded frame). ``x_old`` must be ``x0``'s layer, shape, stack and padded ``N``; it is reduced to minimal
     ranks first, and a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe
     mode ``x0`` must equal ``x_old`` (the zero padding) and, with sharing, ``x_old``'s factors must be tied.
@@ -691,7 +691,7 @@ def newton_cg(
     clearly would have. With ``s`` the step taken (``αp`` on the line search, ``p`` in the trust region), ``Δf`` the
     objective's actual change, ``m_GN(s)`` the Gauss-Newton model's predicted change (``α·slope + ½α²·pHp`` in the
     row's fields) and ``⟨s, K s⟩`` the curvature term (the exact Hessian's quadratic form minus Gauss-Newton's;
-    :py:func:`t3toolbox.backend.optimizers.newton_cg` has it in full)::
+    :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg` has it in full)::
 
         m_N(s) = m_GN(s) + ½⟨s, K s⟩                      the exact model's predicted change: one curvature product
         e_GN   = |Δf − m_GN(s)|,   e_N = |Δf − m_N(s)|    how far each model missed
@@ -743,7 +743,7 @@ def newton_cg(
 
     *What it reports.* Each history row's ``hessian`` is the model that solved its step (``'gauss_newton'`` before the
     switch, ``'exact'`` from it on), and every row of a switch run carries five more fields
-    (:py:class:`t3toolbox.backend.optimizers.NewtonInfo`): ``switch_e_gn`` (each Gauss-Newton-phase step),
+    (:py:class:`t3toolbox.backend.optimization.optimizers.NewtonInfo`): ``switch_e_gn`` (each Gauss-Newton-phase step),
     ``switch_pKp`` and ``switch_e_n`` (each tracked step: the curvature product ``⟨p, K p⟩`` and ``e_N``),
     ``switch_count`` (the count after the row, in the Gauss-Newton phase) and ``switch_fired`` (``True`` on the row
     whose count reached ``switch_k``). ``stats`` gains ``'hessian'`` (``'switch'``), ``'switch_track'`` (the resolved
@@ -763,7 +763,7 @@ def newton_cg(
     row's ``wall_time`` window into phases and adds ``stats['timing']``. It changes no number: ``x`` and every other
     ``stats`` field are bitwise the untimed run's, the ``wall_time`` clock readings aside. A row's phases, in the
     order the ``time`` line shows them (``None`` when one did not run on that row;
-    :py:class:`t3toolbox.backend.optimizers.PhaseSeconds`):
+    :py:class:`t3toolbox.backend.optimization.optimizers.PhaseSeconds`):
 
     * ``frame``, ``sweep``, ``companion``, ``residual``, ``curvature`` -- the local model's build: the orthonormal frame
       at the point, the sampling kind's sweep at it, the geometry's per-frame data, the residual, and with

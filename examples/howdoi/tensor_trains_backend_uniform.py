@@ -8,7 +8,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/tensor_trains.html
 # --- Backend: uniform supercores ---
 
 import numpy as np
-from t3toolbox.backend import t3_conversions, t3_operations, ut3_conversions, ut3_linalg, ut3_operations
+from t3toolbox.backend.algebra import t3_conversions, t3_operations, ut3_conversions, ut3_linalg, ut3_operations
 
 np.random.seed(0)
 wide = [np.random.randn(2, 10, 3), np.random.randn(3, 11, 2), np.random.randn(2, 12, 4)]

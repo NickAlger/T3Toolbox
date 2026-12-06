@@ -5,7 +5,7 @@
 Use Python's operators. `+`, `-`, `*`, `/`, `inner` and `norm` act on the **tensor** a Tucker
 tensor train (T3) represents, never on its cores, and they are exact. Exactness costs rank: a sum
 adds the ranks and a product multiplies them, so round with `t3svd` when they grow. (To add or
-scale the cores themselves, entry by entry, use the [`corewise`](#t3toolbox.corewise) module. That
+scale the cores themselves, entry by entry, use the [`corewise`](#t3toolbox.backend.base.corewise) module. That
 is arithmetic on coordinates, and [it does not add the tensors](#corewise-arithmetic-is-not-tensor-arithmetic).)
 
 The two tables below give every operation in every layer, and each column is run as a complete
@@ -20,26 +20,26 @@ program in the section its heading links to.
 
 | To compute | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Sum (ranks add) | [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | [`t3_add(x, y)`](#t3toolbox.backend.t3_linalg.t3_add) | [`ut3_add(x, y)`](#t3toolbox.backend.ut3_linalg.ut3_add), then [squash](#uniform-supercores) |
+| Sum (ranks add) | [`x + y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__) | [`t3_add(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_add) | [`ut3_add(x, y)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add), then [squash](#uniform-supercores) |
 | Difference (ranks add) | [`x - y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__sub__) | `t3_add(x, t3_scale(y, -1.0))` | `ut3_add(x, ut3_scale(y, -1.0))` |
-| Scalar multiple (ranks unchanged) | [`2.5 * x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), [`x / 4`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__truediv__), [`-x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__neg__) | [`t3_scale(x, 2.5)`](#t3toolbox.backend.t3_linalg.t3_scale) | [`ut3_scale(x, 2.5)`](#t3toolbox.backend.ut3_linalg.ut3_scale) |
-| Shift by a number (each rank + 1) | [`x + 1.5`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__), ragged only | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.t3_linalg.t3_plus_scalar) | none |
-| Elementwise product (ranks multiply) | [`x * y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), ragged only | [`t3_mult(x, y)`](#t3toolbox.backend.t3_linalg.t3_mult) | none |
-| Elementwise product, truncated | [`x.t3m(y, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3m), ragged only | [`t3m_inplace_fused(x, y, ...)`](#t3toolbox.backend.t3_linalg.t3m_inplace_fused) | none |
-| Inner product | [`x.inner(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner) | [`t3_inner_product(x, y)`](#t3toolbox.backend.t3_linalg.t3_inner_product) | [`ut3_inner(x, y)`](#t3toolbox.backend.ut3_linalg.ut3_inner) |
-| Norm | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.t3_linalg.t3_norm) | [`ut3_norm(x)`](#t3toolbox.backend.ut3_linalg.ut3_norm) |
-| The same tensor at lower ranks | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.ut3_svd.ut3svd) |
+| Scalar multiple (ranks unchanged) | [`2.5 * x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), [`x / 4`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__truediv__), [`-x`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__neg__) | [`t3_scale(x, 2.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_scale) | [`ut3_scale(x, 2.5)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale) |
+| Shift by a number (each rank + 1) | [`x + 1.5`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__), ragged only | [`t3_plus_scalar(x, 1.5)`](#t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar) | none |
+| Elementwise product (ranks multiply) | [`x * y`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__), ragged only | [`t3_mult(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_mult) | none |
+| Elementwise product, truncated | [`x.t3m(y, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3m), ragged only | [`t3m_inplace_fused(x, y, ...)`](#t3toolbox.backend.algebra.t3_linalg.t3m_inplace_fused) | none |
+| Inner product | [`x.inner(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner) | [`t3_inner_product(x, y)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | [`ut3_inner(x, y)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
+| Norm | [`x.norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(x)`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(x)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) |
+| The same tensor at lower ranks | [`x.t3svd(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 
 **Tangent vectors**
 
 | To compute | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-variations) | [Uniform backend](#uniform-variations) |
 |---|---|---|---|
-| Sum, difference | [`u + v`](#t3toolbox.manifold.T3Tangent.__add__), [`u - v`](#t3toolbox.manifold.T3Tangent.__sub__) | [`corewise_add(u, v)`](#t3toolbox.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1]) + u[2:]` |
-| Scalar multiple | [`2.5 * u`](#t3toolbox.manifold.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1]) + u[2:]` |
-| Inner product (gauged vectors) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.utv_operations.utv_corewise_inner) |
-| Norm (gauged vectors) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.corewise.corewise_norm) | `utv_corewise_inner(u, u, 0) ** 0.5` |
-| Gauge a vector | [`MANIFOLD.project_oblique(g)`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.utv_operations.utv_oblique_gauge_projection) |
-| Convert to a T3 | [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.utv_operations.utv_to_ut3) |
+| Sum, difference | [`u + v`](#t3toolbox.manifold.T3Tangent.__add__), [`u - v`](#t3toolbox.manifold.T3Tangent.__sub__) | [`corewise_add(u, v)`](#t3toolbox.backend.base.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.backend.base.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1]) + u[2:]` |
+| Scalar multiple | [`2.5 * u`](#t3toolbox.manifold.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1]) + u[2:]` |
+| Inner product (gauged vectors) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
+| Norm (gauged vectors) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, 0) ** 0.5` |
+| Gauge a vector | [`MANIFOLD.project_oblique(g)`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Convert to a T3 | [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 
 On uniform objects the frontend geometry is `UNIFORM_MANIFOLD` and the conversion is `u.to_ut3()`.
 
@@ -570,13 +570,13 @@ functions directly if you work without the classes.
 Complete program: [arithmetic_backend_t3.py](../../examples/howdoi/arithmetic_backend_t3.py)
 
 The raw data of a T3 is the pair `(tucker_cores, tt_cores)`, and the functions are in
-[`t3toolbox.backend.t3_linalg`](#t3toolbox.backend.t3_linalg):
+[`t3toolbox.backend.algebra.t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import t3_linalg, t3_svd
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import t3_linalg, t3_svd
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data
@@ -617,13 +617,13 @@ True
 
 ### Corewise arithmetic is not tensor arithmetic
 
-[`t3toolbox.corewise`](#t3toolbox.corewise) adds, scales and takes dot products of the **cores**,
+[`t3toolbox.backend.base.corewise`](#t3toolbox.backend.base.corewise) adds, scales and takes dot products of the **cores**,
 entry by entry. That is arithmetic on coordinates: gradients with respect to the cores, optimizer
 state, the variations of a tangent vector. Applied to the cores of two T3s, it does not add the
 tensors:
 
 ```python
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 
 c = cw.corewise_add(x, y)
 print(np.allclose(t3_to_dense(c), X + Y))
@@ -638,13 +638,13 @@ False
 Complete program: [arithmetic_backend_uniform.py](../../examples/howdoi/arithmetic_backend_uniform.py)
 
 The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`, and the
-functions are in [`t3toolbox.backend.ut3_linalg`](#t3toolbox.backend.ut3_linalg):
+functions are in [`t3toolbox.backend.algebra.ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ut3_conversions, ut3_linalg, ut3_svd
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import ut3_conversions, ut3_linalg, ut3_svd
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
@@ -672,12 +672,12 @@ True
 ```
 
 The frontend `+` also resets the boundary TT ranks to 1, with
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails); `ut3_add` alone does
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails); `ut3_add` alone does
 not. **Squash a sum before taking its norm or an inner product.** On an unsquashed sum,
 `ut3_norm` and `ut3_inner` return a wrong number without complaint:
 
 ```python
-from t3toolbox.backend import ut3_operations
+from t3toolbox.backend.algebra import ut3_operations
 
 s = ut3_linalg.ut3_add(x, y)  # boundary TT ranks 2
 print(np.isclose(ut3_linalg.ut3_norm(s), np.linalg.norm(X + Y)))        # wrong
@@ -696,8 +696,8 @@ True
 ```
 
 To go between the two kinds of raw data, use
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) and
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3).
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) and
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3).
 
 ## Backend: tangent vectors
 
@@ -712,15 +712,15 @@ the gauge.
 Complete program: [arithmetic_backend_tangent.py](../../examples/howdoi/arithmetic_backend_tangent.py)
 
 The frame is `(down, up, left, right)` cores and the variations are
-`(tucker_variations, tt_variations)`. The arithmetic is [`t3toolbox.corewise`](#t3toolbox.corewise),
-and the conversions are in [`t3toolbox.backend.tv_operations`](#t3toolbox.backend.tv_operations):
+`(tucker_variations, tt_variations)`. The arithmetic is [`t3toolbox.backend.base.corewise`](#t3toolbox.backend.base.corewise),
+and the conversions are in [`t3toolbox.backend.algebra.tv_operations`](#t3toolbox.backend.algebra.tv_operations):
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-import t3toolbox.corewise as cw
-from t3toolbox.backend import tv_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -745,7 +745,7 @@ True
 ```
 
 Gauge with
-[`tv_oblique_gauge_projection`](#t3toolbox.backend.tv_operations.tv_oblique_gauge_projection)
+[`tv_oblique_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection)
 before taking an inner product:
 
 ```python
@@ -759,7 +759,7 @@ False
 True
 ```
 
-[`tv_to_t3`](#t3toolbox.backend.tv_operations.tv_to_t3) converts a tangent vector to the cores of
+[`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) converts a tangent vector to the cores of
 a T3:
 
 ```python
@@ -772,8 +772,8 @@ True
 ```
 
 `corewise_dot` and `corewise_norm` sum over every axis. For stacked tangent vectors, keep the
-stack axes with [`corewise_stack_dot`](#t3toolbox.corewise.corewise_stack_dot) and
-[`corewise_stack_norm`](#t3toolbox.corewise.corewise_stack_norm).
+stack axes with [`corewise_stack_dot`](#t3toolbox.backend.base.corewise.corewise_stack_dot) and
+[`corewise_stack_norm`](#t3toolbox.backend.base.corewise.corewise_stack_norm).
 
 ### Uniform variations
 
@@ -782,13 +782,13 @@ Complete program: [arithmetic_backend_uniform_tangent.py](../../examples/howdoi/
 The frame is `(down, up, left, right, shape, masks)` with four supercores, and the variations are
 `(tucker_variations, tt_variations, shape, masks)` with two. Add and scale the two variation
 supercores as arrays and keep the shape and masks. The other operations are in
-[`t3toolbox.backend.utv_operations`](#t3toolbox.backend.utv_operations):
+[`t3toolbox.backend.algebra.utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import utv_operations
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra import utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
@@ -916,45 +916,45 @@ Not gauged: [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
 [`UNIFORM_COREWISE.randn`](#t3toolbox.uniform_manifold.UniformCorewiseGeometry.randn).
 Safety: [`unsafe`](#t3toolbox.safety.unsafe)
 
-Backend, ragged T3s. [`t3_linalg`](#t3toolbox.backend.t3_linalg):
-[`t3_add`](#t3toolbox.backend.t3_linalg.t3_add),
-[`t3_scale`](#t3toolbox.backend.t3_linalg.t3_scale),
-[`t3_plus_scalar`](#t3toolbox.backend.t3_linalg.t3_plus_scalar),
-[`t3_mult`](#t3toolbox.backend.t3_linalg.t3_mult),
-[`t3m_inplace_fused`](#t3toolbox.backend.t3_linalg.t3m_inplace_fused),
-[`t3_inner_product`](#t3toolbox.backend.t3_linalg.t3_inner_product),
-[`t3_norm`](#t3toolbox.backend.t3_linalg.t3_norm).
-[`t3_svd`](#t3toolbox.backend.t3_svd): [`t3svd`](#t3toolbox.backend.t3_svd.t3svd).
-[`t3_conversions`](#t3toolbox.backend.t3_conversions):
-[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense)
+Backend, ragged T3s. [`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
+[`t3_add`](#t3toolbox.backend.algebra.t3_linalg.t3_add),
+[`t3_scale`](#t3toolbox.backend.algebra.t3_linalg.t3_scale),
+[`t3_plus_scalar`](#t3toolbox.backend.algebra.t3_linalg.t3_plus_scalar),
+[`t3_mult`](#t3toolbox.backend.algebra.t3_linalg.t3_mult),
+[`t3m_inplace_fused`](#t3toolbox.backend.algebra.t3_linalg.t3m_inplace_fused),
+[`t3_inner_product`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product),
+[`t3_norm`](#t3toolbox.backend.algebra.t3_linalg.t3_norm).
+[`t3_svd`](#t3toolbox.backend.algebra.t3_svd): [`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd).
+[`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions):
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)
 
-Backend, uniform T3s. [`ut3_linalg`](#t3toolbox.backend.ut3_linalg):
-[`ut3_add`](#t3toolbox.backend.ut3_linalg.ut3_add),
-[`ut3_scale`](#t3toolbox.backend.ut3_linalg.ut3_scale),
-[`ut3_inner`](#t3toolbox.backend.ut3_linalg.ut3_inner),
-[`ut3_norm`](#t3toolbox.backend.ut3_linalg.ut3_norm).
-[`ut3_svd`](#t3toolbox.backend.ut3_svd): [`ut3svd`](#t3toolbox.backend.ut3_svd.ut3svd).
-[`ut3_operations`](#t3toolbox.backend.ut3_operations):
-[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails).
-[`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3),
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3),
-[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense)
+Backend, uniform T3s. [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
+[`ut3_add`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add),
+[`ut3_scale`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale),
+[`ut3_inner`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner),
+[`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm).
+[`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd): [`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd).
+[`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
+[`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense)
 
-Backend, ragged tangent vectors. [`corewise`](#t3toolbox.corewise):
-[`corewise_add`](#t3toolbox.corewise.corewise_add),
-[`corewise_sub`](#t3toolbox.corewise.corewise_sub),
-[`corewise_scale`](#t3toolbox.corewise.corewise_scale),
-[`corewise_dot`](#t3toolbox.corewise.corewise_dot),
-[`corewise_norm`](#t3toolbox.corewise.corewise_norm),
-[`corewise_stack_dot`](#t3toolbox.corewise.corewise_stack_dot),
-[`corewise_stack_norm`](#t3toolbox.corewise.corewise_stack_norm).
-[`tv_operations`](#t3toolbox.backend.tv_operations):
-[`tv_to_dense`](#t3toolbox.backend.tv_operations.tv_to_dense),
-[`tv_to_t3`](#t3toolbox.backend.tv_operations.tv_to_t3),
-[`tv_oblique_gauge_projection`](#t3toolbox.backend.tv_operations.tv_oblique_gauge_projection)
+Backend, ragged tangent vectors. [`corewise`](#t3toolbox.backend.base.corewise):
+[`corewise_add`](#t3toolbox.backend.base.corewise.corewise_add),
+[`corewise_sub`](#t3toolbox.backend.base.corewise.corewise_sub),
+[`corewise_scale`](#t3toolbox.backend.base.corewise.corewise_scale),
+[`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot),
+[`corewise_norm`](#t3toolbox.backend.base.corewise.corewise_norm),
+[`corewise_stack_dot`](#t3toolbox.backend.base.corewise.corewise_stack_dot),
+[`corewise_stack_norm`](#t3toolbox.backend.base.corewise.corewise_stack_norm).
+[`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
+[`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense),
+[`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3),
+[`tv_oblique_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection)
 
-Backend, uniform tangent vectors. [`utv_operations`](#t3toolbox.backend.utv_operations):
-[`utv_corewise_inner`](#t3toolbox.backend.utv_operations.utv_corewise_inner),
-[`utv_oblique_gauge_projection`](#t3toolbox.backend.utv_operations.utv_oblique_gauge_projection),
-[`utv_to_ut3`](#t3toolbox.backend.utv_operations.utv_to_ut3)
+Backend, uniform tangent vectors. [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+[`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
+[`utv_oblique_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection),
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)

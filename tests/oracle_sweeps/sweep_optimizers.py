@@ -12,7 +12,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sg
 import t3toolbox.optimizers as topt
-from t3toolbox.backend.regularization import IdentityRegularizer
+from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 
 LAM = 0.3
 failures = []
@@ -26,7 +26,7 @@ def hand_objective(pt, kind, sample, y, weight, order, geom_name, reg):
     return m, r
 
 
-import t3toolbox.backend.uniform_fitting as uf
+import t3toolbox.backend.optimization.uniform_fitting as uf
 def rewrap(x_cores, x0):
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
         x0m = uf.uniform_minimal(x0)           # the frontend optimizes the minimal-reduced point

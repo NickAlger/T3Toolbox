@@ -19,11 +19,11 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.fitting as fitting
-import t3toolbox.backend.fitting as fb
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.optimization.fitting as fb
+import t3toolbox.backend.sampling.sampling_variables as sv
 from t3toolbox import PackedVectors
 import t3toolbox.optimizers as topt
-from t3toolbox.backend.common import jax_available
+from t3toolbox.backend.base.common import jax_available
 
 JUNK = 1e3
 
@@ -595,7 +595,7 @@ class TestTheFrontendBatch(unittest.TestCase):
         self.assertEqual(repr(p), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), packed, "
                                   "mode_sizes=(4, 5, 6), N=6)")
         self.assertIs(type(p.data), fb.LeastSquaresBatch)
-        self.assertEqual(repr(p.data), "t3toolbox.backend.fitting.LeastSquaresBatch(kind='probe', order=(), packed)")
+        self.assertEqual(repr(p.data), "t3toolbox.backend.optimization.fitting.LeastSquaresBatch(kind='probe', order=(), packed)")
         self.assertIs(p.data.sample, p.sample.array)
 
     @unittest.skipUnless(jax_available, 'jax')
@@ -649,8 +649,8 @@ class TestTheCustomLossWalk(unittest.TestCase):
 SHAPE = (4, 5, 6)
 U_HEAD = '%s: %s is a PackedVectors, the packed array with the mode sizes it was packed from; got '
 I_HEAD = '%s: index is one integer array of shape (d,)+W on the uniform layer; got '
-I_FIX = "; pack numpy's multi-index (a tuple of d integer arrays) with t3toolbox.backend.packing.pack_index(index)"
-E1_WORDS = ("%s: %s is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
+I_FIX = "; pack numpy's multi-index (a tuple of d integer arrays) with t3toolbox.backend.sampling.packing.pack_index(index)"
+E1_WORDS = ("%s: %s is a t3toolbox.backend.optimization.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
             't3toolbox.fitting.LeastSquaresBatch, made with the same arguments (a packed per-mode member wrapped with '
             'its mode sizes, PackedVectors(array, mode_sizes)), and hands the backend its .data')
 

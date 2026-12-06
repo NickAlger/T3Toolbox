@@ -23,9 +23,9 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.ut3_conversions as ut3_conversions
-import t3toolbox.backend.ut3_operations as ut3_operations
-import t3toolbox.backend.common as common
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+import t3toolbox.backend.base.common as common
 
 # (shape, tucker_ranks, tt_ranks)
 STRUCTURES = [
@@ -482,7 +482,7 @@ class TestUT3WeightsDispatch(unittest.TestCase):
             self.skipTest('jax not available')
         import jax
         import jax.numpy as jnp
-        import t3toolbox.backend.ut3_linalg as ut3_linalg
+        import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
 
         rng = np.random.default_rng(13)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
@@ -529,7 +529,7 @@ class TestUniformNormGradients(unittest.TestCase):
 
     def _setup(self):
         import jax, jax.numpy as jnp
-        import t3toolbox.backend.ut3_linalg as ul
+        import t3toolbox.backend.algebra.ut3_linalg as ul
         import t3toolbox.uniform_tucker_tensor_train as ut3
         jax.config.update('jax_enable_x64', True)
         np.random.seed(81)
@@ -574,9 +574,9 @@ import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_frame_variations_format as ubvf
 import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.backend.ufv_operations as ufv_operations
-import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 
 CK_STACKS = [((), ()), ((), (2,)), ((2,), ()), ((2,), (3,)), ((2,), (2, 3))]   # (C, K)
 

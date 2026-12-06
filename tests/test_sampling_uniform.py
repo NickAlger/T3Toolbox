@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables`` on the uniform layout: supercores, masks, packed samples.
+"""``backend.sampling.sampling_variables`` on the uniform layout: supercores, masks, packed samples.
 
 1. **Equivalence** (`TestEquivalence`): every name of a uniform call, element ``(k, c)`` by element and site by site,
    against the ragged engine on that element's ragged frame, directions, sample and data, on a covering design: the
@@ -46,17 +46,17 @@ import warnings
 
 import numpy as np
 
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.sampling_variables as sv
-import t3toolbox.backend.ut3_operations as ut3_operations
-import t3toolbox.backend.sampling_definitions as dense
-import t3toolbox.backend.ufv_conversions as ufv_conversions
-import t3toolbox.backend.ut3_conversions as ut3_conversions
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+import t3toolbox.backend.reference.sampling_definitions as dense
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
-from t3toolbox.backend.common import prefix_mask
+from t3toolbox.backend.base.common import prefix_mask
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs

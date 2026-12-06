@@ -35,17 +35,17 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.optimizers as opt
-import t3toolbox.corewise as cw
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.optimizers as opt
+import t3toolbox.backend.base.corewise as cw
 import t3toolbox.optimizers as topt
 import t3toolbox.shared_geometry as sgm
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
-from t3toolbox.backend.common import is_jax_ndarray
-from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
-from t3toolbox.backend.jets import affine_jet
-from t3toolbox.backend.sampling_variables import frame_form
+from t3toolbox.backend.base.common import is_jax_ndarray
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.sampling.jets import affine_jet
+from t3toolbox.backend.sampling.sampling_variables import frame_form
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -239,7 +239,7 @@ class TestBackendOptimizers(unittest.TestCase):
         tangent's dense direction (on the manifold the tangent's dense tensor at the frame, on corewise the
         derivative of the cores' tensor, exactly by a polynomial difference quotient); gn_quadratic(p) and
         <p, hvp(p)> are |z(dX[p])|^2; jacobian(p) is z(dX[p]) and residual is r."""
-        from t3toolbox.backend import tv_operations as tvo
+        from t3toolbox.backend.algebra import tv_operations as tvo
         flat = lambda z: np.concatenate([np.ravel(a) for a in z]) if isinstance(z, (list, tuple)) else np.ravel(z)
         for gname, geom_b, geom_f in self.GEOMS:
             for kind in ('apply', 'entries', 'probe'):
@@ -461,7 +461,7 @@ class TestBackendOptimizers(unittest.TestCase):
         zero = run()
         geom = pm.geom
         F0 = geom.zero_point_frame(pm.local_model(x0).frame)
-        from t3toolbox.backend import tv_operations as tvo                  # dense: the ambient gradient at 0 is
+        from t3toolbox.backend.algebra import tv_operations as tvo          # dense: the ambient gradient at 0 is
         A0 = -sum(np.einsum(','.join('w' + 'abc'[j] for j in range(3)) + '->' + 'abc',   # -sum_i sum_w y_i (x) ww_(j!=i)
                             *[data[i] if j == i else ww[j] for j in range(3)]) for i in range(3))
         gz = tvo.tv_project_dense_onto_tangent_space(F0, A0)
@@ -596,7 +596,7 @@ class TestBackendOptimizers(unittest.TestCase):
     def test_manifold_point_tangent_is_vX(self):
         """ManifoldGeometryOps.point_tangent(frame) = the attachment point as a gauged tangent v_X: dense(v_X) = X,
         and ‖X‖_HS = ‖L_last‖ = point_norm_sq**½, across structures (design §4)."""
-        from t3toolbox.backend import tv_operations as tvo
+        from t3toolbox.backend.algebra import tv_operations as tvo
         for shp, tk, tt in [((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)), ((4, 4, 4, 4), (2, 2, 2, 2), (1, 2, 3, 2, 1))]:
             with self.subTest(shape=shp):
                 X = t3.TuckerTensorTrain.randn(shp, tk, tt); Xd = X.to_dense()
@@ -701,8 +701,8 @@ class TestBackendOptimizers(unittest.TestCase):
         """S3/§7: the uniform manifold point_norm_sq equals ‖X‖²_HS and is robust to garbage in the input
         padding (1e6 into the masked-out region must not change the reduction -- the phantom-rank tripwire)."""
         import t3toolbox.uniform_tucker_tensor_train as ut3
-        import t3toolbox.backend.uniform_fitting as uf
-        import t3toolbox.backend.ut3_masking as ut3mask
+        import t3toolbox.backend.optimization.uniform_fitting as uf
+        import t3toolbox.backend.algebra.ut3_masking as ut3mask
         Xr = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         Xn2 = float(np.linalg.norm(Xr.to_dense())) ** 2
         Xum = uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(Xr))
@@ -810,7 +810,7 @@ class TestBackendOptimizers(unittest.TestCase):
         the request). The guard fires at entry, before any kernel is built (common.jax_available patched
         off to simulate a jax-less install; the once-per-site memo is reset so the warning is observable)."""
         import warnings
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         rng = np.random.default_rng(4)
         ww = unit_vecs(40, SHAPE, rng); data = dense_probe(self.A, ww)
         pm = F.fit(bgeo.ManifoldGeometryOps(), 'probe', ww, data)
@@ -1228,7 +1228,7 @@ class TestProblemContracts(unittest.TestCase):
     def test_regularized_objective_exact_at_a_raw_point(self):
         # point_norm_sq read ‖last TT core‖², exact only for a left-orthogonal point; a randn point gave
         # reg term 3 where the truth was 1400. Now exact for any point (ragged == uniform == dense).
-        import t3toolbox.backend.regularization as reg
+        import t3toolbox.backend.optimization.regularization as reg
         import t3toolbox.uniform_tucker_tensor_train as ut3
         lam = 0.7
         problem, ww, b = self._problem(reg.IdentityRegularizer(lam))
@@ -1280,7 +1280,7 @@ class TestOracleSeam(unittest.TestCase):
     @staticmethod
     def _rules_run(call):
         """The engine rules ``call()`` runs (the engine's ``_run`` recorded)."""
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.sampling_variables as sv
         ran, real = [], sv._run
 
         def recording(rule, *args, **kwargs):
@@ -1309,13 +1309,13 @@ class TestOracleSeam(unittest.TestCase):
                 self.assertEqual(list(inspect.signature(getattr(opt, name)).parameters)[:len(head)], head)
         for gone in ('Problem', 'least_squares_problem', '_minibatch_step_problem', '_STOCK_LOCAL_MODEL'):
             self.assertFalse(hasattr(opt, gone), gone)
-        import t3toolbox.backend.regularization as breg
-        import t3toolbox.backend.uniform_fitting as uf
+        import t3toolbox.backend.optimization.regularization as breg
+        import t3toolbox.backend.optimization.uniform_fitting as uf
         self.assertFalse(hasattr(breg, '_ScaledRegularizer'))
         self.assertFalse(hasattr(uf, 'uniform_least_squares_problem'))
 
     def test_want_is_a_literal_at_every_query(self):
-        """Every oracle query of backend/optimizers.py names its want as a literal tuple of strings (the compile key is
+        """Every oracle query of backend/optimization/optimizers.py names its want as a literal tuple of strings (the compile key is
         static and the call site readable; plan 7.7)."""
         import ast
         import inspect
@@ -1424,7 +1424,7 @@ class TestOracleSeam(unittest.TestCase):
         line search (a backtrack, scripted the same way), the 'accept' after an exhausted search, regularized, ragged
         and uniform, both geometries. gradient_descent likewise: losses[k] is point_objective at its k-th
         point."""
-        import t3toolbox.backend.regularization as reg
+        import t3toolbox.backend.optimization.regularization as reg
         for layer in ('ragged', 'uniform'):
             for geometry in ('manifold', 'corewise'):
                 fit = self._probe_fit(geometry, regularizer=reg.IdentityRegularizer(1e-3))
@@ -1475,7 +1475,7 @@ class TestOracleSeam(unittest.TestCase):
         frame's nu_L, eta_D): the build computed them and held them. Probe, apply and entries, ragged and uniform, on a
         manifold frame and a corewise point. Without centers the probe kind's hvp recomputes its right sweep (the
         documented cost of a start frame with none)."""
-        import t3toolbox.backend.uniform_fitting as uf
+        import t3toolbox.backend.optimization.uniform_fitting as uf
         plain = {'xi', 'mu', 'nu', 'eta', 'z', 'r', 'nu_L', 'eta_D'}
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         ww = unit_vecs(20, SHAPE, self.rng)
@@ -1530,7 +1530,7 @@ class TestOracleSeam(unittest.TestCase):
         """D1: the uniform geometries' point_data is the point's .data with the geometry's own shape and POINT masks, so
         point_objective at a bare supercore pair with garbage in its padding is the ragged objective (the dense one),
         on both uniform geometries and every kind; ragged point_data is the cores themselves."""
-        import t3toolbox.backend.ut3_masking as ut3mask
+        import t3toolbox.backend.algebra.ut3_masking as ut3mask
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=10, n=4, r=4)                    # forced padding on every axis
         tk, tt, shape, masks = ux.data
@@ -1745,7 +1745,7 @@ class TestWeightCombinations(unittest.TestCase):
         """A weighted model on a stacked point must equal the per-element weighted models, elementwise: the weight
         is one value per mode, placed on the data, and a frame stack C must not shift where it applies. The data come
         from one other tensor (shared by the stack: size-1 C axes), so each element's objective is far from zero."""
-        import t3toolbox.backend.stacking as stacking
+        import t3toolbox.backend.algebra.stacking as stacking
         K = 3
         ww = unit_vecs(20, SHAPE, self.rng)
         omega = np.linspace(0.5, 1.5, len(SHAPE))                     # per-mode ω for the probe kind: (d,)
@@ -2225,7 +2225,7 @@ def _switch_case(layer, geometry, seed=11, regularizer=None):
     """(problem, x0): a probe-derivative fit (order 1, 5 % noise) of a rank-3 target at rank 2, from a random start.
     ``layer``: 'ragged' | 'uniform'; ``geometry``: 'manifold' | 'corewise' | 'shared' (the shared manifold, groups
     (0, 1, 1, 0)). The uniform start is reduced to minimal ranks (the shared notion when shared)."""
-    import t3toolbox.backend.uniform_fitting as uf
+    import t3toolbox.backend.optimization.uniform_fitting as uf
     sharing = (0, 1, 1, 0) if geometry == 'shared' else None
     shape = (4, 5, 5, 4) if sharing else (5, 5, 5)
     d = len(shape)

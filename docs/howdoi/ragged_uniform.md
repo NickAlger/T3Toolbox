@@ -31,12 +31,12 @@ boundary of your jitted code and convert back for what only the ragged layer has
 
 | Raw data of a | Ragged → uniform | Uniform → ragged |
 |---|---|---|
-| T3, stacked T3 | [`t3_to_ut3(x)`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) | [`ut3_to_t3(ux)`](#t3toolbox.backend.ut3_conversions.ut3_to_t3) |
+| T3, stacked T3 | [`t3_to_ut3(x)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) | [`ut3_to_t3(ux)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3) |
 | tangent vector | frame and variations separately | frame and variations separately |
-| frame | [`t3frame_to_ut3frame(f)`](#t3toolbox.backend.ufv_conversions.t3frame_to_ut3frame) | [`ut3frame_to_t3frame(uf)`](#t3toolbox.backend.ufv_conversions.ut3frame_to_t3frame) |
-| variations | [`t3variations_to_ut3variations(v)`](#t3toolbox.backend.ufv_conversions.t3variations_to_ut3variations) | [`ut3variations_to_t3variations(uv)`](#t3toolbox.backend.ufv_conversions.ut3variations_to_t3variations) |
-| weights | [`t3weights_to_ut3weights(w)`](#t3toolbox.backend.ut3_conversions.t3weights_to_ut3weights) | [`ut3weights_to_t3weights(uw)`](#t3toolbox.backend.ut3_conversions.ut3weights_to_t3weights) |
-| frame weights | [`t3frameweights_to_ut3frameweights(w)`](#t3toolbox.backend.ufv_conversions.t3frameweights_to_ut3frameweights) | [`ut3frameweights_to_t3frameweights(uw)`](#t3toolbox.backend.ufv_conversions.ut3frameweights_to_t3frameweights) |
+| frame | [`t3frame_to_ut3frame(f)`](#t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame) | [`ut3frame_to_t3frame(uf)`](#t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame) |
+| variations | [`t3variations_to_ut3variations(v)`](#t3toolbox.backend.algebra.ufv_conversions.t3variations_to_ut3variations) | [`ut3variations_to_t3variations(uv)`](#t3toolbox.backend.algebra.ufv_conversions.ut3variations_to_t3variations) |
+| weights | [`t3weights_to_ut3weights(w)`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights) | [`ut3weights_to_t3weights(uw)`](#t3toolbox.backend.algebra.ut3_conversions.ut3weights_to_t3weights) |
+| frame weights | [`t3frameweights_to_ut3frameweights(w)`](#t3toolbox.backend.algebra.ufv_conversions.t3frameweights_to_ut3frameweights) | [`ut3frameweights_to_t3frameweights(uw)`](#t3toolbox.backend.algebra.ufv_conversions.ut3frameweights_to_t3frameweights) |
 
 Every `to_...` method returns one object for an unstacked input and a nested tuple of unstacked
 objects for a stacked one ([why](#stacked-tucker-tensor-trains)). Every `from_...` method takes
@@ -403,17 +403,17 @@ True
 Complete program: [ragged_uniform_backend_t3.py](../../examples/howdoi/ragged_uniform_backend_t3.py)
 
 The frontend methods delegate to plain functions in
-[`t3toolbox.backend.ut3_conversions`](#t3toolbox.backend.ut3_conversions). The ragged raw data is
+[`t3toolbox.backend.algebra.ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions). The ragged raw data is
 `(tucker_cores, tt_cores)`; the uniform raw data is
 `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`.
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) takes the same `N`, `n`, `r` and
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) takes the same `N`, `n`, `r` and
 `squash_tails` as `from_t3`:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ut3_conversions
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import ut3_conversions
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data
@@ -459,7 +459,7 @@ print(len(pairs), [G.shape for G in pairs[0][1]])
 Complete program: [ragged_uniform_backend_tangent.py](../../examples/howdoi/ragged_uniform_backend_tangent.py)
 
 Frames, variations and frame weights convert with the functions in
-[`t3toolbox.backend.ufv_conversions`](#t3toolbox.backend.ufv_conversions). There is no backend
+[`t3toolbox.backend.algebra.ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions). There is no backend
 function for a whole tangent vector: convert the frame and the variations separately, and pad the
 variations with the frame's sizes, as `from_t3tangent` does. The layouts are:
 
@@ -471,7 +471,7 @@ variations with the frame's sizes, as `from_t3tangent` does. The layouts are:
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import tv_operations, ufv_conversions, ut3_conversions, utv_operations
+from t3toolbox.backend.algebra import tv_operations, ufv_conversions, ut3_conversions, utv_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -610,19 +610,19 @@ Weights. [`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights):
 [`from_t3frameweights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_t3frameweights),
 [`to_t3frameweights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.to_t3frameweights)
 
-Backend. [`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3),
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3),
-[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense),
-[`t3weights_to_ut3weights`](#t3toolbox.backend.ut3_conversions.t3weights_to_ut3weights),
-[`ut3weights_to_t3weights`](#t3toolbox.backend.ut3_conversions.ut3weights_to_t3weights).
-[`ufv_conversions`](#t3toolbox.backend.ufv_conversions):
-[`t3frame_to_ut3frame`](#t3toolbox.backend.ufv_conversions.t3frame_to_ut3frame),
-[`ut3frame_to_t3frame`](#t3toolbox.backend.ufv_conversions.ut3frame_to_t3frame),
-[`t3variations_to_ut3variations`](#t3toolbox.backend.ufv_conversions.t3variations_to_ut3variations),
-[`ut3variations_to_t3variations`](#t3toolbox.backend.ufv_conversions.ut3variations_to_t3variations),
-[`t3frameweights_to_ut3frameweights`](#t3toolbox.backend.ufv_conversions.t3frameweights_to_ut3frameweights),
-[`ut3frameweights_to_t3frameweights`](#t3toolbox.backend.ufv_conversions.ut3frameweights_to_t3frameweights).
-Checks: [`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense),
-[`tv_to_dense`](#t3toolbox.backend.tv_operations.tv_to_dense),
-[`utv_to_ut3`](#t3toolbox.backend.utv_operations.utv_to_ut3)
+Backend. [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense),
+[`t3weights_to_ut3weights`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights),
+[`ut3weights_to_t3weights`](#t3toolbox.backend.algebra.ut3_conversions.ut3weights_to_t3weights).
+[`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions):
+[`t3frame_to_ut3frame`](#t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame),
+[`ut3frame_to_t3frame`](#t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame),
+[`t3variations_to_ut3variations`](#t3toolbox.backend.algebra.ufv_conversions.t3variations_to_ut3variations),
+[`ut3variations_to_t3variations`](#t3toolbox.backend.algebra.ufv_conversions.ut3variations_to_t3variations),
+[`t3frameweights_to_ut3frameweights`](#t3toolbox.backend.algebra.ufv_conversions.t3frameweights_to_ut3frameweights),
+[`ut3frameweights_to_t3frameweights`](#t3toolbox.backend.algebra.ufv_conversions.ut3frameweights_to_t3frameweights).
+Checks: [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
+[`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense),
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)

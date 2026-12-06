@@ -7,12 +7,12 @@ import unittest
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 import t3toolbox.safety as safety
-import t3toolbox.backend.probing as t3p
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.entries as entries
-import t3toolbox.backend.tv_operations as tv_operations
+import t3toolbox.backend.sampling.probing as t3p
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.entries as entries
+import t3toolbox.backend.algebra.tv_operations as tv_operations
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -669,7 +669,7 @@ class TestManifold(unittest.TestCase):
         # The adjoint-state apply/entries transpose is K-aware: the residual c may carry a tangent
         # stack K (W + K + C), the output space of a K-stacked forward. (The old scatter could NOT --
         # it had no adjoint sweep to propagate K.) Adjoint identity per k.
-        import t3toolbox.backend.probing as pr
+        import t3toolbox.backend.sampling.probing as pr
         STRUCT = ((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
         NW, K = 4, 3
         frame, _ = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*STRUCT))

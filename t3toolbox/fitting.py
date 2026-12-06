@@ -10,7 +10,7 @@ ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch
 exposing the objective value ``c``, the gradient ``g``, the Gauss-Newton Hessian action ``H p = JᵀJ p`` and the
 quadratic-model value ``m(p) = c + gᵀp + ½ pᵀ H p``. Built with ``hessian='exact'`` its
 :py:meth:`~LocalModel.hessian` is the **exact** Riemannian Hessian instead (the Gauss-Newton term plus the
-curvature term). It wraps the backend :py:class:`~t3toolbox.backend.optimizers.LocalModel` (same name, one level
+curvature term). It wraps the backend :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel` (same name, one level
 down) with tangents in and out. The geometry is one of
 
   * :py:data:`~t3toolbox.manifold.MANIFOLD` (optimize on the fixed-rank manifold; the gauge projection ``Π``
@@ -40,11 +40,11 @@ import from ``t3toolbox.backend``:
     :py:func:`apply_derivatives_to_taylor`, their reverses :py:func:`probe_taylor_to_derivatives` and
     :py:func:`apply_taylor_to_derivatives`, :py:func:`derivative_block_weight_to_taylor`, and
     :py:func:`prepare_probe_derivative_data` / :py:func:`prepare_apply_derivative_data`, which do the data, the
-    validation data and the block weight in one call (:py:mod:`t3toolbox.backend.jets`);
+    validation data and the block weight in one call (:py:mod:`t3toolbox.backend.sampling.jets`);
   * badly scaled data: :py:func:`probe_data_block_norms`, :py:func:`apply_data_block_norms`,
     :py:func:`entries_data_block_norms`, :py:func:`equalizing_weight`, :py:func:`probe_rescale_direction`,
     :py:func:`apply_rescale_direction` and :py:func:`t3_unscale_coordinates`
-    (:py:mod:`t3toolbox.backend.data_preparation`), and this module's own :py:func:`probe_rescale_coordinates` and
+    (:py:mod:`t3toolbox.backend.sampling.data_preparation`), and this module's own :py:func:`probe_rescale_coordinates` and
     :py:func:`apply_rescale_coordinates`, which check the form of the scales (one per coordinate) and then call the
     backend function of the same name, which does not; a tensor fitted in rescaled coordinates also has the
     method ``x.unscale_coordinates(scales)``, which makes the same check;
@@ -76,19 +76,19 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sg
 import t3toolbox.safety as safety
-import t3toolbox.backend.fitting as fb
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.optimizers as bopt         # exact mode: its checks, CurvatureState, the backend LocalModel
-import t3toolbox.backend.regularization as breg     # the backend geometry a Regularizer leans on (no cycle: backend never imports fitting)
-import t3toolbox.backend.uniform_fitting as ufit
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.jets as backend_jets
-import t3toolbox.backend.fv_conversions as fv_conversions
-import t3toolbox.backend.ufv_conversions as ufv_conversions
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.common as common
-from t3toolbox.backend.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
-from t3toolbox.backend.jets import (                # reachable here under their backend names
+import t3toolbox.backend.optimization.fitting as fb
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.optimizers as bopt         # exact mode: its checks, CurvatureState, the backend LocalModel
+import t3toolbox.backend.optimization.regularization as breg     # the backend geometry a Regularizer leans on (no cycle: backend never imports fitting)
+import t3toolbox.backend.optimization.uniform_fitting as ufit
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.jets as backend_jets
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.base.common as common
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
+from t3toolbox.backend.sampling.jets import (       # reachable here under their backend names
     probe_derivatives_to_taylor,
     apply_derivatives_to_taylor,
     probe_taylor_to_derivatives,
@@ -102,8 +102,8 @@ from t3toolbox.backend.jets import (                # reachable here under their
     affine_jet,
     index_to_one_hot,
 )
-import t3toolbox.backend.data_preparation as backend_preparation
-from t3toolbox.backend.data_preparation import (    # reachable here under their backend names
+import t3toolbox.backend.sampling.data_preparation as backend_preparation
+from t3toolbox.backend.sampling.data_preparation import (    # reachable here under their backend names
     probe_data_block_norms,
     apply_data_block_norms,
     entries_data_block_norms,
@@ -112,7 +112,7 @@ from t3toolbox.backend.data_preparation import (    # reachable here under their
     apply_rescale_direction,
     t3_unscale_coordinates,
 )
-from t3toolbox.backend.common import *
+from t3toolbox.backend.base.common import *
 
 __all__ = ['LocalModel', 'local_model',
            'LeastSquaresOracle', 'LeastSquaresBatch',
@@ -182,7 +182,7 @@ class LeastSquaresBatch:
     two weights, ragged for a :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` and packed for a
     :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain`.
 
-    The frontend twin of :py:class:`t3toolbox.backend.fitting.LeastSquaresBatch` (the same name, one level down), with
+    The frontend twin of :py:class:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch` (the same name, one level down), with
     the same fields and arguments: ``LeastSquaresBatch(kind, order, sample, y, *, block_weight=None, full_weight=None,
     minibatch_scale=None, drawn_indices=None)``. What it adds is the widths: packed, its per-mode members (the sample of
     probe and apply, the probe kind's ``y`` and full weight) are
@@ -223,7 +223,7 @@ class LeastSquaresBatch:
     The backend gets ``.data``, the same fields as bare arrays:
 
     >>> print(type(packed.data).__module__, type(packed.data.sample).__name__)
-    t3toolbox.backend.fitting ndarray
+    t3toolbox.backend.optimization.fitting ndarray
 
     Packed members state their mode sizes, and must agree:
 
@@ -316,8 +316,8 @@ class LeastSquaresBatch:
                                                   '' if sizes is None else ', mode_sizes=%s, N=%d' % sizes))
 
     @property
-    def data(self) -> 't3toolbox.backend.fitting.LeastSquaresBatch':   # the same fields, a PackedVectors as .array
-        """The backend batch (:py:class:`t3toolbox.backend.fitting.LeastSquaresBatch`) of the same fields, each
+    def data(self) -> 't3toolbox.backend.optimization.fitting.LeastSquaresBatch':   # the same fields, a PackedVectors as .array
+        """The backend batch (:py:class:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch`) of the same fields, each
         PackedVectors as its array: what the frontend hands the backend, and what an oracle receives."""
         return fb.LeastSquaresBatch(self.kind, self.order, _unwrapped(self.sample), _unwrapped(self.y),
                                     block_weight=self.block_weight, full_weight=_unwrapped(self.full_weight),
@@ -349,7 +349,7 @@ class LeastSquaresBatch:
         size of the ragged per-mode members (the sample's, or a probe ``y``'s or full weight's when there is no sample);
         a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is needed. A
         batch with no per-mode member (made for ``data_metric`` alone) has nothing to pack: a ``ValueError``. The
-        packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its own words:
+        packing is :py:func:`t3toolbox.backend.optimization.uniform_fitting.pack_batch`, whose refusals it shares, in its own words:
         ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by mode, whose
         widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a mode size:
         each a ``ValueError``. A batch packed already raises a ``TypeError``."""
@@ -380,7 +380,7 @@ class LeastSquaresBatch:
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` member (the sample of probe and apply, a probe
         ``y`` and full weight) as its :py:meth:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack`, a tuple of
         ``d`` arrays of the real widths (it carries its mode sizes, so no argument is needed); the entries index, one
-        array ``(d,) + W``, as :py:func:`t3toolbox.backend.packing.unpack_index` gives it, a tuple of ``d`` integer
+        array ``(d,) + W``, as :py:func:`t3toolbox.backend.sampling.packing.unpack_index` gives it, a tuple of ``d`` integer
         arrays, numpy's multi-index (``dense[tuple(index)]``). Every other member is the same object (apply's and
         entries' ``y`` and full weight, which have no edge, the block weight, ``minibatch_scale`` and
         ``drawn_indices``: a drawn batch stays a draw). A new batch; on numpy its unpacked members are views of the
@@ -433,7 +433,7 @@ class LeastSquaresBatch:
             indices:  NDArray,                           # int, (b,): flat positions over W; len(indices) static
     ) -> 'LeastSquaresBatch':                            # the drawn batch, in this batch's form, W flattened to (b,)
         """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with ``minibatch_scale = n / b``
-        and ``drawn_indices = indices``: :py:meth:`t3toolbox.backend.fitting.LeastSquaresBatch.take` on :py:attr:`data`,
+        and ``drawn_indices = indices``: :py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.take` on :py:attr:`data`,
         its packed members wrapped again with this batch's mode sizes. Traceable, ``b`` static; what a draw for the
         stochastic optimizers returns (``draw=lambda rng: batch.take(rng.choice(n, b, replace=False))``). The drawn
         members' padding is the batch's own, as given (a batch made by :py:meth:`pack` has zeros there)."""
@@ -446,7 +446,7 @@ class LeastSquaresBatch:
                                                                                 #   of this batch
     ) -> typ.Union[typ.Tuple[NDArray, ...], ut3.PackedVectors, NDArray]:        # M r: Y, in r's form
         """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``
-        (:py:meth:`t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
+        (:py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
         form: for the probe kind a tuple or a list of ``d`` arrays on a ragged batch, a
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the batch's mode sizes on a packed one
         (the result a ``PackedVectors`` of the same sizes, its padding exactly zero whatever ``r``'s held: the padding
@@ -472,7 +472,7 @@ class LeastSquaresBatch:
             stack_shape:  typ.Tuple[int, ...] = (),      # C, the model's stack of base points; () unstacked
     ) -> None:
         """Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``: the backend
-        :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check` on the ragged members, the same verdict on a batch
+        :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check` on the ragged members, the same verdict on a batch
         and on its packed form. A packed batch first compares its mode sizes with ``shape`` (a ``ValueError``), then is
         checked on its members unpacked with them. The frontend's entries make the checks they need themselves; this is
         for a user who wants a batch checked before it is used."""
@@ -495,7 +495,7 @@ def _sample_widths(
         name:    str,                      # the calling function, for the messages
 ) -> typ.Tuple[int, ...]:                  # (N_0, ..., N_{d-1}): the last axis of each member
     """The mode sizes read off a ragged sample, its form first: the container (``jets._require_ragged``: a single
-    array names :py:func:`~t3toolbox.backend.packing.unpack_vectors`, a ``PackedVectors`` its ``.unpack()``), then
+    array names :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, a ``PackedVectors`` its ``.unpack()``), then
     each member by ``jets._require_sample_members`` (one that is not an array, a ``TypeError``; one with no axis, a
     number, has no width to read: a ``ValueError``)."""
     backend_jets._require_ragged(sample, name, 'sample')
@@ -515,7 +515,7 @@ def probe_rescale_coordinates(
 ]:
     """Rescale the coordinates of each mode of a probe sample: the inputs times ``scales``, the data divided by them.
 
-    The frontend's function over :py:func:`t3toolbox.backend.data_preparation.probe_rescale_coordinates`, with the
+    The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.probe_rescale_coordinates`, with the
     same arguments and the same result (its docstring has the mathematics and an example): coordinate ``j`` of mode
     ``i`` of every slot of every input jet is multiplied by ``scales[i][j]``, and the data of mode ``i`` are divided by
     ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_coordinates(scales)`` gives the fitted tensor
@@ -523,7 +523,7 @@ def probe_rescale_coordinates(
 
     **What this function adds is the check of the widths**, which the backend function does not make: one vector of
     ``Ni`` scales per mode, with the mode sizes read off the sample (the last axis of each ``ww[i]``), through
-    :py:func:`t3toolbox.backend.data_preparation.check_coordinate_scales`, and the last axis of each ``y[i]`` the
+    :py:func:`t3toolbox.backend.sampling.data_preparation.check_coordinate_scales`, and the last axis of each ``y[i]`` the
     sample's ``Ni``. Scales that are not a tuple or a list raise a ``TypeError``; scales of a wrong count, of a wrong
     length for a mode (a length of 1 included) or that are not vectors, and data whose mode sizes are not the
     sample's, raise a ``ValueError``, where the backend function would broadcast, or read one mode's data against
@@ -611,7 +611,7 @@ def apply_rescale_coordinates(
 ]:
     """Rescale the coordinates of each mode of an apply sample: the inputs times ``scales``; the data do not change.
 
-    The frontend's function over :py:func:`t3toolbox.backend.data_preparation.apply_rescale_coordinates`, with the
+    The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.apply_rescale_coordinates`, with the
     same arguments and the same result: the inputs as in :py:func:`probe_rescale_coordinates`, the data returned as
     given (an apply output is a number per sample, which the change of coordinates does not change). What it adds is
     :py:func:`probe_rescale_coordinates`' check of ``scales``, made in the same way and order.
@@ -783,7 +783,7 @@ def _canonical_weight(
 
 
 def ragged_backend_geometry(geometry, shape=None):
-    '''Map a ragged frontend geometry to its backend geometry (:py:mod:`t3toolbox.backend.geometry`),
+    '''Map a ragged frontend geometry to its backend geometry (:py:mod:`t3toolbox.backend.optimization.geometry`),
     or ``None`` if ``geometry`` is not one.
 
     Returning ``None`` rather than raising is deliberate: the two callers -- the regularizer path here and
@@ -804,7 +804,7 @@ def ragged_backend_geometry(geometry, shape=None):
 class LocalModel:
     '''The local model of a least-squares objective at a point, generic over the geometry: the objective value,
     the gradient, and the curvature actions there, with ``T3Tangent`` / ``UT3Tangent`` in and out. The frontend twin
-    of the backend :py:class:`~t3toolbox.backend.optimizers.LocalModel`, which it holds (D6): ``geometry`` is the
+    of the backend :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel`, which it holds (D6): ``geometry`` is the
     frontend geometry, ``backend`` the backend model (its oracle, batch, frame, centers and ``held``), and
     :py:attr:`frame` the frontend frame the tangents live at, derived from the backend one (a ``T3Frame`` or
     ``UT3Frame``; on a corewise geometry the ``(B, G, G, G)`` frame of the point). Build it with
@@ -821,7 +821,7 @@ class LocalModel:
 
     ``gradient``, ``jacobian``, ``residual``, ``gn_hessian``, ``gn_quadratic``, ``objective_value`` and
     :py:meth:`retract` mean the same in both modes. Each action is one query of the oracle at the model's frame, on
-    its batch, with the ``held`` of its build (:py:class:`~t3toolbox.backend.optimizers.LocalModel`). A trial step
+    its batch, with the ``held`` of its build (:py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel`). A trial step
     must be a tangent at :py:attr:`frame`. The same-frame guard refuses other core shapes, mode sizes or rank masks
     always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the
     real slots by a numerical check (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
@@ -1017,7 +1017,7 @@ class LocalModel:
 def _frontend_frame(frame_data):
     '''The frontend frame of a backend frame: a manifold frame ``(D, U, L, R)`` or its uniform 6-tuple, as is; a
     corewise point ``(B, G)`` (or ``(B_sc, G_sc, shape, masks)``) as the ``(B, G, G, G)`` frame of the point.'''
-    import t3toolbox.backend.sampling_variables as sv
+    import t3toolbox.backend.sampling.sampling_variables as sv
     layout, call = sv.frame_form(frame_data)
     uniform = not isinstance(frame_data[0], (tuple, list))
     if call == 'corewise':
@@ -1065,7 +1065,7 @@ def backend_geometry(
         geometry,                    # a frontend geometry
         x,                           # the point (ragged or uniform): its shape, and on the uniform layer its masks
         frame_data:  typ.Any = None, # uniform manifold: the frame of x, for the geometry's masks (from_frame)
-):                                   # the backend geometry (backend.geometry.*GeometryOps)
+):                                   # the backend geometry (backend.optimization.geometry.*GeometryOps)
     '''The backend geometry of a frontend geometry at ``x`` (private to the frontend; the optimizers and
     :py:func:`local_model` share it). On the uniform layer the masks are ``x``'s: ``from_point`` for a corewise
     geometry; for a manifold one ``from_frame`` when ``frame_data`` is given (a local model at a point that need not
@@ -1088,7 +1088,7 @@ def _tied(geometry, x):
     if sharing is None:
         return x
     geometry.groups(x.shape)                                         # structural validation
-    import t3toolbox.backend.sharing as backend_sharing
+    import t3toolbox.backend.algebra.sharing as backend_sharing
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         return ut3m._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, sharing))
     return t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, sharing))
@@ -1103,7 +1103,7 @@ def prepare_batch(
         who:    str,                         # the entry, for the messages: 'local_model', 'newton_cg', ...
         what:   str = 'the batch',           # 'the validation batch' | 'the batch a draw returned'
         check:  bool = True,                 # False: the batch is not checked (a draw's, every step)
-) -> typ.Optional[typ.Union['t3toolbox.backend.fitting.LeastSquaresBatch', object]]:   # what the backend takes
+) -> typ.Optional[typ.Union['t3toolbox.backend.optimization.fitting.LeastSquaresBatch', object]]:   # what the backend takes
     '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
     optimizers, a validation batch and each batch a user's draw returns share it): a frontend
     :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
@@ -1117,7 +1117,7 @@ def prepare_batch(
     if batch is None:
         return None
     if isinstance(batch, fb.LeastSquaresBatch):                                                 # E1
-        raise TypeError("%s: %s is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
+        raise TypeError("%s: %s is a t3toolbox.backend.optimization.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
                         't3toolbox.fitting.LeastSquaresBatch, made with the same arguments (a packed per-mode member '
                         'wrapped with its mode sizes, PackedVectors(array, mode_sizes)), and hands the backend its '
                         '.data' % (who, what))
@@ -1198,7 +1198,7 @@ def local_model(
     passes with its arrays unread), checks it structurally before any work (``batch.check``), and in safe
     mode checks a ``frame`` the caller gives (:py:func:`check_given_frame`: orthonormal, consistent, tied on a shared
     geometry, representing ``x``), then calls the
-    backend :py:func:`~t3toolbox.backend.optimizers.local_model`. The model keeps the user's point: no reduction to
+    backend :py:func:`~t3toolbox.backend.optimization.optimizers.local_model`. The model keeps the user's point: no reduction to
     minimal ranks (the tangents the user builds live at its frame). A shared geometry ties ``x``'s factors first, as
     its ``frame`` does. A uniform manifold model is built from the frame (``from_frame``), so a non-minimal ``x``
     works (D5). ``frame=`` is for a manifold geometry; on a corewise one the frame is the point itself, and a given

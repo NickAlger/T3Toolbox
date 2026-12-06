@@ -110,7 +110,7 @@ doubling as edge weights."
 > genuinely coincide, the shared core is broken out into a **neutral** subfunction that each side calls.
 
 Because `absorb` needs no masking, the wall falls out rather than being imposed —
-`backend/ut3_operations.py` does not import the masking layer at all. The rule forced exactly two
+`backend/algebra/ut3_operations.py` does not import the masking layer at all. The rule forced exactly two
 extractions, both of which improved the layer independently of weighting:
 
 - **`common.prefix_mask(ranks, pad)`** — `arange(pad) < ranks[..., None]` was written out in ~8 places

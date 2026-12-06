@@ -8,8 +8,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/reproducible.html
 # --- Backend: uniform supercores ---
 
 import numpy as np
-from t3toolbox import corewise
-from t3toolbox.backend import ufv_conversions, ut3_constructors, utv_operations
+from t3toolbox.backend.base import corewise
+from t3toolbox.backend.algebra import ufv_conversions, ut3_constructors, utv_operations
 
 def draw():
     x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

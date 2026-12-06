@@ -52,10 +52,10 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_frame_variations_format as ufv
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.sampling_variables as sv
-import t3toolbox.backend.sampling_definitions as sdef
-from t3toolbox.backend.jets import affine_jet
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.reference.sampling_definitions as sdef
+from t3toolbox.backend.sampling.jets import affine_jet
 
 from _typing_laws import JetLaw, InputLaw, assert_law
 

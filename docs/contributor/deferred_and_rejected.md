@@ -96,8 +96,8 @@ cross-references.)
   ([`fitting_and_optimization.md`](../fitting_and_optimization.md) §4.10).
 
 - **Consolidating the sharing-partition normalization at its remaining call sites.** `None`-or-
-  all-singletons → "skip the shared path" is open-coded at seven sites in `backend/ranks.py`,
-  `backend/t3_svd.py` and `backend/ut3_svd.py`, each normalizing to a `None` sentinel.
+  all-singletons → "skip the shared path" is open-coded at seven sites in `backend/algebra/ranks.py`,
+  `backend/algebra/t3_svd.py` and `backend/algebra/ut3_svd.py`, each normalizing to a `None` sentinel.
   `sharing.canonical_groups` is now the named form (it normalizes to `()`, which a geometry can store
   as a field and compare by value). The seven were verified duplicative, not wrong; converting them
   means touching the SVD layer, so it was left out of the optimization-layer work.
@@ -191,7 +191,7 @@ cross-references.)
   (the uniform weighting build), which had to reproduce the chain; it is parked in that module's private
   `_ut3_left_orthogonalized` helper, so filling the gap means promoting that helper into real
   `ut3_norm`/`ut3_inner` and having the frontend + weighted twins delegate. Source:
-  `weighted_internals.md`, `backend/ut3_linalg.py`.
+  `weighted_internals.md`, `backend/algebra/ut3_linalg.py`.
 
 - **Normal-space sector norms — deferred** (Nick 2026-10-26). The curvature term's normal-space operand Z
   (the misfit gradient's ambient lift) splits into 2^d sectors `E_S = ⊗_k (D_k^⊥ if k ∈ S else D_k)`. The tangent

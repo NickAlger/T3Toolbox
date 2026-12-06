@@ -10,7 +10,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/shared_factors.html
 import numpy as np
 import t3toolbox as t3t
 import t3toolbox.manifold as t3m
-from t3toolbox.backend import tv_operations
+from t3toolbox.backend.algebra import tv_operations
 
 np.random.seed(0)
 sharing = (0, 0, 1)

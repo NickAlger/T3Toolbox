@@ -25,21 +25,21 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.backend.fv_operations as fv_operations
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.corewise as _cw
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.fitting as bfit
-import t3toolbox.backend.common as common
-import t3toolbox.backend.contractions as contractions
-import t3toolbox.backend.tv_operations as tops
-import t3toolbox.backend.linalg as linalg
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.sharing as bsharing
+import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.base.corewise as _cw
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.algebra.tv_operations as tops
+import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.shared_geometry as sgm
 import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as topt
@@ -494,11 +494,11 @@ class TestDispatch(unittest.TestCase):
 
     # ---------------------------------------------------- jit bucket: jets and data preparation (graded messages, P3)
     def _jets_and_preparation_cases(self, dtype):
-        """(name, function of arrays only, numpy arguments) for every public function of ``backend.jets`` and
-        ``backend.data_preparation`` that returns arrays, for the probe type (a tuple per mode) and the apply type,
+        """(name, function of arrays only, numpy arguments) for every public function of ``backend.sampling.jets`` and
+        ``backend.sampling.data_preparation`` that returns arrays, for the probe type (a tuple per mode) and the apply type,
         at the jet shapes ``(3,)`` and ``(1, 2)``; the entries kind with no jets."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.data_preparation as prep
         to_taylor = {'probe': jets.probe_derivatives_to_taylor, 'apply': jets.apply_derivatives_to_taylor}
         to_derivatives = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}
         block_norms = {'probe': prep.probe_data_block_norms, 'apply': prep.apply_data_block_norms}
@@ -586,7 +586,7 @@ class TestDispatch(unittest.TestCase):
         probe type (a tuple with a tuple full weight; packed with a packed one), apply and entries, with a stack
         ``C``; each full weight in a form the rule allows (a ``W`` or a ``C`` of 1); the scale a traced 0-d array, a
         number and ``None``."""
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.jets as jets
         rng = np.random.default_rng(1)
         shape, W, C = (4, 3, 5), (2,), (2,)
         f = lambda a: np.asarray(a, dtype=dtype)
@@ -621,7 +621,7 @@ class TestDispatch(unittest.TestCase):
         return cases
 
     def test_jit_jets_and_data_preparation(self):
-        """jit every array-returning function of ``backend.jets`` and ``backend.data_preparation`` (a stray np.* on
+        """jit every array-returning function of ``backend.sampling.jets`` and ``backend.sampling.data_preparation`` (a stray np.* on
         a tracer would raise); numpy in gives numpy out, jax in gives jax out, eagerly too; float32 stays float32
         with x64 on (no array is made in a default dtype); the numbers are numpy's (a smoke test)."""
         self._check_jit_cases(self._jets_and_preparation_cases)
@@ -659,7 +659,7 @@ class TestDispatch(unittest.TestCase):
     def test_jit_ut3_unscale_coordinates(self):
         """The uniform twin under jit: the Tucker supercore is a jax array, the masks stay host numpy arrays, and
         the result is the numpy one. The methods of the two tensor classes jit too."""
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.data_preparation as prep
         rng = np.random.default_rng(0)
         scales = [0.5 + rng.random(N) for N in STRUCT[0]]
         jscales = [jnp.asarray(s) for s in scales]
@@ -691,8 +691,8 @@ class TestDispatch(unittest.TestCase):
         """The house rule: numpy or jax is chosen once, over all the arrays a call is given. One jax array among
         numpy ones (one mode of a probe tuple; the weight; the validation data; the length; the scales) makes
         every array the call computes a jax array."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.data_preparation as prep
         rng = np.random.default_rng(0)
         shape, W, order = (4, 3, 5), (2,), (2,)
         ww = [rng.standard_normal(W + (n,)) for n in shape]
@@ -751,7 +751,7 @@ class TestDispatch(unittest.TestCase):
     def test_the_block_weight_at_no_jets_is_a_new_floating_jax_array(self):
         """Review r1 of part 3, finding 1, on jax: a jax int32 block table at ``order = ()`` came back int32 (and the
         caller's own object). Through the converter and both ``prepare_*`` it is a new jax array in a floating dtype."""
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.jets as jets
         rng = np.random.default_rng(1)
         y_probe = [rng.standard_normal((4, N)) for N in (5, 6)]
         probe_table, apply_table = jnp.asarray([2, 3], dtype=jnp.int32), jnp.asarray(2, dtype=jnp.int32)
@@ -771,8 +771,8 @@ class TestDispatch(unittest.TestCase):
         """With x64 off jax has no float64. A numpy float64 jet with a jax weight (an integer one too, which has no
         floating dtype to lower the result's) must not ask jax for float64: no warning, a float32 jax result."""
         import warnings
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.data_preparation as prep
         x64 = jax.config.read('jax_enable_x64')
         jax.config.update('jax_enable_x64', False)
         try:
@@ -800,8 +800,8 @@ class TestDispatch(unittest.TestCase):
         for a mode and a length-1 scale raise while the function is traced, also inside ``safety.unsafe()``); on good
         input the numbers are the backend's on numpy."""
         import t3toolbox.safety as safety
-        import t3toolbox.backend.data_preparation as prep
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.data_preparation as prep
+        import t3toolbox.backend.sampling.jets as jets
         rng = np.random.default_rng(0)
         shape, W, order = (4, 3, 5), (2,), (2,)
         ww = [rng.standard_normal(W + (n,)) for n in shape]
@@ -837,12 +837,12 @@ class TestDispatch(unittest.TestCase):
 
     # ------------------------------------------------- jit bucket: the kind-first preparation functions (K6 part A)
     def _kind_first_cases(self, dtype):
-        """(name, function of arrays only, numpy arguments) for the eleven kind-first functions of ``backend.jets`` and
-        ``backend.data_preparation`` and the frontend's ``probe_`` and ``apply_rescale_coordinates``: probe (a tuple
+        """(name, function of arrays only, numpy arguments) for the eleven kind-first functions of ``backend.sampling.jets`` and
+        ``backend.sampling.data_preparation`` and the frontend's ``probe_`` and ``apply_rescale_coordinates``: probe (a tuple
         per mode) and apply at the jet shapes ``(3,)`` and ``(1, 2)``, the entries kind's norms, the coordinates with
         no jets; the order and the length static where a number, the length traced where an array."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.data_preparation as prep
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2, 2)
         f = lambda a: np.asarray(a, dtype=dtype)
@@ -895,8 +895,8 @@ class TestDispatch(unittest.TestCase):
         """The probe faces take the ragged form only: one packed array (a tracer under jit) is refused while the
         function is traced, naming ``unpack_vectors``; the apply faces refuse a tuple of tracers, naming the probe
         twin."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.data_preparation as prep
         rng = np.random.default_rng(1)
         order, W, shape = (2,), (2,), (4, 3, 5)
         packed = jnp.asarray(rng.standard_normal((3, 3) + W + (5,)))
@@ -925,8 +925,8 @@ class TestDispatch(unittest.TestCase):
         """The house rule for the kind-first functions: one jax array among numpy ones (one mode of a probe tuple; the
         length; the scales; the sample) makes every array the call computes a jax array; the numbers are those of the
         all-numpy call."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.data_preparation as prep
         rng = np.random.default_rng(0)
         shape, W, order = (4, 3, 5), (2,), (2,)
         ww = [rng.standard_normal(W + (n,)) for n in shape]
@@ -973,8 +973,8 @@ class TestDispatch(unittest.TestCase):
         for a mode and a length-1 scale raise while the function is traced, also inside ``safety.unsafe()``), and so is
         the probe face's check of ``y``'s widths; on good input the numbers are the backend's on numpy."""
         import t3toolbox.safety as safety
-        import t3toolbox.backend.data_preparation as prep
-        import t3toolbox.backend.jets as jets
+        import t3toolbox.backend.sampling.data_preparation as prep
+        import t3toolbox.backend.sampling.jets as jets
         rng = np.random.default_rng(0)
         shape, W, order = (4, 3, 5), (2,), (2,)
         ww = [rng.standard_normal(W + (n,)) for n in shape]
@@ -1017,8 +1017,8 @@ class TestDispatch(unittest.TestCase):
         passes inside a jitted function, a wrong one raises its ``ValueError`` while the function is traced. Input
         jets at ``(2,)`` for probe and apply; an index with no jets for entries. Since K1 part 4 the batch's ``check``
         (``check_weight`` is deleted): a full weight per sample and a block weight, each refused at a wrong shape."""
-        import t3toolbox.backend.jets as jets
-        from t3toolbox.backend.fitting import LeastSquaresBatch
+        import t3toolbox.backend.sampling.jets as jets
+        from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2,)
         ww = [rng.standard_normal(W + (n,)) for n in shape]
@@ -1035,7 +1035,7 @@ class TestDispatch(unittest.TestCase):
             LeastSquaresBatch(kind, order, sample, y, block_weight=block, full_weight=full).check(shape)
             return jnp.zeros(())
 
-        import t3toolbox.backend.data_preparation as prep
+        import t3toolbox.backend.sampling.data_preparation as prep
         jscales = [jnp.ones(n) for n in shape]
         jax.jit(lambda scales: (prep.check_coordinate_scales(scales, shape), jnp.zeros(()))[1])(jscales)
         with self.assertRaisesRegex(ValueError, r'scales\[0\] has shape'):
@@ -1065,9 +1065,9 @@ class TestDispatch(unittest.TestCase):
 
     def test_packing_runs_under_jit(self):
         """K2: the packers and the unpackers trace (jax in, jax out; ``N`` and ``len_P`` static), ``form_of`` reads a
-        tracer as packed, and the checkers of ``backend/packing.py`` run on tracers: a good input passes inside a
+        tracer as packed, and the checkers of ``backend/sampling/packing.py`` run on tracers: a good input passes inside a
         jitted function, a wrong one raises while the function is traced."""
-        import t3toolbox.backend.packing as packing
+        import t3toolbox.backend.sampling.packing as packing
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2,)
         ww = [jnp.asarray(rng.standard_normal(W + (n,))) for n in shape]
@@ -1101,11 +1101,11 @@ class TestDispatch(unittest.TestCase):
         """P14: ``LeastSquaresOracle.query`` jitted on both layouts (the oracle closed over, the frame and the batch
         arguments), jax in and out, with ``held`` carried out of one compiled call into the next; the held record's
         filled slots under jit are the eager ones (they come from ``computed_names``, a query of the call's facts)."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.sampling_variables as sv
         import t3toolbox.uniform_frame_variations_format as ubv
-        from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
-        from t3toolbox.backend.uniform_fitting import pack_batch
+        from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+        from t3toolbox.backend.optimization.uniform_fitting import pack_batch
         oracle = LeastSquaresOracle()
         jet = [jnp.asarray(w) for w in jets.affine_jet(list(self.ww), list(self.zz))]
         y = [jnp.asarray(a) for a in self.x_other.probe(jet, (1,))]
@@ -1142,11 +1142,11 @@ class TestDispatch(unittest.TestCase):
         """P12b: every backend sampling function by its signature, ragged and uniform (the six new corewise tangents
         included), at ``order = (2,)`` for probe and apply: jitted with jax in, every output leaf jax. The uniform
         masks are closed over (host constants); the arrays are the jit's arguments."""
-        import t3toolbox.backend.apply as bapply
-        import t3toolbox.backend.entries as bentries
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.ut3_sampling as ut3s
-        import t3toolbox.backend.utv_sampling as utvs
+        import t3toolbox.backend.sampling.apply as bapply
+        import t3toolbox.backend.sampling.entries as bentries
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.ut3_sampling as ut3s
+        import t3toolbox.backend.sampling.utv_sampling as utvs
         import t3toolbox.uniform_frame_variations_format as ubv
         modules = {'probe': probing, 'apply': bapply, 'entries': bentries}
         x, frame, var = self.x.data, self.frame.data, self.var.data
@@ -1198,8 +1198,8 @@ class TestDispatch(unittest.TestCase):
         M3's weighted block sums included): jax in, jax out;
         numpy in under the trace (the frame closed over) gives jax too; the numbers are numpy's; the jet shape
         ``(2,)`` along a line and none."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.sampling_variables as sv
         rng = np.random.default_rng(0)
         N, nD, nU, rL, rR = (4, 5, 3), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1)
         frame = (tuple(rng.standard_normal((nD[i], N[i])) for i in range(3)),
@@ -1232,8 +1232,8 @@ class TestDispatch(unittest.TestCase):
     def test_jit_sampling_variables_with_a_stack_of_directions(self):
         """The dot grade and the adjoint seeded by ``Jp`` under ``jax.jit``, ``K = (2,)``: ``('Jp', 'JtJp',
         'Jp_norm_sq')`` jax in, jax out, the numbers numpy's."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.sampling_variables as sv
         rng = np.random.default_rng(1)
         N, nD, nU, rL, rR = (4, 5, 3), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1)
         frame = (tuple(rng.standard_normal((nD[i], N[i])) for i in range(3)),
@@ -1260,8 +1260,8 @@ class TestDispatch(unittest.TestCase):
     def test_jit_sampling_variables_curvature_and_the_corewise_point(self):
         """``Kp`` under ``jax.jit`` with ``K = (2,)``, on a manifold frame and on a corewise point ``(B, G)``, with
         ``g`` and ``JtJp`` there: jax in, jax out, the numbers numpy's."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.sampling_variables as sv
         rng = np.random.default_rng(2)
         N, nD, nU, rL, rR = (4, 5, 3), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1)
         frame = (tuple(rng.standard_normal((nD[i], N[i])) for i in range(3)),
@@ -1291,8 +1291,8 @@ class TestDispatch(unittest.TestCase):
         """The apply kind under ``jax.jit`` with ``K = (2,)``: ``z``, ``f``, ``g``, ``Kp``, ``JtJp`` and ``Jp_norm_sq`` on a
         manifold frame, ``g`` and ``Kp`` on a corewise point (the seed as a start node): jax in, jax out, the numbers
         numpy's."""
-        import t3toolbox.backend.jets as jets
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.jets as jets
+        import t3toolbox.backend.sampling.sampling_variables as sv
         rng = np.random.default_rng(3)
         N, nD, nU, rL, rR = (4, 5, 3), (2, 3, 2), (3, 2, 3), (1, 2, 3, 2), (1, 3, 2, 3)
         frame = (tuple(rng.standard_normal((nD[i], N[i])) for i in range(3)),
@@ -1326,7 +1326,7 @@ class TestDispatch(unittest.TestCase):
         """The entries kind under ``jax.jit`` with ``K = (2,)``, the index a traced jax integer array with a repeated
         index in a mode (the gather and the scatter-add): ``z``, ``g``, ``Kp`` and ``JtJp`` on a manifold frame, ``g``
         and ``Kp`` on a corewise point; jax in, jax out, the numbers numpy's."""
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.sampling_variables as sv
         rng = np.random.default_rng(4)
         N, nD, nU, rL, rR = (4, 5, 3), (2, 3, 2), (3, 2, 3), (1, 2, 3, 2), (1, 3, 2, 3)
         frame = (tuple(rng.standard_normal((nD[i], N[i])) for i in range(3)),
@@ -1359,7 +1359,7 @@ class TestDispatch(unittest.TestCase):
         numpy's; and the program has the same size at ``(2,)`` and ``(6,)`` (a real scan over the orders, ``m = 1``):
         the lines of its jaxpr."""
         import test_sampling_uniform as tsu
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.sampling_variables as sv
 
         def jitted(order, C, K, varying):
             case = tsu.UniformCase('probe', C, K, True, varying, order, (2,), '_manifold', seed=3)
@@ -1390,7 +1390,7 @@ class TestDispatch(unittest.TestCase):
         with the same statics and shapes compiles nothing (counted through ``jax.monitoring``)."""
         import jax.monitoring as monitoring
         import test_sampling_uniform as tsu
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.sampling_variables as sv
         events, listening = [], [True]
 
         def listener(name, *args, **kwargs):            # collects only while this test listens
@@ -1422,8 +1422,8 @@ class TestDispatch(unittest.TestCase):
         jax in gives jax out, eagerly too; float32 stays float32 with x64 on (no array is made in a default dtype);
         the numbers are numpy's (a smoke test). Then with each array argument in turn a numpy array held outside the
         trace: the dispatch must be read off all of them."""
-        import t3toolbox.backend.apply as bapply
-        import t3toolbox.backend.entries as bentries
+        import t3toolbox.backend.sampling.apply as bapply
+        import t3toolbox.backend.sampling.entries as bentries
         rng = np.random.default_rng(0)
         shape, W, C = (4, 3, 5), (2, 2), (2,)
         index = np.stack([rng.integers(0, n, size=W) for n in shape])
@@ -1473,7 +1473,7 @@ class TestDispatch(unittest.TestCase):
         jax out, eagerly too; affine_jet keeps float32; the one-hot vectors are jax's default float for a jax index
         (float64 with x64 on), numpy's float64 for a numpy one; the numbers are numpy's. A numpy direction closed
         over beside traced ones: the dispatch is read off all the arguments."""
-        import t3toolbox.backend.jets as bjets
+        import t3toolbox.backend.sampling.jets as bjets
         rng = np.random.default_rng(1)
         shape, W = (4, 3, 5), (2, 2)
         for dtype in (np.float64, np.float32):
@@ -1631,8 +1631,8 @@ class TestDispatch(unittest.TestCase):
         """The inner product's core gradient, its sweep and two-hole Hessian (one-shot and from the sweep),
         the tangent zippers (ragged and uniform-scan), and the projection that now delegates to the moved
         kernel, all jit to pure jax; a new (z, theta) reuses the from-sweep compile; d = 1 jits too."""
-        import t3toolbox.backend.t3_linalg as t3la
-        import t3toolbox.backend.tt_operations as tto
+        import t3toolbox.backend.algebra.t3_linalg as t3la
+        import t3toolbox.backend.algebra.tt_operations as tto
         rnd = lambda *s: jnp.asarray(np.random.randn(*s))
         theta = (tuple(self.x.tucker_cores), tuple(self.x.tt_cores))
         z = (tuple(self.x_other.tucker_cores), tuple(self.x_other.tt_cores))
@@ -1669,10 +1669,10 @@ class TestDispatch(unittest.TestCase):
         """S10 / S11: the plain probe / apply / entries two-holes jit to pure jax -- ragged and through the uniform
         wrappers on packed supercores (the masks closed over as host constants), jit == eager; and the exact local
         model of each kind, ragged and uniform, jits its hvp with the model as an ARGUMENT once across points."""
-        import t3toolbox.backend.apply as bapply
-        import t3toolbox.backend.entries as bentries
-        import t3toolbox.backend.ut3_sampling as ut3s
-        import t3toolbox.backend.uniform_fitting as uf
+        import t3toolbox.backend.sampling.apply as bapply
+        import t3toolbox.backend.sampling.entries as bentries
+        import t3toolbox.backend.sampling.ut3_sampling as ut3s
+        import t3toolbox.backend.optimization.uniform_fitting as uf
         W = 7
         rnd = lambda *s: jnp.asarray(np.random.randn(*s))
         fd = self.frame.data
@@ -1840,9 +1840,9 @@ class TestDispatch(unittest.TestCase):
         # with changing supercores it COMPILES ONCE -- the frame masks re-derived inside local_model
         # constant-fold; no per-step recompile. One clean trace also proves the step is jit-clean (a stray np
         # on a tracer, or a tracer leaking into the host-numpy masks, would break the compile).
-        import t3toolbox.backend.uniform_fitting as uf
-        import t3toolbox.corewise as cw
-        from t3toolbox.backend import apply as bapply
+        import t3toolbox.backend.optimization.uniform_fitting as uf
+        import t3toolbox.backend.base.corewise as cw
+        from t3toolbox.backend.sampling import apply as bapply
         SH, TK, TT = STRUCT
         W = 12
         x_true = t3.TuckerTensorTrain.randn(SH, TK, TT)
@@ -2121,7 +2121,7 @@ class TestDispatch(unittest.TestCase):
     def _uniform_pd_problem_jax(self, geometry, seed=0, W=9, order=1, chunk_size=100):
         """A uniform probe_derivatives problem on jax data (a full omega[mode, order]) and its jax start
         supercores; the masks stay host numpy."""
-        import t3toolbox.backend.uniform_fitting as uf
+        import t3toolbox.backend.optimization.uniform_fitting as uf
         SH, TK, TT = STRUCT
         rng = np.random.default_rng(seed)
         np.random.seed(seed)
@@ -2139,10 +2139,10 @@ class TestDispatch(unittest.TestCase):
         """S8: every uniform exact-mode op jits to pure jax with the masks closed over (host constants, never
         traced) -- the lift factors, the lift and its transpose (K = (2,)), the T3-T3 one-hole / sweep / two-hole,
         and the geometry's four exact members."""
-        import t3toolbox.backend.ufv_operations as ufo
-        import t3toolbox.backend.ufv_masking as ufm
-        import t3toolbox.backend.utv_operations as utvo
-        import t3toolbox.backend.ut3_linalg as ut3la
+        import t3toolbox.backend.algebra.ufv_operations as ufo
+        import t3toolbox.backend.algebra.ufv_masking as ufm
+        import t3toolbox.backend.algebra.utv_operations as utvo
+        import t3toolbox.backend.algebra.ut3_linalg as ut3la
         order, W = 1, 7
         prob, sc, (ww, pp), _data, _w, _ux = self._uniform_pd_problem_jax('manifold', seed=5, W=W, order=order,
                                                                            chunk_size=2)
@@ -2255,10 +2255,10 @@ class TestDispatch(unittest.TestCase):
         (re-orthogonalized frames, new companions) and dampings, on both shared uniform geometries, jit == eager; and
         ``newton_cg(hessian='exact', use_jit=True)`` compiles the Steihaug CG body at most once across two runs, the
         result jax-backed and tied, on the backend and through the frontend."""
-        import t3toolbox.backend.ufv_operations as ufo
-        import t3toolbox.backend.ufv_masking as ufm
-        import t3toolbox.backend.utv_operations as utvo
-        import t3toolbox.backend.uniform_fitting as uf
+        import t3toolbox.backend.algebra.ufv_operations as ufo
+        import t3toolbox.backend.algebra.ufv_masking as ufm
+        import t3toolbox.backend.algebra.utv_operations as utvo
+        import t3toolbox.backend.optimization.uniform_fitting as uf
         import t3toolbox.uniform_manifold as ut3m
         SH, TK, TT = (5, 5, 6), (2, 2, 2), (1, 2, 2, 1)
         labels, order, W = (0, 0, 1), 1, 9
@@ -2696,8 +2696,8 @@ class TestDispatch(unittest.TestCase):
         # the uniform companion + tied projection + tied retraction (slice 10): masks/groups closed
         # over (static), the frame/variation supercores traced; the companion (a registered pytree:
         # arrays leaves, partition aux) flows through the trace
-        import t3toolbox.backend.ufv_conversions as ufvc
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.ufv_conversions as ufvc
+        import t3toolbox.backend.algebra.utv_operations as utvo
         frame_u, var_u = ufvc.ut3_orthogonal_representations(uxt.data)
         groups = bsharing.validate_sharing((0, 0, 1), uxt.shape)
         f_shape, f_masks = frame_u[4], frame_u[5]
@@ -2775,7 +2775,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda a, b: M.inner(a, b), v, v)
         self.assert_jit_jax(lambda t: M.norm(t), v)
         # S7b: the uniform operand-scaled gauge residual (traced scale) + the arithmetic path, jit and eager jax
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.utv_operations as utvo
         self.assert_jit_jax(lambda t, s: utvo.utv_gauge_residual(t.frame.data, t.variations.data, scale=s),
                             v, jnp.asarray(3.0))
         self.assert_jit_jax(lambda a, b: (2.5 * (a - b)).gauge_residual, v, v)
@@ -2971,7 +2971,7 @@ class TestDispatch(unittest.TestCase):
         # template's shapes, never traced), so it gets the jax-in -> jax-out check, not a jit: a jax template
         # gives a jax frame on both layers (the uniform masks stay host numpy), and newton_cg(use_jit=True)
         # resolves the zero reference eagerly, to the numpy run's value (x64 is on in this module).
-        import t3toolbox.backend.ufv_operations as ufv_operations
+        import t3toolbox.backend.algebra.ufv_operations as ufv_operations
         geom = bgeo.ManifoldGeometryOps()
         self.assert_eager_jax(fv_operations.fv_zero_point_frame, self.frame.data)
         self.assert_eager_jax(geom.zero_point_frame, self.frame.data)
@@ -3034,7 +3034,7 @@ class TestDispatch(unittest.TestCase):
         backend-dependent). Generic hints, so the content determines the subspaces. A truncating step, a shared
         two-colour half (right and up transported), the zero tensor's empty frame, and a stack C = (2,)."""
         self.addCleanup(_release_jax_programs)
-        import t3toolbox.backend.t3_conversions as t3c
+        import t3toolbox.backend.algebra.t3_conversions as t3c
         np.random.seed(4)
         r = np.random.default_rng(4)
         x_old = t3.TuckerTensorTrain.randn((4, 5, 6, 3), (2, 2, 2, 2), (1, 2, 2, 2, 1))
@@ -3185,7 +3185,7 @@ class TestDispatch(unittest.TestCase):
         self.addCleanup(_release_jax_programs)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import _uniform_padded_frame_testing as testing
-        import t3toolbox.backend.fv_conversions as fvc
+        import t3toolbox.backend.algebra.fv_conversions as fvc
         rng = np.random.default_rng(8)
         np.random.seed(8)
         shape = (4, 5, 6)
@@ -3326,7 +3326,7 @@ class TestDispatch(unittest.TestCase):
         self.addCleanup(_release_jax_programs)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_uniform_padded_frame as uniform_tests
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.utv_operations as utvo
         shape, target = (5, 6), ((3, 4), (1, 3, 1))
         _, _, uold, _, uhint, widths = uniform_tests.loop_case(shape, ((2, 2), (1, 2, 1)), target)
         project = utvo.utv_project_ut3_onto_tangent_space
@@ -3508,7 +3508,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_uniform_padded_frame as uniform_tests
         import _uniform_padded_frame_testing as testing
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.utv_operations as utvo
         project = utvo.utv_project_ut3_onto_tangent_space
         cases = dict(uniform_tests.TestLoopAgainstRagged.CASES)
         cases['the final DL'] = cases['defaults'][:4] + ({'tol': 0.0},)
@@ -3535,7 +3535,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         (d = 3)."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_uniform_padded_frame as uniform_tests
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.utv_operations as utvo
         loop = padded_frames._jitted(uniform_padded_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))
         if not hasattr(loop, '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
@@ -3558,7 +3558,7 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
         structure (other values) issues no backend compilation (module-level bodies, jax's per-operation caches)."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_uniform_padded_frame as uniform_tests
-        import t3toolbox.backend.utv_operations as utvo
+        import t3toolbox.backend.algebra.utv_operations as utvo
         import jax.monitoring as monitoring
         if not hasattr(monitoring, 'unregister_event_duration_listener'):        # the CI floor (jax 0.4.30) lacks it
             self.skipTest('jax %s: jax.monitoring cannot unregister a listener' % jax.__version__)
@@ -3603,7 +3603,7 @@ class TestPaddedStartSeam(unittest.TestCase):
         the member's four elements, the seconds None untimed, and with timing=True on jax its frame, centers (P16
         part 1) and movements those of the untimed call, bitwise, then one positive float per pass. The member's
         centers are jax too."""
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for layer in ('ragged', 'uniform'):
             with self.subTest(layer=layer):
@@ -3653,7 +3653,7 @@ class TestPaddedStartSeam(unittest.TestCase):
         the iteration-0 frame (the plan's frame measure) and the cone value to 1e-12 relative."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_padded_start as seam
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         setup, old, _, _ = self.case('uniform')
         runs = {}
         for use_jit in (False, True):
@@ -3687,7 +3687,7 @@ class TestAlignmentTiming(unittest.TestCase):
         very program. Both runs return four elements, the untimed one's fourth None; the timed uniform member's fourth
         is None too (the whole loop is one program), the ragged member's one positive float per pass (a host loop
         around the jitted step)."""
-        import t3toolbox.backend.optimizers as bopt
+        import t3toolbox.backend.optimization.optimizers as bopt
         programs = {'ragged': padded_frames._jitted(padded_frames.tv_align_padded_frame, padded_frames._STEP_STATICS),
                     'uniform': padded_frames._jitted(uniform_padded_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))}
         if not all(hasattr(program, '_cache_size') for program in programs.values()):
@@ -3979,7 +3979,7 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
         import t3toolbox.frame_variations_format as bvf_
         import t3toolbox.uniform_frame_variations_format as ubv
         import t3toolbox.uniform_manifold as ut3m
-        import t3toolbox.backend.padded_frames as pf
+        import t3toolbox.backend.algebra.padded_frames as pf
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import _padded_frame_oracles as oracles
         import _uniform_padded_frame_testing as testing
@@ -4088,11 +4088,11 @@ class TestJetDtypeUnderX64(unittest.TestCase):
 
     def test_float32_in_float32_out(self):
         import t3toolbox.uniform_manifold as ut3m
-        import t3toolbox.backend.apply as bapply
-        import t3toolbox.backend.entries as bentries
-        import t3toolbox.backend.ut3_sampling as ut3s
-        import t3toolbox.backend.utv_sampling as utvs
-        from t3toolbox.backend.jets import affine_jet
+        import t3toolbox.backend.sampling.apply as bapply
+        import t3toolbox.backend.sampling.entries as bentries
+        import t3toolbox.backend.sampling.ut3_sampling as ut3s
+        import t3toolbox.backend.sampling.utv_sampling as utvs
+        from t3toolbox.backend.sampling.jets import affine_jet
         np.random.seed(0)
         rng = np.random.default_rng(0)
         shape, order, W = (5, 4, 6), (2,), 8
@@ -4171,11 +4171,11 @@ class TestTracedMaskGuard(unittest.TestCase):
         if not common.jax_available:
             self.skipTest('jax not available')
         import t3toolbox.uniform_frame_variations_format as ubvf
-        import t3toolbox.backend.ut3_masking as ut3_masking
-        import t3toolbox.backend.ut3_conversions as ut3_conversions
-        import t3toolbox.backend.ut3_operations as ut3_operations
-        import t3toolbox.backend.ufv_masking as ufv_masking
-        import t3toolbox.backend.ufv_conversions as ufv_conversions
+        import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+        import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+        import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+        import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+        import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
@@ -4211,7 +4211,7 @@ class TestTracedMaskGuard(unittest.TestCase):
         if not common.jax_available:
             self.skipTest('jax not available')
         import jax
-        import t3toolbox.backend.ufv_masking as ufv_masking
+        import t3toolbox.backend.algebra.ufv_masking as ufv_masking
         import t3toolbox.uniform_frame_variations_format as ubvf
 
         np.random.seed(0)
@@ -4282,7 +4282,7 @@ class TestJitUniformWeighted(unittest.TestCase):
             self.assertFalse(common.tree_contains_jax((m,)))
 
     def test_jit_uniform_frame_helpers(self):
-        import t3toolbox.backend.ufv_operations as ubvo
+        import t3toolbox.backend.algebra.ufv_operations as ubvo
         self.assert_jit_jax(lambda b: b.reverse(), self.frame)
         self.assert_jit_jax(lambda b: ubvo.ufv_frame_orthogonality_residual(b.data), self.frame)
         # graded messages P4: the uniform twins of the frame checkers (supercores traced, masks host constants)
@@ -4333,10 +4333,10 @@ class TestCurvatureJvpOracle(unittest.TestCase):
                 self.assertLess(num / den, 1e-12)
 
     def test_every_two_hole_is_the_jvp_of_its_transpose(self):
-        import t3toolbox.backend.apply as bapply
-        import t3toolbox.backend.entries as bentries
-        import t3toolbox.backend.t3_linalg as t3la
-        from t3toolbox.backend.jets import affine_jet, index_to_one_hot
+        import t3toolbox.backend.sampling.apply as bapply
+        import t3toolbox.backend.sampling.entries as bentries
+        import t3toolbox.backend.algebra.t3_linalg as t3la
+        from t3toolbox.backend.sampling.jets import affine_jet, index_to_one_hot
         W, order = 6, 2
         rnd = lambda *s: jnp.asarray(np.random.randn(*s))
         x = t3.TuckerTensorTrain.randn(*STRUCT).to_jax()
@@ -4373,8 +4373,8 @@ class TestCurvatureJvpOracle(unittest.TestCase):
             self._check(name, transpose, hessian, core_pair, dirs)
 
     def test_uniform_probe_two_hole_at_jets_is_the_jvp_of_its_transpose(self):
-        import t3toolbox.backend.ut3_sampling as ut3s
-        from t3toolbox.backend.jets import affine_jet
+        import t3toolbox.backend.sampling.ut3_sampling as ut3s
+        from t3toolbox.backend.sampling.jets import affine_jet
         W, order = 6, 2
         rnd = lambda *s: jnp.asarray(np.random.randn(*s))
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)))
@@ -4439,7 +4439,7 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
     )
 
     def setting(self, d, kind):
-        import t3toolbox.backend.packing as packing
+        import t3toolbox.backend.sampling.packing as packing
         import t3toolbox.uniform_manifold as ut3m
         rng = np.random.default_rng(0)
         np.random.seed(0)
@@ -4462,7 +4462,7 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
         return frame.data, V, H, sample, y, block, full, order
 
     def counts(self, kind, want, extra, d):
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.sampling_variables as sv
         frame, V, H, sample, y, block, full, order = self.setting(d, kind)
         statics = frame[4:]                                 # shape and masks: closed over, host constants
         if extra == 'oracle':
@@ -4498,8 +4498,8 @@ class TestTheGradientThroughTheSelection(unittest.TestCase):
     ``jax.grad`` on the ragged data."""
 
     def test_the_gradient_of_f_is_finite_and_zero_in_the_padding(self):
-        import t3toolbox.backend.packing as packing
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.packing as packing
+        import t3toolbox.backend.sampling.sampling_variables as sv
         np.random.seed(0)
         rng = np.random.default_rng(0)
         shape, N = (4, 5, 3), 6

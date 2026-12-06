@@ -9,10 +9,10 @@ https://nickalger.github.io/T3Toolbox/howdoi/numpy_jax.html
 
 import numpy as np
 import jax
-from t3toolbox.backend.common import to_jax, tree_to_jax, tree_contains_jax
-from t3toolbox.backend.ut3_constructors import ut3_corewise_randn
-from t3toolbox.backend.ut3_conversions import ut3_to_dense
-from t3toolbox.backend.ut3_linalg import ut3_norm
+from t3toolbox.backend.base.common import to_jax, tree_to_jax, tree_contains_jax
+from t3toolbox.backend.algebra.ut3_constructors import ut3_corewise_randn
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+from t3toolbox.backend.algebra.ut3_linalg import ut3_norm
 
 np.random.seed(0)
 x = ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

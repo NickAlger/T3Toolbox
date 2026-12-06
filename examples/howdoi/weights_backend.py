@@ -8,9 +8,9 @@ https://nickalger.github.io/T3Toolbox/howdoi/weights.html
 # --- Backend: ragged ---
 
 import numpy as np
-import t3toolbox.corewise as cw
-from t3toolbox.backend import fv_conversions, fv_operations, t3_constructors, t3_linalg, t3_operations, tv_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, t3_constructors, t3_linalg, t3_operations, tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

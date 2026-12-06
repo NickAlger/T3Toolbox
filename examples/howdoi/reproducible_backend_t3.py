@@ -8,8 +8,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/reproducible.html
 # --- Backend: ragged cores ---
 
 import numpy as np
-from t3toolbox import corewise
-from t3toolbox.backend import fv_conversions, fv_operations, t3_constructors, tv_operations
+from t3toolbox.backend.base import corewise
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, t3_constructors, tv_operations
 
 def draw():
     x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

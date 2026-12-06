@@ -39,7 +39,7 @@ frame.
 | [`shared(MANIFOLD, sharing)`](#t3toolbox.shared_geometry.shared): `project`, `project_ambient`, `randn` | an orthogonal frame |
 | `shared(MANIFOLD, sharing).retract(u)` | an orthogonal frame, tied frame factors, tied tangent coordinates |
 | `shared(MANIFOLD, sharing).transport(u, new_frame)` | an orthogonal `new_frame` with tied factors |
-| Everything else: `TuckerTensorTrain` operations, scaling a tangent vector, `to_t3`, `to_dense`, `u.corewise_norm()`, `MANIFOLD.frame`, `COREWISE.norm`, `COREWISE.randn`, `COREWISE.project`, `COREWISE.retract`, `shared(COREWISE, sharing)`, the checkers, the [`corewise`](#t3toolbox.corewise) module, every backend function | nothing numerical |
+| Everything else: `TuckerTensorTrain` operations, scaling a tangent vector, `to_t3`, `to_dense`, `u.corewise_norm()`, `MANIFOLD.frame`, `COREWISE.norm`, `COREWISE.randn`, `COREWISE.project`, `COREWISE.retract`, `shared(COREWISE, sharing)`, the checkers, the [`corewise`](#t3toolbox.backend.base.corewise) module, every backend function | nothing numerical |
 
 The sections run each part: [turn the checks off and on](#turn-the-checks-off-and-on),
 [what each operation checks](#what-each-operation-checks), [tolerances](#tolerances),
@@ -486,9 +486,9 @@ without a word:
 ```python
 import numpy as np
 import t3toolbox as t3t
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 from t3toolbox import safety
-from t3toolbox.backend import fv_operations, tv_operations
+from t3toolbox.backend.algebra import fv_operations, tv_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
@@ -548,12 +548,12 @@ True False
 ```
 
 The backend's grouped `t3svd(x, sharing=...)` does not check tied factors either.
-[`t3_sharing_residual`](#t3toolbox.backend.sharing.t3_sharing_residual) is the check (0 when tied),
-and [`fv_tied_variations_residual`](#t3toolbox.backend.sharing.fv_tied_variations_residual) the one
+[`t3_sharing_residual`](#t3toolbox.backend.algebra.sharing.t3_sharing_residual) is the check (0 when tied),
+and [`fv_tied_variations_residual`](#t3toolbox.backend.algebra.sharing.fv_tied_variations_residual) the one
 for tangent coordinates:
 
 ```python
-from t3toolbox.backend import sharing as backend_sharing
+from t3toolbox.backend.algebra import sharing as backend_sharing
 
 sharing = (0, 0, 1)
 y = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 3, 2, 1))
@@ -573,18 +573,18 @@ False True
 Complete program: [safety_backend_uniform.py](../../examples/howdoi/safety_backend_uniform.py)
 
 The uniform residuals are
-[`ufv_frame_orthogonality_residual`](#t3toolbox.backend.ufv_operations.ufv_frame_orthogonality_residual)
-and [`utv_gauge_residual`](#t3toolbox.backend.utv_operations.utv_gauge_residual). `frames_equal` takes the
+[`ufv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual)
+and [`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual). `frames_equal` takes the
 four supercores and compares them padding included (the full frame data raises), so pass it each
-frame through [`ufv_apply_frame_masks`](#t3toolbox.backend.ufv_masking.ufv_apply_frame_masks),
+frame through [`ufv_apply_frame_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_apply_frame_masks),
 which returns the four supercores with the padding zeroed; for tied
-factors use [`ut3_sharing_residual`](#t3toolbox.backend.sharing.ut3_sharing_residual):
+factors use [`ut3_sharing_residual`](#t3toolbox.backend.algebra.sharing.ut3_sharing_residual):
 
 ```python
 import numpy as np
 import t3toolbox as t3t
 from t3toolbox import safety
-from t3toolbox.backend import ufv_masking, ufv_operations, utv_operations
+from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operations
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.from_t3(
@@ -676,13 +676,13 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD):
 [`randn`](#t3toolbox.uniform_manifold.UniformCorewiseGeometry.randn).
 [`UniformTuckerTensorTrain.from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3)
 
-Backend. [`corewise_dot`](#t3toolbox.corewise.corewise_dot);
-[`fv_frame_orthogonality_residual`](#t3toolbox.backend.fv_operations.fv_frame_orthogonality_residual);
-[`tv_gauge_residual`](#t3toolbox.backend.tv_operations.tv_gauge_residual),
-[`tv_to_dense`](#t3toolbox.backend.tv_operations.tv_to_dense);
-[`ufv_frame_orthogonality_residual`](#t3toolbox.backend.ufv_operations.ufv_frame_orthogonality_residual);
-[`utv_gauge_residual`](#t3toolbox.backend.utv_operations.utv_gauge_residual);
-[`ufv_apply_frame_masks`](#t3toolbox.backend.ufv_masking.ufv_apply_frame_masks);
-[`t3_sharing_residual`](#t3toolbox.backend.sharing.t3_sharing_residual),
-[`ut3_sharing_residual`](#t3toolbox.backend.sharing.ut3_sharing_residual),
-[`fv_tied_variations_residual`](#t3toolbox.backend.sharing.fv_tied_variations_residual)
+Backend. [`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot);
+[`fv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual);
+[`tv_gauge_residual`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual),
+[`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense);
+[`ufv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual);
+[`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual);
+[`ufv_apply_frame_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_apply_frame_masks);
+[`t3_sharing_residual`](#t3toolbox.backend.algebra.sharing.t3_sharing_residual),
+[`ut3_sharing_residual`](#t3toolbox.backend.algebra.sharing.ut3_sharing_residual),
+[`fv_tied_variations_residual`](#t3toolbox.backend.algebra.sharing.fv_tied_variations_residual)

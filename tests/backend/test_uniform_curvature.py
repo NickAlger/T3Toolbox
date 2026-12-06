@@ -43,29 +43,29 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.corewise as cw
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.sharing as sharing
-import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.t3_linalg as t3la
-import t3toolbox.backend.tv_operations as tvo
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ufv_masking as ufm
-import t3toolbox.backend.ufv_operations as ufo
-import t3toolbox.backend.uniform_fitting as uf
-import t3toolbox.backend.ut3_conversions as ut3c
-import t3toolbox.backend.ut3_linalg as ut3la
-import t3toolbox.backend.ut3_masking as ut3mask
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.ut3_sampling as ut3s
-import t3toolbox.backend.utv_operations as utvo
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.algebra.sharing as sharing
+import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.t3_linalg as t3la
+import t3toolbox.backend.algebra.tv_operations as tvo
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufm
+import t3toolbox.backend.algebra.ufv_operations as ufo
+import t3toolbox.backend.optimization.uniform_fitting as uf
+import t3toolbox.backend.algebra.ut3_conversions as ut3c
+import t3toolbox.backend.algebra.ut3_linalg as ut3la
+import t3toolbox.backend.algebra.ut3_masking as ut3mask
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.ut3_sampling as ut3s
+import t3toolbox.backend.algebra.utv_operations as utvo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _curvature_oracles as oracles
-import t3toolbox.backend.probing as probing
+import t3toolbox.backend.sampling.probing as probing
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
@@ -494,9 +494,9 @@ _PLAIN_UNIFORM = {'probe': _by_old_order(ut3s.ut3_probe_corewise_hessian),
 
 
 def _plain_ragged_hessian(kind):
-    import t3toolbox.backend.apply as bapply
-    import t3toolbox.backend.entries as bentries
-    import t3toolbox.backend.probing as probing
+    import t3toolbox.backend.sampling.apply as bapply
+    import t3toolbox.backend.sampling.entries as bentries
+    import t3toolbox.backend.sampling.probing as probing
     new = {'probe': probing.t3_probe_corewise_hessian, 'apply': bapply.t3_apply_corewise_hessian,
            'entries': bentries.t3_entries_corewise_hessian}[kind]
     return lambda c, s, theta, D: new(theta, s, c, D)          # the tests' order (c, sample, point, directions)

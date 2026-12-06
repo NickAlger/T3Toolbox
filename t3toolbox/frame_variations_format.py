@@ -8,31 +8,31 @@ A (frame, variations) pair is the orthogonal representation of a tangent directi
 fixed-rank T3 manifold (T4S Appendix A). ``T3Frame.data = (down, up, left, right) = (D, U, L, R)``, each
 store named for the side of its edges that its cores occupy (:doc:`/frame_variations`, "Four rank stores");
 structural validation runs in ``__post_init__``. ``t3_orthogonal_representations`` here returns
-the frontend objects; the same-named backend function (``backend.fv_conversions``) returns raw data.
+the frontend objects; the same-named backend function (``backend.algebra.fv_conversions``) returns raw data.
 """
 import math
 import numpy as np
 import typing as typ
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 import t3toolbox.safety as safety
 import functools as ft
 from dataclasses import dataclass
 
-import t3toolbox.backend.t3_conversions as t3_conversions
-import t3toolbox.backend.tt_operations as tt_operations
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.fv_conversions as fv_conversions
-import t3toolbox.backend.t3_operations as t3_operations
+import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+import t3toolbox.backend.algebra.tt_operations as tt_operations
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.fv_operations as fv_operations
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.tv_operations as tv_operations
-from t3toolbox.backend.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.tv_operations as tv_operations
+from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
+from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
-import t3toolbox.corewise as cw
-from t3toolbox.backend.common import *
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.base.common import *
 
 
 __all__ = [
@@ -585,7 +585,7 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         --------
         >>> import numpy as np
         >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> np.random.seed(0)
         >>> rnd = lambda x: np.random.randn(*x)
         >>> ss = (2, 3)                                   # stack C: unstack splits these leading axes
@@ -621,7 +621,7 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         --------
         >>> import numpy as np
         >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> np.random.seed(0)
         >>> rnd = lambda x: np.random.randn(*x)
         >>> ss = (2, 3)                                   # stack C
@@ -753,7 +753,7 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         rtol-independent; **cached**).
 
         The expensive part of :py:meth:`is_consistent`, computed through the cores
-        (:py:func:`~t3toolbox.backend.fv_operations.fv_frame_consistency_residual`): no dense tensor is
+        (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_frame_consistency_residual`): no dense tensor is
         formed. It costs several times the construction of the frame (one SVD of each Tucker core and three
         orthogonalizations of a TT, one of them at doubled ranks), so a fixed frame that is checked again and
         again is contracted **once**. The up cores are not read.
@@ -986,7 +986,7 @@ class T3Variations(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> np.random.seed(0)
         >>> rnd = lambda x: np.random.randn(*x)
         >>> ss = (2, 3)                                   # stack: unstack splits these leading axes
@@ -1019,7 +1019,7 @@ class T3Variations(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> np.random.seed(0)
         >>> rnd = lambda x: np.random.randn(*x)
         >>> ss = (2, 3)                                   # stack
@@ -1317,7 +1317,7 @@ def fv_to_t3(
     --------
     >>> import numpy as np
     >>> import t3toolbox.frame_variations_format as bvf
-    >>> import t3toolbox.corewise as cw
+    >>> import t3toolbox.backend.base.corewise as cw
     >>> np.random.seed(0)
     >>> randn = np.random.randn
     >>> (D0, D1, D2) = (randn(10, 14), randn(11, 15), randn(12, 16))
@@ -1651,7 +1651,7 @@ def check_fw_pair(
     merely be a trailing part of it, as when pairing with variations alone).
 
     Why the stricter check lives here: absorption only needs the weight's stack to be the *trailing* part
-    of the variation stack (:py:func:`~t3toolbox.backend.fv_operations.fv_weights_consistent`, which is
+    of the variation stack (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_weights_consistent`, which is
     blind to the frame, like the variations themselves). A ``K + C``-stacked weight also satisfies that --
     it reads as ``C_w = K + C`` (that many base points, one tangent each), a legitimate absorption -- so it
     would silently weight a ``C``-framed tangent's ``K`` coordinates with ``K`` *different* metrics. This
@@ -1689,7 +1689,7 @@ def fv_absorb_weights(variations: T3Variations, weights: T3FrameWeights) -> T3Va
     (``corewise_norm``) of the result is the weighted tangent norm -- see
     :py:meth:`~t3toolbox.manifold.T3Tangent.weighted_norm`, and the helper method
     :py:meth:`~t3toolbox.manifold.T3Tangent.absorb_weights`. Frontend of
-    :py:func:`t3toolbox.backend.fv_operations.fv_absorb_weights`."""
+    :py:func:`t3toolbox.backend.algebra.fv_operations.fv_absorb_weights`."""
     return T3Variations(*fv_operations.fv_absorb_weights(variations.data, weights.data))
 
 
@@ -1715,7 +1715,7 @@ if jax_available:
 
 
 # --------------------------------------------------------------------------------------------------
-# The aligned padded frame (frontend twins of backend.padded_frames)
+# The aligned padded frame (frontend twins of backend.algebra.padded_frames)
 # --------------------------------------------------------------------------------------------------
 def _structurally_zero(
         tucker_ranks:  typ.Sequence[int],   # len=d

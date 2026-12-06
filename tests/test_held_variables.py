@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables.HeldVariables``: the record of held sampling variables.
+"""``backend.sampling.sampling_variables.HeldVariables``: the record of held sampling variables.
 
 It reads like a dictionary over its filled slots; an unknown name raises at construction, in ``with_values`` and at
 lookup; ``with_values`` returns a new record and leaves the old one as it was; ``==`` is refused, as for every
@@ -13,7 +13,7 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.sampling.sampling_variables as sv
 
 try:
     import jax

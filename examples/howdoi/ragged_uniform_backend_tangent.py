@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/ragged_uniform.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import tv_operations, ufv_conversions, ut3_conversions, utv_operations
+from t3toolbox.backend.algebra import tv_operations, ufv_conversions, ut3_conversions, utv_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

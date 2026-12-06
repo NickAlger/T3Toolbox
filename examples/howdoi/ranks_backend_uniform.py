@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ranks, t3_operations, tt_operations, ut3_operations
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
+from t3toolbox.backend.algebra import ranks, t3_operations, tt_operations, ut3_operations
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
 
 np.random.seed(0)
 shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)

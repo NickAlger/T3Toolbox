@@ -109,7 +109,7 @@ True
   | `newton_steps` | CG solves — the history rows that took a step, rejected trust-region trials included (named `newton` before 2026.3.0) |
   | `newton_accepted` | steps taken: `newton_steps` minus the rejections (an Armijo-exhausted step under `on_line_search_failure='stop'`, or a rejected trust-region trial) |
   | `stop_reason` | `'gradient'` (the relative stop fired), `'max_newton'` (the cap), `'line_search'` (Armijo exhausted), or — trust region only, §4.12 — `'objective_floor'` (the attainable accuracy is reached: **not a failure**) / `'trust_region_floor'` (the radius collapsed) |
-  | `history` | one scalar row per iteration (`backend.optimizers.NewtonInfo`), including the reference kinds `g0_reference` / `cg_reference` (§5), `hessian`, `step_control`, the trust-region fields (`tr_radius`, `tr_accepted`, `cg_boundary`), the exact-mode diagnostics (`pKp`, `lift_sigma_min`, `lift_eps`; §4.12), and `stop_reason` on the last row |
+  | `history` | one scalar row per iteration (`backend.optimization.optimizers.NewtonInfo`), including the reference kinds `g0_reference` / `cg_reference` (§5), `hessian`, `step_control`, the trust-region fields (`tr_radius`, `tr_accepted`, `cg_boundary`), the exact-mode diagnostics (`pKp`, `lift_sigma_min`, `lift_eps`; §4.12), and `stop_reason` on the last row |
 
 - **Live diagnostics (`newton_cg`):** `newton_cg(..., verbose=True)` prints a per-iteration block —
   objective / gradient norm, CG iterations / tolerance / status, line search, the actual-vs-predicted
@@ -120,7 +120,7 @@ True
   An exact-Hessian run adds its trust-region and curvature columns (§4.12), a `hessian='switch'` run an `sw` segment
   on its Gauss-Newton-phase rows (§4.14), and `timing=True` a `time` line per row and a closing table (§4.13).
   Backend users get the identical display via
-  `backend.optimizer_display.make_newton_display` + `backend.optimizers.newton_cg(..., callback=...)`.
+  `backend.optimization.optimizer_display.make_newton_display` + `backend.optimization.optimizers.newton_cg(..., callback=...)`.
 - **Kind** is a string: `'apply'` / `'entries'` / `'probe'`, or `'apply_derivatives'` /
   `'entries_derivatives'` / `'probe_derivatives'`.
 - **`sample`** is the measurement spec: `ww` (apply/probe — a `len=d` list of `W+(Nᵢ,)` vectors), `index`
@@ -248,15 +248,15 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
                                    least_squares_problem -> the backend Problem)
         t3toolbox/fitting.py      (frontend: LocalModel + *_model factories; T3Tangent in/out)
    ─────────────────────────────  the backend razor: a raw-.data user runs the SAME check-free code ──────
-        backend/optimizers.py     (algorithms; Problem/LocalModel oracle; flat_draw) -- no T3 imports
-        backend/geometry.py       (the T3 geometries: Manifold/Corewise + their uniform twins)
-        backend/fitting.py        (SamplingKind: APPLY/ENTRIES/PROBE + *_derivatives_kind; sumsq helpers)
-        backend/probing.py        (the bare 𝒥/𝒥ᵀ for apply/entries/probe + frame-sweep reuse hooks)
-        backend/sampling_derivatives.py  (the derivative 𝒥/𝒥ᵀ + frame-sweep-jets reuse hooks)
+        backend/optimization/optimizers.py  (algorithms; Problem/LocalModel oracle; flat_draw) -- no T3 imports
+        backend/optimization/geometry.py    (the T3 geometries: Manifold/Corewise + their uniform twins)
+        backend/optimization/fitting.py     (SamplingKind: APPLY/ENTRIES/PROBE + *_derivatives_kind; sumsq helpers)
+        backend/sampling/probing.py         (the bare 𝒥/𝒥ᵀ for apply/entries/probe + frame-sweep reuse hooks)
+        backend/sampling_derivatives.py     (the derivative 𝒥/𝒥ᵀ + frame-sweep-jets reuse hooks)
         manifold.py               (MANIFOLD/COREWISE geometries; T3Tangent; retract/project/frame)
 ```
 
-- **`SamplingKind`** (`backend/fitting.py`) — the operations the GN model needs for one measurement
+- **`SamplingKind`** (`backend/optimization/fitting.py`) — the operations the GN model needs for one measurement
   operator: `precompute` (the reusable frame sweep), `forward` (`𝒥v`), `transpose` (`𝒥ᵀr`, summed over
   `W`), `sumsq` (the `‖·‖²` reduction), `w_axes`, plus `point_forward` (`S(x)`, for the residual) and the
   minimal layout for the default draw (`n_measurements`, `take`). It carries **no gauge** — that's the
@@ -279,15 +279,15 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   object is hashed or compared.
   Deriving a variant by copying an existing kind and swapping a function is prevented outright: a
   variant is a subclass, hence a distinct type.
-- **`Geometry`** (`manifold.py` `MANIFOLD`/`COREWISE`; `backend/geometry.py`) — the nine members the
-  `Geometry` protocol in `backend/optimizers.py` declares: `frame(x)`, `base_point(frame)`,
+- **`Geometry`** (`manifold.py` `MANIFOLD`/`COREWISE`; `backend/optimization/geometry.py`) — the nine members the
+  `Geometry` protocol in `backend/optimization/optimizers.py` declares: `frame(x)`, `base_point(frame)`,
   `stack_shape(x)`, `project` (the gauge `Π`), `retract`, the coordinate `inner`, `point_norm_sq` /
   `point_tangent` (the regularizer's hooks), and `precompute(frame)` returning a per-frame **geometry
   aux** that `project`/`retract` then receive. The
   aux exists so a geometry with per-frame setup pays for it once per local model rather than once per
   matvec (the shared-factor wrapper's SVD companion is the motivating case); it is `None` for
   `MANIFOLD`/`COREWISE`, and a custom geometry need only accept and ignore `aux=None`. It is
-  carried as a leaf on `backend.optimizers.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
+  carried as a leaf on `backend.optimization.optimizers.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
   (`geometry_aux`) — [`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md). One more member is
   **optional** (looked up duck-typed): `zero_point_frame(frame)`, the canonical frame at the zero tensor
   where the default Newton reference is evaluated (§5). The manifold geometries define it, the corewise
@@ -301,10 +301,10 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   (§4.12) needs four more, checked only when `hessian='exact'` asks for them: `curvature_precompute`, `lift`,
   `lift_transpose` and `tangential_curvature` (the `Geometry` protocol documents them); the four built-in
   geometries, and their shared wrappers, have them.
-- **`Problem` + `backend.optimizers.LocalModel`** (`backend/optimizers.py`) — the backend oracle.
+- **`Problem` + `backend.optimization.optimizers.LocalModel`** (`backend/optimization/optimizers.py`) — the backend oracle.
   `Problem(geom, kind, sample, data)` is **layout-agnostic**: `local_model(x [, sample_B, data_B])`
   linearizes at a point on the full data or an explicit minibatch, returning a
-  `backend.optimizers.LocalModel` with `.gradient` / `.objective` / `.hvp` / `.gn_quadratic` /
+  `backend.optimization.optimizers.LocalModel` with `.gradient` / `.objective` / `.hvp` / `.gn_quadratic` /
   `.retract` / `.quadratic` (the mode's form; built with `hessian='exact'` it adds the curvature term, and
   `.curvature_hvp` / `.curvature_quadratic` give that term alone; §4.12). The frame sweep is computed once and shared. **`fitting.LocalModel`** (`fitting.py`) is its
   interactive frontend twin (same name, one level up; `T3Tangent` in/out), verified bit-identical — except
@@ -317,7 +317,7 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   constructor the four frontend optimizers use. It returns a `LeastSquaresSetup` with `.problem`, the
   backend starting cores `.x0_cores` (reduced to minimal ranks where the optimizers would reduce them),
   and `.rewrap` (backend cores → the frontend tensor).
-- **The optimizers** (`backend/optimizers.py`) consume the oracle hooks + (for the stochastic ones) a
+- **The optimizers** (`backend/optimization/optimizers.py`) consume the oracle hooks + (for the stochastic ones) a
   `draw`. `flat_draw(problem, batch)` builds the default minibatch draw.
 
 ---
@@ -493,7 +493,7 @@ directions); on `COREWISE` it is weight decay `½λ Σ_c ‖core_c‖²`.
 - **Stochastic optimizers.** `mc_sgd` / `adam` automatically scale `ρ` by `batch/n` each minibatch step,
   so λ keeps the same meaning whatever batch size you use — you do **not** rescale λ by hand.
 - **Custom regularizers.** `IdentityRegularizer` is one implementation of the small `Regularizer` protocol
-  (`backend.regularization`); a custom term supplies its value / gradient / Gauss–Newton contribution and
+  (`backend.optimization.regularization`); a custom term supplies its value / gradient / Gauss–Newton contribution and
   drops into the same slot. (An inverse-singular-value prior on the matricizations and unfoldings, after
   Grasedyck–Kramer, is future work.)
 
@@ -509,7 +509,7 @@ per-element gradient, so **driving your own loop over a stacked problem works**.
 The four library optimizers do **not** support it, and raise `NotImplementedError` if you try. Their
 convergence tests, Armijo line searches, and plateau detection all reduce the objective with a Python
 `float()`, which a shape-`C` array cannot satisfy. Fit the elements separately
-(`backend.stacking.unstack`) or roll your own loop. Stacked optimization is a possible future feature.
+(`backend.algebra.stacking.unstack`) or roll your own loop. Stacked optimization is a possible future feature.
 
 Separately, a **regularizer on a stacked point** raises wherever it is attached — including on the
 model path that otherwise supports stacking. The data misfit keeps `C` but every regularizer scalar
@@ -702,7 +702,7 @@ True
 The phases of one row tile its window (the second check above) and the windows, the setup, the alignment and the
 last callback tile the run (the fourth); the window is the same float as the row's `wall_time` (the third).
 
-**The phases** (`backend.optimizers.PhaseSeconds`, in run order; `None` when the phase did not run on that row):
+**The phases** (`backend.optimization.optimizers.PhaseSeconds`, in run order; `None` when the phase did not run on that row):
 
 | phase | what it covers | `None` when |
 |---|---|---|
@@ -1039,7 +1039,7 @@ iter  7 | obj 2.534e+05  ‖g‖ 9.10e-02 (4.9e-06·g₀) | CG 11/200 tol 4.5e-0
 iter  8 | obj 2.534e+05  ‖g‖ 2.32e-07 (1.2e-11·g₀) | converged (‖g‖ ≤ gtol·‖g₀‖, g₀ = warm start)
 ```
 
-**What it reports.** The history rows (`backend.optimizers.NewtonInfo`):
+**What it reports.** The history rows (`backend.optimization.optimizers.NewtonInfo`):
 
 | field | on | value |
 |---|---|---|
@@ -1166,7 +1166,7 @@ repo, maintainer-local):
 
   *What exactly the reference is: a convention.* At `X = 0` every orthonormal frame completion is valid,
   and the gradient's norm depends on which one is chosen. The library fixes the choice — the **canonical
-  zero-point frame** (`backend.fv_operations.fv_zero_point_frame`): seeded Haar-random Tucker factors, one
+  zero-point frame** (`backend.algebra.fv_operations.fv_zero_point_frame`): seeded Haar-random Tucker factors, one
   per sharing group, drawn from a stream keyed by the group's first mode with the fixed seed
   `ZERO_FRAME_SEED = 0`, and identity-prefix TT cores. So the zero reference is a deterministic
   data-gradient scale at these ranks, **good to an O(1) factor** (another seed, or a rotation of the

@@ -146,7 +146,7 @@ The same index goes to `T3Tangent.entries` and to the transposes (`entries_corew
 
 A `UniformTuckerTensorTrain` and a `UT3Tangent` take the index packed: one integer array of shape `(d,) + W`, row `m`
 the coordinates in mode `m`, the array `np.stack(index)` makes of numpy's multi-index. `pack_index` of
-`t3toolbox.backend.packing` makes the same array after checking the members (an integer dtype that is not bool, one
+`t3toolbox.backend.sampling.packing` makes the same array after checking the members (an integer dtype that is not bool, one
 shape `W`). The result is the ragged method's at `tuple(index)`: shape `W` (`W + C` on a stack), equal to
 `x.to_dense()[tuple(index)]`. A tuple or a list is refused there with a `TypeError` naming `pack_index` (the
 multi-index is the ragged layer's form; a per-mode argument of the uniform layer is one array); a bool array is refused
@@ -160,7 +160,7 @@ bool is read as 1. In a fit, the batch packs its index once: `LeastSquaresBatch(
 ```python
 >>> import numpy as np
 >>> import t3toolbox as t3t
->>> from t3toolbox.backend.packing import pack_index
+>>> from t3toolbox.backend.sampling.packing import pack_index
 >>> np.random.seed(0)
 >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
 >>> ux = t3t.UniformTuckerTensorTrain.from_t3(x)
@@ -373,7 +373,7 @@ sum-of-products: `Σ aᵢbᵢ` for the scalar cases, `Σ_modes Σ a[m]·b[m]` fo
 - Frontend: `TuckerTensorTrain.{entries,apply,probe}` and `{entries,apply}_transpose`
   (`t3toolbox/tucker_tensor_train.py`); `T3Tangent.{entries,apply,probe}` and
   `{entries,apply,probe}_transpose` (`t3toolbox/manifold.py`).
-- Backend: `backend/entries.py`, `backend/apply.py`, `backend/probing.py`.
+- Backend: `backend/sampling/entries.py`, `backend/sampling/apply.py`, `backend/sampling/probing.py`.
 - Stacking semantics: [`batching_and_stacking.md`](batching_and_stacking.md) (§11 for the transpose /
   `sum_over_probes` modes). Paper ↔ code map: §8 below.
 
@@ -381,7 +381,7 @@ sum-of-products: `Σ aᵢbᵢ` for the scalar cases, `Σ_modes Σ a[m]·b[m]` fo
 
 ## 8. Paper ↔ code map (probing, T4S §6)
 
-How `backend/probing.py` maps to Section 6 of the paper (algorithm numbers per the arXiv version,
+How `backend/sampling/probing.py` maps to Section 6 of the paper (algorithm numbers per the arXiv version,
 which is current). The Riemannian least-squares operators factor as **`J = 𝒥 ∘ Π`** and **`Jᵀ = Π ∘ 𝒥ᵀ`**:
 `Π` is the orthogonal gauge projector (`MANIFOLD.project`; backend `tv_orthogonal_gauge_projection`,
 enforcing gauge conditions (47)–(48)), and `𝒥` is the bare tangent sampling op below.

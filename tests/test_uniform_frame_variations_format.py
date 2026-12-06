@@ -14,8 +14,8 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 
 try:
     import jax
@@ -429,7 +429,7 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
         # the round-trip also proves the prefix masks are right (i.e. SVD put the real content upper-left).
         import t3toolbox.tucker_tensor_train as t3
         import t3toolbox.uniform_tucker_tensor_train as ut3
-        import t3toolbox.backend.ufv_conversions as ubvc
+        import t3toolbox.backend.algebra.ufv_conversions as ubvc
         import t3toolbox.frame_variations_format as bvf
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         frame_data, variation_data = ubvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
@@ -479,7 +479,7 @@ class TestCrossLayerConverters(unittest.TestCase):
         self.assertLess(float(np.linalg.norm(UB.to_t3frame().to_dense() - frame.to_dense())), 1e-10)
 
     def test_from_t3variations_roundtrip_unstacked(self):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         _, _, variations = self._ragged_pair()
         UV = ubv.UT3Variations.from_t3variations(variations)   # ragged variations -> uniform
         UV.validate()
@@ -487,7 +487,7 @@ class TestCrossLayerConverters(unittest.TestCase):
         self.assertTrue(np.allclose(cw.corewise_norm(cw.corewise_sub(V2.data, variations.data)), 0.0))
 
     def test_from_t3variations_roundtrip_stacked(self):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         _, _, variations = self._ragged_pair(ss=(2,))
         UV = ubv.UT3Variations.from_t3variations(variations)
         UV.validate()
@@ -536,7 +536,7 @@ class TestBasePointAndDtype(unittest.TestCase):
         self.assertLess(float(np.linalg.norm(frame2.to_dense() - x.to_dense())), 1e-10)
 
     def test_frame_dtype_copy_repr(self):
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         _, _, frame, _ = self._frame()
         cp = frame.copy()
         self.assertTrue(np.allclose(cp.to_dense(), frame.to_dense()))
@@ -552,7 +552,7 @@ class TestBasePointAndDtype(unittest.TestCase):
             self.assertFalse(jb.to_numpy().contains_jax)
 
     def test_variations_dtype_copy_repr(self):
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         _, _, _, variations = self._frame()
         cp = variations.copy()
         self.assertTrue(np.allclose(cp.apply_masks().tucker_variations,
@@ -644,7 +644,7 @@ class TestVariationLinearAlgebra(unittest.TestCase):
         return ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
 
     def _cerr(self, a, b):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         return float(cw.corewise_norm(cw.corewise_sub(a, b)))
 
     def test_vector_space_ops_match_ragged(self):
@@ -800,7 +800,7 @@ class TestReverseOrthogonalizeRandom(unittest.TestCase):
         return x, frame, var
 
     def _cerr(self, a, b):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         return float(cw.corewise_norm(cw.corewise_sub(a, b)))
 
     def test_frame_reverse_commutes_with_to_t3frame(self):
@@ -878,7 +878,7 @@ class TestSaveLoad(unittest.TestCase):
 
     @unittest.skipUnless(HAS_JAX, 'jax not installed')
     def test_load_use_jax_keeps_masks_host(self):
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         frame, _ = self._pair()
         fname = self._roundtrip(frame, ubv.UT3Frame.load, 'ut3frame_jax.npz')
         jb = ubv.UT3Frame.load(fname, use_jax=True)
@@ -975,7 +975,7 @@ class TestUT3FrameCheckers(unittest.TestCase):
     def test_consistency_residual_is_computed_once(self):
         # cached like orthogonality_residual, and through the uniform backend twin (no UT3 arithmetic)
         import unittest.mock as mock
-        import t3toolbox.backend.ufv_operations as ufvo
+        import t3toolbox.backend.algebra.ufv_operations as ufvo
         import t3toolbox.uniform_tucker_tensor_train as ut3
         frame = self._frame(ss=(2,))
         with mock.patch.object(ufvo, 'ufv_frame_consistency_residual',

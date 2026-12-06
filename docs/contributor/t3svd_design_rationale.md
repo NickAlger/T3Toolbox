@@ -94,5 +94,5 @@ failure modes documented (and doctested) on both methods.
 
 - [`t3svd_minimal_ranks.md`](../t3svd_minimal_ranks.md) — user-facing: why ranks may be non-minimal, how to
   minimize, the matricization/TT background.
-- `backend/t3_svd.py` (`t3svd`, `rank_adjustment_sweep`), `backend/ut3_svd.py` (`ut3svd`,
+- `backend/algebra/t3_svd.py` (`t3svd`, `rank_adjustment_sweep`), `backend/algebra/ut3_svd.py` (`ut3svd`,
   `ut3_rank_adjustment_sweep`).

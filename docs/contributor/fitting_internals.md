@@ -7,7 +7,7 @@ engineering decisions, tradeoffs, and deferred work.
 
 ## Backend-first (the razor)
 
-The **algorithms live in the backend** (`backend/optimizers.py`), operating on raw cores / tangent tuples
+The **algorithms live in the backend** (`backend/optimization/optimizers.py`), operating on raw cores / tangent tuples
 via backend functions only, **free of the numerical safety preconditions** (which live in the frontend).
 The frontend `optimizers.py` is a thin validate-once adapter. **Why:** an important minority of users
 bypass the OO frontend and work on raw `.data` tuples — they must be able to run the *same* optimizer code.
@@ -29,7 +29,7 @@ apply/entries' is lean.
 
 ## numpy einsum: force BLAS-eligible pairwise paths; jax: one big einsum
 
-The grouped contractions (`backend/contractions.py`) route through `_grouped_einsum`. **numpy:** a forced
+The grouped contractions (`backend/base/contractions.py`) route through `_grouped_einsum`. **numpy:** a forced
 greedy-pairwise path — because numpy's `optimize=True` minimizes FLOP *count*, and on a FLOP-tie runs a
 single multi-operand contraction as one `c_einsum` loop **with no BLAS** (10–55× slower for the high-
 dimensional order-combines). **jax:** one big einsum — XLA's opt_einsum + fusion is BLAS-aware and *beats*
@@ -39,7 +39,7 @@ order-combines; the fix is 11–19× on them, numerically identical.
 ## Design-rationale tails (history and naming)
 
 - **Geometry as a bundle** was the geometry refactor's core move: one geometry-generic local model
-  and `Problem` (today `fitting.LocalModel` / `backend.optimizers.Problem`), so optimizers are written
+  and `Problem` (today `fitting.LocalModel` / `backend.optimization.optimizers.Problem`), so optimizers are written
   *once, not per geometry* (six classes collapsed to one model + two geometries).
 - **The `precompute` / `*_from_sweep` split** is deliberately *named and public* in the backend
   (rather than a private cache) so a raw-`.data` user composes public functions with docstrings —
@@ -52,7 +52,7 @@ order-combines; the fix is 11–19× on them, numerically identical.
 
 A `regularizer` is an **objective term** `ρ(x)` folded into the backend `optimizers.LocalModel`
 (`objective`/`gradient`/`gn_quadratic`/`hvp`) and `Problem.objective`, so it reaches **every** optimizer and
-kind for free (they only ever touch those surfaces). It is **backend-homed** (`backend/regularization.py`,
+kind for free (they only ever touch those surfaces). It is **backend-homed** (`backend/optimization/regularization.py`,
 check-free) and re-exported, so a raw-`.data` user attaches it with the same one kwarg as the frontend.
 **Why an objective term and not Newton-Hessian-only damping**: damping the Hessian alone is
 invisible to the objective and gradient, so the first-order optimizers (`gradient_descent`/`mc_sgd`/`adam`)
@@ -103,7 +103,7 @@ keeps full-strength reg. A custom `draw` of a non-nominal batch size may want `�
 - **The Goal-1 `fit(...)` facade** — a "just fit my tensor" entry point that picks a sensible geometry +
   optimizer, supplies the geometry-correct `x0`, and runs **rank continuation** with validation. The
   current layer is a clean *mid-level toolkit*; the facade is what delivers "standard user, no fiddling".
-  The rank *ladder* is library surface (`x.continuation_ranks(...)` / `backend.ranks.compute_continuation_ranks`,
+  The rank *ladder* is library surface (`x.continuation_ranks(...)` / `backend.algebra.ranks.compute_continuation_ranks`,
   user page [`../rank_continuation.md`](../rank_continuation.md)); what is still example-only is the outer
   continuation **loop** and validation (the right defaults: manifold → zero start + warm continuation;
   corewise → nonzero start + cold per level — see `dev/archive/optimizers_plan.md` §7).
@@ -118,13 +118,13 @@ keeps full-strength reg. A custom `draw` of a non-nominal batch size may want `�
 - **Grasedyck–Kramer regularization** — a `SingularValueRegularizer` implementing the same four
   `Regularizer` methods with a frame-dependent SPD `M` built from the matricization and unfolding singular values
   (penalize poorly-determined, small-σ directions more). Drops in with **no** change to
-  `Problem`/`backend.optimizers.LocalModel`/optimizers/kinds — the payoff of designing the protocol now — and is the sharper
+  `Problem`/`backend.optimization.optimizers.LocalModel`/optimizers/kinds — the payoff of designing the protocol now — and is the sharper
   tool for denoising a *good* fit (where identity λ is only a modest secondary knob; user doc §5). Reuses
   `point_tangent`/`project` composed with an `M`-apply on tangents.
 - **Base-point-as-tangent as a public op.** Representing `X` as its gauged tangent `v_X` (last TT variation
   `= L_last`, else zero — already gauged) is broadly useful beyond the reg gradient; worth a first-class
   `T3Tangent`/`UT3Tangent` factory + backend helper. The reg's `point_tangent`
-  (`backend/geometry.py::fv_base_point_tangent` / `ufv_base_point_tangent`) is the
+  (`backend/optimization/geometry.py::fv_base_point_tangent` / `ufv_base_point_tangent`) is the
   current internal implementation to promote.
 - **`already_left_orthogonal` retraction amortization** — `MANIFOLD.retract` (`t3svd`) emits left-orthogonal
   cores, but the next step's `t3_orthogonal_representations` re-orthogonalizes from scratch;

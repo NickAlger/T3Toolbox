@@ -23,24 +23,24 @@ from functools import cached_property
 from typing import Optional, Sequence, Tuple
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.ut3_conversions as ut3_conversions
-import t3toolbox.backend.ut3_masking as ut3_masking
-import t3toolbox.backend.ut3_operations as ut3_operations
-import t3toolbox.backend.ut3_orthogonalization as ut3_orthogonalization
-import t3toolbox.backend.ut3_linalg as ut3_linalg
-import t3toolbox.backend.ut3_sampling as ut3_sampling
-import t3toolbox.backend.packing as packing
-import t3toolbox.backend.contractions as contractions
-import t3toolbox.backend.data_preparation as data_preparation
-import t3toolbox.backend.ut3_svd as ut3_svd
-import t3toolbox.backend.ut3_constructors as ut3_constructors
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.sharing as backend_sharing
-import t3toolbox.backend.common as common
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
+import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
+import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.sampling.data_preparation as data_preparation
+import t3toolbox.backend.algebra.ut3_svd as ut3_svd
+import t3toolbox.backend.algebra.ut3_constructors as ut3_constructors
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.sharing as backend_sharing
+import t3toolbox.backend.base.common as common
 import t3toolbox.safety as safety
-import t3toolbox.corewise as cw
-from t3toolbox.backend.common import NDArray
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.base.common import NDArray
 
 if common.jax_available:
     import jax
@@ -191,7 +191,7 @@ class PackedVectors(common.ExplicitEquality):
         (input jets of one jet size, data, a full weight, a residual, scales) is packed with ``order=()``, whatever its
         jets: its arrays agree in everything but the edge.
 
-        The packing is :py:func:`t3toolbox.backend.packing.pack_vectors`, whose refusals it shares, in its own words (a
+        The packing is :py:func:`t3toolbox.backend.sampling.packing.pack_vectors`, whose refusals it shares, in its own words (a
         member that is not an array, members that disagree before the edge, an ``N`` below a width); the widths are
         read after it has checked the members. A new array; numpy, or jax if a member is a jax array.
 
@@ -226,7 +226,7 @@ class PackedVectors(common.ExplicitEquality):
         return cls(array, tuple(int(np.shape(v)[-1]) for v in vectors))
 
     def unpack(self) -> Tuple[NDArray, ...]:      # len=d, elm_shape=lead+(Ni,): the padding cut off
-        """The ragged form: ``array[i, ..., :N_i]`` for each mode (:py:func:`t3toolbox.backend.packing.unpack_vectors`
+        """The ragged form: ``array[i, ..., :N_i]`` for each mode (:py:func:`t3toolbox.backend.sampling.packing.unpack_vectors`
         with ``mode_sizes``), the padding cut off and not read. On numpy, views of ``array`` (copy one before writing
         into it). Input jets packed with jet sizes that differed by mode come back with the largest, the extra
         coefficients zero: the same polynomial.
@@ -370,7 +370,7 @@ def _require_index_array(
     '''The entries index of a uniform frontend method: one integer array ``(d,) + W``, returned as given (its ``d``,
     dtype and range are the engine's to check). A tuple or a list (numpy's multi-index), a :py:class:`~.PackedVectors`,
     or anything else that is not one array is a ``TypeError`` naming
-    :py:func:`~t3toolbox.backend.packing.pack_index`, which packs numpy's multi-index.'''
+    :py:func:`~t3toolbox.backend.sampling.packing.pack_index`, which packs numpy's multi-index.'''
     if isinstance(index, PackedVectors):
         given = 'a PackedVectors (an index has no edge: it is one bare integer array)'
     elif isinstance(index, (tuple, list)) or not all(hasattr(index, a) for a in ('shape', 'ndim', 'dtype')):
@@ -378,7 +378,7 @@ def _require_index_array(
     else:
         return index
     raise TypeError("%s: index is one integer array of shape (d,)+W on the uniform layer; got %s; pack numpy's "
-                    'multi-index (a tuple of d integer arrays) with t3toolbox.backend.packing.pack_index(index)'
+                    'multi-index (a tuple of d integer arrays) with t3toolbox.backend.sampling.packing.pack_index(index)'
                     % (who, given))
 
 
@@ -402,7 +402,7 @@ class UT3Masks(common.ValueHashedMasks):  # eq=True would fail on arrays). See V
 
     Slot ``j`` of an edge is real iff its mask is ``True`` there; canonically a prefix, gappy after ``+``. Held as a
     separate object so it can ride as jax ``aux_data``. Hash/eq are **value-based** (the
-    :py:class:`~t3toolbox.backend.common.ValueHashedMasks` mixin), so a rebuilt-but-identical holder is the
+    :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin), so a rebuilt-but-identical holder is the
     *same* jit cache key -- no per-iteration recompile in optimization loops; see
     ``docs/contributor/uniform_pytree_composition.md``. (The physical ``shape`` is a separate static int tuple on
     :py:class:`UniformTuckerTensorTrain` -- not a mask, and already value-hashable.)
@@ -612,7 +612,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``(d, N)`` with this tensor's mode sizes and ``N`` (``PackedVectors.pack(scales, N=x.N)``); its padding may hold
         anything, ``inf`` and ``nan`` included; it does not reach any entry of the result. The ranks and the masks
         stay. It calls
-        :py:func:`t3toolbox.backend.data_preparation.ut3_unscale_coordinates` on ``scales.array``.
+        :py:func:`t3toolbox.backend.sampling.data_preparation.ut3_unscale_coordinates` on ``scales.array``.
 
         Raises
         ------
@@ -621,7 +621,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ``PackedVectors.pack(scales, N=x.N)``).
         ValueError
             If its mode sizes are not this tensor's ``shape`` or its width not this tensor's ``N``; or (from
-            :py:func:`~t3toolbox.backend.data_preparation.ut3_unscale_coordinates`) its array is not ``(d, N)``.
+            :py:func:`~t3toolbox.backend.sampling.data_preparation.ut3_unscale_coordinates`) its array is not ``(d, N)``.
 
         Examples
         --------
@@ -744,7 +744,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def norm(self, use_orthogonalization: bool = True):
         """Hilbert-Schmidt (Frobenius) norm of the represented tensor (shape=stack_shape). Orthogonalizes
         first by default (stable); ``jax.grad`` through it is finite on any padded train (the derivative
-        never goes through the SVD -- :py:func:`~t3toolbox.backend.ut3_linalg.ut3_norm`)."""
+        never goes through the SVD -- :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_norm`)."""
         return ut3_linalg.ut3_norm(self.data, use_orthogonalization)
 
     # ----------------------------------------------------------------- sampling / evaluation
@@ -755,10 +755,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> NDArray:                                          # z: ℝ, shape=W+C
         """Entry/entries of the represented dense tensor at ``index``, evaluated without forming it: the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries` (one call of
-        :py:func:`~t3toolbox.backend.ut3_sampling.ut3_entries`).
+        :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_entries`).
 
         ``index`` is one integer array of shape ``(d,) + W``, row ``m`` the coordinates in mode ``m``: numpy's
-        multi-index stacked, ``np.stack(idx)``, or :py:func:`t3toolbox.backend.packing.pack_index` of it, which checks
+        multi-index stacked, ``np.stack(idx)``, or :py:func:`t3toolbox.backend.sampling.packing.pack_index` of it, which checks
         the members first. (A fit names no backend module: its batch packs its own index. A direct call on numpy's
         multi-index is the one place a frontend user names ``packing``.) The result is the ragged method's at
         ``tuple(index)``, of shape ``W + C``. An index has no edge: nothing is padded, and a negative coordinate counts
@@ -780,7 +780,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> from t3toolbox.backend.packing import pack_index
+        >>> from t3toolbox.backend.sampling.packing import pack_index
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> print(bool(abs(float(x.entries(np.array([3, 5, 7]))) - float(x.to_dense()[3, 5, 7])) < 1e-9))
@@ -804,7 +804,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> NDArray:                                          # z: P, shape=F+W+C
         """Contract the represented tensor with vectors in **all** modes, without forming it: the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply` (one call of
-        :py:func:`~t3toolbox.backend.ut3_sampling.ut3_apply` on ``ww.array``; a scalar per sample and stack element).
+        :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_apply` on ``ww.array``; a scalar per sample and stack element).
 
         ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode sizes and width ``N``: ``PackedVectors.pack(ww,
         N=x.N)`` from the ragged input jets (with ``order=order`` when their jet sizes differ by mode). Its padding may
@@ -845,7 +845,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     ) -> 'PackedVectors':                                  # z: P⊗V_i*, (d,)+F+W+C+(N,), mode_sizes = self.shape
         """Probe: contract all-but-one mode, for each mode (leaving mode ``i`` free), without forming the dense tensor:
         the uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe` (one call of
-        :py:func:`~t3toolbox.backend.ut3_sampling.ut3_probe` on ``ww.array``).
+        :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_probe` on ``ww.array``).
 
         ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode sizes and width ``N`` (``PackedVectors.pack(ww,
         N=x.N)`` from the ragged input jets); its padding may hold anything, ``inf`` and ``nan`` included; it does not
@@ -1121,7 +1121,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """True (per stack element) if in left-orthogonal form (Tucker supercores down-orthogonal AND TT
         supercores left-orthogonal). A :py:meth:`t3svd` result is left-orthogonal. Non-enforcing checker;
         per-element bool array (reduce with ``.all()``); see
-        :py:func:`~t3toolbox.backend.ut3_orthogonalization.ut3_orthogonality_residual`."""
+        :py:func:`~t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual`."""
         return ut3_orthogonalization.ut3_orthogonality_residual(self.data, 'left') <= atol
 
     def is_right_orthogonal(self, atol: float = 1e-9) -> NDArray:  # bool array, shape = stack_shape (scalar unstacked)
@@ -1235,7 +1235,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         layer commits to fixed (minimal) output shapes, sweeping the wrong direction for the input's gauge
         is **lossy** -- it discards real content (unlike the ragged version, which only under-minimizes).
         Verify the gauge with :py:meth:`is_left_orthogonal` / :py:meth:`is_right_orthogonal` first.
-        See :py:func:`~t3toolbox.backend.ut3_svd.ut3_rank_adjustment_sweep`.
+        See :py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep`.
 
         Examples
         --------
@@ -1283,7 +1283,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         Every leaf must share the SAME static layout -- ``shape`` and padded ``(N, n, r)`` (ranks/masks
         may differ; that is the point of a uniform stack). A mismatched pad used to die inside numpy
         with an inhomogeneous-shape error; re-pad first (``from_t3(x, n=, r=)`` /
-        ``backend.ut3_operations.ut3_pad_ranks``)."""
+        ``backend.algebra.ut3_operations.ut3_pad_ranks``)."""
         layouts = set()
         def _collect(u):
             layouts.add((tuple(u.shape), u.d, u.N, u.n, u.r))
@@ -1293,7 +1293,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             raise ValueError(
                 'UniformTuckerTensorTrain.stack: every leaf must share the same static layout '
                 '(shape, d, N, n, r); got %s. Ranks may vary, padded sizes may not -- re-pad first '
-                '(from_t3(x, n=, r=) or backend.ut3_operations.ut3_pad_ranks).'
+                '(from_t3(x, n=, r=) or backend.algebra.ut3_operations.ut3_pad_ranks).'
                 % sorted(layouts))
         tk, tt, shape, masks = ut3_operations.ut3_stack(data_tree)
         return UniformTuckerTensorTrain(tk, tt, shape, UT3Masks(*masks))
@@ -1650,7 +1650,7 @@ class UT3Weights(common.ExplicitEquality):
     def reciprocal(self) -> 'UT3Weights':
         """Elementwise ``1/w`` on the real slots (e.g. to form inverse-singular-value weights); the
         padding stays a canonical, **finite** zero rather than becoming ``inf``. Masks unchanged. See
-        :py:func:`~t3toolbox.backend.ut3_operations.ut3_reciprocal_weights` for why that guard is
+        :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_reciprocal_weights` for why that guard is
         load-bearing (and why real-slot zeros are deliberately *not* guarded)."""
         return _weights_from_data(ut3_operations.ut3_reciprocal_weights(self.data))
 
@@ -1669,7 +1669,7 @@ class UT3Weights(common.ExplicitEquality):
         """Per-edge Kronecker product with ``other`` -- the Hadamard (elementwise-product) combine (ranks
         multiply, padded widths multiply). The output mask is **strided/gappy** (the real set is
         ``{a*nB + b}`` over the *padded* width), which is correct; see
-        :py:func:`~t3toolbox.backend.ut3_operations.ut3_kronecker_weights`."""
+        :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_kronecker_weights`."""
         return _weights_from_data(ut3_operations.ut3_kronecker_weights(self.data, other.data))
 
     def allclose(
@@ -1799,7 +1799,7 @@ def ut3_absorb_weights(x: 'UniformTuckerTensorTrain', weights: UT3Weights) -> 'U
     """Contract diagonal edge weights into ``x``'s supercores (shape-preserving): the returned
     ``UniformTuckerTensorTrain`` represents the fully-weighted network, with ``x``'s masks unchanged.
     Uniform twin of :py:func:`t3toolbox.tucker_tensor_train.t3_absorb_weights`; see
-    :py:func:`~t3toolbox.backend.ut3_operations.ut3_absorb_weights` for the side-conventions."""
+    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights` for the side-conventions."""
     _check_weights_pair(x, weights, 'absorb_weights')
     return _from_data(ut3_operations.ut3_absorb_weights(x.data, weights.data))
 

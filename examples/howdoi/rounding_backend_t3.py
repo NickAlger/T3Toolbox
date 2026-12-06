@@ -9,8 +9,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/rounding.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ranks, t3_linalg, t3_operations, t3_svd
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import ranks, t3_linalg, t3_operations, t3_svd
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 
 def ranks_of(x):  # (Tucker ranks, TT ranks) of raw T3 data

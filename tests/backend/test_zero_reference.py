@@ -21,16 +21,16 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sg
-import t3toolbox.corewise as cw
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.uniform_fitting as uf
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.ufv_operations as ufo
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ufv_masking as ufm
-import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.tv_operations as tvo
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.uniform_fitting as uf
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.algebra.ufv_operations as ufo
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufm
+import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.tv_operations as tvo
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)

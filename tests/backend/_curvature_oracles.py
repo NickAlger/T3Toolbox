@@ -29,9 +29,9 @@ is the caller's (a seeded ``np.random.Generator``).
 """
 import numpy as np
 
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.tv_operations as tv
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.tv_operations as tv
 
 
 def doubled(theta, theta_hat):
@@ -164,7 +164,7 @@ def _tied_lift_matrices(frame, groups):
     """The eps = 0 lift's matrices by plain ``numpy.linalg.pinv`` (unstacked): per nontrivial sharing group the
     pseudo-inverse of the stacked ``M_g = [S_i1^T; ...]`` with its row splits, per other mode ``(S_i^T)^+``, per
     bond ``T_i^+``. The center factors are ``fv_center_factors``'s (pinned to the dense spectra in T1)."""
-    import t3toolbox.backend.fv_operations as fvo
+    import t3toolbox.backend.algebra.fv_operations as fvo
     _, STs, Ts = fvo.fv_center_factors(frame)
     tied = [g for g in groups if len(g) > 1]
     group_pinvs = []

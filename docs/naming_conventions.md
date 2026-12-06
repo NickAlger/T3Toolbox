@@ -12,10 +12,10 @@ which of these conventions are rename-invariant — are in
 - **Frontend** (`t3toolbox/*.py`): thin object-oriented classes over frozen dataclasses.
   **Methods carry no family prefix — the class is the namespace** (`x.probe(...)`,
   `v.apply_derivatives(...)`).
-- **Backend** (`t3toolbox/backend/*.py`): stateless functions on raw `.data` tuples /
+- **Backend** (`t3toolbox/backend/*/*.py`): stateless functions on raw `.data` tuples /
   supercores. **Public backend functions carry a family prefix** naming their primary operand's
   representation. Backend users import submodules explicitly
-  (`from t3toolbox.backend import probing`); nothing is re-exported flat.
+  (`from t3toolbox.backend.sampling import probing`); nothing is re-exported flat.
 
 ## The family prefix grammar
 
@@ -43,7 +43,7 @@ see below); the old `wt3_*` prefix layer was retired.
 > do with the weighted layer's edge weights, which are diagonal factors on a tensor's internal edges
 > ([`weighting.md`](weighting.md)). The collision is unfortunate but `weight=` shipped in 2026.0.0,
 > so it stays; the plural `weights` and the `*Weights` classes always mean edge weights. **Shared Tucker factors** work the same way —
-`backend/sharing.py` is one module, but each function inside it carries the family prefix of the data
+`backend/algebra/sharing.py` is one module, but each function inside it carries the family prefix of the data
 it operates on (`t3_sharing_residual`, `ut3_tucker_factors_shared`, `fv_shared_frame_data`,
 `ufv_share_tucker_variations`). A *feature* is not a family.
 The founding disambiguation example: `fv_to_t3(index, frame, variations)` materializes ONE
@@ -59,6 +59,22 @@ Such a function lives **unadorned in the base family**; there is no separate `u`
 `tt_left_orthogonalize` serve both layers — `utt_` is reserved but has no members); `t3_apply`
 and `t3_entries` likewise take either representation. A `u`-prefix therefore signals
 **uniform-specific** logic (masks, supercore packing), not merely "works on uniform".
+
+## The backend's folders
+
+The backend's modules are in five folders. A module imports only from its own folder and from the
+folders before it in this table:
+
+| Folder | Holds |
+|---|---|
+| `base` | supporting utilities: `common`, `contractions`, `linalg`, `corewise` |
+| `algebra` | the tensor algebra: every module of the matrix in the next section, and `ranks`, `stacking`, `sharing`, `padded_frames`, `uniform_padded_frames` |
+| `sampling` | sampling: `probing`, `apply`, `entries`, `ut3_sampling`, `utv_sampling`, their engine (`sampling_variables`, `sampling_steps`), and `jets`, `packing`, `data_preparation` |
+| `optimization` | fitting and optimization: `geometry`, `optimizers`, `fitting`, `uniform_fitting`, `regularization`, `optimizer_display` |
+| `reference` | dense definitions used as test oracles: `sampling_definitions` |
+
+The folder is part of the import path and of nothing else: `t3_linalg` is
+`t3toolbox.backend.algebra.t3_linalg`, and module and function names are as described below.
 
 ## The module map (family × operation kind)
 
@@ -104,7 +120,7 @@ Within the **uniform** classes, `t3`-flavored names mean "the ragged layer":
 
 Some frontend modules also export a **same-named function pair** with the backend: e.g.
 `frame_variations_format.t3_orthogonal_representations` (returns `T3Frame`/`T3Variations`
-objects) wraps `backend.fv_conversions.t3_orthogonal_representations` (returns raw data), and
+objects) wraps `backend.algebra.fv_conversions.t3_orthogonal_representations` (returns raw data), and
 likewise `ut3_orthogonal_representations`. Same name = same operation; the module tells you
 which layer you are holding.
 
@@ -218,9 +234,9 @@ T4S paper names the object neither way, so there is no paper conflict to worry a
   better than a bare family prefix would.
 - **Fitting/optimization is role-named**: `uniform_minimal`, `uniform_least_squares_problem`,
   the `uniform_*_kind` seam builders, and `pack_batch` are fitting infrastructure, not family data ops; the
-  packers and the form reader are `backend.packing`'s.
+  packers and the form reader are `backend.sampling.packing`'s.
 - **`MANIFOLD` / `COREWISE`** are the frontend geometry singletons; the backend twins are the
-  classes `ManifoldGeometryOps` / `CorewiseGeometryOps` in `backend/geometry.py` (with
+  classes `ManifoldGeometryOps` / `CorewiseGeometryOps` in `backend/optimization/geometry.py` (with
   `Uniform`-prefixed versions carrying the fixed rank). The `Ops` suffix distinguishes the
   backend class from the frontend class of the same concept.
 - **Frontend methods stay unprefixed** even when a same-named backend function exists at a
@@ -233,11 +249,11 @@ T4S paper names the object neither way, so there is no paper conflict to worry a
   `ut3_absorb_weights` / `fv_absorb_weights` / `ufv_absorb_weights` (+ `t3_`/`ut3_weighted_norm`,
   `_weighted_inner`).
   - **Sharing a name with the backend twin is fine, and intended** — `t3_orthogonal_representations`
-    exists in *both* `frame_variations_format` (objects) and `backend/fv_conversions` (raw `.data`).
+    exists in *both* `frame_variations_format` (objects) and `backend/algebra/fv_conversions` (raw `.data`).
     Same operation, two levels; the module namespace tells them apart, and the backend is never
     re-exported flat, so they never meet. Likewise the fitting pairs `fitting.LocalModel` /
-    `backend.optimizers.LocalModel` and `optimizers.least_squares_problem` /
-    `backend.optimizers.least_squares_problem`; where a page mentions both levels, qualify each.
+    `backend.optimization.optimizers.LocalModel` and `optimizers.least_squares_problem` /
+    `backend.optimization.optimizers.least_squares_problem`; where a page mentions both levels, qualify each.
   - **The prefix is what makes the root export possible.** Ragged/uniform × tensor/tangent gives
     **four** distinct "absorb the weights" operations; unprefixed they would all be `absorb_weights`
     and could not coexist in `t3toolbox/__init__.py` (the second import would silently shadow the
@@ -245,7 +261,7 @@ T4S paper names the object neither way, so there is no paper conflict to worry a
     was the fix (2026-07-15). The *classes* never had the problem — `T3Weights` / `UT3Weights` /
     `T3FrameWeights` / `UT3FrameWeights` are already distinct.
 - **`require_concrete_masks`** is a jit guard (infrastructure), unprefixed by design — and lives in
-  `backend/common.py` for the same reason, beside the `ValueHashedMasks` mixin and `prefix_mask`: those
+  `backend/base/common.py` for the same reason, beside the `ValueHashedMasks` mixin and `prefix_mask`: those
   three are the uniform **mask-representation** contract (concrete host arrays · value-based hash/eq ·
   the canonical prefix form), which every uniform object's masks obey — plain, frame, variations, and
   weights. They are not part of any one object's `ut3_*`/`ufv_*` family.

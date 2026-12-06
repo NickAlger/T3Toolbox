@@ -16,7 +16,7 @@
 
 The tied tangent subspace at a shared point is basis-free: per group, `V_i = S_iᵀ Ḋ` for one common
 gauged ambient `Ḋ`, where `S_i = W2_i U2_iᵀ` is the small factor the frame construction itself
-produces (`backend/t3_orthogonalization.py`, the `Cxi` local; `S_i S_iᵀ = Γ_i` and `W2_i = S_i U2_i`
+produces (`backend/algebra/t3_orthogonalization.py`, the `Cxi` local; `S_i S_iᵀ = Γ_i` and `W2_i = S_i U2_i`
 exactly). Three decisions:
 
 1. **Derived on demand, never stored.** `SharedFrameData` (the companion) is computed from a frame
@@ -185,7 +185,7 @@ width `nD` (the `Ḋ` slot), zero-padding singleton blocks.
 - **Spectra validation in continuation is exact `array_equal`** — the grouped `t3svd` assigns one
   `s_g` array per group, so unequal spectra at group modes means the input is not a shared spectrum
   family (raise, don't average).
-- **`t3_share_tucker_factors` lives in `backend/t3_svd.py`**, not `sharing.py` (import direction:
+- **`t3_share_tucker_factors` lives in `backend/algebra/t3_svd.py`**, not `sharing.py` (import direction:
   `t3_svd` imports `sharing`).
 - **The regularizer used to recompute the companion** on its own `project` calls (2-arg path). That
   "accepted cost" note was mis-scoped — the recompute was once per CG **matvec**, not once per model

@@ -16,14 +16,14 @@ ranks. Backend: `x` is the raw data (`.data`).
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Raise the ranks, same tensor | [`x.resize(x.shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only; uniform: [round trip](#uniform-tucker-tensor-trains) | [`tucker_change_core_shapes`](#t3toolbox.backend.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.tt_operations.tt_change_core_shapes) | round trip: [`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3), the ragged cell, [`t3_to_ut3(x, n=, r=)`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) |
+| Raise the ranks, same tensor | [`x.resize(x.shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize), ragged only; uniform: [round trip](#uniform-tucker-tensor-trains) | [`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes) and [`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes) | round trip: [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3), the ragged cell, [`t3_to_ut3(x, n=, r=)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
 | Change the mode sizes | `x.resize(new_shape, n, r)`, ragged only | `tucker_change_core_shapes(tucker_cores, new_shape, n)` | round trip, as above |
-| Widen the padding only | [`UniformTuckerTensorTrain.from_t3(x, n=8, r=6)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) | none: ragged cores have no padding | [`ut3_pad_ranks(x, 8, 6)`](#t3toolbox.backend.ut3_operations.ut3_pad_ranks) |
-| Lower the ranks | [`x.t3svd(max_tucker_ranks=n, max_tt_ranks=r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), see [Rounding](rounding.md) | [`t3svd(x, ...)`](#t3toolbox.backend.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.ut3_svd.ut3svd) |
-| Minimal ranks of a structure | [`TuckerTensorTrain.get_minimal_ranks(shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks), [`x.minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)`, rank arrays |
-| What a structure costs | [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size) (ragged only), [`manifold_dim(x.structure)`](#t3toolbox.manifold.manifold_dim) | [`t3_core_shapes(shape, n, r)`](#t3toolbox.backend.t3_operations.t3_core_shapes), [`compute_manifold_dim(shape, n, r)`](#t3toolbox.backend.ranks.compute_manifold_dim) | `compute_manifold_dim(shape, n[:, k], r[:, k])`, one call per stack element `k` |
-| Every rank plus `p` | [`x.oversampled_ranks(p)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks) | [`oversampled_ranks(shape, n, r, p)`](#t3toolbox.backend.ranks.oversampled_ranks) | `oversampled_ranks(shape, n, r, p)`, rank arrays |
-| Which ranks to raise next | [`x.continuation_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks), ragged and unstacked only | [`compute_continuation_ranks(shape, ss_tucker, ss_tt)`](#t3toolbox.backend.ranks.compute_continuation_ranks), [`edge_condition_numbers(ss_tucker, ss_tt)`](#t3toolbox.backend.ranks.edge_condition_numbers) | none; convert to ragged first |
+| Widen the padding only | [`UniformTuckerTensorTrain.from_t3(x, n=8, r=6)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) | none: ragged cores have no padding | [`ut3_pad_ranks(x, 8, 6)`](#t3toolbox.backend.algebra.ut3_operations.ut3_pad_ranks) |
+| Lower the ranks | [`x.t3svd(max_tucker_ranks=n, max_tt_ranks=r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), see [Rounding](rounding.md) | [`t3svd(x, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
+| Minimal ranks of a structure | [`TuckerTensorTrain.get_minimal_ranks(shape, n, r)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks), [`x.minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)`, rank arrays |
+| What a structure costs | [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size) (ragged only), [`manifold_dim(x.structure)`](#t3toolbox.manifold.manifold_dim) | [`t3_core_shapes(shape, n, r)`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes), [`compute_manifold_dim(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | `compute_manifold_dim(shape, n[:, k], r[:, k])`, one call per stack element `k` |
+| Every rank plus `p` | [`x.oversampled_ranks(p)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks) | [`oversampled_ranks(shape, n, r, p)`](#t3toolbox.backend.algebra.ranks.oversampled_ranks) | `oversampled_ranks(shape, n, r, p)`, rank arrays |
+| Which ranks to raise next | [`x.continuation_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks), ragged and unstacked only | [`compute_continuation_ranks(shape, ss_tucker, ss_tt)`](#t3toolbox.backend.algebra.ranks.compute_continuation_ranks), [`edge_condition_numbers(ss_tucker, ss_tt)`](#t3toolbox.backend.algebra.ranks.edge_condition_numbers) | none; convert to ragged first |
 
 In the uniform backend, `n` and `r` are the rank arrays read from the masks.
 
@@ -31,10 +31,10 @@ A frame at the grown point, for tangent vectors there (`x_old` is the point befo
 
 | To do | [Frontend](#frames-for-a-grown-point) | [Ragged backend](#ragged-frame-data) | [Uniform backend](#uniform-frame-data) |
 |---|---|---|---|
-| A frame that keeps the old one | [`T3Frame.padded(x_old, n, r)`](#t3toolbox.frame_variations_format.T3Frame.padded); uniform: [`UT3Frame.padded`](#t3toolbox.uniform_frame_variations_format.UT3Frame.padded) | [`fv_padded_frame(old_frame, n, r)`](#t3toolbox.backend.padded_frames.fv_padded_frame) | [`ufv_padded_frame(old_frame, n, r)`](#t3toolbox.backend.uniform_padded_frames.ufv_padded_frame) |
-| Its new directions aligned with a tensor | [`fv_aligned_padded_frame(x_old, n, r, hint)`](#t3toolbox.frame_variations_format.fv_aligned_padded_frame); uniform: [`ufv_aligned_padded_frame`](#t3toolbox.uniform_frame_variations_format.ufv_aligned_padded_frame) | [`fv_aligned_padded_frame(old_frame, n, r, hint, project)`](#t3toolbox.backend.padded_frames.fv_aligned_padded_frame) | [`ufv_aligned_padded_frame(old_frame, n, r, hint, project, widths)`](#t3toolbox.backend.uniform_padded_frames.ufv_aligned_padded_frame) |
-| One alignment pass | [`u.align_padded(*x_old.minimal_ranks)`](#t3toolbox.manifold.T3Tangent.align_padded); uniform: [`u.align_padded(split)`](#t3toolbox.uniform_manifold.UT3Tangent.align_padded) | [`tv_align_padded_frame(frame, variations, old_n, old_r)`](#t3toolbox.backend.padded_frames.tv_align_padded_frame), the old frame's ranks | [`utv_align_padded_frame(frame, variations, split)`](#t3toolbox.backend.uniform_padded_frames.utv_align_padded_frame) |
-| Start from the zero tensor | `x_old = TuckerTensorTrain.zeros(shape, (0, 0, 0), (1, 0, 0, 1))` | [`fv_empty_frame(shape)`](#t3toolbox.backend.padded_frames.fv_empty_frame) | [`ufv_empty_frame(shape)`](#t3toolbox.backend.uniform_padded_frames.ufv_empty_frame) |
+| A frame that keeps the old one | [`T3Frame.padded(x_old, n, r)`](#t3toolbox.frame_variations_format.T3Frame.padded); uniform: [`UT3Frame.padded`](#t3toolbox.uniform_frame_variations_format.UT3Frame.padded) | [`fv_padded_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.padded_frames.fv_padded_frame) | [`ufv_padded_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_padded_frame) |
+| Its new directions aligned with a tensor | [`fv_aligned_padded_frame(x_old, n, r, hint)`](#t3toolbox.frame_variations_format.fv_aligned_padded_frame); uniform: [`ufv_aligned_padded_frame`](#t3toolbox.uniform_frame_variations_format.ufv_aligned_padded_frame) | [`fv_aligned_padded_frame(old_frame, n, r, hint, project)`](#t3toolbox.backend.algebra.padded_frames.fv_aligned_padded_frame) | [`ufv_aligned_padded_frame(old_frame, n, r, hint, project, widths)`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_aligned_padded_frame) |
+| One alignment pass | [`u.align_padded(*x_old.minimal_ranks)`](#t3toolbox.manifold.T3Tangent.align_padded); uniform: [`u.align_padded(split)`](#t3toolbox.uniform_manifold.UT3Tangent.align_padded) | [`tv_align_padded_frame(frame, variations, old_n, old_r)`](#t3toolbox.backend.algebra.padded_frames.tv_align_padded_frame), the old frame's ranks | [`utv_align_padded_frame(frame, variations, split)`](#t3toolbox.backend.algebra.uniform_padded_frames.utv_align_padded_frame) |
+| Start from the zero tensor | `x_old = TuckerTensorTrain.zeros(shape, (0, 0, 0), (1, 0, 0, 1))` | [`fv_empty_frame(shape)`](#t3toolbox.backend.algebra.padded_frames.fv_empty_frame) | [`ufv_empty_frame(shape)`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_empty_frame) |
 
 ## Tucker tensor trains
 
@@ -266,7 +266,7 @@ print(uy.oversampled_ranks(1))
 
 `continuation_ranks` is ragged only: call it on `to_t3()`. Do not pass the singular values of the
 uniform `t3svd` to the backend
-[`compute_continuation_ranks`](#t3toolbox.backend.ranks.compute_continuation_ranks): they are
+[`compute_continuation_ranks`](#t3toolbox.backend.algebra.ranks.compute_continuation_ranks): they are
 padded, and it reads the ranks from their lengths, so it returns wrong ranks without an error.
 
 ## Frames for a grown point
@@ -446,11 +446,11 @@ True True
 ```
 
 If the grown point keeps wider padding, as [above](#uniform-tucker-tensor-trains), pass the widths
-of its frame, [`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.ufv_masking.ufv_frame_widths) of
+of its frame, [`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths) of
 its padded sizes:
 
 ```python
-from t3toolbox.backend.ufv_masking import ufv_frame_widths
+from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
 
 uw = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 uw0 = t3t.UniformTuckerTensorTrain.from_t3(x.resize(x.shape, n, r), n=8, r=6)
@@ -477,15 +477,15 @@ Every method above delegates to a plain function on raw arrays.
 Complete program: [ranks_backend_t3.py](../../examples/howdoi/ranks_backend_t3.py)
 
 The raw data of a T3 is `(tucker_cores, tt_cores)`. `resize` is two functions, one per family of
-cores. The rank arithmetic is in [`t3toolbox.backend.ranks`](#t3toolbox.backend.ranks):
+cores. The rank arithmetic is in [`t3toolbox.backend.algebra.ranks`](#t3toolbox.backend.algebra.ranks):
 
 ```python
 import math
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ranks, t3_operations, t3_svd, tt_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import ranks, t3_operations, t3_svd, tt_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
@@ -512,7 +512,7 @@ True
 ```
 
 The next ranks come from the singular values of the lossless `t3svd`;
-[`edge_condition_numbers`](#t3toolbox.backend.ranks.edge_condition_numbers) shows the conditioning
+[`edge_condition_numbers`](#t3toolbox.backend.algebra.ranks.edge_condition_numbers) shows the conditioning
 that decides them, one number per Tucker edge and per TT bond:
 
 ```python
@@ -536,7 +536,7 @@ print(ranks.compute_continuation_ranks(shape, ss_tucker, ss_tt))
 Complete program: [ranks_backend_frames.py](../../examples/howdoi/ranks_backend_frames.py)
 
 The backend functions take the old frame, not the old point. Build it with
-[`t3_orthogonal_representations`](#t3toolbox.backend.fv_conversions.t3_orthogonal_representations)
+[`t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations)
 from a point at minimal ranks, which a lossless [`t3svd`](rounding.md#round-losslessly) gives
 (the frontend reduces `x_old` to minimal ranks for you; the backend
 does not, and raises if the target ranks do not contain the old frame). The aligned frame also needs `project(frame, hint)`, which returns
@@ -545,8 +545,8 @@ the variations of the hint's projection:
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import fv_conversions, fv_operations, padded_frames, tv_operations
-from t3toolbox.backend.t3_conversions import t3_to_dense
+from t3toolbox.backend.algebra import fv_conversions, fv_operations, padded_frames, tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))
@@ -587,14 +587,14 @@ Complete program: [ranks_backend_uniform.py](../../examples/howdoi/ranks_backend
 
 The raw data of a uniform T3 is
 `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`.
-[`ut3_pad_ranks`](#t3toolbox.backend.ut3_operations.ut3_pad_ranks) widens the padding. To raise the
+[`ut3_pad_ranks`](#t3toolbox.backend.algebra.ut3_operations.ut3_pad_ranks) widens the padding. To raise the
 ranks, round trip through the ragged functions:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ranks, t3_operations, tt_operations, ut3_operations
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
+from t3toolbox.backend.algebra import ranks, t3_operations, tt_operations, ut3_operations
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
 
 np.random.seed(0)
 shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
@@ -624,16 +624,16 @@ print(ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks))
 Complete program: [ranks_backend_uniform_frames.py](../../examples/howdoi/ranks_backend_uniform_frames.py)
 
 The old frame comes from
-[`ut3_orthogonal_representations`](#t3toolbox.backend.ufv_conversions.ut3_orthogonal_representations).
+[`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
 The aligned frame needs `project` and the widths to compact to;
-[`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.ufv_masking.ufv_frame_widths) gives the widths of
+[`ufv_frame_widths(N, n, r)`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths) gives the widths of
 the frame of a point padded to `(N, n, r)`:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import ufv_conversions, ufv_masking, ufv_operations, uniform_padded_frames, utv_operations
-from t3toolbox.backend.ut3_conversions import t3_to_ut3
+from t3toolbox.backend.algebra import ufv_conversions, ufv_masking, ufv_operations, uniform_padded_frames, utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))
@@ -731,52 +731,52 @@ Frames and tangent vectors.
 [`project_ambient`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project_ambient),
 [`norm`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.norm)
 
-Backend, ragged. [`ranks`](#t3toolbox.backend.ranks):
-[`compute_minimal_ranks`](#t3toolbox.backend.ranks.compute_minimal_ranks),
-[`oversampled_ranks`](#t3toolbox.backend.ranks.oversampled_ranks),
-[`compute_manifold_dim`](#t3toolbox.backend.ranks.compute_manifold_dim),
-[`compute_continuation_ranks`](#t3toolbox.backend.ranks.compute_continuation_ranks),
-[`edge_condition_numbers`](#t3toolbox.backend.ranks.edge_condition_numbers).
-[`t3_operations`](#t3toolbox.backend.t3_operations):
-[`tucker_change_core_shapes`](#t3toolbox.backend.t3_operations.tucker_change_core_shapes),
-[`t3_core_shapes`](#t3toolbox.backend.t3_operations.t3_core_shapes).
-[`tt_operations`](#t3toolbox.backend.tt_operations):
-[`tt_change_core_shapes`](#t3toolbox.backend.tt_operations.tt_change_core_shapes).
-[`t3_svd`](#t3toolbox.backend.t3_svd):
-[`t3svd`](#t3toolbox.backend.t3_svd.t3svd),
-[`dense_t3svd`](#t3toolbox.backend.t3_svd.dense_t3svd).
-[`t3_conversions`](#t3toolbox.backend.t3_conversions):
-[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense).
-[`fv_conversions`](#t3toolbox.backend.fv_conversions):
-[`t3_orthogonal_representations`](#t3toolbox.backend.fv_conversions.t3_orthogonal_representations).
-[`fv_operations`](#t3toolbox.backend.fv_operations):
-[`fv_frame_orthogonality_residual`](#t3toolbox.backend.fv_operations.fv_frame_orthogonality_residual).
-[`tv_operations`](#t3toolbox.backend.tv_operations):
-[`tv_project_t3_onto_tangent_space`](#t3toolbox.backend.tv_operations.tv_project_t3_onto_tangent_space).
-[`padded_frames`](#t3toolbox.backend.padded_frames):
-[`fv_padded_frame`](#t3toolbox.backend.padded_frames.fv_padded_frame),
-[`fv_aligned_padded_frame`](#t3toolbox.backend.padded_frames.fv_aligned_padded_frame),
-[`tv_align_padded_frame`](#t3toolbox.backend.padded_frames.tv_align_padded_frame),
-[`fv_empty_frame`](#t3toolbox.backend.padded_frames.fv_empty_frame)
+Backend, ragged. [`ranks`](#t3toolbox.backend.algebra.ranks):
+[`compute_minimal_ranks`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks),
+[`oversampled_ranks`](#t3toolbox.backend.algebra.ranks.oversampled_ranks),
+[`compute_manifold_dim`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim),
+[`compute_continuation_ranks`](#t3toolbox.backend.algebra.ranks.compute_continuation_ranks),
+[`edge_condition_numbers`](#t3toolbox.backend.algebra.ranks.edge_condition_numbers).
+[`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
+[`tucker_change_core_shapes`](#t3toolbox.backend.algebra.t3_operations.tucker_change_core_shapes),
+[`t3_core_shapes`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes).
+[`tt_operations`](#t3toolbox.backend.algebra.tt_operations):
+[`tt_change_core_shapes`](#t3toolbox.backend.algebra.tt_operations.tt_change_core_shapes).
+[`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
+[`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd),
+[`dense_t3svd`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd).
+[`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions):
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense).
+[`fv_conversions`](#t3toolbox.backend.algebra.fv_conversions):
+[`t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations).
+[`fv_operations`](#t3toolbox.backend.algebra.fv_operations):
+[`fv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual).
+[`tv_operations`](#t3toolbox.backend.algebra.tv_operations):
+[`tv_project_t3_onto_tangent_space`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space).
+[`padded_frames`](#t3toolbox.backend.algebra.padded_frames):
+[`fv_padded_frame`](#t3toolbox.backend.algebra.padded_frames.fv_padded_frame),
+[`fv_aligned_padded_frame`](#t3toolbox.backend.algebra.padded_frames.fv_aligned_padded_frame),
+[`tv_align_padded_frame`](#t3toolbox.backend.algebra.padded_frames.tv_align_padded_frame),
+[`fv_empty_frame`](#t3toolbox.backend.algebra.padded_frames.fv_empty_frame)
 
-Backend, uniform. [`ut3_svd`](#t3toolbox.backend.ut3_svd):
-[`ut3svd`](#t3toolbox.backend.ut3_svd.ut3svd).
-[`ut3_operations`](#t3toolbox.backend.ut3_operations):
-[`ut3_pad_ranks`](#t3toolbox.backend.ut3_operations.ut3_pad_ranks).
-[`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
-[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3),
-[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3),
-[`ut3_to_dense`](#t3toolbox.backend.ut3_conversions.ut3_to_dense).
-[`ufv_conversions`](#t3toolbox.backend.ufv_conversions):
-[`ut3_orthogonal_representations`](#t3toolbox.backend.ufv_conversions.ut3_orthogonal_representations).
-[`ufv_masking`](#t3toolbox.backend.ufv_masking):
-[`ufv_frame_widths`](#t3toolbox.backend.ufv_masking.ufv_frame_widths).
-[`ufv_operations`](#t3toolbox.backend.ufv_operations):
-[`ufv_frame_orthogonality_residual`](#t3toolbox.backend.ufv_operations.ufv_frame_orthogonality_residual).
-[`utv_operations`](#t3toolbox.backend.utv_operations):
-[`utv_project_ut3_onto_tangent_space`](#t3toolbox.backend.utv_operations.utv_project_ut3_onto_tangent_space).
-[`uniform_padded_frames`](#t3toolbox.backend.uniform_padded_frames):
-[`ufv_padded_frame`](#t3toolbox.backend.uniform_padded_frames.ufv_padded_frame),
-[`ufv_aligned_padded_frame`](#t3toolbox.backend.uniform_padded_frames.ufv_aligned_padded_frame),
-[`utv_align_padded_frame`](#t3toolbox.backend.uniform_padded_frames.utv_align_padded_frame),
-[`ufv_empty_frame`](#t3toolbox.backend.uniform_padded_frames.ufv_empty_frame)
+Backend, uniform. [`ut3_svd`](#t3toolbox.backend.algebra.ut3_svd):
+[`ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd).
+[`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
+[`ut3_pad_ranks`](#t3toolbox.backend.algebra.ut3_operations.ut3_pad_ranks).
+[`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
+[`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions):
+[`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
+[`ufv_masking`](#t3toolbox.backend.algebra.ufv_masking):
+[`ufv_frame_widths`](#t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths).
+[`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
+[`ufv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual).
+[`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+[`utv_project_ut3_onto_tangent_space`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space).
+[`uniform_padded_frames`](#t3toolbox.backend.algebra.uniform_padded_frames):
+[`ufv_padded_frame`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_padded_frame),
+[`ufv_aligned_padded_frame`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_aligned_padded_frame),
+[`utv_align_padded_frame`](#t3toolbox.backend.algebra.uniform_padded_frames.utv_align_padded_frame),
+[`ufv_empty_frame`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_empty_frame)

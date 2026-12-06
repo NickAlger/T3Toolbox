@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for ``backend/linalg.py`` -- the ``pad_safe_svd`` invariant suite and the pinned completions.
+"""Tests for ``backend/base/linalg.py`` -- the ``pad_safe_svd`` invariant suite and the pinned completions.
 
 (The ``truncated_svd`` / directional-SVD family is covered by its module doctests and by every
 downstream orthogonalization/SVD test; what needs its own suite is ``pad_safe_svd``, whose
@@ -38,8 +38,8 @@ import unittest.mock
 
 import numpy as np
 
-import t3toolbox.backend.linalg as linalg
-import t3toolbox.backend.fv_operations as fv_operations
+import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.algebra.fv_operations as fv_operations
 
 
 def random_case(rng, N, M, pad_density=0.6):

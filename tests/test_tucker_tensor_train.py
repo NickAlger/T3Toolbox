@@ -8,12 +8,12 @@ import itertools
 import math
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.corewise as cw
-import t3toolbox.backend.common as common
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.t3_conversions as t3_conversions
-from t3toolbox.backend.jets import affine_jet, index_to_one_hot
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+from t3toolbox.backend.sampling.jets import affine_jet, index_to_one_hot
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -223,7 +223,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
         self.assertTrue(x2.has_numerically_minimal_ranks())
 
     def test_continuation_ranks(self):
-        import t3toolbox.backend.ranks as branks
+        import t3toolbox.backend.algebra.ranks as branks
         np.random.seed(0)
         # the frontend method = compute_continuation_ranks on this T3's own t3svd singular values
         x = t3.TuckerTensorTrain.randn((8, 9, 7), (2, 2, 2), (1, 2, 2, 1))
@@ -2643,7 +2643,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
 
     def test_t3svd_scalar_max_ranks(self):
         # A scalar max-rank caps every position; result is identical to the broadcast list.
-        import t3toolbox.backend.ranks as ranks
+        import t3toolbox.backend.algebra.ranks as ranks
         self.assertEqual((None, None, None), ranks.normalize_max_ranks(None, 3))
         self.assertEqual((2, 2, 2, 2), ranks.normalize_max_ranks(2, 4))
         self.assertEqual((1, 2, 2, 1), ranks.normalize_max_ranks((1, 2, 2, 1), 4))
@@ -2728,8 +2728,8 @@ class TestTuckerTensorTrain(unittest.TestCase):
                 self.check_relerr(x.to_dense(), x2.to_dense())
 
     def test_is_left_right_orthogonal_checkers(self):
-        import t3toolbox.backend.t3_orthogonalization as orthx
-        import t3toolbox.backend.tt_orthogonalization as orth
+        import t3toolbox.backend.algebra.t3_orthogonalization as orthx
+        import t3toolbox.backend.algebra.tt_orthogonalization as orth
         for shape, tr, ttr in [((6, 7, 8), (5, 6, 7), (1, 4, 3, 1)),
                                ((5, 6, 7, 4), (4, 5, 6, 3), (1, 3, 4, 2, 1))]:
             x = t3.TuckerTensorTrain.randn(shape, tr, ttr)
@@ -2770,7 +2770,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
         # compute_minimal_ranks must equal the GENERIC numerical rank of every tensor-network edge cut:
         # Tucker edges <-> mode-i matricizations, TT bonds <-> contiguous-split unfoldings. (The T3
         # network is a tree, so each single-edge cut is a clean bipartition with no hidden degeneracy.)
-        import t3toolbox.backend.ranks as ranks
+        import t3toolbox.backend.algebra.ranks as ranks
 
         def numerical_rank(M, rel=1e-9):
             s = np.linalg.svd(M, compute_uv=False)
@@ -2798,7 +2798,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
     def test_compute_minimal_ranks_inequalities(self):
         # The minimal ranks satisfy the no-redundancy inequalities at every core:
         #   n <= N,  n <= rL*rR,  rL <= n*rR,  rR <= n*rL.
-        import t3toolbox.backend.ranks as ranks
+        import t3toolbox.backend.algebra.ranks as ranks
         rng = np.random.default_rng(3)
         for _ in range(1000):
             d = int(rng.integers(2, 6))
@@ -3172,7 +3172,7 @@ class TestDenseProbeD1(unittest.TestCase):
 
     def test_dense_probe_with_probe_stack_at_d1(self):
         # Review 2026-08-22 (C1): the W letters appeared only in the einsum output at d = 1.
-        import t3toolbox.backend.probing as probing
+        import t3toolbox.backend.sampling.probing as probing
         np.random.seed(13)
         x = t3.TuckerTensorTrain.randn((7,), (3,), (1, 1))
         ww = (np.random.randn(2, 3, 7),)                       # W = (2, 3)

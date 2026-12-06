@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""``backend.sampling_variables`` for the entries kind: the apply kind at the unit vectors ``e_index``, no jets.
+"""``backend.sampling.sampling_variables`` for the entries kind: the apply kind at the unit vectors ``e_index``, no jets.
 
 1. **By definition** (`TestByDefinition`): every name an entries call accepts against the reference module, on a
    manifold frame and on a corewise point ``(B, G)`` (through ``SAMPLE_VARIABLES.md`` section 9), with ``K = ()`` and,
@@ -24,10 +24,10 @@ import unittest
 
 import numpy as np
 
-import t3toolbox.backend.jets as jets
-import t3toolbox.backend.sampling_definitions as sdef
-import t3toolbox.backend.sampling_steps as sampling_steps
-import t3toolbox.backend.sampling_variables as sv
+import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.reference.sampling_definitions as sdef
+import t3toolbox.backend.sampling.sampling_steps as sampling_steps
+import t3toolbox.backend.sampling.sampling_variables as sv
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_apply as tsa

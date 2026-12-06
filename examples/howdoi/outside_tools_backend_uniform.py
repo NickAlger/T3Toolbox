@@ -9,9 +9,9 @@ https://nickalger.github.io/T3Toolbox/howdoi/outside_tools.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend import fv_operations, ufv_conversions, utv_operations
-from t3toolbox.backend.t3_conversions import t3_from_vector, t3_to_vector
-from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
+from t3toolbox.backend.algebra import fv_operations, ufv_conversions, utv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_from_vector, t3_to_vector
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.from_t3(

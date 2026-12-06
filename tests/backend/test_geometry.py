@@ -1,4 +1,4 @@
-"""Tests for the backend geometries (``backend/geometry.py``).
+"""Tests for the backend geometries (``backend/optimization/geometry.py``).
 
 The *numerical* correctness of these geometries is covered where it always was -- against the frontend
 geometry singletons in ``test_uniform_fitting`` and against dense ground truth in ``test_optimizers``.
@@ -10,7 +10,7 @@ What is tested HERE is the property the value-typed design exists for, and which
     each rebuilt model. Granularity matters in both directions: same rank must hit, different rank must
     miss (the shapes differ, so a shared compiled program would be wrong).
   * the **variation supercore shapes** of the uniform base-point tangent when ``nU != nD`` -- the case a
-    shortcut derivation gets wrong (see :py:func:`~t3toolbox.backend.geometry.ufv_base_point_tangent`).
+    shortcut derivation gets wrong (see :py:func:`~t3toolbox.backend.optimization.geometry.ufv_base_point_tangent`).
 
 numpy-only (jit dispatch is covered in test_dispatch)."""
 import unittest
@@ -21,9 +21,9 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.uniform_fitting as uf
-from t3toolbox.backend import ufv_conversions
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.uniform_fitting as uf
+from t3toolbox.backend.algebra import ufv_conversions
 
 SHAPE, TUCKER, TT = (6, 7, 8), (2, 3, 2), (1, 2, 2, 1)
 
@@ -42,7 +42,7 @@ class TestGeometryStackSemantics(unittest.TestCase):
     they used to collapse C to a scalar, a silent cross-layer asymmetry for raw-.data loops."""
 
     def test_ragged_manifold_inner_and_norm_are_per_element(self):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         import t3toolbox.frame_variations_format as bvf
         np.random.seed(0)
         shape, nn, rr = (5, 6, 7), (2, 3, 3), (1, 2, 3, 1)
@@ -67,7 +67,7 @@ class TestGeometryStackSemantics(unittest.TestCase):
         self.assertEqual(np.shape(geom.point_norm_sq(x1.data)), ())
 
     def test_ragged_corewise_inner_and_norm_are_per_element(self):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         np.random.seed(1)
         shape, nn, rr = (5, 6, 7), (2, 3, 3), (1, 2, 3, 1)
         x3 = t3.TuckerTensorTrain.randn(shape, nn, rr, stack_shape=(3,))
@@ -337,7 +337,7 @@ class TestAuxKeyHygiene(unittest.TestCase):
         except ImportError:
             self.skipTest('jax not installed')
         import dataclasses as dcm
-        import t3toolbox.backend.common as commonm
+        import t3toolbox.backend.base.common as commonm
 
         @dcm.dataclass(frozen=True, eq=False)
         class Bad(commonm.ValueHashedFields):
@@ -394,8 +394,8 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
         return out
 
     def test_ragged(self):
-        from t3toolbox.backend.fv_conversions import t3_orthogonal_representations
-        from t3toolbox.backend.fv_operations import fv_centers_consistency_residual
+        from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
+        from t3toolbox.backend.algebra.fv_operations import fv_centers_consistency_residual
         for label, x, labels in self.ragged_points():
             geom = bgeo.ManifoldGeometryOps()
             if labels is not None:
@@ -417,7 +417,7 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
                     self.assertIs(a, b)
 
     def test_uniform_with_forced_padding(self):
-        from t3toolbox.backend.ufv_operations import ufv_centers_consistency_residual
+        from t3toolbox.backend.algebra.ufv_operations import ufv_centers_consistency_residual
         for label, x, labels in self.ragged_points():
             with self.subTest(point=label):
                 # widths at least the ranks (from_t3 below a rank truncates: the slice after P16), and from_point with
@@ -497,7 +497,7 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
                 tuple(np.random.randn(*(K + C + G.shape[len(C):])) for G in x.data[1]))
 
     def test_ragged(self):
-        from t3toolbox.backend.sampling_variables import frame_form
+        from t3toolbox.backend.sampling.sampling_variables import frame_form
         for label, x, labels in self.points():
             geom = bgeo.CorewiseGeometryOps() if labels is None else bgeo.CorewiseGeometryOps().with_sharing(labels,
                                                                                                                 x.shape)
@@ -521,7 +521,7 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
                         self.assertFalse(np.allclose(v[0][0], v[0][1]))         # though the direction was untied
 
     def test_uniform_against_ragged(self):
-        from t3toolbox.backend.sampling_variables import frame_form
+        from t3toolbox.backend.sampling.sampling_variables import frame_form
         for label, x, labels in self.points():
             n, r = max(x.tucker_ranks) + 1, max(x.tt_ranks) + 1                     # forced padding on every axis
             xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=10, n=n, r=r)
@@ -564,8 +564,8 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
         the frame through ``base_point``) refuse a frame of another form. Above all the corewise geometries' old four-store frame ``(B, G, G, G)``, which read as the
         point would pass ``G`` three times (the regularizer's value counted ``G`` three times, silently: review r1,
         finding 3); and a corewise point handed to a manifold geometry."""
-        import t3toolbox.backend.regularization as breg
-        from t3toolbox.backend.fv_conversions import t3_corewise_frame, t3_orthogonal_representations
+        import t3toolbox.backend.optimization.regularization as breg
+        from t3toolbox.backend.algebra.fv_conversions import t3_corewise_frame, t3_orthogonal_representations
         np.random.seed(73)
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         xu = ut3.UniformTuckerTensorTrain.from_t3(x)

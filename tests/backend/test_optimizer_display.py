@@ -1,4 +1,4 @@
-"""Tests for the backend Newton-CG diagnostic display (backend/optimizer_display.py, D3; P16 part 3: the oracle's
+"""Tests for the backend Newton-CG diagnostic display (backend/optimization/optimizer_display.py, D3; P16 part 3: the oracle's
 block sums, errors in the block shape, the multi-index table, error_table).
 
 The formatter is pure (returns a string), so alignment/layout are asserted on the string directly -- no
@@ -13,13 +13,13 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.uniform_fitting as uf
-import t3toolbox.backend.optimizer_display as bdisp
-from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch
-from t3toolbox.backend.regularization import IdentityRegularizer
-from t3toolbox.backend.jets import affine_jet
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.uniform_fitting as uf
+import t3toolbox.backend.optimization.optimizer_display as bdisp
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.regularization import IdentityRegularizer
+from t3toolbox.backend.sampling.jets import affine_jet
 import _derivative_data as dd
 import _fits as F                    # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
@@ -578,7 +578,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
     def test_on_the_runs_batch_no_sweep(self):
         """When the display's batch is the run's, a row's numerator is read through the model's held r: the engine runs
         none of the plain sweep's rules (xi, mu, nu, eta, z, r) while the display works."""
-        import t3toolbox.backend.sampling_variables as sv
+        import t3toolbox.backend.sampling.sampling_variables as sv
         import unittest.mock
         oracle = LeastSquaresOracle()
         batch = _batch('probe', (1,), 40, self.rng, self.target)
