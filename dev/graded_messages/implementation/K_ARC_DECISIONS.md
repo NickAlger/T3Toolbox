@@ -2040,3 +2040,25 @@ Disk: 19 GB free now (8 GB when the session stopped).
      would adjust the bias/variance tradeoff we have just validated." So: cases found by the survey are fixed where
      he agrees, and are not added to `docs/contributor/padding_zeroing_guidelines.md`, nor quoted afterwards as
      precedent. A change to the page needs a strong reason, stated.
+219. **The library surveyed from the guidelines page; the maintainer's answers** (2026-12-05, 20:56 CT;
+     `dev/zeroing_validation/LIBRARY_SURVEY.md`). The survey, measured on the committed library: with clean inputs
+     every made result already has zero padding; six findings of a real value depending on the padding (two with
+     finite junk: `UT3Variations.sum_stack` when the stack's masks vary; `ut3svd_supercores` reading the TT
+     supercore's padding; four only with `inf` or `nan`, through the three functions that apply masks by a
+     product, behind about forty public calls); ten of a made result returning junk (five sure: tensor `+`, `-`,
+     `sum_stack`, the TT orthogonalization sweeps; five leans); all 22 checks that a frame comes back as the same
+     object hold. **He orders: "Fix A, B"**: the two finite-junk reads, and the sure cases of a result returning
+     junk. The leans are left. **On the mechanism of masking he decides nothing yet: "This requires further
+     thought."** His account: masking by multiplication is the way it was done for a long time and selection was
+     avoided; it comes from a research version years ago whose masks were float arrays, which gave one mechanism
+     for masking and weighting and let masks be traced device arrays, so that ranks could change without
+     recompiling while the supercores' shapes stayed fixed; after going back and forth the library went to host
+     boolean masks this year; rank changes without recompiles may be resurrected, perhaps in a limited sense, in
+     the performance arc (Part 2). "The selection rule from K5 cuts against the main way masking has been done
+     for a long time. That said, it does deal with nans correctly." **So:** the fixes of A and B use the masking
+     functions their modules already use (a product; finite junk only) and introduce no selection, so that they
+     hold whichever way the mechanism goes; the question (product with a finite-padding contract, as
+     `docs/uniform_equivalence_contract.md` documents outside the sampling layer; or selection everywhere, as the
+     guidelines page words it) is open and his. Noted for him: selection does not need host masks (a `where` takes
+     a traced boolean or a float mask), so it does not by itself close off traced masks; the page's words "never a
+     multiply" run ahead of his decision.
