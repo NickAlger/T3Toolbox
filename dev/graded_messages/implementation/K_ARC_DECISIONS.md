@@ -1997,3 +1997,17 @@ Disk: 19 GB free now (8 GB when the session stopped).
      the cost criterion. Go ahead with the agent". One agent with no other context is given the page and the cases
      (the prompt of `dev/zeroing_validation/PROMPT.md`, word for word) and writes
      `dev/zeroing_validation/AGENT_ANSWERS.md`.
+215. **The zeroing guidelines validated once** (2026-12-05, 20:13 CT; `dev/zeroing_validation/AGENT_ANSWERS.md`). An
+     agent that read only the page and the nine cases agreed with our answers on seven (the manifold frame, the
+     transport, the unstacking, the recompression, the residual, the stacking; the Euclidean frame too, though
+     unsure of it) and differed on the two that the maintainer and I had both marked as able to go either way:
+     adding two tangents and adding two tensors, where it zeroes (a lean) and we leave. **Its reasons are findings
+     about the page:** the page's ordering ("cost tips a case that the others leave open") made cost lose to "made"
+     and to "junk carried from step to step" in both; the list of small helpers does not say whether an entrywise
+     sum or a concatenation counts; "assembled" (zeroed, as in `to_ut3`) and "re-bundled" (left) are not told
+     apart; and our answer for adding two tensors sits badly beside the `to_ut3` case, which is also a
+     concatenation and is zeroed. Two smaller gaps: which object to hand back when two operands' frames are equal
+     but distinct; slots that were real in the input and become padding in an output of lower rank. Put to the
+     maintainer with a proposed principle that would settle the two cases (an operation that only combines
+     entries position by position cannot create junk: zero where junk can enter something new, not at every
+     arithmetic step; what is made from a carried object, which may hold junk for ever, is zeroed when made).
