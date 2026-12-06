@@ -1929,3 +1929,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      (entry 204, his second answer). With this, the pieces the maintainer ordered after K7 are done: the corewise
      mask, the doubled `allclose`, the local model's frame, the padding gaps, `randn`. Next, in his words: "some
      cleanup", to be defined by him; the process discussion goes to another session (`dev/PROCESS_HANDOFF.md`).
+207. **The maintainer on `randn` and the tests** (2026-12-05, 19:18 CT): "Do any of the tests rely on randn to
+     *create* junk, for the purposes of verifying that the junk is handled appropriately? In this case, by zeroing
+     it out, we negate the value of those tests. I would like to do two things. First, give the uniform randns an
+     option to *not* zero out the junk, but set the option to zero it by default. Second, have an agent survey the
+     tests which use the randn function and find any which rely on the junk not being zero." A real gap in today's
+     `randn` fix: the suite stayed green, but a test whose junk came from `randn` would pass without testing
+     anything (one was found by chance and repaired, entry 206). One agent surveys first, read-only
+     (`padding_gaps/RANDN_SURVEY.md`): every uniform random constructor and what its padding holds; every test
+     that relied on that junk, above all those that lost it today; and a proposal for the keyword (which
+     functions, its name, the default zero). The keyword's name goes to him before it is built.
