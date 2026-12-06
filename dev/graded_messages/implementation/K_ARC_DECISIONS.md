@@ -2024,3 +2024,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      worked case for adding two tensors; a closing paragraph that borderline cases may be decided either way.
      **Measured: the library's `x + y` on uniform tensors does not zero today** (junk in the operands' padding
      passes into the sum's): put to the maintainer; not changed.
+217. **The maintainer puts the guidelines to use** (2026-12-05, 20:23 CT): "Have an opus agent read the zeroing
+     guidelines and survey the library for situations where it would make a different call. Then we will look at
+     those cases, and for ones where we agree we do a mini-slice to update them." One agent, read-only, on the
+     committed state; its decisions from the page alone (it is told not to read `dev/`, which holds the earlier
+     rulings); three kinds of finding: a real value that depends on the padding (measured, clean against junk); a
+     made result that returns junk; a carried object that comes back altered; each with how sure, in the page's
+     terms (borderline said as such), and where the page was not enough. Report:
+     `dev/zeroing_validation/LIBRARY_SURVEY.md`. Nothing is changed before he has looked at the cases. Known
+     going in: adding two uniform tensors passes the operands' padding through (entry 216).

@@ -43,10 +43,14 @@ happened since, and where to pick up:**
   True` on the uniform random constructors of tangents and variations (entries 207, 211, 212: his decision, medium
   confidence, not a precedent), and the tests that took their junk from `randn` given it back
   (`padding_gaps/RANDN_SURVEY.md`): one implementer (Opus, medium), the suite once; then read the diff, commit,
-  squash, push, CI, a line in `LOG.md`.** **Also with him: the draft `dev/ZEROING_GUIDELINES_DRAFT.md` (entries
-  208 to 211): guidance, not rules, on when to zero the padding of what a function returns; he reads it; once
-  agreed it moves to `docs/contributor/` (with its place in the table of contents) and is validated by an agent
-  without context deciding held-out cases from it.** Every other piece he ordered after K7 is done. What he said comes next in this session: "finish our
+  squash, push, CI, a line in `LOG.md`.** **The zeroing guidelines are a page of the contributor guide (`docs/contributor/padding_zeroing_guidelines.md`;
+  entries 208 to 216: guidance, not rules; validated once by an agent without context:
+  `dev/zeroing_validation/`: it agreed on seven of nine cases, the two others borderline; the maintainer: do not
+  tune the page until an agent reproduces our borderline answers). It lands with the `randn` keyword's branch.
+  In progress (20:23 CT, entry 217): an Opus agent surveys the library from that page alone for places where it
+  would decide differently (`dev/zeroing_validation/LIBRARY_SURVEY.md`); THEN show the cases to the maintainer;
+  for those he agrees with, a mini-slice (light). Known: `x + y` on uniform tensors does not zero (he decided it
+  should).** Every other piece he ordered after K7 is done. What he said comes next in this session: "finish our
   current slices, then do some cleanup": the cleanup is to be defined by him: ask, do not guess.** **The process discussion has moved to another session** (his decision; a handoff for it:
   `dev/PROCESS_HANDOFF.md`); the new process is to be tried on the remaining Part 1 slices, so do not start those
   here. Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
