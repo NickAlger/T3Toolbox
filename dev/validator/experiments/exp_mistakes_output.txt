@@ -1,0 +1,139 @@
+[t3_probe] baseline (correct call)
+   SILENT result_shape=[(3, 4), (3, 5), (3, 6)] | not wrong/unknown
+[t3_probe] ww has d-1=2 vectors (wrong tuple length)
+   RAISES IndexError depth=6 innermost=t3toolbox/backend/common.py:<listcomp> | innermost-in-t3toolbox=t3toolbox/backend/common.py:<listcomp> | names-arg=False
+   msg: tuple index out of range
+[t3_probe] ww[1] has width 7, mode size is 5
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_check_stacks | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_check_stacks | names-arg=False
+   msg: sampling_variables: every input must have its mode size N_i, read off D[1]: w[1] has shape (3, 7), where N_1 = 5
+[t3_probe] ww[1] has W=(4,), others W=(3,)
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_check_stacks | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_check_stacks | names-arg=False
+   msg: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (4, 5), where W = (3,), so 0 jet axes, W and the mode edge are expected
+[t3_probe] ww[1] has W=(1,), others W=(3,) (size-1 would broadcast)
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_check_stacks | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_check_stacks | names-arg=False
+   msg: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (1, 5), where W = (3,), so 0 jet axes, W and the mode edge are expected
+[t3_probe] x = (tt_cores, tucker_cores) swapped
+   RAISES IndexError depth=6 innermost=t3toolbox/backend/sampling_variables.py:<genexpr> | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:<genexpr> | names-arg=False
+   msg: tuple index out of range
+[t3_probe] tt_cores[1] leading rank 5 != 2 (bond mismatch)
+   RAISES ValueError depth=11 innermost=.../numpy/_core/einsumfunc.py:einsum_path | innermost-in-t3toolbox=t3toolbox/backend/contractions.py:contract | names-arg=False
+   msg: Size of label 'a' for operand 1 (2) does not match previous terms (5).
+[t3_probe] x stacked C=(2,); ww given C+W=(2,3) instead of W=(3,): read as W=(2,3)
+   SILENT result_shape=[(2, 3, 2, 4), (2, 3, 2, 5), (2, 3, 2, 6)] | not wrong/unknown
+[t3_probe] C=(3,) and W=(3,): user passes W+C vs C+W (equal sizes, order is undetectable)
+   SILENT result_shape=[(3, 3, 4), (3, 3, 5), (3, 3, 6)] | not wrong/unknown
+[t3_probe] baseline stacked C=(3,), W=(3,): output order W+C (reference check)
+   SILENT result_shape=[(3, 3, 4), (3, 3, 5), (3, 3, 6)] | not wrong/unknown
+[t3_apply] ww mode-1 width 7 != 5
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_check_stacks | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_check_stacks | names-arg=False
+   msg: sampling_variables: every input must have its mode size N_i, read off D[1]: w[1] has shape (3, 7), where N_1 = 5
+[t3_apply] ww has 4 vectors for d=3
+   RAISES IndexError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_check_stacks | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_check_stacks | names-arg=False
+   msg: tuple index out of range
+[t3_entries] index has 2 members for d=3
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_require_ragged_engine_sample | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_require_ragged_engine_sample | names-arg=True
+   msg: sampling_variables: the entries index has one member per mode, d = 3; got 2
+[t3_entries] index out of range (mode 0 has size 4; value 9)
+   RAISES IndexError depth=7 innermost=t3toolbox/backend/sampling_steps.py:xi_gather_step | innermost-in-t3toolbox=t3toolbox/backend/sampling_steps.py:xi_gather_step | names-arg=True
+   msg: index 9 is out of bounds for axis 1 with size 4
+[t3_entries] index members of different W: (2,) vs (3,)
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/packing.py:_require_index_members | innermost-in-t3toolbox=t3toolbox/backend/packing.py:_require_index_members | names-arg=True
+   msg: sampling_variables: index[1] has shape (3,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+[t3_entries] index members W=(1,) vs (2,) (broadcastable)
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/packing.py:_require_index_members | innermost-in-t3toolbox=t3toolbox/backend/packing.py:_require_index_members | names-arg=True
+   msg: sampling_variables: index[1] has shape (2,), where index[0] has (1,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+[t3_add] mode sizes differ: (4,5,6) + (4,5,7)
+   RAISES ValueError depth=3 innermost=t3toolbox/backend/t3_linalg.py:<listcomp> | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:<listcomp> | names-arg=False
+   msg: all the input array dimensions except for the concatenation axis must match exactly, but along dimension 1, the array at index 0 has size 6 and the array at index 1 has size 7
+[t3_add] different d: 3 modes + 2 modes
+   SILENT result_shape=[(), ()] | not wrong/unknown
+[t3_add] x unstacked + y stacked C=(3,)
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/t3_linalg.py:t3_add | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:t3_add | names-arg=True
+   msg: stack_shape mismatch: () vs (3,)
+[t3_add] x stacked C=(1,) + y stacked C=(3,) (size-1 broadcast)
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/t3_linalg.py:t3_add | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:t3_add | names-arg=True
+   msg: stack_shape mismatch: (1,) vs (3,)
+[t3_add] x stacked C=(2,) + y stacked C=(3,)
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/t3_linalg.py:t3_add | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:t3_add | names-arg=True
+   msg: stack_shape mismatch: (2,) vs (3,)
+[t3_add] y = (tt_cores, tucker_cores) swapped
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/t3_linalg.py:t3_add | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:t3_add | names-arg=False
+   msg: stack_shape mismatch: () vs (1,)
+[t3_inner_product] mode sizes differ (4,5,6) vs (4,5,7)
+   RAISES ValueError depth=3 innermost=.../numpy/_core/einsumfunc.py:einsum | innermost-in-t3toolbox=t3toolbox/backend/t3_linalg.py:t3_inner_product | names-arg=True
+   msg: operands could not be broadcast together with remapped shapes [original->remapped]: (2,6)->(2,newaxis,6) (2,7)->(2,7) 
+[t3_inner_product] baseline vs dense
+   SILENT result_shape=() | not wrong/unknown
+[t3_to_dense] tt_cores[1] leading rank 3 != 2
+   RAISES ValueError depth=3 innermost=t3toolbox/backend/t3_conversions.py:t3_to_dense_chain | innermost-in-t3toolbox=t3toolbox/backend/t3_conversions.py:t3_to_dense_chain | names-arg=False
+   msg: cannot reshape array of size 30 into shape (2,10)
+[t3_to_dense] tucker_cores[1] has n=4, tt_cores[1] has n=3 (Tucker rank mismatch)
+   RAISES ValueError depth=6 innermost=.../numpy/_core/einsumfunc.py:einsum | innermost-in-t3toolbox=t3toolbox/backend/t3_operations.py:<genexpr> | names-arg=False
+   msg: operands could not be broadcast together with remapped shapes [original->remapped]: (2,3,2)->(2,newaxis,2,3) (4,5)->(5,newaxis,4) 
+[tv_to_dense] baseline
+   SILENT result_shape=(4, 5, 6) | not wrong/unknown
+[tv_to_dense] frame and variations swapped
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/tv_operations.py:tv_to_dense | innermost-in-t3toolbox=t3toolbox/backend/tv_operations.py:tv_to_dense | names-arg=False
+   msg: not enough values to unpack (expected 4, got 2)
+[tv_to_dense] frame has 3 stores (D,U,L) not 4 (wrong tuple length)
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/tv_operations.py:tv_to_dense | innermost-in-t3toolbox=t3toolbox/backend/tv_operations.py:tv_to_dense | names-arg=True
+   msg: not enough values to unpack (expected 4, got 3)
+[tv_to_dense] variations from a different base point (other ranks)
+   RAISES ValueError depth=7 innermost=.../numpy/_core/einsumfunc.py:einsum | innermost-in-t3toolbox=t3toolbox/backend/t3_operations.py:<genexpr> | names-arg=False
+   msg: operands could not be broadcast together with remapped shapes [original->remapped]: (2,3,2)->(2,newaxis,2,3) (2,5)->(5,newaxis,2) 
+[tv_to_dense] frame C=(3,), variations unstacked (K+C=() vs C=(3,))
+   SILENT result_shape=(3, 4, 5, 6) | not wrong/unknown
+[tv_to_dense] frame C=(3,), variations C=(1,) (size-1 broadcast)
+   SILENT result_shape=(3, 4, 5, 6) | not wrong/unknown
+[tv_retract] frame and variations swapped
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/tv_operations.py:tv_retract | innermost-in-t3toolbox=t3toolbox/backend/tv_operations.py:tv_retract | names-arg=False
+   msg: not enough values to unpack (expected 4, got 2)
+[tv_retract] variations from other base point
+   RAISES ValueError depth=3 innermost=t3toolbox/backend/tv_operations.py:tv_to_t3 | innermost-in-t3toolbox=t3toolbox/backend/tv_operations.py:tv_to_t3 | names-arg=False
+   msg: all the input array dimensions except for the concatenation axis must match exactly, but along dimension 1, the array at index 0 has size 3 and the array at index 1 has size 2
+[fv_to_t3] index=(True, 7) out of range (d=3)
+   RAISES IndexError depth=2 innermost=t3toolbox/backend/fv_conversions.py:fv_to_t3 | innermost-in-t3toolbox=t3toolbox/backend/fv_conversions.py:fv_to_t3 | names-arg=True
+   msg: tuple index out of range
+[fv_to_t3] frame/variations swapped
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/fv_conversions.py:fv_to_t3 | innermost-in-t3toolbox=t3toolbox/backend/fv_conversions.py:fv_to_t3 | names-arg=False
+   msg: not enough values to unpack (expected 4, got 2)
+[fv_to_t3] index as bare int 0 (not a (bool,int) pair)
+   RAISES TypeError depth=2 innermost=t3toolbox/backend/fv_conversions.py:fv_to_t3 | innermost-in-t3toolbox=t3toolbox/backend/fv_conversions.py:fv_to_t3 | names-arg=False
+   msg: cannot unpack non-iterable int object
+[t3_absorb_weights] baseline
+   SILENT result_shape=[(), ()] | not wrong/unknown
+[t3_absorb_weights] tt_weights len d (3) instead of d+1 (4)
+   RAISES IndexError depth=2 innermost=t3toolbox/backend/t3_operations.py:t3_absorb_weights | innermost-in-t3toolbox=t3toolbox/backend/t3_operations.py:t3_absorb_weights | names-arg=False
+   msg: tuple index out of range
+[t3_absorb_weights] tucker_weights[1] has length 4, edge is 3
+   RAISES ValueError depth=4 innermost=.../numpy/_core/einsumfunc.py:einsum | innermost-in-t3toolbox=t3toolbox/backend/t3_operations.py:<genexpr> | names-arg=False
+   msg: operands could not be broadcast together with remapped shapes [original->remapped]: (4,)->(4,newaxis) (3,5)->(3,5) 
+[t3_absorb_weights] weights swapped (tt, tucker)
+   RAISES ValueError depth=4 innermost=.../numpy/_core/einsumfunc.py:einsum | innermost-in-t3toolbox=t3toolbox/backend/t3_operations.py:<genexpr> | names-arg=False
+   msg: operands could not be broadcast together with remapped shapes [original->remapped]: (2,)->(2,newaxis) (3,5)->(3,5) 
+[t3_concatenate] seam rank mismatch
+   RAISES ValueError depth=2 innermost=t3toolbox/backend/t3_operations.py:t3_concatenate | innermost-in-t3toolbox=t3toolbox/backend/t3_operations.py:t3_concatenate | names-arg=True
+   msg: First and last TT-ranks inconsistent for concatenation. | 1 = x.tt_ranks[-1] != y.tt_ranks[0] = 2
+[ut3_probe/apply] baseline ut3_apply ragged ww
+   SILENT result_shape=(3,) | not wrong/unknown
+[ut3_probe/apply] ww[1] width 7 != 5
+   RAISES ValueError depth=5 innermost=t3toolbox/backend/packing.py:pack_vectors | innermost-in-t3toolbox=t3toolbox/backend/packing.py:pack_vectors | names-arg=False
+   msg: pack_vectors: N = 6 is below the width of vectors[1], 7 (N >= max(N_i): padding never cuts a mode)
+[ut3_probe/apply] ww has 2 vectors for d=3
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_check_stacks | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_check_stacks | names-arg=True
+   msg: sampling_variables: the packed sample must have the frame's d and N: it has shape (2, 3, 6), where d = 3 and N = 6
+[ut3_probe/apply] packed ww with wrong N (7, supercore N=6)
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_check_stacks | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_check_stacks | names-arg=True
+   msg: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 3, 7), where d = 3 and N = 6
+[ut3_probe/apply] packed ww with leading axis 2 != d=3
+   RAISES ValueError depth=4 innermost=t3toolbox/backend/sampling_variables.py:_check_stacks | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_check_stacks | names-arg=True
+   msg: sampling_variables: the packed sample must have the frame's d and N: it has shape (2, 3, 6), where d = 3 and N = 6
+[ut3_probe/apply] masks given as float array not bool
+   SILENT result_shape=(3,) | not wrong/unknown
+[ut3_probe/apply] masks are jax arrays (must be host numpy)
+   SILENT result_shape=(3,) | not wrong/unknown
+[ut3_probe/apply] uniform point passed to ragged t3_apply
+   RAISES TypeError depth=3 innermost=t3toolbox/backend/sampling_variables.py:_require_layout | innermost-in-t3toolbox=t3toolbox/backend/sampling_variables.py:_require_layout | names-arg=True
+   msg: t3_apply is the ragged layer's function: its point or frame is tuples of cores (a TuckerTensorTrain's .data, a T3Frame's); got a uniform one (supercores); for a uniform object call ut3_sampling.ut3_apply
+[ut3_probe/apply] ragged point passed to uniform ut3_apply
+   SILENT result_shape=(3,) | not wrong/unknown

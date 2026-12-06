@@ -1,0 +1,201 @@
+[ 1] t3_probe | correct call
+     CONTROL PASSES
+[ 2] t3_probe | ww has d-1 = 2 vectors
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_probe: ww has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+[ 3] t3_probe | x = (tt_cores, tucker_cores) swapped
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_probe: x.tt_cores[0] has shape (2, 4): too few axes  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+[ 4] t3_probe | tt_cores[1] leading rank 5, should be 2
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_probe: x.tt_cores[1], of shape (5, 3, 2), has axis 0 = 5, but r[1] = 2 (from x.tt_cores[0], shape (1, 2, 2))  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+[ 5] t3_probe | ww[1] has width 7, mode size 5
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_probe: ww[1], of shape (3, 7), has axis 1 = 7, but N[1] = 5 (from x.tucker_cores[1], shape (3, 5))  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+[ 6] t3_probe | ww[1] has W=(4,), others W=(3,)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_probe: ww[1], of shape (4, 5), has the axes W = (4,), but W = (3,) (from ww[0], shape (3, 4))  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+[ 7] t3_probe | ww[1] has W=(1,), others W=(3,) (size 1: would broadcast)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_probe: ww[1], of shape (1, 5), has the axes W = (1,), but W = (3,) (from ww[0], shape (3, 4))  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+[ 8] t3_probe | C=(2,); ww given as C+W = (2,3) instead of W = (3,)
+     NOT CAUGHT
+[ 9] t3_probe | C=(3,), W=(3,): W/C order (equal sizes)
+     NOT CAUGHT
+[10] t3_probe | correct stacked call C=(3,), W=(3,)
+     CONTROL PASSES
+[11] t3_apply | correct call
+     CONTROL PASSES
+[12] t3_apply | ww[1] has width 7, mode size 5
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_apply: ww[1], of shape (3, 7), has axis 1 = 7, but N[1] = 5 (from x.tucker_cores[1], shape (3, 5))  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+[13] t3_apply | ww has 4 vectors for d=3
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_apply: ww has len = 4, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+[14] t3_apply | tt_cores has 2 cores, tucker_cores 3
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_apply: x.tt_cores has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+[15] t3_entries | correct call
+     CONTROL PASSES
+[16] t3_entries | index has 2 members, d=3
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_entries: index has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=W, int]
+[17] t3_entries | index value 9, mode size 4
+     NOT CAUGHT
+[18] t3_entries | index members W=(2,) vs (3,)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_entries: index[1], of shape (3,), has the axes W = (3,), but W = (2,) (from index[0], shape (2,))  [contract: len=d, elm_shape=W, int]
+[19] t3_entries | index members W=(1,) vs (2,)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_entries: index[1], of shape (2,), has the axes W = (2,), but W = (1,) (from index[0], shape (1,))  [contract: len=d, elm_shape=W, int]
+[20] t3_add | correct call
+     CONTROL PASSES
+[21] t3_add | mode sizes (4,5,6) + (4,5,7)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_add: y.tucker_cores[2], of shape (2, 7), has axis 1 = 7, but N[2] = 6 (from x.tucker_cores[2], shape (2, 6))  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[22] t3_add | d = 3 + d = 2
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_add: y.tucker_cores has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[23] t3_add | x unstacked + y stacked C=(3,)
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_add: y.tucker_cores[0] has shape (3, 2, 4), 3 axes: the wrong number for its contract, where C has 0 (from the arguments before it)  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[24] t3_add | x stacked C=(1,) + y stacked C=(3,)
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_add: y.tucker_cores[0], of shape (3, 2, 4), has the axes C = (3,), but C = (1,) (from x.tucker_cores[0], shape (1, 2, 4))  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[25] t3_add | x stacked C=(2,) + y stacked C=(3,)
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_add: y.tucker_cores[0], of shape (3, 2, 4), has the axes C = (3,), but C = (2,) (from x.tucker_cores[0], shape (2, 2, 4))  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[26] t3_add | y = (tt_cores, tucker_cores) swapped
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_add: y.tt_cores[0] has shape (2, 4): too few axes  [contract: len=d, elm_shape=C+(ry_i,ny_i,ry_(i+1))]
+[27] t3_inner_product | correct call
+     CONTROL PASSES
+[28] t3_inner_product | mode sizes (4,5,6) vs (4,5,7)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_inner_product: y.tucker_cores[2], of shape (2, 7), has axis 1 = 7, but N[2] = 6 (from x.tucker_cores[2], shape (2, 6))  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[29] t3_inner_product | d = 3 vs d = 2
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_inner_product: y.tucker_cores has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[30] t3_inner_product | stacks C=(1,) vs (3,)
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_inner_product: y.tucker_cores[0], of shape (3, 2, 4), has the axes C = (3,), but C = (1,) (from x.tucker_cores[0], shape (1, 2, 4))  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[31] t3_inner_product | stacks C=(2,) vs (3,)
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_inner_product: y.tucker_cores[0], of shape (3, 2, 4), has the axes C = (3,), but C = (2,) (from x.tucker_cores[0], shape (2, 2, 4))  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[32] t3_mult | stacks C=(1,) vs (3,)
+     CAUGHT  ValueError  names-arg=True names-element=None
+     t3_mult: y.tucker_cores[0], of shape (3, 2, 4), has the axes C = (3,), but C = (1,) (from x.tucker_cores[0], shape (1, 2, 4))  [contract: len=d, elm_shape=C+(ny_i,N_i)]
+[33] t3_to_dense | correct call
+     CONTROL PASSES
+[34] t3_to_dense | tt_cores[1] leading rank 3, should be 2
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_to_dense: x.tt_cores[1], of shape (3, 3, 2), has axis 0 = 3, but r[1] = 2 (from x.tt_cores[0], shape (1, 2, 2))  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+[35] t3_to_dense | tucker n=4 (tucker_cores[1]) vs tt n=3
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_to_dense: x.tt_cores[1], of shape (2, 3, 2), has axis 1 = 3, but n[1] = 4 (from x.tucker_cores[1], shape (4, 5))  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+[36] t3_to_dense | tucker_cores 2, tt_cores 3
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_to_dense: x.tt_cores has len = 3, but d = 2 (from x.tucker_cores)  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+[37] tv_to_dense | correct call
+     CONTROL PASSES
+[38] tv_to_dense | frame and variations swapped
+     CAUGHT  TypeError  names-arg=True names-element=True
+     tv_to_dense: frame must be a tuple (D, U, L, R); got a tuple of 2
+[39] tv_to_dense | frame has 3 stores
+     CAUGHT  TypeError  names-arg=True names-element=True
+     tv_to_dense: frame must be a tuple (D, U, L, R); got a tuple of 3
+[40] tv_to_dense | variations from another base point (ranks)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     tv_to_dense: variations.V[1], of shape (2, 5), has axis 0 = 2, but nU[1] = 3 (from frame.U[1], shape (2, 3, 2))  [contract: len=d, elm_shape=K+C+(nU_i,N_i)]
+[41] tv_to_dense | frame C=(3,), variations unstacked
+     CAUGHT  ValueError  names-arg=True names-element=None
+     tv_to_dense: variations.V[0] has shape (2, 4), 2 axes: the wrong number for its contract, where C has 1 (from the arguments before it)  [contract: len=d, elm_shape=K+C+(nU_i,N_i)]
+[42] tv_to_dense | frame C=(3,), variations C=(1,)
+     CAUGHT  ValueError  names-arg=True names-element=None
+     tv_to_dense: variations.V[0], of shape (1, 2, 4), has the axes C = (1,), but C = (3,) (from frame.D[0], shape (3, 2, 4))  [contract: len=d, elm_shape=K+C+(nU_i,N_i)]
+[43] tv_to_dense | FOR THE FALSE POSITIVE: frame C=(3,), variations unstacked, `broadcast` contract
+     CONTROL PASSES
+[44] tv_to_dense | FOR THE FALSE POSITIVE: frame C=(3,), variations C=(1,), `broadcast` contract
+     CONTROL PASSES
+[45] tv_to_dense | FOR THE FALSE POSITIVE: swapped, `broadcast` contract (still caught?)
+     CAUGHT  TypeError  names-arg=True names-element=True
+     tv_to_dense: frame must be a tuple (D, U, L, R); got a tuple of 2
+[46] tv_retract | correct call
+     CONTROL PASSES
+[47] tv_retract | frame and variations swapped
+     CAUGHT  TypeError  names-arg=True names-element=True
+     tv_retract: frame must be a tuple (D, U, L, R); got a tuple of 2
+[48] tv_retract | variations from another base point
+     CAUGHT  ValueError  names-arg=True names-element=True
+     tv_retract: variations.V[1], of shape (2, 5), has axis 0 = 2, but nU[1] = 3 (from frame.U[1], shape (2, 3, 2))  [contract: len=d, elm_shape=K+C+(nU_i,N_i)]
+[49] fv_to_t3 | correct call
+     CONTROL PASSES
+[50] fv_to_t3 | index = (True, 7), d=3
+     NOT CAUGHT
+[51] fv_to_t3 | frame/variations swapped
+     CAUGHT  TypeError  names-arg=True names-element=True
+     fv_to_t3: frame must be a tuple (D, U, L, R); got a tuple of 2
+[52] fv_to_t3 | index as a bare int 0
+     CAUGHT  TypeError  names-arg=True names-element=None
+     fv_to_t3: index must be a tuple (is_tt, i); got a int
+[53] tv_probe | correct call, K=()
+     CONTROL PASSES
+[54] tv_probe | frame C=(3,), variations C=(1,)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     tv_probe: variations.V[0], of shape (1, 2, 4), has the axes C = (1,), but C = (3,) (from frame.D[0], shape (3, 2, 4))  [contract: len=d, elm_shape=K+C+(nU_i,N_i)]
+[55] tv_probe | frame C=(3,), variations unstacked
+     CAUGHT  ValueError  names-arg=True names-element=True
+     tv_probe: variations.V[0] has shape (2, 4), 2 axes: the wrong number for its contract, where C has 1 (from the arguments before it)  [contract: len=d, elm_shape=K+C+(nU_i,N_i)]
+[56] tv_probe | frame, variations swapped
+     CAUGHT  TypeError  names-arg=True names-element=True
+     tv_probe: frame must be a tuple (D, U, L, R); got a tuple of 2
+[57] t3_absorb_weights | correct call
+     CONTROL PASSES
+[58] t3_absorb_weights | tt_weights len d = 3, not d+1 = 4
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_absorb_weights: weights.tt_weights has len-1 = 2, but d = 3 (from x0.tucker_cores)  [contract: len=d+1, elm_shape=C+(r_i,)]
+[59] t3_absorb_weights | tucker_weights[1] length 4, edge is 3
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_absorb_weights: weights.tucker_weights[1], of shape (4,), has axis 0 = 4, but n[1] = 3 (from x0.tucker_cores[1], shape (3, 5))  [contract: len=d, elm_shape=C+(n_i,)]
+[60] t3_absorb_weights | weights swapped (tt, tucker)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     t3_absorb_weights: weights.tucker_weights has len = 4, but d = 3 (from x0.tucker_cores)  [contract: len=d, elm_shape=C+(n_i,)]
+[61] t3_concatenate | seam rank mismatch (x0 ends at rank 1, x1 starts at 2)
+     NOT CAUGHT
+[62] t3_concatenate | correct call (seam ranks 1 and 1), contract WITHOUT the seam
+     CONTROL PASSES
+[63] ut3_apply | correct call, ragged ww
+     CONTROL PASSES
+[64] ut3_apply | ww[1] has width 7, mode size 5
+     CAUGHT  ValueError  names-arg=True names-element=True
+     ut3_apply: ww[1], of shape (3, 7), has axis 1 = 7, but N[1] = 5 (from given)  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+[65] ut3_apply | ww has 2 vectors for d=3
+     CAUGHT  ValueError  names-arg=True names-element=None
+     ut3_apply: ww has len = 2, but d = 3 (from x.shape)  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+[66] ut3_apply | packed ww, N = 7 but supercore N = 6
+     CAUGHT  ValueError  names-arg=True names-element=None
+     ut3_apply: ww, of shape (3, 3, 7), has axis 2 = 7, but N = 6 (from x.tucker_supercore, shape (3, 3, 6))  [contract: shape=(d,)+F_in+W+(N,)]
+[67] ut3_apply | packed ww, leading axis 2, d = 3
+     CAUGHT  ValueError  names-arg=True names-element=None
+     ut3_apply: ww, of shape (2, 3, 6), has axis 0 = 2, but d = 3 (from x.shape)  [contract: shape=(d,)+F_in+W+(N,)]
+[68] ut3_apply | packed ww, correct (3,3,6), control
+     CONTROL PASSES
+[69] ut3_apply | masks of wrong shape (d-1 rows)
+     CAUGHT  ValueError  names-arg=True names-element=True
+     ut3_apply: x.masks.tucker_mask, of shape (2, 3), has axis 0 = 2, but d = 3 (from x.shape)  [contract: HOST bool, shape=(d,)+C+(n,)]
+[70] ut3_apply | float (non-bool) tucker mask on clean padding
+     CAUGHT  ValueError  names-arg=True names-element=True
+     ut3_apply: x.masks.tucker_mask must have a bool dtype; got float64  [contract: HOST bool, shape=(d,)+C+(n,)]
+[71] ut3_apply | masks are jax arrays (must be host numpy), eager
+     CAUGHT  TypeError  names-arg=True names-element=True
+     ut3_apply: x.masks.tucker_mask must be a host (numpy) array, static structure; got a ArrayImpl  [contract: HOST bool, shape=(d,)+C+(n,)]
+[72] ut3_apply | garbage in padding, correct masks
+     CONTROL PASSES
+[73] ut3_apply | garbage in padding + all-True masks (phantom rank)
+     NOT CAUGHT
+[74] ut3_apply | ragged point (tucker_cores, tt_cores) passed as UT3Data
+     CAUGHT  TypeError  names-arg=True names-element=True
+     ut3_apply: x must be a tuple (tucker_supercore, tt_supercore, shape, masks); got a tuple of 2
+[75] t3_apply | uniform point passed to the ragged t3_apply
+     CAUGHT  TypeError  names-arg=True names-element=None
+     t3_apply: x must be a tuple (tucker_cores, tt_cores); got a tuple of 4

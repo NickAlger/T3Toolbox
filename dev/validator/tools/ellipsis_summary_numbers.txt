@@ -1,0 +1,7 @@
+einsum with ... : 163  public: 109  distinct funcs: 64
+einsum in frontend files (t3toolbox/*.py): 0
+einsum d... (uniform leading d): 26
+contract calls: 121
+frontend (t3toolbox/*.py) rows by kind: {'broadcast_call': 5, 'reshape_shape_prefix': 2, 'ellipsis_index': 2, 'concat_negaxis': 4}
+einsum per file: {'t3toolbox/backend/t3_linalg.py': 27, 't3toolbox/backend/utv_operations.py': 19, 't3toolbox/backend/tv_operations.py': 18, 't3toolbox/backend/ut3_svd.py': 16, 't3toolbox/backend/t3_orthogonalization.py': 10, 't3toolbox/backend/fv_operations.py': 9, 't3toolbox/backend/t3_svd.py': 9, 't3toolbox/backend/linalg.py': 8, 't3toolbox/backend/t3_operations.py': 8, 't3toolbox/backend/ut3_orthogonalization.py': 7, 't3toolbox/backend/sharing.py': 6, 't3toolbox/backend/ufv_operations.py': 6, 't3toolbox/backend/contractions.py': 4, 't3toolbox/backend/sampling_definitions.py': 3, 't3toolbox/backend/tt_operations.py': 3, 't3toolbox/backend/ut3_operations.py': 3, 't3toolbox/backend/ut3_linalg.py': 2, 't3toolbox/backend/ut3_masking.py': 2, 't3toolbox/backend/probing.py': 1, 't3toolbox/backend/t3_conversions.py': 1, 't3toolbox/backend/tt_orthogonalization.py': 1}
+contract per file: {'t3toolbox/backend/padded_frames.py': 36, 't3toolbox/backend/uniform_padded_frames.py': 33, 't3toolbox/backend/t3_linalg.py': 24, 't3toolbox/backend/contractions.py': 8, 't3toolbox/backend/tv_operations.py': 4, 't3toolbox/backend/utv_operations.py': 4, 't3toolbox/backend/sharing.py': 3, 't3toolbox/backend/tt_operations.py': 3}

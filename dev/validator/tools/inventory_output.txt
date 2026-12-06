@@ -1,0 +1,106 @@
+TOTAL raise=590 assert=0 helper-calls=388
+
+PER FILE (raise/assert/helper):
+  t3toolbox/backend/sampling_variables.py                   50    0   17
+  t3toolbox/backend/packing.py                              49    0   47
+  t3toolbox/uniform_tucker_tensor_train.py                  38    0   40
+  t3toolbox/tucker_tensor_train.py                          37    0   34
+  t3toolbox/backend/optimizers.py                           35    0   22
+  t3toolbox/fitting.py                                      33    0   21
+  t3toolbox/backend/contractions.py                         30    0    3
+  t3toolbox/backend/jets.py                                 28    0   24
+  t3toolbox/frame_variations_format.py                      25    0    6
+  t3toolbox/backend/sampling_definitions.py                 24    0    4
+  t3toolbox/uniform_frame_variations_format.py              23    0    7
+  t3toolbox/backend/uniform_padded_frames.py                21    0    0
+  t3toolbox/backend/ranks.py                                18    0    0
+  t3toolbox/backend/geometry.py                             16    0    6
+  t3toolbox/optimizers.py                                   15    0    8
+  t3toolbox/backend/padded_frames.py                        12    0    2
+  t3toolbox/shared_geometry.py                              10    0   17
+  t3toolbox/backend/common.py                               10    0    0
+  t3toolbox/manifold.py                                      9    0   33
+  t3toolbox/backend/fitting.py                               9    0   20
+  t3toolbox/corewise.py                                      8    0    0
+  t3toolbox/backend/linalg.py                                8    0    2
+  t3toolbox/backend/data_preparation.py                      7    0    0
+  t3toolbox/uniform_manifold.py                              6    0   33
+  t3toolbox/backend/probing.py                               6    0   12
+  t3toolbox/backend/sharing.py                               6    0    5
+  t3toolbox/backend/fv_operations.py                         5    0    0
+  t3toolbox/backend/regularization.py                        5    0    0
+  t3toolbox/backend/t3_linalg.py                             5    0    0
+  t3toolbox/backend/ufv_operations.py                        5    0    0
+  t3toolbox/backend/entries.py                               4    0   10
+  t3toolbox/backend/t3_operations.py                         4    0    0
+  t3toolbox/backend/uniform_fitting.py                       4    0    0
+  t3toolbox/backend/utv_operations.py                        4    0    3
+  t3toolbox/backend/optimizer_display.py                     3    0    0
+  t3toolbox/backend/t3_svd.py                                3    0    1
+  t3toolbox/backend/tv_operations.py                         3    0    3
+  t3toolbox/safety.py                                        2    0    0
+  t3toolbox/backend/ut3_constructors.py                      2    0    0
+  t3toolbox/backend/fv_conversions.py                        1    0    0
+  t3toolbox/backend/stacking.py                              1    0    0
+  t3toolbox/backend/t3_orthogonalization.py                  1    0    0
+  t3toolbox/backend/tt_orthogonalization.py                  1    0    0
+  t3toolbox/backend/ufv_masking.py                           1    0    0
+  t3toolbox/backend/ut3_operations.py                        1    0    0
+  t3toolbox/backend/ut3_orthogonalization.py                 1    0    0
+  t3toolbox/backend/ut3_svd.py                               1    0    0
+  t3toolbox/backend/apply.py                                 0    0    8
+
+PER EXCEPTION CLASS:
+  ValueError                436
+  TypeError                 121
+  NotImplementedError       11
+  RuntimeError              6
+  <expr>                    3
+  AttributeError            3
+  inconsistent              3
+  re-raise                  2
+  IndexError                2
+  KeyError                  2
+  _Underdetermined          1
+
+HELPER CALLS (by callee name):
+  _form                               30
+  require                             28
+  checks_active                       22
+  _require_layout                     18
+  _require_packed                     17
+  validate                            17
+  check_vectors                       15
+  _read_order                         15
+  _require_orthogonal_frame           13
+  _check_core_directions              12
+  _check_same_tangent_space           10
+  _require_index_members              9
+  check_index                         8
+  _ragged_refusal_end                 7
+  _require_index_array                6
+  _require_no_edge                    6
+  _read_block_weight                  6
+  _require_frame_form                 6
+  _check_data                         6
+  _require_per_mode                   5
+  _check_data_space                   5
+  _read_jet_axes                      5
+  _is_member                          5
+  _require_exact                      4
+  _require_layer                      4
+  _require_t3_weights_consistent      4
+  _check_weights_pair                 4
+  _require_unstacked                  4
+  _read_int                           4
+  check_fw_pair                       3
+  _check_hessian                      3
+  check_ufw_pair                      3
+  _read_full_weight                   3
+  _read_scale                         3
+  _require_output                     3
+  _require_input_jets                 3
+  _validate_group_tucker_ranks        3
+  _validate_group_tucker_rank_masks   3
+  _read_kind_and_order                2
+  check_coordinate_scales             2

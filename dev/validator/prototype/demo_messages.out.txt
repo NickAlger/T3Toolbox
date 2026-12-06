@@ -1,0 +1,24 @@
+### a mode size
+ValueError: t3_probe: ww[2] and x.tucker_cores[2] disagree on N[2].
+    ww[2]              has shape (7, 9)  so N[2] = 9   [len=d, elm_shape=F_in_i+W+(Ni,)]
+    x.tucker_cores[2]  has shape (2, 6)  so N[2] = 6   [len=d, elm_shape=C+(ni,Ni)]
+
+### a bond
+ValueError: t3_probe: x.tt_cores[2] and x.tt_cores[1] disagree on r[2].
+    x.tt_cores[2]  has shape (2, 2, 1)  so r[2] = 2   [len=d, elm_shape=C+(ri,ni,r(i+1))]
+    x.tt_cores[1]  has shape (2, 3, 1)  so r[2] = 1   [len=d, elm_shape=C+(ri,ni,r(i+1))]
+
+### the core tuples swapped
+ValueError: t3_probe: x.tt_cores[0] has shape (2, 4): too few axes  [contract: len=d, elm_shape=C+(ri,ni,r(i+1))]
+    the call fits if the parts of x are read in the order (tt_cores, tucker_cores): it is (tucker_cores, tt_cores). Were they given out of order?
+
+### frame and variations exchanged
+TypeError: tv_to_dense: frame must be a tuple (D, U, L, R); got a tuple of 2
+    the call fits with frame and variations exchanged. Were they given in the other order?
+
+### the frame stores out of order (U and L)
+ok
+
+### ww one short
+ValueError: t3_probe: ww has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=F_in_i+W+(Ni,)]
+

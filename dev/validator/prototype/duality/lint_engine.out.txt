@@ -1,0 +1,26 @@
+# lint_engine.py: the arrow lint of the sampling engine, on the tree as it is
+
+step functions: 47 top-level, 91 contract terms in their bodies (nested defs not followed)
+  NOTE: H_tilde_step (line 272) contains a nested def xi_dot_step (line 303, 1 contract calls) after its keep_W branch: never called, a stray copy of the module-level xi_dot_step (line 329)
+  NOTE: H_tilde_dot_step (line 611) contains a nested def eta_top_step (line 661, 1 contract calls) after its keep_W branch: never called, a stray copy of the module-level eta_top_step (line 710)
+  NOTE: H_readout_step (line 783) contains a nested def xi_gather_step (line 807, 0 contract calls) after its keep_W branch: never called, a stray copy of the module-level xi_gather_step (line 832)
+
+## the real graph: 268 rows over 6 graphs (3 kinds x manifold/corewise, twins included)
+checked: 268 rows, 519 term instances, 505 summed legs; violations: 0
+steps used by the graphs: 39; steps typed by hand (no contraction): Jp_norm_sq_step, V_scatter_step, close_step, f_step, g_step, identity_step, r_block_sumsq_step, r_step, w_one_hot_step, w_tilde_step, xi_gather_step
+steps never bound by a row (not checked by this pass): _leaf_order, _modes, _numpy_set, _weighted_sum, _with_K, start_node, start_ones, start_zeros
+
+## seeded mistakes (copies of rows and of step source; the library is not modified)
+  caught  nu_L where nu is wanted                              'PWCa,Caib,PWKCb->PWKCi': leg b joins two different edges, bond i+1/R+ (U) and bond i+1/L+ (nu_L)
+  caught  mu swept through an R core                           'PWKCa,Caib,PWCi->PWKCb': leg a joins two different edges, bond i/L- (mu_tilde) and bond i/R- (R)
+  caught  the residual put back without the Riesz map          'PWKCo,Cio->PWKCi': r carries the jet group P, but its order leg is 'out': an exterior jet in forward order cannot enter the product (the residual put back without the Riesz map)
+  caught  L and R swapped in the frame dot of eta_D            'PWKCa,Caib,PWCb->PWKCi': leg a joins two different edges, bond i/R+ (mu_R_dot) and bond i/L+ (L)
+  caught  the frame's eta (U basis) read for z through D       'PWCi,Cio->PWCo': leg i joins two different edges, Tucker i/U- (eta) and Tucker i/D- (D)
+  caught  a tilde where the plain variable belongs (H_tilde)   'PWCa,PWKCi,PWCb->WKCaib': 2 tilde and 0 dotted operands in one term (mu_tilde, xi_tilde, nu): not linear in the seed / the direction
+  caught  a trunk swept where the leaf belongs (sign only)     'PWCa,Caib,PWCi->PWCb': leg i on Tucker i/D: both ends have sign + (L, eta_D): the arrow points the wrong way
+  caught  the frame leaf made from D instead of V              xi_dot_step makes term[Tucker i/D-; in], but xi_U_dot is declared xi_U_dot[Tucker i/U+; in .]
+  MISSED  EXPECTED MISS: the raw dot read in the frame's Jp     (one variable, two provenances: same type by design, see I_duality_lint.md)
+  caught  mu_step joins the carry on its output leg            6 rows refused, e.g. probe/_manifold mu: 'PWCb,Caib,PWCi->PWCa': leg b joins two different edges, bond i/L- (mu) and bond i+1/L- (L)
+  caught  mu_dot_step: the direction term through G (R) not G_up (U) 3 rows refused, e.g. probe/_manifold mu_R_dot: 'PWCa,Caib,PWKCi->PWKCb': leg a joins two different edges, bond i/L- (mu) and bond i/R- (R)
+  caught  nu_tilde_step: the seed term joins xi_tilde on the wrong core leg 5 rows refused, e.g. probe/_manifold nu_tilde: 'Caib,PWKCa,PWCb->PWKCi': leg a joins two different edges, bond i/R- (R) and Tucker i/D- (xi_tilde)
+seeded: 11 of 12 caught (one miss expected: a provenance error, invisible to types)
