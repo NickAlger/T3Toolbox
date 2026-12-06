@@ -16,6 +16,7 @@ Conventions for new code
    contributor/signature_style
    contributor/doctest_style
    contributor/testing_strategy
+   contributor/padding_zeroing_guidelines
    contributor/naming_rules
    contributor/scan_body_principles
    contributor/refactoring_methodology

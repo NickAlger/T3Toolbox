@@ -1982,3 +1982,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      that loops over both layers passes it only when the geometry is uniform. Then the three test groups weakened
      today get their junk back through it, and the four tests that take junk from `UT3Variations.randn` pass
      `False`. Light: one implementer, the suite once.
+213. **The zeroing guidelines move into the contributor guide, and their validation is set up** (2026-12-05, 20:01 CT;
+     the maintainer: "Move the guidelines to docs/contributor and set up the validation"). The page:
+     `docs/contributor/padding_zeroing_guidelines.md`, listed in `docs/contributor_guide.rst` under "Conventions
+     for new code" (moved by the orchestrator at his word: its text is the draft he read and corrected; a Sphinx
+     build with warnings as errors on a copy made from the commit checks it). The validation
+     (`dev/zeroing_validation/`): nine cases that are not among the page's worked cases, described in plain words
+     (`CASES.md`); our answers, proposed by the orchestrator before any agent saw the cases, for him to confirm or
+     change (`OUR_ANSWERS.md`); the prompt for an agent with no other context, which reads only the page and the
+     cases and writes its decisions and where the page was not enough (`PROMPT.md`). Not yet run: his word and his
+     view of our answers first. The page's `randn` row describes the keyword being built on this same branch.

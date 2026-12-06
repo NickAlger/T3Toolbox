@@ -1,7 +1,6 @@
 # When to zero the padding of what a function returns
 
-*Draft for the maintainer's review (2026-12-05). Intended home once agreed: `docs/contributor/` (as a page of the
-Contributor guide). Guidance for agents and human developers, not a set of rules.*
+*Guidance for agents and human developers, not a set of rules.*
 
 On the uniform layer an object is stored as padded arrays ("supercores") with boolean masks that mark the real
 slots. The slots outside the masks are padding. A caller may hand us anything in the padding. This page is about
