@@ -32,21 +32,19 @@ happened since, and where to pick up:**
   one reviewer, Opus, **medium effort**, no required reading of the tensor class. **DONE (entry 196): squashed onto `graded-messages` (`8cea63d9` code, `19d19955` records) and pushed
   2026-12-05; its CI run is watched (if `LOG.md` has no line on it, read CI and add one).** **The doubled `allclose` is fixed (entries 192, 193, 197): squashed onto `graded-messages` (`ba58cc4a`
   code, `20c76446` records) and pushed 2026-12-05, 15:21 CT; its CI run is watched (if `LOG.md` has no line on its
-  CI, read CI and add one; hold other pushes to `graded-messages` while it runs).** **In progress (16:38 CT), agreed by the maintainer with MEDIUM confidence (entry 199; not a rule for later
-  work): on the short branch `carried-frame`, one implementer (Opus, medium effort) first LOOKS and reports the
-  smallest change that makes `local_model(frame=my_frame)` keep the caller's frame object
-  (`carried_frame/LOOK.md`); I then decide whether it goes ahead or goes to the maintainer (it goes to him if it
-  is more than a few lines or argues against the project's minimal dataclasses); a trivial second item rides
-  along (the registry's known-gap rows name the fix by his rule: `retract` zeroes everything, `project` zeroes
-  the variations and returns the given frame). Then direct edits, one light review, the gate once, squash, CI.
-  The maintainer's answers of entries 198 (firm: the unscaling's TT cores are rightly zeroed) and 199 (tentative:
-  leave the engine's `'w'` echo and the held variable as they are).** **With the maintainer, unanswered:** (1) the survey `JUNK_RULE_SURVEY.md` (nine
-  findings: carried objects that come back altered: the engine's `'w'` echo on the uniform layout,
-  `ut3_unscale_coordinates`' TT supercore, a frame given to `local_model(frame=)`; K7's registry demanding that
-  carried outputs be cleaned; the wording of the rule in 14 places): nothing changes without his word; the one
-  where his view matters most is the unscaling's TT supercore; (2) the process discussion (entry 195; my reply
-  given; an offer of one plain-language page on what Part 1 built, its vocabulary and which decisions were
-  tentative: only if he asks). Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
+  CI, read CI and add one; hold other pushes to `graded-messages` while it runs).** **The local model keeps the caller's frame: DONE (entry 202; `99f0d17a` on `graded-messages`, pushed; its CI
+  run is watched: if `LOG.md` has no line on its CI, read it and add one).** **In progress (17:19 CT), ordered by
+  the maintainer (entry 200): the padding gaps fixed as a small fix, on the short branch `padding-gaps` (checked
+  out): one implementer (Opus, medium effort) editing directly from its accepted look (`padding_gaps/LOOK.md`;
+  entry 201): the corewise `retract` zeroes its padding, the corewise `project` returns the GIVEN frame object
+  with zeroed variations, `utv_to_ut3` zeroes; the registry's four known rows become ordinary; then the gate
+  once (the suite, the slow tier, the floor). When it reports: read the diff (it is about twenty library lines),
+  one light review if the diff is more than the look said, commit, squash onto `graded-messages`, push, CI, a
+  line in `LOG.md`.** **Asked of the maintainer and not answered:** whether `UNIFORM_COREWISE.randn`, which
+  leaves random values in its variations' padding, is fixed in the same piece (not touched meanwhile).
+  The maintainer's answers of entries 198 (firm) and 199 (tentative / medium confidence) are how firmly he holds
+  each; neither is a binding rule for later work. **Also open with him:** the process discussion (entry 195; my reply given; an offer of one plain-language
+  page on what Part 1 built, its vocabulary and which decisions were tentative: only if he asks). Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
   (entry 191: what is new has zero padding; a carried frame is returned untouched: `project` selects the
   variations only): no fix ordered.** After his word: direct edits on a short side branch (no
   step scripts, no parts), one review, the gate (docs steps on a copy), squash, CI. **Also open with him:** the
