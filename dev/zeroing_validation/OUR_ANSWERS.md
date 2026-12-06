@@ -27,3 +27,18 @@ What we are looking for in the agent's answers, beyond agreement case by case:
 - it does not zero a frame it was handed (cases 4, 9).
 
 A disagreement is a finding about the page as much as about the agent: note which sentence led it there.
+
+## After the first run (2026-12-05)
+
+The agent agreed on cases 2, 3, 4, 5, 6, 8, 9 and differed on 1 and 7 (it zeroes in both, as a lean).
+
+- **Case 7, changed to "zero padding throughout" by the maintainer:** "I can see the agent's point and it was
+  borderline anyways. If you think about it, even though the concatenation is cheap, any downstream use of the
+  tensor will be costly. It's not like in the tangent vector case where you can keep adding tangents in a loop. If
+  T3s were added that way without rank control, the ranks would blow up, and the rank control is far costlier than
+  the zeroing." Now a worked case of the page. (Measured the same day: the library's `x + y` does not zero today;
+  junk in the operands' padding passes into the sum's padding, the real parts unaffected.)
+- **Case 1, the agent's answer accepted as it is:** "If we try too hard to make the agents match our decisions in
+  borderline cases, we are trading lower variance for higher bias." The page now names it as a borderline case in
+  which either answer is acceptable.
+

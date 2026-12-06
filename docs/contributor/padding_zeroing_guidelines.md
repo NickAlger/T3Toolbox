@@ -35,7 +35,9 @@ Ask them **for each piece of the output separately**. One returned object often 
 
 1. **Made or carried?** Did this function compute this piece (a transformer), or is it holding or passing along
    something it was given (a holder)? Lean: zero what was made; hand back what was carried exactly as it came, and
-   as *the same object*, not an equal copy.
+   as *the same object*, not an equal copy. One input's arrays rearranged (reshaped, sliced, stacked, put in
+   another container) are carried. Entries of several inputs combined into a new structure are made, even if no
+   arithmetic is done. Slots that were real in an input and are padding in a smaller result are made, too.
 2. **What is the contract?** What does the caller expect to get back as "the same thing"? Look at the docstring,
    and at what the operation means. A projected tangent is still a tangent in the caller's tangent space. A
    retracted point is a new point. A rescaled tensor is a tensor that represents the rescaled values; nothing
@@ -48,7 +50,9 @@ Ask them **for each piece of the output separately**. One returned object often 
    what the function itself does. If the function is expensive (a factorization, a sweep, an optimizer step), the
    selection is noise, and that is evidence for zeroing. If the function is a small helper that computes little
    (a reshape, a slice, a re-bundling), a full selection can cost as much as the function, and that is evidence
-   against. Cost is evidence to weigh with the other answers, not a verdict.
+   against. Look past the function too: if everything a caller will do with the result is expensive, a selection
+   when it is made is negligible, however cheap the making was. Cost is evidence to weigh with the other answers,
+   not a verdict.
 5. **Still unsure? Ask what a wrong choice would cost.**
    - *Nothing much:* no caller is hurt either way. Pick the cheaper option, say it is tentative, and move on. Do
      not add machinery to settle a case nobody will meet.
@@ -73,6 +77,7 @@ not an unmasked read.
 | **Retracting to a new point** (`retract`), and so the result of an optimizer. | Zero padding throughout. | Everything about the returned point is new. Left alone, the start's junk would ride through every iterate into the result. The step itself costs far more than one selection. |
 | **Rescaling the coordinates of a tensor** (`ut3_unscale_coordinates`). Only the Tucker cores change numerically; the TT cores pass through. | Zero padding throughout, the TT cores included. | The two kinds of core are one unit: one tensor. The contract is "the returned tensor represents the rescaled tensor", not "these arrays come back". Nothing downstream depends on the TT arrays being the caller's. So this is a new object even though half of it was not recomputed. |
 | **Building a tensor from a tangent** (`to_ut3`). The result is assembled from the frame and the variations. | Zero padding throughout. | Assembled from inputs is not the same as carried: the result is a new tensor that nobody handed us. |
+| **Adding two tensors** (`x + y`), which places the operands' cores side by side in larger arrays. | Zero padding throughout. | A new tensor, assembled from two inputs. The concatenation is cheap, but nothing done with the sum is: tensors are not added over and over in a tight loop, because the ranks would blow up, and the rank control that follows costs far more than a selection. |
 | **A model given the caller's frame** (`local_model(frame=F)`). | `model.frame` is `F` itself; the tangents the model returns are at `F`. | The model holds the frame for use. Handing back an equal copy would lose the identity that "same tangent space" checks rely on. |
 | **A container of the caller's data** (a batch held by a model; taking a subset of a batch). | Hand the data back as it came. | A holder. Nothing is computed, and the caller's arrays are the caller's. |
 | **A small helper that reshapes, slices or re-bundles** (for example taking one element out of a stack, or adding a stack axis). | Leave the padding as it came. | It carries its input in a new shape, and a selection would cost about as much as the helper does. Both answers point the same way. |
@@ -94,3 +99,8 @@ not an unmasked read.
 
 Write down the pieces of the output, answer the questions for each, and say where they disagree. Then ask.
 Record the answer with how firmly it is held; an answer given tentatively is not a precedent.
+
+Some cases are borderline, and two careful readers of this page may decide them differently (adding two tangents
+is one: the sum is made, which leans to zeroing; it is a cheap entry-by-entry operation used inside solver loops,
+which leans against). Either answer is acceptable there. Say which you chose and why; do not look for a rule that
+forces one.

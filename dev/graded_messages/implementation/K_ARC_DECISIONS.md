@@ -2011,3 +2011,16 @@ Disk: 19 GB free now (8 GB when the session stopped).
      maintainer with a proposed principle that would settle the two cases (an operation that only combines
      entries position by position cannot create junk: zero where junk can enter something new, not at every
      arithmetic step; what is made from a carried object, which may hold junk for ever, is zeroed when made).
+216. **The maintainer on the validation's two differences** (2026-12-05, 20:17 CT). **Adding two tensors: zero** ("I
+     can see the agent's point and it was borderline anyways ... even though the concatenation is cheap, any
+     downstream use of the tensor will be costly ... If T3s were added that way without rank control, the ranks
+     would blow up, and the rank control is far costlier than the zeroing"). **Adding two tangents: the agent's
+     answer is fine as it is**, and the page is not to be tuned until an agent reproduces ours: "If we try too
+     hard to make the agents match our decisions in borderline cases, we are trading lower variance for higher
+     bias." The principle I had proposed to force our answer on both is not added. Changed in the page, from his
+     points and from the gaps the agent named: cost is weighed against what will be done with the result as well
+     as against the function; one input's arrays rearranged are carried, entries of several inputs combined into
+     a new structure are made, as are slots that were real in an input and are padding in a smaller result; a
+     worked case for adding two tensors; a closing paragraph that borderline cases may be decided either way.
+     **Measured: the library's `x + y` on uniform tensors does not zero today** (junk in the operands' padding
+     passes into the sum's): put to the maintainer; not changed.
