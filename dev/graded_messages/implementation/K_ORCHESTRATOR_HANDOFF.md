@@ -49,7 +49,9 @@ happened since, and where to pick up:**
   tune the page until an agent reproduces our borderline answers). It lands with the `randn` keyword's branch.
   In progress (20:23 CT, entry 217): an Opus agent surveys the library from that page alone for places where it
   would decide differently (`dev/zeroing_validation/LIBRARY_SURVEY.md`); THEN show the cases to the maintainer;
-  for those he agrees with, a mini-slice (light). Known: `x + y` on uniform tensors does not zero (he decided it
+  for those he agrees with, a mini-slice (light). **His firm instruction (entry 218): the cases are fixed, NOT added to
+  the page as worked cases or rules, and not quoted later as precedent; the page changes only for a strong
+  reason, stated.** Known: `x + y` on uniform tensors does not zero (he decided it
   should).** Every other piece he ordered after K7 is done. What he said comes next in this session: "finish our
   current slices, then do some cleanup": the cleanup is to be defined by him: ask, do not guess.** **The process discussion has moved to another session** (his decision; a handoff for it:
   `dev/PROCESS_HANDOFF.md`); the new process is to be tried on the remaining Part 1 slices, so do not start those

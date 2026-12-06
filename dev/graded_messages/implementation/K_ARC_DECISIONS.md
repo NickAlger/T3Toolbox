@@ -2033,3 +2033,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
      terms (borderline said as such), and where the page was not enough. Report:
      `dev/zeroing_validation/LIBRARY_SURVEY.md`. Nothing is changed before he has looked at the cases. Known
      going in: adding two uniform tensors passes the operands' padding through (entry 216).
+218. **The maintainer on discipline with the guidance page** (2026-12-05, 20:28 CT; firm): "Whatever comes back, it is
+     important that we be disciplined and not change the guidance document or create more precedent, unless there
+     is a strong reason to do so. So, if they find an example and we agree, we fix it but it does not go into the
+     document as more evidence. That would add length, which is a premium for things read by many agents, and it
+     would adjust the bias/variance tradeoff we have just validated." So: cases found by the survey are fixed where
+     he agrees, and are not added to `docs/contributor/padding_zeroing_guidelines.md`, nor quoted afterwards as
+     precedent. A change to the page needs a strong reason, stated.
