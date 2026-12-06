@@ -1917,3 +1917,8 @@ Disk: 19 GB free now (8 GB when the session stopped).
      `dev/PROCESS_HANDOFF.md` (his statement in his words, the orchestrator's account with numbers, what the last
      day's light pieces showed, open questions; observations, not rules). His intention for this session: "to
      finish our current slices, then do some cleanup."
+205. **`model.batch` is left as it is** (2026-12-05, 19:10 CT). The maintainer asked whether the local model is
+     better understood as a container that holds the batch or as something that computes or transforms it, his
+     lean being to leave it if it is a holder. It is a holder: the model keeps the caller's arrays as given and
+     computes from them; `model.batch` hands back those same arrays in a rebuilt wrapper (measured by the survey).
+     So nothing new is returned and nothing carried is altered; no change. A lean, not a rule.
