@@ -2048,3 +2048,6 @@ Suite 2,095 passed, 7 skipped, 1 xfailed, 96,254 subtests. With it lands the con
 `dev/zeroing_validation/`; silent on the masking mechanism, which is an open question:
 `dev/OPEN_QUESTION_masking_mechanism.md`). **Carried for P19:** "Changed": `UT3Variations.randn` / `randn_like`
 return zero padding by default; "Added": the keyword.
+
+The keyword's CI (`6ade2284`, records `4f92179c`): green on both legs, the examples and the docs (which build the
+new contributor page).
