@@ -671,6 +671,24 @@ class TestVariationLinearAlgebra(unittest.TestCase):
         tree = v.to_t3variations()                       # 3 ragged T3Variations
         self.assertEqual(self._cerr(s.to_t3variations().data, (tree[0] + tree[1] + tree[2]).data), 0.0)
 
+    def test_sum_stack_over_varying_masks_ignores_garbage(self):
+        # The masks OR over the stack, so a slot that is padding in one element can be real in the sum; the
+        # supercores used to be summed as stored, carrying that element's garbage into a real slot.
+        import t3toolbox.tucker_tensor_train as t3
+        import t3toolbox.uniform_tucker_tensor_train as ut3
+        xs = [t3.TuckerTensorTrain.randn((4, 5, 6), tr, ttr) for tr, ttr in
+              (((2, 3, 2), (1, 2, 2, 1)), ((3, 2, 2), (1, 3, 2, 1)))]
+        ux = ut3.UniformTuckerTensorTrain.stack(tuple(ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=4)
+                                                      for x in xs))
+        _, v = ubv.ut3_orthogonal_representations(ux)
+        v = v.apply_masks()                                                      # clean padding
+        self.assertTrue(any(not np.array_equal(m[:, 0], m[:, 1]) for m in v.masks.data))   # the masks vary
+        clean, dirty = v.sum_stack(), _corrupt(v).sum_stack()
+        expected = [np.sum(a, axis=1) for a in v.supercores]                     # the sum of the real parts
+        for c, g, e in zip(clean.supercores, dirty.supercores, expected):
+            self.assertTrue(np.array_equal(c, e))
+            self.assertTrue(np.array_equal(c, g))                               # garbage changes nothing
+
     def test_sum_stack_axis_follows_numpy_semantics(self):
         # Review 2026-08-22 (S10): a negative axis counts from the LAST stack axis (the raw `1 + axis`
         # sent axis=-1 to the mode index -- a silent sum over modes when K == d). Out of range raises.

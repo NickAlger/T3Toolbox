@@ -248,6 +248,12 @@ FRONTEND = {   # hand-written: the frontend's entry points that take padded obje
     'UniformTuckerTensorTrain.unscale_coordinates': [case(lambda e: e.ux.unscale_coordinates(e.pscales).data[:2],
                                                           'point')],
     'UniformTuckerTensorTrain.sum': [case(lambda e: e.ux.sum())],
+    'UniformTuckerTensorTrain.__add__': [case(lambda e: (e.ux + e.ux).data[:2], cores=F)],
+    'UniformTuckerTensorTrain.__sub__': [case(lambda e: (e.ux - e.ux).data[:2], cores=F)],
+    'UniformTuckerTensorTrain.left_orthogonalize_tt_cores': [
+        case(lambda e: e.ux.left_orthogonalize_tt_cores().data[:2], cores=F)],
+    'UniformTuckerTensorTrain.right_orthogonalize_tt_cores': [
+        case(lambda e: e.ux.right_orthogonalize_tt_cores().data[:2], cores=F)],
     'PackedVectors.unpack': [case(lambda e: e.pww.unpack())],
     'LeastSquaresBatch.data_metric': [case(lambda e: e.fbatch.data_metric(e.py), 'pv')],
     'LocalModel.objective_value': [case(lambda e: _model(e).objective_value, cores=F)],

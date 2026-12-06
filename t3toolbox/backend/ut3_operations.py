@@ -79,8 +79,9 @@ def ut3_squash_tails(data: UT3Data) -> UT3Data:
     require_concrete_masks(tkm, ttm)  # masks are host, not traced
     # Mask on entry: the boundary-bond sums below run over EVERY slot of the leading/trailing bond, so any
     # nonzero padding there (don't-care by contract, and exactly what a corewise gradient step leaves
-    # behind) would be summed into the real slot and change the represented tensor.
-    _, tt = ut3_masking.ut3_apply_masks(data)
+    # behind) would be summed into the real slot and change the represented tensor. The masked Tucker
+    # supercore is returned too: the result is a new tensor (also of +, - and sum_stack), so its padding is zero.
+    tk, tt = ut3_masking.ut3_apply_masks(data)
     new_tt = tt_squash_tails(tt)
     r = tt.shape[-1]
     stack = tt.shape[1:-3]

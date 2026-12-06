@@ -237,12 +237,12 @@ def ut3_left_orthogonalize_tt_cores(data: UT3Data) -> UT3Data:
     use_jax = tree_contains_jax(data[:2])
     xnp, _, _ = get_backend(True, use_jax)
 
-    _, mtt = ut3_masking.ut3_apply_masks(data)
+    mtk, mtt = ut3_masking.ut3_apply_masks(data)    # the Tucker supercore is returned masked (zero padding)
     tkm, ttm = data[3]                              # HOST bool rank masks
     new_tt_ranks = _left_orthogonalized_tt_ranks(ttm.sum(axis=-1), tkm.sum(axis=-1))
     new_tt = orth.tt_left_orthogonalize(mtt, pad_masks=_tt_left_sweep_pad_masks(ttm, tkm, new_tt_ranks))
     new_ttm = prefix_mask(new_tt_ranks, new_tt.shape[-1])
-    return data[0], new_tt, data[2], (tkm, new_ttm)
+    return mtk, new_tt, data[2], (tkm, new_ttm)
 
 
 def ut3_right_orthogonalize_tt_cores(data: UT3Data) -> UT3Data:
@@ -250,11 +250,11 @@ def ut3_right_orthogonalize_tt_cores(data: UT3Data) -> UT3Data:
     use_jax = tree_contains_jax(data[:2])
     xnp, _, _ = get_backend(True, use_jax)
 
-    _, mtt = ut3_masking.ut3_apply_masks(data)
+    mtk, mtt = ut3_masking.ut3_apply_masks(data)    # the Tucker supercore is returned masked (zero padding)
     tkm, ttm = data[3]                              # HOST bool rank masks
     new_tt_ranks = _right_orthogonalized_tt_ranks(ttm.sum(axis=-1), tkm.sum(axis=-1))
     new_tt = orth.tt_right_orthogonalize(                      # executed as a LEFT sweep on the
         mtt, pad_masks=_tt_left_sweep_pad_masks(               # reversed chain -> reversed masks
             ttm[::-1], tkm[::-1], new_tt_ranks[::-1]))
     new_ttm = prefix_mask(new_tt_ranks, new_tt.shape[-1])
-    return data[0], new_tt, data[2], (tkm, new_ttm)
+    return mtk, new_tt, data[2], (tkm, new_ttm)
