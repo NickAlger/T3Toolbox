@@ -1898,3 +1898,12 @@ Disk: 19 GB free now (8 GB when the session stopped).
      orchestrator reading the diff and the tests, without a reviewing agent**: a change of three lines whose
      prototype had been measured did not need one. For P19: one sentence for the release notes
      (`carried_frame/LOOK.md`).
+203. **The padding gaps are fixed** (2026-12-05, 18:24 CT; entries 191, 198, 200, 201): about thirty code lines in
+     four library files and the registry's rows. `retract` and `to_ut3` return zero padding; `project` returns
+     the given frame object with zeroed variations. With clean padding in, the corewise and manifold optimizers'
+     iterates are bitwise unchanged (numpy; jax under `jit`). The suite once (2,092 passed, 96,239 subtests: the
+     two new rows), the slow tier, the floor. **Reviewed by the orchestrator reading the diff** (it is as the
+     accepted look described, and its gate included the slow tier and the before-and-after comparison); no
+     reviewing agent. Noted, not touched: `utv_to_ut3`'s docstring says the appended boundary mask slots are
+     "FULL ones" where the code appends zeros (for P19); `UNIFORM_COREWISE.randn`'s padding (asked of the
+     maintainer). For P19: `UNIFORM_COREWISE.project(v)` no longer returns the object `v` itself.

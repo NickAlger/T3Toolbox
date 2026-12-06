@@ -68,3 +68,47 @@ else uses it). The `project` row wraps the call in a 3-line `_same_frame(out, gi
 With these 6 rows (the 4 former known rows and the 2 new ones), all 6 pass under the prototype and all 6 fail today. A run of
 test_uniform_manifold, backend/test_geometry, test_sharing, test_optimizers_frontend, backend/test_uniform_fitting,
 test_packed_frontend and test_uniform_weighted is green apart from `test_project_is_identity` and the known rows.
+
+## Done (2026-12-05, branch `padding-gaps`, uncommitted)
+
+Built as planned. `UNIFORM_COREWISE.randn` was not touched.
+
+**The diff** (lines added or changed; code includes signature lines and comments, docstrings are counted apart):
+
+| file | code | docstrings |
+|---|---|---|
+| `backend/common.py`: new `_select_real_slots` | 8 | 2 |
+| `backend/geometry.py`: `_uniform_additive_retraction` (new `statics` arg, select), `UniformCorewiseGeometryOps.project` (select, tied branch included) / `retract`, import | 11 (replacing 7) | 4 |
+| `backend/utv_operations.py`: `utv_to_ut3` (select before return), `utv_corewise_retract` (select), import | 8 (replacing 4) | 4 |
+| `uniform_manifold.py`: `UniformCorewiseGeometry.project` (given frame object, selected variations) | 4 (replacing 2) | 3 |
+| `tests/test_junk_coverage.py`: `KNOWN_G2` removed; 4 rows ordinary; `_same_frame`, `_corewise_tangent`; 2 new rows | 34 lines in the diff | |
+| `tests/test_uniform_manifold.py`: `test_project_is_identity` checks the frame's identity, real slots equal, padding zero | 11 | |
+
+The new rows `UNIFORM_COREWISE.project` and `UNIFORM_COREWISE.retract` take hostile junk (inf/nan), not finite: both
+pass. With the library files stashed, all 6 rows and `test_project_is_identity` fail.
+
+**Measurements** (clean padding in, HEAD vs edited, `np.array_equal`). All iterates are bitwise identical:
+- `UNIFORM_COREWISE`: `newton_cg`, `gradient_descent`, `adam`, `mc_sgd` (numpy float64); `newton_cg`, `adam`, `mc_sgd`
+  with `use_jit=True` (jax float32).
+- `UNIFORM_MANIFOLD` (through `utv_to_ut3` in `utv_retract`): `newton_cg`, `gradient_descent`, `mc_sgd`; `newton_cg`
+  and `mc_sgd` jit.
+- `to_ut3` and `project`.
+
+**Gate**
+- Doctests of the four changed modules: 10 passed.
+- `test_junk_coverage` alone: 7 passed, 115 subtests. `test_uniform_manifold` alone: 103 passed, 320 subtests.
+- Full suite, `-v -n 2`: 2,092 passed, 7 skipped, 1 xfailed, 96,239 subtests. The previous run had 96,237; the only
+  node that differs (tally) is `test_junk_coverage::TestJunkCases::test_the_frontend`, 41 → 43 subtests (the two new
+  rows). The four former known rows were already counted as passing subtests. `test_project_is_identity` is the
+  same node, still passing.
+- Slow tier, serial (`test_oracle_sweep`, `backend/test_uniform_curvature`, `test_sampling_uniform`): 85 passed,
+  28,831 subtests.
+- Floor (`tttt`: numpy 1.22.4, jax 0.4.30), the two changed test files: 110 passed.
+
+Seen in passing, not touched: `utv_to_ut3`'s docstring still says the appended boundary mask slots are "FULL ones";
+its code (and comment) appends zeros.
+
+**Release notes:** The uniform corewise geometry's retraction and projection (`UNIFORM_COREWISE.retract` /
+`project`, and so the corewise optimizers' results) and `UT3Tangent.to_ut3` now return zero padding: a new object's
+padding no longer carries its inputs' junk (`inf`/`nan` included). `UNIFORM_COREWISE.project` now returns a new tangent
+at the same frame object, rather than its argument; real-slot values are bitwise unchanged.

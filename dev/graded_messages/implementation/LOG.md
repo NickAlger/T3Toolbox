@@ -2017,3 +2017,11 @@ From the survey of the junk rule (`JUNK_RULE_SURVEY.md`, finding 5; `K_ARC_DECIS
 subtests.
 
 The carried-frame piece's CI (`99f0d17a`): green on both legs, the examples and the docs.
+
+### The padding gaps fixed (2026-12-05)
+
+By the maintainer's rule (`K_ARC_DECISIONS.md` 191, 198, 200, 203; `padding_gaps/LOOK.md`): what is new in a
+result has zero padding, what is carried is returned untouched. The uniform corewise `retract` and `utv_to_ut3`
+select their results; the corewise `project` returns the given frame object with selected variations; the
+registry's four known-gap rows are ordinary rows. Suite 2,092 passed, 7 skipped, 1 xfailed, 96,239 subtests; the
+slow tier 85 passed.
