@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 16:38 CT: K0 to K7 complete; small pieces ordered by the maintainer one at a time; otherwise paused)
+## 0. RESUME HERE (written 2026-12-05, 18:24 CT: K0 to K7 complete; four small pieces ordered by the maintainer landed; PAUSED, waiting on him)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -33,14 +33,9 @@ happened since, and where to pick up:**
   2026-12-05; its CI run is watched (if `LOG.md` has no line on it, read CI and add one).** **The doubled `allclose` is fixed (entries 192, 193, 197): squashed onto `graded-messages` (`ba58cc4a`
   code, `20c76446` records) and pushed 2026-12-05, 15:21 CT; its CI run is watched (if `LOG.md` has no line on its
   CI, read CI and add one; hold other pushes to `graded-messages` while it runs).** **The local model keeps the caller's frame: DONE (entry 202; `99f0d17a` on `graded-messages`, pushed; its CI
-  run is watched: if `LOG.md` has no line on its CI, read it and add one).** **In progress (17:19 CT), ordered by
-  the maintainer (entry 200): the padding gaps fixed as a small fix, on the short branch `padding-gaps` (checked
-  out): one implementer (Opus, medium effort) editing directly from its accepted look (`padding_gaps/LOOK.md`;
-  entry 201): the corewise `retract` zeroes its padding, the corewise `project` returns the GIVEN frame object
-  with zeroed variations, `utv_to_ut3` zeroes; the registry's four known rows become ordinary; then the gate
-  once (the suite, the slow tier, the floor). When it reports: read the diff (it is about twenty library lines),
-  one light review if the diff is more than the look said, commit, squash onto `graded-messages`, push, CI, a
-  line in `LOG.md`.** **Asked of the maintainer and not answered:** whether `UNIFORM_COREWISE.randn`, which
+  run is watched: if `LOG.md` has no line on its CI, read it and add one).** **The padding gaps are fixed (entry 203; `d8bc281f` on `graded-messages`, pushed 2026-12-05, 18:24 CT; its CI
+  run is watched: if `LOG.md` has no line on its CI, read it and add one; the handoff commit after it is local
+  until then).** **Nothing is in progress and no agent is running.** **Asked of the maintainer and not answered:** whether `UNIFORM_COREWISE.randn`, which
   leaves random values in its variations' padding, is fixed in the same piece (not touched meanwhile).
   The maintainer's answers of entries 198 (firm) and 199 (tentative / medium confidence) are how firmly he holds
   each; neither is a binding rule for later work. **Also open with him:** the process discussion (entry 195; my reply given; an offer of one plain-language
