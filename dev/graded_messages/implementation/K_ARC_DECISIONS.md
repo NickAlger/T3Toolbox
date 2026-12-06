@@ -1961,3 +1961,9 @@ Disk: 19 GB free now (8 GB when the session stopped).
      its own, as evidence to weigh and not a verdict (it tips a case the others leave open; it does not override a
      contract), with a worked case (a small helper that reshapes or slices) and a note that cost never excuses a
      real value depending on the padding (there the answer is a stated precondition).
+210. **The maintainer adds a further point to the zeroing guidelines** (2026-12-05, 19:49 CT): "If it is uncertain
+     which to choose, or if some situations seem to call for one vs the other, add a kwarg to allow the caller to
+     decide (like we are doing for randn)". Added to the draft as its sixth question, the default being the answer
+     the other questions favour and the keyword's name the same wherever it is used; the `randn` row rewritten as
+     its worked case. The draft writes the keyword as `zero_padding=`, the name proposed to him and not yet
+     confirmed.
