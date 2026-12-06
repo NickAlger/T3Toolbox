@@ -1992,3 +1992,8 @@ Disk: 19 GB free now (8 GB when the session stopped).
      change (`OUR_ANSWERS.md`); the prompt for an agent with no other context, which reads only the page and the
      cases and writes its decisions and where the page was not enough (`PROMPT.md`). Not yet run: his word and his
      view of our answers first. The page's `randn` row describes the keyword being built on this same branch.
+214. **The maintainer confirms our answers to the nine validation cases** (2026-12-05, 20:10 CT): "These are the same
+     as my answers. I can see myself going either way for 1 and 7, which tends towards leaving it as it came under
+     the cost criterion. Go ahead with the agent". One agent with no other context is given the page and the cases
+     (the prompt of `dev/zeroing_validation/PROMPT.md`, word for word) and writes
+     `dev/zeroing_validation/AGENT_ANSWERS.md`.

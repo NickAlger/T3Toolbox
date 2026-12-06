@@ -1,7 +1,8 @@
 # Our answers to the validation cases
 
-**Proposed by the orchestrator (2026-12-05), for the maintainer to confirm or change before the agent's answers are
-compared.** Written before any agent saw the cases. The agent is not shown this file.
+**Proposed by the orchestrator (2026-12-05) before any agent saw the cases, and confirmed by the maintainer before
+the agent ran:** "These are the same as my answers. I can see myself going either way for 1 and 7, which tends
+towards leaving it as it came under the cost criterion." The agent is not shown this file.
 
 "Sure" means the questions agree. "Lean" means one of them pulls the other way. Where the maintainer changes an
 answer, the change is recorded here with his reason.
