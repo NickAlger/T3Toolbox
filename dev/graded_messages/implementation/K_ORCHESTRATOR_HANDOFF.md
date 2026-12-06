@@ -24,9 +24,15 @@ Nothing is being built. Both pieces are on `graded-messages`:
 1. The `zero_padding` keyword and the guidelines page (`6ade2284`; entry 221): CI green.
 2. Fixes A and B from the library survey (`b58752e3`, records `c4ea004c`; entry 222): CI green.
 
-**Everything the maintainer ordered in this session is done.** Next is the "cleanup", which he defines: he was
-asked what it should cover (candidates: the working notes under `dev/graded_messages/`; `CLAUDE.md`'s "Current
-state"; the side branches on the remote; code-level simplification) and had not answered at the time of writing.
+**Everything the maintainer ordered in this session is done, and he closed it (22:52 CT, 2026-12-05): "that is
+all for now. I will do the cleanup in another session."** So nothing is owed here. Do not start the cleanup, the
+remaining Part 1 slices or anything else without his word. Three small questions were left unanswered and are
+his to raise: whether the tensor-addition row stays in the guidelines page (added before entry 218); whether
+`CLAUDE.md` gets a pointer to `dev/OPEN_QUESTION_masking_mechanism.md` now or in the documentation slice; whether
+he wants a second validation run of the guidelines. Side branches of this session's pieces are still on the
+remote (`k5-wip`, `k6-wip`, `k7-wip`, `corewise-mask`, `allclose-fix`, `carried-frame`, `padding-gaps`,
+`randn-padding`, `randn-keyword`, `padding-ab`): all squashed onto `graded-messages`; deleting them is part of
+the cleanup and his call.
 
 No agent is running. Working tree: on `graded-messages`.
 
