@@ -2061,3 +2061,5 @@ mechanism is an open question (`dev/OPEN_QUESTION_masking_mechanism.md`), and `n
 on it. Suite 2,097 passed, 7 skipped, 1 xfailed, 96,330 subtests; the slow tier (both files) 52 passed.
 **Carried for P19:** "Fixed": `UT3Variations.sum_stack` over a stack whose ranks vary read the padding; "Changed":
 those tensor operations return zero Tucker padding where they carried the inputs'.
+
+The survey fixes' CI (`b58752e3`, records `c4ea004c`): green on both legs, the examples and the docs.

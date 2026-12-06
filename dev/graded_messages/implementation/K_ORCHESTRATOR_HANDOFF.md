@@ -22,8 +22,11 @@ process in another session (handoff for it: `dev/PROCESS_HANDOFF.md`) and will t
 
 Nothing is being built. Both pieces are on `graded-messages`:
 1. The `zero_padding` keyword and the guidelines page (`6ade2284`; entry 221): CI green.
-2. Fixes A and B from the library survey (`b58752e3`, records `c4ea004c`; entry 222): pushed; **CI was running
-   at the time of writing: check `gh pr checks 26`; when green, add the CI line to `LOG.md`** (commit, push).
+2. Fixes A and B from the library survey (`b58752e3`, records `c4ea004c`; entry 222): CI green.
+
+**Everything the maintainer ordered in this session is done.** Next is the "cleanup", which he defines: he was
+asked what it should cover (candidates: the working notes under `dev/graded_messages/`; `CLAUDE.md`'s "Current
+state"; the side branches on the remote; code-level simplification) and had not answered at the time of writing.
 
 No agent is running. Working tree: on `graded-messages`.
 
