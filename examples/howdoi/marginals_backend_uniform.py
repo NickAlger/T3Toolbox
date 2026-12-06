@@ -1,0 +1,49 @@
+"""How do I sum, average or marginalize over modes, or integrate against weights?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/marginals.html
+(source: docs/howdoi/marginals.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Uniform supercores ---
+
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, ut3_sampling, utv_operations
+from t3toolbox.backend.ut3_conversions import ut3_to_dense
+
+np.random.seed(0)
+x_object = t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+x = x_object.data  # (tucker_supercore, tt_supercore, shape, masks)
+X = ut3_to_dense(x)
+
+print(np.isclose(ut3_sampling.ut3_full_sum(x), X.sum()))
+
+ws = [np.random.rand(N) for N in X.shape]
+d, N = x[0].shape[0], x[0].shape[-1]
+padded = np.zeros((d, N))                      # pad with zeros
+for i, w in enumerate(ws):
+    padded[i, :len(w)] = w
+B = x[0] * padded.reshape((d,) + (1,) * (x[0].ndim - 2) + (N,))  # broadcast over any stack and the rank axis n
+xw = (B,) + x[1:]
+print(np.isclose(ut3_sampling.ut3_full_sum(xw), np.einsum('ijk,i,j,k->', X, *ws)))
+
+W = t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws])).data  # rank-1 weights
+print(np.isclose(ut3_linalg.ut3_inner(x, W), np.einsum('ijk,i,j,k->', X, *ws)))
+
+m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x), axis=1)
+print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
+
+point = t3t.UNIFORM_MANIFOLD.frame(x_object)
+frame = point.data                                     # (down, up, left, right, shape, masks)
+u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
+U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
+
+print(np.isclose(ut3_sampling.ut3_full_sum(utv_operations.utv_to_ut3(frame, u)), U.sum()))
+
+integral = np.einsum('ijk,i,j,k->', U, *ws)
+t = utv_operations.utv_to_ut3(frame, u)
+print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))  # wrong: not squashed
+print(np.isclose(ut3_linalg.ut3_inner(ut3_operations.ut3_squash_tails(t), W), integral))

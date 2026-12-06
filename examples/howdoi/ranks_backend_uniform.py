@@ -1,0 +1,29 @@
+"""How do I change the ranks of a Tucker tensor train?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
+(source: docs/howdoi/ranks.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Uniform supercores ---
+
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend import ranks, t3_operations, tt_operations, ut3_operations
+from t3toolbox.backend.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
+
+np.random.seed(0)
+shape, n, r = (10, 11, 12), (4, 6, 3), (1, 4, 3, 1)
+ux = t3_to_ut3(t3t.TuckerTensorTrain.randn(shape, (3, 5, 2), (1, 3, 2, 1)).data)
+X = ut3_to_dense(ux)
+
+uw = ut3_operations.ut3_pad_ranks(ux, 8, 6)
+print(uw[0].shape, uw[1].shape, uw[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uw), X))
+
+tucker_cores, tt_cores = ut3_to_t3(uw)
+x0 = (t3_operations.tucker_change_core_shapes(tucker_cores, shape, n),
+      tt_operations.tt_change_core_shapes(tt_cores, n, r))
+uy = t3_to_ut3(x0, n=8, r=6)
+tucker_ranks, tt_ranks = uy[3][0].sum(axis=-1), uy[3][1].sum(axis=-1)
+print(uy[0].shape, tucker_ranks, tt_ranks, np.allclose(ut3_to_dense(uy), X))
+print(ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks))

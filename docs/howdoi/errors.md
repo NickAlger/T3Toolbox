@@ -1,0 +1,962 @@
+# How do I fix a shape or rank error?
+
+[← All "How do I ...?" pages](index.md)
+
+Find the message in the table below and follow the link to the code that raises it and the fix.
+If your message is not there, [look at the objects](#look-at-an-object) and compare their shapes
+with the [shape comment in the signature](#read-the-shape-comment-in-a-signature) of the function
+that raised. The classes check their structure (shapes, ranks, lengths, stack shapes) every time
+one is built, so a structural mistake made in the frontend almost always raises at once; the
+exceptions are shown below. The backend checks almost nothing:
+[build a class from the raw data](#backend-raw-data) to check it.
+
+Errors about numbers rather than shapes (a frame that is not orthogonal, variations that are not
+gauged) come from safe mode: see
+[How do I turn the numerical safety checks on and off?](safety.md)
+
+Some messages come from numpy and differ between numpy versions; the table gives both forms.
+
+| The error says | Cause | Fix |
+|---|---|---|
+| `tucker_cores[0].shape[-2] != tt_cores[0].shape[-2]` | [a Tucker core stored as `(N, n)`](#tucker-cores-the-wrong-way-round) | transpose it to `(n, N)` |
+| `left_tt_ranks != right_tt_ranks` | [neighbouring TT cores disagree on a rank](#tt-ranks-that-do-not-match), or the [TT core axes are in another order](#read-the-shape-comment-in-a-signature) | fix the core; transpose to `(r_left, n, r_right)` |
+| `tt_cores[0] has less than 3 indices` | [an end core without its boundary axis](#end-cores-with-two-axes), or [Tucker and TT cores passed in the wrong order](#other-constructor-errors); with `shape=(2,)`, from `stack`: [T3s of different ranks](#stack-t3s-of-different-ranks) (older numpy) | `G[np.newaxis]`; `TuckerTensorTrain(tucker_cores, tt_cores)` |
+| `len(tucker_cores) != len(tt_cores)`, `tt_stack_shapes` | [a core missing, or stack axes on some cores only](#other-constructor-errors) | one Tucker core and one TT core per mode, all with the same stack axes |
+| `Wrong number of TT ranks`, `Wrong number of Tucker ranks` (from `zeros`); `rank spec has shape` (uniform `randn`) | [a rank sequence of the wrong length](#ranks-for-a-constructor) | `d` Tucker ranks and `d + 1` TT ranks |
+| `IndexError: tuple index out of range` from `randn` | [`d` TT ranks, a shape shorter than the Tucker ranks, or the Tucker and TT ranks swapped](#ranks-for-a-constructor) | `randn(shape, tucker_ranks, tt_ranks)`, with both boundary TT ranks |
+| `object of type 'int' has no len()`, `'int' object is not subscriptable`, `unsupported operand type(s) for +: 'int' and 'tuple'`, `'int' object is not iterable` | [a number where a sequence is needed](#ranks-for-a-constructor), for ranks or `stack_shape` | `(3, 3, 3)`, not `3`; `stack_shape=(4,)`, not `4` |
+| no error from `randn`, but fewer modes than you meant | [`randn` takes the number of modes from the Tucker ranks](#ranks-for-a-constructor) | check `x.shape` and `x.ranks` |
+| `inconsistent shapes`, `different stack shapes`, `Cannot multiply: the array has shape` (from `x * X`) | [two T3s, or a T3 and a dense array, of different shape or stack shape](#different-shapes-or-stack-shapes) | make the shapes and stack shapes equal |
+| a `ValueError` from `stack`: `inhomogeneous shape`; older numpy: `could not broadcast input array`, or `has less than 3 indices. shape=(2,)` | [stacking T3s of different ranks](#stack-t3s-of-different-ranks) | [`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) to common ranks, or stack uniform T3s |
+| `does not define ==` | `==` on a library object | [`allclose` or `corewise_equal`](checking.md#compare-two-t3s) |
+| `'TuckerTensorTrain' object has no attribute 'N'` (or `'supercores'`), `Cannot multiply: the array has shape (1, ...` (from `ux * x`) | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `from_t3` or `to_t3` |
+| `unsupported operand type(s) for +: ... and 'UniformTuckerTensorTrain'`, `invalid data type for einsum`, `Cannot cast ufunc ... from dtype('O')` | [a T3 built by `x + ux`, `x - ux` or `x * ux`](#ragged-and-uniform-together), which did not raise | convert one side before combining |
+| `different padded mode widths N`, `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
+| `different tangent spaces (their frames are not the same frame)` | [tangent vectors at different frames](#tangent-vectors-at-different-frames) | `transport` one to the other's frame, or add them as T3s |
+| `different tangent spaces: their frames have different core shapes` | [tangent vectors at frames of different ranks](#tangent-vectors-at-different-frames), or [the frame stack and the tangent stack confused](#the-frame-stack-and-the-tangent-stack) | as above; `C` for base points, `K` for vectors at one point |
+| `different stack shapes` (tangent vectors) | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
+| `Inconsistent (T3Frame, T3Variations) pair` | [variations that do not fit the frame](#a-tangent-vector-from-a-frame-and-variations) | compare with `frame.variation_shapes` |
+| `'T3Variations' object has no attribute 'masks'`, `'int' object has no attribute 'shape'`, `'T3Frame' object has no attribute 'masks'`, `'UT3Frame' object has no attribute 'variation_shapes'`, `not enough values to unpack (expected 4, got 2)` | [ragged and uniform tangent vectors, frames or geometries mixed](#ragged-and-uniform-tangent-vectors) | `MANIFOLD` for ragged objects, `UNIFORM_MANIFOLD` for uniform ones; convert one vector and transport the other |
+| `stack_shape mismatch`, or a numpy error (`could not be broadcast`, `must match exactly`) raised inside a backend function | [raw data with a wrong shape](#backend-raw-data) | build the class from the data to find the mistake |
+
+## Look at an object
+
+Complete program: [errors_look.py](../../examples/howdoi/errors_look.py)
+
+`print` shows the shape and the ranks.
+[`structure`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.structure) gives the same numbers
+plus the stack shape, and [`core_shapes`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.core_shapes)
+gives the shape every core must have. A Tucker core is `(n_i, N_i)` and a TT core
+`(r_i, n_i, r_{i+1})`, with any stack axes in front:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # shape, Tucker ranks, TT ranks
+print(x)
+print(x.structure)    # shape, Tucker ranks, TT ranks, stack shape
+print(x.core_shapes)  # Tucker core shapes, TT core shapes
+```
+
+```text
+TuckerTensorTrain(shape=(10, 11, 12), tucker_ranks=(3, 5, 2), tt_ranks=(1, 3, 2, 1))
+((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), ())
+(((3, 10), (5, 11), (2, 12)), ((1, 3, 3), (3, 5, 2), (2, 2, 1)))
+```
+
+On a stacked T3, `core_shapes` leaves out the stack axes. The cores themselves have them:
+
+```python
+xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+print(xs)
+print(xs.core_shapes == x.core_shapes)
+print([B.shape for B in xs.tucker_cores], [G.shape for G in xs.tt_cores])
+```
+
+```text
+TuckerTensorTrain(shape=(10, 11, 12), tucker_ranks=(3, 5, 2), tt_ranks=(1, 3, 2, 1), stack_shape=(4,))
+True
+[(4, 3, 10), (4, 5, 11), (4, 2, 12)] [(4, 1, 3, 3), (4, 3, 5, 2), (4, 2, 2, 1)]
+```
+
+A uniform T3 prints its padded sizes: `N` for the modes, `n` for the Tucker ranks and `r` for the
+TT ranks. Its ranks are integer arrays read from the
+[`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks), and
+[`uniform_structure`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.uniform_structure)
+is `(d, N, n, r, stack_shape)`:
+
+```python
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+print(ux)
+print(ux.tucker_ranks, ux.tt_ranks)
+print(ux.uniform_structure)
+print(ux.tucker_supercore.shape, ux.tt_supercore.shape)  # (d, n, N) and (d, r, n, r)
+```
+
+```text
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
+[3 5 2] [1 3 2 1]
+(3, 12, 5, 3, ())
+(3, 5, 12) (3, 3, 5, 3)
+```
+
+A tangent vector prints its frame's ranks and its two stack shapes, the tangent stack `K` and the
+frame stack `C` ([the frame stack and the tangent stack](#the-frame-stack-and-the-tangent-stack)).
+[`variation_shapes`](#t3toolbox.frame_variations_format.T3Frame.variation_shapes) of the frame gives
+the shapes its variation cores must have, without stack axes:
+
+```python
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x), stack_shape=(4,))  # four tangent vectors at x
+print(u)
+print(u.frame)
+print(u.frame.variation_shapes)
+print([V.shape for V in u.variations.tucker_variations])
+```
+
+```text
+T3Tangent(shape=(10, 11, 12), tucker_ranks=(3, 5, 2), tt_ranks=(1, 3, 2, 1), tangent_stack=(4,), frame_stack=())
+T3Frame(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1))
+(((3, 10), (5, 11), (2, 12)), ((1, 3, 3), (3, 5, 2), (2, 2, 1)))
+[(4, 3, 10), (4, 5, 11), (4, 2, 12)]
+```
+
+## Read the shape comment in a signature
+
+Complete program: [errors_signatures.py](../../examples/howdoi/errors_signatures.py)
+
+Every function states the shapes of its arguments in a comment at the end of each line of its
+signature. The API reference shows these comments, and so does the source. Here is
+an error, and the signature that explains it. These TT cores store their axes as
+`(N, r_left, r_right)`:
+
+```python
+import inspect
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend import t3_conversions
+
+np.random.seed(0)
+tt = [np.random.randn(10, 1, 3), np.random.randn(11, 3, 2), np.random.randn(12, 2, 1)]
+try:
+    t3t.TuckerTensorTrain.from_tensor_train(tt)
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+ValueError: Inconsistent TuckerTensorTrain.
+(10, 11, 12, 1) = left_tt_ranks != right_tt_ranks = (10, 3, 2, 1)
+```
+
+The signature of the backend function that `from_tensor_train` calls:
+
+```python
+source = inspect.getsource(t3_conversions.t3_from_tensor_train)
+print(source[:source.index('"""')])
+```
+
+```text
+def t3_from_tensor_train(
+        tt_cores: typ.Sequence[NDArray],  # len=d, elm_shape=stack_shape+(rLi,Ni,rR(i+1))
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],  # tucker_cores. len=d, identity bases, elm_shape=stack_shape+(Ni,Ni)
+    typ.Tuple[NDArray, ...],  # tt_cores.     len=d, elm_shape=stack_shape+(rLi,Ni,rR(i+1))
+]:
+```
+
+`len=d, elm_shape=stack_shape+(rLi,Ni,rR(i+1))` says: a sequence of `d` arrays, array `i` of shape
+`(left rank, mode size, right rank)`, after any stack axes. The error reports left ranks
+`10, 11, 12`, which are the mode sizes: the mode axis is first. Move it to the middle:
+
+```python
+x = t3t.TuckerTensorTrain.from_tensor_train([G.transpose(1, 0, 2) for G in tt])
+print(x.shape, x.tt_ranks)
+```
+
+```text
+(10, 11, 12) (1, 3, 2, 1)
+```
+
+[How to read T3Toolbox signatures](../reading_signatures.md) decodes the rest of the notation, and
+[Conventions](tensor_trains.md#conventions) compares the layouts with other tensor-train
+libraries.
+
+## Build a T3 from cores
+
+Complete program: [errors_build.py](../../examples/howdoi/errors_build.py)
+
+These cores are right. Each example below breaks one of them:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+tucker_cores = [np.random.randn(3, 10), np.random.randn(5, 11), np.random.randn(2, 12)]  # (n, N)
+tt_cores = [np.random.randn(1, 3, 3), np.random.randn(3, 5, 2), np.random.randn(2, 2, 1)]  # (r, n, r)
+x = t3t.TuckerTensorTrain(tucker_cores, tt_cores)
+print(x)
+```
+
+```text
+TuckerTensorTrain(shape=(10, 11, 12), tucker_ranks=(3, 5, 2), tt_ranks=(1, 3, 2, 1))
+```
+
+### Tucker cores the wrong way round
+
+A Tucker core is `(n, N)`: rank first. Many libraries store a factor matrix as `(N, n)`. The
+message names the core, and `shape[-2]` is the axis that should hold the rank:
+
+```python
+A = [B.T for B in tucker_cores]  # factor matrices, (N, n)
+try:
+    t3t.TuckerTensorTrain(A, tt_cores)
+except ValueError as e:
+    print('ValueError:', e)
+
+x = t3t.TuckerTensorTrain([a.T for a in A], tt_cores)  # transpose back
+```
+
+```text
+ValueError: Inconsistent TuckerTensorTrain.
+10 = tucker_cores[0].shape[-2] != tt_cores[0].shape[-2] = 3
+```
+
+A square factor (`N = n`) is not caught, and gives a different tensor;
+[Conventions](tensor_trains.md#conventions) shows it.
+
+### TT ranks that do not match
+
+The right rank of each TT core must equal the left rank of the next. The message lists the left
+ranks of all cores against the right ranks; the first entry that differs is the bad edge (edge 1
+here, between cores 0 and 1):
+
+```python
+bad = [tt_cores[0], np.random.randn(4, 5, 2), tt_cores[2]]
+try:
+    t3t.TuckerTensorTrain(tucker_cores, bad)
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+ValueError: Inconsistent TuckerTensorTrain.
+(1, 4, 2, 1) = left_tt_ranks != right_tt_ranks = (1, 3, 2, 1)
+```
+
+### End cores with two axes
+
+Some libraries store the first and last TT cores as matrices, dropping the boundary axis of size
+1. Add it back:
+
+```python
+first, last = tt_cores[0][0], tt_cores[2][..., 0]  # shapes (3, 3) and (2, 2)
+try:
+    t3t.TuckerTensorTrain(tucker_cores, [first, tt_cores[1], last])
+except ValueError as e:
+    print('ValueError:', e)
+
+y = t3t.TuckerTensorTrain(tucker_cores, [first[np.newaxis], tt_cores[1], last[..., np.newaxis]])
+print(y.tt_ranks, y.allclose(x))
+```
+
+```text
+ValueError: Inconsistent TuckerTensorTrain.
+tt_cores[0] has less than 3 indices. shape=(3, 3)
+(1, 3, 2, 1) True
+```
+
+The boundary ranks need not be 1: a T3 with boundary TT ranks above 1 is valid, and sums over both
+boundary indices. [`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails)
+makes them 1 without changing the tensor ([Conventions](tensor_trains.md#conventions)).
+
+### Other constructor errors
+
+A core missing, stack axes on some cores but not others, and the two tuples of cores passed in the
+wrong order (Tucker cores first):
+
+```python
+for tucker, tt in [(tucker_cores, tt_cores[:2]),
+                   ([np.random.randn(4, 3, 10)] + tucker_cores[1:], tt_cores),
+                   (tt_cores, tucker_cores)]:
+    try:
+        t3t.TuckerTensorTrain(tucker, tt)
+    except ValueError as e:
+        print('ValueError:', e)
+```
+
+```text
+ValueError: Inconsistent TuckerTensorTrain.
+3 = len(tucker_cores) != len(tt_cores) = 2
+ValueError: Inconsistent TuckerTensorTrain.
+((), (), ()) = tt_stack_shapes
+((4,), (), ()) = tucker_stack_shapes
+ValueError: Inconsistent TuckerTensorTrain.
+tt_cores[0] has less than 3 indices. shape=(3, 10)
+```
+
+To build from the raw data `x.data`, unpack it: `TuckerTensorTrain(*x.data)`.
+
+### Ranks for a constructor
+
+[`zeros`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.zeros) takes `d` mode sizes, `d`
+Tucker ranks and `d + 1` TT ranks, the two boundary ranks included, and says so when a length is
+wrong:
+
+```python
+for tucker_ranks, tt_ranks in [((3, 5, 2), (3, 2, 1)), ((3, 5), (1, 3, 2, 1))]:
+    try:
+        t3t.TuckerTensorTrain.zeros((10, 11, 12), tucker_ranks, tt_ranks)
+    except ValueError as e:
+        print('ValueError:', e)
+```
+
+```text
+ValueError: Wrong number of TT ranks.
+3 = len(tt_ranks) != len(shape)+1 = 4
+ValueError: Wrong number of Tucker ranks.
+2 = len(tucker_ranks) != len(shape) = 3
+```
+
+[`randn`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) does not check. It takes the
+number of modes `d` from the Tucker ranks. With only `d` TT ranks, a shape shorter than the Tucker
+ranks, or the Tucker and TT ranks swapped, it raises an `IndexError` that does not say why:
+
+```python
+for tucker_ranks, tt_ranks in [((3, 5, 2), (3, 2, 1)), ((1, 3, 2, 1), (3, 5, 2))]:
+    try:
+        t3t.TuckerTensorTrain.randn((10, 11, 12), tucker_ranks, tt_ranks)
+    except IndexError as e:
+        print('IndexError:', e)
+```
+
+```text
+IndexError: tuple index out of range
+IndexError: tuple index out of range
+```
+
+Extra mode sizes or TT ranks are ignored without a word, so with a Tucker rank missing the T3
+silently has fewer modes than you meant. Check `shape` after building:
+
+```python
+w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5), (1, 3, 2, 1))  # a Tucker rank missing
+print(w.shape, w.ranks)
+```
+
+```text
+(10, 11) ((3, 5), (1, 3, 2))
+```
+
+A number where a sequence is needed raises a `TypeError` that does not say why either, from both
+constructors. Give one rank per mode (or per edge), and a tuple for `stack_shape`
+(`MANIFOLD.randn(frame, stack_shape=4)` raises `TypeError: 'int' object is not iterable`):
+
+```python
+for call in ['t3t.TuckerTensorTrain.randn((10, 11, 12), 3, (1, 3, 3, 1))',
+             't3t.TuckerTensorTrain.randn((10, 11, 12), (3, 3, 3), (1, 3, 3, 1), stack_shape=4)']:
+    try:
+        eval(call)
+    except TypeError as e:
+        print('TypeError:', e)
+
+z = t3t.TuckerTensorTrain.randn((10, 11, 12), (3,) * 3, (1, 3, 3, 1), stack_shape=(4,))
+print(z.ranks, z.stack_shape)
+```
+
+```text
+TypeError: object of type 'int' has no len()
+TypeError: unsupported operand type(s) for +: 'int' and 'tuple'
+((3, 3, 3), (1, 3, 3, 1)) (4,)
+```
+
+The uniform [`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn)
+accepts a number for the ranks, and checks the lengths (`rank spec has shape (3,), expected a
+scalar, (4,), or (4,)` for three TT ranks). So do the rank caps of
+[`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd).
+
+## Combine two T3s
+
+Complete program: [errors_operands.py](../../examples/howdoi/errors_operands.py)
+
+### Different shapes or stack shapes
+
+`+`, `-`, `inner` and `allclose` need the same `shape` and the same `stack_shape`; so do `+` and
+`*` with a dense array. The ranks may differ. Stacks do not broadcast, not even against an
+unstacked T3:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+y = t3t.TuckerTensorTrain.randn((10, 11, 13), (2, 3, 2), (1, 2, 2, 1))
+xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+
+for expr in ['x + y', 'x + x.to_dense().T', 'x * x.to_dense().T', 'xs + x']:
+    try:
+        eval(expr)
+    except ValueError as e:
+        print(expr, '->', 'ValueError:', e)
+```
+
+```text
+x + y -> ValueError: Attempted to add TuckerTensorTrains self+other with inconsistent shapes.(10, 11, 12) = self.shape != other.shape = (10, 11, 13)
+x + x.to_dense().T -> ValueError: Attempted to add TuckerTensorTrain self to array other with inconsistent shapes.(10, 11, 12) = self.stack_shape + self.shape != other.shape = (12, 11, 10)
+x * x.to_dense().T -> ValueError: Cannot multiply: the array has shape (12, 11, 10), expected stack_shape + shape = (10, 11, 12)
+xs + x -> ValueError: Cannot add TuckerTensorTrains with different stack shapes.
+(4,) = self.stack_shape != other.stack_shape = ()
+```
+
+To combine one T3 with every element of a stack, stack copies of it first:
+
+```python
+x4 = t3t.TuckerTensorTrain.stack((x, x, x, x))
+print((xs + x4).stack_shape)
+```
+
+```text
+(4,)
+```
+
+### Stack T3s of different ranks
+
+A ragged stack holds T3s of one structure, so
+[`stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) needs equal ranks. With different
+ranks the `ValueError` does not say so, and its message depends on the numpy version: newer numpy
+says `inhomogeneous shape`; older numpy says `could not broadcast input array`, or builds an array
+of objects so that the library reports `has less than 3 indices. shape=(2,)`. This happens
+easily: `x + x` has the same tensor as `2 * x` but twice the ranks, and boundary TT ranks of 2:
+
+```python
+s = x + x
+print(s.ranks)
+try:
+    t3t.TuckerTensorTrain.stack((x, s))
+except ValueError:
+    print('stack raises ValueError')
+```
+
+```text
+((6, 10, 4), (2, 6, 4, 2))
+stack raises ValueError
+```
+
+Bring them to the same ranks. [`t3svd`](rounding.md) removes rank that does not change the tensor,
+and [`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) pads with zeros up to
+common ranks, also without changing the tensor ([more](ranks.md#raise-the-ranks)):
+
+```python
+s_rounded, _, _ = s.t3svd(rtol=1e-10)
+print(s_rounded.ranks)
+print(t3t.TuckerTensorTrain.stack((x, s_rounded)).stack_shape)
+
+y2 = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+y2_padded = y2.resize(y2.shape, x.tucker_ranks, x.tt_ranks)
+print(y2_padded.allclose(y2), t3t.TuckerTensorTrain.stack((x, y2_padded)).stack_shape)
+```
+
+```text
+((3, 5, 2), (1, 3, 2, 1))
+(2,)
+True (2,)
+```
+
+A uniform stack may hold T3s of different ranks
+([Ranks may vary across a uniform stack](stacking.md#ranks-may-vary-across-a-uniform-stack)).
+
+## Ragged and uniform together
+
+Complete program: [errors_uniform.py](../../examples/howdoi/errors_uniform.py)
+
+Ragged and uniform objects do not mix. A uniform operation given a ragged T3 fails looking for a
+uniform attribute, or misreads it as a dense array:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+
+for expr in ['ux + x', 'ux.inner(x)', 'ux.allclose(x)', 'ux * x']:
+    try:
+        eval(expr)
+    except (AttributeError, ValueError) as e:
+        print(expr, '->', type(e).__name__ + ':', e)
+```
+
+```text
+ux + x -> AttributeError: 'TuckerTensorTrain' object has no attribute 'N'
+ux.inner(x) -> AttributeError: 'TuckerTensorTrain' object has no attribute 'N'
+ux.allclose(x) -> AttributeError: 'TuckerTensorTrain' object has no attribute 'supercores'
+ux * x -> ValueError: Cannot multiply: the array has shape (1, 5, 12), expected stack_shape + shape = (10, 11, 12)
+```
+
+The other way round can be worse. `x + ux`, `x - ux` and `x * ux` do not raise: they treat `ux` as
+a number and build a T3 that fails later, in `to_dense`, `norm` or `allclose`, with a message
+about types (`unsupported operand type(s) for +: ... and 'UniformTuckerTensorTrain'`, `invalid data type for einsum`, or
+`Cannot cast ufunc ... from dtype('O')`, depending on the call and the numpy version). And
+[`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame) of a uniform T3 returns a frame
+without complaint: the frame of `x` padded with zeros to `N` in every mode:
+
+```python
+z = x + ux
+print(z.ranks)  # one more in every rank, as for x + 1.5
+try:
+    z.to_dense()
+except TypeError:
+    print('z.to_dense() raises TypeError')
+
+print(t3t.MANIFOLD.frame(ux))  # shape (12, 12, 12): wrong
+```
+
+```text
+((4, 6, 3), (2, 4, 3, 2))
+z.to_dense() raises TypeError
+T3Frame(shape=(12, 12, 12), down_ranks=(5, 5, 5), left_ranks=(3, 3, 3, 3))
+```
+
+Convert one side, with
+[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) or
+[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3), and use the
+uniform geometry `UNIFORM_MANIFOLD` for uniform objects:
+
+```python
+print(np.allclose((ux + t3t.UniformTuckerTensorTrain.from_t3(x)).to_dense(), 2 * x.to_dense()))
+print(np.allclose((x + ux.to_t3()).to_dense(), 2 * x.to_dense()))
+print(t3t.UNIFORM_MANIFOLD.frame(ux))
+```
+
+```text
+True
+True
+UT3Frame(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
+```
+
+### Different padded sizes
+
+Two uniform T3s of the same shape can be padded differently. `+` and `inner` need the same `N`;
+[`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack) needs the same
+`N`, `n` and `r`. Both messages say how to re-pad:
+
+```python
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+uy = t3t.UniformTuckerTensorTrain.from_t3(y)
+uz = t3t.UniformTuckerTensorTrain.from_t3(y, N=16)
+print(ux, uy, uz, sep='\n')
+
+try:
+    ux + uz
+except ValueError as e:
+    print('ValueError:', e)
+try:
+    t3t.UniformTuckerTensorTrain.stack((ux, uy))
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=3, r=2)
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=3, r=2)
+ValueError: Cannot add UniformTuckerTensorTrains with different padded mode widths N: 12 vs 16 (the same shape padded differently -- re-pad one operand with from_t3(..., N=16)).
+ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same static layout (shape, d, N, n, r); got [((10, 11, 12), 3, 12, 3, 2), ((10, 11, 12), 3, 12, 5, 3)]. Ranks may vary, padded sizes may not -- re-pad first (from_t3(x, n=, r=) or backend.ut3_operations.ut3_pad_ranks).
+```
+
+Pad up, to the larger of the two sizes: here, pad `y` like `x`. Padding below an object's ranks
+does not raise, but cuts the cores and changes the tensor:
+
+```python
+uy = t3t.UniformTuckerTensorTrain.from_t3(y, N=ux.N, n=ux.n, r=ux.r)
+print(t3t.UniformTuckerTensorTrain.stack((ux, uy)))
+
+ux_cut = t3t.UniformTuckerTensorTrain.from_t3(x, n=3)  # x has a Tucker rank 5
+print(ux_cut.tucker_ranks, np.allclose(ux_cut.to_dense(), x.to_dense()))
+```
+
+```text
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
+[3 3 2] False
+```
+
+[Choose the padded sizes](ragged_uniform.md#choose-the-padded-sizes) says more.
+
+## Tangent vectors
+
+Complete program: [errors_tangent.py](../../examples/howdoi/errors_tangent.py)
+
+### Tangent vectors at different frames
+
+Tangent vectors can be added, and their inner product taken, only at the same frame. Two vectors at
+different points cannot:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+x2 = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+frame, frame2 = t3t.MANIFOLD.frame(x), t3t.MANIFOLD.frame(x2)
+u = t3t.MANIFOLD.randn(frame)
+u2 = t3t.MANIFOLD.randn(frame2)
+try:
+    u + u2
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+ValueError: Tangent vectors are in different tangent spaces (their frames are not the same frame).
+Linear algebra between tangent vectors requires the same frame; run inside safety.unsafe() to skip this numerical check.
+```
+
+When the frames have different ranks, the message says so instead:
+
+```python
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+uy = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(y))
+try:
+    u + uy
+except ValueError as e:
+    print('ValueError:', str(e).split(' (')[0])  # the message goes on to list every core shape
+```
+
+```text
+ValueError: Tangent vectors are in different tangent spaces: their frames have different core shapes
+```
+
+There are two fixes, and they give different results.
+[`MANIFOLD.transport`](#t3toolbox.manifold.ManifoldGeometry.transport) projects `u2` onto the
+tangent space at `frame`, which changes the tensor it represents; use it when you need a tangent
+vector at `frame`. To add the tensors exactly, add them as T3s:
+
+```python
+u2_moved = t3t.MANIFOLD.transport(u2, frame)
+w = u + u2_moved
+print(w.frame is u.frame, np.allclose(u2_moved.to_dense(), u2.to_dense()))  # u2 changed
+
+t = u.to_t3() + u2.to_t3()
+print(np.allclose(t.to_dense(), u.to_dense() + u2.to_dense()))
+```
+
+```text
+True False
+True
+```
+
+Two frames of the same point can be different frames too:
+[Transport](tangent_vectors.md#transport) shows it. This check is numerical, so it is skipped inside
+[`unsafe()`](#t3toolbox.safety.unsafe) and under `jit`, where the sum is then wrong
+([safe mode](safety.md)).
+
+### The frame stack and the tangent stack
+
+A tangent vector has two stacks. The **frame stack** `C` is a batch of base points, from the frame
+of a stacked T3. The **tangent stack** `K` is a batch of vectors at each base point, from
+`stack_shape=` of [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn). Both of these
+have `stack_shape` `(4,)`, but one holds four vectors at one point and the other one vector at each
+of four points:
+
+```python
+xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+u_k = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,), C = ()
+u_c = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(xs))   # K = (), C = (4,)
+print(u_k.stack_shape, u_k.tangent_stack_shape, u_k.frame_stack_shape)
+print(u_c.stack_shape, u_c.tangent_stack_shape, u_c.frame_stack_shape)
+
+try:
+    u_k + u_c
+except ValueError as e:
+    print('ValueError:', str(e).split(' (')[0])  # the message goes on to list every core shape
+```
+
+```text
+(4,) (4,) ()
+(4,) () (4,)
+ValueError: Tangent vectors are in different tangent spaces: their frames have different core shapes
+```
+
+Passing `stack_shape=(4,)` to `randn` at the stacked frame makes four vectors at each of four
+points, `K + C = (4, 4)`. That does not add to `u_c` either:
+
+```python
+u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(xs), stack_shape=(4,))
+print(u_kc.stack_shape)
+try:
+    u_kc + u_c
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+(4, 4)
+ValueError: Tangent vectors have different stack shapes; elementwise linear algebra requires matching stacks (same tangent stack K over the shared frame stack C).
+(4, 4) = self.stack_shape != other.stack_shape = (4,)
+```
+
+[Stacked tangent vectors](stacking.md#stacked-tangent-vectors) shows how to split and join each
+stack.
+
+### A tangent vector from a frame and variations
+
+A [`T3Tangent`](#t3toolbox.manifold.T3Tangent) built from a frame and variations checks that they
+fit. The frame stack must be the trailing part of the variations' stack, and each variation core
+must have the shape in
+[`variation_shapes`](#t3toolbox.frame_variations_format.T3Frame.variation_shapes):
+
+```python
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+for other_frame in [t3t.MANIFOLD.frame(xs), t3t.MANIFOLD.frame(y)]:
+    try:
+        t3t.T3Tangent(other_frame, u.variations)
+    except ValueError as e:
+        print('ValueError:', e)
+
+print(t3t.MANIFOLD.frame(y).variation_shapes)
+```
+
+```text
+ValueError: Inconsistent (T3Frame, T3Variations) pair.
+The frame stack_shape must be the trailing (inner) part of the variation stack_shape.
+(4,) = frame.stack_shape is not a suffix of () = variations.stack_shape
+ValueError: Inconsistent (T3Frame, T3Variations) pair.
+0-th Tucker variation shape(3, 10) does not fit frame hole (2, 10)
+(((2, 10), (3, 11), (2, 12)), ((1, 2, 2), (2, 3, 2), (2, 2, 1)))
+```
+
+### Ragged and uniform tangent vectors
+
+A ragged tangent vector does not mix with a uniform one, nor a geometry with the other kind of
+object, and the messages do not say why. `MANIFOLD` is for ragged objects and `UNIFORM_MANIFOLD`
+for uniform ones:
+
+```python
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+uframe = t3t.UNIFORM_MANIFOLD.frame(ux)
+uu = t3t.UNIFORM_MANIFOLD.randn(uframe)
+for expr in ['uu + u', 'u + uu', 't3t.UNIFORM_MANIFOLD.randn(frame)',
+             't3t.MANIFOLD.randn(uframe)', 't3t.UNIFORM_MANIFOLD.frame(x)']:
+    try:
+        eval(expr)
+    except (AttributeError, ValueError) as e:
+        print(expr, '->', type(e).__name__ + ':', e)
+```
+
+```text
+uu + u -> AttributeError: 'T3Variations' object has no attribute 'masks'
+u + uu -> AttributeError: 'int' object has no attribute 'shape'
+t3t.UNIFORM_MANIFOLD.randn(frame) -> AttributeError: 'T3Frame' object has no attribute 'masks'
+t3t.MANIFOLD.randn(uframe) -> AttributeError: 'UT3Frame' object has no attribute 'variation_shapes'
+t3t.UNIFORM_MANIFOLD.frame(x) -> ValueError: not enough values to unpack (expected 4, got 2)
+```
+
+Converting one of them is not enough: the converted vector sits at a converted frame, which differs
+from the other vector's frame, so the sum raises "different tangent spaces". Convert one vector, and
+transport the other to its frame. Here both frames are frames of the same point `x`, so transport
+does not change the vector:
+
+```python
+ut = t3t.UT3Tangent.from_t3tangent(u)
+w = ut + t3t.UNIFORM_MANIFOLD.transport(uu, ut.frame)
+print(np.allclose(w.to_dense(), u.to_dense() + uu.to_dense()))
+```
+
+```text
+True
+```
+
+## Backend: raw data
+
+Complete program: [errors_backend.py](../../examples/howdoi/errors_backend.py)
+
+The backend functions check almost nothing. A few raise a message of their own (`t3_add` and
+`t3_inner_product` of different stack shapes say `stack_shape mismatch`), but most mistakes raise
+from numpy deep inside, with a message about arrays, or do not raise at all and give a wrong
+result. Here the Tucker cores are transposed:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend import t3_conversions, t3_operations
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data  # (tucker_cores, tt_cores)
+bad = (tuple(B.T for B in x[0]), x[1])
+try:
+    t3_conversions.t3_to_dense(bad)
+except ValueError:
+    print('t3_to_dense raises ValueError (from numpy)')
+```
+
+```text
+t3_to_dense raises ValueError (from numpy)
+```
+
+To find the mistake, build the class from the data. It checks the structure and says what is wrong:
+
+```python
+try:
+    t3t.TuckerTensorTrain(*bad)
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+ValueError: Inconsistent TuckerTensorTrain.
+10 = tucker_cores[0].shape[-2] != tt_cores[0].shape[-2] = 3
+```
+
+[`t3_core_shapes`](#t3toolbox.backend.t3_operations.t3_core_shapes) gives the shapes the cores
+should have, to compare with the shapes they do have:
+
+```python
+expected = t3_operations.t3_core_shapes((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+actual = (tuple(B.shape for B in bad[0]), tuple(G.shape for G in bad[1]))
+print(expected[0])
+print(actual[0])
+```
+
+```text
+((3, 10), (5, 11), (2, 12))
+((10, 3), (11, 5), (12, 2))
+```
+
+For the raw data of a tangent vector, a frame `(down, up, left, right)` and variations
+`(tucker_variations, tt_variations)`,
+[`fv_variation_shapes`](#t3toolbox.backend.fv_operations.fv_variation_shapes) gives the shapes the
+variations must have at that frame (without stack axes), and building
+[`T3Tangent`](#t3toolbox.manifold.T3Tangent) checks the pair. Here the variations belong to a
+point of other ranks:
+
+```python
+from t3toolbox.backend import fv_operations
+
+point = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+other = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+frame = t3t.MANIFOLD.frame(point).data
+v = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(other)).variations.data
+print(fv_operations.fv_variation_shapes(frame)[0])
+print(tuple(V.shape for V in v[0]))
+
+try:
+    t3t.T3Tangent(t3t.T3Frame(*frame), t3t.T3Variations(*v))
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+((3, 10), (5, 11), (2, 12))
+((2, 10), (3, 11), (2, 12))
+ValueError: Inconsistent (T3Frame, T3Variations) pair.
+0-th Tucker variation shape(2, 10) does not fit frame hole (3, 10)
+```
+
+The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`, with the masks
+as a plain pair of arrays. Wrap them in
+[`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks) to build the class:
+
+```python
+from t3toolbox.uniform_tucker_tensor_train import UT3Masks
+
+ux = t3t.UniformTuckerTensorTrain.from_t3(point).data
+print(t3t.UniformTuckerTensorTrain(*ux[:3], UT3Masks(*ux[3])))
+try:
+    t3t.UniformTuckerTensorTrain(ux[0][:, :4], ux[1], ux[2], UT3Masks(*ux[3]))  # Tucker padding cut to 4
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
+ValueError: Inconsistent UniformTuckerTensorTrain: tt_supercore.shape = (3, 3, 5, 3), expected (3, 3, 4, 3) (d=3, stack_shape=(), n=4, N=12, r=3).
+```
+
+For uniform frames, [`ufv_variation_shapes`](#t3toolbox.backend.ufv_operations.ufv_variation_shapes)
+gives the variation supercore shapes.
+
+## See also
+
+- [How to read T3Toolbox signatures](../reading_signatures.md): the shape comments in full.
+- [How do I create a Tucker tensor train, read it back, and save it?](create.md)
+- [How do I move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?](tensor_trains.md): core layouts
+  in other libraries.
+- [How do I work with stacked objects?](stacking.md)
+- [How do I change the ranks of a Tucker tensor train?](ranks.md): `resize` to common ranks.
+- [How do I convert between ragged and uniform representations?](ragged_uniform.md)
+- [How do I work with tangent vectors?](tangent_vectors.md)
+- [How do I check a result against the dense tensor, and compare two objects?](checking.md)
+- [Batching and stacking](../batching_and_stacking.md): the stack axes `C`, `K` and `W`.
+- [How do I turn the numerical safety checks on and off?](safety.md): the numerical errors.
+- [Numerical contracts](../numerical_contracts.md): what each operation checks in safe mode.
+- [All "How do I ...?" pages](index.md)
+
+## API reference
+
+Everything used on this page.
+
+[`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain):
+[`randn`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn),
+[`zeros`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.zeros),
+[`from_tensor_train`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_tensor_train),
+[`structure`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.structure),
+[`core_shapes`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.core_shapes),
+[`ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.ranks),
+[`shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.shape),
+[`tt_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_ranks),
+[`stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape),
+[`tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores),
+[`tt_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_cores),
+[`data`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data),
+[`stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack),
+[`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize),
+[`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd),
+[`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails),
+[`allclose`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose),
+[`to_dense`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense),
+[`+`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__)
+
+[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
+[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
+[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
+[`randn`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn),
+[`uniform_structure`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.uniform_structure),
+[`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks),
+[`tucker_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_supercore),
+[`tt_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_supercore),
+[`N`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.N),
+[`n`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.n),
+[`r`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.r),
+[`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack);
+the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
+
+[`T3Tangent`](#t3toolbox.manifold.T3Tangent):
+[`frame`](#t3toolbox.manifold.T3Tangent.frame),
+[`variations`](#t3toolbox.manifold.T3Tangent.variations),
+[`stack_shape`](#t3toolbox.manifold.T3Tangent.stack_shape),
+[`tangent_stack_shape`](#t3toolbox.manifold.T3Tangent.tangent_stack_shape),
+[`frame_stack_shape`](#t3toolbox.manifold.T3Tangent.frame_stack_shape),
+[`to_t3`](#t3toolbox.manifold.T3Tangent.to_t3).
+[`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
+[`variation_shapes`](#t3toolbox.frame_variations_format.T3Frame.variation_shapes).
+[`T3Variations`](#t3toolbox.frame_variations_format.T3Variations).
+[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
+[`from_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.from_t3tangent).
+
+Geometries: [`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
+[`MANIFOLD.transport`](#t3toolbox.manifold.ManifoldGeometry.transport),
+[`UNIFORM_MANIFOLD.frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
+[`UNIFORM_MANIFOLD.randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn),
+[`UNIFORM_MANIFOLD.transport`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.transport).
+Safety: [`unsafe`](#t3toolbox.safety.unsafe)
+
+Backend: [`t3_from_tensor_train`](#t3toolbox.backend.t3_conversions.t3_from_tensor_train),
+[`t3_to_dense`](#t3toolbox.backend.t3_conversions.t3_to_dense),
+[`t3_core_shapes`](#t3toolbox.backend.t3_operations.t3_core_shapes),
+[`fv_variation_shapes`](#t3toolbox.backend.fv_operations.fv_variation_shapes),
+[`ufv_variation_shapes`](#t3toolbox.backend.ufv_operations.ufv_variation_shapes)

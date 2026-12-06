@@ -1,0 +1,57 @@
+"""How do I weight a Tucker tensor train or a tangent vector?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/weights.html
+(source: docs/howdoi/weights.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Uniform Tucker tensor trains ---
+
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+w = t3t.T3Weights(tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
+                  tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks))
+wy = t3t.T3Weights(tuple(np.random.rand(n) + 0.5 for n in y.tucker_ranks),
+                   tuple(np.random.rand(r) + 0.5 for r in y.tt_ranks))
+
+ux, uy = t3t.UniformTuckerTensorTrain.from_t3(x), t3t.UniformTuckerTensorTrain.from_t3(y)
+uw, uwy = t3t.UT3Weights.from_t3weights(w), t3t.UT3Weights.from_t3weights(wy)
+print(uw, uw.is_consistent_with(ux))
+print(np.allclose(t3t.ut3_absorb_weights(ux, uw).to_dense(), t3t.t3_absorb_weights(x, w).to_dense()))
+print(np.isclose(t3t.ut3_weighted_norm(ux, uw), t3t.t3_weighted_norm(x, w), atol=0))
+print(np.isclose(t3t.ut3_weighted_inner(ux, uw, uy, uwy), t3t.t3_weighted_inner(x, w, y, wy), atol=0))
+
+print(uw.concatenate(uwy).tt_ranks.tolist(), (ux + uy).tt_ranks.tolist())
+print(uw.concatenate(uwy).is_consistent_with(ux + uy))
+
+# --- The padding ---
+
+upad = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
+print(upad, t3t.UT3Weights.from_t3weights(w))
+try:
+    t3t.ut3_weighted_norm(upad, t3t.UT3Weights.from_t3weights(w))
+except ValueError:
+    print('ut3_weighted_norm raises ValueError')
+
+uwpad = t3t.UT3Weights.from_t3weights(w, n=upad.n, r=upad.r)
+print(uwpad, uwpad.is_consistent_with(upad))
+
+inv = uwpad.reciprocal()
+print(np.isfinite(inv.tucker_weight_supercore).all())
+with np.errstate(divide='ignore'):
+    print(np.isinf(1.0 / uwpad.tucker_weight_supercore).any())
+print(np.isclose(t3t.ut3_weighted_norm(upad, inv), t3t.t3_weighted_norm(x, w.reciprocal()), atol=0))
+
+# --- Uniform tangent vectors ---
+
+ufw = t3t.UT3FrameWeights.from_ut3weights(uw)
+uu = t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(ux))
+print(ufw)
+print(np.isclose(uu.weighted_norm(ufw), uu.absorb_weights(ufw).corewise_norm(), atol=0))
+
+fw = t3t.T3FrameWeights.from_t3weights(w)  # the ragged twin
+print(np.isclose(uu.weighted_norm(ufw), uu.to_t3tangent().weighted_norm(fw), atol=0))

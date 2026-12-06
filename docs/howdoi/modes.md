@@ -1,0 +1,651 @@
+# How do I take some of the modes of a Tucker tensor train, reverse their order, or join two T3s?
+
+[← All "How do I ...?" pages](index.md)
+
+[`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment) keeps the cores of
+modes `a` to `b - 1`, [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate)
+joins T3s end to end, and [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse)
+reverses the mode order. These act on the cores, not on the tensor: a segment is a piece of the
+train with its TT bonds left open where it was cut, and [segments join back](#split-and-join-again) into the
+original exactly. Two T3s with boundary TT ranks 1 join into their
+[outer product](#join-t3s-end-to-end).
+
+- **Frontend**: `x`, `y`, `u` are objects. The spelling is the same for ragged and uniform objects,
+  except where marked.
+- **Backend**: `x`, `y`, `frame`, `v` are the raw arrays the objects hold (`.data`), and the
+  operations are plain functions.
+
+**Tucker tensor trains**
+
+| To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
+|---|---|---|---|
+| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment), ragged only | [`t3_segment(x, a, b)`](#t3toolbox.backend.t3_operations.t3_segment) | `(x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))`, for `0 <= a < b <= d` |
+| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate), ragged only | [`t3_concatenate([x, y])`](#t3toolbox.backend.t3_operations.t3_concatenate) | concatenate the supercores ([how](#uniform-supercores)) |
+| Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.tt_operations.tt_reverse)`)` | [`ut3_reverse(x)`](#t3toolbox.backend.ut3_operations.ut3_reverse) |
+| Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.ut3_operations.ut3_squash_tails) |
+
+On a uniform T3 the frontend has `reverse` and `squash_tails`; to take a segment or join, convert
+an unstacked one [with `to_t3`](#uniform-tucker-tensor-trains), or slice the supercores, which
+also works on a stack. The library has no function to permute the modes, insert or fix a mode, or
+take some of the indices of a mode; [Other changes to the modes](#other-changes-to-the-modes) shows
+how to do each.
+
+**Tangent vectors, frames and variations**
+
+| To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-variations) | [Uniform backend](#uniform-frame-and-variations) |
+|---|---|---|---|
+| Reverse a frame | [`frame.reverse()`](#t3toolbox.frame_variations_format.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.ufv_operations.ufv_frame_reverse) |
+| Reverse variations | [`variations.reverse()`](#t3toolbox.frame_variations_format.T3Variations.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.tt_operations.tt_reverse)`)` | [`ufv_variations_reverse(v)`](#t3toolbox.backend.ufv_operations.ufv_variations_reverse) |
+| Reverse a tangent vector | [`u.reverse()`](#t3toolbox.manifold.T3Tangent.reverse) | both of the above | both of the above |
+| Gauge it again | [`MANIFOLD.project_oblique(u.reverse())`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.utv_operations.utv_oblique_gauge_projection) |
+| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.utv_operations.utv_to_ut3) first |
+
+A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
+the "gauge it again" row (on uniform objects, with `UNIFORM_MANIFOLD`).
+[`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights.reverse) and
+[`T3FrameWeights`](#t3toolbox.frame_variations_format.T3FrameWeights.reverse) have `reverse` too
+(ragged only); their `concatenate` is something else, the weights of a sum `x + y`.
+
+## Tucker tensor trains
+
+Complete program: [modes_t3.py](../../examples/howdoi/modes_t3.py)
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # shape, Tucker ranks, TT ranks
+y = t3t.TuckerTensorTrain.randn((13, 14), (4, 2), (1, 3, 1))
+X, Y = x.to_dense(), y.to_dense()  # dense copies, used only to check the results
+```
+
+### Take some of the modes
+
+[`segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment) keeps the Tucker and
+TT cores of modes `a` to `b - 1`, like a Python slice (negative indices count from the end). The
+cores are not changed, so the segment's boundary TT ranks are the ranks of the bonds it was cut
+at, not 1:
+
+```python
+s = x.segment(1, 3)  # modes 1 and 2
+print(s.shape, s.tucker_ranks, s.tt_ranks)
+print(x.segment(-1, 3).shape)  # the last mode
+```
+
+```text
+(11, 12) (5, 2) (3, 2, 1)
+(12,)
+```
+
+A segment is not a sub-tensor of `X`. It is a piece of the network with an open bond at each end:
+[`to_dense(squash_tails=False)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) keeps
+the bonds as a first and a last axis, and contracting the pieces over them gives `X` back. Plain
+`to_dense()` sums over each open bond, which is rarely what you want:
+
+```python
+L = x.segment(0, 1).to_dense(squash_tails=False)  # shape (1, 10, 3)
+S = s.to_dense(squash_tails=False)                # shape (3, 11, 12, 1)
+print(L.shape, S.shape)
+print(np.allclose(np.einsum('aib,bjkc->ijk', L, S), X))
+print(np.allclose(s.to_dense(), S.sum(axis=(0, -1))))
+```
+
+```text
+(1, 10, 3) (3, 11, 12, 1)
+True
+True
+```
+
+### Join T3s end to end
+
+[`TuckerTensorTrain.concatenate`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate)
+takes a list of T3s and puts their cores one after the other. Two T3s with boundary TT ranks 1
+join into their outer product, `Z[i, j, k, l, m] = X[i, j, k] * Y[l, m]`. No rank grows:
+
+```python
+z = t3t.TuckerTensorTrain.concatenate([x, y])
+print(z.shape, z.tucker_ranks, z.tt_ranks)
+print(np.allclose(z.to_dense(), np.multiply.outer(X, Y)))
+```
+
+```text
+(10, 11, 12, 13, 14) (3, 5, 2, 4, 2) (1, 3, 2, 1, 3, 1)
+True
+```
+
+A piece whose boundary TT rank is not 1 fits only next to a piece with the same TT rank at the
+joint:
+
+```python
+try:
+    t3t.TuckerTensorTrain.concatenate([x.segment(0, 1), y])
+except ValueError as e:
+    print(e)
+```
+
+```text
+First and last TT-ranks inconsistent for concatenation.
+3 = x.tt_ranks[-1] != y.tt_ranks[0] = 1
+```
+
+### Split and join again
+
+Segments that cover every mode join back into the original T3, core for core:
+
+```python
+pieces = [x.segment(0, 1), x.segment(1, 2), x.segment(2, 3)]
+print([p.tt_ranks for p in pieces])
+w = t3t.TuckerTensorTrain.concatenate(pieces)
+print(w.tt_ranks, w.corewise_equal(x))
+```
+
+```text
+[(1, 3), (3, 2), (2, 1)]
+(1, 3, 2, 1) True
+```
+
+[`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) sums the open bonds
+away and sets the boundary TT ranks to 1. That keeps `to_dense()`, but the piece no longer fits
+back:
+
+```python
+s1 = s.squash_tails()
+print(s1.tt_ranks, np.allclose(s1.to_dense(), s.to_dense()))
+print(np.allclose(t3t.TuckerTensorTrain.concatenate([x.segment(0, 1), s]).to_dense(), X))
+try:
+    t3t.TuckerTensorTrain.concatenate([x.segment(0, 1), s1])
+except ValueError:
+    print('the squashed piece does not fit')
+```
+
+```text
+(1, 2, 1) True
+True
+the squashed piece does not fit
+```
+
+### Reverse the mode order
+
+[`reverse`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) reverses the shape, the
+Tucker ranks and the TT ranks, and the dense tensor's axes. Reversing twice gives the original
+cores back:
+
+```python
+r = x.reverse()
+print(r.shape, r.tucker_ranks, r.tt_ranks)
+print(np.allclose(r.to_dense(), X.transpose(2, 1, 0)))
+print(r.reverse().corewise_equal(x))
+```
+
+```text
+(12, 11, 10) (2, 5, 3) (1, 2, 3, 1)
+True
+True
+```
+
+### Other changes to the modes
+
+There is no function to permute the modes. A T3 stores its modes in a fixed order and
+[`reverse`](#reverse-the-mode-order) is the only reordering; for a small tensor, go through the
+dense array with
+[`t3svd_dense`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense):
+
+```python
+p, _, _ = t3t.TuckerTensorTrain.t3svd_dense(X.transpose(1, 0, 2))
+print(p.shape, np.allclose(p.to_dense(), X.transpose(1, 0, 2)))
+```
+
+```text
+(11, 10, 12) True
+```
+
+To add a mode at either end, join a one-mode T3: the result is the outer product with a vector.
+In the middle, the new mode's TT core must pass the bond through unchanged, so it is an identity
+matrix of the bond's rank:
+
+```python
+v = np.random.randn(7)
+e = t3t.TuckerTensorTrain.from_canonical([v[None, :]])  # one mode, all ranks 1
+print(np.allclose(t3t.TuckerTensorTrain.concatenate([x, e]).to_dense(), np.multiply.outer(X, v)))
+
+r1 = x.tt_ranks[1]
+m = t3t.TuckerTensorTrain((v[None, :],), (np.eye(r1)[:, None, :],))  # TT ranks (r1, r1)
+z = t3t.TuckerTensorTrain.concatenate([x.segment(0, 1), m, x.segment(1, 3)])
+print(z.shape, np.allclose(z.to_dense(), np.einsum('ijk,m->imjk', X, v)))
+```
+
+```text
+True
+(10, 7, 11, 12) True
+```
+
+To keep some of the indices of a mode (a sub-tensor), take those columns of its Tucker core. To fix
+an index and drop the mode, keep one column and [sum over the mode](marginals.md#sum-over-modes),
+which removes it:
+
+```python
+B = list(x.tucker_cores)
+B[1] = B[1][:, 2:5]  # indices 2, 3, 4 of mode 1
+print(np.allclose(t3t.TuckerTensorTrain(tuple(B), x.tt_cores).to_dense(), X[:, 2:5, :]))
+
+B[1] = x.tucker_cores[1][:, 4:5]  # index 4 only; mode 1 now has size 1
+f = t3t.TuckerTensorTrain(tuple(B), x.tt_cores).sum(axis=1)
+print(f.shape, np.allclose(f.to_dense(), X[:, 4, :]))
+```
+
+```text
+True
+(10, 12) True
+```
+
+To pad a mode with zeros or cut it off at the end, use `resize`
+([How do I change the ranks of a Tucker tensor train?](ranks.md#change-the-mode-sizes)).
+
+### Stacked Tucker tensor trains
+
+On a stacked T3 (a batch of T3s held in one object) the operations act on each element. The
+stack shapes of joined T3s must be equal; there is no broadcasting:
+
+```python
+xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+ys = t3t.TuckerTensorTrain.randn((13, 14), (4, 2), (1, 3, 1), stack_shape=(4,))
+XS, YS = xs.to_dense(), ys.to_dense()  # shape (4, 10, 11, 12) and (4, 13, 14)
+
+print(xs.segment(1, 3).stack_shape, xs.segment(1, 3).shape)
+print(np.allclose(xs.reverse().to_dense(), XS.transpose(0, 3, 2, 1)))
+zs = t3t.TuckerTensorTrain.concatenate([xs, ys])
+print(np.allclose(zs.to_dense(), np.einsum('sijk,slm->sijklm', XS, YS)))
+try:
+    t3t.TuckerTensorTrain.concatenate([xs, y])  # y is not stacked
+except ValueError:
+    print('stack shapes differ')
+```
+
+```text
+(4,) (11, 12)
+True
+True
+stack shapes differ
+```
+
+## Uniform Tucker tensor trains
+
+Complete program: [modes_uniform.py](../../examples/howdoi/modes_uniform.py)
+
+A uniform T3 has [`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse)
+and [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails),
+but no `segment` or `concatenate`. For an unstacked one, go through
+[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3) and
+[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3), with
+`squash_tails=False` so that `from_t3` keeps the open bonds
+([Boundary TT ranks](ragged_uniform.md#boundary-tt-ranks)). For a stacked one, wrap the
+[backend slice](#uniform-supercores) of its `.data`:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.uniform_tucker_tensor_train import UT3Masks
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+X = x.to_dense()
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+print(np.allclose(ux.reverse().to_dense(), X.transpose(2, 1, 0)))
+
+us = t3t.UniformTuckerTensorTrain.from_t3(ux.to_t3().segment(1, 3), squash_tails=False)
+print(us.tt_ranks)
+w = t3t.TuckerTensorTrain.concatenate([x.segment(0, 1), us.to_t3()])
+print(w.allclose(x))
+
+uxs = t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,)))
+tk, tt, shape, (tkm, ttm) = uxs.data
+uss = t3t.UniformTuckerTensorTrain(tk[1:3], tt[1:3], shape[1:3], UT3Masks(tkm[1:3], ttm[1:4]))
+print(uss.stack_shape, uss.tt_ranks[:, 0])
+```
+
+```text
+True
+[3 2 1]
+True
+(4,) [3 2 1]
+```
+
+## Tangent vectors
+
+Complete program: [modes_tangent.py](../../examples/howdoi/modes_tangent.py)
+
+[`u.reverse()`](#t3toolbox.manifold.T3Tangent.reverse) reverses the frame and the variations. The
+reversed frame is the frame at the reversed point, and the reversed vector is the same tangent
+vector of the reversed T3:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+frame = t3t.MANIFOLD.frame(x)
+u = t3t.MANIFOLD.randn(frame)
+U = u.to_dense()
+
+ur = u.reverse()
+print(ur.frame.is_orthogonal(), ur.frame.allclose(t3t.MANIFOLD.frame(x.reverse())))
+print(np.allclose(ur.to_dense(), U.transpose(2, 1, 0)))
+```
+
+```text
+True True
+True
+```
+
+Its variations are in the mirror image of the library's [gauge](../frame_variations.md): each TT
+variation but the first is orthogonal to the right core at its mode, instead of each but the last
+to the left core. That gauge also makes the coordinate inner product equal the inner product of the
+tensors, so the unchecked norm, inside [`unsafe()`](#t3toolbox.safety.unsafe), is right. But
+[`is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged) checks the library's gauge only, so in safe
+mode the `MANIFOLD` inner product and norm refuse the vector
+([Numerical contracts](../numerical_contracts.md)). `to_dense`, `retract` and `transport` need no gauge; `MANIFOLD.project` (which changes the vector), the weighted
+norms, and an inner product or `allclose` with a gauged vector need the library's own.
+[`project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) puts it back in the
+library's gauge without changing the tensor it represents:
+
+```python
+print(ur.is_gauged())
+try:
+    t3t.MANIFOLD.norm(ur)
+except ValueError:
+    print('MANIFOLD.norm raises')
+with t3t.unsafe():
+    print(np.isclose(t3t.MANIFOLD.norm(ur), np.linalg.norm(U)))
+print(np.allclose(t3t.MANIFOLD.project(ur).to_dense(), U.transpose(2, 1, 0)))
+
+ug = t3t.MANIFOLD.project_oblique(ur)
+print(ug.is_gauged(), np.allclose(ug.to_dense(), U.transpose(2, 1, 0)))
+print(np.isclose(t3t.MANIFOLD.norm(ug), np.linalg.norm(U)))
+```
+
+```text
+False
+MANIFOLD.norm raises
+True
+False
+True True
+True
+```
+
+The same holds for uniform tangent vectors, with `UNIFORM_MANIFOLD`:
+
+```python
+uu = t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(t3t.UniformTuckerTensorTrain.from_t3(x)))
+uur = uu.reverse()
+print(np.allclose(uur.to_dense(), uu.to_dense().transpose(2, 1, 0)), uur.is_gauged())
+uug = t3t.UNIFORM_MANIFOLD.project_oblique(uur)
+print(uug.is_gauged(), np.allclose(uug.to_dense(), uur.to_dense()))
+```
+
+```text
+True False
+True True
+```
+
+To take a segment of a tangent vector or join it to something, convert it to a T3 with
+[`to_t3`](#t3toolbox.manifold.T3Tangent.to_t3) (uniform:
+[`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)) first.
+
+## Backend: Tucker tensor trains
+
+The frontend methods delegate to plain functions on the raw arrays. Where there is no function, a
+slice of the core tuples or supercores does the job.
+
+### Ragged cores
+
+Complete program: [modes_backend_t3.py](../../examples/howdoi/modes_backend_t3.py)
+
+A T3 is the pair `(tucker_cores, tt_cores)`.
+[`t3_segment`](#t3toolbox.backend.t3_operations.t3_segment) also accepts `None` for either end, as
+a slice does. A reversed T3 is the reversed Tucker cores with
+[`tt_reverse`](#t3toolbox.backend.tt_operations.tt_reverse) of the TT cores:
+
+```python
+import numpy as np
+from t3toolbox.backend import t3_constructors, t3_operations, tt_operations
+from t3toolbox.backend.t3_conversions import t3_to_dense
+
+np.random.seed(0)
+x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+y = t3_constructors.t3_corewise_randn((13, 14), (4, 2), (1, 3, 1))
+X, Y = t3_to_dense(x), t3_to_dense(y)
+
+s = t3_operations.t3_segment(x, 1, None)  # modes 1 and 2
+print([G.shape for G in s[1]])
+print(np.allclose(t3_to_dense(t3_operations.t3_concatenate([x, y])), np.multiply.outer(X, Y)))
+w = t3_operations.t3_concatenate([t3_operations.t3_segment(x, 0, 1), s])
+print(np.allclose(t3_to_dense(w), X))
+
+r = (x[0][::-1], tt_operations.tt_reverse(x[1]))
+print(np.allclose(t3_to_dense(r), X.transpose(2, 1, 0)))
+s1 = t3_operations.t3_squash_tails(s)
+print([G.shape for G in s1[1]], np.allclose(t3_to_dense(s1), t3_to_dense(s)))
+```
+
+```text
+[(3, 5, 2), (2, 2, 1)]
+True
+True
+True
+[(1, 5, 2), (2, 2, 1)] True
+```
+
+### Uniform supercores
+
+Complete program: [modes_backend_uniform.py](../../examples/howdoi/modes_backend_uniform.py)
+
+A uniform T3 is `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`,
+with the mode index first in every array. Segments and joins are slices and concatenations of these arrays, so
+they work on a stack and keep the padded sizes. A segment slices all of them; the TT mask has one
+row per bond, `d + 1` in all, so it takes `b + 1`. Use indices `0 <= a < b <= d`: negative indices
+and `None` do not work here as they do in `t3_segment`.
+
+```python
+import numpy as np
+from t3toolbox.backend import t3_operations, ut3_constructors, ut3_conversions, ut3_operations
+from t3toolbox.backend.ut3_conversions import ut3_to_dense
+
+np.random.seed(0)
+x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+y = ut3_constructors.ut3_corewise_randn((9, 12), (5, 2), (1, 3, 1), stack_shape=(4,))
+X, Y = ut3_to_dense(x), ut3_to_dense(y)  # shape (4, 10, 11, 12) and (4, 9, 12)
+
+a, b = 1, 3
+s = (x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))
+print(s[0].shape, s[1].shape, s[2])
+print(s[3][1].sum(axis=-1)[:, 0])  # the TT ranks of stack element 0: the open bonds are kept
+
+print(np.allclose(ut3_to_dense(ut3_operations.ut3_reverse(x)), X.transpose(0, 3, 2, 1)))
+print(ut3_operations.ut3_squash_tails(s)[3][1].sum(axis=-1)[:, 0])
+```
+
+```text
+(2, 4, 5, 12) (2, 4, 3, 5, 3) (11, 12)
+[3 2 1]
+True
+[1 2 1]
+```
+
+A join concatenates the supercores, the shapes and the Tucker masks, and the TT masks without the
+last row of `x`. The padded sizes `N`, `n`, `r` must be equal (here 12, 5 and 3), and so must the TT
+ranks at the joint; nothing checks this. Pad `n` and `r` with
+[`ut3_pad_ranks`](#t3toolbox.backend.ut3_operations.ut3_pad_ranks):
+
+```python
+z = (np.concatenate([x[0], y[0]]), np.concatenate([x[1], y[1]]), x[2] + y[2],
+     (np.concatenate([x[3][0], y[3][0]]), np.concatenate([x[3][1][:-1], y[3][1]])))
+print(z[2], np.allclose(ut3_to_dense(z), np.einsum('sijk,slm->sijklm', X, Y)))
+```
+
+```text
+(10, 11, 12, 9, 12) True
+```
+
+An unstacked uniform T3 can also go through the ragged functions:
+[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3), then `t3_segment` or
+`t3_concatenate`, then [`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3) with
+`squash_tails=False` to keep open bonds. On a stack, `ut3_to_t3` returns a nested tuple of T3s,
+one per element.
+
+## Backend: tangent vectors
+
+A frame is `(down, up, left, right)` and variations are `(tucker_variations, tt_variations)`.
+Reverse both, then gauge again: the reversed variations are in the
+[mirrored gauge](#tangent-vectors). A reversed frame swaps the left and right cores as well as
+reversing them (a left-orthogonal chain reversed is right-orthogonal), so it stays orthogonal with
+no new sweep.
+
+### Ragged frame and variations
+
+Complete program: [modes_backend_tangent.py](../../examples/howdoi/modes_backend_tangent.py)
+
+Ragged variations reverse like a T3's cores:
+
+```python
+import numpy as np
+from t3toolbox.backend import fv_conversions, fv_operations, t3_constructors, tt_operations, tv_operations
+
+np.random.seed(0)
+x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+frame, _ = fv_conversions.t3_orthogonal_representations(x)
+g = fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(frame))
+v = tv_operations.tv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
+V = tv_operations.tv_to_dense(frame, v)
+
+frame_r = fv_operations.fv_frame_reverse(frame)
+v_r = (v[0][::-1], tt_operations.tt_reverse(v[1]))
+print(fv_operations.fv_frame_orthogonality_residual(frame_r) < 1e-12)
+
+v_g = tv_operations.tv_oblique_gauge_projection(frame_r, v_r)
+print(tv_operations.tv_gauge_residual(frame_r, v_g) < 1e-12)
+print(np.allclose(tv_operations.tv_to_dense(frame_r, v_g), V.transpose(2, 1, 0)))
+```
+
+```text
+True
+True
+True
+```
+
+### Uniform frame and variations
+
+Complete program: [modes_backend_uniform_tangent.py](../../examples/howdoi/modes_backend_uniform_tangent.py)
+
+The uniform functions reverse the supercores and the masks:
+
+```python
+import numpy as np
+from t3toolbox.backend import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
+from t3toolbox.backend.ut3_conversions import ut3_to_dense
+
+np.random.seed(0)
+x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+frame, v0 = ufv_conversions.ut3_orthogonal_representations(x)
+g = (np.random.randn(*v0[0].shape), np.random.randn(*v0[1].shape)) + v0[2:]
+v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
+V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
+
+frame_r = ufv_operations.ufv_frame_reverse(frame)
+v_r = ufv_operations.ufv_variations_reverse(v)
+
+v_g = utv_operations.utv_oblique_gauge_projection(frame_r, v_r)
+print(utv_operations.utv_gauge_residual(frame_r, v_g) < 1e-12)
+print(np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame_r, v_g)), V.transpose(2, 1, 0)))
+```
+
+```text
+True
+True
+```
+
+## See also
+
+- [How do I sum, average or marginalize over modes, or integrate against weights?](marginals.md): removing a mode by summing over it.
+- [How do I change the ranks of a Tucker tensor train?](ranks.md#change-the-mode-sizes): padding or cutting a mode with
+  `resize`.
+- [How do I move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?](tensor_trains.md#conventions): the order of the modes and the boundary ranks, when porting code.
+- [How do I work with tangent vectors?](tangent_vectors.md#the-gauge): the gauge.
+- [How do I convert between ragged and uniform representations?](ragged_uniform.md)
+- [All "How do I ...?" pages](index.md)
+
+## API reference
+
+Everything used on this page.
+
+[`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain):
+[`randn`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn),
+[`segment`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment),
+[`concatenate`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate),
+[`reverse`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse),
+[`squash_tails`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails),
+[`to_dense`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense),
+[`corewise_equal`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.corewise_equal),
+[`sum`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum),
+[`from_canonical`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_canonical),
+[`t3svd_dense`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense),
+[`tucker_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_cores),
+[`tt_cores`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_cores),
+[`tt_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_ranks)
+
+[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
+[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
+[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
+[`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse),
+[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails),
+[`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
+
+Weights: [`T3Weights.reverse`](#t3toolbox.tucker_tensor_train.T3Weights.reverse),
+[`T3FrameWeights.reverse`](#t3toolbox.frame_variations_format.T3FrameWeights.reverse)
+
+Tangent vectors: [`T3Tangent.reverse`](#t3toolbox.manifold.T3Tangent.reverse),
+[`T3Tangent.is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged),
+[`T3Tangent.to_t3`](#t3toolbox.manifold.T3Tangent.to_t3),
+[`T3Frame.reverse`](#t3toolbox.frame_variations_format.T3Frame.reverse),
+[`T3Variations.reverse`](#t3toolbox.frame_variations_format.T3Variations.reverse),
+[`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
+[`MANIFOLD.norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
+[`MANIFOLD.project`](#t3toolbox.manifold.ManifoldGeometry.project),
+[`MANIFOLD.project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique),
+[`unsafe`](#t3toolbox.safety.unsafe),
+[`UT3Tangent.reverse`](#t3toolbox.uniform_manifold.UT3Tangent.reverse),
+[`UT3Tangent.to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3),
+[`UT3Frame.reverse`](#t3toolbox.uniform_frame_variations_format.UT3Frame.reverse),
+[`UT3Variations.reverse`](#t3toolbox.uniform_frame_variations_format.UT3Variations.reverse),
+[`UNIFORM_MANIFOLD.project_oblique`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project_oblique)
+
+Backend, ragged. [`t3_operations`](#t3toolbox.backend.t3_operations):
+[`t3_segment`](#t3toolbox.backend.t3_operations.t3_segment),
+[`t3_concatenate`](#t3toolbox.backend.t3_operations.t3_concatenate),
+[`t3_squash_tails`](#t3toolbox.backend.t3_operations.t3_squash_tails).
+[`tt_operations`](#t3toolbox.backend.tt_operations):
+[`tt_reverse`](#t3toolbox.backend.tt_operations.tt_reverse).
+[`fv_operations`](#t3toolbox.backend.fv_operations):
+[`fv_frame_reverse`](#t3toolbox.backend.fv_operations.fv_frame_reverse).
+[`tv_operations`](#t3toolbox.backend.tv_operations):
+[`tv_oblique_gauge_projection`](#t3toolbox.backend.tv_operations.tv_oblique_gauge_projection),
+[`tv_gauge_residual`](#t3toolbox.backend.tv_operations.tv_gauge_residual),
+[`tv_to_t3`](#t3toolbox.backend.tv_operations.tv_to_t3)
+
+Backend, uniform. [`ut3_operations`](#t3toolbox.backend.ut3_operations):
+[`ut3_reverse`](#t3toolbox.backend.ut3_operations.ut3_reverse),
+[`ut3_squash_tails`](#t3toolbox.backend.ut3_operations.ut3_squash_tails),
+[`ut3_pad_ranks`](#t3toolbox.backend.ut3_operations.ut3_pad_ranks).
+[`ut3_conversions`](#t3toolbox.backend.ut3_conversions):
+[`ut3_to_t3`](#t3toolbox.backend.ut3_conversions.ut3_to_t3),
+[`t3_to_ut3`](#t3toolbox.backend.ut3_conversions.t3_to_ut3).
+[`ufv_operations`](#t3toolbox.backend.ufv_operations):
+[`ufv_frame_reverse`](#t3toolbox.backend.ufv_operations.ufv_frame_reverse),
+[`ufv_variations_reverse`](#t3toolbox.backend.ufv_operations.ufv_variations_reverse).
+[`utv_operations`](#t3toolbox.backend.utv_operations):
+[`utv_oblique_gauge_projection`](#t3toolbox.backend.utv_operations.utv_oblique_gauge_projection),
+[`utv_gauge_residual`](#t3toolbox.backend.utv_operations.utv_gauge_residual),
+[`utv_to_ut3`](#t3toolbox.backend.utv_operations.utv_to_ut3)
