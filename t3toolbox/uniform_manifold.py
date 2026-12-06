@@ -1178,9 +1178,13 @@ class UniformCorewiseGeometry:
     def project(
             self,
             v:  UT3Tangent,
-    ) -> UT3Tangent:  # v unchanged (no gauge on the core parameter space)
-        """The identity: the core parameter space is Euclidean, with no gauge projection."""
-        return v
+    ) -> UT3Tangent:  # at v's frame (the same object), v's variations with zero padding
+        """The identity: the core parameter space is Euclidean, with no gauge projection. The returned tangent
+        carries ``v``'s frame (the same object, so it stays in ``v``'s tangent space) and new variations: ``v``'s
+        real slots, with the padding selected to zero."""
+        vd = v.variations.data
+        selected = common._select_real_slots(ufv_masking.ufv_apply_variations_masks, vd[:2], vd[2:])
+        return UT3Tangent(v.frame, _ut3variations_from_data(selected + tuple(vd[2:])))
 
     def inner(
             self,

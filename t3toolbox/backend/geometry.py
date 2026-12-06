@@ -56,6 +56,7 @@ import typing as typ
 import numpy as np
 
 from t3toolbox.backend.common import *
+from t3toolbox.backend.common import _supercore_real_slots, _select_real_slots
 from t3toolbox.backend import tv_operations as tops
 from t3toolbox.backend import utv_operations as utv_ops
 from t3toolbox.backend import ufv_conversions
@@ -1113,13 +1114,19 @@ class UniformManifoldGeometryOps(ValueHashedFields):
 def _uniform_additive_retraction(
         point_sc:  typ.Tuple,   # bare (B_sc, G_sc): (d,)+C+(n, N), (d,)+C+(rL, n, rR)
         var_sc:    typ.Tuple,   # bare (B_dot, G_dot), the same with a direction stack K before C: (d,)+K+C+...
-) -> typ.Tuple:                 # bare (B_sc + B_dot, G_sc + G_dot), stack K + C
+        statics:   typ.Tuple,   # the point's (shape, masks), masks stack C
+) -> typ.Tuple:                 # bare (B_sc + B_dot, G_sc + G_dot), stack K + C, zero padding
     """The uniform corewise retraction ``cores += variations`` on bare supercore pairs. The supercores lead with the site
     axis ``d`` and the stack is inside, so a direction stack ``K`` cannot broadcast against the point by plain
     broadcasting (it would align ``d`` with ``K``): the point gets ``len(K)`` size-1 axes after ``d``, and the ``K``
-    directions share the one point. The result's padding is the sum of the operands' (don't-care, as theirs is)."""
+    directions share the one point. The result is a new point: its padding is selected to zero with the point's masks
+    (whatever the operands' padding held)."""
     n_K = var_sc[0].ndim - point_sc[0].ndim
-    return tuple(P.reshape(P.shape[:1] + (1,) * n_K + P.shape[1:]) + dP for P, dP in zip(point_sc, var_sc))
+    xnp, _, _ = get_backend(True, tree_contains_jax(tuple(point_sc) + tuple(var_sc)))
+    lift = lambda P: P.reshape(P.shape[:1] + (1,) * n_K + P.shape[1:])   # (d,)+C+... -> (d,)+(1,)*n_K+C+...
+    real = _supercore_real_slots(ut3_masking.ut3_apply_masks, point_sc, statics)
+    return tuple(xnp.where(lift(m), lift(P) + dP, xnp.zeros((), dtype=dP.dtype))
+                 for P, dP, m in zip(point_sc, var_sc, real))
 
 
 @dc.dataclass(frozen=True, eq=False)
@@ -1198,15 +1205,16 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
         return None
 
     def project(self, frame_data, var_sc, aux=None):
-        """The identity (Euclidean core space), or the per-group mean when tied."""
-        if not self.groups:
-            return var_sc
-        tied = sharing_module.ufv_share_tucker_variations_corewise(self._variations(var_sc), self.groups)
-        return (tied[0], tied[1])
+        """The identity (Euclidean core space), or the per-group mean when tied; a new direction, so its padding is
+        selected to zero."""
+        if self.groups:
+            var_sc = sharing_module.ufv_share_tucker_variations_corewise(self._variations(var_sc), self.groups)[:2]
+        return _select_real_slots(ufv_masking.ufv_apply_variations_masks, var_sc[:2], self._variations(var_sc)[2:])
 
     def retract(self, frame_data, var_sc, aux=None):
         """The additive retraction (mean-tied first when shared, which keeps tied-in giving tied-out)."""
-        return _uniform_additive_retraction(self.base_point(frame_data), self.project(frame_data, var_sc))
+        return _uniform_additive_retraction(self.base_point(frame_data), self.project(frame_data, var_sc),
+                                            (self.shape, self.masks))
 
     def inner(self, a_sc, b_sc):
         """The MASKED coordinate ``<.,.>`` (the Euclidean metric here), per-element over ``K + C``."""
