@@ -4,101 +4,80 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 19:12 CT: K0 to K7 and five small pieces done; waiting for the maintainer to define the cleanup)
+## 0. RESUME HERE (written 2026-12-05 21:04 CT, just before a compaction)
 
-The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
-happened since, and where to pick up:**
+**Read this section, then act. Everything below it in this file is older background.**
 
-- **K0** (`282b46a9`), **K1** (`6229d101`), **K2** (`8771fe33`), **K3** (`13439805`) and **K4** (`614676f9`, "K4: the
-  frontend takes one form per layer; PackedVectors") **are done** and on `graded-messages` on the remote. The side
-  branches `k1-wip`, `k3-wip` and `k4-wip` are kept (local and remote) as the record of the parts; nothing is built
-  on them. K4's CI is green on both legs (`LOG.md`).
-- **K5, the uniform backend takes packed only: DONE** (2026-12-04, 10:35 CT; `LOG.md`, "K5 complete"; entries
-  141 to 158; the side branch `k5-wip` kept local and on the remote as the record of the parts). **If `LOG.md`
-  has no line on K5's CI: read CI on both legs for the squash commit on `graded-messages` first**, and add the
-  line. (Done: green on both legs, the examples and the docs.)
-- **K6, the remaining helpers: DONE** (2026-12-04, 23:16 CT; `LOG.md`, "K6 complete"; entries 160 to 174; the
-  side branch `k6-wip` kept local and on the remote as the record of the parts). **If `LOG.md` has no line on K6's
-  CI: read CI on both legs for the squash commit on `graded-messages` first** (hold other pushes while it runs),
-  and add the line.
-- **K7, the guards: DONE** (2026-12-05, 11:22 CT; `LOG.md`, "K7 complete"; entries 175 to 187; the side branch
-  `k7-wip` kept local and on the remote as the record of the parts). **The packing sub-arc, slices K0 to K7, is
-  complete.**
-- **The pause of entry 183 holds for the arc's slices** (no `from_t3` slice, no seed-route slice, no P17 until
-  the maintainer says so). **He lifted it for one mini-arc (entry 189, 2026-12-05, 12:12 CT): an optional `mask=`
-  argument on the corewise functions** ("very simple light edits ... I do not want to see this slice spill over
-  into anything complicated"): (a) survey `t3toolbox/corewise.py`; (b) `mask=` on the functions that compare or
-  reduce, `None` meaning today's behaviour; (c) wire it in where a uniform object calls them. One implementer and
-  one reviewer, Opus, **medium effort**, no required reading of the tensor class. **DONE (entry 196): squashed onto `graded-messages` (`8cea63d9` code, `19d19955` records) and pushed
-  2026-12-05; its CI run is watched (if `LOG.md` has no line on it, read CI and add one).** **The doubled `allclose` is fixed (entries 192, 193, 197): squashed onto `graded-messages` (`ba58cc4a`
-  code, `20c76446` records) and pushed 2026-12-05, 15:21 CT; its CI run is watched (if `LOG.md` has no line on its
-  CI, read CI and add one; hold other pushes to `graded-messages` while it runs).** **The local model keeps the caller's frame: DONE (entry 202; `99f0d17a` on `graded-messages`, pushed; its CI
-  run is watched: if `LOG.md` has no line on its CI, read it and add one).** **The padding gaps are fixed (entry 203; `d8bc281f` on `graded-messages`, pushed 2026-12-05, 18:24 CT; its CI
-  run is watched: if `LOG.md` has no line on its CI, read it and add one; the handoff commit after it is local
-  until then).** **Nothing is in progress and no agent is running.** **`UNIFORM_COREWISE.randn` returns zero padding (entries 204, 206): landed with this page's commit; if
-  `LOG.md` has no line on its CI, read CI and add one.** **The maintainer's answers of 2026-12-05 (entries 198,
-  199, 204, 205):** the unscaling's TT cores rightly zeroed (firm); the engine's `'w'` echo and the held variable
-  left (tentative); `model.batch` left (a lean); a reviewer is used at the orchestrator's judgement for the rest
-  of this session. **Every piece he ordered after K7 is done. What he said comes next in this session: "finish our
-  current slices, then do some cleanup": the cleanup is to be defined by him: ask, do not guess.** **The process discussion has moved to another session** (his decision; a handoff for it:
-  `dev/PROCESS_HANDOFF.md`); the new process is to be tried on the remaining Part 1 slices, so do not start those
-  here. Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
-  (entry 191: what is new has zero padding; a carried frame is returned untouched: `project` selects the
-  variations only): no fix ordered.** After his word: direct edits on a short side branch (no
-  step scripts, no parts), one review, the gate (docs steps on a copy), squash, CI. **Also open with him:** the
-  list of known padding gaps (given to him 2026-12-05; his rule: what a function returns has zero padding; what an
-  object merely holds keeps its junk; no fix ordered yet), and a talk about process, after these two items.
-- **What would come next, only on his word, before P17:** the small `from_t3` slice and **the seed-route slice for
-  `c`** (entries 144, 145; `dev/validator/FOR_THE_REFACTOR.md` item 1), each with plan and implementation phases;
-  then P17, P18, P19 (P19's accumulated list is in the `LOG.md` entries "K2 complete" to "K7 complete", under
-  "Carried", and in each slice's last handover). After the whole arc: the discussion of `K_ARC_DECISIONS.md` with
-  him (items marked "for the discussion after the arc" in the log).
-- **A lesson for the orchestrator (entry 177): weigh a design against the size of its goal before taking it to the
-  maintainer; a number measured with the existing guards switched off is not evidence for a new guard.**
-- **After K5:** K6 (the remaining helpers), K7 (the guards), then the small `from_t3` slice and **the seed-route
-  slice for `c`** (entries 144, 145), then P17, P18, P19.
-- **How the orchestrator waits:** a long run it starts itself goes through the harness's background mode (which
-  notifies), never `nohup` (entry 140); times written into records are read from `date` first.
-- **Ruled by the maintainer during K5:** the name `sampling_variables.frame_padded_width(frame)` (part R's);
-  **a slice after K7 and before P17 for the seed route of `c`** (entries 144, 145: plan it when K7 is done).
-- **Another session of the maintainer's** reads the library and writes its own documents under `dev/` (entry 138:
-  `dev/validator/` is its): stage files by name; leave its files alone.
-- **A third session of the maintainer's writes documentation (since 2026-12-04, 10:50 CT): new pages under `docs/`
-  (today `docs/howdoi/`) and working files under `dev/howdoi/`; additive only, no existing page changed.** They are
-  untracked files in this same working tree. What follows for this arc (entry 159): **never `git add docs` or
-  `git add dev` as a folder, in a commit or in a backup through a temporary index: name each file** (the squash's
-  records commit names `dev/graded_messages` and `dev/HANDOFF.md` only, as before); a `diff -r` of a remade tree
-  against the working tree's `docs/` will show its pages: they are not a finding; **the gate's page doctests and
-  the Sphinx build read every page under `docs/`, its untracked ones too: a failure or a warning in a page of
-  `docs/howdoi/` is not this arc's and is not fixed by an agent of this arc**; **since entry 172 the gate's docs
-  steps (page doctests, Sphinx `-W`) are always run on a copy made from the commit plus the part's steps, never on
-  the working tree** (its pages are drafts in progress; it also writes under `examples/howdoi/` and
-  `docs/contributor/`); its files ride along untracked when this session switches branches.
-- **How a slice is run** (what K0 to K3 settled; `K_ARC_DECISIONS.md`): `K_BRIEF.md` is the agents' brief. **An agent
-  lasts about one phase, and a full orientation costs half its context**: the designer and the first reviewer orient
-  fully; a builder, a closer or a fixer gets a bounded orientation (the brief, the paths it changes, the
-  predecessor's carry-over) and reports its context every time; each hands over in `K_IMPLEMENTER_CARRYOVER.md` or
-  `K_REVIEWER_CARRYOVER.md`. The reviewer orients while the implementer works and writes its own checks before it
-  sees the work; every fresh reader of a design has found something the others had not, so a builder reads the
-  design before building and a second reviewer prepares before the build. Public docstrings and the table of every
-  refusal (exception and exact message) are written in full and reviewed before the code. Lists of sites are scans.
-  **A library change is built as step scripts** that take the tree's root and assert each replacement exactly once
-  (`k3/steps/` is the model), so that it is proven on a scratch copy while a reviewer has the machine and rerun on
-  the tree, and so that a part is reproducible from its base commit. **Where tests must change with a call form,
-  convert them first, alone, on the unchanged library** (K3's part T), reviewed by the values each test computes
-  node by node and by mutants on the identical library. One heavy run at a time (13 GB). The unreviewed tree is
-  backed up on the remote through a temporary index and `git commit-tree`. A squash goes through
-  `git merge --squash` on `graded-messages`, the code committed first and the records after. `.gitignore` ignores
-  folders named `build/`. **Read `date` before writing a time.**
-- **Read first:** `LOG.md` from "The packing sub-arc (K0 to K7) starts" to the end; `K_ARC_DECISIONS.md` whole (115
-  entries and the maintainer's instructions during the arc); then this page's sections 3 to 6.
-- **Ruled by the maintainer during the arc:** the name `RaggedOrPacked`; no alias for the plain union (the exact
-  type written out: entries 92, 103, 109: the long annotation of the ragged entries index stays); examples of every
-  main way of asking for entries (entry 109: done for the ragged layer in K3; K4 owes the uniform ones). Nothing
-  waits for him now. After the arc: the discussion of the decision log (the audit of `typ.Any` has moved to the
-  matcher arc: entry 146).
-- **The working tree** is on `graded-messages`; the untracked files at the repository root
-  (`release_notes_2026.*.md`, `dev/check_t3svd_retraction_second_order.py`) are the maintainer's and are left alone.
+### State in one paragraph
+
+The packing sub-arc (slices K0 to K7) is DONE and on `graded-messages`, CI green. After it the maintainer (Nick)
+ordered small pieces one at a time, run LIGHT (one Opus implementer at medium effort who looks first and reports
+the smallest change, direct edits, the suite once, a reviewer only at my judgement). Landed with green CI: the
+corewise `mask=`; the doubled `allclose`; `local_model(frame=F)` keeps the caller's frame; the padding gaps
+(`retract`, `project`, `to_ut3`); `UNIFORM_COREWISE.randn` zero padding. **The remaining Part 1 slices
+(`from_t3`, the seed route for `c`, P17, P18, P19) are NOT to be started in this session**: he is developing a new
+process in another session (handoff for it: `dev/PROCESS_HANDOFF.md`) and will test it on them.
+
+### In progress right now (branch `randn-keyword`, checked out; pushed)
+
+1. **The `zero_padding` keyword** (entries 207, 211, 212): `zero_padding: bool = True` on the uniform random
+   constructors of tangents and variations (corewise, manifold, shared uniform geometries' `randn` / `randn_like`;
+   `UT3Variations.randn` / `randn_like`); not on ragged geometries; tests that took junk from `randn` get it back
+   (`padding_gaps/RANDN_SURVEY.md`). **Its implementer has uncommitted edits in the working tree
+   (`t3toolbox/shared_geometry.py`, `uniform_frame_variations_format.py`, `uniform_manifold.py`, five test files)
+   and was on its full suite run.** When it reports: read the diff, check its note
+   (`padding_gaps/RANDN_KEYWORD.md`), commit those files BY NAME, squash `randn-keyword` onto `graded-messages`
+   (`git switch graded-messages; git merge --squash randn-keyword; git reset -q -- dev`; commit the code; then
+   `git add dev/graded_messages dev/HANDOFF.md dev/PROCESS_HANDOFF.md dev/zeroing_validation
+   dev/OPEN_QUESTION_masking_mechanism.md` and commit the records; check `git diff randn-keyword --stat` on those
+   paths is empty), push, watch CI through the harness's background mode, add a line to `LOG.md`. **This squash
+   also carries the new docs page and its table-of-contents entry** (below). If the implementer never reports,
+   check `git status` and the scratch logs before doing anything; do not discard its edits.
+2. **Fixes A and B from the library survey** (entry 219; plan accepted: `dev/zeroing_validation/AB_LOOK.md`, about
+   seven library lines): `ufv_variations_sum_stack` masks before summing; `ut3_squash_tails` returns the masked
+   Tucker supercore (fixes tensor `+`, `-`, `sum_stack`, `squash_tails`); the uniform left/right TT
+   orthogonalization returns the masked Tucker supercore; `ut3svd_supercores` (and the private shared twin) gets
+   its precondition stated in the docstring, no code. **They use the existing PRODUCT mask functions; no
+   selection is introduced.** Its implementer has made no edits and waits for my word: give it AFTER item 1 has
+   landed, on a fresh short branch off `graded-messages` (e.g. `padding-ab`), with the last recorded suite counts
+   (from item 1's note). Its gate: changed modules' doctests, changed test files alone, the suite once, the slow
+   tier serially, the floor. Then read the diff, commit by name, squash, push, CI, a line in `LOG.md`.
+
+### Decided today, to respect (each with how firmly the maintainer holds it)
+
+- **The zeroing guidelines:** `docs/contributor/padding_zeroing_guidelines.md` (on `randn-keyword`, lands with
+  item 1). Guidance, not rules; validated once (`dev/zeroing_validation/`). **FIRM (entry 218): do not add cases
+  or rules to that page and do not quote decided cases as precedent; change it only for a strong reason, stated.**
+  It is deliberately silent on the masking mechanism (entry 220).
+- **The masking mechanism (multiply or select) is an OPEN question and his:**
+  `dev/OPEN_QUESTION_masking_mechanism.md`. Do not convert product masks to selections or the reverse; new code
+  uses its module's existing mechanism. (`CLAUDE.md`'s list of open questions was not edited; he was told.)
+- FIRM (198): `ut3_unscale_coordinates` rightly zeroes the TT cores. TENTATIVE (199): the engine's `'w'` echo and a
+  held variable are left as they are. LEAN (205): `model.batch` left. MEDIUM, not precedent (199, 212): the local
+  model's frame; the keyword's scope. Adding two uniform tensors should zero (216): being fixed in item 2.
+- The survey's "lean" cases (scaling a tensor, the weights' `concatenate` / `kronecker`, `ut3_absorb_weights`,
+  tying Tucker factors, one tangent helper) are LEFT. `nan` / `inf` in core padding (about forty calls) waits on the
+  open question.
+- Process (195 and my memory files): weigh a design against the size of its goal; state a size budget; a rule
+  carries its purpose and its limit; questions to him are self-contained in plain words with a default; record how
+  firmly he answers; a number measured with existing guards switched off is not evidence.
+
+### After items 1 and 2
+
+Report to him. He said the next step in this session is **"some cleanup": he defines it: ask, do not guess**
+(candidates I offered: the working notes under `dev/graded_messages/`; `CLAUDE.md`'s "Current state"; the side
+branches on the remote; code-level simplification, which may belong with the new process). Offer once whether he
+wants a second validation run of the guidelines (he may not: his point about variance and bias).
+
+### Standing rules (unchanged)
+
+Never edit `t3toolbox/`, `tests/`, `examples/` myself: agents do (the docs page was moved at his explicit word).
+Stage files by name; never `git add docs` or `git add dev` as folders (another session drafts untracked pages
+under `docs/howdoi/`, `examples/howdoi/`, `dev/howdoi/`, `dev/validator/`: leave them alone). Docs steps of a gate
+run on a copy made from the commit. One heavy run at a time (13 GB); long runs through the harness's background
+mode. Hold other pushes to `graded-messages` while CI runs. Read `date` before writing a time. Commit messages end
+with the two trailer lines. Never quote agent ids to him. Decisions go in `K_ARC_DECISIONS.md` (220 entries so
+far); live agent ids are in the scratch note `ORCHESTRATOR_AGENTS.md` (scratchpad) if it survives.
 
 ## 1. Where things stand (at the arc's start, 2026-11-25)
 

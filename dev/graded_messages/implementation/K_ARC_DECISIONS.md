@@ -1982,3 +1982,110 @@ Disk: 19 GB free now (8 GB when the session stopped).
      that loops over both layers passes it only when the geometry is uniform. Then the three test groups weakened
      today get their junk back through it, and the four tests that take junk from `UT3Variations.randn` pass
      `False`. Light: one implementer, the suite once.
+213. **The zeroing guidelines move into the contributor guide, and their validation is set up** (2026-12-05, 20:01 CT;
+     the maintainer: "Move the guidelines to docs/contributor and set up the validation"). The page:
+     `docs/contributor/padding_zeroing_guidelines.md`, listed in `docs/contributor_guide.rst` under "Conventions
+     for new code" (moved by the orchestrator at his word: its text is the draft he read and corrected; a Sphinx
+     build with warnings as errors on a copy made from the commit checks it). The validation
+     (`dev/zeroing_validation/`): nine cases that are not among the page's worked cases, described in plain words
+     (`CASES.md`); our answers, proposed by the orchestrator before any agent saw the cases, for him to confirm or
+     change (`OUR_ANSWERS.md`); the prompt for an agent with no other context, which reads only the page and the
+     cases and writes its decisions and where the page was not enough (`PROMPT.md`). Not yet run: his word and his
+     view of our answers first. The page's `randn` row describes the keyword being built on this same branch.
+214. **The maintainer confirms our answers to the nine validation cases** (2026-12-05, 20:10 CT): "These are the same
+     as my answers. I can see myself going either way for 1 and 7, which tends towards leaving it as it came under
+     the cost criterion. Go ahead with the agent". One agent with no other context is given the page and the cases
+     (the prompt of `dev/zeroing_validation/PROMPT.md`, word for word) and writes
+     `dev/zeroing_validation/AGENT_ANSWERS.md`.
+215. **The zeroing guidelines validated once** (2026-12-05, 20:13 CT; `dev/zeroing_validation/AGENT_ANSWERS.md`). An
+     agent that read only the page and the nine cases agreed with our answers on seven (the manifold frame, the
+     transport, the unstacking, the recompression, the residual, the stacking; the Euclidean frame too, though
+     unsure of it) and differed on the two that the maintainer and I had both marked as able to go either way:
+     adding two tangents and adding two tensors, where it zeroes (a lean) and we leave. **Its reasons are findings
+     about the page:** the page's ordering ("cost tips a case that the others leave open") made cost lose to "made"
+     and to "junk carried from step to step" in both; the list of small helpers does not say whether an entrywise
+     sum or a concatenation counts; "assembled" (zeroed, as in `to_ut3`) and "re-bundled" (left) are not told
+     apart; and our answer for adding two tensors sits badly beside the `to_ut3` case, which is also a
+     concatenation and is zeroed. Two smaller gaps: which object to hand back when two operands' frames are equal
+     but distinct; slots that were real in the input and become padding in an output of lower rank. Put to the
+     maintainer with a proposed principle that would settle the two cases (an operation that only combines
+     entries position by position cannot create junk: zero where junk can enter something new, not at every
+     arithmetic step; what is made from a carried object, which may hold junk for ever, is zeroed when made).
+216. **The maintainer on the validation's two differences** (2026-12-05, 20:17 CT). **Adding two tensors: zero** ("I
+     can see the agent's point and it was borderline anyways ... even though the concatenation is cheap, any
+     downstream use of the tensor will be costly ... If T3s were added that way without rank control, the ranks
+     would blow up, and the rank control is far costlier than the zeroing"). **Adding two tangents: the agent's
+     answer is fine as it is**, and the page is not to be tuned until an agent reproduces ours: "If we try too
+     hard to make the agents match our decisions in borderline cases, we are trading lower variance for higher
+     bias." The principle I had proposed to force our answer on both is not added. Changed in the page, from his
+     points and from the gaps the agent named: cost is weighed against what will be done with the result as well
+     as against the function; one input's arrays rearranged are carried, entries of several inputs combined into
+     a new structure are made, as are slots that were real in an input and are padding in a smaller result; a
+     worked case for adding two tensors; a closing paragraph that borderline cases may be decided either way.
+     **Measured: the library's `x + y` on uniform tensors does not zero today** (junk in the operands' padding
+     passes into the sum's): put to the maintainer; not changed.
+217. **The maintainer puts the guidelines to use** (2026-12-05, 20:23 CT): "Have an opus agent read the zeroing
+     guidelines and survey the library for situations where it would make a different call. Then we will look at
+     those cases, and for ones where we agree we do a mini-slice to update them." One agent, read-only, on the
+     committed state; its decisions from the page alone (it is told not to read `dev/`, which holds the earlier
+     rulings); three kinds of finding: a real value that depends on the padding (measured, clean against junk); a
+     made result that returns junk; a carried object that comes back altered; each with how sure, in the page's
+     terms (borderline said as such), and where the page was not enough. Report:
+     `dev/zeroing_validation/LIBRARY_SURVEY.md`. Nothing is changed before he has looked at the cases. Known
+     going in: adding two uniform tensors passes the operands' padding through (entry 216).
+218. **The maintainer on discipline with the guidance page** (2026-12-05, 20:28 CT; firm): "Whatever comes back, it is
+     important that we be disciplined and not change the guidance document or create more precedent, unless there
+     is a strong reason to do so. So, if they find an example and we agree, we fix it but it does not go into the
+     document as more evidence. That would add length, which is a premium for things read by many agents, and it
+     would adjust the bias/variance tradeoff we have just validated." So: cases found by the survey are fixed where
+     he agrees, and are not added to `docs/contributor/padding_zeroing_guidelines.md`, nor quoted afterwards as
+     precedent. A change to the page needs a strong reason, stated.
+219. **The library surveyed from the guidelines page; the maintainer's answers** (2026-12-05, 20:56 CT;
+     `dev/zeroing_validation/LIBRARY_SURVEY.md`). The survey, measured on the committed library: with clean inputs
+     every made result already has zero padding; six findings of a real value depending on the padding (two with
+     finite junk: `UT3Variations.sum_stack` when the stack's masks vary; `ut3svd_supercores` reading the TT
+     supercore's padding; four only with `inf` or `nan`, through the three functions that apply masks by a
+     product, behind about forty public calls); ten of a made result returning junk (five sure: tensor `+`, `-`,
+     `sum_stack`, the TT orthogonalization sweeps; five leans); all 22 checks that a frame comes back as the same
+     object hold. **He orders: "Fix A, B"**: the two finite-junk reads, and the sure cases of a result returning
+     junk. The leans are left. **On the mechanism of masking he decides nothing yet: "This requires further
+     thought."** His account: masking by multiplication is the way it was done for a long time and selection was
+     avoided; it comes from a research version years ago whose masks were float arrays, which gave one mechanism
+     for masking and weighting and let masks be traced device arrays, so that ranks could change without
+     recompiling while the supercores' shapes stayed fixed; after going back and forth the library went to host
+     boolean masks this year; rank changes without recompiles may be resurrected, perhaps in a limited sense, in
+     the performance arc (Part 2). "The selection rule from K5 cuts against the main way masking has been done
+     for a long time. That said, it does deal with nans correctly." **So:** the fixes of A and B use the masking
+     functions their modules already use (a product; finite junk only) and introduce no selection, so that they
+     hold whichever way the mechanism goes; the question (product with a finite-padding contract, as
+     `docs/uniform_equivalence_contract.md` documents outside the sampling layer; or selection everywhere, as the
+     guidelines page words it) is open and his. Noted for him: selection does not need host masks (a `where` takes
+     a traced boolean or a float mask), so it does not by itself close off traced masks; the page's words "never a
+     multiply" run ahead of his decision.
+220. **The page made mechanism-neutral; the masking mechanism listed as an open question** (2026-12-05, 21:03 CT; the
+     maintainer: "Update the page to mechanism-neutral words, don't say what mechanisms should be used where, and
+     list this as an open issue in dev"). `docs/contributor/padding_zeroing_guidelines.md`: the padding "must be
+     masked out first" (the words on `where` and "never a multiply" removed; "selection" as a word for the cost of
+     zeroing replaced). A change to the page for a strong reason, stated (entry 218): it told readers that the
+     product masks were wrong, ahead of his decision. **`dev/OPEN_QUESTION_masking_mechanism.md`**, a standing
+     question in the project guide's sense (not archived until answered): where the library multiplies and where
+     it selects, his account of the history, what is known (the same real values on finite padding but for the
+     sign of a zero; about forty calls failing on `nan` or `inf` in a core's padding; selection does not need host
+     masks; multiplication unifies with weighting; the gradient trap), what it touches (Part 2), and that nothing
+     is converted meanwhile. The project guide's own list of open questions is not edited (it is brought in line
+     in the documentation slice).
+221. **The `zero_padding` keyword accepted on the orchestrator's reading** (2026-12-05, 21:12 CT; entries 207, 211,
+     212; `padding_gaps/RANDN_KEYWORD.md`). `zero_padding: bool = True` on `UT3Variations.randn` / `randn_like`
+     (whose padding is now zero by default: a change of released behaviour, for P19), on the uniform manifold and
+     corewise geometries' `randn` / `randn_like`, and on the shared wrapper's (over a uniform base; with a ragged
+     base `False` raises `TypeError`, the ragged `randn` having no such keyword). `False` gives the raw draw in
+     the padding and the same real slots; the frame is the given object in every case. About 30 net library
+     lines, one private helper (`uniform_manifold._keep_raw_padding`, which puts the raw padding back with a
+     `where`: test support in a module that already selects; it converts nothing, so the open question on the
+     mechanism is not touched). The three weakened test groups and the tests that took junk from
+     `UT3Variations.randn_like` have their junk back (measured: all padded slots non-zero); the uniform manifold
+     and shared rows of those groups now get junk they never had, and pass. No reviewer (entry 205): the diff is
+     small, read in full, and measured before and after. Gate: suite 2,095 passed, 7 skipped, 1 xfailed, 96,254
+     subtests (the recorded run plus the 2 new tests); the oracle sweep's slow tier 7 passed; the floor on the
+     four changed test files. Not run: the slow tier of `tests/backend/test_uniform_curvature.py` (it runs with
+     the next piece's gate).
