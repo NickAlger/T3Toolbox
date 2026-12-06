@@ -2025,3 +2025,5 @@ result has zero padding, what is carried is returned untouched. The uniform core
 select their results; the corewise `project` returns the given frame object with selected variations; the
 registry's four known-gap rows are ordinary rows. Suite 2,092 passed, 7 skipped, 1 xfailed, 96,239 subtests; the
 slow tier 85 passed.
+
+The padding gaps' CI (`d8bc281f`): green on both legs, the examples and the docs.
