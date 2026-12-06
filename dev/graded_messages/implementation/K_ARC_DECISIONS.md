@@ -1967,3 +1967,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
      the other questions favour and the keyword's name the same wherever it is used; the `randn` row rewritten as
      its worked case. The draft writes the keyword as `zero_padding=`, the name proposed to him and not yet
      confirmed.
+211. **The maintainer confirms the keyword's name, `zero_padding`, and corrects the draft** (2026-12-05, 19:54 CT):
+     its fifth question ("unsure: leave it, tentatively") and sixth ("unsure: add a keyword") read as contradicting
+     each other. His distinction: "adding a kwarg is for a case where you are confused and think there is a genuine
+     possibility of a problem if you make the wrong decision. Leaving it is for when you are confused but there are
+     not really any bad consequences of choosing the wrong one." The two are merged into one question about what a
+     wrong choice would cost, with those two cases; the echo row points at the first case and the `randn` row at
+     the second.

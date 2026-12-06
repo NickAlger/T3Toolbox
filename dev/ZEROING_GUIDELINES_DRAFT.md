@@ -50,12 +50,13 @@ Ask them **for each piece of the output separately**. One returned object often 
    selection is noise, and that is evidence for zeroing. If the function is a small helper that computes little
    (a reshape, a slice, a re-bundling), a full selection can cost as much as the function, and that is evidence
    against. Cost is evidence to weigh with the other answers, not a verdict.
-5. **How sure are we?** If nothing depends on the answer, pick the cheaper one and say it is tentative. Do not add
-   machinery to settle a case nobody will meet.
-6. **Do different callers need different answers?** If it is unclear which to choose, or some uses call for
-   zeroing and others for keeping the padding, let the caller decide: give the function a keyword
-   (`zero_padding=`), with the default set to the answer the questions above favour, and say in the docstring
-   what each setting returns. Use the same keyword name wherever this is done.
+5. **Still unsure? Ask what a wrong choice would cost.**
+   - *Nothing much:* no caller is hurt either way. Pick the cheaper option, say it is tentative, and move on. Do
+     not add machinery to settle a case nobody will meet.
+   - *A real problem for someone:* a wrong choice could break a caller's workflow, or some uses plainly call for
+     zeroing and others for keeping the padding. Then let the caller decide: give the function the keyword
+     `zero_padding=`, with the default set to the answer the questions above favour, and say in the docstring what
+     each setting returns. Use this same keyword name wherever it is done.
 
 When the questions disagree, questions 2 and 3 outweigh question 1. "This array passes through numerically
 untouched" does not by itself make it carried (see the rescaling case below). Cost (question 4) tips a case that
@@ -76,10 +77,10 @@ not an unmasked read.
 | **A model given the caller's frame** (`local_model(frame=F)`). | `model.frame` is `F` itself; the tangents the model returns are at `F`. | The model holds the frame for use. Handing back an equal copy would lose the identity that "same tangent space" checks rely on. |
 | **A container of the caller's data** (a batch held by a model; taking a subset of a batch). | Hand the data back as it came. | A holder. Nothing is computed, and the caller's arrays are the caller's. |
 | **A small helper that reshapes, slices or re-bundles** (for example taking one element out of a stack, or adding a stack axis). | Leave the padding as it came. | It carries its input in a new shape, and a selection would cost about as much as the helper does. Both answers point the same way. |
-| **Creating a random object** (`randn` on the uniform layer). | Zero padding by default; `zero_padding=False` keeps the raw draw in the padding. | Everything is new, so the default is clean. But some callers want the padding filled on purpose (a test of junk handling), so the caller may choose (question 6). |
+| **Creating a random object** (`randn` on the uniform layer). | Zero padding by default; `zero_padding=False` keeps the raw draw in the padding. | Everything is new, so the default is clean. But some callers want the padding filled on purpose (a test of junk handling), and getting it wrong would quietly empty such a test, so the caller may choose (question 5, second case). |
 | **Comparing or measuring** (`corewise_equal`, `allclose`, norms, inner products). | Nothing with padding is returned; they read the real slots only. | This is the *reading* rule, not a zeroing decision. An object with `nan` in its padding equals itself. |
 | **A guard that compares two frames.** | It may mask copies in order to compare; it never changes the frames. | Reading again. The guard's job is to answer a question, not to hand anything back. |
-| **Borderline: an output that echoes an input back** (the sampling engine's echo of the caller's sample). | Carried in principle. Today it is a zeroed copy on the uniform layer, and that is left as it is, tentatively. | Nothing in the library uses the echo, and nothing breaks either way. Question 5: not worth machinery; revisit if it ever matters. |
+| **Borderline: an output that echoes an input back** (the sampling engine's echo of the caller's sample). | Carried in principle. Today it is a zeroed copy on the uniform layer, and that is left as it is, tentatively. | Nothing in the library uses the echo, and nothing breaks either way. Question 5, first case: a wrong choice costs nobody anything, so no keyword and no machinery; revisit if it ever matters. |
 
 ## When you change what a function zeroes
 
