@@ -67,8 +67,8 @@ class TestUniformGeometryOps(unittest.TestCase):
         else:
             self.assertTrue(_frame_close(frame_front.data, frame_back), 'frame')
 
-        v1 = ubv.UT3Variations.randn_like(frame_front)     # ungauged variations at the frame
-        v2 = ubv.UT3Variations.randn_like(frame_front)
+        v1 = ubv.UT3Variations.randn_like(frame_front, zero_padding=False)   # ungauged, the raw draw in the padding
+        v2 = ubv.UT3Variations.randn_like(frame_front, zero_padding=False)
 
         proj_front = geom_front.project(ut3m.UT3Tangent(frame_front, v1)).variations.supercores
         self.assertTrue(_sc_close(proj_front, ops.project(frame_back, v1.supercores)), 'project')

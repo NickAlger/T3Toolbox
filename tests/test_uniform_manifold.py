@@ -20,6 +20,7 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
+import t3toolbox.shared_geometry as sg
 import t3toolbox.safety as safety
 import t3toolbox.backend.utv_operations as utv_operations
 import t3toolbox.backend.common as common
@@ -46,7 +47,7 @@ def _K_variations(frame, K, seed=0):
     gauge = ubv.UT3Variations._variation_masks_of(frame)
     masks = ut3m._broadcast_variation_masks_over_K(gauge, K)
     return ubv.UT3Variations.randn(frame.uniform_variation_shapes, frame.shape,
-                                   stack_shape=tuple(K) + frame.stack_shape, masks=masks)
+                                   stack_shape=tuple(K) + frame.stack_shape, masks=masks, zero_padding=False)
 
 
 _HETERO = [((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)),     # two models of DIFFERENT frame ranks (rank-sweep),
@@ -1302,6 +1303,49 @@ class TestUniformCorewiseGeometry(unittest.TestCase):
                         self.assertTrue(np.array_equal(a[r], b[r]))
                         self.assertTrue(np.all(a[~r] == 0))
                         self.assertTrue(np.any(b[~r] != 0))   # the raw draw had junk there: the check has teeth
+
+    def test_randn_zero_padding_keyword(self):
+        """randn / randn_like of the uniform geometries (plain and shared): by default the padding is exactly zero;
+        with zero_padding=False it is the raw draw's (_randn_variations_at, the same seed); the real slots are
+        identical in both (for the manifold, the gauged values); the frame is the given object. Ranks vary over
+        C = (2,); the tangent stack is K = (3,)."""
+        np.random.seed(0)
+        x = ut3.UniformTuckerTensorTrain.randn((6, 6, 7), np.array([[3, 3], [3, 3], [2, 3]]),
+                                               np.array([[1, 1], [2, 3], [2, 3], [1, 1]]), stack_shape=(2,))
+        K = (3,)
+        geoms = {'manifold': ut3m.UNIFORM_MANIFOLD, 'corewise': ut3m.UNIFORM_COREWISE,
+                 'shared manifold': sg.shared(ut3m.UNIFORM_MANIFOLD, (0, 0, 1)),
+                 'shared corewise': sg.shared(ut3m.UNIFORM_COREWISE, (0, 0, 1))}
+        for gname, geom in geoms.items():
+            frame = geom.frame(x)
+            at = geom.randn(frame, stack_shape=K)
+            makes = {'randn': lambda **kw: geom.randn(frame, stack_shape=K, **kw),
+                     'randn_like': lambda **kw: geom.randn_like(at, **kw)}
+            for fname, make in makes.items():
+                with self.subTest(geometry=gname, function=fname):
+                    np.random.seed(7); raw = ut3m._randn_variations_at(frame, K)
+                    np.random.seed(7); clean = make()
+                    np.random.seed(7); junk = make(zero_padding=False)
+                    self.assertIs(clean.frame, frame)
+                    self.assertIs(junk.frame, frame)
+                    self.assertEqual(junk.stack_shape, K + (2,))
+                    real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks,
+                                                        clean.variations.data[:2], clean.variations.data[2:])
+                    self.assertFalse(all(m.all() for m in real))                 # there is padding
+                    if geom is ut3m.UNIFORM_MANIFOLD:                             # the gauged values
+                        want = geom.project(ut3m.UT3Tangent(frame, raw)).variations.data[:2]
+                        self.assertTrue(bool(junk.is_gauged().all()))
+                    elif geom is ut3m.UNIFORM_COREWISE:                           # the raw draw itself
+                        want = raw.data[:2]
+                    else:
+                        want = clean.variations.data[:2]
+                    for c, j, r, w, m in zip(clean.variations.data[:2], junk.variations.data[:2], raw.data[:2],
+                                             want, real):
+                        self.assertTrue(np.array_equal(c[m], j[m]))              # the real slots: identical
+                        self.assertTrue(np.array_equal(j[m], np.asarray(w)[m]))
+                        self.assertTrue(np.all(c[~m] == 0))                      # default: zero padding
+                        self.assertTrue(np.array_equal(j[~m], r[~m]))            # False: the raw draw's padding
+                        self.assertTrue(np.any(j[~m] != 0))
 
     def test_inner_and_norm(self):
         for ss, K, fp in _CONFIGS:

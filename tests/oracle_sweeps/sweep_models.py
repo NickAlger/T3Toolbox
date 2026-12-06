@@ -153,8 +153,9 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     res['objective'] = rel(model.objective_value, obj_hand)
 
     # tangents at the model frame
-    p = geom.randn(model.frame)
-    q = geom.randn(model.frame)
+    junk = {} if rep == 'ragged' else {'zero_padding': False}   # uniform: the raw draw in the padding
+    p = geom.randn(model.frame, **junk)
+    q = geom.randn(model.frame, **junk)
     Pp = geom.project(p) if geom_name == 'manifold' or shared else p
     Pq = geom.project(q) if geom_name == 'manifold' or shared else q
     # 2. jacobian vs S_lin(dense(Πp))

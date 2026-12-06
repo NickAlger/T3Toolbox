@@ -703,6 +703,36 @@ class TestVariationLinearAlgebra(unittest.TestCase):
         r.validate(); ubv.check_ufv_pair(frame, r)
         self.assertEqual(r.stack_shape, (2,))
 
+    def test_randn_zero_padding_keyword(self):
+        """randn / randn_like: by default the padding is exactly zero; with zero_padding=False it is the raw draw
+        (``np.random.randn`` of the same seed); the real slots are identical. Ranks vary over C = (2,); the
+        variations carry a tangent stack K = (3,)."""
+        np.random.seed(0)
+        frame = ubv.UT3Frame.random_orthogonal((5, 6, 7), np.array([[2, 3], [3, 4], [2, 3]]),
+                                               np.array([[1, 1], [2, 3], [2, 3], [1, 1]]), stack_shape=(2,))
+        gauge = ubv.UT3Variations._variation_masks_of(frame)
+        masks = ubv.UT3VariationsMasks(*(np.broadcast_to(m, (3,) + m.shape) for m in gauge.data))   # K + C
+        shapes = frame.uniform_variation_shapes
+        at_K = ubv.UT3Variations.randn(shapes, frame.shape, stack_shape=(3, 2), masks=masks)
+        makes = {'randn': lambda **kw: ubv.UT3Variations.randn(shapes, frame.shape, (3, 2), masks, **kw),
+                 'randn_like(frame)': lambda **kw: ubv.UT3Variations.randn_like(frame, **kw),
+                 'randn_like(variations)': lambda **kw: ubv.UT3Variations.randn_like(at_K, **kw)}
+        for name, make in makes.items():
+            with self.subTest(function=name):
+                np.random.seed(7); clean = make()
+                np.random.seed(7); junk = make(zero_padding=False)
+                np.random.seed(7)
+                raw = [np.random.randn(*np.shape(a)) for a in clean.data[:2]]           # the raw draw
+                real = [np.asarray(r) != 0 for r in ufv_masking.ufv_apply_variations_masks(
+                    tuple(np.ones(np.shape(a)) for a in clean.data[:2]) + tuple(clean.data[2:]))]
+                self.assertFalse(all(m.all() for m in real))                     # there is padding
+                for c, j, r, m in zip(clean.data[:2], junk.data[:2], raw, real):
+                    self.assertTrue(np.array_equal(c[m], j[m]))                  # the real slots: identical
+                    self.assertTrue(np.all(c[~m] == 0))                          # default: zero padding
+                    self.assertTrue(np.array_equal(j, r))                        # False: the raw draw
+                    self.assertTrue(np.any(j[~m] != 0))
+                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(clean.masks.data, junk.masks.data)))
+
     def test_zeros_default_all_true_masks(self):
         z = ubv.UT3Variations.zeros(((3, 4, 6), (3, 2, 5, 2)), (4, 5, 6))   # (d,nU,N),(d,rL,nD,rR)
         z.validate()

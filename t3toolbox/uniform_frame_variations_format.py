@@ -900,7 +900,7 @@ class UT3Variations(common.ExplicitEquality):
 
     # ------------------------------------------------------------- constructors (fill complete; masks optional)
     @staticmethod
-    def _filled(uniform_variation_shapes, shape, stack_shape, masks, use_jax, fill):
+    def _filled(uniform_variation_shapes, shape, stack_shape, masks, use_jax, fill, zero_padding=False):
         (d, nU, N), (_d2, rL, nD, rR) = uniform_variation_shapes
         stack = tuple(stack_shape)
         tk_shape = (d,) + stack + (nU, N)
@@ -916,6 +916,9 @@ class UT3Variations(common.ExplicitEquality):
             masks = UT3VariationsMasks(
                 np.ones((d,) + stack + (nD,), dtype=bool), np.ones((d,) + stack + (nU,), dtype=bool),
                 np.ones((d,) + stack + (rL,), dtype=bool), np.ones((d,) + stack + (rR,), dtype=bool))
+        if zero_padding:
+            tkv, ttv = common._select_real_slots(masking.ufv_apply_variations_masks, (tkv, ttv),
+                                                 (tuple(shape), masks.data))
         return UT3Variations(tkv, ttv, tuple(shape), masks)
 
     @staticmethod
@@ -934,13 +937,16 @@ class UT3Variations(common.ExplicitEquality):
     @staticmethod
     def randn(
             uniform_variation_shapes,
-            shape:       typ.Sequence[int],
-            stack_shape: typ.Tuple[int, ...] = (),
-            masks:       typ.Optional['UT3VariationsMasks'] = None,
-            use_jax:     bool = False,
+            shape:         typ.Sequence[int],
+            stack_shape:   typ.Tuple[int, ...] = (),
+            masks:         typ.Optional['UT3VariationsMasks'] = None,
+            use_jax:       bool = False,
+            zero_padding:  bool = True,   # False: the padding keeps the raw N(0, 1) draw
     ) -> 'UT3Variations':
-        """Variations with i.i.d. N(0,1) supercore entries (filled completely; ungauged). See :py:meth:`randn_like`."""
-        return UT3Variations._filled(uniform_variation_shapes, shape, stack_shape, masks, use_jax, 'randn')
+        """Variations with i.i.d. N(0,1) supercore entries (ungauged; the padding zero, or the raw draw with
+        ``zero_padding=False``). See :py:meth:`randn_like`."""
+        return UT3Variations._filled(uniform_variation_shapes, shape, stack_shape, masks, use_jax, 'randn',
+                                     zero_padding)
 
     @staticmethod
     def unit(
@@ -985,10 +991,15 @@ class UT3Variations(common.ExplicitEquality):
                                    masks=UT3Variations._variation_masks_of(x), use_jax=x.contains_jax)
 
     @staticmethod
-    def randn_like(x) -> 'UT3Variations':
-        """Random variations matching the structure (incl. gauge masks) of ``x`` (a UT3Frame or UT3Variations)."""
+    def randn_like(
+            x,                            # a UT3Frame or UT3Variations
+            zero_padding:  bool = True,   # False: the padding keeps the raw N(0, 1) draw
+    ) -> 'UT3Variations':
+        """Random variations matching the structure (incl. gauge masks) of ``x`` (a UT3Frame or UT3Variations),
+        with zero padding (``zero_padding=False``: the raw draw)."""
         return UT3Variations.randn(x.uniform_variation_shapes, x.shape, stack_shape=x.stack_shape,
-                                   masks=UT3Variations._variation_masks_of(x), use_jax=x.contains_jax)
+                                   masks=UT3Variations._variation_masks_of(x), use_jax=x.contains_jax,
+                                   zero_padding=zero_padding)
 
 
 def check_ufv_pair(frame: UT3Frame, variations: UT3Variations) -> None:

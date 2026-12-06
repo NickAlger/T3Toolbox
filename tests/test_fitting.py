@@ -581,7 +581,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
                     self.assertIsInstance(fmodel.frame, ubv.UT3Frame)   # the uniform layer, one model class
                     self.assertEqual(float(fmodel.objective_value), float(lm.objective))
                     self.assertTrue(_bitwise(fmodel.gradient.variations.supercores, lm.gradient))
-                    pt = geom.randn(fmodel.frame)
+                    pt = geom.randn(fmodel.frame, zero_padding=False)     # the raw draw in the padding
                     p = pt.variations.supercores
                     self.assertEqual(float(fmodel.gn_quadratic(pt)), float(lm.gn_quadratic(p)))
                     self.assertTrue(_bitwise(fmodel.gn_hessian(pt).variations.supercores, lm.hvp(p)))
@@ -1074,8 +1074,9 @@ class TestExactLocalModel(unittest.TestCase):
         self.assertEqual(float(m.objective_value), float(blm.objective))
         self.assertTrue(_bitwise(coords(m.gradient), blm.gradient))
         self.assertTrue(_bitwise(m.backend.curvature.misfit_gradient, blm.curvature.misfit_gradient))
+        junk = {'zero_padding': False} if isinstance(m.frame, ubv.UT3Frame) else {}   # uniform: raw draw in the padding
         for K in Ks:
-            p = geom.randn(m.frame, stack_shape=K)
+            p = geom.randn(m.frame, stack_shape=K, **junk)
             raw = coords(p)
             spy = mock.patch.object(bsharing, companion, wraps=getattr(bsharing, companion)) if companion else None
             with (spy if spy is not None else _no_spy()) as called:
