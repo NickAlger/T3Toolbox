@@ -1939,3 +1939,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      (`padding_gaps/RANDN_SURVEY.md`): every uniform random constructor and what its padding holds; every test
      that relied on that junk, above all those that lost it today; and a proposal for the keyword (which
      functions, its name, the default zero). The keyword's name goes to him before it is built.
+208. **The maintainer asks for "zeroing guidelines"** (2026-12-05, 19:36 CT): a brief page, to live in the contributor
+     guide, of "a few core principles and questions to consider, along with some exemplars showing those principles
+     at work, rather than a hard set of rules", for agents and human developers deciding when to zero the junk and
+     when to keep it. His principles: generous to inputs and strict to outputs, as a principle and not a rule; a
+     holder hands back what it holds as is, a transformer hands back a zeroed result, decided per argument (in a
+     tangent's projection the variations are transformed and the frame only held); the contract, explicit or
+     implied; the practical question of what zeroing would break downstream. He will read it; once agreed, it is
+     validated by an agent without context making decisions from it. **A draft is written:
+     `dev/ZEROING_GUIDELINES_DRAFT.md`** (in `dev/` until agreed, since a page under `docs/` is built and tested
+     by CI and needs its place in the table of contents). Added by the orchestrator to his principles: reading is
+     not returning (no real value may depend on the padding: that one is near absolute; zeroing what is returned is
+     the judgement call); what is carried comes back as the same object, not an equal copy; when the questions
+     disagree the contract and the practical question outweigh "made or carried" (the unscaling's TT cores); a
+     tentative answer where nothing depends on it; what to check when a function's zeroing changes (tests that
+     took their junk from it).

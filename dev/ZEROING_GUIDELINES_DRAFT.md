@@ -1,0 +1,81 @@
+# When to zero the padding of what a function returns
+
+*Draft for the maintainer's review (2026-12-05). Intended home once agreed: `docs/contributor/` (as a page of the
+Contributor guide). Guidance for agents and human developers, not a set of rules.*
+
+On the uniform layer an object is stored as padded arrays ("supercores") with boolean masks that mark the real
+slots. The slots outside the masks are padding. A caller may hand us anything in the padding. This page is about
+one recurring decision: **when a function hands an array back, should its padding be zeroed, or left as it came?**
+
+There is no rule that settles this. "Junk in, clean out" was tried as a rule and over-reached several times. What
+follows is a principle, a few questions, and worked cases. If the questions do not settle a case, say so and ask.
+
+## First, two things that are easy to mix up
+
+**Reading** and **returning** are separate.
+
+- *Reading:* no real value may depend on what is in the padding. A sum, a norm, a dot product, a comparison or a
+  solve that touches padded slots must select the real slots first (`where(mask, x, 0)`, never a multiply:
+  `0 * inf` is `nan`). This one is close to absolute. The exception is a raw primitive that states "zero padding
+  in" as a precondition in its docstring.
+- *Returning:* what the padding of a returned array holds. This is the judgement call the rest of the page is
+  about. Getting it "wrong" never changes a real value; it changes what a caller can rely on.
+
+## The principle
+
+**Be generous in what you accept and strict in what you produce.** Accept any padding. What a function *makes*
+should come out clean, so that the next function, a bitwise comparison, or the next thousand iterations of a loop
+never have to think about it.
+
+The principle speaks about what a function *produces*. It says nothing about things a function was handed and is
+only passing along. Zeroing those is not strictness; it is modifying something that was not ours to modify.
+
+## Questions to ask
+
+Ask them **for each piece of the output separately**. One returned object often has parts with different answers.
+
+1. **Made or carried?** Did this function compute this piece (a transformer), or is it holding or passing along
+   something it was given (a holder)? Lean: zero what was made; hand back what was carried exactly as it came, and
+   as *the same object*, not an equal copy.
+2. **What is the contract?** What does the caller expect to get back as "the same thing"? Look at the docstring,
+   and at what the operation means. A projected tangent is still a tangent in the caller's tangent space. A
+   retracted point is a new point. A rescaled tensor is a tensor that represents the rescaled values; nothing
+   promises how it is represented.
+3. **What breaks downstream, either way?** If we zero it: is the object compared by identity or bitwise somewhere
+   (frames are), cached by value, or reused by the caller as the thing they gave? If we do not zero it: will the
+   junk be carried from step to step, reach code that reads without masking, or make equal results compare
+   unequal?
+4. **How sure are we?** If nothing depends on the answer, pick the cheaper one and say it is tentative. Do not add
+   machinery to settle a case nobody will meet.
+
+When the questions disagree, questions 2 and 3 outweigh question 1. "This array passes through numerically
+untouched" does not by itself make it carried (see the rescaling case below).
+
+## Worked cases
+
+| Case | Decision | Reasoning |
+|---|---|---|
+| **Projecting a tangent** (`project`). A tangent bundles a frame with variations. | Variations: zero padding. Frame: the object that was given, untouched. | The variations are computed. The frame only rides along because the two are bundled; a caller who asks for a projection does not expect a new frame. Frames are compared by identity in many places, so a "cleaned" frame would be a different tangent space and the result would be useless to the caller. |
+| **Retracting to a new point** (`retract`), and so the result of an optimizer. | Zero padding throughout. | Everything about the returned point is new. Left alone, the start's junk would ride through every iterate into the result. |
+| **Rescaling the coordinates of a tensor** (`ut3_unscale_coordinates`). Only the Tucker cores change numerically; the TT cores pass through. | Zero padding throughout, the TT cores included. | The two kinds of core are one unit: one tensor. The contract is "the returned tensor represents the rescaled tensor", not "these arrays come back". Nothing downstream depends on the TT arrays being the caller's. So this is a new object even though half of it was not recomputed. |
+| **Building a tensor from a tangent** (`to_ut3`). The result is assembled from the frame and the variations. | Zero padding throughout. | Assembled from inputs is not the same as carried: the result is a new tensor that nobody handed us. |
+| **A model given the caller's frame** (`local_model(frame=F)`). | `model.frame` is `F` itself; the tangents the model returns are at `F`. | The model holds the frame for use. Handing back an equal copy would lose the identity that "same tangent space" checks rely on. |
+| **A container of the caller's data** (a batch held by a model; taking a subset of a batch). | Hand the data back as it came. | A holder. Nothing is computed, and the caller's arrays are the caller's. |
+| **Creating a random or zero object** (`randn`, `zeros`). | Zero padding. | Everything is new. (A keyword to keep the raw draw in the padding exists for tests that need junk on purpose.) |
+| **Comparing or measuring** (`corewise_equal`, `allclose`, norms, inner products). | Nothing with padding is returned; they read the real slots only. | This is the *reading* rule, not a zeroing decision. An object with `nan` in its padding equals itself. |
+| **A guard that compares two frames.** | It may mask copies in order to compare; it never changes the frames. | Reading again. The guard's job is to answer a question, not to hand anything back. |
+| **Borderline: an output that echoes an input back** (the sampling engine's echo of the caller's sample). | Carried in principle. Today it is a zeroed copy on the uniform layer, and that is left as it is, tentatively. | Nothing in the library uses the echo, and nothing breaks either way. Question 4: not worth machinery; revisit if it ever matters. |
+
+## When you change what a function zeroes
+
+- Say it in the docstring in one clause ("at `v`'s frame, the same object"; "a new point: zero padding").
+- Look for tests that used the old behaviour as their source of junk. A test of junk handling should make its junk
+  explicitly; one that relied on a constructor's leftover padding will keep passing after the change and test
+  nothing.
+- If the function is on the uniform sampling surface, it has a row in `tests/test_junk_coverage.py`; a row can
+  check both "this padding is zero" and "this piece is the given object".
+
+## When it is not clear
+
+Write down the pieces of the output, answer the four questions for each, and say where they disagree. Then ask.
+Record the answer with how firmly it is held; an answer given tentatively is not a precedent.
