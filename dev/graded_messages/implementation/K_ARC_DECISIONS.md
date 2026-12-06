@@ -1907,3 +1907,13 @@ Disk: 19 GB free now (8 GB when the session stopped).
      reviewing agent. Noted, not touched: `utv_to_ut3`'s docstring says the appended boundary mask slots are
      "FULL ones" where the code appends zeros (for P19); `UNIFORM_COREWISE.randn`'s padding (asked of the
      maintainer). For P19: `UNIFORM_COREWISE.project(v)` no longer returns the object `v` itself.
+204. **The maintainer's answers to four open points** (2026-12-05, 18:39 CT). (1) "Please update UNIFORM_COREWISE.randn
+     to zero out junk slots at the next available convenience": started at once as a few-line fix on the short
+     branch `randn-padding`. (2) "In the remainder of this session, you can use judgement about when to use a
+     reviewer and when not to." (3) `model.batch` carrying the caller's batch object: he is not sure and asked
+     for the pros and cons; given to him with a recommendation to leave it (nothing compares batches by identity,
+     so neither of his two tests calls for it). (4) The process discussion moves to a new session, "to develop new
+     process there, then test it out on the remaining Part 1 slices"; a handoff for that session is written:
+     `dev/PROCESS_HANDOFF.md` (his statement in his words, the orchestrator's account with numbers, what the last
+     day's light pieces showed, open questions; observations, not rules). His intention for this session: "to
+     finish our current slices, then do some cleanup."
