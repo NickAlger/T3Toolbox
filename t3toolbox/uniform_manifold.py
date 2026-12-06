@@ -1165,8 +1165,9 @@ class UniformCorewiseGeometry:
             stack_shape:  typ.Tuple[int, ...] = (),   # extra tangent stack K
     ) -> UT3Tangent:  # raw random tangent at frame (ungauged)
         """Random tangent at ``frame``: raw i.i.d. ``N(0, 1)`` variation supercores (the natural corewise
-        Gaussian; no gauge projection). ``stack_shape`` is the extra outer tangent stack ``K``."""
-        return UT3Tangent(frame, _randn_variations_at(frame, stack_shape))
+        Gaussian; no gauge projection), at ``frame`` (the same object), with the padding zero (through
+        :py:meth:`project`). ``stack_shape`` is the extra outer tangent stack ``K``."""
+        return self.project(UT3Tangent(frame, _randn_variations_at(frame, stack_shape)))
 
     def randn_like(
             self,
