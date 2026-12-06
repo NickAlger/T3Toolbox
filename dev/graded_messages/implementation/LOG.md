@@ -2034,3 +2034,6 @@ One line (`K_ARC_DECISIONS.md` 204, 206; `padding_gaps/RANDN.md`). Suite 2,093 p
 subtests. **The pieces ordered by the maintainer after K7 are done** (the corewise mask; the doubled `allclose`;
 `local_model(frame=F)`; the padding gaps; `randn`). A handoff on process for another session:
 `dev/PROCESS_HANDOFF.md`.
+
+The `randn` fix's CI (`402ee628`): green on both legs, the examples and the docs. Open after it (`K_ARC_DECISIONS.md`
+207): a survey of the tests that took their junk from `randn`, and an option on the uniform `randn`s not to zero.
