@@ -1974,3 +1974,11 @@ Disk: 19 GB free now (8 GB when the session stopped).
      not really any bad consequences of choosing the wrong one." The two are merged into one question about what a
      wrong choice would cost, with those two cases; the echo row points at the first case and the `randn` row at
      the second.
+212. **The maintainer on the `randn` keyword's scope** (2026-12-05, 19:57 CT): "I agree with both recommendations for
+     the randn keyword. Medium confidence. Not precedent." So: `zero_padding: bool = True` on all the uniform
+     random constructors of tangents and variations (the corewise, manifold and shared uniform geometries' `randn`
+     and `randn_like`; `UT3Variations.randn` and `randn_like`, which return junk today and zero by default
+     after); with `False` the padding keeps the raw draw. The ragged geometries do not take the keyword; a test
+     that loops over both layers passes it only when the geometry is uniform. Then the three test groups weakened
+     today get their junk back through it, and the four tests that take junk from `UT3Variations.randn` pass
+     `False`. Light: one implementer, the suite once.
