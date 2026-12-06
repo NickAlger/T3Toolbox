@@ -11,7 +11,7 @@ from P4a on: a slice must not add a failure. `P0_BASELINE.md` is the cloud works
   pytest-subtests absent, sphinx 9.0.4, sphinx-autoapi 3.8.0, pydata-sphinx-theme 0.20.0, myst-parser 5.1.0`
   (`versions.py`; the conda environment `t3toolbox`, the twin of CI's current leg). pytest 9 reports `subTest`
   failures itself, so `pytest-subtests` is not needed here.
-- The command: `PATH=/home/nick/miniconda3/envs/t3toolbox/bin:$PATH dev/graded_messages/implementation/run_gate.sh -n 3
+- The command: `PATH=/home/nick/miniconda3/envs/t3toolbox/bin:$PATH dev/refactor/tools/run_gate.sh -n 3
   -l <logdir>`, nothing else running.
 
 ## The result: every step passes

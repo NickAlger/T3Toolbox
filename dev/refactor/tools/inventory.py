@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Inventory of the references to the names that Part 1 of the graded-messages refactor changes or removes.
 
-    python3 dev/graded_messages/implementation/inventory.py                    # the summary tables (markdown)
-    python3 dev/graded_messages/implementation/inventory.py --lines --name tv_probe --kind call
-    python3 dev/graded_messages/implementation/inventory.py --lines --group method --file tests/test_dispatch.py
-    python3 dev/graded_messages/implementation/inventory.py --count --name dense_probe --kind call --by file
-    python3 dev/graded_messages/implementation/inventory.py --freeze           # P0 only: (re)write inventory_names.json
+    python3 dev/refactor/tools/inventory.py                    # the summary tables (markdown)
+    python3 dev/refactor/tools/inventory.py --lines --name tv_probe --kind call
+    python3 dev/refactor/tools/inventory.py --lines --group method --file tests/test_dispatch.py
+    python3 dev/refactor/tools/inventory.py --count --name dense_probe --kind call --by file
+    python3 dev/refactor/tools/inventory.py --freeze           # P0 only: (re)write inventory_names.json
 
 It is static: it reads the files and never imports the library. It needs only the standard library.
 

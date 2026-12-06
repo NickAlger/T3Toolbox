@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith('--')]
-REPO = pathlib.Path(ARGS[0]) if ARGS else pathlib.Path(__file__).resolve().parents[4]
+REPO = pathlib.Path(ARGS[0]) if ARGS else pathlib.Path(__file__).resolve().parents[3]
 BASE = sys.argv[sys.argv.index('--base') + 1] if '--base' in sys.argv else '282b46a9'
 EXEMPT = {'t3toolbox/backend/sampling_definitions.py'}
 

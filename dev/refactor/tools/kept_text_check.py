@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..', '..'))
+REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 
 
 def statements(source):
