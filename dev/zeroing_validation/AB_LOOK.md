@@ -52,3 +52,26 @@ variations, about the cost of the sum itself; there are no internal callers. R2:
 - R2: no test can fail today (a docstring change). The callers' guarantee is covered indirectly by `test_junk_coverage`'s
   `LocalModel.retract` and `newton_cg` rows (the uniform retraction is `ut3svd`) and by the grouped
   `test_sharing.test_grouped_ut3svd_garbage_robust`; I found no direct junk test of the unshared `ut3svd`.
+
+## Done (2026-12-05, branch `padding-ab`, uncommitted)
+
+**Sizes.** Library: 4 files, +15/-8 lines (code: 1 line in `ufv_variations_sum_stack`, 1 in `ut3_squash_tails`,
+2 + 2 in left/right orthogonalize; the rest comments and the `ut3svd_supercores` / `_ut3svd_shared_supercores`
+docstring, "zero padding in" for both supercores). Tests: +46 lines in 3 files (`test_new_tensors_come_out_with_zero_padding`
+with 72 subtests; `test_sum_stack_over_varying_masks_ignores_garbage`; 4 `FRONTEND` rows in `test_junk_coverage.py`).
+All new tests and rows fail on the branch's HEAD library and pass after.
+
+**Measurements** (`measure.py`/`compare.py`, HEAD against the working tree). Clean padding in: every output bitwise
+the same, numpy and jax; `newton_cg` on `UNIFORM_MANIFOLD` (4 steps, numpy and jax) and `norm()` bitwise the same.
+Finite junk in: every fixed item's whole output now bitwise equal to the clean call's (before: R1 real slots off by
+2.1e3 at scale 7.8; J1/J3/J4/J5 the inputs' junk in the Tucker padding). R2 unchanged by design (stated precondition).
+
+**Gate.** Doctests of the 4 changed modules (5) and of `uniform_tucker_tensor_train` / `uniform_frame_variations_format`
+(25): pass. Changed test files alone: 62 / 82 / 7 passed (473 / 67 / 119 subtests). Full suite (`-v -n 2`):
+2,097 passed, 7 skipped, 1 xfailed, 96,330 subtests (before: 2,095 / 96,254; the difference is the 2 new tests and
+72 + 4 new subtests). Slow tier, serial, both files: 52 passed, 13,076 subtests (26.5 min). Floor env (`tttt`):
+the 3 changed test files pass (62 / 82 / 7).
+
+**Release-notes sentence.** Uniform `UT3Variations.sum_stack` no longer lets one stack element's padding leak into
+the sum when the stack's ranks vary, and uniform `+`, `-`, `sum_stack`, `squash_tails` and
+`left/right_orthogonalize_tt_cores` now return zero padding in the Tucker supercore instead of carrying the inputs'.

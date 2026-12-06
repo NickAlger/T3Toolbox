@@ -2048,3 +2048,16 @@ Suite 2,095 passed, 7 skipped, 1 xfailed, 96,254 subtests. With it lands the con
 `dev/zeroing_validation/`; silent on the masking mechanism, which is an open question:
 `dev/OPEN_QUESTION_masking_mechanism.md`). **Carried for P19:** "Changed": `UT3Variations.randn` / `randn_like`
 return zero padding by default; "Added": the keyword.
+
+The keyword's CI (`6ade2284`, records `4f92179c`): green on both legs, the examples and the docs (which build the
+new contributor page).
+
+### Fixes from the survey of the library against the zeroing guidelines (2026-12-05)
+
+`dev/zeroing_validation/LIBRARY_SURVEY.md`, `AB_LOOK.md`; `K_ARC_DECISIONS.md` 217, 219, 222. `UT3Variations.sum_stack`
+masks before it sums; uniform tensor `+`, `-`, `sum_stack`, `squash_tails` and the TT orthogonalization sweeps
+return zero Tucker padding; `ut3svd_supercores` states its precondition. Through the existing product masks: the
+mechanism is an open question (`dev/OPEN_QUESTION_masking_mechanism.md`), and `nan` / `inf` in a core's padding wait
+on it. Suite 2,097 passed, 7 skipped, 1 xfailed, 96,330 subtests; the slow tier (both files) 52 passed.
+**Carried for P19:** "Fixed": `UT3Variations.sum_stack` over a stack whose ranks vary read the padding; "Changed":
+those tensor operations return zero Tucker padding where they carried the inputs'.
