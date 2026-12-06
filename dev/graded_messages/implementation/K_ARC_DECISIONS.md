@@ -1907,3 +1907,25 @@ Disk: 19 GB free now (8 GB when the session stopped).
      reviewing agent. Noted, not touched: `utv_to_ut3`'s docstring says the appended boundary mask slots are
      "FULL ones" where the code appends zeros (for P19); `UNIFORM_COREWISE.randn`'s padding (asked of the
      maintainer). For P19: `UNIFORM_COREWISE.project(v)` no longer returns the object `v` itself.
+204. **The maintainer's answers to four open points** (2026-12-05, 18:39 CT). (1) "Please update UNIFORM_COREWISE.randn
+     to zero out junk slots at the next available convenience": started at once as a few-line fix on the short
+     branch `randn-padding`. (2) "In the remainder of this session, you can use judgement about when to use a
+     reviewer and when not to." (3) `model.batch` carrying the caller's batch object: he is not sure and asked
+     for the pros and cons; given to him with a recommendation to leave it (nothing compares batches by identity,
+     so neither of his two tests calls for it). (4) The process discussion moves to a new session, "to develop new
+     process there, then test it out on the remaining Part 1 slices"; a handoff for that session is written:
+     `dev/PROCESS_HANDOFF.md` (his statement in his words, the orchestrator's account with numbers, what the last
+     day's light pieces showed, open questions; observations, not rules). His intention for this session: "to
+     finish our current slices, then do some cleanup."
+205. **`model.batch` is left as it is** (2026-12-05, 19:10 CT). The maintainer asked whether the local model is
+     better understood as a container that holds the batch or as something that computes or transforms it, his
+     lean being to leave it if it is a holder. It is a holder: the model keeps the caller's arrays as given and
+     computes from them; `model.batch` hands back those same arrays in a rebuilt wrapper (measured by the survey).
+     So nothing new is returned and nothing carried is altered; no change. A lean, not a rule.
+206. **`UNIFORM_COREWISE.randn` returns zero padding** (2026-12-05, 19:12 CT; entry 204): one line (it goes through
+     `project`, as the manifold twin does); the real slots unchanged for the same seed; a new test, and the test
+     of `project` repaired (its input had become clean, so its check of the padding tested nothing: found by the
+     implementer). The suite once (2,093 passed, 96,243 subtests). Read by the orchestrator; no reviewing agent
+     (entry 204, his second answer). With this, the pieces the maintainer ordered after K7 are done: the corewise
+     mask, the doubled `allclose`, the local model's frame, the padding gaps, `randn`. Next, in his words: "some
+     cleanup", to be defined by him; the process discussion goes to another session (`dev/PROCESS_HANDOFF.md`).

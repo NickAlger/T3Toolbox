@@ -2025,3 +2025,12 @@ result has zero padding, what is carried is returned untouched. The uniform core
 select their results; the corewise `project` returns the given frame object with selected variations; the
 registry's four known-gap rows are ordinary rows. Suite 2,092 passed, 7 skipped, 1 xfailed, 96,239 subtests; the
 slow tier 85 passed.
+
+The padding gaps' CI (`d8bc281f`): green on both legs, the examples and the docs.
+
+### `UNIFORM_COREWISE.randn` returns zero padding (2026-12-05)
+
+One line (`K_ARC_DECISIONS.md` 204, 206; `padding_gaps/RANDN.md`). Suite 2,093 passed, 7 skipped, 1 xfailed, 96,243
+subtests. **The pieces ordered by the maintainer after K7 are done** (the corewise mask; the doubled `allclose`;
+`local_model(frame=F)`; the padding gaps; `randn`). A handoff on process for another session:
+`dev/PROCESS_HANDOFF.md`.
