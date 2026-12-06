@@ -2089,3 +2089,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      subtests (the recorded run plus the 2 new tests); the oracle sweep's slow tier 7 passed; the floor on the
      four changed test files. Not run: the slow tier of `tests/backend/test_uniform_curvature.py` (it runs with
      the next piece's gate).
+222. **Fixes A and B accepted on the orchestrator's reading** (2026-12-05, 22:24 CT; entry 219;
+     `dev/zeroing_validation/AB_LOOK.md`). Six lines of code and a docstring, through the mask functions the
+     modules already call (a product; no selection, no helper): `ufv_variations_sum_stack` masks its input before
+     summing (when a stack's masks vary, one element's padding was summed into a real slot of the result: off by
+     2.1e3 on values of size 8 in the measurement); `ut3_squash_tails` returns the masked Tucker supercore it
+     already computed (so tensor `+`, `-`, `sum_stack` and `squash_tails` return zero Tucker padding); the
+     uniform left and right TT orthogonalization likewise; `ut3svd_supercores` (and the private shared twin)
+     states its precondition for both supercores in the docstring (a raw primitive that is not given the input's
+     rank masks; its callers mask both). Clean padding in: every output bitwise as before, numpy and jax, a
+     `newton_cg` run included. Finite junk in: the output of the clean call. Tests: one with 72 subtests on the
+     tensor operations, one on `sum_stack` over varying masks, four rows in the junk registry; each fails
+     before and passes after. No reviewer (entry 205): small, read in full, measured both ways. Gate: suite 2,097
+     passed, 7 skipped, 1 xfailed, 96,330 subtests; the slow tier with the release command on both files 52
+     passed; the floor on the three changed test files. Left as decided: the survey's lean cases; `nan` and `inf`
+     in core padding (the open question on the mechanism).

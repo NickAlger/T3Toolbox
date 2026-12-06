@@ -216,6 +216,9 @@ def ufv_variations_sum_stack(
         if not -n_stack <= axis < n_stack:
             raise ValueError('sum_stack: axis %d out of range for %d stack axes' % (axis, n_stack))
         stack_axes = (1 + axis % n_stack,)
+    # Mask on entry: a slot that is padding in one stack element may be real in another (the masks OR), so
+    # an element's padding would otherwise be summed into a real slot of the result.
+    tkv, ttv = ufv_masking.ufv_apply_variations_masks(data)
     new_tkv = xnp.sum(tkv, axis=stack_axes)
     new_ttv = xnp.sum(ttv, axis=stack_axes)
     new_masks = tuple(np.any(m, axis=stack_axes) for m in masks)   # host np: OR the real slots over the stack

@@ -321,7 +321,7 @@ def _raw_sweep_step_masks(
 def ut3svd_supercores(
         cores: typ.Tuple[
             NDArray,  # tucker_supercore (assumed masked)
-            NDArray,  # tt_supercore
+            NDArray,  # tt_supercore     (assumed masked)
         ],
         rank_truncation_masks: typ.Tuple[
             NDArray,  # tucker_edge_mask -- prefix truncation masks
@@ -341,6 +341,9 @@ def ut3svd_supercores(
     """The T3-SVD sweep: orthogonalize, then a left-to-right scan that SVDs each Tucker/TT edge, pads the
     factors back to the padded size, and multiplies by the prefix truncation masks. Operates at the input
     padded ``(n, r)``; :py:func:`ut3svd` builds the masks and shrinks afterward.
+
+    A raw primitive: **zero padding in** -- both supercores must be masked (as :py:func:`ut3svd` does with
+    ``ut3_masking.ut3_apply_masks``); nonzero padding changes the result.
 
     ``skip_orthogonalization=True`` assumes the input is already right-orthogonal (Tucker down-orthogonal,
     TT right-orthogonal -- the gauge the L->R scan needs) and skips the orthogonalization passes. Silently
@@ -475,7 +478,7 @@ def _ut3svd_shared_step_pad_safe(
 def _ut3svd_shared_supercores(
         cores: typ.Tuple[
             NDArray,  # tucker_supercore (assumed masked; factors tied within groups on real content)
-            NDArray,  # tt_supercore
+            NDArray,  # tt_supercore     (assumed masked)
         ],
         rank_truncation_masks: typ.Tuple[
             NDArray,  # tucker_edge_mask -- prefix cap masks; equal within groups (validated upstream)
