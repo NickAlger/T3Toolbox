@@ -8,17 +8,16 @@ The uniform mirror of the ragged ``T3Tangent`` sampling frontend. The functions 
 their transposes take the ragged ``tv_*`` signatures, with every per-mode argument packed (the input jets one array
 ``(d,)+F_in+W+(N,)``, the entries index one integer array ``(d,)+W``, a probe ``c`` one array ``(d,)+F+W+[K]+C+(N,)``),
 and are one call of the engine (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`) on the frame's
-six elements: the engine selects away the padding of the frame, of **the variations, with the frame's masks** (the
-variations' own masks are not read; a uniform tangent's variation masks are the frame's gauge masks) and of the
-sample, and of every output. A ragged frame is refused, naming the ragged twin; ``utv_probe`` returns the packed
+six elements: the engine masks the frame, **the variations, with the frame's masks** (the
+variations' own masks are not read; a uniform tangent's variation masks are the frame's gauge masks), the
+sample, and every output. A ragged frame is refused, naming the ragged twin; ``utv_probe`` returns the packed
 form. **A packed array carries no mode sizes:** one packed for other mode sizes at the same ``N`` is accepted with no
 error and read wrongly; check the ragged data first (:py:mod:`~t3toolbox.backend.sampling.packing`'s checkers), or use the
 frontend's ``PackedVectors``, which carries them and is checked.
 
 These are the bare Jacobian ``𝒥`` (no gauge projector ``Π``) and its transpose ``𝒥ᵀ``. The transposes attach the
 result tangent's variation masks (the frame's gauge masks over the new tangent stack) and **re-mask their
-output** with them, so the padded slots come back as exact zeros (one multiply by a host mask; the real block is
-unchanged bit for bit).
+output** with them (the real block is unchanged bit for bit).
 """
 import typing as typ
 
@@ -42,11 +41,11 @@ def utv_probe(
         variations:        typ.Tuple,                    # X, UT3Variations .data: (V, H) read, the frame's masks
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # Jp: P⊗V_i*, packed (d,)+F+W+K+C+(N,), zero padding
+) -> NDArray:                               # Jp: P⊗V_i*, packed (d,)+F+W+K+C+(N,)
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe` (the bare ``J``, no gauge projector): one
     call of the engine on the frame wanting ``Jp``. Only ``variations[:2]`` is read, masked by the FRAME's masks (a
     uniform tangent's variation masks are derived from its frame's; their own are not read). ``ww`` is packed, and
-    so is the result, its padding exactly zero."""
+    so is the result."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_probe', 'probing.tv_probe')
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order,
                                                    variations=tuple(variations[:2]))
@@ -102,10 +101,9 @@ def _remasked_transpose_output(
         frame_data,   # UT3Frame .data
         V_tilde,      # bare transpose-output tucker variation supercore, (d,)+K_new+C+(nU, N)
         H_tilde,      # bare transpose-output tt variation supercore,     (d,)+K_new+C+(rL, nD, rR)
-):  # -> UT3Variations .data: (V_tilde, H_tilde, shape, masks), padding exactly zero
+):  # -> UT3Variations .data: (V_tilde, H_tilde, shape, masks)
     """Attach the result tangent's variation masks (:py:func:`_gauge_masks_over_Knew`) AND re-mask the
-    supercores with them, so the padded slots come back as exact zeros rather than the raw sweep's garbage
-    (the boundary-bond squash, for one, broadcasts into the padded boundary slots). One multiply by a host
+    supercores with them. One multiply by a host
     mask: the real block is unchanged bit for bit, and under jit the masks are folded constants."""
     masks = _gauge_masks_over_Knew(frame_data, V_tilde)
     V_tilde, H_tilde = ufv_masking.ufv_apply_variations_masks((V_tilde, H_tilde, frame_data[4], masks))
@@ -123,8 +121,7 @@ def utv_probe_transpose(
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as ``Jp``
     (``ww`` and ``c`` packed), then the result variation masks attached, the frame's gauge masks broadcast over the new
-    tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``), and the output re-masked with them
-    (exact zero padding)."""
+    tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``), and the output re-masked with them."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_probe_transpose', 'probing.tv_probe_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
@@ -143,7 +140,7 @@ def utv_apply_transpose(
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply_transpose` (the bare ``J^T``, no gauge projector;
     ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as ``Jp``, then the
     result variation masks attached, the frame's gauge masks broadcast over the new tangent stack ``K_new`` (``W+K`` if
-    ``sum_over_samples=False``, else ``K``), and the output re-masked with them (exact zero padding)."""
+    ``sum_over_samples=False``, else ``K``), and the output re-masked with them."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_apply_transpose', 'apply.tv_apply_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
@@ -161,7 +158,7 @@ def utv_entries_transpose(
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as ``Jp``,
     then the result variation masks attached, the frame's gauge masks broadcast over the new tangent stack ``K_new``
-    (``W+K`` if ``sum_over_samples=False``, else ``K``), and the output re-masked with them (exact zero padding)."""
+    (``W+K`` if ``sum_over_samples=False``, else ``K``), and the output re-masked with them."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_entries_transpose', 'entries.tv_entries_transpose')
     held = sampling_variables.HeldVariables(Jp=c)
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,

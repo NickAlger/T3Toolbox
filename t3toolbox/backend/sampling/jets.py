@@ -917,7 +917,7 @@ def _metric(                                                # the data metric's 
     for either weight and 1 for ``gamma``. It checks nothing: its callers check (the engine on entry; the metrics
     and the dual-jet converters of this module, the converters' divisor being ``_metric`` of ones, the diagonal of
     ``M``; the oracle's two sums of the data). Values in a packed ``r_X``'s padding come back multiplied by the
-    weights; masking them is the caller's (the engine's and the oracle's, by selection).'''
+    weights; masking them is the caller's (the engine's and the oracle's).'''
     dtype = _lowest_precision_dtype(xnp, r_X, block_X, full_X)
     if dtype is None:
         dtype = np.dtype(xnp.result_type(float))
@@ -965,8 +965,7 @@ def probe_data_metric(
     packed for the uniform layout, ``(d,) + F + W + [K] + C + (N,)``; the full weight is in the same form, and so is
     the result (a tuple for a tuple or a list). The function is told nothing of the axes between ``F`` and the edge,
     so a stack of directions ``K`` after ``W`` needs nothing for the block weight, and a full weight has an axis of 1
-    for it. It holds no masks: with zero padding in a packed ``r`` and finite padding in its full weight, the result's
-    padding is zero.
+    for it. It holds no masks: it computes on the padded slots like any others.
 
     **What raises** (structural, so also under ``jax.jit``): a jet shape that is not a tuple of nonnegative integers (a
     ``TypeError``; a negative entry, a ``ValueError``); an ``r`` with no mode, or an array of ``r`` that does not lead
@@ -1660,9 +1659,7 @@ def affine_jet(
     itself. The dtype is the one the point and the directions promote to. It checks only what it needs to stack: each
     direction has the form and the shapes of ``ww``.
 
-    It holds no masks: on vectors packed for the uniform layout each padded slot of the result is the matching slot of
-    the point or of a direction, so with zero padding in, the result's padding is zero (and junk in a padding stays in
-    the padding: it reaches no real slot).
+    It holds no masks: it computes on the padded slots like any others.
 
     Parameters
     ----------

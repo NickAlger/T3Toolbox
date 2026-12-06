@@ -120,9 +120,8 @@ the full review process (proposal, critic, implementation, review, gates)" (Nick
 - The sampling audit's decisions 3 and 4 (corewise sampling as point methods or as tangent operations of `COREWISE`;
   the name "Hessian" for `*_corewise_hessian`), pending since 2026-11-22. The audit advised deciding before P17. They
   shape P19's naming pages, how the pages present the corewise functions, and the `t3_corewise_frame` check-in.
-- The masking mechanism (multiply or select; `dev/OPEN_QUESTION_masking_mechanism.md`). It decides how P19 words the
-  "finite padding" contract on several pages.
-- Whether `CLAUDE.md` gets the pointer to that open question now or in P19.
+- (Answered 2026-12-06: the padding is don't-care junk and there is no rule on the masking method; the released
+  wording of the equivalence contract stands. `09_DECISIONS.md`, C.10.)
 - For P19's mathematical note: the base point's arrows (the maintainer's "I think"), and where an index goes in a
   formula (`ν` with subscript `L,3`, Claude's choice, never confirmed).
 
@@ -530,7 +529,7 @@ other place is generated from it or tested against it.
 - **It ends** with its part of the old P20's search for deleted names (the pages' prose), and with a short note to
   the maintainer listing every remaining use of `t3_corewise_frame` and `ut3_corewise_frame` (section 7.1).
 - **Since the plan was written**: every name must be today's; the M and K arcs added pages the plan does not list
-  (`docs/contributor/contractions_internals.md`, `docs/contributor/padding_zeroing_guidelines.md`); the plan's
+  (`docs/contributor/contractions_internals.md`); the plan's
   data-space rule of `GM/DATA_METRIC_PLAN.md` §2 and its single weight are superseded — document the current rule
   (S06 C; S13 #6; S16 #30).
 - Acceptance: the gate (pages run one by one; Sphinx `-W` with 0 warnings); the how-do-I guard and `-W` re-run after
@@ -619,13 +618,12 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
     non-array member of a ragged probe or apply sample (engine, every ragged sampling function, the oracle); a number
     or 0-d member on the oracle's own sums. The rescalings' refusals need no line (the rescalings are new on the
     branch). Changed words: E7, E8, E9, C3, C4c, C8, G-1 (old and new in `IMPL/K7_partD_HANDOVER.md` §5) (S21 #6).
-22. The last day's padding behaviour: uniform `corewise_equal` reads the real slots only; `allclose` on
-    `UT3Variations`, `UT3Weights`, `UT3FrameWeights`, `UT3Tangent`, and the tangent's `corewise_norm`/`corewise_inner`
-    and the geometries' `inner`, no longer return `False`/`nan` for `nan`/`inf` padding; `local_model(..., frame=F)`
-    keeps `F`; `UNIFORM_COREWISE.retract`/`project` and `UT3Tangent.to_ut3` return zero padding, and
-    `UNIFORM_COREWISE.project(v)` no longer returns `v` itself; `UT3Variations.randn`/`randn_like` zero the padding by
-    default; `UNIFORM_COREWISE.randn` too; tensor `+`, `-`, `sum_stack`, `squash_tails` and the left/right TT
-    orthogonalizations return zero Tucker padding. Text drafted in `IMPL/corewise_mask/HANDOVER.md`,
+22. The last day's changes of behaviour: uniform `corewise_equal`, `allclose` on `UT3Variations`, `UT3Weights`,
+    `UT3FrameWeights`, `UT3Tangent`, the tangent's `corewise_norm`/`corewise_inner` and the geometries' `inner` read
+    the real slots only; `local_model(..., frame=F)` keeps `F`; `UNIFORM_COREWISE.project(v)` no longer returns `v`
+    itself; `UT3Variations.randn`/`randn_like` and `UNIFORM_COREWISE.randn` take `zero_padding=`. (What these
+    functions leave in their padding is not documented as a promise: the padding rules were withdrawn on
+    2026-12-06.) Text drafted in `IMPL/corewise_mask/HANDOVER.md`,
     `IMPL/carried_frame/LOOK.md`, `IMPL/padding_gaps/LOOK.md`, `IMPL/padding_gaps/RANDN_KEYWORD.md`,
     `dev/archive/consolidation_2026-12-05/zeroing_validation/AB_LOOK.md` (S23 D; S02 #33-35; S21 #10).
 23. `adam`: "takes the same steps up to its `eps` (relative ~1e-10 on COREWISE); on a manifold geometry its iterates
@@ -801,8 +799,7 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
 60. **`docs/uniform_equivalence_contract.md`**: the vector-I/O section's contract becomes
     `unpack(op_uniform(pack(v))) == op_ragged(v)`, "up to zero coefficients" (S16 #9; S15 #21); O-45's sentence: the
     slots along a jet axis are data, never don't-care (S03 #41; S07 #13); `sumsq_over_probes` at 115 [checked]
-    (S17 #6). Survey 19 also names a section titled "packedness mirror" — not found by grep; check (S19 #18). If the
-    masking question is answered "select", the finite-padding paragraph (about 118) changes (09) (S23 B).
+    (S17 #6). Survey 19 also names a section titled "packedness mirror" — not found by grep; check (S19 #18). (S23 B).
 
 #### 6.7 Pages with stale passages
 
@@ -848,15 +845,8 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
 76. Frontend `t3toolbox/fitting.py:7` (`½‖ω⊙(S(X) − y)‖²`) and the undefined `ω` elsewhere: `fitting.py` (7, 466 when
     listed), `t3toolbox/optimizers.py` (637, 643, 713), `backend/geometry.py` (492, 497, 641, 1058 when listed)
     [checked for `fitting.py:7` and `optimizers.py`] (S14 #7; S18 #14; S02 #17).
-77. The engine's `'w'` echo contradicts itself: `sampling_variables.py:208, 741, 1687` say "the sample as given";
-    `:353, 1597` say "its padding zero". Correct per KAD 199 ("in the documentation slice") [checked] (S21 #9;
-    S23 D).
-78. The plain-rule sentences (14 groups in `IMPL/JUNK_RULE_SURVEY.md`, "Sentences that state the plain rule") should
-    say "every **new** output has zero padding; what is carried is returned as given", following KAD 198 and
-    `docs/contributor/padding_zeroing_guidelines.md`, not "anything that passes through". Seen at `HEAD`:
-    `docs/contributor/testing_strategy.md` (its K7 section), `t3toolbox/uniform_tucker_tensor_train.py:82` ("every
-    `PackedVectors` the library returns has zeros there"), `tests/test_junk_coverage.py`'s module docstring ("the same
-    outputs, bitwise") [checked for line 82; others per S21] (S21 #9).
+77. (Done 2026-12-06: the docstrings' sentences about what is in the padding were removed with the padding rules.)
+78. (Withdrawn 2026-12-06 with the padding rules: no sentence states a rule for output padding any more.)
 79. `backend/utv_operations.py:201`: `utv_to_ut3`'s docstring says the appended boundary mask slots are "FULL ones";
     the code appends zeros (KAD 203) [checked] (S21 #10; S23 D; S27 oddity 12).
 80. `fitting._require_at_frame` (`t3toolbox/fitting.py:689`) opens with "NUMERICAL frame compare"; it is partly
@@ -920,8 +910,7 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
     "Frontend-only for now (a backend mirror … is deferred)" → the backend's checkers (the backend has no safe mode,
     Nick 2026-11-16); the sampling section; the shipped surface; the module list (S06 C; S07 #11, #14). Minor: the
     `fit(...)` facade is "Deferred to 1.1", an old version naming [placement uncertain] (S26 O-23).
-97. `CLAUDE.md` open questions: add `dev/OPEN_QUESTION_masking_mechanism.md` (when: 09); and
-    `dev/OPEN_QUESTION_extension_surface.md`, named open at line 46, is to be given its resolution (`TD` row 3.4: the
+97. `CLAUDE.md` open questions: `dev/OPEN_QUESTION_extension_surface.md`, named open at line 46, is to be given its resolution (`TD` row 3.4: the
     oracle) and archived. The how-do-I pages note that forward-only probing ("not hypothetical") and their page idea
     17 still lean on that question, so confirm the resolution with the maintainer before archiving (S03 #33;
     S26 O-39; S04 #38; S24 5.2).
@@ -955,8 +944,8 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
      `ambient_derivative_transpose_note.md` (13 and more); `batching_internals.md` (66); `verification_records.md`
      (87; product masking); `weighted_internals.md` (product masking); `refactoring_methodology.md` (one old name)
      (S06 C; S17 #6; S20 #3; S27 §4).
-108. `docs/contributor/testing_strategy.md`: hostile fixtures and the coverage test (done in K7, per its commit);
-     the plain-rule sentences (item 78); the selection/multiplication split already at 76-80 (S16 #13; S20 #3).
+108. `docs/contributor/testing_strategy.md`: (done 2026-12-06: its K-arc section on junk was removed and the page is
+     back to its released wording on padding).
 109. Durable test lessons from the M arc, to promote to the contributor guide (the routing rule) [placement
      uncertain]: perturbing a zero-padded shared restart without an exact tie makes both layers fail, so ties must be
      exact by construction (`t3_tie_tucker_factors`); step-count tests cannot see the `K_{grad f}` curvature term,
@@ -982,8 +971,8 @@ index as one array, a uniform call given a ragged sample, or a single `weight=`.
 
 - Write the current rule, not the plans' superseded ones (`PART1_PLAN.md`, `DATA_METRIC_PLAN.md`, the notes before
   the packing rulings) (S16 #30; S13 #6). Use `P` for the jet group, never `J` (S08 #12).
-- A guidance page that has been validated (`docs/contributor/padding_zeroing_guidelines.md`) is not amended with
-  each new case; fix the case, leave the page (the maintainer's rule; firmness not recorded).
+- A guidance page that has been validated is not amended with each new case; fix the case, leave the page (the
+  maintainer's rule; firmness not recorded).
 - Sphinx: a numpydoc parameter type written as a tuple, e.g. `(tucker_supercore, tt_supercore, shape, masks)`, is
   parsed as cross-references and fails `-W`; write `x: tuple` and spell the tuple in the text (S09 #36). Page doctests
   need a blank line before the closing fence (`CLAUDE.md`). Run the pages one by one (the gate does; CI stops at the
@@ -1088,10 +1077,9 @@ as K0 (`282b46a9`, 2026-11-25), without that check-in.
 24. Dispatch coverage: `tests/test_dispatch.py` has no rows for `PackedVectors` or the frontend batch under `jit`
     (covered in `test_packed_frontend`); more generally, check that every new public backend function has a dispatch
     row (the house rule) [unknown] (S19 #30; S04 #21).
-25. Optional test hygiene from K7 and the last day: fold the 16 test files' private junk helpers (`_corrupt`,
-    `junked`, `packed_with_garbage`, `GARBAGE`) into `tests/_hostile.py`; a hostile-junk helper for tests whose
-    subject is the padding (N(0,1) junk can hide a leak under a tolerance; `zero_padding=False` was used instead); a
-    direct junk test of the unshared `ut3svd` [not checked] [placement uncertain] (S21 #27; S23 F).
+25. Optional test hygiene: fold the 16 test files' private junk helpers (`_corrupt`, `junked`,
+    `packed_with_garbage`, `GARBAGE`) into `tests/_junk.py` (finite junk); a direct junk test of the unshared
+    `ut3svd` [not checked] [placement uncertain] (S21 #27; S23 F).
 26. P10 asked that P11's sharding test include the unsummed blocks (`sum_over_samples=False`); the sharding test has
     none (each unsummed literal is swept by the contract tests) [checked] [placement uncertain] (S11 #15).
 27. Optional: 372 test lines exceed 120 columns; no rule sets a width for tests (KAD 111) [placement uncertain]
@@ -1140,12 +1128,9 @@ as K0 (`282b46a9`, 2026-11-25), without that check-in.
 - Recorded limitations, not to be "fixed" without a decision: a sample with no jet axes, given at a jet shape, has its
   first `W` axis scaled as a jet axis by the direction rescalings (not closable without `len(W)`); a bare packed array
   built for other mode sizes at the same `N` is accepted by the uniform backend and read wrongly (only the frontend
-  closes it); a `None` leaf in a `mask=` tree is accepted silently; what K7's lean guard does not catch (inline-built
-  tests, paths no registered case runs, a new module until registered); `take` passes the caller's padding through
-  (it is a holder, KAD 200); the frontend `LeastSquaresBatch` constructor accepts any member kind until `check` or the
+  closes it); a `None` leaf in a `mask=` tree is accepted silently; the frontend `LeastSquaresBatch` constructor accepts any member kind until `check` or the
   model's build (S02 #80-82; S21 #19-23; S20 #10; S23 F; S01 #26).
-- Test practice from K5: a gate test across `W` uses `W ≥ 5`; hostile tests that pin selection run on numpy (under jax
-  the old product did not leak store junk) (S20 #12, #13). The dense reference accepts a probe full weight whose modes
+- Test practice from K5: a gate test across `W` uses `W ≥ 5` (S20 #12, #13). The dense reference accepts a probe full weight whose modes
   disagree in their size-1 `W` pattern while the engine refuses it; test that as a refusal on its own; keep the
   reference independent of the engine (S22 #32, #33; S18 #21).
 
@@ -1170,9 +1155,9 @@ as K0 (`282b46a9`, 2026-11-25), without that check-in.
   pages also comes after Part 1.
 - **The backlog** (a possible Part 3, considered after Parts 1 and 2: re-gauging for corewise optimization, an
   accurate norm of a difference, the `vmap` repair on old jax, float32 end to end, a `sample_weight` factor, the
-  upstream cleanups of the packing investigation, the rest of the uniform library's padding audit) and the
+  upstream cleanups of the packing investigation) and the
   simplification pass: `08_ROADMAP.md`.
-- **Questions for the maintainer** (audit decisions 3 and 4, the masking mechanism, the process questions, the fate of
+- **Questions for the maintainer** (audit decisions 3 and 4, the process questions, the fate of
   the old Claude doc, the side branches): `09_DECISIONS.md`.
 - The draft PR #26 is not to be merged before Parts 1 and 2 are done (PLAN:2811).
 

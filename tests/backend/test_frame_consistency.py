@@ -575,27 +575,6 @@ class TestUniformTwins(unittest.TestCase):
                             ufvo.ufv_centers_consistency_residual(dirty_data, choose(dirty_centers)),
                             ufvo.ufv_centers_consistency_residual(data, choose(centers))))
 
-    def test_a_nan_or_an_inf_in_the_padding_changes_nothing(self):
-        """The padding is don't-care whatever it holds: with every padded slot of the frame and of the centers set
-        to ``nan``, or to ``inf``, each residual is the clean one bit for bit (a mask applied by multiplication
-        would give ``nan * 0 = nan``)."""
-        for C in [(), (3,)]:
-            for value in (np.nan, np.inf, -np.inf):
-                with self.subTest(C=C, value=value):
-                    data, centers, _ = hand_made_uniform(self.rng, C, True)
-                    dirty_data, dirty_centers = add_garbage(data, centers, self.rng)
-                    padding = [a != b for a, b in zip(dirty_data[:4] + dirty_centers, data[:4] + centers)]
-                    poisoned = [np.where(pad, value, sc) for sc, pad in zip(data[:4] + centers, padding)]
-                    self.assertTrue(all(np.any(~np.isfinite(sc)) for sc in poisoned))
-                    bad_data, bad_centers = tuple(poisoned[:4]) + data[4:], tuple(poisoned[4:])
-                    self.assertTrue(np.array_equal(ufvo.ufv_frame_consistency_residual(bad_data),
-                                                   ufvo.ufv_frame_consistency_residual(data)))
-                    for pick in ((0, 1), (0, None), (None, 1)):
-                        choose = lambda both: tuple(None if ii is None else both[ii] for ii in pick)
-                        self.assertTrue(np.array_equal(
-                            ufvo.ufv_centers_consistency_residual(bad_data, choose(bad_centers)),
-                            ufvo.ufv_centers_consistency_residual(data, choose(centers))))
-
     def test_a_library_built_uniform_frame_and_its_centers_pass(self):
         """Over the stack matrix: no stack, a stack, a two-axis stack, forced-larger padding, ranks that vary over
         the stack. The uniform frame is gauge-equivalent to the ragged one, not identical, so the residuals are

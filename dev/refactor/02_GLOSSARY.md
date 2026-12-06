@@ -216,12 +216,10 @@ Labels are numbered per document and collide across documents; read each with it
   with dual jets nondegenerately. Data known to a total degree go in the box with weight zero elsewhere.
 - **call type, layout**: manifold (a frame `(D, U, L, R)`, directions as variations) or corewise (a point `(B, G)`);
   ragged or uniform. Both are read off the frame's structure (`frame_form`), never passed.
-- **canonical**: of a packed object, having exactly zero padding. Every packer returns a canonical object.
-- **carried versus made**: Nick's refinement of G2 on 2026-12-05 (decision 191, his words, firmness not recorded;
-  refined by decision 198, firm): what is new in an output gets zero padding; what is carried through, handed back as
-  the same thing (a tangent's frame, a caller's batch), is returned untouched. His two tests: the contract (what the
-  caller expects back as "the same thing") and the practical question (what would break). Written up as guidance, not
-  a rule, in `docs/contributor/padding_zeroing_guidelines.md` (made = transformer, carried = holder).
+- **canonical**: of a packed object, having exactly zero padding (the K arc's word). The packers fill padding with
+  zeros; nothing else is promised about padding since 2026-12-06.
+- **carried versus made**: a distinction of 2026-12-05 for deciding which outputs get zero padding (what a function
+  makes, against what it only hands back). Withdrawn 2026-12-06 with every rule about padding (`09_DECISIONS.md`, C.10).
 - **centers** `(Vc, Hc)`: the point's own cores written into the frame's hole, the second result of
   `t3_orthogonal_representations`. Given `Vc`, the engine reads `z` off `eta` with no sweep through `(D, L)`.
 - **checker**: a backend function that checks and raises (structural) or returns a residual (numerical), and that no
@@ -254,7 +252,8 @@ Labels are numbered per document and collide across documents; read each with it
 - **declared graph**: the engine's knowledge as plain data: for each kind and call type, a tuple of rows
   `Rule(name, step, reads, needs, carries_K, start)` (`_GRAPHS`, six graphs). A row's driver is `'site'` (a map over
   the sites), `'left'` or `'right'` (a sweep), or `'whole'`.
-- **doors**: the functions that hold the masks and select every input on entry and every output on exit: the engine,
+- **doors**: the K arc's word for the functions that hold the masks and mask every input on entry and every output on
+  exit: the engine,
   the oracle's own sums in `LeastSquaresOracle.query`, and `ut3_unscale_coordinates`.
 - **dual jet**: a linear functional on jets, stored turned so that its pairing with a jet is a corner coefficient.
   Every tilde variable is one. Converters `probe_jet_to_dual_jet`, `apply_jet_to_dual_jet` and inverses, backend only.
@@ -306,8 +305,8 @@ Labels are numbered per document and collide across documents; read each with it
 - **`jet_contract`**: `jet_contract(subscripts, *operands, lens, order, over_orders)`, `contract` with the jet group
   multiplying as truncated polynomials. A term is a ride (one jet operand), a product (several, truncated to the box)
   or a readout. `over_orders` is `'scan'` (a `lax.scan` over a partner's coefficients, only when `m = 1`) or `'loop'`.
-- **junk**: whatever sits in padding: finite, or hostile (`inf`, `-inf`, `nan`). Only hostile junk tells masking by
-  selection from masking by multiplication.
+- **junk**: whatever sits in padding. It is don't-care: only the real slots mean anything. (**Hostile** junk, in the
+  K arc's records: `inf`, `-inf`, `nan`.)
 - **kind**: `'probe'` (one output vector per mode, mode `i` left open), `'apply'` (one number per sample) or
   `'entries'` (one entry per sample at an integer index; no jets). Kinds are closed in the sampling layer; the open
   extension point is the oracle (decision 3.4, 2026-11-16).
@@ -322,9 +321,8 @@ Labels are numbered per document and collide across documents; read each with it
 - **leaf, trunk**: `xi` is the leaf below a Tucker edge (the Tucker core on its input); `eta` is the trunk above it
   (everything else). Leaves keep the input's jet sizes, clipped to the box.
 - **liberal in, canonical out**: G2 (Claude's phrase; Nick agreed 2026-11-24): input padding is junk and never read;
-  the padding of a sampling output is exactly zero. Its scope was narrowed to sampling and what is downstream. Read
-  literally ("every output's padding is zero") it over-reached several times; since 2026-12-05 it is guidance,
-  refined by carried versus made.
+  the padding of an output is exactly zero. Withdrawn 2026-12-06 with every rule about padding (`09_DECISIONS.md`, C.10).
+
 - **lift**: the map from a tangent direction `(V, H)` to raw core directions. Along the undamped lift (no curvature
   damping) the frame-form and raw-form dots are the same arrays.
 - **`LocalModel`**: geometry, oracle, batch and regularizer at one frame; holds the frame, centers, `held` and `f`;
@@ -336,10 +334,9 @@ Labels are numbered per document and collide across documents; read each with it
   once on entry, run mask-free steps, mask once on exit); raw-array primitives take bare arrays and state "zero
   padding in" as a precondition; junk-creating operations (factorizations) keep a private core behind two typed
   public functions.
-- **masking by selection, by multiplication**: `where(mask, x, 0)` against `x * mask`. Selection never computes with
-  the discarded slot, so `inf` and `nan` cannot leak (`0 * nan = nan`). The sampling layer selects since K5; most of
-  the uniform library multiplies and requires finite core padding. Which should rule is open and Nick's to decide
-  (`dev/OPEN_QUESTION_masking_mechanism.md`; `09_DECISIONS.md`).
+- **masking by selection, by multiplication**: `where(mask, x, 0)` against `x * mask`. The sampling layer selects
+  since K5; most of the uniform library multiplies. There is no rule on which to use (Nick, 2026-12-06).
+
 - **matcher, shape pattern, `match_shapes`**: the planned matcher arc (`dev/validator/PLAN.md`, Nick's rulings in
   `dev/validator/DECISIONS.md`, 2026-12-03). A shape pattern is a shape comment made formal
   (`len=d, elm_shape=C+(ri,ni,r(i+1))`); `match_shapes(...)` checks arguments against patterns by solving for their
@@ -383,8 +380,8 @@ Labels are numbered per document and collide across documents; read each with it
 - **reference module**: `backend/sampling_definitions.py`, one slow dense function per sampling variable, named as
   the variable and computed from its definition with no sweep; kept independent of the engine (pinned by a test) so
   that their errors cannot coincide. The tests' oracle; "the reference tier" in the matcher plan.
-- **registry**: `tests/test_junk_coverage.py` (K7): every public uniform sampling name, and a hand-made list of
-  frontend entries, must have a case run with clean and with junk padding; a new public name without one fails.
+- **registry**: `tests/test_junk_coverage.py` (K7), a test that every public uniform sampling name had a case run
+  with junk padding. Removed 2026-12-06.
 - **Riesz map**: a map from a space to its dual given by an inner product. The data metric was once named
   `data_riesz_map`; it is not called one because a weight may be zero, so `M` need not be invertible. The flip of a
   dual jet is not a Riesz map.
@@ -433,8 +430,7 @@ Labels are numbered per document and collide across documents; read each with it
   as `ℓ^k`, a turned slot as `ℓ^-(n-k)`) and the input law (`w_i -> Δ_i w_i`). Necessary, not sufficient.
 - **variations** `(V, H)`: a tangent direction in the frame's form: `V[i]` `(nU_i, N_i)` under `U[i]` in place of
   `D[i]`, `H[i]` `(rL_i, nD_i, rR_(i+1))` over `D[i]`.
-- **`zero_padding=`**: the keyword of the uniform random constructors (default `True`); the guidelines' name for any
-  keyword choosing whether a result's padding is zeroed.
+- **`zero_padding=`**: the keyword of the uniform random constructors (default `True`).
 
 ---
 

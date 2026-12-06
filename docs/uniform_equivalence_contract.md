@@ -115,11 +115,10 @@ the mode/shape padding is a prefix): real data sits in `[0:Ni]`, zeros in `[Ni:N
 ints — no mask needed. `pack`/`unpack` encode exactly this, so packed reductions (e.g. `sumsq_over_probes`
 over a packed array) are correct because the padding is inert zeros.
 
-**What the padding may hold.** The sampling layer selects the padding of every input away
-(`where(mask, x, 0)`), so there the padding of data may hold anything, `inf` and `nan` included; the rest of
-the uniform library masks by a product, and `0 × NaN = NaN`, so the padding of a uniform tensor's cores must
-be finite. Zeros are the robust fill, and every packed object the library returns has them; packed vectors
-always travel with their shape information (the fill is never used to infer shape).
+**The fill must be finite.** "Garbage don't-care" assumes finite garbage: much of the masking works by
+multiplication, and `0 × NaN = NaN`, so padding filled with `NaN`/`inf` ("to be safe") can poison masked
+reductions. Zeros are the robust fill, and packed vectors always travel with their shape information (the
+fill is never used to infer shape).
 
 ## Honest scope and limits
 

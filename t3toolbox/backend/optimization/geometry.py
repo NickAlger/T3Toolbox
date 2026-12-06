@@ -753,8 +753,8 @@ def _ufv_padded_centers(
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.padded_frames._fv_padded_centers`: the old centers in the
     leading real slots, zeros elsewhere. The compaction
     (:py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_compact_frame`) puts each store's real slots first, in
-    their order, and the old block's real slots come before the completion's; so the old centers are masked
-    (their padding is not data), gathered real-first along each rank axis with their own variation masks, and padded
+    their order, and the old block's real slots come before the completion's; so the old centers are masked,
+    gathered real-first along each rank axis with their own variation masks, and padded
     or truncated to the frame's widths (truncation drops masked zeros only: the frame's stores contain the old ones).
     In the frame's array type and dtype."""
     xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
@@ -1115,12 +1115,11 @@ def _uniform_additive_retraction(
         point_sc:  typ.Tuple,   # bare (B_sc, G_sc): (d,)+C+(n, N), (d,)+C+(rL, n, rR)
         var_sc:    typ.Tuple,   # bare (B_dot, G_dot), the same with a direction stack K before C: (d,)+K+C+...
         statics:   typ.Tuple,   # the point's (shape, masks), masks stack C
-) -> typ.Tuple:                 # bare (B_sc + B_dot, G_sc + G_dot), stack K + C, zero padding
+) -> typ.Tuple:                 # bare (B_sc + B_dot, G_sc + G_dot), stack K + C
     """The uniform corewise retraction ``cores += variations`` on bare supercore pairs. The supercores lead with the site
     axis ``d`` and the stack is inside, so a direction stack ``K`` cannot broadcast against the point by plain
     broadcasting (it would align ``d`` with ``K``): the point gets ``len(K)`` size-1 axes after ``d``, and the ``K``
-    directions share the one point. The result is a new point: its padding is selected to zero with the point's masks
-    (whatever the operands' padding held)."""
+    directions share the one point. The result is a new point, masked with the point's masks."""
     n_K = var_sc[0].ndim - point_sc[0].ndim
     xnp, _, _ = get_backend(True, tree_contains_jax(tuple(point_sc) + tuple(var_sc)))
     lift = lambda P: P.reshape(P.shape[:1] + (1,) * n_K + P.shape[1:])   # (d,)+C+... -> (d,)+(1,)*n_K+C+...

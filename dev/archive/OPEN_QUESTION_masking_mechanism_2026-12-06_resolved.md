@@ -1,5 +1,11 @@
 # OPEN QUESTION — how should the uniform layer mask: by multiplying, or by selecting?
 
+> **RESOLVED 2026-12-06 (Nick): there is no rule.** Padding is don't-care junk, as in the released library. Some
+> functions zero it on output, and no guarantee is made. Some functions are safe with `nan` or `inf` in the padding,
+> many are not, and no guarantee is made. Padding may be zeroed by selection, by multiplication or any other way.
+> The guidelines page on zeroing (`docs/contributor/padding_zeroing_guidelines.md`, 2026-12-05) was withdrawn the
+> same day. This note is kept as the record of the question.
+
 *Opened 2026-12-05, out of the packing sub-arc (slices K0 to K7) and the work on padding that followed. A standing
 question, not a thread: per `CLAUDE.md` it is unresolved rather than superseded, and must not be archived until it
 is answered. It is the maintainer's to decide. Until he does, nothing is converted from one mechanism to the other.*

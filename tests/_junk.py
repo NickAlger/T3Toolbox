@@ -1,14 +1,13 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Junk in the uniform padding, for the shared test helpers (design B of K7).
+"""Junk in the uniform padding, for the shared test helpers.
 
-The helpers that build uniform objects or packed data for many tests put junk in the padding by default:
-``+inf``, ``-inf`` and ``nan`` in packed data (its padding may hold anything), finite junk in the supercores of a
-point (the users' contract: the padding of cores is finite). A test whose subject is the zeros passes ``junk=False``
-to the helper. The real slots are read off each object's own masks and mode sizes by this module's table, never the
-engine's. The junk is drawn from a private generator keyed to the current test (``rng``), never from the global
-stream the tests seed."""
+The helpers that build uniform objects or packed data for many tests put finite junk in the padding by default
+(the padding is don't-care: a real value must not depend on it). A test whose subject is the zeros passes
+``junk=False`` to the helper. The real slots are read off each object's own masks and mode sizes by this module's
+table, never the engine's. The junk is drawn from a private generator keyed to the current test (``rng``), never
+from the global stream the tests seed."""
 import dataclasses
 import os
 import zlib
@@ -29,31 +28,24 @@ def rng():
     return np.random.default_rng([20261205, zlib.crc32(test.encode()), _DRAWS[1]])
 
 
-def junk_like(shape, kind, dtype, generator=None):
-    """Junk of ``shape`` and ``dtype``: ``'hostile'``, ``+inf``, ``-inf`` and ``nan`` in different slots (by the size
-    and sign of a normal draw); ``'finite'``, a normal draw times ``1e3``, never zero."""
+def junk_like(shape, dtype, generator=None):
+    """Finite junk of ``shape`` and ``dtype``: a normal draw times ``1e3``, never zero."""
     z = (generator or rng()).standard_normal(shape)
-    if kind == 'hostile':
-        out = np.where(z > 0.5, np.inf, np.where(z < -0.5, -np.inf, np.nan))
-    else:
-        out = 1e3 * np.where(np.abs(z) < 1e-3, 1.0, z)
-    return out.astype(dtype)
+    return (1e3 * np.where(np.abs(z) < 1e-3, 1.0, z)).astype(dtype)
 
 
-def dirty(x, real, kind, generator=None):
-    """``x`` with junk where ``real`` is False (a new array of ``x``'s dtype and module); ``kind`` None: ``x``."""
-    if kind is None:
-        return x
+def dirty(x, real, generator=None):
+    """``x`` with finite junk where ``real`` is False (a new array of ``x``'s dtype and module)."""
     if x is None or not np.issubdtype(np.dtype(x.dtype), np.inexact):
         return x
     real = np.broadcast_to(real, x.shape)
     if real.all():
         return x
-    junk = junk_like(x.shape, kind, np.dtype(x.dtype), generator)
+    junk = junk_like(x.shape, np.dtype(x.dtype), generator)
     if type(x).__module__.split('.')[0] in ('jax', 'jaxlib'):
         import jax.numpy as jnp
         return jnp.where(real, x, junk)
-    out = np.array(x, copy=True)                          # x's own layout (K5's rule for a bitwise comparison)
+    out = np.array(x, copy=True)                          # x's own layout
     out[~real] = junk[~real]
     return out
 
@@ -65,12 +57,12 @@ def edge(xshape, sizes):
 
 
 def packed(array, sizes):
-    """A packed per-mode array with ``inf``/``nan`` in its edge's padding."""
-    return dirty(array, edge(np.shape(array), sizes), 'hostile')
+    """A packed per-mode array with finite junk in its edge's padding."""
+    return dirty(array, edge(np.shape(array), sizes))
 
 
 def packed_vectors(pv):
-    """A ``PackedVectors`` with ``inf``/``nan`` in its edge's padding."""
+    """A ``PackedVectors`` with finite junk in its edge's padding."""
     return dataclasses.replace(pv, array=packed(pv.array, pv.mode_sizes))
 
 
@@ -82,4 +74,4 @@ def point_pair(B, G, shape, masks):
                                                                                  + (1, np.shape(B)[-1]))
     realB = down[..., :, None] & N
     realG = left[:-1][..., :, None, None] & down[..., None, :, None] & left[1:][..., None, None, :]
-    return dirty(B, realB, 'finite'), dirty(G, realG, 'finite')
+    return dirty(B, realB), dirty(G, realG)

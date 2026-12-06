@@ -557,9 +557,8 @@ class UT3Tangent(common.ExplicitEquality):
         """Probe this tangent vector: the single-sample bare Jacobian ``𝒥`` (contract all-but-one mode, for each mode).
         Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe`. ``ww`` is a
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
-        ``N`` (its padding may hold anything, ``inf`` and ``nan`` included; it does not reach any entry of the
-        result); the result is a ``PackedVectors``
-        of the same mode sizes, ``(d,) + F + W + K + C + (N,)``, its padding exactly zero. The bare ``𝒥`` (no gauge
+        ``N``; the result is a ``PackedVectors``
+        of the same mode sizes, ``(d,) + F + W + K + C + (N,)``. The bare ``𝒥`` (no gauge
         projector ``Π``). ``ww`` is refused as in
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`.
 
@@ -649,8 +648,7 @@ class UT3Tangent(common.ExplicitEquality):
         """Apply the transpose ``𝒥ᵀ`` of the probe map to ``c``; returns a :py:class:`UT3Tangent` at ``frame``. The
         adjoint of :py:meth:`probe`. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe_transpose`: ``ww``
         and ``c`` are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and
-        ``N``, ``c`` (an element of ``Y``, with no metric, as there) of the forward probe shape (``W+K+C``); their
-        padding may hold anything, ``inf`` and ``nan`` included; it does not reach any entry of the result.
+        ``N``, ``c`` (an element of ``Y``, with no metric, as there) of the forward probe shape (``W+K+C``).
         ``sum_over_samples=True`` (default) sums the
         probe stack ``W`` (``K``; ``𝒥ᵀc``, the Gauss-Newton gradient when ``c = M r``), ``False`` keeps it as the
         result's tangent stack (``W+K``). The bare ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in a ``UT3Tangent``, before
@@ -920,7 +918,7 @@ def _keep_raw_padding(
         projected:  UT3Tangent,   # gives the real slots
         raw:        UT3Tangent,   # gives the padding (same frame and masks)
 ) -> UT3Tangent:  # at projected's frame (the same object)
-    """``projected``'s real slots with ``raw``'s padding put back by selection (``zero_padding=False``)."""
+    """``projected``'s real slots with ``raw``'s padding put back (``zero_padding=False``)."""
     pd, rd = projected.variations.data, raw.variations.data
     xnp, _, _ = common.get_backend(True, common.tree_contains_jax(tuple(pd[:2]) + tuple(rd[:2])))
     real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, pd[:2], pd[2:])
@@ -1201,10 +1199,10 @@ class UniformCorewiseGeometry:
     def project(
             self,
             v:  UT3Tangent,
-    ) -> UT3Tangent:  # at v's frame (the same object), v's variations with zero padding
+    ) -> UT3Tangent:  # at v's frame (the same object), v's variations, masked
         """The identity: the core parameter space is Euclidean, with no gauge projection. The returned tangent
         carries ``v``'s frame (the same object, so it stays in ``v``'s tangent space) and new variations: ``v``'s
-        real slots, with the padding selected to zero."""
+        real slots, masked."""
         vd = v.variations.data
         selected = common._select_real_slots(ufv_masking.ufv_apply_variations_masks, vd[:2], vd[2:])
         return UT3Tangent(v.frame, _ut3variations_from_data(selected + tuple(vd[2:])))

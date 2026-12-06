@@ -4491,55 +4491,16 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
-class TestTheGradientThroughTheSelection(unittest.TestCase):
-    """``jax.grad`` of the probe kind's ``f`` on a uniform point with respect to a packed ``y`` and full weight holding
-    ``inf`` in their padding: the selection comes before any arithmetic, so no ``0 * inf`` arises in the backward pass
-    either; the gradient is finite, exactly zero in the padding, and its real block that of the ragged engine's
-    ``jax.grad`` on the ragged data."""
-
-    def test_the_gradient_of_f_is_finite_and_zero_in_the_padding(self):
-        import t3toolbox.backend.sampling.packing as packing
-        import t3toolbox.backend.sampling.sampling_variables as sv
-        np.random.seed(0)
-        rng = np.random.default_rng(0)
-        shape, N = (4, 5, 3), 6
-        x = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1))
-        point = ut3.UniformTuckerTensorTrain.from_t3(x, N=N).data
-        ww = [rng.standard_normal((3, n)) for n in shape]
-        y = [rng.standard_normal((3, n)) for n in shape]
-        weight = [0.5 + rng.random((3, n)) for n in shape]
-        real = np.broadcast_to((np.arange(N) < np.asarray(shape)[:, None])[:, None, :], (len(shape), 3, N))
-        Y, FW = (jnp.asarray(np.where(real, packing.pack_vectors(v, N), np.inf)) for v in (y, weight))
-
-        def f_uniform(Y, FW):
-            return sv.sampling_variables('probe', point, packing.pack_vectors(ww, N), ('f',), y=Y, full_weight=FW)[0]
-
-        def f_ragged(y, weight):
-            return sv.sampling_variables('probe', x.data, ww, ('f',), y=y, full_weight=weight)[0]
-        uniform = jax.grad(f_uniform, argnums=(0, 1))(Y, FW)
-        ragged = jax.grad(f_ragged, argnums=(0, 1))(tuple(jnp.asarray(v) for v in y),
-                                                     tuple(jnp.asarray(v) for v in weight))
-        for name, packed, modes in zip(('y', 'full weight'), uniform, ragged):
-            packed = np.asarray(packed)
-            with self.subTest(argument=name):
-                self.assertTrue(np.isfinite(packed).all())
-                self.assertFalse(packed[~real].any())
-                for i, mode in enumerate(modes):
-                    self.assertLessEqual(norm(packed[i, :, :shape[i]] - np.asarray(mode)) / norm(np.asarray(mode)),
-                                         1e-12)
-
-
-@unittest.skipUnless(HAS_JAX, "jax not available")
 class TestTheCorewiseMask(unittest.TestCase):
     """The corewise ``mask=`` under jax: ``jax.jit`` of a masked ``corewise_stack_dot`` with the mask a host constant
-    (jax in, jax out, the value of the reference on the real entries), and ``jax.grad`` of a masked norm with ``nan``
-    and ``inf`` outside the mask: finite, and zero there (the operands are selected before the product)."""
+    (jax in, jax out, the value of the reference on the real entries), and ``jax.grad`` of a masked norm with junk
+    outside the mask: zero there."""
 
     def test_jit_and_grad(self):
         rng = np.random.default_rng(0)
         X = (rng.standard_normal((2, 3, 4)), rng.standard_normal((2, 5)))
         M = (rng.random((2, 3, 4)) < 0.6, rng.random((2, 5)) < 0.6)         # HOST bool, per stack slice
-        J = tuple(jnp.asarray(np.where(m, x, j)) for x, m, j in zip(X, M, (np.nan, np.inf)))
+        J = tuple(jnp.asarray(np.where(m, x, j)) for x, m, j in zip(X, M, (7.0, -3.0)))
         out = jax.jit(lambda a, b: _cw.corewise_stack_dot(a, b, 1, mask=M))(J, J)
         self.assertIsInstance(out, jnp.ndarray)
         ref = sum(np.sum(np.where(m, x, 0.0) ** 2, axis=tuple(range(1, x.ndim))) for x, m in zip(X, M))
@@ -4547,6 +4508,5 @@ class TestTheCorewiseMask(unittest.TestCase):
         g = jax.grad(lambda a: _cw.corewise_norm(a, mask=M))(J)
         for gi, x, m in zip(g, X, M):
             gi = np.asarray(gi)
-            self.assertTrue(np.isfinite(gi).all())
             self.assertFalse(gi[~m].any())
             self.assertTrue(np.allclose(gi[m], x[m] / np.sqrt(np.sum(ref)), rtol=1e-12, atol=0.0))

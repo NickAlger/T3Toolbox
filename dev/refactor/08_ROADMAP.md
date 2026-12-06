@@ -191,7 +191,6 @@ schedule them; it keeps them beside the fixes they resemble.
 | `t3svd(..., assume_orthogonal=True)` does not check its input's orthogonality (`tucker_tensor_train.py` line 857 says so; the type survey's verdict: check it in safe mode, at the cost of Gram products per core, cached per object) | survey 25, item 12 | unscheduled |
 | `ut3_apply` with garbage padding and all-True masks reads phantom rank (off by 3.4e4). Value-dependent, so no shape check can see it | survey 25, item 14 | unscheduled |
 | The uniform twin of `fv_share_tucker_variations_corewise` runs silently with manifold variations and averages slices of different real widths (the ragged one raises numpy's broadcast error). Finding 103, left out of the promoted set by the orchestrator | survey 24, item 103 | after Part 2 by the classification; arguable (`09_DECISIONS.md`) |
-| `nan` or `inf` in core padding: about forty public calls raise or return `nan` under masking by multiplication (R3); the same-frame guards judge a `nan`-padded copy of a frame a different tangent space (R4); `ut3_sum_stack` puts `nan` into real slots (R5); `utv_to_ut3(shared_data=...)` raises `LinAlgError` (R6); `apply_masks()` returns `nan` padding for `nan` input, against its contract (J6). The stated contract today is finite padding | survey 23 B; `LIBRARY_SURVEY.md` | waits on the masking question (`dev/OPEN_QUESTION_masking_mechanism.md`; `09_DECISIONS.md`) |
 | The Newton display's `x_norm` (`backend/optimizers.py` about line 2491) reads a uniform iterate's padding ("known gap G-2"); since 2026-12-05 only a junk-padded `x0` can reach it | survey 23 F | unscheduled; whether still live is unknown; also a Part 1 loose end (`07_REMAINING_PART1.md`, section 7.4, item 32) |
 | A jax entries index out of range reads a zero column where numpy raises (a documented caveat; a value check, outside any shape matcher) | survey 25, item 11; survey 11, item 16 | unscheduled |
 | `rescale_direction`: a 0-d float32 `length` does not lower the dtype (left as is in P3) | survey 09, item 30 | "candidate for the post-Part-1 fixes" |
@@ -200,7 +199,6 @@ schedule them; it keeps them beside the fixes they resemble.
 
 - Part 1 finished (`07_REMAINING_PART1.md`). Finding 82 is fixed inside it, by the `from_t3` slice.
 - A decision on how much process a fix gets (`09_DECISIONS.md`, `10_PROCESS.md`).
-- For the `nan`/`inf` row: the masking question.
 
 ---
 
@@ -648,7 +646,7 @@ consumer) and tune the new options, so every option must be usable without rewri
 - `dev/archive/bench_uniform_vs_ragged_2026-07-11_broken_on_branch.py`: broken on the branch (calls removed functions); a new benchmark is needed anyway.
 - P18's dry port of T3Polynomial (`07_REMAINING_PART1.md`): what lets T3Polynomial's own benchmark run on the branch.
 - `dev/howdoi/IDEA_traced_masks_for_part2.md` and `dev/howdoi/reviews/jit_recompile_scout.md` (4e).
-- `dev/OPEN_QUESTION_masking_mechanism.md` (bears on 4c item 9 and 4e).
+- `dev/archive/OPEN_QUESTION_masking_mechanism_2026-12-06_resolved.md` (bears on 4c item 9 and 4e).
 
 ### The items
 
@@ -753,8 +751,8 @@ Sources: survey 03 §5 C; survey 07, items 1 to 6; survey 09, item 8; survey 10,
     Not certain, let's deal with it when we get there"). **Its stated premise is now false**: the packing plan argued
     it was safe because outputs are "canonical everywhere", but since decision 191 a carried frame keeps the caller's
     padding (tangents from `project`, `project_oblique`, `transport`, `+`, `randn`, `local_model(frame=)`,
-    `newton_cg(start_frame=)`, and a batch's `take`). It needs its own precondition ("every input made by the
-    library") and is entangled with the masking question. Related cost: the engine re-selects a frame held fixed
+    `newton_cg(start_frame=)`, and a batch's `take`), and since 2026-12-06 nothing is promised about any output's
+    padding. It needs its own precondition. Related cost: the engine re-selects a frame held fixed
     through a CG loop on every call (junk-rule survey, "Not covered").
 
 #### 4d. Further Part 2 items from the notes
@@ -849,15 +847,15 @@ decided"); he wants it **raised when Part 2 is planned**.
   (2-competitive). Caveats: the cost may be flat on GPU at small sizes; a persistent compile cache favours a fixed
   lattice of sizes; memory caps; three padded sizes. Prefer a user-settable schedule with a model-based default over a
   hidden controller.
-- **Bears on it:** the masking question (multiply or select; selection does not need host masks):
-  `dev/OPEN_QUESTION_masking_mechanism.md`, `09_DECISIONS.md`.
+- **Bears on it:** how masks are applied (a selection does not need host masks): item 56b, and the measurements in
+  `dev/archive/OPEN_QUESTION_masking_mechanism_2026-12-06_resolved.md`.
 - **If done, update** `docs/howdoi/numpy_jax.md` ("What recompiles", "Uniform objects under jit", whose printed trace
   counts will fail the guard) and sentences in `ragged_uniform.md`, `ranks.md`, `rounding.md`.
 
 ### What it waits on
 
 The matcher arc (ruling 3 puts it first). P18's dry port, so T3Polynomial runs on the branch. A 2026.5.0 checkout for
-the comparison, and a GPU pod. The masking question, for item 20 and traced masks. The sitting with Nick on
+the comparison, and a GPU pod. How masks are applied (item 56b), for item 20 and traced masks. The sitting with Nick on
 performance hooks and defaults, for 4a. The conflict over where the plan lives (`09_DECISIONS.md`).
 
 ---
@@ -892,13 +890,11 @@ naming).
 
 #### 5a. Parked by the packing arc for after Part 2
 
-1. **The audit of the rest of the uniform library for canonical padding** ("liberal in what it accepts, canonical in
-   what it returns" for new outputs): `ut3_linalg`, `ut3_svd`, uniform `+` and `*`, `resize`, the uniform retractions,
-   the weights. Footing changed: the 2026-12-05 library survey (`LIBRARY_SURVEY.md`) found six reads that depend on
-   padding and ten results returning junk; fixes A and B landed (`b58752e3`); five lean cases were left (5e); the
-   plan's tool `packing_audit/junk_in_plugin.py` was withdrawn with K7's first design; audit new outputs only (the
-   junk-rule survey's finding 4); the guide is now `docs/contributor/padding_zeroing_guidelines.md`. What remains is
-   unknown: start from the library survey. (Survey 26, O-34; survey 15, item 16; survey 16, item 22; survey 21, item 13.)
+1. **Reads that depend on the padding.** The padding is don't-care junk, so a real value must not depend on what is
+   in it. The 2026-12-05 library survey (`dev/archive/consolidation_2026-12-05/zeroing_validation/LIBRARY_SURVEY.md`)
+   found six places where one does; `b58752e3` fixed some of them. What remains is unknown: start from the survey.
+   (The audit for "canonical" outputs that this item used to describe was withdrawn on 2026-12-06 with every rule
+   about what a function leaves in its padding; `09_DECISIONS.md`, C.10.)
 2. **The packing investigation's rulings upstream of sampling** (standing; only the timing moved; Nick's caution on the
    pad-safe move: "very tricky"). Some of these functions were touched after K7 (`b58752e3`), so re-check each:
    - `tt_left/right_orthogonalize` always return both results (the frontend `left/right_orthogonalize_tt_cores` too,
@@ -950,7 +946,7 @@ promoted set. By kind:
   113, 121, 78 (`t3svd`'s rank arguments in opposite orders: frontend `(max_tucker_ranks, max_tt_ranks)`, backend
   `(x, max_tt_ranks, max_tucker_ranks)`).
 - **Silent but classified as the caller's contract, by design, or jax's (not promoted by the orchestrator):** 46, 72
-  (partly addressed; the rest waits on the masking question), 86, 87, 95, 102, 103, 115 (no random constructor takes a
+  (partly addressed), 86, 87, 95, 102, 103, 115 (no random constructor takes a
   `seed` or `rng`; see 5d item 13). 103 is listed in §1b.
 - **Possible bugs, unverified:** 64 (`TuckerTensorTrain.zeros` with zero ranks reports non-minimal ranks, and the
   padded-frame code uses it as the zero tensor), 80 (`has_numerically_minimal_ranks()` True on a zero tensor; one
@@ -1088,35 +1084,13 @@ promoted set. By kind:
 
 #### 5e. Uniform-layer padding leftovers
 
-34. **The library survey's lean cases, left by decision 219**: tensor scaling `*`, `/`, `-x` (`ut3_scale`) passes
-    Tucker and TT padding through (two lines to fix); `UT3Weights` and `UT3FrameWeights` `concatenate`/`kronecker` keep
-    junk; `ut3_absorb_weights` keeps junk (its docstring argues "garbage-transparent"); `ut3_tie_tucker_factors`
-    leaves the group mean of junk in Tucker padding, and `shared(UNIFORM_COREWISE).frame(x)` carries it into all four
-    frame stores; `ufv_base_point_tangent`'s last TT variation slice holds the frame's last left core padding. Borderline,
-    the surveyor's lean is to leave: tangent and variation entrywise operations carry their inputs' junk. (Survey 23
-    §5 C; survey 01, item 19; `LIBRARY_SURVEY.md` §2, §3.)
-35. **Areas no padding survey covered**: jax, jit and float32; the engine internals (relied on the registry); `mc_sgd`
-    and `adam` on a uniform point; the uniform regularization path; `optimizer_display`; shared geometries with weights
-    or `align_padded(sharing=...)`; `ut3_operations` arithmetic, `ut3svd`, the `ufv_*` conversions, stacked `C`/`K`
-    cases; the optimizers' per-step objects. (Survey 23 §5 C; survey 21, item 24.)
-36. **Small gaps from the last day's pieces**: numpy's "invalid value" warning for `±inf` padding in `allclose`; a
-    public elementwise-mask builder was deliberately not added. The others are Part 1 loose ends (see
-    `07_REMAINING_PART1.md`, section 7.4, item 33; section 7.3, items 22 and 25; and the section's caveats for the
-    `None` leaf in a `mask=` tree). (Survey 23 §5 F.)
-37. **Recorded and not changed**: the batch's `take` passes the caller's padding through (a holder, decision 200) and
-    does not refuse a `y` with a sample axis of 1; `LocalModel.batch` rebuilds its wrapper on each access (decision
-    205); the frontend `fitting.LeastSquaresBatch(...)` constructor accepts any member kind until checked. (Survey 01,
-    item 26; survey 21, item 23; survey 02, item 59.)
-38. **A public "junk-in" checker for backend users** who write their own uniform functions (a tool that feeds junk
-    padding and checks the output does not depend on it). K7's reviewer suggested it and proposed keeping the helpers
-    test-only and recording it as deferred "for the maintainer"; nobody answered. This is a question for the
-    maintainer before it is work: see `09_DECISIONS.md` A23, which also asks about the `project` alternative below.
-    (Survey 21, item 26; `dev/archive/graded_messages_2026-12-05/implementation/k7/REVIEWER_PRENOTES.md` §6 Q5.)
-    Also never answered, and may be dropped: the junk-rule survey's alternative for `UNIFORM_COREWISE.project` (return
-    the whole tangent as given), which decision 203 did not take (survey 21, item 30).
-39. **What the lean K7 guard does not catch**, by decision: inline-built tests see clean padding (836 of 1,090 builder
-    calls); paths no registered case runs; a new module of uniform functions until it is added to the registry.
-    Authors and reviewers cover these. (Survey 21, item 21; survey 22, item 21.)
+Items 34 to 36, 38 and 39 were withdrawn on 2026-12-06 with the rules about padding (`09_DECISIONS.md`, C.10): they
+listed results that keep junk in their padding, areas the padding surveys did not cover, a public "junk-in" checker,
+and what the K7 test guard did not catch. What is left of item 37 is not about padding:
+
+37. **Recorded and not changed**: the batch's `take` does not refuse a `y` with a sample axis of 1; `LocalModel.batch`
+    rebuilds its wrapper on each access (decision 205); the frontend `fitting.LeastSquaresBatch(...)` constructor
+    accepts any member kind until checked. (Survey 01, item 26; survey 21, item 23; survey 02, item 59.)
 
 #### 5f. Tests, CI and tooling
 
@@ -1216,6 +1190,18 @@ promoted set. By kind:
     cross-references). Nothing fails. Nick, 2026-12-06: fine for now, to be considered for Part 3. Re-wrapping means
     re-flowing about 200 docstring paragraphs, so the diff has to be read for diagrams and aligned comments. (The
     move's plan and script: `dev/backend_folders/`, in the archive once swept.)
+56b. **Padding: a possible design, to consider** (Nick, 2026-12-06). For now there is no rule: padding is don't-care
+    junk, nothing is promised about what a function leaves in it or about `nan` and `inf` in it, and it may be masked
+    by any means (the released principle; the zeroing guidelines page and the K arc's rule were withdrawn that day).
+    The design to consider: a function's real outputs do not depend on what is in the padding of its inputs, `nan`
+    included; padding is selected away from operands before they are used; what a function leaves in its padding stays
+    unspecified. Known costs: a selection must be applied to operands, not results, or gradients are `nan`; it gives
+    up masks that double as weights; the guarantee needs a stated scope; comparisons and guards must read real
+    entries only; every uniform number passes through the three mask functions. The measurements are in
+    `dev/archive/OPEN_QUESTION_masking_mechanism_2026-12-06_resolved.md`. Done on 2026-12-06 with the withdrawal: the
+    K arc's tests of `inf`/`nan` junk and of zero output padding were removed (the test helpers put finite junk in
+    padding), the docstrings' padding guarantees were removed, and these notes were brought in line. The code was
+    left as it is.
 
 #### 5h. Downstream: T3Polynomial's migration
 

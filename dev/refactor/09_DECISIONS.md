@@ -304,23 +304,9 @@ archive, now or in P19 (the plan put it in P19).
 
 ### A8. Three small questions left by the last session
 
-1. **The tensor-addition case in the zeroing guidelines.** `docs/contributor/padding_zeroing_guidelines.md` gained a
-   worked case "adding two tensors: zero" (KD 216) before your rule that the page gets no new cases or precedent
-   without a strong stated reason (KD 218, firm). Keep the row, or remove it?
-2. **A pointer in `CLAUDE.md` to `dev/OPEN_QUESTION_masking_mechanism.md`.** `CLAUDE.md` lists only the
-   extension-surface question as open. Add the pointer now, or in P19 (when `CLAUDE.md` is brought in line)?
-3. **A second validation run of the guidelines page.** The one run (an agent with no other context deciding nine cases
-   from the page alone, KD 215) used an earlier version of the page. The page changed after it (KD 216: made and
-   carried defined, cost against downstream use, the tensor-addition case, a borderline paragraph; KD 220: mechanism
-   neutral). The page as it stands was never validated. You were offered a second run; you may not want one, given
-   your point that matching our answers trades variance for bias.
-   The run also named two smaller gaps. One went into the page (slots that are real in an input and padding in a
-   smaller result are "made", KD 216); the other did not: which operand's frame to hand back when two frames are
-   numerically equal but distinct objects (today the uniform tangent `+` and `-` keep the first operand's frame,
-   padding included, `t3toolbox/uniform_manifold.py:275`). By KD 218 it enters the page only with a strong reason;
-   say whether it has one.
-
-**If unanswered.** The row stays; `CLAUDE.md` is updated in P19; no second run.
+**Withdrawn 2026-12-06 (Nick).** Every rule about the padding of uniform objects was withdrawn that day, with the
+zeroing guidelines page and the open question on the masking method; what holds now is in C.10. All three
+questions here concerned that page or that open question.
 
 ### A9. Conventions the P19 notes will need
 
@@ -420,56 +406,9 @@ arc. Fix them with the set after Part 1, or leave them to the arc?
 
 ### A14. The masking mechanism: multiply or select
 
-**The question.** To keep the padding of a uniform object out of a result, code can multiply by the mask (`x * m`) or
-select with it (`where(m, x, 0)`). The library does both. Which should it be, and where?
-
-**Background.** In the uniform layer the cores are padded to common sizes, and boolean masks mark the real slots;
-the rest is padding, and what sits there is "junk". Most of the uniform layer multiplies, through three functions
-almost everything calls (`ut3_masking.ut3_apply_masks`, `ufv_masking.ufv_apply_frame_masks`,
-`ufv_masking.ufv_apply_variations_masks`). Since `0 * nan = nan`, the documented contract
-(`docs/uniform_equivalence_contract.md`) is that core padding is finite. Since K5 (2026-12-04) the sampling layer
-selects: the engine, the fitting oracle's own sums, `ut3_unscale_coordinates`; since then also the masked corewise
-functions, `utv_corewise_inner` (KD 190, your "J2: Option B"), the corewise geometry's `retract` and `project`, and
-`utv_to_ut3`. Masks are host numpy booleans (static structure; a jit cache key by value).
-
-The selection rule came from the packing plan (PN §13.5): you "accepted in principle, pending a check for hidden
-issues"; after the orchestrator's check it was recorded as "ruled". On 2026-12-05 you said: "This derives from an
-ancient research version of this code, from years ago, where the masks were float arrays. The advantage of that was it
-provided a unified mechanism for masking and weighting, and that it allowed for masks to be traced device arrays so
-rank changes could happen without recompiling, as long as the supercore shapes remained constant. ... we went with
-host boolean masks, for a variety of reasons. We are considering resurrecting the idea of rank changes without
-recompiles in the performance arc Part 2, perhaps in a limited sense. The selection rule from K5 cuts against the main
-way masking has been done for a long time. That said, it does deal with nans correctly." And: "This requires further
-thought."
-
-**Options.**
-
-- *Multiply everywhere*, with the finite-padding contract. For: the long-standing mechanism; unifies masking with
-  weighting (both at once would be roughly `where(m != 0, x * m, 0)` under selection); objects the library makes have
-  zero padding, so failures concern hand-built arrays or an upstream bug. The sampling layer would be converted back.
-- *Select everywhere*. For: with `nan` or `inf` in a core's padding about forty public calls fail today under the
-  product (they return `nan`, raise `LinAlgError`, or flip a verdict: `x.allclose(x)`, the same-frame guards, `norm`,
-  `t3svd`, the orthogonalizations, ...; `dev/archive/consolidation_2026-12-05/zeroing_validation/LIBRARY_SURVEY.md`
-  R3 to R6). A 16-line scratch patch switching the three functions fixed all but two measured cases (`ut3_sum_stack`,
-  the tied `utv_to_ut3`, about a line each); it was not run against the suite. Selection does not need host masks (a
-  `where` takes a traced boolean or a float mask), so it does not by itself rule out traced masks.
-- *The present split*: the sampling layer selects, the rest multiplies.
-
-**Neutral facts.** With finite padding both give the same real values, except the sign of a zero (`-3.0 * 0 = -0.0`;
-selection gives `+0.0`). Cost is one elementwise pass either way. Under autodiff, selecting a product
-(`where(m, x * y, 0)`) gives a `nan` gradient when unselected slots hold `nan`; selecting each operand first does not.
-
-**What it touches.** Part 2's traced masks (A15); the weighted layer, if masking and weighting are unified again; the
-finite-padding contract; `docs/contributor/padding_zeroing_guidelines.md` is silent on it by your instruction.
-
-**Recommended.** Nothing; the orchestrator laid out the evidence.
-
-**If unanswered.** Frozen as is: new code uses the mechanism its module already uses, nothing is converted between
-the two as a side effect, and fixes go through the existing mask functions (as fixes A and B did, KD 222). P19
-documents the split.
-
-**Cost of changing later.** Switching the three functions is small in code; the cost is a run of every uniform test,
-a check of jax, and the contract pages.
+**Withdrawn 2026-12-06 (Nick).** Every rule about the padding of uniform objects was withdrawn that day, with the
+zeroing guidelines page and the open question on the masking method; what holds now is in C.10. A possible design
+for later (selection on operands, `nan` included in the equivalence) is noted in `08_ROADMAP.md`, item 56b.
 
 ### A15. The Part 2 design decisions
 
@@ -558,24 +497,9 @@ was deleted in K1 with the function it illustrated; the case it showed is now re
 
 ### A23. A public junk-in checker, and the `project` alternative
 
-**The question.** Should the library offer backend users a public "junk-in" checker for uniform functions they write
-themselves? And is the junk-rule survey's alternative for `UNIFORM_COREWISE.project` dropped?
-
-**Background.** In the uniform layer, cores and data are padded to common sizes and boolean masks mark the real
-slots; whatever sits in the rest (the padding) is "junk". A junk-in check puts junk into an input's padding and checks
-that no real value of the output depends on it; the library's tests do this for the library (`tests/_hostile.py`,
-`tests/test_junk_coverage.py`). K7's reviewer suggested a public version for backend users, but proposed keeping the
-helpers test-only (a public one is new library surface: a name, a signature, documentation) and recording it as
-deferred "for the maintainer"; you were never asked (`GM/implementation/k7/REVIEWER_PRENOTES.md` §6, question 5).
-Also never put to you: the junk-rule survey's alternative for `UNIFORM_COREWISE.project`, which on the corewise
-geometry hands back the tangent it is given: return the whole tangent as given, and fix the padding leak in `retract`
-only (`GM/implementation/JUNK_RULE_SURVEY.md`, finding 2). KD 191 and 203 took another route: `project` zeroes the
-padding of the variations it returns and keeps the given frame.
-
-**Options.** For the checker: build it (public and documented), or drop it (the helpers stay test-only). For the
-alternative: drop it (KD 191 and 203 stand), or reopen it.
-
-**If unanswered.** Neither is built or reopened; both stay in `08_ROADMAP.md` §5e item 38. (Survey 21, items 26, 30.)
+**Withdrawn 2026-12-06 (Nick).** Every rule about the padding of uniform objects was withdrawn that day, with the
+zeroing guidelines page and the open question on the masking method; what holds now is in C.10. Neither the
+public checker nor the `project` alternative is pursued.
 
 ### A24. Mirrored gauges (how-do-I findings 106, 116 to 119, 121)
 
@@ -699,41 +623,12 @@ decided by Claude). Each is built and consistent with what followed. The four le
 
 ### The padding rule
 
-This is the chief case. In the uniform layer the cores are padded and masks mark the real slots; "junk" is whatever
-sits in the padding. The question is what a function may assume about the padding of its inputs and what it promises
-about the padding of its outputs.
-
-**History.**
-
-| Date | Statement | Who | Source |
-|---|---|---|---|
-| before the refactor | Core padding is junk; "an operation makes no promise about what it writes there (a uniform `t3svd` putting 9's in the padding would be fine)"; masking by product, so junk is assumed finite | the library's contract | `docs/uniform_equivalence_contract.md` |
-| 2026-11-24 | Nick asks whether the same should hold for the data passed to sampling: inputs junk, outputs no promise | Nick | INV §9.8 |
-| 2026-11-24 | Claude answers "yes for inputs; keep a guarantee for outputs" and names it "liberal in, canonical out" (G2). Scope: "The padding of every output of a sampling operation is exactly zero. Core-producing operations outside sampling (`t3svd`, orthogonalization) keep 'no promise', as now." Purposes: sampling outputs are consumed by generic code that uses the array's own inner product; it happened once (2026.3.0's transposes wrote up to 3e12 into the padding); junk is not stable under iteration (`inf * 0 = nan`); it is cheap; it makes an unmasked engine mode safe in chains | Claude's formulation; Nick agreed | INV §2, §9.8 |
-| 2026-11-24 | Widened without saying so: after Nick's two concerns (erosion: "new code may start taking for granted that the padded regions are zero ..."; mask threading), Claude's restatement "one statement holds for the whole public surface" became "every public function returns zero padding whenever its stated preconditions hold. No exceptions." Also "every packer returns a canonical object" | Nick agreed | INV §10.9 O5, O6 |
-| 2026-11-24/25 | Narrowed: G2's reach is sampling and what is downstream; the rest of the uniform library goes to a backlog audit | Nick | PN 1a |
-| 2026-11-25 | The engine masks by selection; data padding may hold anything; core padding is assumed finite | see B.1 | PN §13.5 |
-| 2026-12-01 to 12-05 | Read as absolute in the K arc: "every `PackedVectors` the library returns has zero padding" (KD 118 (c)); `ut3_unscale_coordinates` zeroes its TT supercore because "exact zero in every output's padding has no exception" (KD 142 (a)); the engine's `'w'` echo (a returned copy of the caller's sample) zeroed on exit; K7's registry rows "outputs bitwise equal clean against junk; padding zero where named"; the known-gap fix text "one selection of the result ... in retract / project", which read plainly would have zeroed a tangent's frame (KD 176 O3, 186); the K4 commit message "What the library returns has zero padding"; `docs/contributor/testing_strategy.md` "every output's padding is exactly zero" | orchestrator, agents | KD as cited |
-| 2026-12-05 03:55 | K7's first design, a plugin wrapping the library in every test run to inject junk, withdrawn: "This feels like an overly complicated solution which arises when trying too hard to satisfy mis-specified constraints ... Automatically preventing drift in the uniform layer padding is a small goal in the grand scheme of the library" | Nick | KD 177 |
-| 2026-12-05 12:12 | "A function that returns something returns it with zero padding in the junk slots; an object that only holds what the user gave keeps it with whatever junk it came with" | Nick | KD 189 |
-| 2026-12-05 12:45 | What is new in an output has zero padding; what is carried through from the input is returned untouched. "A user who asks for their tangent vector to be projected does not intend to get a new frame." | Nick | KD 191 |
-| 2026-12-05 16:15 | **Firm.** The rule is read through two tests: (1) the contract, what the function promises to hand back as the same thing ("the tt cores and tucker cores are considered as one unit, representing a single t3 ... There is no contract on what that representation is ... In contrast, the expectation of a returned tangent vector is that [it] is represented with respect to the same frame as was given"); (2) the practical analysis, what would break ("nothing I can see would break if the tt cores are zeroed out (it seems safe), while I can envision many workflows breaking if the frame cores are modified in a tangent vector (unsafe)") | Nick | KD 198 |
-| 2026-12-05 19:36 to 20:28 | The guidelines page: "a few core principles and questions to consider, along with some exemplars ... rather than a hard set of rules"; "generous to inputs and strict to outputs" as a principle, not a rule; cost as evidence; a `zero_padding=` keyword where a wrong choice could hurt; no new cases or precedent without a strong stated reason (firm) | Nick; the orchestrator added "reading is not returning" and "carried means the same object" | KD 208 to 218 |
-| 2026-12-05 21:03 | The page made mechanism-neutral; the mechanism is an open question (A14) | Nick | KD 220 |
-
-**The rule as it stands**, in `docs/contributor/padding_zeroing_guidelines.md`: reading is not returning (no real
-value may depend on the padding; close to absolute; the one exception is a primitive that states "zero padding in" as
-its precondition). For what is returned, ask per piece of the output: is it made or carried; what does the contract
-promise back as "the same thing"; what would break downstream either way; what does zeroing cost against the function
-and against what is done with the result; if still unsure, leave it when a wrong choice costs little, add
-`zero_padding=` when it could hurt. The second and third questions (Nick's two tests) outweigh "made or carried".
-
-**What is still stale.** `docs/contributor/testing_strategy.md` (its K7 section, lines 97 and 125) still says every
-output's padding is exactly zero; three of the engine's docstrings say the `'w'` echo is "the sample as given" while
-two say its padding is zero (KD 199 leaves both to P19).
-
-**What revisiting involves.** The rule itself has been revisited; what remains is fixing the stale texts (P19) and
-the tentative cases (the echo, a held variable).
+This was the chief case: what a function may assume about the padding of its inputs and what it promises about the
+padding of its outputs. Before the refactor the padding was don't-care junk and nothing was promised. Between
+2026-11-24 and 2026-12-05 that grew, step by step, into a guarantee for outputs ("liberal in, canonical out"), a rule
+that masking is by selection, tests with `inf` and `nan` in the padding, and a guidelines page. On 2026-12-06 Nick
+withdrew all of it and returned to the earlier principle (C.10). The steps by which it grew are in the survey reports
+(`dev/archive/consolidation_2026-12-05/survey/`, reports 15, 16, 20 and 21) and in the K arc's decision log.
 
 ### Other rules widened
 
@@ -782,7 +677,6 @@ Several entries of `REVIEW_DECISIONS.md` were reversed by later entries without 
 | Frame consistency as a precondition against the contract catalog | The catalog's own test makes a property that governs only what a result means a caveat, not enforced; TD 4.2 enforces consistency in safe mode. The catalog needs an amendment or the rule a narrower reading | TD 4.2; survey 04 §5 item 15 |
 | A kind-free converter that can misread | `derivative_block_weight_to_taylor` stays kind-free and cannot tell a coinciding apply `F + W` from a probe table: a known silent misreading kept for naming economy, against G3 and the rule on silent wrong answers | PP §12.2; survey 18 |
 | Entries faces without `order` | `entries_data_metric` and `entries_data_block_norms` exist though each is apply at `order=()`, against G3's criterion (same computation, one function); the critic raised it | PP §12.10 |
-| Two contracts for core padding | The engine tolerates `inf` in core padding, but the texts promise only finite core padding because the rest of the library multiplies | K5 D15; A14 |
 | `vmap` on old jax | You ruled `vmap` "nice-to-have if it works, but not worth bending over backwards to support" (KD 128); the arc built a helper that recognizes a private jax class by name, and tests that probe jax internals (KD 127, 131) | KD 127 to 131 |
 | A uniform refusal names a backend module | The packing plan's test "a uniform fit names no backend module"; you chose "Backend packing function" for the entries refusal (KD 120); reconciled by narrowing the test | KD 116, 120 |
 | Ground rule 0.5 and the containers | "No containers whose contents must be inspected": you made `HeldVariables` an explicit exception; the batch records and the union-typed `sample` were not discussed | TD 0.5, O-8 |
@@ -1062,19 +956,10 @@ Ragged: a tuple of `d` arrays of different shapes. Packed: one array, the mode a
 
 | Decision | Who | Firm | Purpose and limit | Source |
 |---|---|---|---|---|
-| Reading: no real value may depend on the padding; the exception is a primitive stating "zero padding in" | orchestrator's wording in a page Nick read and corrected | near absolute | | guidelines page; KD 208 |
-| Returning: the guidelines page, principles and questions, not rules; the two tests (contract; what breaks) outweigh "made or carried"; cost is evidence; `zero_padding=` where a wrong choice could hurt | Nick | the two tests firm | B.3 | KD 198, 208 to 211 |
-| The page changes only for a strong stated reason; cases are fixed, not added | Nick | firm | | KD 218 |
-| Worked cases: `project` zeroes the variations and returns the given frame; `retract` zero; `ut3_unscale_coordinates` zeroes its TT cores (firm); `to_ut3` zero; tensor `+` zero | Nick | as stated | | KD 191, 198, 200, 216 |
-| The engine's `'w'` echo a zeroed copy; a held variable a cleaned copy | Nick | tentative | | KD 199 |
-| `model.batch` left as a holder | Nick's lean | lean | | KD 205 |
-| Uniform random constructors of tangents and variations zero their padding by default, `zero_padding=False` keeps the raw draw; ragged geometries take no keyword | Nick ("Medium confidence. Not precedent.") | medium | restore tests that took junk from `randn` | KD 212, 221 |
-| Uniform `corewise_equal` compares real slots only; `mask=` on the corewise functions; `utv_corewise_inner` selects | Nick ("J1: Yes ... J2: Option B.") | not recorded | | KD 189, 190 |
-| Masks are host numpy booleans | Nick (2026, before the refactor) | not recorded | jit cache keys by value; open for Part 2 (A15 row 13) | `CLAUDE.md` |
-| The masking mechanism is open; meanwhile nothing is converted and fixes use the module's existing mechanism | Nick ("This requires further thought"; "list this as an open issue in dev") | interim | A14 | KD 219, 220 |
-| Data padding may hold anything; core padding is assumed finite outside the engine | plan contract | not recorded | follows from the split | PN §13.5 |
+| The padding of a uniform object is don't-care junk. Nothing is promised about what a function leaves in it, nothing about `nan` or `inf` in it, and it may be masked by any means | Nick, 2026-12-06 | "for now" | Replaces every earlier rule on padding (the output guarantee, masking by selection, the guidelines page, the tests that enforced them). A different design may be considered later (`08_ROADMAP.md`, item 56b) | this session |
+| Masks are host numpy booleans | Nick (2026, before the refactor) | not recorded | jit cache keys by value; open for Part 2 (A15 row 13) | PN |
 | The engine option to skip input masking moves to Part 2 | Nick | firm on the deferral | | PN 2 |
-| Junk guards: K7's lean design (one registry test `tests/test_junk_coverage.py`, test helpers that put junk in padding by default with an opt-out, the rule in the testing page), leaving three gaps uncaught by decision | Nick ("This sounds about right.") | not recorded | a small goal | KD 177, 178 |
+| Code built under the withdrawn rules stays as it is: the sampling layer's selection, the `zero_padding=` keyword of the uniform random constructors, `mask=` on the corewise functions, real-slot comparison in the uniform `corewise_equal` | Nick, 2026-12-06 ("Leave the code alone") | stated plainly | None of it is a rule for new code | this session |
 
 ## C.11 Tests and verification
 

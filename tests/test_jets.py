@@ -636,16 +636,16 @@ class TestTheKindFirstConverters(unittest.TestCase):
     def test_the_refusals(self):
         """Every refusal of the four converters (``k6/prose_edits.md`` §0, rows J1 to J5 and J7): the exception type and
         the whole message, and each named fix run to its end, against the ragged call it names (equal values). A
-        packed probe array with ``nan`` and ``inf`` in its padding is refused, and the fix, ``unpack_vectors``, gives
-        the clean call's values (the padding is never read)."""
+        packed probe array with junk in its padding is refused, and the fix, ``unpack_vectors``, gives the clean
+        call's values."""
         rng = np.random.default_rng(18)
         order, F = (2,), (3,)
         y = [rng.standard_normal(F + (7, N)) for N in SHAPE]                       # probe data, F + W + (Ni,)
         ya = rng.standard_normal(F + (7,))                                          # apply data, F + W
         packed, pv = packing.pack_vectors(y), ut3.PackedVectors.pack(y)
-        hostile = packed.copy()
+        junked = packed.copy()
         for i, N in enumerate(SHAPE):
-            hostile[i, ..., N:] = np.where(np.arange(hostile.shape[-1] - N) % 2, np.nan, np.inf)
+            junked[i, ..., N:] = np.where(np.arange(junked.shape[-1] - N) % 2, 1e3, -1e3)
         unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes); got '
         pv_unpack = '; got a PackedVectors (its .unpack() is the ragged form)'
         rows = []                                   # (label, call, exception, words, the fix, the call it names)
@@ -665,9 +665,9 @@ class TestTheKindFirstConverters(unittest.TestCase):
                          head + unpack + 'one array (packed)',
                          lambda f=function: f(order, packing.unpack_vectors(packed, SHAPE)),
                          lambda f=function: f(order, y)),
-                        ('J1 %s nan and inf in the padding' % name, lambda f=function: f(order, hostile), TypeError,
+                        ('J1 %s junk in the padding' % name, lambda f=function: f(order, junked), TypeError,
                          head + unpack + 'one array (packed)',
-                         lambda f=function: f(order, packing.unpack_vectors(hostile, SHAPE)),
+                         lambda f=function: f(order, packing.unpack_vectors(junked, SHAPE)),
                          lambda f=function: f(order, y)),
                         ('J1 %s a PackedVectors' % name, lambda f=function: f(order, pv), TypeError, head + pv_unpack,
                          lambda f=function: f(order, pv.unpack()), lambda f=function: f(order, y)),
@@ -714,8 +714,7 @@ class TestTheCarriedRefusals(unittest.TestCase):
     and a ``PackedVectors``' ``.unpack()``; the apply and entries faces name their probe twin; the functions that take
     both forms (``probe_data_metric``, ``affine_jet``) name a ``PackedVectors``' ``.unpack()`` (K7: they hold no
     masks, so its ``.array``, whose padding may hold anything, is not a fix), and the full weight of a packed ``r``
-    states that its padding must be finite; their fixes are also run on hostile objects
-    (``test_the_named_fixes_on_hostile_PackedVectors``)."""
+    states that its padding must be finite."""
 
     def rows(self):
         rng = np.random.default_rng(40)
@@ -846,47 +845,6 @@ class TestTheCarriedRefusals(unittest.TestCase):
                     call()
                 if fix is not None:
                     self.assertTrue(same_values(fix(), reference()))
-
-    def test_the_named_fixes_on_hostile_PackedVectors(self):
-        """K7 (S4): the fixes the words name, on ``PackedVectors`` with ``inf``, ``-inf`` and ``nan`` in the padding."""
-        rng = np.random.default_rng(40)
-        order = (2,)
-        y = [rng.standard_normal((3, 7, N)) for N in SHAPE]
-        full = [1.0 + rng.random((3, 1, N)) for N in SHAPE]
-        ww = [rng.standard_normal((7, N)) for N in SHAPE]
-        metric = lambda r, w=None: jets.probe_data_metric(order, r, None, w, None)
-
-        def hostile(vectors, finite):
-            """``PackedVectors.pack(vectors)`` with junk in every padded slot: finite, or inf, -inf and nan."""
-            pv = ut3.PackedVectors.pack(vectors)
-            a = np.array(pv.array, copy=True)
-            for i, N in enumerate(SHAPE):
-                n = a[i, ..., N:].size
-                a[i, ..., N:] = (1e3 * (1.0 + rng.random(n)) if finite else
-                                 np.resize([np.inf, -np.inf, np.nan], n)).reshape(a[i, ..., N:].shape)
-            self.assertTrue(finite or np.isnan(a).any() and np.isinf(a).any())     # the junk landed
-            return ut3.PackedVectors(a, pv.mode_sizes)
-
-        with self.subTest(row='C3'):
-            self.assertTrue(same_values(metric(hostile(y, False).unpack()), metric(y)))
-        with self.subTest(row='C8'):
-            self.assertTrue(same_values(jets.affine_jet(hostile(ww, False).unpack(), ww), jets.affine_jet(ww, ww)))
-            self.assertTrue(same_values(jets.affine_jet(ww, hostile(ww, False).unpack()), jets.affine_jet(ww, ww)))
-        r = np.zeros((3, 3, 7, max(SHAPE)))                                          # r packed, zero padding
-        for i, N in enumerate(SHAPE):
-            r[i, ..., :N] = y[i]
-        want = metric(y, full)
-        for finite in (True, False):
-            with self.subTest(row='C4c', junk='finite' if finite else 'inf and nan'), np.errstate(invalid='ignore'):
-                out = metric(r, hostile(full, finite).array)
-                self.assertTrue(same_values([out[i, ..., :N] for i, N in enumerate(SHAPE)], want))     # real slots
-                padding = np.concatenate([out[i, ..., N:].ravel() for i, N in enumerate(SHAPE)])
-                self.assertTrue(padding.size > 0)
-                if finite:
-                    self.assertTrue(np.all(padding == 0))
-                else:
-                    self.assertFalse(np.all(np.isfinite(padding)))                    # what the words warn of
-
 
 class TestTheModule(unittest.TestCase):
 

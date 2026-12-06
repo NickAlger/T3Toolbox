@@ -333,27 +333,18 @@ argument packed for other mode sizes at the same ``N`` is accepted with no error
 form with the checkers of :py:mod:`~t3toolbox.backend.sampling.packing` before packing, or use the frontend's
 ``PackedVectors``, which carries its mode sizes and is checked against the tensor's.
 
-**Junk in the padding is never read.** The engine selects every input's padding away on entry, ``where(mask, x,
-0)`` with the zero of ``x``'s own dtype and on ``x``'s own array module, before the dtype is chosen and anything is
-cast or computed: the stores with their own masks; ``V``, ``H`` and ``Vc`` with the frame's variation masks;
-``D_dot`` and ``L_dot`` with the frame's ``D`` and ``L`` masks, never the point's (a superset at TT slack); every
-Tucker-shaped input, the sample and probe's ``y`` and full weight with the shape mask on the mode axis ``N`` (the
-sample's jet axes untouched: their slots are coefficients); a held variable with its table's masks. The block weight
-and apply's and entries' data have no edge and nothing to select. So the padding of every input may hold anything,
-``inf`` and ``nan`` included, and every output is what it is with zero padding: a selection does no arithmetic on
-what it discards, where a product by the mask would make ``0 * inf`` a ``nan``. Selecting before the cast keeps the
-junk out of the cast as well: cast first, the numbers would be the same (the selection would discard what the cast
-made of the junk), but a float64 ``1e200`` cast to float32 overflows, with numpy's warning. (The rest of the uniform
-library masks by a product: the padding of the cores of a uniform tensor must be finite there.) The start values
-carry ones on the real slots of their end bond only. The entries kind's numpy index outside ``[-N_i, N_i)`` raises an
-``IndexError`` as on ragged, and a negative one counts from ``N_i``; a jax index is not checked (out of range it
-reads a zero column). The steps see no mask: the site rows go through ``xmap`` and the sweeps through ``xscan``
+**Masking on the uniform layout.** The engine masks every input on entry: the stores with their own masks; ``V``,
+``H`` and ``Vc`` with the frame's variation masks; ``D_dot`` and ``L_dot`` with the frame's ``D`` and ``L`` masks,
+never the point's (a superset at TT slack); every Tucker-shaped input, the sample and probe's ``y`` and full weight
+with the shape mask on the mode axis ``N`` (the sample's jet axes untouched: their slots are coefficients); a held
+variable with its table's masks. The block weight and apply's and entries' data have no edge and nothing to mask.
+The start values carry ones on the real slots of their end bond only. The entries kind's numpy index outside
+``[-N_i, N_i)`` raises an ``IndexError`` as on ragged, and a negative one counts from ``N_i``; a jax index is not
+checked (out of range it reads a zero column). The steps see no mask: the site rows go through ``xmap`` and the sweeps through ``xscan``
 over the leading ``d``, the terms with ``over_orders='scan'``; a whole step acts on one packed array at once (a map
-over the modes is one array operation, the mode axis leading). On exit every output is selected by its table
-(``_mask_variable``), **the** ``'w'`` **of probe and apply included** (the sample as read, its padding zero): every
-output's padding is exactly ``0``. The masks are layered (each family alone keeps the real parts right when every
-other operand is masked). A uniform call returns the uniform layout: a variable is one array, its index leading
-(``(d,)`` or ``(d + 1,)``).
+over the modes is one array operation, the mode axis leading). On exit every output is masked by its table
+(``_mask_variable``), the ``'w'`` of probe and apply included. A uniform call returns the uniform layout: a
+variable is one array, its index leading (``(d,)`` or ``(d + 1,)``).
 
 The three kinds are built here, on both layouts, on a manifold frame and on a corewise point.
 """
@@ -1566,12 +1557,10 @@ def _masked(
         x:      NDArray,                    # (lead,) + stacks + core: lead d or d+1, the stacks ending in C
         spec:   typ.Tuple,                  # one (family, part) per trailing core axis
         masks:  typ.Dict[str, NDArray],     # the families, host numpy
-) -> NDArray:                               # x with its padding zero, by selection: x's dtype and array module
-    """``where(mask, x, 0)``: the masks of ``spec``, each a host array ``(lead,) + C + (size,)`` (``N``'s with no
-    ``C``) placed on its axis, right-aligned against the stacks so that a ``W`` or ``K`` before ``C`` broadcasts, and
-    their AND formed on the host. The zero has ``x``'s dtype and the selection is made by ``x``'s own array module, so
-    nothing is promoted or moved; nothing of the padding is read into an arithmetic operation (``inf`` and ``nan``
-    there come out ``0``). No mask, no change."""
+) -> NDArray:                               # x masked: x's dtype and array module
+    """``x`` masked by the masks of ``spec``, each a host array ``(lead,) + C + (size,)`` (``N``'s with no ``C``)
+    placed on its axis, right-aligned against the stacks so that a ``W`` or ``K`` before ``C`` broadcasts, and their
+    AND formed on the host. The result has ``x``'s dtype and array module. No mask, no change."""
     if not spec:
         return x
     n_core = len(spec)
@@ -1594,7 +1583,7 @@ def _mask_variable(
         value:    typ.Any,                  # a variable of the uniform layout, or a pair of blocks
         setting:  _Setting,
 ) -> typ.Any:
-    """A variable, a block or a pair of blocks with its padding zero, by its table entry; ``'w'`` (the sample as read,
+    """A variable, a block or a pair of blocks masked by its table entry; ``'w'`` (the sample as read,
     or the entries kind's one-hot vectors) on ``N``; a variable of no index or with no padded axis (the apply kind's
     ``z``, ``f``, the sums) as it is."""
     if name == 'w':
@@ -2109,7 +2098,7 @@ def sampling_variables(
         member may be a Python integer or a list), never cast and not counted for the dtype. On the ragged layout a
         tuple or a list, never one array. On the uniform layout one array, never a tuple or a list: the input jets
         packed, ``(d,)+F_in+W+(N,)`` (:py:func:`~t3toolbox.backend.sampling.packing.pack_vectors` with ``len_P=len(order)``),
-        the index ``(d,)+W`` (:py:func:`~t3toolbox.backend.sampling.packing.pack_index`); its padding may hold anything.
+        the index ``(d,)+W`` (:py:func:`~t3toolbox.backend.sampling.packing.pack_index`).
     want: sequence of str
         The names wanted (the module's graph, and ``'w'``, the input vectors: for probe and apply the sample as
         given; for entries the one-hot vectors ``e_index`` of its definition, made only when wanted, in the result

@@ -44,7 +44,7 @@ mode sizes. What survives packing (``d``, ``N``, the stacks, the shapes of ``y``
 checks on every call; the widths, which do not survive it, are what these checkers are for.
 
 **What the packers guarantee.** A new array, never a view of an input; numpy, or jax if any input is a jax array;
-every slot of the padding exactly zero (a canonical object, whatever is done with it later). The unpackers return
+every slot of the padding exactly zero. The unpackers return
 one array per mode: on numpy, views of the packed array (copy one before writing into it).
 
 **The rule of the data and the full weight** (:py:func:`check_probe_data`, :py:func:`check_probe_full_weight` and

@@ -13,12 +13,11 @@ jets one array ``(d,)+F_in+W+(N,)``, the entries index one integer array ``(d,)+
 ``(d,)+F+W+[K]+C+(N,)``, ``N`` the supercores' padded width
 (:py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_padded_width`). Each is one call of the engine
 (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`) and returns the packed form: a probe result is
-one array, its padding exactly zero. A ragged point is refused, naming the ragged twin; a ragged per-mode argument is
+one array. A ragged point is refused, naming the ragged twin; a ragged per-mode argument is
 refused by the engine, naming the packer. The workflow of a backend user: check the ragged data
 (:py:mod:`~t3toolbox.backend.sampling.packing`'s checkers), pack once (:py:func:`~t3toolbox.backend.sampling.packing.pack_vectors`,
 :py:func:`~t3toolbox.backend.sampling.packing.pack_index`), sample here, unpack a probe result with
-:py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` and the mode sizes ``x[2]``. The padding of a per-mode argument
-may hold anything, ``inf`` and ``nan`` included: the engine selects it away on entry, before any arithmetic. **A
+:py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` and the mode sizes ``x[2]``. **A
 packed array carries no mode sizes:** one packed for other mode sizes at the same ``N`` is accepted with no error and
 read wrongly (its slots beyond a mode's size are dropped, a missing one is read as zero). Keep that precondition:
 check the ragged data first (:py:mod:`~t3toolbox.backend.sampling.packing`'s checkers, against
@@ -80,10 +79,10 @@ def ut3_probe(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # z: P⊗V_i*, packed (d,)+F+W+C+(N,), zero padding
+) -> NDArray:                               # z: P⊗V_i*, packed (d,)+F+W+C+(N,)
     """Probe a uniform Tucker tensor train (all modes but one contracted, for each mode in turn): the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe`, one call of the engine on ``x`` wanting ``z``. ``ww`` is packed,
-    and so is the result, its padding exactly zero: :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with
+    and so is the result: :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with
     ``x[2]`` gives the ragged twin's ``d`` arrays."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_probe', 'probing.t3_probe')
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order)
@@ -107,8 +106,7 @@ def ut3_full_sum(
 # The forward derivative of a sampling op along raw directions in the point's own supercores, and its gradient
 # w.r.t. them (for a uniform core-wise optimizer: Adam, L-BFGS). The transposes return the RAW gradient
 # supercores (dB, dG) -- the uniform mirror of the ragged TuckerTensorTrain.*_corewise_transpose raw-tuple
-# return -- with their padding exactly zero: the engine selects every input's padding away on entry and every
-# output's on exit.
+# return.
 # The equivalence contract still declares the padding don't-care (every consumer masks on entry --
 # ut3_squash_tails included, since 2026-08-22), and the masks, not the values, govern rank.
 
@@ -122,8 +120,7 @@ def ut3_apply_corewise_tangent(
 ) -> NDArray:                               # J x_dot: P, shape=F+W+K+C
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_tangent`, ``J x_dot`` along ``core_directions``. One call
-    of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks,
-    so their padding is never read."""
+    of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_apply_corewise_tangent', 'apply.t3_apply_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions)
@@ -161,7 +158,7 @@ def ut3_entries_corewise_tangent(
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_tangent`, ``J x_dot`` along ``core_directions``. One
     call of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's
-    masks, so their padding is never read."""
+    masks."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_entries_corewise_tangent',
                                        'entries.t3_entries_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
@@ -196,11 +193,11 @@ def ut3_probe_corewise_tangent(
         core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
                                                          #   sizes
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # J x_dot: P⊗V_i*, packed (d,)+F+W+K+C+(N,), zero padding
+) -> NDArray:                               # J x_dot: P⊗V_i*, packed (d,)+F+W+K+C+(N,)
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_tangent`, ``J x_dot`` along ``core_directions``. One call
-    of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks,
-    so their padding is never read. Packed in, packed out, as :py:func:`ut3_probe`."""
+    of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks.
+    Packed in, packed out, as :py:func:`ut3_probe`."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_probe_corewise_tangent', 'probing.t3_probe_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions)
@@ -254,8 +251,7 @@ def ut3_probe_corewise_hessian(
 
     Examples
     --------
-    With garbage in every padded slot of the direction, the real block is the ragged two-hole's and the padding is
-    exactly zero:
+    With garbage in every padded slot of the direction, the real block is the ragged two-hole's:
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -277,8 +273,6 @@ def ut3_probe_corewise_hessian(
     >>> ref = t3p.t3_probe_corewise_hessian(theta.data, ww, zt, direction.data)
     >>> all(np.allclose(KG[i][:G.shape[0], :G.shape[1], :G.shape[2]], G) for i, G in enumerate(ref[1]))
     True
-    >>> float(np.abs(KG * pad[1]).max()), float(np.abs(KB * pad[0]).max())   # the padding: exactly zero
-    (0.0, 0.0)
     """
     sampling_variables._require_layout(x, 'uniform', 'ut3_probe_corewise_hessian', 'probing.t3_probe_corewise_hessian')
     held = sampling_variables.HeldVariables(r=c)

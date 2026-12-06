@@ -74,13 +74,11 @@ not reach it — that one needs the exact-mask assertion. The two tools are comp
 
 Three precisions, all learned on the exact Hessian's uniform twins (2026.3.0):
 
-- **What garbage may be depends on who holds the masks.** The sampling layer (the engine and the functions built on
-  it, the oracle's own sums, `ut3_unscale_coordinates`) selects every input's padding away, `where(mask, x, 0)`, so
-  there `inf` and `nan` in a padded slot reach nothing. The rest of the uniform library masks by multiplication, so
-  a NaN or inf in a padded slot survives as `0·NaN = NaN`: there the contract is "finite garbage is don't-care", and
-  the padding of a uniform tensor's cores must be finite. Garbage includes **derived containers**, not only the op's
-  direct inputs — the exact Hessian's tests also corrupt a hand-built shared companion's padded levels and every
-  edge of the direction `θ̂`, including the corewise boundary-bond slots.
+- **"Garbage" means FINITE garbage.** Much of the masking acts by multiplication, so a NaN or inf in a padded slot
+  can survive as `0·NaN = NaN`; the contract is "finite garbage is don't-care".
+  Garbage includes **derived containers**, not only the op's direct inputs — the exact Hessian's tests also
+  corrupt a hand-built shared companion's padded levels and every edge of the direction `θ̂`, including the
+  corewise boundary-bond slots.
 - **"Bitwise invariant" holds for equal (C-contiguous) layouts.** numpy orders a reduction's sums by stride,
   so the same masked values in a differently-strided array can move the result by ≤ 4e-16 even though every
   masked kernel input is bitwise equal (pre-existing, the Gauss-Newton transposes too). Write the garbage
@@ -90,51 +88,6 @@ Three precisions, all learned on the exact Hessian's uniform twins (2026.3.0):
   block by 2.6e3), so the garbage prong there is a correctness test, not hygiene; pair it with a mutation
   check that removes the mask and must turn the suite red. Take the masks from the object the op is defined
   at — the frame, not a superset of it (a TT-slack frame's masks are a strict subset of its point's).
-
-## Junk in the padding: where it is checked, and the rule for new code
-
-The uniform layer's guarantee is G2: a function that holds the masks reads none of an input's padding, and every
-output's padding is exactly zero. Since the sampling layer selects, the guarantee lives at three doors -- the engine
-(`sampling_variables`), the oracle's `query` and `ut3_unscale_coordinates` -- which select every input on entry and
-every output on exit. Everything else in the sampling layer hands its padded arrays to one of them. The risk is that
-new code comes to rely on zero padding because every test fed it the library's canonical objects. Four things guard
-against it:
-
-1. **The doors' own tests**: every input of the engine junked alone and all together (`test_sampling_uniform.py`'s
-   covering design with hostile junk, `TestJunkIsNeverRead`, `TestHeld`, `TestKpAtTTSlack`), the oracle's and the
-   unscaling's junk rows, and the slow tier's junk matrix.
-2. **The junk-in coverage test** (`tests/test_junk_coverage.py`): one case for every public name of the uniform
-   sampling surface -- enumerated from `ut3_sampling.__all__`, `utv_sampling.__all__` and the three doors, so that a
-   new name with no case fails -- and for a hand-written list of the frontend's entry points that take padded objects
-   (the uniform tensor's and tangent's sampling methods, the uniform local model's operations, the optimizers on a
-   uniform point). Each case calls the function twice, on clean inputs and on the same inputs with junk in every
-   padded slot (`+inf`, `-inf`, `nan` in data, and in cores where a mask is held, so that a product is told from a
-   selection; finite junk in the cores of code that masks by a product), and asserts the outputs bitwise equal and
-   finite, and, where the row names its output's padding, that padding exactly zero (the engine's and the oracle's
-   rows name none: their outputs are held equal to the clean run's); every real region is derived from the ragged
-   inputs. A case that does not hold yet is a *known* row, with its reason, its fix and its owner.
-3. **The shared helpers build hostile objects by default**: `UniformCase`, `_fits.uniform`, `_fits.frontend_batch`
-   and `_derivative_data`'s packing put junk in the padding (`tests/_hostile.py`); a test whose subject is the zeros
-   passes `junk=False`.
-4. **The rule below**, for whoever writes new uniform code or a test of it.
-
-**The rule for new uniform code and its tests.**
-
-- **A function that takes uniform objects or packed data** either hands them to a door untouched, or selects their
-  padding away itself (`where(mask, x, 0)`, never `x * mask` on data), or states "zero padding in" as its
-  precondition in its docstring ("It holds no masks: ..."). Its outputs' padding is zero.
-- **A new public name** of `ut3_sampling` or `utv_sampling`, or a new frontend entry point that takes padded objects,
-  gets a case in `tests/test_junk_coverage.py` in the same change (the test fails for the first kind until it does;
-  the second kind is the author's to add, and the reviewer's to ask for). A case is a few lines: the call on an
-  `Env`.
-- **A test of uniform code builds its inputs with the shared helpers, or puts junk in their padding itself**
-  (`_hostile.packed`, `_hostile.point_pair`); one that calls `UniformTuckerTensorTrain.from_t3` or
-  `PackedVectors.pack` directly gets the library's zeros, and so tests only the canonical case. It compares real
-  slots (`unpack()`, the masks), never the padding of two objects made separately, and never builds its reference
-  from the padded object it checks, nor finds the padding by `a == 0`.
-- **Not covered automatically**, and so the reviewer's to ask about: a new module of uniform functions outside the
-  two sampling modules (it is not enumerated); a test of an existing function written with the library's
-  constructors (clean padding only); an edit on a path that neither a registered case nor a helper-built test runs.
 
 ## The stack matrix
 
@@ -211,11 +164,7 @@ When adding a uniform operation, write:
    varying-`C`);
 2. **exact output-mask** assertions against an independently-derived expectation (or, where the ground truth
    is the ragged op, against *its* ranks);
-3. **garbage-padded-input** robustness (clean == dirty), for every uniform op: finite garbage where the op masks by a
-   product (the rest of the uniform library), `inf`/`nan` where it selects (the sampling layer); its tests build
-   their inputs with the hostile helpers (`tests/_hostile.py`) or junk them themselves. A sampling name or a frontend
-   entry point that takes padded objects also gets a case in `tests/test_junk_coverage.py` (a new name of
-   `ut3_sampling` / `utv_sampling` fails until it has one);
+3. **garbage-padded-input** robustness (clean == dirty);
 4. **jax dispatch** in `tests/test_dispatch.py` (jit the op; a stray `np.*` on a tracer raises), unless an
    in-file jit test already covers it;
 5. if the op has a **structural precondition**, a rejection test that **isolates** it (above) — and a

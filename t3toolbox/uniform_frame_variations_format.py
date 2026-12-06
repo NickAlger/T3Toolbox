@@ -709,7 +709,7 @@ class UT3Variations(common.ExplicitEquality):
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(True, use_jax)
         real = common._supercore_real_slots(masking.ufv_apply_variations_masks, self.supercores,
-                                            (self.shape, self.masks.data))   # HOST bool: the padding selected away
+                                            (self.shape, self.masks.data))   # HOST bool: the real slots
         sq = lambda u, v: cw.corewise_stack_dot(u, v, 1 + len(self.stack_shape),   # (d,)+stack+core -> stack
                                                 mask=real).sum(axis=0)
         a, b = self.supercores, other.supercores

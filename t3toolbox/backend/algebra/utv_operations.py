@@ -205,8 +205,8 @@ def utv_to_ut3(
     Stack-aware: the variation supercores carry ``K + C``; the frame supercores (stack ``C``) are broadcast
     up to ``K + C`` (mirror ragged ``bcast``), and the masks (host numpy, carrying ``K + C`` already from
     the variations) are concatenated on the host. With ``include_shift=True`` the base point is folded into
-    the last core (``base point + v``). The result is a new tensor: its padding is zero (selected with the
-    doubled masks), whatever the frame's and the variations' padding held.
+    the last core (``base point + v``). The result is a new tensor, masked with the
+    doubled masks.
 
     With ``shared_data`` (the frame's uniform SF-T3 companion), the embedding is built TIED, mirroring
     the ragged branch: per nontrivial group the common gauged ambient direction ``Ddot``
@@ -324,7 +324,7 @@ def utv_to_ut3(
     right_ext = np.concatenate([np.zeros((1,) + ss + (rR,), bool), var_right_mask], axis=0)  # (d+1,)+ss+(rR,): R-part
     tt_mask = np.concatenate([right_ext, left_ext], axis=-1)                   # (d+1,)+ss+(rR+rL,)  [R | L] order
 
-    # a new tensor: its padding is zero (the concatenation above carries the frame's and the variations' padding)
+    # a new tensor, masked
     tucker_supercore, tt_supercore = _select_real_slots(
         ut3_masking.ut3_apply_masks, (tucker_supercore, tt_supercore), (shape, (tucker_mask, tt_mask)))
     return tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask)
@@ -391,8 +391,8 @@ def utv_corewise_retract(
     ``d``-leading (stack interior), so a ``K`` tangent stack cannot be added by plain numpy broadcasting (it
     would misalign ``d`` with ``K``): the base point (stack ``C``) is broadcast up to ``K + C`` by inserting
     ``n_K`` size-1 axes *after* the leading mode axis -- the ``K`` perturbations share one base point. The
-    result masks are the frame plain-UT3 masks (``down_mask``, ``frame_left_mask``) broadcast over ``K``, and its
-    padding is zero (selected with them).
+    result masks are the frame plain-UT3 masks (``down_mask``, ``frame_left_mask``) broadcast over ``K``, and it is
+    masked with them.
     """
     down_sc = frame_data[0]     # (d,)   + C + (n, N)         -- the point's Tucker core B
     G_sc    = frame_data[2]     # (d,)   + C + (rL, n, rR)    -- the point's TT core G (left == right == G)
@@ -412,7 +412,7 @@ def utv_corewise_retract(
                                m.shape[:1] + ss + m.shape[-1:])
 
     masks = (bcast_mask(down_mask), bcast_mask(frame_left_mask))
-    new_tk, new_tt = _select_real_slots(   # a new point: zero padding, whatever the operands' padding held
+    new_tk, new_tt = _select_real_slots(   # a new point, masked
         ut3_masking.ut3_apply_masks, (bcast_sc(down_sc) + dB, bcast_sc(G_sc) + dG), (shape, masks))
     return (new_tk, new_tt, shape, masks)
 
@@ -432,12 +432,11 @@ def utv_corewise_inner(
     stacked tangent). Pass ``n_stack = len(stack_shape)`` to keep the whole ``K + C`` stack, or
     ``n_stack = 0`` to collapse to a single scalar -- the unstacked optimizer's coordinate ``⟨·,·⟩``, the
     check-free twin the geometries' ``inner`` binds (it equals Hilbert-Schmidt only on an orthonormal,
-    gauged frame). The padding is selected away (``where``, not a multiply: ``0 * nan`` is ``nan``), so the
-    reduction is robust to any junk there, ``inf`` and ``nan`` included, and needs no clean-padding precondition.
+    gauged frame). The reduction runs over the real slots only.
     """
     use_jax = tree_contains_jax((variations_a[0], variations_a[1], variations_b[0], variations_b[1]))
     xnp, _, _ = get_backend(True, use_jax)
-    def masked(v):   # (tkv, ttv) with the padding selected away, by its own masks (stack = K + C)
+    def masked(v):   # (tkv, ttv) masked by its own masks (stack = K + C)
         real = _supercore_real_slots(ufv_masking.ufv_apply_variations_masks, v[:2], v[2:])
         return tuple(xnp.where(m, sc, xnp.zeros((), dtype=sc.dtype)) for sc, m in zip(v[:2], real))
     masked_a, masked_b = masked(variations_a), masked(variations_b)

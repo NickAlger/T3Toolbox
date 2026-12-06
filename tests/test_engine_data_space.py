@@ -619,30 +619,6 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                 self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
                                                        y=y_packed, block_weight=block), alone)
 
-    def test_a_weight_whose_padding_would_overflow_when_squared(self):
-        """A packed full weight (its edge ``N``) whose padding holds a finite number too large to square (``1e200``:
-        its square is ``inf``, and ``inf`` times the zero padding of ``r`` is NaN). The engine masks the full weight
-        on entry, always, so the values are finite and the ragged layout's. (Finite garbage, the house rule: a NaN or an
-        ``inf`` in the padding survives any mask, which multiplies.)"""
-        rng, C, W = self.rng, self.C, self.W
-        N = max(SHAPE)
-        for order in ((), (2,)):
-            sample = sample_of(rng, 'probe', order, W)
-            F = tuple(n + 1 for n in order)
-            y = [rng.standard_normal(F + W + C + (n,)) for n in SHAPE]
-            weight = [0.5 + rng.random(F + W + (1,) + (n,)) for n in SHAPE]
-            packed = np.full((d,) + F + W + (1,) + (N,), 1e200)
-            for i, n in enumerate(SHAPE):
-                packed[i, ..., :n] = weight[i]
-            with self.subTest(order=repr(order)):
-                ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
-                                               full_weight=weight)
-                uniform = sv.sampling_variables('probe', self.ufr, self.uniform_sample(sample, order), self.NAMES,
-                                                order=order, y=packing.pack_vectors(y, N=N), full_weight=packed)
-                self.assertTrue(all(np.all(np.isfinite(leaf)) for leaf in leaves(uniform)))
-                self.assert_same(uniform, ragged)
-
-
 class TestTheLaws(unittest.TestCase):
     """The jet law (``s_j -> ell_j s_j``) and the input law (``w_i -> Delta_i w_i``) on the engine's outputs at a
     corewise point, with ``y`` moved as a measurement and the weight by its own law."""

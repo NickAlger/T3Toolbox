@@ -627,28 +627,6 @@ class TestUniformGarbageAndDegenerate(unittest.TestCase):
                     self.assertLessEqual(
                         relerr(ut3.UniformTuckerTensorTrain.stack((ux, uy)).sum_stack().to_dense(), summed), TOL)
 
-    def test_new_tensors_come_out_with_zero_padding(self):
-        # +, -, sum_stack, squash_tails and left/right_orthogonalize_tt_cores make a new tensor: garbage in the
-        # inputs' padding must not reach the result (the Tucker padding used to pass through). Whole supercores
-        # bitwise equal to the clean call's, whose padding is zero.
-        ops = {'add': lambda a, b: a + b, 'sub': lambda a, b: a - b,
-               'sum_stack': lambda a, b: ut3.UniformTuckerTensorTrain.stack((a, b)).sum_stack(),
-               'squash_tails': lambda a, b: a.squash_tails(),
-               'left_orthogonalize_tt_cores': lambda a, b: a.left_orthogonalize_tt_cores(),
-               'right_orthogonalize_tt_cores': lambda a, b: a.right_orthogonalize_tt_cores()}
-        for shape, tr, ttr in STRUCTURES + [((5, 6, 7), (3, 4, 2), (2, 3, 2, 2))]:
-            for ss in STACK_SHAPES:
-                x = t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=ss)
-                y = t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=ss)
-                ux = ut3.UniformTuckerTensorTrain.from_t3(x, squash_tails=False)
-                uy = ut3.UniformTuckerTensorTrain.from_t3(y, squash_tails=False)
-                for name, op in ops.items():
-                    with self.subTest(shape=shape, tt=ttr, stack=ss, op=name):
-                        clean, dirty = op(ux, uy), op(_corrupt(ux), _corrupt(uy))
-                        for c, g, z in zip(clean.supercores, dirty.supercores, clean.apply_masks().supercores):
-                            self.assertTrue(np.array_equal(c, z))       # the clean result's padding is zero
-                            self.assertTrue(np.array_equal(c, g))       # and garbage in changes nothing
-
     def test_d1_degenerates_to_vector(self):
         # A one-mode T3 is a vector in a rank-n subspace; every uniform op must reduce to that case
         # (the uniform squash used to duplicate the single core, breaking everything downstream).

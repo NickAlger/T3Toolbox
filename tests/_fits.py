@@ -28,8 +28,8 @@ The builders:
   element of ``C``;
 - :func:`uniform` -- the same fit on the uniform layout: the geometry ``from_point`` of the packed start, the batch
   ``pack_batch``-ed when its sample is ragged (an entries index given as one array is the packed form already), and
-  the start's bare supercore pair; ``junk`` (the default): junk in the padding of what it packs, ``inf``/``nan`` in
-  the packed members' edge and finite junk in the start's supercores (``tests/_hostile.py``); ``False`` for a test
+  the start's bare supercore pair; ``junk`` (the default): finite junk in the padding of what it packs, the packed
+  members' edge and the start's supercores (``tests/_junk.py``); ``False`` for a test
   whose subject is the zeros.
 """
 import dataclasses
@@ -43,7 +43,7 @@ import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.optimization.uniform_fitting as uf
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 
-import _hostile
+import _junk
 
 
 class Fit(typ.NamedTuple):
@@ -181,13 +181,13 @@ def uniform(
     batch = ragged.batch
     if isinstance(batch.sample, (tuple, list)):                  # one array (an entries index) is packed already
         batch = uf.pack_batch(batch, ux.N)
-        if junk:                                                 # inf/nan in the edge of the members with one
+        if junk:                                                 # junk in the edge of the members with one
             edged = {'probe': ('sample', 'y', 'full_weight'), 'apply': ('sample',)}.get(batch.kind, ())
-            batch = dataclasses.replace(batch, **{name: _hostile.packed(getattr(batch, name), ux.shape)
+            batch = dataclasses.replace(batch, **{name: _junk.packed(getattr(batch, name), ux.shape)
                                                   for name in edged if getattr(batch, name) is not None})
     start = (ux.data[0], ux.data[1])
     if junk:                                                     # finite junk in the start's padding
-        start = _hostile.point_pair(ux.data[0], ux.data[1], ux.shape, ux.data[3])
+        start = _junk.point_pair(ux.data[0], ux.data[1], ux.shape, ux.data[3])
     return Fit(geom, ragged.oracle, batch, ragged.regularizer), start
 
 
@@ -225,7 +225,7 @@ def frontend_batch(
     ``pack(N=x.N)`` for a uniform point when its sample is ragged (what the frontend did with a ragged backend batch:
     ``pack_batch(batch, x.N)``); an entries index given as one array ``(d,) + W`` is the packed form already (the
     uniform layer's index), so such a batch is handed over as it is. The backend calls of the harness keep the backend
-    batch. ``junk`` (the default): ``inf``/``nan`` in the padding of the members it packs (``tests/_hostile.py``);
+    batch. ``junk`` (the default): finite junk in the padding of the members it packs (``tests/_junk.py``);
     ``False`` for a test whose subject is the zeros."""
     import t3toolbox.fitting as fitting
     import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -236,7 +236,7 @@ def frontend_batch(
         packed = front.pack(N=x.N)
         if not junk:
             return packed
-        return dataclasses.replace(packed, **{name: _hostile.packed_vectors(getattr(packed, name))
+        return dataclasses.replace(packed, **{name: _junk.packed_vectors(getattr(packed, name))
                                               for name in ('sample', 'y', 'full_weight')
                                               if isinstance(getattr(packed, name), ut3.PackedVectors)})
     return front

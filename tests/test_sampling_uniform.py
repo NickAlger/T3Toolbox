@@ -15,8 +15,7 @@
    (non-circular). Plus the maximal case per kind, with ``sum_over_samples=False`` on one.
 2. **The packed jet zeros are data** (`TestPackedJets`): a nonzero written into a jet slot that packing filled changes
    the result as the ragged call with that slot added to the input jet; ``pack_vectors`` with ``len_P``.
-3. **Held variables** (`TestHeld`): held variables with garbage padding give the clean result (``f`` included), finite
-   garbage and ``inf``, ``-inf`` and ``nan``.
+3. **Held variables** (`TestHeld`): held variables with garbage padding give the clean result (``f`` included).
 4. **The index** (`TestTheIndex`): a numpy index out of ``[-N_i, N_i)`` raises as on ragged; a negative one counts
    from ``N_i``; entries' one-hot ``'w'`` has the padded length.
 5. **``Kp`` at TT slack** (`TestKpAtTTSlack`): a frame whose masks are a strict subset of its point's; garbage in the
@@ -24,15 +23,11 @@
    permanent negative control); likewise the exit mask.
 6. **The stack check's uniform branch** (`TestTheUniformStackCheck`): a wrong ``d``, a wrong ``N``, a size-1 ``C`` on
    one supercore, each alone.
-7. **Junk is never read** (`TestJunkIsNeverRead`): ``+inf``, ``-inf`` and ``nan`` in the padding of each input alone,
-   and of every input at once, give every output bitwise the call with zero padding; the covering design of 1 runs
-   with that junk too (and, in the slow tier, with ``0``, ``1e3``, ``inf`` and ``nan`` each alone).
-8. **The cast** (`TestTheCast`): a float64 ``1e200`` in the padding of the data of a float32 frame is never cast.
-9. **The dense reference** (`TestAgainstTheDenseReference`): the packed data-space steps against
+7. **The dense reference** (`TestAgainstTheDenseReference`): the packed data-space steps against
    ``sampling_definitions``, which shares no code with the engine.
-10. **The carried cases** (`TestTheCarriedCases`, K7): a frame padded to unequal left and right TT widths against
-    ragged, every name that reads the right store or ``H``; the one-hot ``'w'``'s dtype; 0/1 float masks bitwise the
-    boolean ones; an entries index at ``W = (0,)``.
+8. **The carried cases** (`TestTheCarriedCases`, K7): a frame padded to unequal left and right TT widths against
+   ragged, every name that reads the right store or ``H``; the one-hot ``'w'``'s dtype; 0/1 float masks bitwise the
+   boolean ones; an entries index at ``W = (0,)``.
 
 numpy only; the jit and sharding cases are in ``test_dispatch.py`` and ``test_contractions_sharding.py``.
 """
@@ -76,15 +71,12 @@ BLOCK_PAIRS = {'g': ('V_tilde', 'H_tilde'), 'JtJp': ('V_tilde', 'H_tilde'), 'Kp'
 
 
 def junk_like(junk, rng, shape):
-    """Junk for padded slots: ``'finite'`` (``GARBAGE`` times a normal draw), ``'hostile'`` (``+inf``, ``-inf`` and
-    ``nan`` in different slots, by the size and sign of a normal draw), or one number everywhere. The draw is made in
-    every case, so the stream after it does not depend on the junk: two cases of one seed differ only in their
-    padding."""
+    """Junk for padded slots: ``'finite'`` (``GARBAGE`` times a normal draw), or one number everywhere. The draw is
+    made in every case, so the stream after it does not depend on the junk: two cases of one seed differ only in
+    their padding."""
     z = rng.standard_normal(shape)
     if isinstance(junk, str) and junk == 'finite':
         return GARBAGE * z
-    if isinstance(junk, str) and junk == 'hostile':
-        return np.where(z > 0.5, np.inf, np.where(z < -0.5, -np.inf, np.nan))
     return np.full(shape, float(junk))
 
 
@@ -112,7 +104,7 @@ class UniformCase:
     (their names: ``'D'``, ``'U'``, ``'L'``, ``'R'``, ``'Vc'``, ``'V'``, ``'H'``, ``'D_dot'``, ``'L_dot'``, ``'w'``,
     ``'y'``, ``'full_weight'``; None: all), zero in the others."""
 
-    def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0, junk='hostile', junk_in=None):
+    def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0, junk='finite', junk_in=None):
         rng = np.random.default_rng(seed)
         self.junk, self.junk_in = junk, junk_in
         self.kind, self.C, self.K, self.order, self.call, self.W = kind, C, K, order, call, W
@@ -334,18 +326,11 @@ class TestEquivalence(unittest.TestCase):
         for case in cases:
             run_and_compare(self, case)
 
-    def test_the_covering_design_with_hostile_junk(self):
-        """The covering design with ``+inf``, ``-inf`` and ``nan`` in different padded slots of every input of each
-        call: the engine selects the padding away, so every real block is the ragged one and every padded slot of
-        every output is exactly zero (a non-finite real block fails the tolerance)."""
-        for case in covering_cases(junk='hostile'):
-            run_and_compare(self, case)
-
     @unittest.skipUnless(SLOW, 'the junk matrix value by value: set T3TOOLBOX_SLOW_TESTS=1 (required at release)')
     def test_the_covering_design_value_by_value(self):
-        """The covering design with one junk value in every padded slot of every input: ``0``, ``1e3``, ``inf``,
-        ``nan``, each alone, so that a failure is told by value."""
-        for junk in (0.0, 1e3, np.inf, np.nan):
+        """The covering design with one junk value in every padded slot of every input: ``0`` and ``1e3``, each
+        alone, so that a failure is told by value."""
+        for junk in (0.0, 1e3):
             for case in covering_cases(junk=junk):
                 run_and_compare(self, case)
 
@@ -424,11 +409,6 @@ class TestHeld(unittest.TestCase):
         """Held ``mu``, ``r`` and ``z`` with garbage in their padding give the clean outputs, ``f`` included."""
         self.check_held('finite')
 
-    def test_held_variables_with_hostile_padding(self):
-        """Held ``mu``, ``r`` and ``z``, each alone, with ``+inf``, ``-inf`` and ``nan`` in their padding: the clean
-        outputs (a held variable's selection, the only one that reaches its junk)."""
-        self.check_held('hostile')
-
     def check_held(self, junk):
         case = UniformCase('probe', (2,), (), True, False, (2,), (2,), '_manifold', seed=12)
         names = ('f', 'g', 'z')
@@ -503,10 +483,7 @@ class TestKpAtTTSlack(unittest.TestCase):
     FRAME's masks: then ``Kp`` and the dot variables it reads equal ragged, with zero padding. The masks are layered
     (every input masked on entry, every output on exit; the real blocks are right as long as every OTHER operand is
     masked), so each permanent negative control removes one entry family AND the exit mask: without the directions'
-    masks the frame's padding of ``mu_dot`` is not zero; without the sample's mask on ``N``, that of ``Kp``. The
-    controls keep finite junk (each builds its own case with ``junk='finite'``; the check takes the hostile default):
-    with ``inf`` or ``nan`` there a missing entry selection would fail on the junk itself, not on the padding it
-    leaves, so the controls would test nothing of the layering."""
+    masks the frame's padding of ``mu_dot`` is not zero; without the sample's mask on ``N``, that of ``Kp``."""
 
     NAMES = ('Kp', 'mu_dot', 'nu_L_tilde_dot')
     KIND, ORDER, F_IN = 'probe', (2,), (2,)                     # the kind, its jet shape, its input jets' jet sizes
@@ -567,92 +544,6 @@ class TestKpAtTTSlackEntries(TestKpAtTTSlack):
 
     KIND, ORDER, F_IN = 'entries', (), None
     test_without_the_sample_and_exit_masks_the_padding_is_not_zero = None        # not a test: nothing to remove
-
-
-INPUTS = {'_manifold': ('D', 'U', 'L', 'R', 'Vc', 'V', 'H', 'D_dot', 'L_dot'),
-          '_corewise': ('D', 'L', 'D_dot', 'L_dot')}
-
-
-def inputs_of(kind, call):
-    """The inputs of a call that have padding: the stores, ``Vc`` and the directions; the sample of probe and apply;
-    probe's ``y`` and full weight (apply's and entries' data and the entries index have no edge)."""
-    return INPUTS[call] + (('w',) if kind != 'entries' else ()) + (('y', 'full_weight') if kind == 'probe' else ())
-
-
-class TestJunkIsNeverRead(unittest.TestCase):
-    """The selection's property: it never computes on a padded slot, so ``+inf``, ``-inf`` and ``nan`` in the padding
-    give every output BITWISE the call with zero in every padded slot (two cases of one seed, which differ only in
-    their padding, in arrays of one layout). **Each input alone**, every other input's padding zero: a missing
-    selection of that input is then the only way its junk reaches an output (with junk everywhere, the Tucker
-    supercore's selection on ``N`` hides a missing one of the sample's, and every input's hides the others'). Then
-    every input at once, over the stack configurations."""
-
-    def outputs(self, case):
-        return sv.sampling_variables(case.kind, case.frame, case.sample, case.names(), **case.arguments())
-
-    def assert_bitwise(self, got, clean):
-        for a, b in zip(defs_arrays(got), defs_arrays(clean)):
-            self.assertTrue(np.isfinite(a).all(), 'an output is not finite')
-            self.assertEqual((a.shape, a.dtype), (b.shape, b.dtype))
-            self.assertEqual(a.tobytes(), b.tobytes(), 'an output is not bitwise the zero-padded call')
-
-    def test_each_input_alone(self):
-        for kind, call in itertools.product(('probe', 'apply', 'entries'), ('_manifold', '_corewise')):
-            order, F_in = ((), None) if kind == 'entries' else ((2,), (2,))
-            spec = (kind, (2,), (2,), True, False, order, F_in, call)
-            clean = self.outputs(UniformCase(*spec, seed=21, junk=0.0))
-            for name in inputs_of(kind, call):
-                with self.subTest(kind=kind, call=call, input=name):
-                    hostile = UniformCase(*spec, seed=21, junk='hostile', junk_in=(name,))
-                    self.assert_bitwise(self.outputs(hostile), clean)
-
-    def every_input_at_once(self, junk):
-        for kind in ('probe', 'apply', 'entries'):
-            for s, config in enumerate(CONFIGS):
-                order, F_in = ((), None) if kind == 'entries' else JET_CASES[s % len(JET_CASES)]
-                spec = (kind,) + config + (order, F_in, '_manifold' if s % 2 == 0 else '_corewise')
-                with self.subTest(kind=kind, C=repr(config[0]), K=repr(config[1]), force_pad=config[2],
-                                  varying=config[3], junk=repr(junk)):
-                    self.assert_bitwise(self.outputs(UniformCase(*spec, seed=30 + s, junk=junk)),
-                                        self.outputs(UniformCase(*spec, seed=30 + s, junk=0.0)))
-
-    def test_every_input_at_once(self):
-        self.every_input_at_once('hostile')
-
-    @unittest.skipUnless(SLOW, 'the junk values one by one: set T3TOOLBOX_SLOW_TESTS=1 (required at release)')
-    def test_every_input_at_once_value_by_value(self):
-        for junk in (np.inf, np.nan):
-            self.every_input_at_once(junk)
-
-
-class TestTheCast(unittest.TestCase):
-    """The selection comes before the cast (decision 43): a float32 frame, float32 directions and sample, and float64
-    data and full weight with ``1e200`` in their padding. Cast first, ``1e200`` would become ``inf`` in float32 and a
-    product by the mask ``nan``; selected first, it is never cast, so no overflow is even warned of (a selection after
-    the cast would give the same numbers, the selection discarding the ``inf``, but cast the junk: the warning tells
-    the order). ``f``, ``g`` and ``JtJp`` are float32, finite and bitwise the call with zero padding."""
-
-    def test_a_float64_1e200_in_the_padding_of_the_data_of_a_float32_frame(self):
-        case = UniformCase('probe', (2,), (), True, False, (2,), (2,), '_manifold', seed=19)
-        f32 = lambda arrays: tuple(np.asarray(a, dtype=np.float32) for a in arrays)
-        frame = f32(case.frame[:4]) + case.frame[4:]
-        arguments = case.arguments()
-        arguments.update(variations=f32(arguments['variations']), core_directions=f32(arguments['core_directions']),
-                         Vc=np.asarray(arguments['Vc'], dtype=np.float32))
-        sample = np.asarray(case.sample, dtype=np.float32)
-        real = (np.arange(case.Np) < np.asarray(N)[:, None]).reshape((D_SITES,) + (1,) * (case.y.ndim - 2)
-                                                                    + (case.Np,))
-        out = {}
-        for fill in (0.0, 1e200):
-            given = dict(arguments, y=np.where(real, case.y, fill), full_weight=np.where(real, case.weight, fill))
-            self.assertEqual(given['y'].dtype, np.float64)
-            with warnings.catch_warnings():
-                warnings.simplefilter('error')              # 'overflow encountered in cast': the junk was cast
-                out[fill] = sv.sampling_variables('probe', frame, sample, ('f', 'g', 'JtJp'), **given)
-        for a, b in zip(defs_arrays(out[1e200]), defs_arrays(out[0.0])):
-            self.assertEqual(a.dtype, np.float32)
-            self.assertTrue(np.isfinite(a).all())
-            self.assertEqual(a.tobytes(), b.tobytes())
 
 
 class TestAgainstTheDenseReference(unittest.TestCase):
@@ -807,22 +698,22 @@ class TestTheCarriedCases(unittest.TestCase):
                 self.assertEqual((w.dtype, np.asarray(f).dtype), (np.dtype(dtype),) * 2)
 
     def test_float_0_1_masks_are_the_boolean_masks(self):
-        """Decision 153: masks given as float 0/1 arrays (a backend user's; the frontend refuses them) select as the
-        boolean masks do: every output bitwise the boolean masks' call, with ``inf``, ``-inf`` and ``nan`` in the
-        padding of both supercores (so a product by a 0.0 mask would show)."""
+        """Decision 153: masks given as float 0/1 arrays (a backend user's; the frontend refuses them) act as the
+        boolean masks do: every output equal to the boolean masks' call, with junk in the padding of both
+        supercores."""
         B, G, shape, (tucker_edge, tt_edge) = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)
-        hostile = []
+        junked = []
         for supercore, cores in ((B, self.x.data[0]), (G, self.x.data[1])):
             real = np.zeros(supercore.shape, dtype=bool)
             for i, core in enumerate(cores):
                 real[(i,) + tuple(slice(0, n) for n in core.shape)] = True
             self.assertTrue(np.any(~real))
-            junk = np.resize([np.inf, -np.inf, np.nan], supercore.size).reshape(supercore.shape)
-            hostile.append(np.where(real, supercore, junk))
+            junk = np.resize([1e3, -2e3, 3e3], supercore.size).reshape(supercore.shape)
+            junked.append(np.where(real, supercore, junk))
         ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
         y = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
         names = ('z', 'r', 'f', 'g')
-        call = lambda masks: sv.sampling_variables('probe', (hostile[0], hostile[1], shape, masks),
+        call = lambda masks: sv.sampling_variables('probe', (junked[0], junked[1], shape, masks),
                                                    packing.pack_vectors(ww, N=7), names,
                                                    y=packing.pack_vectors(y, N=7))
         want = call((tucker_edge, tt_edge))
@@ -830,7 +721,6 @@ class TestTheCarriedCases(unittest.TestCase):
         for name, a, b in zip(names, got, want):
             with self.subTest(name=name):
                 for u, v in zip(defs_arrays(a), defs_arrays(b)):
-                    self.assertTrue(np.all(np.isfinite(u)))
                     self.assertTrue(np.array_equal(u, v))
 
     def test_an_entries_index_at_W_0(self):

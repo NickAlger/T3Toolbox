@@ -714,34 +714,6 @@ class TestUniformUnscaleCoordinates(unittest.TestCase):
                         self.assertLessEqual(relerr(out[0][i, ..., :Ni], expected), TOL)
                         self.assertFalse(np.where(real, 0.0, out[0][i, ..., :Ni]).any())
 
-    def test_junk_in_every_padding_reaches_nothing(self):
-        """``+inf``, ``-inf`` and ``nan`` in the padding of the packed scales, of the Tucker supercore (its rank and its
-        mode padding) and of the TT supercore, each alone and all at once: the output is finite and represents the
-        ragged tensor, the TT supercore's real slots are bitwise the input's, and every padded slot of both supercores
-        is exactly zero (the real slots from the masks and the shape it holds, ``_real_indicators``)."""
-        def hostile(shape):
-            z = self.rng.standard_normal(shape)
-            return np.where(z > 0.5, np.inf, np.where(z < -0.5, -np.inf, np.nan))
-        for label, x, data in self.cases():
-            reference = self.ragged_dense(x)
-            tucker_real, tt_real = (real == 1.0 for real in _real_indicators(data))
-            d, N = data[0].shape[0], data[0].shape[-1]
-            scales_real = np.arange(N)[None, :] < np.asarray(data[2])[:, None]
-            packed = np.zeros((d, N))
-            for i, s in enumerate(self.scales):
-                packed[i, :len(s)] = s
-            for where in ('scales', 'tucker', 'tt', 'all'):
-                B = np.where(tucker_real, data[0], hostile(data[0].shape)) if where in ('tucker', 'all') else data[0]
-                G = np.where(tt_real, data[1], hostile(data[1].shape)) if where in ('tt', 'all') else data[1]
-                scales = np.where(scales_real, packed, hostile((d, N))) if where in ('scales', 'all') else packed
-                out = prep.ut3_unscale_coordinates((B, G, data[2], data[3]), scales)
-                with self.subTest(case=label, junk=where):
-                    self.assertTrue(np.isfinite(out[0]).all() and np.isfinite(out[1]).all())
-                    self.assertLessEqual(relerr(ut3_conversions.ut3_to_dense(out), reference), TOL)
-                    self.assertTrue(np.array_equal(out[1][tt_real], data[1][tt_real]))
-                    self.assertFalse(out[0][~tucker_real].any())
-                    self.assertFalse(out[1][~tt_real].any())
-
     def test_the_method_equals_the_function_and_the_ragged_method(self):
         for C, force_pad in _CONFIGS:
             x = t3.TuckerTensorTrain.randn(*_STRUCT_ASYM, stack_shape=C)
@@ -787,9 +759,9 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
         packed_y, pv_y = packing.pack_vectors(y), ut3.PackedVectors.pack(y)
         packed_ww, pv_ww = packing.pack_vectors(ww, len_P=1), ut3.PackedVectors.pack(ww, order=(1,))
         packed_s, pv_s = packing.pack_vectors(scales), ut3.PackedVectors.pack(scales)
-        hostile = packed_y.copy()
+        junked = packed_y.copy()
         for i, N in enumerate(SHAPE):
-            hostile[i, ..., N:] = np.where(np.arange(hostile.shape[-1] - N) % 2, np.nan, np.inf)
+            junked[i, ..., N:] = np.where(np.arange(junked.shape[-1] - N) % 2, 1e3, -1e3)
         unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes); got '
         pv_unpack = '; got a PackedVectors (its .unpack() is the ragged form)'
         rows = []                                   # (label, call, exception, words, the fix, the call it names)
@@ -806,9 +778,9 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
                 ('J1 %s one packed array' % name, lambda f=f: f(packed_y), TypeError,
                  head + unpack + 'one array (packed)',
                  lambda f=f: f(packing.unpack_vectors(packed_y, SHAPE)), lambda f=f: f(y)),
-                ('J1 %s nan and inf in the padding' % name, lambda f=f: f(hostile), TypeError,
+                ('J1 %s junk in the padding' % name, lambda f=f: f(junked), TypeError,
                  head + unpack + 'one array (packed)',
-                 lambda f=f: f(packing.unpack_vectors(hostile, SHAPE)), lambda f=f: f(y)),
+                 lambda f=f: f(packing.unpack_vectors(junked, SHAPE)), lambda f=f: f(y)),
                 ('J1 %s a PackedVectors' % name, lambda f=f: f(pv_y), TypeError, head + pv_unpack,
                  lambda f=f: f(pv_y.unpack()), lambda f=f: f(y)),
                 ('J1 %s a dict' % name, lambda f=f: f(dict(enumerate(y))), TypeError, head + unpack + 'a dict',

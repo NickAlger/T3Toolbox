@@ -258,9 +258,8 @@ process a change gets and who decides, and how the maintainer's answers are reco
 revisable; the last session put this before any remaining Part 1 slice. Second, two decisions of the sampling audit,
 pending since 2026-11-22 and advised before P17: whether corewise sampling belongs to a point's methods or to the
 `COREWISE` geometry's tangent operations, and the names (among them whether the corewise second-order transposes
-keep the name "Hessian"); P19 and the `t3_corewise_frame` check-in depend on them. Third, the masking mechanism
-(`dev/OPEN_QUESTION_masking_mechanism.md`): most of the uniform layer masks by multiplying, the sampling layer by
-selecting; about forty public calls fail if a core's padding holds `nan`; the answer bears on Part 2's traced masks.
+keep the name "Hessian"); P19 and the `t3_corewise_frame` check-in depend on them. (A third, the masking mechanism,
+was answered on 2026-12-06: the padding is don't-care junk and there is no rule on how it is masked.)
 Beyond these, `09_DECISIONS.md` lists recorded "decisions" that were tentative, made by agents, or in conflict with
 a stated principle, to be revisited.
 

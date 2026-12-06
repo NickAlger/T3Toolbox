@@ -308,10 +308,9 @@ def _zero_the_padding(
         apply_masks:  typ.Callable,                # ufv_masking.ufv_apply_frame_masks or ufv_apply_variations_masks
         supercores:   typ.Sequence[NDArray],       # the supercores of a frame or of variations
         statics:      typ.Tuple,                   # (shape, masks): the rest of the .data that apply_masks takes
-) -> typ.Tuple[NDArray, ...]:                      # the supercores with every padded slot exactly zero
-    """The supercores with their padding set to zero, whatever it holds. ``apply_masks`` multiplies by the
-    masks, and ``nan * 0`` and ``inf * 0`` are ``nan``; the padding is don't-care (the equivalence contract), so
-    here the real slots are selected (``where``) with the indicator that ``apply_masks`` gives on ones."""
+) -> typ.Tuple[NDArray, ...]:                      # the supercores, masked
+    """The supercores, masked: the real slots are selected (``where``) with the indicator that ``apply_masks``
+    gives on ones."""
     xnp, _, _ = get_backend(True, tree_contains_jax(tuple(supercores)))
     real = apply_masks(tuple(xnp.ones_like(sc) for sc in supercores) + tuple(statics))
     return tuple(xnp.where(keep != 0, sc, xnp.zeros_like(sc)) for sc, keep in zip(supercores, real))

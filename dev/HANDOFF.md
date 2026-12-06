@@ -70,7 +70,7 @@ says where we are and what is next, and points to where the detail lives. Keep i
   > its documentation slice (P19), not before.
 
   The same file's routing section names `dev/OPEN_QUESTION_extension_surface.md` as the one open
-  question; `dev/OPEN_QUESTION_masking_mechanism.md` is open too.
+  question (the one on the masking method was answered on 2026-12-06 and is archived).
 - **The open questions:** `dev/refactor/09_DECISIONS.md`, Part A (twenty-four, ordered by when an answer
   is needed; five bear on the next slices).
 
@@ -82,7 +82,7 @@ says where we are and what is next, and points to where the detail lives. Keep i
 | The gate script and helpers | `dev/refactor/tools/` |
 | The "How do I ...?" pages' working notes (page ideas, library findings, wiring plan) | `dev/howdoi/` |
 | The matcher plan and the maintainer's rulings on it | `dev/validator/` |
-| Standing open questions | `dev/OPEN_QUESTION_masking_mechanism.md`, `dev/OPEN_QUESTION_extension_surface.md` |
+| Standing open questions | `dev/OPEN_QUESTION_extension_surface.md` |
 | The scope of the toolbox reference paper | `dev/paper_scope.md` |
 | The release gates, the machine rules, the environments, CI | `dev/refactor/10_PROCESS.md`, section 8 |
 | The backlog that predates the refactor | `dev/refactor/08_ROADMAP.md`, section 5 |

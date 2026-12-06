@@ -435,8 +435,7 @@ class LeastSquaresBatch:
         """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with ``minibatch_scale = n / b``
         and ``drawn_indices = indices``: :py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.take` on :py:attr:`data`,
         its packed members wrapped again with this batch's mode sizes. Traceable, ``b`` static; what a draw for the
-        stochastic optimizers returns (``draw=lambda rng: batch.take(rng.choice(n, b, replace=False))``). The drawn
-        members' padding is the batch's own, as given (a batch made by :py:meth:`pack` has zeros there)."""
+        stochastic optimizers returns (``draw=lambda rng: batch.take(rng.choice(n, b, replace=False))``). """
         sizes = self._mode_sizes()
         return LeastSquaresBatch._from_data(self.data.take(indices), None if sizes is None else sizes[0])
 
@@ -449,8 +448,8 @@ class LeastSquaresBatch:
         (:py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
         form: for the probe kind a tuple or a list of ``d`` arrays on a ragged batch, a
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the batch's mode sizes on a packed one
-        (the result a ``PackedVectors`` of the same sizes, its padding exactly zero whatever ``r``'s held: the padding
-        is selected away with the mode sizes, which the backend metric does not have); for apply and entries one array.
+        (the result a ``PackedVectors`` of the same sizes; the padding is masked
+        with the mode sizes, which the backend metric does not have); for apply and entries one array.
         ``r`` of the other form raises a ``TypeError``; a ``PackedVectors`` of other mode sizes or width a
         ``ValueError``."""
         who = '%s.data_metric' % _WHO
@@ -458,7 +457,7 @@ class LeastSquaresBatch:
             sizes, N = self._mode_sizes()
             m = self.data.data_metric(ut3._require_packed(r, 'r', who, 'the batch', sizes, N))    # B9, B10
             xnp, _, _ = get_backend(False, is_jax_ndarray(m))
-            m = xnp.where(ut3._real_slots(sizes, N, m.ndim), m, xnp.zeros((), dtype=m.dtype))   # zero padding
+            m = xnp.where(ut3._real_slots(sizes, N, m.ndim), m, xnp.zeros((), dtype=m.dtype))   # masked
             return ut3.PackedVectors(m, sizes)
         if isinstance(r, ut3.PackedVectors):                                                    # B11
             clause = 'ragged: a tuple or a list of d arrays' if self.kind == 'probe' else 'apply and entries: one array'
@@ -949,7 +948,7 @@ class LocalModel:
         if not (_is_uniform_frame(self.frame) and isinstance(b, fb.LeastSquaresBatch) and b.kind == 'probe'
                 and is_ndarray(value)):
             return value
-        return ut3.PackedVectors(value, tuple(self.frame.shape))   # the engine's output: its padding zero
+        return ut3.PackedVectors(value, tuple(self.frame.shape))   # the engine's output
 
     def _tangent(self, raw):                     # raw backend coordinates -> a tangent at frame
         return _tangent_at(self.frame, raw)
@@ -962,7 +961,7 @@ class LocalModel:
     @property
     def residual(self):                          # r = z(X) - y: Y*, of the type of z (the oracle's optional output):
                                                  #   for the probe kind on a uniform point a PackedVectors of the
-                                                 #   frame's mode sizes, its padding zero; else as the backend gives it
+                                                 #   frame's mode sizes; else as the backend gives it
         return self._per_mode(self.backend.residual)
 
     @ft.cached_property

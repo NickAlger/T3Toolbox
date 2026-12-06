@@ -162,7 +162,7 @@ def _ones_like(ragged):
 class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
     """The uniform padding is don't-care (the equivalence contract): ``corewise_equal`` compares the masks and the
     supercores on the real slots, and the masked ``allclose`` methods and the tangent's corewise reductions ignore junk
-    (``nan``, ``inf``, finite) in the padding. The real slots are derived from the RAGGED objects (the converter applied
+    in the padding. The real slots are derived from the RAGGED objects (the converter applied
     to cores of ones), never from the library's own mask helper."""
 
     def setUp(self):
@@ -197,7 +197,7 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
 
     def test_corewise_equal_ignores_the_padding(self):
         for name in self.clean:
-            for junk in (np.nan, np.inf, 'finite'):
+            for junk in ('finite',):
                 with self.subTest(cls=type(self.clean[name]).__name__, junk=repr(junk)):
                     j = self.junked(name, junk)
                     self.assertTrue(j.corewise_equal(j))
@@ -220,7 +220,7 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
 
     def test_masked_allclose_ignores_the_padding(self):
         for name in ('variations', 'weights', 'frame_weights', 'packed'):
-            for junk in (np.nan, np.inf, 'finite'):
+            for junk in ('finite',):
                 with self.subTest(cls=type(self.clean[name]).__name__, junk=repr(junk)):
                     j = self.junked(name, junk)
                     self.assertTrue(bool(np.all(j.allclose(self.clean[name]))))
@@ -233,7 +233,7 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
         fr = self.clean['frame']
         t = ut3m.UT3Tangent(fr, self.clean['variations'])
         u = ut3m.UT3Tangent(fr, ubvf.UT3Variations.randn_like(self.clean['variations']))
-        for junk in (np.nan, np.inf, -np.inf, 'finite'):
+        for junk in ('finite',):
             with self.subTest(junk=repr(junk)):
                 tj = ut3m.UT3Tangent(fr, self.junked('variations', junk))
                 self.assertEqual(np.asarray(tj.corewise_norm()).tobytes(), np.asarray(t.corewise_norm()).tobytes())
@@ -243,17 +243,6 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
                 self.assertFalse(bool(np.all(tj.allclose(t * 1.001))))
                 self.assertTrue(tj.corewise_equal(t))
                 self.assertTrue(ut3m.UT3Tangent(self.junked('frame', junk), tj.variations).corewise_equal(t))
-
-    def test_variations_allclose_with_nan_padding(self):
-        """``UT3Variations.allclose`` (the symmetric one, once dead code) reads the real slots by selection: ``nan`` in
-        the padding changes no verdict, in either direction, and a real difference is still seen."""
-        clean, j = self.clean['variations'], self.junked('variations', np.nan)
-        for a, b in ((j, clean), (clean, j)):
-            self.assertTrue(bool(np.all(a.allclose(b))))
-            self.assertTrue(bool(np.all(a.allclose(b * 0.5, rtol=0.6))))
-            self.assertTrue(bool(np.all((b * 0.5).allclose(a, rtol=0.6))))
-            self.assertFalse(bool(np.all(a.allclose(b * 1.001))))
-
 
 class TestAllcloseOfFramesAndVariations(unittest.TestCase):
     """``T3Frame``, ``T3Variations`` and ``UT3Variations`` each defined ``allclose`` twice until 2026-12, and the

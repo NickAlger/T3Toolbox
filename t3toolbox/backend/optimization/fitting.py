@@ -201,8 +201,7 @@ class LeastSquaresBatch:
         the batch's order, its two weights and its minibatch scale. The call that cannot forget the scale of a drawn
         batch. ``r`` is checked as the metric checks it (the batch's full weight has no ``K`` axis, so an ``r`` with a
         stack of directions raises when the batch has a full weight; the block weight needs none). It holds no masks:
-        on a packed probe batch, with zero padding in ``r`` and finite padding in the full weight, the result's padding
-        is zero (the frontend batch, which carries the mode sizes, selects the padding away).
+        it computes on the padded slots like any others.
 
         >>> import numpy as np
         >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
@@ -425,7 +424,7 @@ def _y_metric_y_terms(
         W:      typ.Tuple[int, ...],        # the sample stack, read off the sample
         C:      typ.Tuple[int, ...],        # the stack of base points (frame_stack_shape)
 ) -> typ.List[NDArray]:                     # y * M y at gamma = 1, at z's shape: one array per mode for a probe y on a
-                                            #   ragged frame; else one: packed (d,)+F+W+C+(N,) with zero padding, apply
+                                            #   ragged frame; else one: packed (d,)+F+W+C+(N,), apply
                                             #   F+W+C, entries W+C
     '''``y * M y`` at ``gamma = 1``, entry by entry at ``z``'s shape: the terms of the oracle's two sums of the data,
     ``<y, M y>`` per element of ``C`` and ``y_block_sumsq`` per block. ``M`` is the batch's data metric with its two
@@ -446,8 +445,7 @@ def _y_metric_y_terms(
 
     On a ragged frame, mode by mode: one product per mode, ``F + W + C + (N_i,)``. On a uniform frame, one array: a
     ``y`` and the full weight are masked
-    by selection on the last axis with the frame's mode sizes, ``where(mask, x, 0)`` with the zero of ``x``'s dtype, so
-    nothing of their padding is read, then one product, ``(d,) + F + W + C + (N,)``, its padding zero. Apply and
+    on the last axis with the frame's mode sizes, then one product, ``(d,) + F + W + C + (N,)``. Apply and
     entries: one array, as on both layouts. The block weight sits on the leading axes, never masked. The dtype is the
     promotion of ``y``'s with the metric's (the lowest floating precision of ``y`` and the weights given, ``_metric``'s
     rule).'''
@@ -487,7 +485,7 @@ def _y_metric_y_terms(
                             '(d,)+F+W+C+(N,)%s' % (what, packing._packed_refusal_end(
                                 value, 'pack the batch once with uniform_fitting.pack_batch(batch, N=%d)' % N)))
         _check_data_space(kind, value, packed, 1 + m, size_one, what, len(W), len(C), describe)
-    y = _selected(y, mode_sizes, xnp)                                   # then mask, by selection
+    y = _selected(y, mode_sizes, xnp)                                   # then mask
     full = None if full is None else _selected(full, mode_sizes, xnp)
     y_z = xnp.broadcast_to(y, packed)
     full_z = None if full is None else xnp.broadcast_to(full, packed)
@@ -517,8 +515,8 @@ def _selected(
         x:           NDArray,               # packed: (d,)+...+(N,)
         mode_sizes:  typ.Tuple[int, ...],   # the real N_i
         xnp,
-) -> NDArray:                               # x with its padding zero, by selection: nothing of the padding is read
-    """``where(mask, x, 0)``, the mask on the mode axis and the edge (host numpy), the zero of ``x``'s dtype."""
+) -> NDArray:                               # x, masked
+    """``x`` masked: the mask is on the mode axis and the edge (host numpy)."""
     x = xnp.asarray(x)
     mask = prefix_mask(np.asarray(mode_sizes), x.shape[-1])
     mask = mask.reshape(mask.shape[:1] + (1,) * (x.ndim - 2) + mask.shape[-1:])
@@ -593,9 +591,9 @@ class LeastSquaresOracle(ValueHashedFields):
     block weighted zero gives ``0 / 0``); with no weight they are sums of squares. On a drawn batch they estimate the
     full batch's without bias, as ``f`` does. Each batch's sums use that batch's own weights: a validation batch with
     another full weight (or none) gives the ratio under that full weight. On a uniform frame the oracle's own sums of
-    the data (``y_block_sumsq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight by
-    selection; what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks, by selection too: junk in
-    either padding, ``inf`` and ``nan`` included, reaches no output. On a uniform frame the batch is packed
+    the data (``y_block_sumsq``, and the ``<y, M y>`` of ``f_resolution``) mask a packed ``y`` and full weight;
+    what the engine computes (``f``, ``r_block_sumsq``, ...) the engine masks too. On a uniform frame
+    the batch is packed
     (:py:func:`~t3toolbox.backend.optimization.uniform_fitting.pack_batch`): a ragged sample, ``y`` or full weight is refused,
     whatever is asked. On a ragged
     frame these sums read the sample by the engine's rule, also when the engine is not asked (``y_block_sumsq`` alone):

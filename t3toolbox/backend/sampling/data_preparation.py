@@ -899,9 +899,8 @@ def ut3_unscale_coordinates(
                  ],                                     # fitted in rescaled coordinates
         scales:  NDArray,                               # packed, shape=(d,N): one scale per coordinate
 ) -> typ.Tuple[
-        NDArray,                                        # tucker_supercore, shape=(d,)+C+(n,N): the last axis scaled,
-                                                        #   its padding zero
-        NDArray,                                        # tt_supercore: its real slots as given, its padding zero
+        NDArray,                                        # tucker_supercore, shape=(d,)+C+(n,N): the last axis scaled
+        NDArray,                                        # tt_supercore: its real slots as given
         typ.Tuple[int, ...],                            # shape, as given
         typ.Tuple[NDArray, NDArray],                    # masks, as given
 ]:
@@ -914,11 +913,9 @@ def ut3_unscale_coordinates(
 
     The ranks do not change: the masks and the shape are returned as given.
 
-    **What holds in the padding.** The scales' padding (beyond each mode's size ``Ni``) and the Tucker supercore's
-    (beyond its rank and its mode sizes, by the masks and the shape it holds) are selected away before anything is
-    computed, so they may hold anything, ``inf`` and ``nan`` included, and the output's padding is exactly zero on
-    both axes. The TT supercore is returned with its real slots as given and its padding selected to zero (the left
-    bonds and the down mask): every padded slot of the output is zero. The real entries depend on no padding.
+    **Masking.** The scales (beyond each mode's size ``Ni``) and the Tucker supercore (beyond its rank and its mode
+    sizes, by the masks and the shape it holds) are masked before anything is computed. The TT supercore is returned
+    with its real slots as given and masked (the left bonds and the down mask).
 
     **What is checked.** ``x`` is a uniform tensor's ``.data``: its TT supercore one array (a ``TypeError``), and
     the TT supercore, the mode sizes and the two masks of the shapes its Tucker supercore gives (a ``ValueError``
@@ -1010,8 +1007,8 @@ def ut3_unscale_coordinates(
     down, left = (np.asarray(mask, dtype=bool) for mask in masks)       # host: (d,)+C+(n,), (d+1,)+C+(r,)
     mode_mask_dN = np.arange(N)[None, :] < np.asarray(shape)[:, None]                   # host: the real coordinates
     mode_mask = mode_mask_dN.reshape((d,) + (1,) * (tucker_supercore.ndim - 2) + (N,))
-    scales_dN = _selected(scales, mode_mask_dN)                                         # selected, then cast: junk in
-    tucker_supercore = _selected(tucker_supercore, down[..., None] & mode_mask)         #   any padding is never read
+    scales_dN = _selected(scales, mode_mask_dN)                                         # masked, then cast
+    tucker_supercore = _selected(tucker_supercore, down[..., None] & mode_mask)
     tt_supercore = _selected(tt_supercore, left[:-1, ..., None, None] & down[..., None, :, None]
                              & left[1:, ..., None, None, :])
     dtype = _lowest_precision_dtype(xnp, tucker_supercore, scales_dN)
@@ -1022,9 +1019,8 @@ def ut3_unscale_coordinates(
 def _selected(
         x:     NDArray,                     # an array of the uniform layout
         mask:  NDArray,                     # HOST bool, broadcastable to x's shape
-) -> NDArray:                               # x with its padding zero, by selection: x's dtype and array module
-    '''``where(mask, x, 0)``, the zero of ``x``'s dtype, on ``x``'s own array module: nothing is promoted or moved,
-    and nothing of the padding is read into an arithmetic operation (``inf`` and ``nan`` there come out ``0``).'''
+) -> NDArray:                               # x, masked: x's dtype and array module
+    '''``x`` masked, on ``x``'s own array module: nothing is promoted or moved.'''
     xnp, _, _ = get_backend(False, is_jax_ndarray(x))
     x = xnp.asarray(x)
     return xnp.where(mask, x, xnp.zeros((), dtype=x.dtype))

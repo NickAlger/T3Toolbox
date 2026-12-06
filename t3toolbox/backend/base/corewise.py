@@ -460,8 +460,8 @@ def _mask_children(
 def _selected(
         x:     NDArray,                           # a leaf of X (numpy or jax)
         mask:  typ.Optional[NDArrayTree],         # None, or the matching node of a mask tree
-) -> NDArray:                                     # x, or where(mask, x, 0) on x's own array module and dtype
-    """``x`` with the entries outside ``mask`` set to zero by selection (a multiply would leave ``0 * nan``);
+) -> NDArray:                                     # x, or x masked, on x's own array module and dtype
+    """``x`` with the entries outside ``mask`` set to zero;
     ``x`` itself when there is no mask, so ``mask=None`` runs today's code."""
     if mask is None:
         return x
