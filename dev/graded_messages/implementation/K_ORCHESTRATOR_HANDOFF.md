@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 18:24 CT: K0 to K7 complete; four small pieces ordered by the maintainer landed; PAUSED, waiting on him)
+## 0. RESUME HERE (written 2026-12-05, 19:12 CT: K0 to K7 and five small pieces done; waiting for the maintainer to define the cleanup)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -35,11 +35,14 @@ happened since, and where to pick up:**
   CI, read CI and add one; hold other pushes to `graded-messages` while it runs).** **The local model keeps the caller's frame: DONE (entry 202; `99f0d17a` on `graded-messages`, pushed; its CI
   run is watched: if `LOG.md` has no line on its CI, read it and add one).** **The padding gaps are fixed (entry 203; `d8bc281f` on `graded-messages`, pushed 2026-12-05, 18:24 CT; its CI
   run is watched: if `LOG.md` has no line on its CI, read it and add one; the handoff commit after it is local
-  until then).** **Nothing is in progress and no agent is running.** **Asked of the maintainer and not answered:** whether `UNIFORM_COREWISE.randn`, which
-  leaves random values in its variations' padding, is fixed in the same piece (not touched meanwhile).
-  The maintainer's answers of entries 198 (firm) and 199 (tentative / medium confidence) are how firmly he holds
-  each; neither is a binding rule for later work. **Also open with him:** the process discussion (entry 195; my reply given; an offer of one plain-language
-  page on what Part 1 built, its vocabulary and which decisions were tentative: only if he asks). Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
+  until then).** **Nothing is in progress and no agent is running.** **`UNIFORM_COREWISE.randn` returns zero padding (entries 204, 206): landed with this page's commit; if
+  `LOG.md` has no line on its CI, read CI and add one.** **The maintainer's answers of 2026-12-05 (entries 198,
+  199, 204, 205):** the unscaling's TT cores rightly zeroed (firm); the engine's `'w'` echo and the held variable
+  left (tentative); `model.batch` left (a lean); a reviewer is used at the orchestrator's judgement for the rest
+  of this session. **Every piece he ordered after K7 is done. What he said comes next in this session: "finish our
+  current slices, then do some cleanup": the cleanup is to be defined by him: ask, do not guess.** **The process discussion has moved to another session** (his decision; a handoff for it:
+  `dev/PROCESS_HANDOFF.md`); the new process is to be tried on the remaining Part 1 slices, so do not start those
+  here. Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
   (entry 191: what is new has zero padding; a carried frame is returned untouched: `project` selects the
   variations only): no fix ordered.** After his word: direct edits on a short side branch (no
   step scripts, no parts), one review, the gate (docs steps on a copy), squash, CI. **Also open with him:** the

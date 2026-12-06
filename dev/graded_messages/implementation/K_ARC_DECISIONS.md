@@ -1922,3 +1922,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
      lean being to leave it if it is a holder. It is a holder: the model keeps the caller's arrays as given and
      computes from them; `model.batch` hands back those same arrays in a rebuilt wrapper (measured by the survey).
      So nothing new is returned and nothing carried is altered; no change. A lean, not a rule.
+206. **`UNIFORM_COREWISE.randn` returns zero padding** (2026-12-05, 19:12 CT; entry 204): one line (it goes through
+     `project`, as the manifold twin does); the real slots unchanged for the same seed; a new test, and the test
+     of `project` repaired (its input had become clean, so its check of the padding tested nothing: found by the
+     implementer). The suite once (2,093 passed, 96,243 subtests). Read by the orchestrator; no reviewing agent
+     (entry 204, his second answer). With this, the pieces the maintainer ordered after K7 are done: the corewise
+     mask, the doubled `allclose`, the local model's frame, the padding gaps, `randn`. Next, in his words: "some
+     cleanup", to be defined by him; the process discussion goes to another session (`dev/PROCESS_HANDOFF.md`).
