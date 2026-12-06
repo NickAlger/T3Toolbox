@@ -846,3 +846,15 @@ def _supercore_real_slots(
     numpy, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions."""
     real = apply_masks(tuple(np.ones(np.shape(sc)) for sc in supercores) + tuple(statics))
     return tuple(np.asarray(r) != 0 for r in real)
+
+
+def _select_real_slots(
+        apply_masks:  typ.Callable,                # as _supercore_real_slots
+        supercores:   typ.Sequence[NDArray],       # the supercores (numpy, jax or tracers)
+        statics:      typ.Tuple,                   # (shape, masks): the rest of the .data that apply_masks takes
+) -> typ.Tuple[NDArray, ...]:                      # the supercores with every padded slot exactly zero (same dtypes)
+    """The supercores with their padding zeroed by SELECTION (``where``, never a multiply: ``0 * inf`` is ``nan``),
+    against the host masks of :py:func:`_supercore_real_slots`; the real slots are returned bitwise unchanged."""
+    xnp, _, _ = get_backend(True, tree_contains_jax(tuple(supercores)))
+    real = _supercore_real_slots(apply_masks, supercores, statics)
+    return tuple(xnp.where(m, sc, xnp.zeros((), dtype=sc.dtype)) for sc, m in zip(supercores, real))

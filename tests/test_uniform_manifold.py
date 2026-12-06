@@ -22,6 +22,8 @@ import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.backend.utv_operations as utv_operations
+import t3toolbox.backend.common as common
+import t3toolbox.backend.ufv_masking as ufv_masking
 
 try:
     import jax
@@ -1270,8 +1272,15 @@ class TestUniformCorewiseGeometry(unittest.TestCase):
                 self.assertTrue(np.array_equal(cb.masks.frame_right_mask, ttm))
 
     def test_project_is_identity(self):
+        """The identity on the real slots, at the SAME frame object; the padding (randn here) selected to zero."""
         v = _make_corewise_tangent()
-        self.assertIs(self.C.project(v), v)
+        p = self.C.project(v)
+        self.assertIs(p.frame, v.frame)
+        real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, v.variations.data[:2],
+                                            v.variations.data[2:])
+        for a, b, r in zip(p.variations.data[:2], v.variations.data[:2], real):
+            self.assertTrue(np.array_equal(a[r], b[r]))
+            self.assertTrue(np.all(a[~r] == 0))
 
     def test_inner_and_norm(self):
         for ss, K, fp in _CONFIGS:

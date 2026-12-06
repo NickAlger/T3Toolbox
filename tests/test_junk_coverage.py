@@ -143,11 +143,6 @@ def env(data, cores):
 
 # ------------------------------------------------------------------ the cases
 Case = collections.namedtuple('Case', 'call pad cores known')      # pad: how the output's padding is read
-KNOWN_G2 = dict(reason='the corewise geometry passes its input\'s padding through: an identity projection, an additive '
-                       'retraction (cores += variations), so the start\'s junk reaches the result (G-2)',
-                fix='one selection of the result with the geometry\'s masks (host constants) in '
-                    'UniformCorewiseGeometryOps.retract / project and utv_operations.utv_corewise_retract',
-                owner='the backlog\'s audit of the uniform retractions (PACKING_PLAN.md §10)')
 F = 'finite'
 
 
@@ -183,6 +178,20 @@ def _trial(e):
         e.trial_landed += [('trial.variations.V', V, e.real['variations'][0]),
                            ('trial.variations.H', H, e.real['variations'][1])]
     return m, um.UT3Tangent(frame, dataclasses.replace(g.variations, tucker_variations=V, tt_variations=H))
+
+
+def _same_frame(out, given):
+    """``out``, after checking that it carries ``given``'s frame: the same object (a projection is no new frame)."""
+    assert out.frame is given.frame, 'a new frame was returned'
+    return out
+
+
+def _corewise_tangent(e):
+    """A corewise tangent at the env's point: the frame ``UNIFORM_COREWISE.frame(e.ux)``, the direction ``e.cd`` as its
+    variations (both junked)."""
+    frame = um.UNIFORM_COREWISE.frame(e.ux)
+    zero = um.UT3Tangent.zeros(frame).variations
+    return um.UT3Tangent(frame, dataclasses.replace(zero, tucker_variations=e.cd[0], tt_variations=e.cd[1]))
 
 
 def _frontend_opt(e, fn, geometry, **kw):
@@ -262,20 +271,21 @@ FRONTEND = {   # hand-written: the frontend's entry points that take padded obje
         case(lambda e: _frontend_opt(e, fopt.newton_cg, um.UNIFORM_MANIFOLD, max_newton=2), 'point', cores=F),
         case(lambda e: _frontend_opt(e, fopt.newton_cg, um.UNIFORM_MANIFOLD, max_newton=2,
                                      start_frame=_junked_frame(e, _model(e).frame)), 'point', cores=F),
-        case(lambda e: _frontend_opt(e, fopt.newton_cg, um.UNIFORM_COREWISE, max_newton=2), 'point', cores=F,
-             known=KNOWN_G2)],
+        case(lambda e: _frontend_opt(e, fopt.newton_cg, um.UNIFORM_COREWISE, max_newton=2), 'point', cores=F)],
     'optimizers.gradient_descent': [
         case(lambda e: _frontend_opt(e, fopt.gradient_descent, um.UNIFORM_MANIFOLD, n_iter=2), 'point', cores=F),
-        case(lambda e: _frontend_opt(e, fopt.gradient_descent, um.UNIFORM_COREWISE, n_iter=2), 'point', cores=F,
-             known=KNOWN_G2)],
+        case(lambda e: _frontend_opt(e, fopt.gradient_descent, um.UNIFORM_COREWISE, n_iter=2), 'point', cores=F)],
     'optimizers.mc_sgd': [
         case(lambda e: _frontend_opt(e, fopt.mc_sgd, um.UNIFORM_MANIFOLD, rng=np.random.default_rng(1), batch_size=3,
                                      max_iter=2), 'point', cores=F)],
     'optimizers.adam': [
         case(lambda e: _frontend_opt(e, fopt.adam, um.UNIFORM_COREWISE, rng=np.random.default_rng(1), batch_size=3,
-                                     max_iter=2), 'point', cores=F, known=KNOWN_G2)],
-    'UNIFORM_COREWISE.project': [case(lambda e: um.UNIFORM_COREWISE.project(e.ut), 'tangent', cores=F,
-                                      known=KNOWN_G2)],
+                                     max_iter=2), 'point', cores=F)],
+    'UNIFORM_COREWISE.project': [case(lambda e: _same_frame(um.UNIFORM_COREWISE.project(e.ut), e.ut),
+                                      'tangent')],
+    'UNIFORM_COREWISE.retract': [case(lambda e: um.UNIFORM_COREWISE.retract(_corewise_tangent(e)).data[:2],
+                                      'point')],
+    'UT3Tangent.to_ut3': [case(lambda e: e.ut.to_ut3().data[:2])],   # pad=None: held bitwise to the clean run's zeros
     'UT3Tangent.corewise_norm': [case(lambda e: e.ut.corewise_norm())],
     'UT3Tangent.allclose': [case(lambda e: e.ut.allclose(e.ut))],
 }

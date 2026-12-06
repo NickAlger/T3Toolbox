@@ -32,7 +32,7 @@ import t3toolbox.backend.tv_operations as tv_operations
 import t3toolbox.backend.sharing as sharing_module
 import t3toolbox.backend.contractions as contractions
 from t3toolbox.backend.common import *
-from t3toolbox.backend.common import _supercore_real_slots
+from t3toolbox.backend.common import _supercore_real_slots, _select_real_slots
 
 __all__ = [
     'utv_to_ut3',
@@ -205,7 +205,8 @@ def utv_to_ut3(
     Stack-aware: the variation supercores carry ``K + C``; the frame supercores (stack ``C``) are broadcast
     up to ``K + C`` (mirror ragged ``bcast``), and the masks (host numpy, carrying ``K + C`` already from
     the variations) are concatenated on the host. With ``include_shift=True`` the base point is folded into
-    the last core (``base point + v``).
+    the last core (``base point + v``). The result is a new tensor: its padding is zero (selected with the
+    doubled masks), whatever the frame's and the variations' padding held.
 
     With ``shared_data`` (the frame's uniform SF-T3 companion), the embedding is built TIED, mirroring
     the ragged branch: per nontrivial group the common gauged ambient direction ``Ddot``
@@ -323,6 +324,9 @@ def utv_to_ut3(
     right_ext = np.concatenate([np.zeros((1,) + ss + (rR,), bool), var_right_mask], axis=0)  # (d+1,)+ss+(rR,): R-part
     tt_mask = np.concatenate([right_ext, left_ext], axis=-1)                   # (d+1,)+ss+(rR+rL,)  [R | L] order
 
+    # a new tensor: its padding is zero (the concatenation above carries the frame's and the variations' padding)
+    tucker_supercore, tt_supercore = _select_real_slots(
+        ut3_masking.ut3_apply_masks, (tucker_supercore, tt_supercore), (shape, (tucker_mask, tt_mask)))
     return tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask)
 
 
@@ -387,7 +391,8 @@ def utv_corewise_retract(
     ``d``-leading (stack interior), so a ``K`` tangent stack cannot be added by plain numpy broadcasting (it
     would misalign ``d`` with ``K``): the base point (stack ``C``) is broadcast up to ``K + C`` by inserting
     ``n_K`` size-1 axes *after* the leading mode axis -- the ``K`` perturbations share one base point. The
-    result masks are the frame plain-UT3 masks (``down_mask``, ``frame_left_mask``) broadcast over ``K``.
+    result masks are the frame plain-UT3 masks (``down_mask``, ``frame_left_mask``) broadcast over ``K``, and its
+    padding is zero (selected with them).
     """
     down_sc = frame_data[0]     # (d,)   + C + (n, N)         -- the point's Tucker core B
     G_sc    = frame_data[2]     # (d,)   + C + (rL, n, rR)    -- the point's TT core G (left == right == G)
@@ -406,9 +411,10 @@ def utv_corewise_retract(
         return np.broadcast_to(m.reshape(m.shape[:1] + (1,) * n_K + m.shape[1:]),
                                m.shape[:1] + ss + m.shape[-1:])
 
-    new_tk = bcast_sc(down_sc) + dB
-    new_tt = bcast_sc(G_sc) + dG
-    return (new_tk, new_tt, shape, (bcast_mask(down_mask), bcast_mask(frame_left_mask)))
+    masks = (bcast_mask(down_mask), bcast_mask(frame_left_mask))
+    new_tk, new_tt = _select_real_slots(   # a new point: zero padding, whatever the operands' padding held
+        ut3_masking.ut3_apply_masks, (bcast_sc(down_sc) + dB, bcast_sc(G_sc) + dG), (shape, masks))
+    return (new_tk, new_tt, shape, masks)
 
 
 def utv_corewise_inner(
