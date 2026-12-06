@@ -45,26 +45,37 @@ Ask them **for each piece of the output separately**. One returned object often 
    (frames are), cached by value, or reused by the caller as the thing they gave? If we do not zero it: will the
    junk be carried from step to step, reach code that reads without masking, or make equal results compare
    unequal?
-4. **How sure are we?** If nothing depends on the answer, pick the cheaper one and say it is tentative. Do not add
+4. **What does zeroing cost here?** One selection per array is small, but it is not nothing. Weigh it against
+   what the function itself does. If the function is expensive (a factorization, a sweep, an optimizer step), the
+   selection is noise, and that is evidence for zeroing. If the function is a small helper that computes little
+   (a reshape, a slice, a re-bundling), a full selection can cost as much as the function, and that is evidence
+   against. Cost is evidence to weigh with the other answers, not a verdict.
+5. **How sure are we?** If nothing depends on the answer, pick the cheaper one and say it is tentative. Do not add
    machinery to settle a case nobody will meet.
 
 When the questions disagree, questions 2 and 3 outweigh question 1. "This array passes through numerically
-untouched" does not by itself make it carried (see the rescaling case below).
+untouched" does not by itself make it carried (see the rescaling case below). Cost (question 4) tips a case that
+the others leave open; it does not override a contract.
+
+Cost never excuses a *read*: a real value must not depend on the padding however cheap the function is. Where
+masking would cost too much for a low-level primitive, the answer is a stated precondition ("zero padding in"),
+not an unmasked read.
 
 ## Worked cases
 
 | Case | Decision | Reasoning |
 |---|---|---|
 | **Projecting a tangent** (`project`). A tangent bundles a frame with variations. | Variations: zero padding. Frame: the object that was given, untouched. | The variations are computed. The frame only rides along because the two are bundled; a caller who asks for a projection does not expect a new frame. Frames are compared by identity in many places, so a "cleaned" frame would be a different tangent space and the result would be useless to the caller. |
-| **Retracting to a new point** (`retract`), and so the result of an optimizer. | Zero padding throughout. | Everything about the returned point is new. Left alone, the start's junk would ride through every iterate into the result. |
+| **Retracting to a new point** (`retract`), and so the result of an optimizer. | Zero padding throughout. | Everything about the returned point is new. Left alone, the start's junk would ride through every iterate into the result. The step itself costs far more than one selection. |
 | **Rescaling the coordinates of a tensor** (`ut3_unscale_coordinates`). Only the Tucker cores change numerically; the TT cores pass through. | Zero padding throughout, the TT cores included. | The two kinds of core are one unit: one tensor. The contract is "the returned tensor represents the rescaled tensor", not "these arrays come back". Nothing downstream depends on the TT arrays being the caller's. So this is a new object even though half of it was not recomputed. |
 | **Building a tensor from a tangent** (`to_ut3`). The result is assembled from the frame and the variations. | Zero padding throughout. | Assembled from inputs is not the same as carried: the result is a new tensor that nobody handed us. |
 | **A model given the caller's frame** (`local_model(frame=F)`). | `model.frame` is `F` itself; the tangents the model returns are at `F`. | The model holds the frame for use. Handing back an equal copy would lose the identity that "same tangent space" checks rely on. |
 | **A container of the caller's data** (a batch held by a model; taking a subset of a batch). | Hand the data back as it came. | A holder. Nothing is computed, and the caller's arrays are the caller's. |
+| **A small helper that reshapes, slices or re-bundles** (for example taking one element out of a stack, or adding a stack axis). | Leave the padding as it came. | It carries its input in a new shape, and a selection would cost about as much as the helper does. Both answers point the same way. |
 | **Creating a random or zero object** (`randn`, `zeros`). | Zero padding. | Everything is new. (A keyword to keep the raw draw in the padding exists for tests that need junk on purpose.) |
 | **Comparing or measuring** (`corewise_equal`, `allclose`, norms, inner products). | Nothing with padding is returned; they read the real slots only. | This is the *reading* rule, not a zeroing decision. An object with `nan` in its padding equals itself. |
 | **A guard that compares two frames.** | It may mask copies in order to compare; it never changes the frames. | Reading again. The guard's job is to answer a question, not to hand anything back. |
-| **Borderline: an output that echoes an input back** (the sampling engine's echo of the caller's sample). | Carried in principle. Today it is a zeroed copy on the uniform layer, and that is left as it is, tentatively. | Nothing in the library uses the echo, and nothing breaks either way. Question 4: not worth machinery; revisit if it ever matters. |
+| **Borderline: an output that echoes an input back** (the sampling engine's echo of the caller's sample). | Carried in principle. Today it is a zeroed copy on the uniform layer, and that is left as it is, tentatively. | Nothing in the library uses the echo, and nothing breaks either way. Question 5: not worth machinery; revisit if it ever matters. |
 
 ## When you change what a function zeroes
 
@@ -77,5 +88,5 @@ untouched" does not by itself make it carried (see the rescaling case below).
 
 ## When it is not clear
 
-Write down the pieces of the output, answer the four questions for each, and say where they disagree. Then ask.
+Write down the pieces of the output, answer the questions for each, and say where they disagree. Then ask.
 Record the answer with how firmly it is held; an answer given tentatively is not a precedent.

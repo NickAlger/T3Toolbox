@@ -1954,3 +1954,10 @@ Disk: 19 GB free now (8 GB when the session stopped).
      disagree the contract and the practical question outweigh "made or carried" (the unscaling's TT cores); a
      tentative answer where nothing depends on it; what to check when a function's zeroing changes (tests that
      took their junk from it).
+209. **The maintainer adds cost to the zeroing considerations** (2026-12-05, 19:40 CT): "The cost of zeroing is small,
+     but it is not nothing. If the cost of zeroing is substantial compared to the function itself (e.g., some small
+     helper which doesn't compute much), that is evidence weighing against zeroing. If the function is costly so
+     that zeroing is negligible in cost, that is evidence weighing for zeroing." Added to the draft as a question of
+     its own, as evidence to weigh and not a verdict (it tips a case the others leave open; it does not override a
+     contract), with a worked case (a small helper that reshapes or slices) and a note that cost never excuses a
+     real value depending on the padding (there the answer is a stated precondition).
