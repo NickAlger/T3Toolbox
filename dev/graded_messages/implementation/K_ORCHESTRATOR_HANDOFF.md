@@ -4,7 +4,7 @@ Written by Claude on 2026-11-25, at the end of the planning session, for the sam
 a new one). **You are the orchestrator of this arc** (the maintainer, Nick, asked for it). Nothing of the arc is
 built. Everything you need is in files; this page says what they are, what the maintainer asked, and what to watch.
 
-## 0. RESUME HERE (written 2026-12-05, 19:12 CT: K0 to K7 and five small pieces done; waiting for the maintainer to define the cleanup)
+## 0. RESUME HERE (written 2026-12-05, 19:58 CT: K0 to K7 and five small pieces done; the randn keyword in progress; the zeroing guidelines draft with the maintainer)
 
 The rest of this page was written before the arc started and is still the background (sections 2 to 6). **What has
 happened since, and where to pick up:**
@@ -39,7 +39,14 @@ happened since, and where to pick up:**
   `LOG.md` has no line on its CI, read CI and add one.** **The maintainer's answers of 2026-12-05 (entries 198,
   199, 204, 205):** the unscaling's TT cores rightly zeroed (firm); the engine's `'w'` echo and the held variable
   left (tentative); `model.batch` left (a lean); a reviewer is used at the orchestrator's judgement for the rest
-  of this session. **Every piece he ordered after K7 is done. What he said comes next in this session: "finish our
+  of this session. **In progress (19:58 CT), on the short branch `randn-keyword` (checked out): the keyword `zero_padding: bool =
+  True` on the uniform random constructors of tangents and variations (entries 207, 211, 212: his decision, medium
+  confidence, not a precedent), and the tests that took their junk from `randn` given it back
+  (`padding_gaps/RANDN_SURVEY.md`): one implementer (Opus, medium), the suite once; then read the diff, commit,
+  squash, push, CI, a line in `LOG.md`.** **Also with him: the draft `dev/ZEROING_GUIDELINES_DRAFT.md` (entries
+  208 to 211): guidance, not rules, on when to zero the padding of what a function returns; he reads it; once
+  agreed it moves to `docs/contributor/` (with its place in the table of contents) and is validated by an agent
+  without context deciding held-out cases from it.** Every other piece he ordered after K7 is done. What he said comes next in this session: "finish our
   current slices, then do some cleanup": the cleanup is to be defined by him: ask, do not guess.** **The process discussion has moved to another session** (his decision; a handoff for it:
   `dev/PROCESS_HANDOFF.md`); the new process is to be tried on the remaining Part 1 slices, so do not start those
   here. Then report to the maintainer; the pause of entry 183 holds for everything else. **The padding gaps
