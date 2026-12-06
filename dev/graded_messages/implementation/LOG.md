@@ -2037,3 +2037,14 @@ subtests. **The pieces ordered by the maintainer after K7 are done** (the corewi
 
 The `randn` fix's CI (`402ee628`): green on both legs, the examples and the docs. Open after it (`K_ARC_DECISIONS.md`
 207): a survey of the tests that took their junk from `randn`, and an option on the uniform `randn`s not to zero.
+
+### The `zero_padding` keyword; the zeroing guidelines (2026-12-05)
+
+`zero_padding: bool = True` on the uniform random constructors of variations and tangents (`K_ARC_DECISIONS.md`
+207, 211, 212, 221; `padding_gaps/RANDN_SURVEY.md`, `RANDN_KEYWORD.md`): `UT3Variations.randn` / `randn_like` zero
+their padding by default; `False` keeps the raw draw there, and the tests that took their junk from `randn` pass it.
+Suite 2,095 passed, 7 skipped, 1 xfailed, 96,254 subtests. With it lands the contributor page
+`docs/contributor/padding_zeroing_guidelines.md` (entries 208 to 216, 218, 220: guidance, not rules; validated once:
+`dev/zeroing_validation/`; silent on the masking mechanism, which is an open question:
+`dev/OPEN_QUESTION_masking_mechanism.md`). **Carried for P19:** "Changed": `UT3Variations.randn` / `randn_like`
+return zero padding by default; "Added": the keyword.

@@ -913,7 +913,19 @@ def _randn_variations_at(
     masks = _broadcast_variation_masks_over_K(gauge_masks, K)         # -> stack K + C
     return ubv.UT3Variations.randn(
         frame.uniform_variation_shapes, frame.shape, stack_shape=K + frame.stack_shape,
-        masks=masks, use_jax=frame.contains_jax)
+        masks=masks, use_jax=frame.contains_jax, zero_padding=False)
+
+
+def _keep_raw_padding(
+        projected:  UT3Tangent,   # gives the real slots
+        raw:        UT3Tangent,   # gives the padding (same frame and masks)
+) -> UT3Tangent:  # at projected's frame (the same object)
+    """``projected``'s real slots with ``raw``'s padding put back by selection (``zero_padding=False``)."""
+    pd, rd = projected.variations.data, raw.variations.data
+    xnp, _, _ = common.get_backend(True, common.tree_contains_jax(tuple(pd[:2]) + tuple(rd[:2])))
+    real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, pd[:2], pd[2:])
+    selected = tuple(xnp.where(m, p, r) for m, p, r in zip(real, pd[:2], rd[:2]))
+    return UT3Tangent(projected.frame, _ut3variations_from_data(selected + tuple(pd[2:])))
 
 
 class UniformManifoldGeometry:
@@ -957,17 +969,20 @@ class UniformManifoldGeometry:
 
     def randn(
             self,
-            frame:        ubv.UT3Frame,
-            stack_shape:  typ.Tuple[int, ...] = (),   # extra tangent stack K (a batch of tangents)
+            frame:         ubv.UT3Frame,
+            stack_shape:   typ.Tuple[int, ...] = (),   # extra tangent stack K (a batch of tangents)
+            zero_padding:  bool = True,                # False: the padding keeps the raw N(0, 1) draw
     ) -> UT3Tangent:  # gauged random tangent at frame
         """Random tangent at ``frame``: a standard Gaussian on the tangent space ``T_xM``.
 
         Raw i.i.d. ``N(0, 1)`` variation supercores, then the gauge projection :py:meth:`project` (``Pi``).
         For an orthogonal ``frame`` this is the standard Gaussian on ``T_xM`` (minimal rank is not
         required -- the tangent space is whatever the orthonormal frame spans). ``stack_shape``
-        is the extra outer tangent stack ``K`` (default ``()``). Inherits :py:meth:`project`'s safe-mode ORTH
+        is the extra outer tangent stack ``K`` (default ``()``). ``zero_padding=False`` keeps the raw draw in
+        the padding (the real slots are unchanged). Inherits :py:meth:`project`'s safe-mode ORTH
         precondition (a non-orthogonal ``frame`` raises; skipped under ``safety.unsafe()`` / a jax trace)."""
-        return self.project(UT3Tangent(frame, _randn_variations_at(frame, stack_shape)))
+        raw = UT3Tangent(frame, _randn_variations_at(frame, stack_shape))
+        return self.project(raw) if zero_padding else _keep_raw_padding(self.project(raw), raw)
 
     def random_orthogonal(
             self,
@@ -985,10 +1000,12 @@ class UniformManifoldGeometry:
 
     def randn_like(
             self,
-            tangent:    UT3Tangent,   # reuse its frame + tangent stack K
+            tangent:       UT3Tangent,   # reuse its frame + tangent stack K
+            zero_padding:  bool = True,  # False: the padding keeps the raw N(0, 1) draw
     ) -> UT3Tangent:  # gauged random tangent at tangent's frame
-        """A gauged random tangent at ``tangent``'s frame, with ``tangent``'s tangent stack ``K``."""
-        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape)
+        """A gauged random tangent at ``tangent``'s frame, with ``tangent``'s tangent stack ``K``
+        (``zero_padding=False``: the padding keeps the raw draw)."""
+        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape, zero_padding=zero_padding)
 
     def project(
             self,
@@ -1161,20 +1178,25 @@ class UniformCorewiseGeometry:
 
     def randn(
             self,
-            frame:        ubv.UT3Frame,
-            stack_shape:  typ.Tuple[int, ...] = (),   # extra tangent stack K
+            frame:         ubv.UT3Frame,
+            stack_shape:   typ.Tuple[int, ...] = (),   # extra tangent stack K
+            zero_padding:  bool = True,                # False: the padding keeps the raw N(0, 1) draw
     ) -> UT3Tangent:  # raw random tangent at frame (ungauged)
         """Random tangent at ``frame``: raw i.i.d. ``N(0, 1)`` variation supercores (the natural corewise
         Gaussian; no gauge projection), at ``frame`` (the same object), with the padding zero (through
-        :py:meth:`project`). ``stack_shape`` is the extra outer tangent stack ``K``."""
-        return self.project(UT3Tangent(frame, _randn_variations_at(frame, stack_shape)))
+        :py:meth:`project`; ``zero_padding=False`` keeps the raw draw there). ``stack_shape`` is the extra outer
+        tangent stack ``K``."""
+        raw = UT3Tangent(frame, _randn_variations_at(frame, stack_shape))
+        return self.project(raw) if zero_padding else raw
 
     def randn_like(
             self,
-            tangent:    UT3Tangent,
+            tangent:       UT3Tangent,
+            zero_padding:  bool = True,  # False: the padding keeps the raw N(0, 1) draw
     ) -> UT3Tangent:  # raw random tangent at tangent's frame
-        """A raw random tangent at ``tangent``'s frame, with ``tangent``'s tangent stack ``K``."""
-        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape)
+        """A raw random tangent at ``tangent``'s frame, with ``tangent``'s tangent stack ``K``
+        (``zero_padding=False``: the padding keeps the raw draw)."""
+        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape, zero_padding=zero_padding)
 
     def project(
             self,

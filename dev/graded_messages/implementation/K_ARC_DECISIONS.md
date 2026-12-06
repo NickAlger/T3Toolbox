@@ -2074,3 +2074,18 @@ Disk: 19 GB free now (8 GB when the session stopped).
      masks; multiplication unifies with weighting; the gradient trap), what it touches (Part 2), and that nothing
      is converted meanwhile. The project guide's own list of open questions is not edited (it is brought in line
      in the documentation slice).
+221. **The `zero_padding` keyword accepted on the orchestrator's reading** (2026-12-05, 21:12 CT; entries 207, 211,
+     212; `padding_gaps/RANDN_KEYWORD.md`). `zero_padding: bool = True` on `UT3Variations.randn` / `randn_like`
+     (whose padding is now zero by default: a change of released behaviour, for P19), on the uniform manifold and
+     corewise geometries' `randn` / `randn_like`, and on the shared wrapper's (over a uniform base; with a ragged
+     base `False` raises `TypeError`, the ragged `randn` having no such keyword). `False` gives the raw draw in
+     the padding and the same real slots; the frame is the given object in every case. About 30 net library
+     lines, one private helper (`uniform_manifold._keep_raw_padding`, which puts the raw padding back with a
+     `where`: test support in a module that already selects; it converts nothing, so the open question on the
+     mechanism is not touched). The three weakened test groups and the tests that took junk from
+     `UT3Variations.randn_like` have their junk back (measured: all padded slots non-zero); the uniform manifold
+     and shared rows of those groups now get junk they never had, and pass. No reviewer (entry 205): the diff is
+     small, read in full, and measured before and after. Gate: suite 2,095 passed, 7 skipped, 1 xfailed, 96,254
+     subtests (the recorded run plus the 2 new tests); the oracle sweep's slow tier 7 passed; the floor on the
+     four changed test files. Not run: the slow tier of `tests/backend/test_uniform_curvature.py` (it runs with
+     the next piece's gate).

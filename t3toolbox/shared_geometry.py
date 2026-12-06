@@ -264,13 +264,19 @@ class SharedGeometry:
         """The base geometry's norm (see :py:meth:`inner`)."""
         return self.base.norm(t)
 
-    def randn(self, frame: bvf.T3Frame, stack_shape: typ.Tuple[int, ...] = ()) -> t3m.T3Tangent:
-        """A standard Gaussian on the TIED tangent space: the base draw, tied-projected."""
-        return self.project(self.base.randn(frame, stack_shape=stack_shape))
+    def randn(self, frame: bvf.T3Frame, stack_shape: typ.Tuple[int, ...] = (),
+              zero_padding: bool = True) -> t3m.T3Tangent:
+        """A standard Gaussian on the TIED tangent space: the base draw, tied-projected
+        (uniform bases only: ``zero_padding=False`` keeps the base's raw draw in the padding)."""
+        if zero_padding:
+            return self.project(self.base.randn(frame, stack_shape=stack_shape))
+        raw = self.base.randn(frame, stack_shape=stack_shape, zero_padding=False)
+        return um._keep_raw_padding(self.project(raw), raw)
 
-    def randn_like(self, tangent: t3m.T3Tangent) -> t3m.T3Tangent:
-        """A tied random tangent at ``tangent``'s frame, with its tangent stack ``K``."""
-        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape)
+    def randn_like(self, tangent: t3m.T3Tangent, zero_padding: bool = True) -> t3m.T3Tangent:
+        """A tied random tangent at ``tangent``'s frame, with its tangent stack ``K`` (``zero_padding``
+        as in :py:meth:`randn`)."""
+        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape, zero_padding=zero_padding)
 
     # ------------------------------------------------------------------ retraction + transport
     def retract(self, p, shared_data=None):
