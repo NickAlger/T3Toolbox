@@ -18,30 +18,22 @@ corewise `mask=`; the doubled `allclose`; `local_model(frame=F)` keeps the calle
 (`from_t3`, the seed route for `c`, P17, P18, P19) are NOT to be started in this session**: he is developing a new
 process in another session (handoff for it: `dev/PROCESS_HANDOFF.md`) and will test it on them.
 
-### In progress right now (branch `randn-keyword`, checked out; pushed)
+### In progress right now (updated 21:14 CT)
 
-1. **The `zero_padding` keyword** (entries 207, 211, 212): `zero_padding: bool = True` on the uniform random
-   constructors of tangents and variations (corewise, manifold, shared uniform geometries' `randn` / `randn_like`;
-   `UT3Variations.randn` / `randn_like`); not on ragged geometries; tests that took junk from `randn` get it back
-   (`padding_gaps/RANDN_SURVEY.md`). **Its implementer has uncommitted edits in the working tree
-   (`t3toolbox/shared_geometry.py`, `uniform_frame_variations_format.py`, `uniform_manifold.py`, five test files)
-   and was on its full suite run.** When it reports: read the diff, check its note
-   (`padding_gaps/RANDN_KEYWORD.md`), commit those files BY NAME, squash `randn-keyword` onto `graded-messages`
-   (`git switch graded-messages; git merge --squash randn-keyword; git reset -q -- dev`; commit the code; then
-   `git add dev/graded_messages dev/HANDOFF.md dev/PROCESS_HANDOFF.md dev/zeroing_validation
-   dev/OPEN_QUESTION_masking_mechanism.md` and commit the records; check `git diff randn-keyword --stat` on those
-   paths is empty), push, watch CI through the harness's background mode, add a line to `LOG.md`. **This squash
-   also carries the new docs page and its table-of-contents entry** (below). If the implementer never reports,
-   check `git status` and the scratch logs before doing anything; do not discard its edits.
-2. **Fixes A and B from the library survey** (entry 219; plan accepted: `dev/zeroing_validation/AB_LOOK.md`, about
-   seven library lines): `ufv_variations_sum_stack` masks before summing; `ut3_squash_tails` returns the masked
-   Tucker supercore (fixes tensor `+`, `-`, `sum_stack`, `squash_tails`); the uniform left/right TT
-   orthogonalization returns the masked Tucker supercore; `ut3svd_supercores` (and the private shared twin) gets
-   its precondition stated in the docstring, no code. **They use the existing PRODUCT mask functions; no
-   selection is introduced.** Its implementer has made no edits and waits for my word: give it AFTER item 1 has
-   landed, on a fresh short branch off `graded-messages` (e.g. `padding-ab`), with the last recorded suite counts
-   (from item 1's note). Its gate: changed modules' doctests, changed test files alone, the suite once, the slow
-   tier serially, the floor. Then read the diff, commit by name, squash, push, CI, a line in `LOG.md`.
+1. **The `zero_padding` keyword: DONE locally** (entry 221): squashed onto `graded-messages` as `6ade2284` (code,
+   the guidelines page, its table-of-contents line) and `4f92179c` (records). **Not yet pushed at the time of
+   writing:** a Sphinx `-W` build on a copy of the commit runs first (scratch `land_docs/sphinx.log`); when it
+   passes: `git push origin graded-messages`, watch CI on PR #26 through the harness's background mode, add the
+   CI line to `LOG.md`. (Check `git log origin/graded-messages -1` to see whether the push happened.)
+2. **Fixes A and B from the library survey** (entry 219; plan `dev/zeroing_validation/AB_LOOK.md`, about seven
+   library lines, PRODUCT masks only, no selection): the implementer has the word and works in the tree on branch
+   **`padding-ab`** (off `graded-messages` at `4f92179c`; checked out). Its gate: changed modules' doctests,
+   changed test files alone, the suite once (last recorded: 2,095 passed, 7 skipped, 1 xfailed, 96,254 subtests),
+   the slow tier serially with the full release command (both files), the floor. When it reports: read the diff
+   (a reviewer only at my judgement), commit by name, a decision entry and a `LOG.md` entry, squash onto
+   `graded-messages` (code commit, then the records by path), push when the earlier CI is done, CI, the CI line.
+   For P19: "Fixed" lines (`UT3Variations.sum_stack` with varying masks read the padding; tensor `+`, `-`,
+   `sum_stack`, `squash_tails` and the TT orthogonalization sweeps now return zero Tucker padding).
 
 ### Decided today, to respect (each with how firmly the maintainer holds it)
 
