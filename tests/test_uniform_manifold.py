@@ -1273,14 +1273,35 @@ class TestUniformCorewiseGeometry(unittest.TestCase):
 
     def test_project_is_identity(self):
         """The identity on the real slots, at the SAME frame object; the padding (randn here) selected to zero."""
-        v = _make_corewise_tangent()
+        frame = _make_corewise_tangent().frame
+        v = ut3m.UT3Tangent(frame, ut3m._randn_variations_at(frame, ()))   # the raw draw: junk in the padding
         p = self.C.project(v)
         self.assertIs(p.frame, v.frame)
         real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, v.variations.data[:2],
                                             v.variations.data[2:])
         for a, b, r in zip(p.variations.data[:2], v.variations.data[:2], real):
             self.assertTrue(np.array_equal(a[r], b[r]))
+            self.assertTrue(np.any(b[~r] != 0))   # the input's padding held junk: the next check has teeth
             self.assertTrue(np.all(a[~r] == 0))
+
+    def test_randn_zero_padding(self):
+        """randn: at the SAME frame object, padding exactly zero, real slots the raw draw's for the same seed."""
+        frames = {'varying_C': ut3m.UT3Tangent.stack_frame(_hetero_corewise()).frame,
+                  'padded_stack': _make_corewise_tangent((2,), (), True).frame}
+        for name, frame in frames.items():
+            for K in [(), (3,)]:
+                with self.subTest(frame=name, K=K):
+                    np.random.seed(5)
+                    raw = ut3m._randn_variations_at(frame, K)   # the draw randn made before the padding fix
+                    np.random.seed(5)
+                    v = self.C.randn(frame, stack_shape=K)
+                    self.assertIs(v.frame, frame)
+                    real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks,
+                                                        v.variations.data[:2], v.variations.data[2:])
+                    for a, b, r in zip(v.variations.data[:2], raw.data[:2], real):
+                        self.assertTrue(np.array_equal(a[r], b[r]))
+                        self.assertTrue(np.all(a[~r] == 0))
+                        self.assertTrue(np.any(b[~r] != 0))   # the raw draw had junk there: the check has teeth
 
     def test_inner_and_norm(self):
         for ss, K, fp in _CONFIGS:
