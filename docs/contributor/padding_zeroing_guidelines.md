@@ -14,9 +14,8 @@ follows is a principle, a few questions, and worked cases. If the questions do n
 **Reading** and **returning** are separate.
 
 - *Reading:* no real value may depend on what is in the padding. A sum, a norm, a dot product, a comparison or a
-  solve that touches padded slots must select the real slots first (`where(mask, x, 0)`, never a multiply:
-  `0 * inf` is `nan`). This one is close to absolute. The exception is a raw primitive that states "zero padding
-  in" as a precondition in its docstring.
+  solve that touches padded slots must mask the padding out first. This one is close to absolute. The exception
+  is a raw primitive that states "zero padding in" as a precondition in its docstring.
 - *Returning:* what the padding of a returned array holds. This is the judgement call the rest of the page is
   about. Getting it "wrong" never changes a real value; it changes what a caller can rely on.
 
@@ -46,11 +45,11 @@ Ask them **for each piece of the output separately**. One returned object often 
    (frames are), cached by value, or reused by the caller as the thing they gave? If we do not zero it: will the
    junk be carried from step to step, reach code that reads without masking, or make equal results compare
    unequal?
-4. **What does zeroing cost here?** One selection per array is small, but it is not nothing. Weigh it against
-   what the function itself does. If the function is expensive (a factorization, a sweep, an optimizer step), the
-   selection is noise, and that is evidence for zeroing. If the function is a small helper that computes little
-   (a reshape, a slice, a re-bundling), a full selection can cost as much as the function, and that is evidence
-   against. Look past the function too: if everything a caller will do with the result is expensive, a selection
+4. **What does zeroing cost here?** Zeroing the padding of an array is cheap, but it is not free. Weigh it against
+   what the function itself does. If the function is expensive (a factorization, a sweep, an optimizer step), its
+   cost is noise, and that is evidence for zeroing. If the function is a small helper that computes little
+   (a reshape, a slice, a re-bundling), the zeroing can cost as much as the function, and that is evidence
+   against. Look past the function too: if everything a caller will do with the result is expensive, zeroing it
    when it is made is negligible, however cheap the making was. Cost is evidence to weigh with the other answers,
    not a verdict.
 5. **Still unsure? Ask what a wrong choice would cost.**
@@ -74,13 +73,13 @@ not an unmasked read.
 | Case | Decision | Reasoning |
 |---|---|---|
 | **Projecting a tangent** (`project`). A tangent bundles a frame with variations. | Variations: zero padding. Frame: the object that was given, untouched. | The variations are computed. The frame only rides along because the two are bundled; a caller who asks for a projection does not expect a new frame. Frames are compared by identity in many places, so a "cleaned" frame would be a different tangent space and the result would be useless to the caller. |
-| **Retracting to a new point** (`retract`), and so the result of an optimizer. | Zero padding throughout. | Everything about the returned point is new. Left alone, the start's junk would ride through every iterate into the result. The step itself costs far more than one selection. |
+| **Retracting to a new point** (`retract`), and so the result of an optimizer. | Zero padding throughout. | Everything about the returned point is new. Left alone, the start's junk would ride through every iterate into the result. The step itself costs far more than the zeroing. |
 | **Rescaling the coordinates of a tensor** (`ut3_unscale_coordinates`). Only the Tucker cores change numerically; the TT cores pass through. | Zero padding throughout, the TT cores included. | The two kinds of core are one unit: one tensor. The contract is "the returned tensor represents the rescaled tensor", not "these arrays come back". Nothing downstream depends on the TT arrays being the caller's. So this is a new object even though half of it was not recomputed. |
 | **Building a tensor from a tangent** (`to_ut3`). The result is assembled from the frame and the variations. | Zero padding throughout. | Assembled from inputs is not the same as carried: the result is a new tensor that nobody handed us. |
-| **Adding two tensors** (`x + y`), which places the operands' cores side by side in larger arrays. | Zero padding throughout. | A new tensor, assembled from two inputs. The concatenation is cheap, but nothing done with the sum is: tensors are not added over and over in a tight loop, because the ranks would blow up, and the rank control that follows costs far more than a selection. |
+| **Adding two tensors** (`x + y`), which places the operands' cores side by side in larger arrays. | Zero padding throughout. | A new tensor, assembled from two inputs. The concatenation is cheap, but nothing done with the sum is: tensors are not added over and over in a tight loop, because the ranks would blow up, and the rank control that follows costs far more than the zeroing. |
 | **A model given the caller's frame** (`local_model(frame=F)`). | `model.frame` is `F` itself; the tangents the model returns are at `F`. | The model holds the frame for use. Handing back an equal copy would lose the identity that "same tangent space" checks rely on. |
 | **A container of the caller's data** (a batch held by a model; taking a subset of a batch). | Hand the data back as it came. | A holder. Nothing is computed, and the caller's arrays are the caller's. |
-| **A small helper that reshapes, slices or re-bundles** (for example taking one element out of a stack, or adding a stack axis). | Leave the padding as it came. | It carries its input in a new shape, and a selection would cost about as much as the helper does. Both answers point the same way. |
+| **A small helper that reshapes, slices or re-bundles** (for example taking one element out of a stack, or adding a stack axis). | Leave the padding as it came. | It carries its input in a new shape, and zeroing would cost about as much as the helper does. Both answers point the same way. |
 | **Creating a random object** (`randn` on the uniform layer). | Zero padding by default; `zero_padding=False` keeps the raw draw in the padding. | Everything is new, so the default is clean. But some callers want the padding filled on purpose (a test of junk handling), and getting it wrong would quietly empty such a test, so the caller may choose (question 5, second case). |
 | **Comparing or measuring** (`corewise_equal`, `allclose`, norms, inner products). | Nothing with padding is returned; they read the real slots only. | This is the *reading* rule, not a zeroing decision. An object with `nan` in its padding equals itself. |
 | **A guard that compares two frames.** | It may mask copies in order to compare; it never changes the frames. | Reading again. The guard's job is to answer a question, not to hand anything back. |

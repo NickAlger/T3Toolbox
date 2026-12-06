@@ -2062,3 +2062,15 @@ Disk: 19 GB free now (8 GB when the session stopped).
      guidelines page words it) is open and his. Noted for him: selection does not need host masks (a `where` takes
      a traced boolean or a float mask), so it does not by itself close off traced masks; the page's words "never a
      multiply" run ahead of his decision.
+220. **The page made mechanism-neutral; the masking mechanism listed as an open question** (2026-12-05, 21:03 CT; the
+     maintainer: "Update the page to mechanism-neutral words, don't say what mechanisms should be used where, and
+     list this as an open issue in dev"). `docs/contributor/padding_zeroing_guidelines.md`: the padding "must be
+     masked out first" (the words on `where` and "never a multiply" removed; "selection" as a word for the cost of
+     zeroing replaced). A change to the page for a strong reason, stated (entry 218): it told readers that the
+     product masks were wrong, ahead of his decision. **`dev/OPEN_QUESTION_masking_mechanism.md`**, a standing
+     question in the project guide's sense (not archived until answered): where the library multiplies and where
+     it selects, his account of the history, what is known (the same real values on finite padding but for the
+     sign of a zero; about forty calls failing on `nan` or `inf` in a core's padding; selection does not need host
+     masks; multiplication unifies with weighting; the gradient trap), what it touches (Part 2), and that nothing
+     is converted meanwhile. The project guide's own list of open questions is not edited (it is brought in line
+     in the documentation slice).
