@@ -35,6 +35,12 @@ says where we are and what is next, and points to where the detail lives. Keep i
 - **Working files of that session** are in `dev/process/` (the rules catalog, the signature column check, a
   markdown-to-HTML renderer, and `docs_audit/`: the audit of the contributor pages, the review page and the
   report of the cut-and-correct pass). To be archived when the process work is finished.
+- **Test and docs build times (2026-12-07).** The suite runs in about 14 minutes on 4 workers (37 before; about 24
+  the first time): `tests/conftest.py` keeps jax's compiled programs on disk (`~/.cache/t3toolbox-jax`) and releases
+  jax's memory when a test process passes 1.5 GB. The gate script has a step `docs-check` (about a minute: sphinx
+  reads and resolves everything, writes no HTML), and builds the HTML on 3 processes. Measurements, what was tried
+  and what was not adopted: `dev/process/speed/report.html`. Tentatively planned, not yet adopted: choosing the tests
+  to run after a slice by coverage (`pytest-testmon`); the report's addendum has the trial.
 - **Open from that session**, in order:
   1. When the maintainer says the process work is finished, archive `dev/process/` and `dev/backend_folders/`.
 - **The trial of independent work** was the `from_t3` slice (2026-12-07): one implementer, one reviewer, the full

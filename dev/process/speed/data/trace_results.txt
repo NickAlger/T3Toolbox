@@ -1,0 +1,4 @@
+compile (as now), no cache | 120 s | 1884 MB | 17 passed, 36 subtests passed in 118.49s (0:01:58)
+trace only, no cache | 64 s | 1844 MB | 17 passed, 36 subtests passed in 61.90s (0:01:01)
+compile (as now), cache warm | 121 s | 1877 MB | 17 passed, 36 subtests passed in 118.97s (0:01:58)
+trace only, cache warm | 21 s | 1647 MB | 17 passed, 36 subtests passed in 18.86s

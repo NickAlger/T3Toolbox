@@ -1,0 +1,291 @@
+--- a/tests/test_optimizers_frontend.py
++++ b/tests/test_optimizers_frontend.py
+@@ -69,11 +69,11 @@
+         """The stochastic adapters (mc_sgd on manifold, adam on corewise) run end-to-end and recover."""
+         e0 = self._true_err(self.X0)
+         x_m, _ = topt.mc_sgd(t3m.MANIFOLD, 'probe', self.ww, self.data, self.X0,
+-                             np.random.default_rng(5), batch=40, max_iter=400)
++                             np.random.default_rng(5), batch=40, max_iter=100)   # observed < 0.001 x e0
+         self.assertIsInstance(x_m, t3.TuckerTensorTrain)
+         self.assertLess(self._true_err(x_m), 0.4 * e0)
+         x_a, _ = topt.adam(t3m.COREWISE, 'probe', self.ww, self.data, self.X0,
+-                           np.random.default_rng(5), batch=40, lr=2e-2, max_iter=500)
++                           np.random.default_rng(5), batch=40, lr=2e-2, max_iter=300)   # observed 0.17 x e0 (ragged)
+         self.assertIsInstance(x_a, t3.TuckerTensorTrain)
+         self.assertLess(self._true_err(x_a), 0.4 * e0)
+ 
+@@ -113,17 +113,17 @@
+         nrm = lambda X: float(np.linalg.norm(X.to_dense()))
+         x0z = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
+         xu, _ = topt.mc_sgd(t3m.MANIFOLD, 'probe', self.ww, self.data, x0z,
+-                            np.random.default_rng(5), batch=40, max_iter=400)
++                            np.random.default_rng(5), batch=40, max_iter=50)
+         xr, _ = topt.mc_sgd(t3m.MANIFOLD, 'probe', self.ww, self.data, x0z,
+-                            np.random.default_rng(5), batch=40, max_iter=400,
++                            np.random.default_rng(5), batch=40, max_iter=50,
+                             regularizer=topt.IdentityRegularizer(0.3))
+         self.assertIsInstance(xr, t3.TuckerTensorTrain)
+         self.assertLess(nrm(xr), nrm(xu))
+ 
+         au, _ = topt.adam(t3m.COREWISE, 'probe', self.ww, self.data, self.X0,
+-                          np.random.default_rng(5), batch=40, lr=2e-2, max_iter=500)
++                          np.random.default_rng(5), batch=40, lr=2e-2, max_iter=100)
+         ar, _ = topt.adam(t3m.COREWISE, 'probe', self.ww, self.data, self.X0,
+-                          np.random.default_rng(5), batch=40, lr=2e-2, max_iter=500,
++                          np.random.default_rng(5), batch=40, lr=2e-2, max_iter=100,
+                           regularizer=topt.IdentityRegularizer(1.0))
+         self.assertIsInstance(ar, t3.TuckerTensorTrain)
+         self.assertLess(nrm(ar), nrm(au))
+@@ -349,11 +349,11 @@
+         end-to-end on packed minibatches and recover."""
+         e0 = self._true_err(self.uX0)
+         x_m, _ = topt.mc_sgd(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, self.uX0,
+-                             np.random.default_rng(5), batch=40, max_iter=400)
++                             np.random.default_rng(5), batch=40, max_iter=100)   # observed < 0.001 x e0
+         self.assertIsInstance(x_m, ut3.UniformTuckerTensorTrain)
+         self.assertLess(self._true_err(x_m), 0.4 * e0)
+         x_a, _ = topt.adam(ut3m.UNIFORM_COREWISE, 'probe', self.ww, self.data, self.uX0,
+-                           np.random.default_rng(5), batch=40, lr=2e-2, max_iter=500)
++                           np.random.default_rng(5), batch=40, lr=2e-2, max_iter=300)   # observed 0.17 x e0 (ragged)
+         self.assertIsInstance(x_a, ut3.UniformTuckerTensorTrain)
+         self.assertLess(self._true_err(x_a), 0.4 * e0)
+ 
+@@ -679,9 +679,10 @@
+     return _Twin(geom, x.data, batch)
+ 
+ 
+-def _restart_problem(W):
++def _restart_problem(W, level1_max_newton=80):
+     """T21's set-up (tests/backend/test_curvature.py, c24's template): probe derivatives of order 2 with
+-    omega = [1, .5, .25], 5 % noise, a rank-4 target; level 1 fitted at rank 2 to 1e-10, then zero-padded to rank 3.
++    omega = [1, .5, .25], 5 % noise, a rank-4 target; level 1 fitted at rank 2 to 1e-10 (at most ``level1_max_newton``
++    rows; a test that needs only some zero-padded start passes fewer), then zero-padded to rank 3.
+     Returns (oracle, batch, restart)."""
+     import t3toolbox.backend.optimization.optimizers as bopt
+     import t3toolbox.backend.optimization.geometry as bgeo
+@@ -697,7 +698,7 @@
+     oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), data, shape, order=2, weight=weight)
+     x1, _ = bopt.newton_cg(bgeo.ManifoldGeometryOps(), oracle, batch,
+                            t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data,
+-                           max_newton=80, gtol_rel=1e-10)
++                           max_newton=level1_max_newton, gtol_rel=1e-10)
+     return oracle, batch, t3.TuckerTensorTrain(*x1).resize(shape, (3, 3, 3), (1, 3, 3, 1))
+ 
+ 
+@@ -733,11 +734,13 @@
+     def test_frontend_is_the_backend_run_bitwise(self):
+         """The frontend newton_cg is the backend newton_cg on its backend twin's geometry, batch
+         and x0, bit for bit, for the exact Hessian with each step control, a damping, a radius and a forcing
+-        power, and for Gauss-Newton; and the uniform Gauss-Newton run likewise."""
++        power, and for Gauss-Newton; and the uniform Gauss-Newton run likewise. Three rows each: what the frontend
++        adds (the set-up, the keywords) acts from row 0; that each keyword arrives with its value is
++        ``test_newton_cg_forwards_each_keyword``'s claim."""
+         import t3toolbox.backend.optimization.optimizers as bopt
+         import t3toolbox.uniform_tucker_tensor_train as ut3
+         import t3toolbox.uniform_manifold as ut3m
+-        oracle, batch, restart = _restart_problem(40)
++        oracle, batch, restart = _restart_problem(40, level1_max_newton=12)
+         runs = [dict(hessian='exact'),
+                 dict(hessian='exact', curvature_damping=0.0, cg_forcing_power=1.0, tr_radius0=0.3),
+                 dict(hessian='exact', step_control='line_search', g0_reference='warm_start'),
+@@ -746,9 +749,9 @@
+         for kw in runs:
+             with self.subTest(**{k: str(v) for k, v in kw.items()}):
+                 xf, sf = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, restart), restart,
+-                                        max_newton=12, **kw)
++                                        max_newton=3, **kw)
+                 setup = _twin(t3m.MANIFOLD, oracle, batch, restart)
+-                xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=12, **kw)
++                xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=3, **kw)
+                 self.assertEqual(sf['losses'], sb['losses'])
+                 self.assertTrue(_histories_equal(sf['history'], sb['history']))
+                 self.assertEqual((sf['newton_steps'], sf['newton_accepted'], sf['stop_reason']),
+@@ -757,9 +760,9 @@
+                 self.assertEqual(sf['history'][0]['hessian'], kw.get('hessian', 'gauss_newton'))
+         ux = ut3.UniformTuckerTensorTrain.from_t3(restart)
+         xf, sf = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, F.frontend_batch(batch, ux), ux,
+-                                max_newton=6)
++                                max_newton=3)
+         setup = _twin(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux)
+-        xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=6)
++        xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=3)
+         self.assertEqual(sf['losses'], sb['losses'])
+         self.assertTrue(_histories_equal(sf['history'], sb['history']))
+         self.assertTrue(np.array_equal(xf.data[0], xb[0]) and np.array_equal(xf.data[1], xb[1]))
+@@ -795,9 +798,9 @@
+         runs on both shared geometries (the shared manifold's tied lift: S7) and on their uniform twins (S9)."""
+         import t3toolbox.shared_geometry as sg
+         import t3toolbox.backend.algebra.sharing as bsharing
+-        oracle, batch, restart = _restart_problem(30)
++        oracle, batch, restart = _restart_problem(30, level1_max_newton=12)
+         call = lambda geom, x, **kw: topt.newton_cg(geom, oracle, F.frontend_batch(batch, x), x,
+-                                                     max_newton=3, **kw)
++                                                     max_newton=1, **kw)
+         with self.assertRaisesRegex(ValueError, "curvature_damping is only meaningful with hessian='exact'"):
+             call(t3m.MANIFOLD, restart, curvature_damping=1e-6)
+         with self.assertRaisesRegex(ValueError, 'no effect on a corewise geometry'):
+@@ -921,21 +924,24 @@
+         with self.subTest(kind=kind, layer='ragged'):
+             xf, ex = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0, max_newton=60,
+                                     hessian='exact')
+-            _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0, max_newton=40)
++            _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0,
++                                   max_newton=ex['newton_steps'] + 1)   # enough rows to decide the inequality
+             self.assertEqual(ex['stop_reason'], 'gradient')
+             self.assertLess(ex['newton_steps'], gn['newton_steps'])     # observed probe 13 / 24, apply 24 / >= 40,
+             #                                                           # entries 16 / 36 (exact / Gauss-Newton)
++            xf, ex = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0, max_newton=3,
++                                    hessian='exact')                  # the twin: 3 rows (as in the bitwise test)
+             setup = _twin(t3m.MANIFOLD, oracle, batch, x0)
+-            xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=60, hessian='exact')
++            xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=3, hessian='exact')
+             self.assertEqual(ex['losses'], sb['losses'])
+             self.assertTrue(_histories_equal(ex['history'], sb['history']))
+             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(xf.data[0] + xf.data[1], xb[0] + xb[1])))
+         with self.subTest(kind=kind, layer='uniform'):
+             ux = ut3.UniformTuckerTensorTrain.from_t3(x0)
+-            xu, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, F.frontend_batch(batch, ux), ux, max_newton=8,
++            xu, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, F.frontend_batch(batch, ux), ux, max_newton=3,
+                                      hessian='exact')
+             setup = _twin(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux)
+-            xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=8, hessian='exact')
++            xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=3, hessian='exact')
+             self.assertEqual(uf_['losses'], sb['losses'])
+             self.assertTrue(_histories_equal(uf_['history'], sb['history']))
+             self.assertTrue(np.array_equal(xu.data[0], xb[0]) and np.array_equal(xu.data[1], xb[1]))
+@@ -985,17 +991,19 @@
+             self.assertEqual(gn['stop_reason'], 'gradient')
+             self.assertLess(ex['newton_steps'], gn['newton_steps'])     # observed apply 18 / 34, entries 24 / 39
+             self.assertLess(abs(ex['losses'][-1] - gn['losses'][-1]), 1e-9 * gn['losses'][-1])   # the same minimum
++            xf, ex = topt.newton_cg(t3m.MANIFOLD, oracle, F.frontend_batch(batch, x0), x0, max_newton=3,
++                                    hessian='exact')                  # the twin: 3 rows (as in the bitwise test)
+             setup = _twin(t3m.MANIFOLD, oracle, batch, x0)
+-            xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=60, hessian='exact')
++            xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=3, hessian='exact')
+             self.assertEqual(ex['losses'], sb['losses'])
+             self.assertTrue(_histories_equal(ex['history'], sb['history']))
+             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(xf.data[0] + xf.data[1], xb[0] + xb[1])))
+         with self.subTest(kind=kind, layer='uniform'):
+             ux = ut3.UniformTuckerTensorTrain.from_t3(x0)
+-            xu, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, F.frontend_batch(batch, ux), ux, max_newton=8,
++            xu, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, F.frontend_batch(batch, ux), ux, max_newton=3,
+                                      hessian='exact')
+             setup = _twin(ut3m.UNIFORM_MANIFOLD, oracle, batch, ux)
+-            xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=8, hessian='exact')
++            xb, sb = bopt.newton_cg(setup.geom, oracle, setup.batch, setup.x0_cores, max_newton=3, hessian='exact')
+             self.assertEqual(uf_['losses'], sb['losses'])
+             self.assertTrue(_histories_equal(uf_['history'], sb['history']))
+             self.assertTrue(np.array_equal(xu.data[0], xb[0]) and np.array_equal(xu.data[1], xb[1]))
+--- a/tests/backend/test_optimizers.py
++++ b/tests/backend/test_optimizers.py
+@@ -2307,6 +2307,13 @@
+             yield '%s %s' % (layer, geometry), *_switch_case(layer, geometry)
+         yield 'ragged manifold regularized', *_switch_case('ragged', 'manifold', regularizer=opt.IdentityRegularizer(0.3))
+ 
++    @staticmethod
++    def rows(name):
++        """Run length in T1/T2: 8 rows on the ragged manifold (the loop's state over a rejection and backtracks, which
++        is geometry-blind), 3 elsewhere (what a geometry builds differently shows from row 0; rows 0-2 hold a rejection
++        on corewise and shared, a backtrack on every case)."""
++        return 8 if name == 'ragged manifold' else 3
++
+     def test_threshold_disabled_is_gauss_newton(self):
+         """T1: ``switch_tau=0`` tracks and never switches, so the run IS the Gauss-Newton run with the same step control
+         and forcing power, bit for bit (x; every stats key and row field but the switch's and wall_time): CG, the step
+@@ -2315,7 +2322,7 @@
+         for name, problem, x0 in self.matrix():
+             for step_control in ('trust_region', 'line_search'):
+                 with self.subTest(case=name, step_control=step_control):
+-                    kw = dict(max_newton=8, step_control=step_control, cg_forcing_power=0.7)
++                    kw = dict(max_newton=self.rows(name), step_control=step_control, cg_forcing_power=0.7)
+                     gn = problem.newton_cg(x0, **kw)
+                     sw = problem.newton_cg(x0, hessian='switch', switch_tau=0.0, **kw)
+                     self.assertEqual(shared_part(sw), shared_part(gn))
+@@ -2372,7 +2379,7 @@
+         for name, problem, x0 in self.matrix():
+             for step_control in ('trust_region', 'line_search'):
+                 with self.subTest(case=name, step_control=step_control):
+-                    kw = dict(max_newton=8, step_control=step_control)
++                    kw = dict(max_newton=self.rows(name), step_control=step_control)
+                     ex = problem.newton_cg(x0, hessian='exact', cg_forcing_power=0.8, **kw)
+                     sw = problem.newton_cg(x0, hessian='switch', switch_k=0, switch_cg_forcing_power=0.8, **kw)
+                     self.assertEqual(shared_part(sw), shared_part(ex))
+--- a/tests/test_oracle_sweep.py
++++ b/tests/test_oracle_sweep.py
+@@ -15,10 +15,11 @@
+   (the tag checklist) in addition to the always-on tier. Nothing the review matrix covered ever
+   stops being enforced; only higher-order optimizer-trajectory crossings move off the per-commit path.
+ 
+-Optimizer subset rule (pairwise coverage of the review's bug distribution -- 2-way interactions +
+-degeneracy classes): keep a case iff (a) base options at d=3 (every geometry x kind pair), or
+-(b) manifold-unshared at both d (every kind x order x weight x regularizer pair and every d x factor
+-pair), or (c) probe_derivatives at d=3 (every geometry x weight/regularizer pair on the richest kind).
++Optimizer subset (pairwise coverage of the review's bug distribution -- 2-way interactions): 27 of the 176
++configurations, each run ragged and uniform, chosen so that every pair of values of two factors (d, geometry, kind,
++weight, regularizer) that occurs in the full matrix occurs in one of them; the test checks that it does. (A greedy
++covering design; the earlier rule-based subset of 77 missed six pairs: d=2 with corewise or a shared geometry, the
++"mode" weight off the unshared manifold.)
+ 
+ EXCLUDED ops (harness defect, not library defect): the six ``u_*_corewise[_derivatives]_transpose
+ (_vs_ragged)`` checks were broken in the review harness itself -- their real-block slicing uses the
+@@ -120,20 +121,43 @@
+         self.assertEqual(sweep_models.failures, [])
+ 
+ 
++_M, _C, _SM, _SC = ('manifold', False), ('corewise', False), ('manifold', True), ('corewise', True)
++_PAIRWISE = {   # (d, (geometry, shared), kind, weight, regularizer): every 2-way pair of the full matrix
++    (3, _M, 'apply', 'none', False), (3, _C, 'probe', 'mode', True), (2, _M, 'apply_derivatives', 'order', True),
++    (2, _C, 'probe_derivatives', 'matrix', False), (3, _SM, 'entries_derivatives', 'order', False),
++    (2, _SM, 'entries', 'none', True), (3, _SC, 'probe_derivatives', 'matrix', True), (2, _SC, 'probe', 'mode', False),
++    (3, _C, 'apply_derivatives', 'none', False), (2, _SC, 'entries_derivatives', 'none', True),
++    (3, _M, 'entries', 'none', False), (2, _C, 'apply', 'none', True), (3, _M, 'probe', 'none', False),
++    (3, _M, 'probe_derivatives', 'none', False), (3, _C, 'entries_derivatives', 'order', False),
++    (3, _SM, 'probe', 'mode', False), (3, _SM, 'probe_derivatives', 'order', False),
++    (3, _SC, 'apply_derivatives', 'order', False), (3, _M, 'probe', 'mode', False),
++    (3, _M, 'entries_derivatives', 'none', False), (3, _M, 'probe_derivatives', 'matrix', False),
++    (3, _C, 'entries', 'none', False), (3, _SM, 'apply', 'none', False),
++    (3, _SM, 'apply_derivatives', 'none', False), (3, _SM, 'probe_derivatives', 'matrix', False),
++    (3, _SC, 'apply', 'none', False), (3, _SC, 'entries', 'none', False)}
++
++
++def _configuration(key):    # a sweep case's key without its representation (ragged / uniform) and its order (kind's)
++    d, _rep, geom_name, shared, kind, _order, wspec, regspec = key
++    return (d, (geom_name, shared), kind, wspec, regspec)
++
++
+ def _optimizer_subset(key):
+-    d, _rep, geom_name, shared, kind, order, wspec, regspec = key
+-    base = (wspec == 'none' and not regspec)
+-    return ((d == 3 and base)
+-            or (geom_name == 'manifold' and not shared)
+-            or (d == 3 and kind == 'probe_derivatives'))
++    return _configuration(key) in _PAIRWISE
+ 
+ 
+ class TestO2OptimizerOracleSweep(unittest.TestCase):
+     def test_pairwise_subset(self):
++        import itertools
+         import sweep_optimizers
+         sweep_optimizers.failures.clear()
+-        sweep_optimizers.main(case_filter=_optimizer_subset)
++        offered = []                                    # every key of the full matrix passes through the filter
++        sweep_optimizers.main(case_filter=lambda key: offered.append(key) or _optimizer_subset(key))
+         self.assertEqual(sweep_optimizers.failures, [])
++        pairs = lambda configs: {(i, c[i], j, c[j]) for c in configs for i, j in itertools.combinations(range(5), 2)}
++        full = {_configuration(key) for key in offered}
++        self.assertEqual(len(full), 176)
++        self.assertEqual(pairs(_PAIRWISE & full), pairs(full))
+ 
+     @unittest.skipUnless(os.environ.get('T3TOOLBOX_SLOW_TESTS'),
+                          'full optimizer matrix: set T3TOOLBOX_SLOW_TESTS=1 (required at release)')
+--- a/tests/test_dispatch.py
++++ b/tests/test_dispatch.py
+@@ -4045,7 +4045,7 @@
+                 geometry = t3m.MANIFOLD if layer == 'ragged' else ut3m.UNIFORM_MANIFOLD
+                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
+                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N)
+-                runs = [topt_.newton_cg(geometry, 'probe', ww, data, start, max_newton=2, padded_from=old,
++                runs = [topt_.newton_cg(geometry, 'probe', ww, data, start, max_newton=1, padded_from=old,
+                                         g0_reference='cone', use_jit=use_jit) for use_jit in (False, True)]
+                 (_, eager), (x_j, jitted) = runs
+                 leaves = x_j.data if layer == 'ragged' else x_j.data[:2]

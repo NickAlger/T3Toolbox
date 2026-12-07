@@ -1,0 +1,49 @@
+== dummy builder, fresh
+exit 1 total 60.0 s
+  [AutoAPI]                  first     0.6  last    14.3  lines 1405
+  writing output             first    14.4  last    55.7  lines 1350
+  updating environment       first    14.4  last    14.4  lines 1
+  reading sources            first    14.4  last    42.4  lines 1349
+  looking for now-outdated   first    42.4  last    42.4  lines 1
+  pickling environment       first    42.6  last    42.6  lines 1
+  checking consistency       first    42.6  last    42.6  lines 1
+  preparing documents        first    42.6  last    42.6  lines 1
+  build finished             first    55.7  last    55.7  lines 1
+== dummy builder, nothing changed
+exit 1 total 56.8 s
+  [AutoAPI]                  first     0.9  last    13.7  lines 1405
+  writing output             first    13.8  last    52.6  lines 1350
+  updating environment       first    14.0  last    14.0  lines 1
+  reading sources            first    14.0  last    37.0  lines 1276
+  looking for now-outdated   first    37.1  last    37.1  lines 1
+  pickling environment       first    37.3  last    37.3  lines 1
+  checking consistency       first    37.3  last    37.3  lines 1
+  preparing documents        first    37.3  last    37.3  lines 1
+  build finished             first    52.7  last    52.7  lines 1
+== dummy builder, two broken links added to one page
+exit 1 total 56.5 s
+  [AutoAPI]                  first     0.8  last    14.0  lines 1405
+  writing output             first    14.1  last    52.4  lines 1350
+  updating environment       first    14.3  last    14.3  lines 1
+  reading sources            first    14.3  last    36.5  lines 1277
+  looking for now-outdated   first    36.6  last    36.6  lines 1
+  pickling environment       first    36.8  last    36.8  lines 1
+  checking consistency       first    36.8  last    36.8  lines 1
+  preparing documents        first    36.8  last    36.8  lines 1
+  WARNING                    first    52.4  last    52.4  lines 2
+  build finished             first    52.4  last    52.4  lines 1
+2
+/tmp/claude-1000/s/785933023547/scratchpad/speed/copy/docs/contributor/naming_rules.md:17: WARNING: local id not found in doc 'contributor/refactoring_methodology': 'no-such-heading' [myst.xref_missin
+/tmp/claude-1000/s/785933023547/scratchpad/speed/copy/docs/contributor/naming_rules.md:17: WARNING: 'myst' cross-reference target not found: 't3toolbox.backend.base.common.no_such_function' [myst.xref
+== dummy builder, a heading renamed that another page may link to
+exit 1 total 58.1 s
+  [AutoAPI]                  first     0.9  last    14.9  lines 1405
+  writing output             first    15.0  last    53.7  lines 1350
+  updating environment       first    15.1  last    15.1  lines 1
+  reading sources            first    15.1  last    37.9  lines 1278
+  looking for now-outdated   first    38.0  last    38.0  lines 1
+  pickling environment       first    38.2  last    38.2  lines 1
+  checking consistency       first    38.2  last    38.2  lines 1
+  preparing documents        first    38.2  last    38.2  lines 1
+  build finished             first    53.7  last    53.7  lines 1
+0
