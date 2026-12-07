@@ -36,16 +36,61 @@ says where we are and what is next, and points to where the detail lives. Keep i
   markdown-to-HTML renderer, and `docs_audit/`: the audit of the contributor pages, the review page and the
   report of the cut-and-correct pass). To be archived when the process work is finished.
 - **Open from that session**, in order:
-  1. Commit the cut-and-correct pass over `docs/contributor/` if it is not yet committed (see
-     `dev/process/docs_audit/report.html`; its last two tables list the decisions to look at and what was
-     left alone, including a few stale docstrings).
-  2. A second pass over the contributor pages for tone. The first pass removed absolutes and stale text; the
-     pages still read as lists of constraints (the maintainer, 2026-12-07). The aim is pages that state their
-     goal and guide a reader to decisions in the spirit of the library, as `howdoi_pages.md` does. Start with
-     `signature_style.md`, with the maintainer: its goal is that a signature comment carries the type
-     information Python cannot (shapes, and also which axes are jets, primal or dual spaces, and the like),
-     not a list of rules about shapes.
-  3. A trial of independent work on a well-specified piece, such as the `from_t3` slice, in a new session.
+  1. A trial of independent work on a well-specified piece, such as the `from_t3` slice, in a new session.
+  2. When the process work is finished, archive `dev/process/` and `dev/backend_folders/`.
+- **Done in that session:** two passes over `docs/contributor/` and `docs/naming_conventions.md`. The first cut
+  and corrected the pages against the code (report: `dev/process/docs_audit/report.html`). The second reworked
+  every page for the reader who arrives wanting guidance for a decision: who the page is for, the questions they
+  come with, aims and reasons in place of rules, history de-emphasized (report:
+  `dev/process/docs_audit/report_tone.html`). `signature_style.md`, `doctest_style.md` and
+  `parameters_not_closures.md` were rebuilt with the maintainer and, with `howdoi_pages.md`, show the form.
+
+## Noticed and left alone
+
+Found during the documentation passes of 2026-12-06/07, outside what those passes were for. None is scheduled.
+
+Stale text in code (docstrings and comments):
+
+- `backend/algebra/utv_operations.py`, `utv_to_ut3`: the docstring says the appended boundary mask slots are
+  `ones`; check against the code, which the testing page says builds zeros.
+- `backend/algebra/ut3_linalg.py`, near line 183: a docstring says there is no `ut3_norm` / `ut3_inner` twin.
+  Both exist in the same file. It also says the gap is logged in `deferred_and_rejected.md`, which has no such
+  entry.
+- `backend/base/common.py`, `ValueHashedMasks`: the docstring says it compares with `np.array_equal`; the code
+  compares one cached key of shape, dtype and bytes.
+- `backend/base/common.py`, `ValueHashedFields.require_parameters_are_fields`: the docstring says "Call it from
+  `__post_init__`"; the code calls it when the key is first built, and a comment there says why `__post_init__`
+  is too early. The class docstring also speaks of "a sampling kind rebuilt at each outer step"; kinds are gone.
+- `backend/sampling/probing.py`, `t3_probe_corewise_transpose`: the comment on `sum_over_samples` says what the
+  flag does, which is the docstring's to say (`docs/contributor/signature_style.md`).
+- `backend/base/contractions.py`: `_grouped_einsum` has no caller, and a comment says every contraction routes
+  through it.
+- `backend/optimization/geometry.py`, near line 791: "the uniform layer requires a minimal-rank start".
+  `from_point` does raise on a non-minimal point; whether that sits well with "minimal rank is a precondition
+  of nothing" (`CLAUDE.md`) is worth a look.
+
+Stale text in docs, for the documentation slice:
+
+- `docs/fitting_and_optimization.md`, near line 493: the old claim about minibatch scaling of the regularizer.
+- `docs/entries_apply_probe.md`, near line 332: describes the removed `*_derivatives` methods; so does a row
+  of `docs/numerical_contracts.md` (near line 141).
+- `docs/glossary.md`, near line 480: the dense `_trs` twins.
+- "garbage" and "junk" are both in use for the contents of padding (`CLAUDE.md` says junk; about two dozen
+  lines of `docs/` say garbage).
+- "Bit for bit" appears on about ten contributor pages as a property of the code or a recorded measurement. The
+  advice to compare bitwise in tests was removed from `testing_strategy.md` (the maintainer, firm).
+
+Behaviour:
+
+- The uniform `rank_adjustment_sweep` is lossy in the wrong direction, and its orthogonality precondition is
+  not checked. By the guide's definition that is a precondition safe mode would check; whether to
+  add the check is the maintainer's call.
+
+Not written, and each needs the maintainer:
+
+- An internals section for `jet_contract`.
+- A home for the design reasons of the oracle.
+- Whether a packed batch with a uniform geometry needs the rank guard the old sampling kinds had.
 
 ## What is next, in order
 
