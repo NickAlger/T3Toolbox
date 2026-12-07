@@ -46,6 +46,16 @@ says where we are and what is next, and points to where the detail lives. Keep i
   `.testmondata` and `.testmondata-doctests`, are git-ignored files at the repository root; without them the step
   records everything first (about half an hour). With nothing changed it takes 8 seconds. Other measured reductions
   to individual optimizer tests were left unapplied (`dev/process/speed/data/optimizer_reductions.patch`).
+- **Branches, pushes and `main` (decided 2026-12-07).** `main` is the endorsed library; everything else on GitHub is
+  not, and need not be vetted. Work happens on the arc's branch, pushed often (a push is a backup, and starts CI
+  unless it changes nothing outside `dev/`; CI can also be started by hand, which a merge needs when the last push
+  was notes only: `gh workflow run tests.yaml --ref <branch>`, and the same for `build-sphinx-docs.yaml`); in independent work the orchestrator commits and pushes slices as it sees fit.
+  `main` is protected on GitHub: a pull request is required (no approvals), the four CI checks must pass, force
+  pushes and deletion are blocked, and the rules bind admins too. The maintainer merges, and decides when (not
+  `graded-messages` before Part 2 is finished). An exception means the maintainer switches the protection off and
+  on again himself: an agent does not override it or change a repository setting. The required checks are named by
+  their CI job names, so renaming a job in `.github/workflows/` (a jax version in a matrix name, say) needs the
+  rule updated. Publishing to PyPI already waits for the maintainer's approval in the `pypi` environment.
 - **Open from that session**, in order:
   1. When the maintainer says the process work is finished, archive `dev/process/` and `dev/backend_folders/`.
 - **The trial of independent work** was the `from_t3` slice (2026-12-07): one implementer, one reviewer, the full
