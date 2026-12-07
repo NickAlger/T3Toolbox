@@ -528,7 +528,13 @@ class UT3Tangent(common.ExplicitEquality):
     ) -> 'UT3Tangent':
         """Pack a ragged :py:class:`~t3toolbox.manifold.T3Tangent` into a uniform one (inverse of
         :py:meth:`to_t3tangent` on a single tangent). The frame and variations are padded to the **same**
-        dims (derived from the frame if not given) so the masks come out consistent."""
+        dims (derived from the frame if not given) so the masks come out consistent.
+
+        Raises
+        ------
+        ValueError
+            If a padded size is too small for the tangent: ``N`` below a mode size, or a padded rank below a rank.
+        """
         b = tangent.frame
         N  = max(b.shape)            if N  is None else N
         nD = int(max(b.down_ranks))  if nD is None else nD

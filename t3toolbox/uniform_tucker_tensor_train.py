@@ -570,7 +570,18 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             r:  Optional[int] = None,   # padded TT rank    (default max(tt_ranks))
             squash_tails: bool = True,
     ) -> 'UniformTuckerTensorTrain':
-        """Pack a ragged :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` into a uniform one."""
+        """Pack a ragged :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` into a uniform one.
+
+        Padding never truncates: to reduce ranks, first use
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize` (by slicing) or
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd`.
+
+        Raises
+        ------
+        ValueError
+            If a padded size is too small for ``x``: ``N`` below a mode size, ``n`` below a Tucker
+            rank, or ``r`` below a TT rank (counted after the tails are squashed, when ``squash_tails``).
+        """
         return _from_data(ut3_conversions.t3_to_ut3(x.data, N=N, n=n, r=r, squash_tails=squash_tails))
 
     def to_t3(self):  # -> TuckerTensorTrain (unstacked) or a nested tree (shaped like stack_shape) of them
@@ -1763,6 +1774,11 @@ class UT3Weights(common.ExplicitEquality):
         Pass ``n``/``r`` to match the padding of the :py:class:`UniformTuckerTensorTrain` these weights
         will pair with (e.g. ``n=ux.n, r=ux.r``); the defaults pad tightly to the weights' own max rank,
         which only matches a tightly-padded train.
+
+        Raises
+        ------
+        ValueError
+            If ``n`` or ``r`` is below a rank of the weights.
         """
         return _weights_from_data(ut3_conversions.t3weights_to_ut3weights(weights.data, n=n, r=r))
 

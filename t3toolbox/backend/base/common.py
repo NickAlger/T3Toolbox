@@ -37,6 +37,7 @@ __all__ = [
     'rebuild_static',
     'require_concrete_masks',
     'prefix_mask',
+    'require_pads_cover',
     #
     'ragged_scan',
     'numpy_scan',
@@ -835,6 +836,25 @@ def prefix_mask(
     [1, 0, 0]
     """
     return np.arange(pad) < np.asarray(ranks)[..., None]
+
+
+def require_pads_cover(
+        sizes: typ.Sequence[typ.Tuple[str, int, int]],  # (name, padded size, largest size it pads), one per size
+        hint:  str = '',                                # appended to the message
+) -> None:
+    """Raise ``ValueError`` if a padded size is below the largest size it pads.
+
+    Converting a ragged object to the uniform layout pads its cores; a smaller size would cut them,
+    and the uniform object would represent something else.
+
+    >>> require_pads_cover([('n', 5, 5), ('r', 2, 3)])
+    Traceback (most recent call last):
+    ValueError: padded size r=2 is too small: this object needs r >= 3.
+    """
+    for name, padded, largest in sizes:
+        if padded < largest:
+            raise ValueError('padded size %s=%d is too small: this object needs %s >= %d.%s'
+                             % (name, padded, name, largest, hint))
 
 
 def _supercore_real_slots(

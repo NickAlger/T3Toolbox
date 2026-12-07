@@ -52,5 +52,7 @@ except ValueError as e:
 uy = t3t.UniformTuckerTensorTrain.from_t3(y, N=ux.N, n=ux.n, r=ux.r)
 print(t3t.UniformTuckerTensorTrain.stack((ux, uy)))
 
-ux_cut = t3t.UniformTuckerTensorTrain.from_t3(x, n=3)  # x has a Tucker rank 5
-print(ux_cut.tucker_ranks, np.allclose(ux_cut.to_dense(), x.to_dense()))
+try:
+    t3t.UniformTuckerTensorTrain.from_t3(x, n=3)  # x has a Tucker rank 5
+except ValueError as e:
+    print('ValueError:', e)

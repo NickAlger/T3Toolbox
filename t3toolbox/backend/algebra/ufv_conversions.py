@@ -238,6 +238,8 @@ def t3frame_to_ut3frame(
     nU = max(up_ranks)    if nU is None else nU
     rL = max(left_ranks)  if rL is None else rL
     rR = max(right_ranks) if rR is None else rR
+    require_pads_cover([('N', N, max(shape)), ('nD', nD, max(down_ranks)), ('nU', nU, max(up_ranks)),
+                        ('rL', rL, max(left_ranks)), ('rR', rR, max(right_ranks))])
 
     down_sc  = _pad_stack(down_cores,  (nD, N),     use_jax)
     up_sc    = _pad_stack(up_cores,    (rL, nU, rR), use_jax)
@@ -341,6 +343,8 @@ def t3variations_to_ut3variations(
     nU = max(up_ranks)    if nU is None else nU
     rL = max(left_ranks)  if rL is None else rL
     rR = max(right_ranks) if rR is None else rR
+    require_pads_cover([('N', N, max(shape)), ('nD', nD, max(down_ranks)), ('nU', nU, max(up_ranks)),
+                        ('rL', rL, max(left_ranks)), ('rR', rR, max(right_ranks))])
 
     tkv = _pad_stack(tucker_cores, (nU, N),     use_jax)
     ttv = _pad_stack(tt_cores,     (rL, nD, rR), use_jax)
@@ -390,6 +394,8 @@ def t3frameweights_to_ut3frameweights(
     sizes = []
     for fam, override in zip(weights, (nD, nU, rL, rR)):
         sizes.append(max(w.shape[-1] for w in fam) if override is None else override)
+    require_pads_cover([(name, size, max(w.shape[-1] for w in fam))
+                        for name, size, fam in zip(('nD', 'nU', 'rL', 'rR'), sizes, weights)])
 
     supercores = tuple(_pad_stack(fam, (size,), use_jax) for fam, size in zip(weights, sizes))
     # prefix_mask, not the masking layer: weighting and masking each call the shared neutral primitive.

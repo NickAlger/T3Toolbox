@@ -601,6 +601,44 @@ def _corrupt(ux, scale=1e3):
     return type(ux)(*(new + [ux.shape, ux.masks]))
 
 
+class TestPaddedSizesBelowRanks(unittest.TestCase):
+    """Converting to the uniform layout pads and never truncates: a padded size below what it pads raises,
+    in the backend and the frontend; a size at or above it gives the same tensor and ranks."""
+    # TT ranks (4, 2, 3, 1): the largest TT rank is 4 unsquashed, 3 once the tails are squashed.
+    SHAPE, TR, TTR = (6, 7, 8), (5, 3, 2), (4, 2, 3, 1)
+
+    def setUp(self):
+        np.random.seed(0)
+        import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+        self.converters = {
+            'backend':  lambda x, **kw: ut3_conversions.t3_to_ut3(x.data, **kw),
+            'frontend': lambda x, **kw: ut3.UniformTuckerTensorTrain.from_t3(x, **kw),
+        }
+
+    def test_sizes_below_raise(self):
+        for ss in [(), (2,)]:
+            x = t3.TuckerTensorTrain.randn(self.SHAPE, self.TR, self.TTR, stack_shape=ss)
+            for squash, r_max in [(True, 3), (False, 4)]:
+                for size in [dict(N=7), dict(n=4), dict(r=r_max - 1)]:
+                    for where, convert in self.converters.items():
+                        with self.subTest(stack=ss, squash_tails=squash, size=size, where=where):
+                            with self.assertRaisesRegex(ValueError, 'is too small.*>=.* t3svd'):
+                                convert(x, squash_tails=squash, **size)
+
+    def test_sizes_at_or_above_keep_the_tensor(self):
+        for ss in [(), (2,)]:
+            x = t3.TuckerTensorTrain.randn(self.SHAPE, self.TR, self.TTR, stack_shape=ss)
+            for squash, ttr in [(True, (1, 2, 3, 1)), (False, self.TTR)]:
+                for extra in [0, 2]:
+                    with self.subTest(stack=ss, squash_tails=squash, extra=extra):
+                        ux = ut3.UniformTuckerTensorTrain.from_t3(
+                            x, N=8 + extra, n=5 + extra, r=max(ttr) + extra, squash_tails=squash)
+                        self.assertTrue(np.allclose(ux.to_dense(), x.to_dense()))
+                        ones = np.ones(ss, dtype=int)
+                        np.testing.assert_array_equal(ux.tucker_ranks, np.stack([k * ones for k in self.TR]))
+                        np.testing.assert_array_equal(ux.tt_ranks, np.stack([k * ones for k in ttr]))
+
+
 class TestUniformGarbageAndDegenerate(unittest.TestCase):
     """The garbage-padded-input prong (``docs/contributor/testing_strategy.md``) for the structural
     arithmetic, and the ``d = 1`` degenerate case -- both regressions from the 2026-08-22 review."""

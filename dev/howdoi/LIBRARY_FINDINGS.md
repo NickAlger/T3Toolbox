@@ -533,6 +533,9 @@ so they are not in the promoted set.
     Backend `t3_to_ut3` is the same (its signature comment says "pass to force a larger pad").
     `N` too small does raise. The `stack` error message suggests `from_t3(x, n=, r=)`. **(on a page:
     `errors.md`, prints `False`)** Reported: errors writer 15; critique r1 #8.
+    **Fixed 2026-12-06:** `t3_to_ut3` and every ragged-to-uniform converter (weights, frame,
+    variations, frame weights, tangent) raise `ValueError` on a padded size below what it pads;
+    `errors.md` now shows the refusal.
 83. **`TuckerTensorTrain.randn` with rank sequences of the wrong length makes another T3.** It takes
     `d` from the Tucker ranks: `randn((10,11,12), (3,5), (1,3,2,1))` has shape `(10, 11)`, TT ranks
     `(1, 3, 2)`; an extra TT rank or a longer shape is dropped. `IndexError: tuple index out of

@@ -32,6 +32,7 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | `'TuckerTensorTrain' object has no attribute 'N'` (or `'supercores'`), `Cannot multiply: the array has shape (1, ...` (from `ux * x`) | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `from_t3` or `to_t3` |
 | `unsupported operand type(s) for +: ... and 'UniformTuckerTensorTrain'`, `invalid data type for einsum`, `Cannot cast ufunc ... from dtype('O')` | [a T3 built by `x + ux`, `x - ux` or `x * ux`](#ragged-and-uniform-together), which did not raise | convert one side before combining |
 | `different padded mode widths N`, `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
+| `padded size ... is too small` (from `from_t3` and the other converters to uniform) | [a padded size below the object's ranks](#different-padded-sizes) | pad up; to lower the ranks, `resize` or `t3svd` first |
 | `different tangent spaces (their frames are not the same frame)` | [tangent vectors at different frames](#tangent-vectors-at-different-frames) | `transport` one to the other's frame, or add them as T3s |
 | `different tangent spaces: their frames have different core shapes` | [tangent vectors at frames of different ranks](#tangent-vectors-at-different-frames), or [the frame stack and the tangent stack confused](#the-frame-stack-and-the-tangent-stack) | as above; `C` for base points, `K` for vectors at one point |
 | `different stack shapes` (tangent vectors) | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
@@ -568,19 +569,23 @@ ValueError: UniformTuckerTensorTrain.stack: every leaf must share the same stati
 ```
 
 Pad up, to the larger of the two sizes: here, pad `y` like `x`. Padding below an object's ranks
-does not raise, but cuts the cores and changes the tensor:
+raises, since it would change the tensor. To lower the ranks on purpose, use
+[`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) (by slicing) or
+[`t3svd`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) first:
 
 ```python
 uy = t3t.UniformTuckerTensorTrain.from_t3(y, N=ux.N, n=ux.n, r=ux.r)
 print(t3t.UniformTuckerTensorTrain.stack((ux, uy)))
 
-ux_cut = t3t.UniformTuckerTensorTrain.from_t3(x, n=3)  # x has a Tucker rank 5
-print(ux_cut.tucker_ranks, np.allclose(ux_cut.to_dense(), x.to_dense()))
+try:
+    t3t.UniformTuckerTensorTrain.from_t3(x, n=3)  # x has a Tucker rank 5
+except ValueError as e:
+    print('ValueError:', e)
 ```
 
 ```text
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
-[3 3 2] False
+ValueError: padded size n=3 is too small: this object needs n >= 5. To truncate deliberately, use TuckerTensorTrain.resize (by slicing) or t3svd.
 ```
 
 [Choose the padded sizes](ragged_uniform.md#choose-the-padded-sizes) says more.

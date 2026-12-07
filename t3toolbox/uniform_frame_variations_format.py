@@ -355,6 +355,11 @@ class UT3Frame(common.ExplicitEquality):
 
         A single ragged frame has ranks shared across its ``C`` stack, so the masks come out **uniform
         across the stack** (varying-rank uniform batches arise only by ``stack``-ing a heterogeneous tree).
+
+        Raises
+        ------
+        ValueError
+            If a padded size is too small for the object: ``N`` below a mode size, or a padded rank below a rank.
         """
         c_down, c_up, lc, rc, shape, masks = ufv_conversions.t3frame_to_ut3frame(
             frame.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
@@ -744,7 +749,13 @@ class UT3Variations(common.ExplicitEquality):
             rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
             rR: typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
     ) -> 'UT3Variations':
-        """Pack a ragged :py:class:`~t3toolbox.frame_variations_format.T3Variations` into uniform variations."""
+        """Pack a ragged :py:class:`~t3toolbox.frame_variations_format.T3Variations` into uniform variations.
+
+        Raises
+        ------
+        ValueError
+            If a padded size is too small for the object: ``N`` below a mode size, or a padded rank below a rank.
+        """
         tkv, ttv, shape, masks = ufv_conversions.t3variations_to_ut3variations(
             variations.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
         return UT3Variations(tkv, ttv, shape, UT3VariationsMasks(*masks))
@@ -1372,6 +1383,11 @@ class UT3FrameWeights(common.ExplicitEquality):
 
         Pass the padded sizes to match the tangent these weights will pair with (e.g. from
         ``frame.uniform_structure``); the defaults pad tightly to the weights' own max ranks.
+
+        Raises
+        ------
+        ValueError
+            If a padded rank is below a rank of the weights.
         """
         return _frame_weights_from_data(
             ufv_conversions.t3frameweights_to_ut3frameweights(weights.data, nD=nD, nU=nU, rL=rL, rR=rR))

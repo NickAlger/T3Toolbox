@@ -478,6 +478,25 @@ class TestCrossLayerConverters(unittest.TestCase):
         self.assertEqual((UB.N, UB.nD, UB.nU, UB.rL, UB.rR), (10, 8, 8, 6, 6))
         self.assertLess(float(np.linalg.norm(UB.to_t3frame().to_dense() - frame.to_dense())), 1e-10)
 
+    def test_padded_sizes_below_raise(self):
+        # padding never truncates: each size one below the largest it pads raises, backend and frontend.
+        for ss in [(), (2,)]:
+            _, frame, variations = self._ragged_pair(ss=ss)
+            UB = ubv.UT3Frame.from_t3frame(frame)                  # the defaults are the largest sizes
+            tight = dict(N=UB.N, nD=UB.nD, nU=UB.nU, rL=UB.rL, rR=UB.rR)
+            converters = {
+                'frame backend':       lambda **kw: ufv_conversions.t3frame_to_ut3frame(frame.data, **kw),
+                'frame frontend':      lambda **kw: ubv.UT3Frame.from_t3frame(frame, **kw),
+                'variations backend':  lambda **kw: ufv_conversions.t3variations_to_ut3variations(variations.data, **kw),
+                'variations frontend': lambda **kw: ubv.UT3Variations.from_t3variations(variations, **kw),
+            }
+            for name, size in tight.items():
+                for where, convert in converters.items():
+                    with self.subTest(stack=ss, size=name, where=where):
+                        with self.assertRaisesRegex(ValueError, '%s=%d is too small.*>= %d'
+                                                    % (name, size - 1, size)):
+                            convert(**{name: size - 1})
+
     def test_from_t3variations_roundtrip_unstacked(self):
         import t3toolbox.backend.base.corewise as cw
         _, _, variations = self._ragged_pair()

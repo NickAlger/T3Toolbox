@@ -89,6 +89,19 @@ class TestUT3WeightsConversion(unittest.TestCase):
                     self.assertTrue(np.array_equal(uW.masks.tt_edge_mask, want_tt))
                     self.assertTrue(np.issubdtype(uW.masks.tucker_edge_mask.dtype, np.bool_))
 
+    def test_padded_sizes_below_raise(self):
+        """Padding never truncates: n or r below the largest weight length raises, backend and frontend."""
+        rng = np.random.default_rng(3)
+        for ss in [(), (2,)]:
+            x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1), stack_shape=ss)
+            W = rand_ragged_weights(x, rng)
+            for size in [dict(n=2), dict(r=1)]:
+                for where, convert in [('backend', lambda: ut3_conversions.t3weights_to_ut3weights(W.data, **size)),
+                                       ('frontend', lambda: ut3.UT3Weights.from_t3weights(W, **size))]:
+                    with self.subTest(stack=ss, size=size, where=where):
+                        with self.assertRaisesRegex(ValueError, 'is too small.*>='):
+                            convert()
+
     def test_masks_are_host_numpy(self):
         """Masks are static structure and stay HOST numpy even when the supercores are jax."""
         if not common.jax_available:
@@ -607,6 +620,29 @@ def to_uniform_tangent_pair(v, W):
 
 
 class TestUT3FrameWeights(unittest.TestCase):
+    def test_padded_sizes_below_raise(self):
+        """Padding never truncates: a size one below the largest it pads raises, for the frame weights
+        (backend and frontend) and for the tangent."""
+        rng = np.random.default_rng(29)
+        for C in [(), (2,)]:
+            v = make_ragged_tangent(STRUCTURES[0], C, ())
+            W = rand_ragged_frame_weights(v, rng)
+            uv, uW = to_uniform_tangent_pair(v, W)
+            _, N, nD, nU, rL, rR, _ = uv.variations.uniform_structure
+            tight = dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+            for name, size in tight.items():
+                small = {name: size - 1}
+                converters = [('tangent', lambda: ut3m.UT3Tangent.from_t3tangent(v, **small))]
+                if name != 'N':
+                    converters += [
+                        ('weights backend', lambda: ufv_conversions.t3frameweights_to_ut3frameweights(W.data, **small)),
+                        ('weights frontend', lambda: ubvf.UT3FrameWeights.from_t3frameweights(W, **small))]
+                for where, convert in converters:
+                    with self.subTest(C=C, size=name, where=where):
+                        with self.assertRaisesRegex(ValueError, '%s=%d is too small.*>= %d'
+                                                    % (name, size - 1, size)):
+                            convert()
+
     def test_weighted_norm_inner_equal_ragged(self):
         """The uniform tangent metric matches the ragged twin over structures x (C, K) stacks -- including
         a multi-axis K, where the C-over-K+C broadcast is easiest to get wrong."""
