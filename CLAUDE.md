@@ -249,7 +249,8 @@ What a good test aims for:
   library changes around it.
 - **Able to fail.** Its inputs let a mistake show: mode sizes and ranks that differ from each
   other, more than one stack shape.
-- **Quick.** Small enough to run often.
+- **Quick.** Small enough to run often, at a cost in proportion to its claim: to show that two paths
+  agree, a few steps usually serve as well as a run to convergence.
 
 Kinds of test to reach for:
 
