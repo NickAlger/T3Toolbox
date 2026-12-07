@@ -3,15 +3,14 @@
 How things are named in T3Toolbox, so you can predict a name you have never seen — and find the
 function you want from the name alone. The conventions exist to help the reader; where a
 convention would have hurt more than helped, we broke it deliberately, and the exceptions are
-cataloged at the end. (The rules contributors must follow when *naming new things* — including
-which of these conventions are rename-invariant — are in
+cataloged at the end. (What to know when *changing* names is in
 [`contributor/naming_rules.md`](contributor/naming_rules.md).)
 
 ## The two layers
 
 - **Frontend** (`t3toolbox/*.py`): thin object-oriented classes over frozen dataclasses.
   **Methods carry no family prefix — the class is the namespace** (`x.probe(...)`,
-  `v.apply_derivatives(...)`).
+  `t.apply(...)`).
 - **Backend** (`t3toolbox/backend/*/*.py`): stateless functions on raw `.data` tuples /
   supercores. **Public backend functions carry a family prefix** naming their primary operand's
   representation. Backend users import submodules explicitly
@@ -35,30 +34,36 @@ which of these conventions are rename-invariant — are in
 
 The **weighted** layer has no prefix of its own: it names its operations inside the existing
 families (`t3_absorb_weights` / `ut3_absorb_weights` / `fv_absorb_weights` / `ufv_absorb_weights`,
-see below); the old `wt3_*` prefix layer was retired.
+see below).
 
-> **`weight=` on the optimizers is a different thing entirely.** The fitting layer's `weight=`
-> ([`fitting_and_optimization.md`](fitting_and_optimization.md) §4.6) is the **residual weight `ω`**
-> in the objective `½‖ω⊙r‖²` — a per-`(mode, order)` scaling of the *measurements*. It has nothing to
-> do with the weighted layer's edge weights, which are diagonal factors on a tensor's internal edges
-> ([`weighting.md`](weighting.md)). The collision is unfortunate but `weight=` shipped in 2026.0.0,
-> so it stays; the plural `weights` and the `*Weights` classes always mean edge weights. **Shared Tucker factors** work the same way —
+> **The fitting batch's weights are a different thing.** `LeastSquaresBatch`'s `block_weight` and
+> `full_weight` scale the *measurements* ([`fitting_and_optimization.md`](fitting_and_optimization.md)
+> §4.6). They have nothing to do with the weighted layer's edge weights, diagonal factors on a tensor's
+> internal edges ([`weighting.md`](weighting.md)); the plural `weights` and the `*Weights` classes mean
+> edge weights.
+
+**Shared Tucker factors** work the same way —
 `backend/algebra/sharing.py` is one module, but each function inside it carries the family prefix of the data
 it operates on (`t3_sharing_residual`, `ut3_tucker_factors_shared`, `fv_shared_frame_data`,
 `ufv_share_tucker_variations`). A *feature* is not a family.
+
 The founding disambiguation example: `fv_to_t3(index, frame, variations)` materializes ONE
 indexed term of the pair, while `tv_to_t3(frame, variations)` is the efficient SUM of all
 terms — distinct math on the same data, told apart by the prefix alone.
 
-## Polymorphism: the ragged name is the polymorphic name
+## Polymorphism: two patterns
 
-Many backend ops accept ragged **or** uniform operands and dispatch internally
-(`is_ndarray` on the input — a tuple of cores is ragged, one stacked supercore is uniform).
-Such a function lives **unadorned in the base family**; there is no separate `u`-twin. The
-`tt_` chain family is fully polymorphic (`tt_reverse`, `tt_squash_tails`,
-`tt_left_orthogonalize` serve both layers — `utt_` is reserved but has no members); `t3_apply`
-and `t3_entries` likewise take either representation. A `u`-prefix therefore signals
-**uniform-specific** logic (masks, supercore packing), not merely "works on uniform".
+The backend does two things here.
+
+- **One function for both layouts.** Older chain functions accept ragged **or** uniform operands and
+  dispatch internally (`is_ndarray` on the input — a tuple of cores is ragged, one stacked supercore is
+  uniform), under the unadorned ragged name with no `u`-twin. The `tt_` chain family is like this
+  (`tt_reverse`, `tt_squash_tails`, `tt_left_orthogonalize` serve both layers — `utt_` is reserved but
+  has no members). Next to such functions, a `u`-prefix signals **uniform-specific** logic (masks,
+  supercore packing).
+- **Typed twins over one engine.** The sampling functions come in pairs (`t3_probe` / `ut3_probe`,
+  `t3_apply_corewise_transpose` / `ut3_apply_corewise_transpose`, …), each a named entry to the same
+  sampling engine. Each refuses the other layout, with an error that names its twin.
 
 ## The backend's folders
 
@@ -93,22 +98,12 @@ Outside the matrix: the unprefixed infrastructure (`common`, `contractions`, `st
 `linalg`, `ranks`) and the fitting/optimization stack (`fitting`, `optimizers`,
 `uniform_fitting`), which is organized by role, not by operand family.
 
-**Sampling is the deliberate exception** — the *ragged* sampling modules are grouped by
-**sampling type**, not by family: `apply.py`, `entries.py`, `probing.py` each hold their type's
-t3 + tv + dense ops, transposes, and frame sweeps, plus one `sampling_derivatives.py` for all
-the jet (derivative) machinery. Why: for one sampling type the t3 evaluation, the tangent
-𝒥/𝒥ᵀ, and the sweeps form a single connected algorithm (presented together in the paper), and
-the containment **probe ⊃ apply ⊃ entries** gives the three files parallel structure —
-`apply.py` and `entries.py` import the general machinery from `probing.py`, never the reverse.
-The family axis survives inside each file through the function prefixes (`t3_apply`,
-`tv_apply`, `dense_apply_derivatives`, ...).
-
-The *uniform* sampling modules (`ut3_sampling.py`, `utv_sampling.py`) are instead grouped by
-**object type** — deliberately asymmetric. The uniform sampling functions are not independent
-mathematical algorithms: each is a thin wrapper (mask once, pack, delegate to the shared
-polymorphic ragged machinery, re-mask) whose few real operations are tied to its *object's*
-structure, not to the sampling math. Grouping wrappers by the object they wrap is what helps
-the reader; the algorithm story lives in the ragged type files they delegate to.
+**Sampling is the deliberate exception.** The *ragged* sampling modules are grouped by
+**sampling kind**: `probing.py`, `apply.py`, `entries.py` each hold their kind's `t3_`, `tv_` and
+`dense_` functions, with the transposes, tangents and Hessians. The *uniform* ones are grouped by
+**object**: `ut3_sampling.py`, `utv_sampling.py`. Both are thin named entries to one engine
+(`sampling_variables`, `sampling_steps`): each checks the layout and makes one call. The family axis
+survives inside each file through the function prefixes (`t3_apply`, `tv_apply`, `dense_apply`, ...).
 
 ## Converters encode the operand type
 
@@ -124,12 +119,11 @@ objects) wraps `backend.algebra.fv_conversions.t3_orthogonal_representations` (r
 likewise `ut3_orthogonal_representations`. Same name = same operation; the module tells you
 which layer you are holding.
 
-## Parameter names carry representation too
+## Parameter names
 
-- `x` — ragged T3 data; `data` — uniform UT3 data (supercores + shape + masks).
-- `xx` — a collection of ragged objects; `uxx` — a collection of uniform objects.
+- `x` — a T3's data; `xx` — a collection of them.
 - `frame`/`variations` (frontend objects) vs `frame_data`/`variations_data` (raw tuples).
-- `ww` — probe/apply vectors; `pp` — perturbation vectors; `index` — entry indices.
+- `ww` — the input jets; `index` — entry indices.
 - Batch blocks are single capital letters — `C` (frame stack), `W` (probe stack), `K` (tangent
   stack), frame-inner order `W+K+C` — and body locals encode their axis layout as a name suffix
   (`mu_WCa`, `C_aib`); see `docs/batching_and_stacking.md` and `docs/contributor/signature_style.md`.
@@ -156,29 +150,18 @@ which layer you are holding.
     **property**.
   - **Backend: `<family>_<subject>_<predicate>`, adjective last.** The family prefix must come first
     (that is the whole grammar), so `t3_is_...` would read badly and bury the subject. Hence
-    `t3_tucker_factors_shared`, `ut3_tucker_weights_shared`, `fv_weights_consistent`,
-    `ranks.frame_has_minimal_ranks`. The paired *residual* — the continuous quantity the boolean
+    `t3_tucker_factors_shared`, `ut3_tucker_weights_shared`, `fv_weights_consistent`
+    (`ranks.frame_has_minimal_ranks` is an older exception). The paired *residual* — the continuous quantity the boolean
     thresholds — takes the same stem with `_residual` (`t3_sharing_residual`,
     `fv_tied_variations_residual`), and both keep the stack.
-- **`_trs` suffix** (sampling-derivative jets) — names a *dense binomial-tensor* reference twin, and those
-  live only in the test suite (`tests/_jet_trs_twins.py`, `tests/backend/_curvature_oracles.py`): the
-  shipped kernel owns the bare name and is always a banded recurrence or an order scan, never a contraction
-  against the binomial tensor, so there is no `_trs` function in the package. `compute_mu_jets` (shipped)
-  vs the test twin `compute_mu_jets_trs` (contracts `trs` as a dense einsum operand: numerically equal to
-  ~1e-15, the slower, memory-hungrier oracle). (`trs` = the binomial convolution tensor
-  `trs[t,r,s] = C(t,r)·[r+s=t]`, the derivation's term.)
-- **`_hessian`** (the exact Hessian's kernels, 2026.3.0) — the derivative of the same-stem corewise transpose
-  along raw core directions: `t3_<kind>_corewise_hessian` is `d/dθ̂` of `t3_<kind>_corewise_transpose`
-  (`<kind>` = `probe` / `apply` / `entries`), `t3_<kind>_corewise_derivatives_hessian` of
-  `t3_<kind>_corewise_derivatives_transpose`, `t3_inner_product_corewise_hessian` of
-  `t3_inner_product_corewise_transpose`; a `_from_sweep` tail reuses a precomputed frame sweep, and the
-  uniform wrappers are `ut3_*` (masking in, re-masking out). The ragged name is polymorphic over
-  supercores, as everywhere. On the kind protocol the operation is `SamplingKind.corewise_hessian`.
-- **`_tangent` stem** (dotted twins) — a kernel's directional derivative carries `_tangent` before its tail:
-  `compute_tau_tilde_tangent_jets` is the derivative of `compute_tau_tilde_jets`, `assemble_tt_tangent_variation_jets`
-  of `assemble_tt_variation_jets`, `tt_zipper_tangent_left_to_right` of `tt_zipper_left_to_right`, the plain
-  probe pieces likewise without `_jets` (`compute_dxi_tilde_tangent`). They are public beside the
-  Gauss-Newton kernels they differentiate (the razor: the product-rule bookkeeping is easy to get wrong).
+- **`_hessian`** — the derivative of the same-stem corewise transpose along raw core directions:
+  `t3_<kind>_corewise_hessian` is `d/dθ̂` of `t3_<kind>_corewise_transpose` (`<kind>` = `probe` /
+  `apply` / `entries`), and `t3_inner_product_corewise_hessian` of `t3_inner_product_corewise_transpose`.
+  A `_from_sweep` tail (`t3_inner_product_corewise_hessian_from_sweep`, `ut3_inner_product_corewise_hessian_from_sweep`)
+  reuses a precomputed frame sweep.
+- **`_tangent` stem** — a directional derivative carries `_tangent` before its tail:
+  `t3_probe_corewise_tangent` is the derivative of `t3_probe` along raw core directions, and
+  `tt_zipper_tangent_left_to_right` of `tt_zipper_left_to_right`.
 - **`lift`** — `tv_corewise_lift` maps gauged frame coordinates to raw core variations of the base point
   (`θ̂ = L v`), `tv_corewise_lift_transpose` is its exact adjoint; the per-frame factors are `LiftFactors`
   (`fv_lift_factors`, the tied `sharing.fv_tied_lift_factors`, uniform `ufv_*`).
@@ -199,19 +182,11 @@ dual-jet axes. `J` is the Jacobian only (`J`, `Jp`, `JtJp`). In shape comments *
 group**: `P + W + [K] + C + (size,)`, where `[G]` marks a group present only for some variables or settings. Any
 group may also be empty (zero axes).
 
-**Derivative order has no letter in code and docs: the scalar is spelled `order`.** The
-*order/jet axis* (length `order + 1`) is lowercase **`t`** in contraction strings and shape
-comments, with **`r`, `s`** the two input-order axes of a binomial convolution (the derivation's
-`trs[t,r,s] = C(t,r)·[r+s=t]`), and **`k`, `u`** the length-2 pair axis of a banded recurrence (an input
-jet's two orders; the two read rows of `dx̃i`). `K` means the tangent stack *only* -- a 2026-08-24 ruling: the
-sampling-derivatives docstrings used to gloss the max order as `K`, colliding with the
-tangent-stack letter in the very functions that carry both. (This `t` is the order axis of the derivative kernels in
-`backend/sampling_derivatives.py`; the sampling engine's jet axes are the group `P`, above.)
+**Derivative order has no letter: it is spelled `order`**, a tuple, the jet shape. Its box is
+`F = tuple(n+1 for n in order)` and its axes are the group `P`, above. `K` means the tangent stack only.
 
 The math note `docs/symmetric_probe_derivatives.tex` writes the max order as **$m$** (the jet-bundle
-$J^m$ precedent) with running index $t = 0, \dots, m$ and binomial split $\binom{t}{r}$ -- the same
-letters as the code's jet contractions, so the derivation and the implementation read in one
-notation. ($j$ there is a plain mode dummy, and $r_i$ with a subscript is a TT rank, as everywhere.)
+$J^m$ precedent) with running index $t = 0, \dots, m$ and binomial split $\binom{t}{r}$. ($j$ there is a plain mode dummy, and $r_i$ with a subscript is a TT rank, as everywhere.)
 
 ## Why "frame", not "basis"
 
@@ -220,8 +195,7 @@ deliberately **not** called a basis. "Basis" implies minimality — a linearly i
 set — and the orthogonal representation does **not** require minimal ranks: at a non-minimal-rank
 point it is *overcomplete*, and the library supports that on purpose (see the numerical-contracts
 material: minimal rank is a precondition for essentially nothing). "Frame" is the idiomatic term in
-manifold optimization for exactly this kind of possibly-redundant orthogonal spanning system. (The
-T4S paper names the object neither way, so there is no paper conflict to worry about.)
+manifold optimization for exactly this kind of possibly-redundant orthogonal spanning system.
 
 ## Cataloged exceptions (deliberate)
 
@@ -232,8 +206,7 @@ T4S paper names the object neither way, so there is no paper conflict to worry a
   `tucker_change_core_shapes`, and the uniform supercore-pair workers
   (`up_orthogonalize_tt_supercores`, `ut3svd_supercores`) — the name states the operand
   better than a bare family prefix would.
-- **Fitting/optimization is role-named**: `uniform_minimal`, `uniform_least_squares_problem`,
-  the `uniform_*_kind` seam builders, and `pack_batch` are fitting infrastructure, not family data ops; the
+- **Fitting/optimization is role-named**: `uniform_minimal` and `pack_batch` are fitting infrastructure, not family data ops; the
   packers and the form reader are `backend.sampling.packing`'s.
 - **`MANIFOLD` / `COREWISE`** are the frontend geometry singletons; the backend twins are the
   classes `ManifoldGeometryOps` / `CorewiseGeometryOps` in `backend/optimization/geometry.py` (with
@@ -252,13 +225,12 @@ T4S paper names the object neither way, so there is no paper conflict to worry a
     exists in *both* `frame_variations_format` (objects) and `backend/algebra/fv_conversions` (raw `.data`).
     Same operation, two levels; the module namespace tells them apart, and the backend is never
     re-exported flat, so they never meet. Likewise the fitting pairs `fitting.LocalModel` /
-    `backend.optimization.optimizers.LocalModel` and `optimizers.least_squares_problem` /
-    `backend.optimization.optimizers.least_squares_problem`; where a page mentions both levels, qualify each.
+    `backend.optimization.optimizers.LocalModel` and `fitting.LeastSquaresBatch` /
+    `backend.optimization.fitting.LeastSquaresBatch`; where a page mentions both levels, qualify each.
   - **The prefix is what makes the root export possible.** Ragged/uniform × tensor/tangent gives
     **four** distinct "absorb the weights" operations; unprefixed they would all be `absorb_weights`
     and could not coexist in `t3toolbox/__init__.py` (the second import would silently shadow the
-    first). The weighted free functions were briefly unprefixed and hit exactly this; prefixing them
-    was the fix (2026-07-15). The *classes* never had the problem — `T3Weights` / `UT3Weights` /
+    first). The *classes* never had the problem — `T3Weights` / `UT3Weights` /
     `T3FrameWeights` / `UT3FrameWeights` are already distinct.
 - **`require_concrete_masks`** is a jit guard (infrastructure), unprefixed by design — and lives in
   `backend/base/common.py` for the same reason, beside the `ValueHashedMasks` mixin and `prefix_mask`: those

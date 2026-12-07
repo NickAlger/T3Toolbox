@@ -1,7 +1,3 @@
----
-orphan: true
----
-
 # Writing a "How do I ...?" page
 
 The pages in `docs/howdoi/` each answer one task: "How do I do arithmetic with Tucker tensor
@@ -248,8 +244,8 @@ Until the guard runs in CI, run both by hand before committing a page.
 - **Length.** As short as covers the task. The exemplar is long because arithmetic exists in
   every cell; a page about a narrower task should be shorter.
 - **Areas under change.** Leave out a part of the API that is being reworked, and tell the
-  maintainers what was left out so it can be added later. The "Current state" section of the
-  repository's `CLAUDE.md` says what is being reworked; ask a maintainer if unsure.
+  maintainers what was left out so it can be added later. `dev/HANDOFF.md` in the repository says
+  what is being reworked; ask a maintainer if unsure.
 
 ## Writing
 

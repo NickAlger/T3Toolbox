@@ -1190,6 +1190,10 @@ and what the K7 test guard did not catch. What is left of item 37 is not about p
     cross-references). Nothing fails. Nick, 2026-12-06: fine for now, to be considered for Part 3. Re-wrapping means
     re-flowing about 200 docstring paragraphs, so the diff has to be read for diagrams and aligned comments. (The
     move's plan and script: `dev/backend_folders/`, in the archive once swept.)
+56c. **The parked note on the ambient derivative transpose** (`dev/parked_ambient_derivative_transpose_note.md`,
+    moved out of the contributor guide on 2026-12-07). Its mathematics is kept; it was written for the removed
+    `*_derivatives` functions and uses derivative scaling where the library now uses Taylor coefficients. To be
+    rewritten in terms of jets if the ambient derivative transpose is taken up (Nick, 2026-12-07).
 56b. **Padding: a possible design, to consider** (Nick, 2026-12-06). For now there is no rule: padding is don't-care
     junk, nothing is promised about what a function leaves in it or about `nan` and `inf` in it, and it may be masked
     by any means (the released principle; the zeroing guidelines page and the K arc's rule were withdrawn that day).

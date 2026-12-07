@@ -259,5 +259,5 @@ minimal-rank point only if you need retraction to *preserve* the rank tuple.
 
 ---
 
-*The decision record behind this page — the op-by-op sweep, the experiments, and the sign-off —
-is preserved as [`contributor/numerical_contract_catalog.md`](contributor/numerical_contract_catalog.md).*
+*For contributors, which property is a precondition and which a caveat, and why, is in
+[`contributor/numerical_contract_catalog.md`](contributor/numerical_contract_catalog.md).*

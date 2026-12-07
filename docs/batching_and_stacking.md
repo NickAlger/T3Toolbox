@@ -3,8 +3,8 @@
 > Batch/stack axes — `stack_shape`, the `C`/`W`/`K` blocks, `K`-stacked (tangent-stacked)
 > tangents, `vmap`/`jit` over these objects — are the most subtle part of the library. This file
 > is the source of truth for *what the conventions are* and *why*; the "Start here" section is
-> enough for most use. (Rules for *extending* the batching machinery, and the decision history,
-> live in [`contributor/batching_internals.md`](contributor/batching_internals.md).)
+> enough for most use. (How the grouped-einsum interpreter works is contributor material:
+> [`contributor/contractions_internals.md`](contributor/contractions_internals.md).)
 
 ---
 
@@ -249,8 +249,8 @@ guarantees spelled out: [`grouped_contractions`](grouped_contractions.md).)
 group sub-axis is an honest einsum axis; sharding a batch/free axis costs zero collectives, and
 sharding a summed axis costs exactly the all-reduce the mathematics requires. (This is checked by
 compiling every subscripts string in the library under virtual devices —
-`tests/test_contractions_sharding.py`; the history of why it is checked, not just argued, is
-contributor material: [`contributor/batching_internals.md`](contributor/batching_internals.md).)
+`tests/test_contractions_sharding.py`; why it is checked, not just argued, is contributor material:
+[`contributor/contractions_internals.md`](contributor/contractions_internals.md#8-sharding-by-construction-and-by-compiler).)
 
 ---
 

@@ -336,8 +336,7 @@ They **strictly generalize** the plain op (`order 0` == the plain op) by adding 
 (`(order+1)+W+K+C+…`). Frontend: separate methods `{probe,apply,entries}_derivatives(ww | index, pp,
 order)` on both `TuckerTensorTrain` and `T3Tangent` (the points `X` and directions `P` share the sample
 stack `W`), with the same transpose flavors — **tangent** (`*_derivatives_transpose`) and **corewise**
-(`*_corewise_derivatives_transpose`); the **ambient** derivative transpose is deferred
-([`contributor/ambient_derivative_transpose_note.md`](contributor/ambient_derivative_transpose_note.md)).
+(`*_corewise_derivatives_transpose`); the **ambient** derivative transpose is not built.
 Full `W+K+C` stacking. Math:
 [`docs/symmetric_probe_derivatives.tex`](https://github.com/NickAlger/T3Toolbox/blob/main/docs/symmetric_probe_derivatives.tex).
 

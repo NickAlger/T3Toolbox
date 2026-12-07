@@ -24,34 +24,25 @@ on a 40GB GPU, *worst* for minibatched Newton-CG (smaller batches → more ill-c
 data → larger `W`). It is the classic **checkpointing** tradeoff, and the project's standing preference is
 low memory over compute (trade ~2× compute for ~2× memory on `W`-scaling ops). *Probe can't use it* — its
 residual is a vector (one free mode), which must be propagated by the full adjoint sweeps + `nu`/`eta`;
-the scalar-seed shortcut is apply/entries-only. This is why probe's precompute is full and
-apply/entries' is lean.
+the scalar-seed shortcut is apply/entries-only (in the sampling engine, the apply kind's adjoint is seeded
+on the ones closing bond `d`).
 
-## numpy einsum: force BLAS-eligible pairwise paths; jax: one big einsum
+(The numpy/jax einsum dispatch is described in
+[`contractions_internals.md`](contractions_internals.md#6-dispatch-and-why-the-pairwise-path-is-computed-on-the-grouped-string).)
 
-The grouped contractions (`backend/base/contractions.py`) route through `_grouped_einsum`. **numpy:** a forced
-greedy-pairwise path — because numpy's `optimize=True` minimizes FLOP *count*, and on a FLOP-tie runs a
-single multi-operand contraction as one `c_einsum` loop **with no BLAS** (10–55× slower for the high-
-dimensional order-combines). **jax:** one big einsum — XLA's opt_einsum + fusion is BLAS-aware and *beats*
-any path we force. **Why it matters here:** the derivative forward/transpose are dominated by those
-order-combines; the fix is 11–19× on them, numerically identical.
+## Design notes
 
-## Design-rationale tails (history and naming)
-
-- **Geometry as a bundle** was the geometry refactor's core move: one geometry-generic local model
-  and `Problem` (today `fitting.LocalModel` / `backend.optimization.optimizers.Problem`), so optimizers are written
-  *once, not per geometry* (six classes collapsed to one model + two geometries).
-- **The `precompute` / `*_from_sweep` split** is deliberately *named and public* in the backend
-  (rather than a private cache) so a raw-`.data` user composes public functions with docstrings —
-  the razor's "capability, not line count" corollary.
-- **Order-slicing is not a `draw`**: order is an *output-only* axis — the forward computes the whole
-  jet jointly, so subsetting orders is output-*masking*, not input-*slicing*. Deferred, and most
-  naturally an outer continuation loop anyway.
+- **Geometry as a bundle.** Optimizers are written once against a geometry and an oracle, not per
+  geometry.
+- **Reuse at a frame is `held=`.** A sampling call returns the variables it computed, and passing them back
+  (`sampling_variables(..., held=...)`) skips recomputing them; this is public in the backend (rather than a
+  private cache) so a raw-`.data` user composes public functions with docstrings — the razor's "capability,
+  not line count" corollary.
 
 ## Regularization
 
 A `regularizer` is an **objective term** `ρ(x)` folded into the backend `optimizers.LocalModel`
-(`objective`/`gradient`/`gn_quadratic`/`hvp`) and `Problem.objective`, so it reaches **every** optimizer and
+(`objective`/`gradient`/`gn_quadratic`/`hvp`) and `point_objective`, so it reaches **every** optimizer and
 kind for free (they only ever touch those surfaces). It is **backend-homed** (`backend/optimization/regularization.py`,
 check-free) and re-exported, so a raw-`.data` user attaches it with the same one kwarg as the frontend.
 **Why an objective term and not Newton-Hessian-only damping**: damping the Hessian alone is
@@ -77,26 +68,18 @@ is itself gauged. A consequence worth knowing: on the manifold `H_R = λI` is th
 (grad `= x` is fully tangent — scaling preserves rank — so the Weingarten curvature term vanishes), not just
 a Gauss–Newton approximation.
 
-**`value(x)` (the line-search objective) rides the retraction's orthogonality.** `MANIFOLD.retract` → `t3svd`
-always emits **left-orthogonal** cores, so `‖x‖_HS = ‖x.tt_cores[-1]‖` — one core norm, no re-orthogonalization,
-and the left-orthogonalization is already paid to form the candidate for the data term. "Read the last core"
-is correct *only* for a left-orthogonal input — a numerical precondition, so per the house rule the backend
-`value` is **check-free** and the matching checker/orthogonalizer (`t3_orthogonality_residual` /
-`t3_left_orthogonalize`) are already public: a backend user self-guards with the same tools the frontend
-safe-mode uses. No new checker, no backend/frontend inequality.
+**`‖X‖²_HS` for any point.** `ManifoldGeometryOps.point_norm_sq` left-orthogonalizes first, then reads
+`‖last TT core‖²`, so it is exact for any point; the check-free fast path for a point known to be
+left-orthogonal is `t3_left_orthogonal_norm_sq`.
 
 **Uniform mask-safety.** `ρ` is a *reduction*, so a naive `½λ·Σ(supercore²)` would sum the garbage padding in
 the out-of-mask rank slots — wrong *and* nondeterministic (the phantom-rank failure class,
-[`testing_strategy.md`](testing_strategy.md)). Design rule: the regularizer routes **only** through mask-aware
-primitives (`geom.inner`/`geom.project`/the uniform tangent norms) and never indexes raw supercores, so it
-inherits their mask-correctness. `g_R`/`H_R p` are tangents (garbage inert) but their output masks must stay
-exact — `project` guarantees it. Tested with large-finite garbage padding (`1e6·(1−mask)`), not just
-dense-vs-ragged (which is blind to it).
+[`testing_strategy.md`](testing_strategy.md)). The regularizer reads the point only through `geom.inner` /
+`geom.project` and the uniform tangent norms, which mask, so its value does not depend on the padding.
 
-**Stochastic scaling.** `ρ` is deterministic, but the minibatch data-gradient is a `batch/n` estimate of the
-full gradient, so `mc_sgd`/`adam` scale the reg by `min(batch,n)/n` per step (the generic `_ScaledRegularizer`
-wrapper), keeping the minibatch step ≈ the full step and `λ`'s meaning batch-invariant; the full-batch stop
-keeps full-strength reg. A custom `draw` of a non-nominal batch size may want `λ` retuned.
+**Stochastic scaling.** `ρ` is deterministic; the misfit on a drawn batch of `b` of `n` samples is scaled
+up by `minibatch_scale = n/b`, so it estimates the full batch's misfit, and the optimizers add the
+regularizer unscaled. So `λ` means the same on every batch size.
 
 ## What's deferred (not built)
 
@@ -106,19 +89,19 @@ keeps full-strength reg. A custom `draw` of a non-nominal batch size may want `�
   The rank *ladder* is library surface (`x.continuation_ranks(...)` / `backend.algebra.ranks.compute_continuation_ranks`,
   user page [`../rank_continuation.md`](../rank_continuation.md)); what is still example-only is the outer
   continuation **loop** and validation (the right defaults: manifold → zero start + warm continuation;
-  corewise → nonzero start + cold per level — see `dev/archive/optimizers_plan.md` §7).
+  corewise → nonzero start + cold per level).
 - **A Riemannian L-BFGS** (with vector transport) — the quasi-Newton method only this library could
   provide; the Euclidean case is deliberately left to the scipy bridge.
-- **Order-slicing minibatches** (output-masking) and order/polynomial-degree continuation — research,
-  likely outer loops.
-- **The example pass** — deciding which `examples/fit_hilbert_*` use the library optimizers vs keep inline
-  to illustrate the hidden hooks (`gn_hessian`, `gn_quadratic`, `corewise_map`); `dev/archive/optimizers_plan.md` §10.
+- **Order-slicing minibatches** and order/polynomial-degree continuation — research, likely outer loops.
+  Order-slicing is not a `draw`: order is an *output-only* axis — the forward computes the whole jet jointly,
+  so subsetting orders is output-*masking*, not input-*slicing*.
 - **Per-sample gradients / multi-source fits** (SVRG-style; fitting from applies *and* entries together) —
-  reachable at the backend level (`sum_over_probes=False`; sum two local models), not packaged.
+  reachable at the backend level (`sum_over_samples=False`; a user `Oracle` for a multi-source fit), not
+  packaged.
 - **Grasedyck–Kramer regularization** — a `SingularValueRegularizer` implementing the same four
   `Regularizer` methods with a frame-dependent SPD `M` built from the matricization and unfolding singular values
   (penalize poorly-determined, small-σ directions more). Drops in with **no** change to
-  `Problem`/`backend.optimization.optimizers.LocalModel`/optimizers/kinds — the payoff of designing the protocol now — and is the sharper
+  `local_model`, `LocalModel`, the optimizers or the oracle, and is the sharper
   tool for denoising a *good* fit (where identity λ is only a modest secondary knob; user doc §5). Reuses
   `point_tangent`/`project` composed with an `M`-apply on tangents.
 - **Base-point-as-tangent as a public op.** Representing `X` as its gauged tangent `v_X` (last TT variation
@@ -129,20 +112,7 @@ keeps full-strength reg. A custom `draw` of a non-nominal batch size may want `�
 - **`already_left_orthogonal` retraction amortization** — `MANIFOLD.retract` (`t3svd`) emits left-orthogonal
   cores, but the next step's `t3_orthogonal_representations` re-orthogonalizes from scratch;
   `already_left_orthogonal=True` skips that sweep. Passing it after a retraction speeds **every** Newton step
-  (needs the optimizer to carry a "came from retract" flag). Surfaced by the reg `value(x)` design, which
-  relies on the same left-orthogonality.
+  (needs the optimizer to carry a "came from retract" flag).
 
-## Plans and research pointers
-
-- `dev/archive/optimizers_plan.md` (the optimizers + example two-track plan),
-  `dev/archive/derivative_fitting_plan.md` (the D1–D4 derivative-fitting build),
-  `dev/archive/geometry_refactor_plan.md` (the geometry abstraction, incl. the corewise-vs-autodiff
-  benchmarks behind the user doc's §4.7), `dev/archive/fitting_plan.md` (the original fitting-layer
-  build; its §9 records the exact-GN dense-truth oracle behind the user doc's §4.2),
-  `dev/archive/safe_unsafe_mode_plan.md` (the safe-mode preconditions the frontend enforces),
-  `dev/archive/regularization_design.md` (the full regularization build — its design decisions, the
-  `v_X`/`value` derivations verified this section summarizes, the uniform mask-safety spec, and the
-  Option-A regime exploration).
-- The polynomial/derivative fitting studies (MC-SGD minibatch findings, the symmetric-fit "halo")
-  live in a separate research repo (maintainer-local); the user doc's §5 carries their practical
-  takeaways.
+The polynomial/derivative fitting studies (MC-SGD minibatch findings, the symmetric-fit "halo") live in a
+separate research repo (maintainer-local); the user doc's §5 carries their practical takeaways.

@@ -1,8 +1,8 @@
 # Doctest style — reproducible examples that teach
 
 A house convention for doctests in T3Toolbox. Read this once; apply the **principles**, the mechanics
-**within reason**. Reference exemplar: `t3toolbox/manifold.py` (and the reworked `TuckerTensorTrain.__mul__`
-/ `inner`). Companion to `docs/contributor/signature_style.md`.
+**within reason**. Reference exemplars: `t3toolbox/manifold.py`, `TuckerTensorTrain.__mul__` / `inner`, and, for a
+`# WRONG` gotcha, `TuckerTensorTrain.rank_adjustment_sweep`. Companion to `docs/contributor/signature_style.md`.
 
 ## The principle (this is the part that matters)
 
@@ -82,10 +82,9 @@ input)` value-match **inverts** — the result is *supposed* to differ. Instead:
 
 ## Gotchas and failure modes — show them
 
-A short example of a function *failing* on bad input teaches the contract better than prose (and matches
-the house "warn, don't enforce, but document the failure mode" philosophy). Two kinds:
+A short example of a function *failing* on bad input teaches the contract better than prose. Two kinds:
 
-- **Structural violation → it raises** → a traceback block, matching the *type* and ignoring the
+- **Structural violation, or a numerical precondition in safe mode → it raises** → a traceback block, matching the *type* and ignoring the
   message/path:
   ```python
   >>> x.inner(y)   # shapes must match   # doctest: +IGNORE_EXCEPTION_DETAIL
@@ -93,9 +92,9 @@ the house "warn, don't enforce, but document the failure mode" philosophy). Two 
       ...
   ValueError
   ```
-- **Numerical violation → it warns (returns a wrong value)** → show the **wrong value next to the
-  right one**, with the cautionary line clearly labelled (`# WRONG: frame not orthogonal, so this is
-  not the HS inner product`).
+- **A caveat → it returns a valid number that means something else** → show the **wrong value next to
+  the right one**, with the cautionary line clearly labelled (`# WRONG: frame not orthogonal, so this
+  coordinate dot is not the HS inner product`).
 
 A gotcha is usually its **own short block**.
 
@@ -104,14 +103,14 @@ A gotcha is usually its **own short block**.
 The tension: an example using option X is gold for a user who wants X, but examples for every
 combination explode combinatorially. Resolution (it follows from "examples, not coverage"):
 
-**Demonstrate each distinct *observable behavior* once — varying one option at a time. Never the
+**Demonstrate each distinct *observable behavior* once — varying one option at a time, not the
 cross-product.** That makes coverage roughly linear in the options that actually change something, and
 most options change nothing worth showing.
 
 An option **earns an example** when it is (in priority order):
 1. the **default / common path** (always — one clean example);
 2. an option that **changes the output contract** (shape, type, or semantics) — e.g. `include_shift`,
-   `sum_over_probes`;
+   `sum_over_samples`;
 3. a **gotcha / precondition** (the failure-mode block);
 4. **non-obvious** behavior a reader couldn't predict from the signature.
 
@@ -143,7 +142,6 @@ One idea per block; keep blocks short. Two focused blocks beat one combined bloc
 - Run a module's doctests: `python -m doctest t3toolbox/<module>.py` (inline directives like
   `+IGNORE_EXCEPTION_DETAIL` / `+SKIP` are honored automatically). To run one function's doctests, use
   `doctest.DocTestFinder().find(obj)` + `doctest.DocTestRunner().run(...)`.
-- Filter the leftover debug prints when running (`... 2>&1 | grep -vE "^(RAGGED|NUMPY)"`).
 
 ## Within reason
 
@@ -170,11 +168,12 @@ build instead of rotting quietly. Four things follow.
 - **Leave a blank line before the closing fence.** doctest reads expected output until a blank line,
   so a ```` ``` ```` sitting directly under an output line is swallowed *into* the expected text and
   the example fails with a baffling diff. This bites once per page.
-- **Each file is its own namespace, shared across all its blocks.** Put imports and setup in the first
-  block and reuse the names later; nothing crosses between pages.
+- **Unlike a docstring, a page shares one namespace across its blocks.** Put imports and setup in the
+  first block and reuse the names later; nothing crosses between pages.
 - **Genuinely schematic blocks stay plain fences** — pseudo-code, a signature illustration, a
   multi-device `shard_map` recipe. Do not contort an example to make it runnable; an unrunnable
   illustration that teaches beats a runnable one that does not.
 
 This page is the one exclusion in the CI step: its `>>>` fragments are deliberately illustrative
-(including deliberately-wrong ones), and doctest cannot even parse it.
+(including deliberately-wrong ones), and doctest cannot even parse it. How-do-I pages have their own
+format and guard: [`howdoi_pages.md`](howdoi_pages.md).

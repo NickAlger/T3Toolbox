@@ -213,7 +213,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The tangent layer](uniform_ranks_and_varieties.md#the-tangent-layer-keeps-the-varying-rank-stack--uniform-rank-is-a-k-stack-property-not-a-c-stack-one)
 - **zipper** (`tt_zipper_left_to_right`, `tt_zipper_right_to_left`; dotted `tt_zipper_tangent_*`). The `d+1` partial
   contractions of two TT chains over their shared mode indices, accumulated in one direction; it recomputes frame
-  centers exactly, by matrix products only. [The `S_i` machinery](contributor/sharing_internals.md#the-s_i-machinery-recompute-by-zipper-never-retain-never-re-svd)
+  centers exactly, by matrix products only. [The `S_i` machinery](contributor/sharing_internals.md#the-s_i-machinery-computed-by-zipper-on-demand)
 
 ## Frames, tangents and representations
 
@@ -664,7 +664,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)
 - **`.data`** (also: raw tuple). The raw tuple a frontend object wraps: `(tucker_cores, tt_cores)`; a frame's
   `(down, up, left, right)`; `(tucker_variations, tt_variations)`; uniform `(supercores…, shape, masks)`.
-  [Naming conventions](naming_conventions.md#parameter-names-carry-representation-too)
+  [Naming conventions](naming_conventions.md#parameter-names)
 - **dispatch** (`get_backend` → `xnp`, `xmap`, `xscan`; `tree_contains_jax`; also: inferred dispatch). numpy vs jax
   is inferred from the input arrays at the lowest level, and ragged vs uniform from the operand types; no `use_jax`
   on operations. [NumPy and JAX](user_guide.rst)
@@ -685,7 +685,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   prefix naming a backend function's primary operand; `u` marks uniform-specific logic.
   [The family prefix grammar](naming_conventions.md#the-family-prefix-grammar)
 - **frame-as-leaf**. A tangent's frame is a pytree leaf, not `aux_data`, so a new frame each Newton step does not
-  recompile; the same-frame guard is numerical. [Decision history](contributor/batching_internals.md#decision-history)
+  recompile; the same-frame guard is numerical. [Batching and stacking §7](batching_and_stacking.md#7-jax-pytrees-and-vmap--how-batching-meets-autodiff)
 - **frontend** (`import t3toolbox`). Frozen dataclasses holding only the cores, whose methods delegate to the backend
   and re-wrap; they validate structure on construction. [Naming conventions](naming_conventions.md#the-two-layers)
 - **`HISTORICAL`** (`tests/test_contractions_interpreter.py`). The frozen table giving, for every library `contract`
@@ -721,7 +721,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   exact output-mask assertions catch it. [The blind spot](contributor/testing_strategy.md#the-blind-spot-too-permissive-masks-phantom-rank)
 - **polymorphic op** (also: the ragged name is the polymorphic name). A backend function that takes ragged or uniform
   operands under its unprefixed ragged name; ops returning a T3-like object get a `ut3_`/`utv_` twin instead.
-  [Polymorphism](naming_conventions.md#polymorphism-the-ragged-name-is-the-polymorphic-name)
+  [Polymorphism](naming_conventions.md#polymorphism-two-patterns)
 - **precondition / caveat**. A precondition is needed for a correct result and is checked in safe mode; a caveat only
   governs what a result means and is never checked. [The classification rule](numerical_contracts.md#the-classification-rule)
 - **safe mode / unsafe mode** (`t3toolbox.safe()`, `t3toolbox.unsafe()`, `SafetyTolerances`). An ambient setting;

@@ -34,8 +34,8 @@ from fractions import Fraction
 from t3toolbox.backend.base.common import *
 
 ###############################################################################
-# SHARDING (the invariant is now BY CONSTRUCTION -- kept short; history in
-# docs/contributor/batching_internals.md).
+# SHARDING (the invariant is BY CONSTRUCTION; why it is checked by compiling:
+# docs/contributor/contractions_internals.md, section 8).
 #
 # The enumerated named contractions this module used to hold flattened each shared block to one
 # einsum letter. A flatten is numerically exact but reindexes which logical elements live where, so

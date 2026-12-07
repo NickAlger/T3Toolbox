@@ -65,12 +65,14 @@ Because Algorithm 1 evaluates the bound at the chosen ranks, a routine that retu
 vanishing tails and passes accuracy trivially. Parsimony is enforced by bounding the chosen ranks
 *above* by the optimal ranks of the original tensor:
 
-> **Claim.** `r̂_k ≤ ρ_k := #{ j : σ⁽ᵏ⁾_j ≥ τ }` with `τ = max(rtol·‖X̃‖, atol)`, and likewise
-> `n̂_i ≤ #{ j : σ_[i]_j ≥ τ }`. The routine uses no more rank than truncating the *original* unfolding
-> at threshold `τ` would.
+> **Claim.** `r̂_k ≤ ρ_k := #{ j : ‖σ⁽ᵏ⁾_{j:}‖ ≥ τ }` with `τ = max(rtol·‖X̃‖, atol)`, and likewise
+> `n̂_i ≤ #{ j : ‖σ_[i]_{j:}‖ ≥ τ }`, where `‖σ_{j:}‖ = (Σ_{l ≥ j} σ_l²)^{1/2}` is the tail norm from `j`
+> on (the rule `linalg.truncated_svd` uses). The routine uses no more rank than truncating the
+> *original* unfolding at threshold `τ` would.
 
 **Lemma (singular values contract under projection).** For orthogonal projections `P, Q` (so
 `‖P‖₂, ‖Q‖₂ ≤ 1`) and any matrix `A`, `σ_j(P A Q) ≤ ‖P‖₂ · σ_j(A) · ‖Q‖₂ ≤ σ_j(A)` for every `j`.
+Since each `σ_l` contracts, so does each tail norm: `‖σ_{j:}(P A Q)‖ ≤ ‖σ_{j:}(A)‖`.
 
 **Proof of the claim.** The sequential T3-SVD processes the modes in turn. Just before truncating mode
 `k` it holds a reduced tensor `C_k` obtained from `X` by the earlier truncations, each of which is an
@@ -78,16 +80,16 @@ orthogonal projection onto retained dominant singular subspaces. Hence the `k`-t
 `unfold_k(C_k) = P · unfold_k(X) · Q` for orthogonal projections `P, Q`, and by the Lemma
 
 ```
-        σ_j( unfold_k(C_k) )  ≤  σ⁽ᵏ⁾_j        for all j.            (∗)
+        ‖σ_{j:}( unfold_k(C_k) )‖  ≤  ‖σ⁽ᵏ⁾_{j:}‖        for all j.            (∗)
 ```
 
-The routine chooses `r̂_k = #{ j : σ_j(unfold_k(C_k)) ≥ τ_k }`, where `τ_k` is its per-step threshold.
+The routine chooses `r̂_k = #{ j : ‖σ_{j:}(unfold_k(C_k))‖ ≥ τ_k }`, where `τ_k` is its per-step threshold.
 Orthogonal projection does not increase the Frobenius norm, so the running norm is monotone
 non-increasing, `‖X̃‖ ≤ ‖C_k‖`; hence for relative truncation `τ_k ≥ rtol·‖C_k‖ ≥ rtol·‖X̃‖`, and
 `τ_k ≥ atol` for the absolute part — so `τ_k ≥ τ := max(rtol·‖X̃‖, atol)`. Combining with `(∗)`,
 
 ```
-r̂_k = #{ σ_j(unfold_k(C_k)) ≥ τ_k }  ≤  #{ σ_j(unfold_k(C_k)) ≥ τ }  ≤  #{ σ⁽ᵏ⁾_j ≥ τ } = ρ_k.   ∎
+r̂_k = #{ ‖σ_{j:}(unfold_k(C_k))‖ ≥ τ_k }  ≤  #{ ‖σ_{j:}(unfold_k(C_k))‖ ≥ τ }  ≤  #{ ‖σ⁽ᵏ⁾_{j:}‖ ≥ τ } = ρ_k.   ∎
 ```
 
 The Tucker matricization truncations are likewise orthogonal projections onto dominant mode subspaces,
@@ -99,10 +101,10 @@ user max-rank cap; both preserve the inequality.)
 > input: X, X̃, rtol, atol  (and optional max-rank caps)
 > τ ← max(rtol · ‖X̃‖, atol)
 > for k in 1..d−1:
->     ρ ← max(1, #{ j : svals(unfold_k(X))_j ≥ τ });   ρ ← min(ρ, cap_k)   # if a cap was given
+>     σ ← svals(unfold_k(X));     ρ ← max(1, #{ j : ‖σ_{j:}‖ ≥ τ });   ρ ← min(ρ, cap_k)   # if a cap was given
 >     assert r̂_k ≤ ρ
 > for i in 1..d:
->     ρ ← max(1, #{ j : svals(matricize_i(X))_j ≥ τ }); ρ ← min(ρ, cap_i)
+>     σ ← svals(matricize_i(X));  ρ ← max(1, #{ j : ‖σ_{j:}‖ ≥ τ });   ρ ← min(ρ, cap_i)
 >     assert n̂_i ≤ ρ
 > ```
 

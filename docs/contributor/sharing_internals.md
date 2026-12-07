@@ -1,10 +1,9 @@
 # Sharing internals: the design record
 
-> Decision record for the shared-Tucker-factors (SF-T3) implementation — the `S_i` machinery and
-> its measurements, the choices that were revised during design review, the tied embedding, the
-> restart analysis, and the uniform-mirror lessons. The user-facing story is
-> [`sharing.md`](../sharing.md); the math derivations live in the maintainers' working notes
-> ([`../shared_t3_math.tex`](../shared_t3_math.tex), the derivation note). Papers: Peshekhonov, Arzhantsev & Rakhuba,
+> Design reasons for the shared-Tucker-factors (SF-T3) implementation — the `S_i` machinery and
+> its measurements, the two projection formulas, the tied embedding, the restart analysis, and the
+> uniform mirror. The user-facing story is [`sharing.md`](../sharing.md); the derivations are in the
+> derivation note [`../shared_t3_math.tex`](../shared_t3_math.tex). Papers: Peshekhonov, Arzhantsev & Rakhuba,
 > "Training a Tucker Model With Shared Factors: a Riemannian Optimization Approach", AISTATS 2024,
 > PMLR 238 ([link](https://proceedings.mlr.press/v238/peshekhonov24a.html)) — SF-Tucker; and
 > Molozhavenko & Rakhuba, "Optimization on the extended tensor-train manifold with shared factors",
@@ -12,7 +11,7 @@
 > whose Algorithm 1 and Theorem 5 are implemented here (generalized to arbitrary partitions).
 > Both are listed in full in the user guide's literature section.
 
-## The `S_i` machinery: recompute by zipper, never retain, never re-SVD
+## The `S_i` machinery: computed by zipper on demand
 
 The tied tangent subspace at a shared point is basis-free: per group, `V_i = S_iᵀ Ḋ` for one common
 gauged ambient `Ḋ`, where `S_i = W2_i U2_iᵀ` is the small factor the frame construction itself
@@ -26,14 +25,9 @@ exactly). Three decisions:
    the right chain (`tt_zipper_right_to_left`): GEMM-only, exact to roundoff (≤ 4.5e-15 float64,
    ≤ 3.2e-7 float32, flat in `d` and `κ_TT` because the operands are orthogonal), and gauge-consistent
    with the stored `U_i`/`R_i` *whatever built the frame*. A re-SVD would face sign/degenerate-block
-   hazards (symmetric tensors have repeated `Γ` eigenvalues). **History (2026-08-22 review):** the
-   first design re-ran `tt_right_orthogonalize(left_tt_cores, return_variation_cores=True)` — the same
-   SVD sweep on the same stored arrays as the construction, hence bit-identical *when it was the same
-   SVD on the same arrays*. On a `UT3Frame.to_t3frame()` leaf it was not (a padded batched SVD vs a
-   sliced per-core SVD choose different signs), and the tied projection through the cross-layer route
-   `UniformManifoldGeometry.project_ambient`'s docstring recommends was silently 30% off. The zipper
-   has no such dependence.
-3. **The companion holds a thin SVD of the stacked `M_g = concat_i(S_iᵀ)` — never a Cholesky/Gram.**
+   hazards (symmetric tensors have repeated `Γ` eigenvalues), and a re-sweep reproduces the
+   construction's signs only on the same arrays, not on a frame converted between layers.
+3. **The companion holds a thin SVD of the stacked `M_g = concat_i(S_iᵀ)`, not a Cholesky/Gram.**
    Measured in jax float32 on a graded spectrum (`s_min/s_max ≈ 1e-4`): the trailing spectrum level
    comes out at relative error **7.5e-5** from the SVD vs **3.1e-1** from a Gram-eigh (squaring
    destroys it). The SVD also gives the projection solve at sensitivity `κ_g` (not the normal
@@ -44,16 +38,14 @@ Selected measurements on file (design round):
 
 | claim | measured |
 |---|---|
-| re-sweep recompute vs construction (the former design) | bit-identical on the SAME arrays; wrong on a converted frame |
 | zipper recompute vs construction (current) | ≤ 4.5e-15 (float64), ≤ 3.2e-7 (float32), flat in `d`, `κ_TT` |
 | group spectrum trailing level, float32 | SVD 7.5e-5 vs Gram-eigh 3.1e-1 |
 | tied post-pass vs dense orthogonal projection | 1.6e-13 |
 | multi-group dimension formula vs dense tangent rank | 44 == 44 (unshared reduction gives 42) |
 
-## One principle, two formulas (the revised decision)
+## One principle, two formulas
 
-The original plan had one post-pass for both geometries. Wrong — the review revised it: each
-geometry projects onto *its* tied subspace in *its* metric on *its* coordinates.
+Each geometry projects onto *its* tied subspace in *its* metric on *its* coordinates.
 
 - **Manifold** (gauged, `S`-absorbed coordinates, where corewise = Hilbert–Schmidt): the tilted
   projection `Ḋ = M_g⁺ [V_{i₁}; …; V_{iₖ}]`, redistributed as `V_i ← S_iᵀ Ḋ`.
@@ -82,8 +74,7 @@ all-singleton = the literal unshared sweep, bit-identical. Implications kept on 
   single-mode projection errors; equality holds only for singletons) — a math-note erratum found by
   a test (measured 4.19e2 vs tail 4.80e2).
 - `share()` without caps is the lossless common-span rewrite; all rank *selection* happens in the
-  grouped rounding. An earlier pre-truncation of the stacked-factor SVD caused a double-truncation
-  spectrum-reporting artifact under caps (caught by the agreement test) and was removed.
+  grouped rounding.
 
 ## The tied retraction: an embedding, not a repair
 
@@ -107,34 +98,31 @@ directions within two Newton steps; `κ_g` is transiently large afterwards and t
 handles it. Consequences wired into the code: the projection solve is a clipped pseudoinverse
 (mandatory), and **full shared rank is a diagnostic, never an enforced precondition** — enforcing
 it would reject every restart. (ε-inflation of the new slots is a documented fallback only.) The
-exact Hessian's tied lift (`fv_tied_lift_factors`, 2026.3.0) is the same solve with a damped filter
+exact Hessian's tied lift (`fv_tied_lift_factors`) is the same solve with a damped filter
 `f(s_g) = s_g/(s_g² + ε²)`, clipped: the new levels filter to exactly 0, so the gated channel gets no
 curvature either, and the per-bond TT lift (the escape) is untouched. It must be the *tied* solve, not
 a per-mode one: where a group's rank exceeds a member's own ceiling that member's `S_iᵀ` is wide, and
 its minimum-norm per-mode lift represents the tangent but is not a tied direction — the curvature then
 misses the shared manifold's own second fundamental form.
 
-The end-to-end continuation loop needs a Newton reference that is not the deflated gradient of the
-zero-padded warm start ([`rank_continuation.md`](../rank_continuation.md)): with the warm start as the
-reference the fit stalled at the target level and continuation over-grew (observed during the 2026-08 build).
-Through 2026.2.0 the fix was to pin `g0norm_newton` across levels; since 2026.3.0 the default
-`g0_reference` does it — the zero tensor of each level's group ranks, at a canonical zero-point frame
-with one Haar factor per group (`fv_zero_point_frame`), so the zero point is exactly tied and the
-reference is taken in the shared geometry. The test (`test_end_to_end_continuation_reaches_true_shared_ranks`)
-now runs on the default, with no pin.
+The continuation loop needs a Newton reference that is not the deflated gradient of the zero-padded
+warm start ([`rank_continuation.md`](../rank_continuation.md)). The default `g0_reference` is the zero
+tensor of each level's group ranks at the canonical zero-point frame, with one Haar factor per group
+(`fv_zero_point_frame`), so it is exactly tied and taken in the shared geometry
+(`test_end_to_end_continuation_reaches_true_shared_ranks`).
 
 ## The geometry `precompute` slot
 
 Per-projection companion recompute is cheap full-batch but would put `2d` small SVDs on every CG
-matvec. The sanctioned (breaking) protocol extension: a geometry gains an optional
-`precompute: frame -> aux` slot; `Problem.local_model` computes the aux **once per Newton step**
-(the `sweep` pattern) and passes it back to `project`/`retract` as `aux=`; the frontend models
-mirror it as a `geometry_aux` **leaf** (it holds arrays — it must flow as traced data, never as jit
+matvec. So a geometry has an optional `precompute: frame -> aux` slot; `optimizers.local_model`
+computes `geom_aux = geom.precompute(frame)` **once per Newton step** (like the oracle's `held`) and passes
+it back to `project`/`retract` as `aux=`; it is a **leaf** of the backend `LocalModel`, which the frontend
+model wraps (it holds arrays — it must flow as traced data, never as jit
 aux). The `SharedGeometry` wrapper itself is a zero-leaf pytree with value-based `__eq__`/`__hash__`
 over `(base_name, sharing)` — the `ValueHashedMasks` precedent — so rebuilt-equal wrappers are one
 jit cache key and shared fits compile once.
 
-## The uniform mirror: delegation, and two hard-won lessons
+## The uniform mirror
 
 Most of the uniform tangent layer is **mask-and-delegate**: the ragged companion/post-pass/solve
 functions are fully polymorphic (`'...'`-einsums + mode-axis indexing + concatenate), so the uniform
@@ -143,20 +131,16 @@ two-phase in scan/supercore form (TT-bond-only scan; centers via the polymorphic
 per-group SVDs on statically-gathered concatenations — `supercore[group]` + concatenate, no
 segment-sums; masks multiply, nothing is sliced), sized by the grouped multi-pass
 `compute_raw_sweep_ranks(sharing=)` recurrence — pinned equal to the ragged grouped output ranks
-over randomized structures/caps *before* implementation. Two lessons that cost real debugging:
+over randomized structures/caps. Two points:
 
-1. **The uniform companion masks the frame's supercores first** (since 2026-08-22; the opposite of the
-   original rule). With the zipper construction there is no SVD to keep in sync, and the stored padding
-   slots — the construction's arbitrary orthonormal completions — must not contract against each
-   other. The original re-sweep design had to see the arrays *as stored* to reproduce the
-   construction's SVD signs (one flipped bond column destroyed a group spectrum in test), which is
-   exactly why it broke on a frame that was built elsewhere (a `to_t3frame()` leaf). The padded `S_iᵀ`
-   rows and columns are then exact zeros, and the companion is exact for a frame built by either layer or
-   converted between them. **Its SVD is not exact in the padding** (2026.3.0): the batched SVD of the
+1. **The uniform companion masks the frame's supercores first.** With the zipper construction there is
+   no SVD to keep in sync, and the stored padding slots — the construction's arbitrary orthonormal
+   completions — must not contract against each other. The padded `S_iᵀ` rows and columns are then exact
+   zeros, and the companion is exact for a frame built by either layer or converted between them.
+   **The padded group spectrum `s_g`.** The batched SVD of the
    zero-bordered `M_g` leaves roundoff in `U_M`'s padded rows (up to ~2e-15 against the real levels, in
    a 300-point survey), and does not guarantee exact zeros at the padded levels of `s_g` (there they came
-   back exactly 0 in all but 5 of 1362, the rest at ≤ 3e-17·s_1). So the consumers do not trust the padding:
-   the tied projection re-masks its output; the uniform tied lift (`ufv_tied_lift_factors`) zeroes its
+   back exactly 0 in all but 5 of 1362, the rest at ≤ 3e-17·s_1). So the uniform tied lift (`ufv_tied_lift_factors`) zeroes its
    damped filter on the padded levels **by the masks** — the relative clip alone would keep a padded level
    lifted above it (by garbage; the survey's roundoff stayed below 5% of the clip) — and clips at the
    group's *real* dimensions, `eps·max(Σ_i nU_i, n_g)`, as the ragged solve does (a clip at the padded
@@ -187,9 +171,7 @@ width `nD` (the `Ḋ` slot), zero-padding singleton blocks.
   family (raise, don't average).
 - **`t3_share_tucker_factors` lives in `backend/algebra/t3_svd.py`**, not `sharing.py` (import direction:
   `t3_svd` imports `sharing`).
-- **The regularizer used to recompute the companion** on its own `project` calls (2-arg path). That
-  "accepted cost" note was mis-scoped — the recompute was once per CG **matvec**, not once per model
-  — and it is **fixed**: `Regularizer.gradient`/`hessian`/`quadratic` now take `aux=` and the models
-  pass their stored companion through ([`precompute_and_caching.md`](precompute_and_caching.md)).
-  Unaffected either way: the regularizer's base-point tangent has zero Tucker variations (trivially
+- **The regularizer uses the stored companion**: `Regularizer.gradient`/`hessian`/`quadratic` take `aux=`
+  and the models pass their stored companion through
+  ([`precompute_and_caching.md`](precompute_and_caching.md)). The regularizer's base-point tangent has zero Tucker variations (trivially
   tied), so `point_norm_sq`/`point_tangent` delegate unchanged.

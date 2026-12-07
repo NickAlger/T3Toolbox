@@ -1,3 +1,8 @@
+> **Parked; does not describe the library as it is.** This note was written for functions removed in
+> the graded-messages refactor: the `*_derivatives` sampling form, with derivative scaling
+> (`t!·[sᵗ]`) where the library now uses Taylor coefficients. It is kept for its mathematics. If the
+> ambient derivative transpose is taken up, rewrite it in terms of jets first.
+
 # The ambient derivative transpose — analysis & deferral note
 
 **Status: DEFERRED (not currently needed).** The symmetric-derivative work (branch `probe-derivatives`)

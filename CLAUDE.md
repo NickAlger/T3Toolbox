@@ -149,7 +149,7 @@ Considerations that matter in one area only. Each page says more than fits here.
 | add a uniform twin of an operation | `docs/contributor/uniform_polymorphism.md` | when to share ragged code and when to write a `ut3_` twin |
 | use a transpose or a gradient with respect to cores | `docs/transposes.md` | there are three transposes; the corewise one returns raw cores, because `+` on T3s is tensor addition |
 | work on shared factors | `docs/contributor/sharing_internals.md`; `docs/numerical_contracts.md` | grouped operations assume tied factors and silently discard differences |
-| work on the exact Hessian | `docs/contributor/curvature_internals.md` | a uniform direction is masked with the frame's masks, not the sweep's |
+| work on the exact Hessian | `docs/contributor/curvature_internals.md` | a uniform direction is masked with the frame's masks, not the point's |
 | work on weights | `docs/contributor/weighted_internals.md` | a weight batches with the frame, not the variations |
 | add a numerical check | `docs/contributor/numerical_contract_catalog.md` | precondition versus caveat; minimal rank is a precondition of nothing |
 | compare ragged and uniform in a test | `docs/contributor/testing_strategy.md`; `docs/fitting_and_optimization.md` §4.11 | compare gauge-invariant quantities from a nonzero start, not raw coordinates |

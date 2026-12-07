@@ -11,7 +11,7 @@ is how its predecessors' violations were caught: the old enumerated named contra
 each shared block to one letter (only the leading sub-axis free) and repeatedly drifted into
 FUSING blocks -- numerically exact, so invisible to every numerical test; hand inventories of the
 sites were wrong four times; only sharding an axis, compiling, and counting collectives ever saw
-it. (That history: docs/contributor/batching_internals.md.) Hence a sweep over the FULL library
+it (docs/contributor/contractions_internals.md, section 8). Hence a sweep over the FULL library
 vocabulary of subscripts strings, AST-scanned from the source so it can never under-count.
 
 Runs on 4 VIRTUAL CPU devices (`XLA_FLAGS=--xla_force_host_platform_device_count=4`), which must be set
@@ -64,7 +64,7 @@ def _scan_vocabulary():
 class TestInterpreterAnyAxisSharding(unittest.TestCase):
     """The grouped-einsum interpreter never reshapes, so EVERY sub-axis of EVERY group is shardable
     -- strictly stronger than the named contractions' contract, whose one residue (a shared block
-    flattens, so only its LEADING axis is free; batching_internals.md) was an artifact of the
+    flattens, so only its LEADING axis is free) was an artifact of the
     flatten. Swept over the FULL library vocabulary (AST-scanned, self-maintaining): shard each
     sub-axis of each group of each subscripts string in turn, compile, assert ZERO all-gathers. A
     summed group legitimately costs an all-REDUCE (the psum the math requires) -- never an

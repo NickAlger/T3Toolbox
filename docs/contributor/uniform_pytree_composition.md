@@ -22,8 +22,7 @@ variety stratum plus ambient dimensions (`docs/uniform_ranks_and_varieties.md`) 
   key**, so `aux_data` must be **hashable**, and treedef equality compares it with `==`.
 
 So masks belong in `aux_data`. But a raw array — numpy *or* jax — cannot be `aux_data`: it is
-unhashable, and `array == array` returns an *array*, not a single bool. (An early UT3 draft put a
-bare tuple of three mask arrays in `aux_data`; it did not survive `jit`.) Something has to
+unhashable, and `array == array` returns an *array*, not a single bool. Something has to
 make the static masks hashable.
 
 ## The decision: a small structure holder, value-hashed by mask content
@@ -35,8 +34,8 @@ class UT3Masks(ValueHashedMasks):   # array-ambiguous `array == array`); the mix
     tt_edge_mask
     # exposes the rank metadata (tucker_ranks, tt_ranks, …) derived from the masks
 
-@dataclass(frozen=True)
-class UniformTuckerTensorTrain:
+@dataclass(frozen=True, eq=False)   # eq=False: the ExplicitEquality mixin stands (`==` raises)
+class UniformTuckerTensorTrain(ExplicitEquality):
     tucker_supercore        # dynamic  -> pytree child
     tt_supercore            # dynamic  -> pytree child
     shape: Tuple[int, ...]  # static   -> pytree aux_data (a value-hashable int tuple — the physical mode
@@ -62,8 +61,8 @@ once); a genuinely different structure → recompile (correct). A regression tes
 The holder is deliberately **not** itself a registered pytree: as opaque `aux_data` its masks are never
 flattened into children, so they cannot be traced or differentiated — precisely the guarantee we want. It
 is also genuinely meaningful, not just a hashability wrapper: it *is* the rank-structure descriptor
-(`tucker_ranks`, `tt_ranks`, … derive from it), so the dataclass stays minimal (two rank masks; `shape`
-and the sizes are not stored redundantly). The same mixin is reused by the frame/variation holders
+(`tucker_ranks`, `tt_ranks`, … derive from it), so the dataclass stays minimal (the holder stores only the two
+masks; `shape` is a field of the train). The same mixin is reused by the frame/variation holders
 (`UT3FrameMasks` and `UT3VariationsMasks`, in `uniform_frame_variations_format.py`).
 
 ## Consequences worth knowing
@@ -72,11 +71,8 @@ and the sizes are not stored redundantly). The same mixin is reused by the frame
   be concrete host arrays because their *values* are read (`int(mask.sum())`), recomputed into aux, and now
   **value-hashed** (`tobytes`) as the jit cache key — all of which a tracer breaks. See *Masks are numpy
   (host) — the jit story* below.
-- **`vmap` cannot batch a UT3 — and fails loudly (verified 2026-08-24).** `vmap` slices leaves, never
-  `aux_data`; the masks are aux with per-element stack axes, so `in_axes=1` (the stack axis) leaves a
-  reconstructed element with unstacked supercores but stacked masks — `validate` rejects it — and
-  `in_axes=0` slices the mode axis `d`, also rejected. Batch over uniform objects with the native `C`
-  stack (packed contractions), or `vmap` the raw supercore arrays and construct inside.
+- **`vmap` cannot batch a UT3, and fails loudly**: the masks are aux with per-element stack axes, which
+  `vmap` does not slice ([`../batching_and_stacking.md`](../batching_and_stacking.md) §7).
 - **The backend is unaffected (raw arrays).** The holder is a frontend/pytree concern; backend functions
   take **raw arrays** in a layout that mirrors the fields — `.data = (tucker_supercore, tt_supercore,
   shape, (tucker_edge_mask, tt_edge_mask))`, supercores flat, then the static `shape` int tuple, then the
@@ -86,18 +82,17 @@ and the sizes are not stored redundantly). The same mixin is reused by the frame
 
 ## Masks are numpy (host) — the jit story
 
-The masks are `aux_data`, i.e. *static structure*. The hard-won point (it cost a debugging session —
-see `dev/archive/uniform_slice_handoff.md`) is that **the masks must be stored *and computed* as numpy (host)
+The masks are `aux_data`, i.e. *static structure*, so **they are stored *and computed* as numpy (host)
 arrays, even when the supercores are jax.** This is required for jit correctness; it is not a
 backend-agnosticism slip.
 
 **Why jax masks break under jit.** Inside a jit trace, *every* `jnp` op returns a tracer — even on a
 concrete constant. So if the masks are jax arrays, any mask op inside a traced function is a tracer:
 
-- `int(mask.sum())` — the host-int shape/rank extraction (e.g. `ut3_to_dense`'s static prefix-slice,
-  `t3svd`, the `.shape` property) → `ConcretizationTypeError`: you cannot pull a Python `int` from a
-  tracer.
-- mask *recomputation* — the rank recurrences in orthogonalization/svd and the `+`/`×` concat/Kronecker
+- `int(mask.sum())` and friends — the host-int rank reads (e.g. the `tucker_ranks`/`tt_ranks` properties,
+  the orthogonalization rank recurrences `ttm.sum(axis=-1)`, `ufv_compact_frame`'s counts) →
+  `ConcretizationTypeError`: you cannot pull a Python `int` from a tracer.
+- mask *recomputation* — the rank recurrences in orthogonalization/svd and the `+` concat
   → the new masks are tracers, which would then **leak into the output's `aux_data`**. (Value hashing now
   makes this fail fast — `tobytes` on a tracer raises at hash time — instead of silently producing an
   object whose masks are escaped tracers; `require_concrete_masks` guards it explicitly regardless.)
@@ -122,68 +117,13 @@ only way to avoid even this is device masks — which break jit. That is a bad t
 entire jit path (uniform's whole purpose) to save µs on the off-purpose eager path (eager work is the
 ragged layer's job).
 
-**Deferred future option (do NOT build speculatively):** if eager-GPU uniform is ever *profiled* as a
-real hot path, cache a device copy of the masks (`jax.device_put` once, reuse the handle) so repeated
-eager ops don't re-transfer. Local optimization, not a design change, and explicitly deferred — the
-standing guidance is "if you care about performance, jit," at which point the masks are free.
+A cached device copy of the masks (`jax.device_put` once) would remove the eager transfer; it is not
+built, since `jit` removes it anyway.
 
-### How to jit a uniform op — purely functional, or via the frontend
-
-The rule is just *keep the masks static, trace the supercores* — and the **purely functional path needs
-no class** (the OO-averse backend user is fully supported):
-
-- **Functional (raw `.data`).** Close over the masks (host constants) and trace only the supercores —
-  the standard jax idiom:
-
-  ```python
-  shape = (N0, ..., N(d-1))                                   # static int tuple
-  masks = (tucker_edge_mask, tt_edge_mask)                    # HOST bool, static
-  dense = jax.jit(lambda tk, tt: ut3_to_dense((tk, tt, shape, masks)))(tucker_sc, tt_sc)
-  ```
-
-  The closed-over `shape` and numpy masks become compile-time device constants; the supercores are the traced args.
-  (`static_argnums`/`static_argnames` is *not* the route — the masks are arrays, hence unhashable, so
-  they can't be marked static without a wrapper; close-over is the clean move.)
-- **Frontend.** If you do use `UniformTuckerTensorTrain`, `jax.jit` over it works with nothing to think
-  about: the masks ride as `aux_data` (static), the supercores are children (traced).
-
-**The misuse, and the guard.** Passing the masks *among the traced args* (e.g. `jax.jit(ut3_to_dense)(data)`,
-which traces every leaf of the tuple, masks included) makes them tracers → the host-int extraction and
-mask recomputation fail. The backend **guards** this: a traced mask raises a clear, actionable error
-("uniform masks must be concrete host arrays … close over the masks and trace only the supercores")
-instead of jax's cryptic `ConcretizationTypeError`. So the failure is self-explaining; the right and
-wrong forms are shown as a doctest.
-
-### Why `T3Frame` (jax arrays) is fine as aux, but masks aren't
-
-`T3Tangent`'s `T3Frame` may hold jax arrays as aux (its arrays are used only as data; in the current code
-it actually flows as a pytree *leaf* via a numerical same-frame guard — see `manifold.py`). The UT3 masks
-cannot be jax — for reasons that are about *what the op does with the aux*, not the dtype label:
-
-- **`T3Frame` is aux used only as *data*.** Its cores feed contractions (`einsum`), whose tracer results
-  flow on as data. It is never read as a host value (its *structure* is its array shape, which jax tracks
-  statically — no `int(frame…)`), and a tangent op at a fixed frame **reuses the same input frame**
-  unchanged as the output aux. Nothing forces it concrete → jax is fine.
-- **The masks' *values* ARE host-readable static structure — read, recomputed, AND now hashed.** A uniform
-  op (a) pulls the real shape/ranks as host Python ints — `int(mask.sum())` — to slice the padded supercore
-  (the mask *values*, not the array shape, say which slot is real); (b) **recomputes** the masks (ranks
-  change under `+`/`×`/svd) into the output's *static* aux; and (c) the holder now **value-hashes** the
-  masks (`tobytes`) as the `jit` cache key. All three demand concreteness → host numpy (a jax mask gives a
-  tracer on `.sum()`/`.tobytes()`, and recomputed jax masks would leak into aux). Value hashing actually
-  *strengthens* this: a stray tracer mask now fails fast at hash time rather than leaking silently.
-
-One line: **frame = aux-used-as-data** (jax fine); **masks = aux whose values are host-readable structure
-and are recomputed** (must be numpy). (The frame *would* hit the same wall if you re-orthogonalized a frame
-inside jit and wrapped a fresh tangent around it — which is why the convention is to hold the frame object
-stable; uniform can't sidestep it, because changing the structure *is* the op.)
-
-> **⚠️ Maintainers (human or AI): the `np.*` in the uniform mask code is INTENTIONAL.** Historically a
-> bare `np.` was a tell that code wasn't backend-agnostic (should be `xnp`). **That heuristic does not
-> apply to mask logic.** Masks are host structure and MUST be numpy. Do **not** "fix" mask `np.*` to
-> `xnp`/jax for consistency — it silently breaks jit (tracer-leak into `aux_data`, `int()`
-> concretization errors). The rule across the uniform layer is: **supercores (data) → `xnp`; masks
-> (structure) → `np`.** (`ut3_make_masks` and the other mask builders therefore always emit numpy,
-> with no `use_jax` flag; `to_jax`/`to_numpy` convert the supercores only, never the masks.)
+The mask builders (`ut3_make_masks` and the rest) always emit numpy, with no `use_jax` flag; `to_jax` /
+`to_numpy` convert the supercores only. A frame's arrays, by contrast, are only used as data, so `T3Frame`
+is a traced leaf; the masks' values are read on the host, so they are aux. Jitting a uniform op, on raw
+`.data` or through the frontend: [`../uniform_backend_jit_recipe.md`](../uniform_backend_jit_recipe.md).
 
 ## Honest costs
 
@@ -195,15 +135,4 @@ stable; uniform can't sidestep it, because changing the structure *is* the op.)
   than the supercores, and negligible next to the op, let alone the recompile it prevents. We key on the
   **mask bytes**, not an integer rank *count*: off canonical form the real slots scatter (add = concat of
   two prefix masks → a gappy, non-prefix pattern), so a rank count cannot key it (see
-  `uniform_masks_vs_ranks.md`); the bytes key both canonical and gappy forms. *(Optional further
-  optimization: have the optimizer reuse the same `masks` object across iterations at fixed rank, so even
-  the `array_equal` short-circuits on `is` — gravy, not required for correctness.)* This **retires** the
-  earlier identity-hashing caveat (the original design deferred value hashing; the optimization-loop
-  recompile it caused is exactly why we no longer defer it).
-
-## Scope note
-
-The pytree registration and value hashing described here are implemented and pinned by regression
-test (`tests/test_dispatch.py::test_mask_rebuild_does_not_recompile`). This note remains the record
-of *why* the class shape is `supercores + structure holder` — the decision that set the constructor
-signature, the `.data` layout, and every derived property.
+  `uniform_masks_vs_ranks.md`); the bytes key both canonical and gappy forms.

@@ -2,8 +2,8 @@
 
 > Why an `xscan` / `xmap` / `xwhile` body should be a module-level function that closes over
 > nothing, what goes wrong when it isn't, and the escape hatches for a body that genuinely needs a
-> static. Written after the eager-jax recompilation problem found 2026-08-20 (measured below); the
-> principles are general, and meant to be applied within reason rather than as hard rules.
+> static. The principles are general, and meant to be applied within reason rather than as hard
+> rules.
 
 ## The problem
 
@@ -18,8 +18,8 @@ every call, so the cache can never hit:
 - XLA's CPU backend compiles each one through LLVM, and the resulting executables' memory mappings
   are retained.
 
-Measured on the fitting path (`probe_derivatives` under Newton-CG, uniform+jax, fixed ranks), before
-any of this was addressed:
+Measured on the fitting path (probe derivatives under Newton-CG, uniform+jax, fixed ranks), with
+bodies defined inside their callers:
 
 | | per Newton iteration |
 |---|---|
@@ -61,8 +61,8 @@ they don't have to:
 - **The backend** comes from the standard dispatch rule applied to the body's own operands (below),
   so `xnp` never needs to be captured.
 - **Statics are often recoverable from shapes.** A carry stacked over derivative orders knows its
-  own order: `order = mu_jet.shape[0] - 1`. Under jax a tracer's `.shape` is static at trace time,
-  so this is free.
+  own order from its leading axis. Under jax a tracer's `.shape` is static at trace time, so this is
+  free.
 - **Small constants are better rebuilt than captured.** `xnp.arange(order + 1)` inside the body
   becomes a folded constant in the jaxpr, created once per trace on the right device.
 
@@ -74,7 +74,7 @@ Use the ordinary house pattern — `tree_contains_jax` over the operands, then `
 from inside the function rather than around it:
 
 ```python
-xnp, _, _ = get_backend(True, tree_contains_jax((mu_jet, data)))   # only xnp; it ignores the flag
+xnp, _, _ = get_backend(True, tree_contains_jax((carry, data)))   # only xnp; it ignores the flag
 ```
 
 This is safe inside a loop, and the reason is worth stating because it is a property of the
@@ -124,7 +124,7 @@ def _some_step(order):
 This is the same trick jax uses internally (`weakref_lru_cache` keyed on a callable). It comes with
 one rule that is easy to state and easy to check:
 
-> **A cached factory may close over hashable scalars and modules only — never arrays.**
+> **Close over hashable scalars and modules, not arrays:**
 
 An array built at factory time freezes ambient state that is not part of the cache key. Its dtype is
 fixed by whatever `jax_enable_x64` was set to on the first call, and it is committed to whatever
@@ -132,15 +132,8 @@ device was default then — a constant built during a CPU call would be reused o
 `maxsize=None` it is pinned for the process lifetime. Building the array inside the body instead
 costs nothing (it is traced once and folded into the jaxpr) and removes the whole class of problem.
 
-A related pattern, not a precedent: the uniform aligned loop's whole-loop jit
-(`backend.algebra.uniform_padded_frames._ufv_aligned_loop_kernel`) binds its statics to its loop bodies with one
-`functools.partial` *inside* the single jit, where every binding is traced once per compile and no fresh object
-reaches a cache key. That binding is accepted in this instance only and sets no precedent for other loop bodies;
-new bodies follow principles 1–4. Its bound statics carry one host-side slot, `clock` (2026.5.0, for the geometry
-member's `timing`): a list each pass appends its seconds to, read only by the eager kernel. It must never reach a
-jitted body (under a trace an append would record tracing time, once per trace, and the synchronization would meet
-tracers), and the kernel's `ValueError` on `clock` with `use_jit=True` is the guard; the jitted call never passes it,
-so its program and cache key are the untimed ones.
+Binding statics with `functools.partial` *inside* a single `jit` is harmless (see "Why not simply jit
+the callers instead"); the uniform aligned loop's whole-loop jit does so.
 
 A second, quieter hazard: a factory parameter whose value varies with the data is not *incorrect* —
 `lru_cache` will key on it happily — but it grows the cache and the compile count without bound, one
@@ -184,18 +177,18 @@ is not a general-purpose substitute for principles 2 and 4.
 
 Wrapping the caller in `jit` is the other remedy jax offers, and it does work: inside a `jit` the
 body is traced once as part of the enclosing computation, whatever its identity. It is worth doing
-on its own merits, and is tracked separately as the full-jit question.
+on its own merits.
 
 It is not a substitute for these principles, though. It only helps callers that happen to be jitted;
-anyone calling `apply`, `probe`, `probe_derivatives` or `t3svd` eagerly on jax arrays — a fully
+anyone calling `probe`, `apply`, `entries` or `t3svd` eagerly on jax arrays — a fully
 supported configuration — still pays the full recompilation cost. And a `jit` boundary has its own
 requirements: it must be a stable module-level object, with static shapes, and no Python control
 flow branching on traced values. The two remedies compose; the body-level one is cheaper and helps
 everywhere.
 
-**Where jitting the caller IS the right remedy** — and the one case in the library where it was.
+**Where jitting the caller IS the right remedy.**
 `optimizers._cg_solve` closes over the model's Hessian-apply, the geometry's inner product, the CG
-tolerance, the iteration cap and (since the trust region, 2026.3.0) the Steihaug radius. Three of those
+tolerance, the iteration cap and the Steihaug radius. Three of those
 change every Newton iteration, so principle 5 applies; but hoisting is not enough on its own, because
 the *cache* the body would hit is keyed on identity.
 
@@ -210,40 +203,35 @@ of `inf` reduces it to the plain CG (bit for bit on the eager path; to rounding 
 The general shape: **when the values a body reads are awkward to defunctionalize, put the jit
 boundary where a value-based cache already exists, instead of hand-defunctionalizing to make an
 identity-based cache behave like a value-based one.** That only works if the objects crossing the
-boundary hash by value — which is why the geometry and the sampling kind are frozen dataclasses whose
+boundary hash by value — which is why the geometry and the oracle are frozen dataclasses whose
 parameters are fields (`common.ValueHashedFields`) rather than records of closures. Raw backend data
 tuples mix arrays with static structure, so they are split on the way through
 (`common.partition_static`) — the masks and shape ints stay in the aux, as the frontend `UT3Frame`
 has always kept them.
 
-Measured on the uniform `probe_derivatives` Newton-CG path: **1 compile per Newton iteration → 0**.
+Measured on the uniform probe-derivative Newton-CG path: **1 compile per Newton iteration → 0**.
 
 ## Exemplar
 
-`_mu_jets_step` and its caller `compute_mu_jets` in `backend/sampling_derivatives.py`. The step
-closes over nothing: it dispatches on its own operands, recovers `order` from the carry's leading
-axis, and rebuilds the `t` multipliers inline.
+The sampling engine's step bodies, `_site_body` and `_sweep_body` in
+`backend/sampling/sampling_variables.py`: module-level factories memoized on hashable statics
+(principle 4), whose `sampling_steps` functions dispatch on their own operands, directly or through
+`contractions.jet_contract` (principle 3).
 
 ```python
-def _mu_jets_step(
-        mu_jet: NDArray,                       # carry: (order+1,)+W+C+(rLi,); axis 0 is the order axis
-        data:   typ.Tuple[NDArray, NDArray],   # (G, xi_jet) for one core
-) -> typ.Tuple[NDArray, typ.Tuple[NDArray]]:   # (next carry, (mu_jet,))
-    xnp, _, _ = get_backend(True, tree_contains_jax((mu_jet, data)))   # only xnp; it ignores the flag
-    order = mu_jet.shape[0] - 1                            # the carry is stacked over derivative orders
-    s_size = min(2, order + 1)                             # affine input jet: orders {0, 1}
-    ...
+@functools.lru_cache(maxsize=None)
+def _sweep_body(step_name: str, lens: contractions.GroupLengths, order: typ.Tuple[int, ...], form: str):
+    def body(carry, x):
+        new = getattr(sampling_steps, step_name)(carry, *x, lens=lens, order=order, form=form)
+        return new, (new,)
+    return body
 ```
-
-In a downstream consumer of the library, converting this one site alone removed 6 of the 19
-recompilations per Newton iteration and ~170 of the ~877 mappings, with bit-identical output on both
-backends and on the order-0 branch.
 
 ## Applying this within reason
 
 - Many existing bodies already close over nothing and need only to be moved out — a mechanical
   change with no signature consequences.
-- The `order`-from-the-carry recovery in the exemplar is a fact about *that* carry's layout, not a
+- Recovering a static from a carry's shape (principle 2) is a fact about *that* carry's layout, not a
   general rule. Each body needs its own look.
 - A body used only on the ragged or numpy paths is not affected by any of this. Hoisting it is still
   reasonable for consistency, but it is not urgent, and it is not worth contorting a signature for.

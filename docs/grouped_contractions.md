@@ -218,7 +218,5 @@ test), and the name was a promise the body could drift from — twice, exactly-n
 fusions of two groups were caught only by compiling under sharding. The interpreter keeps the
 readable subscripts (now at the call site) and lets the machine derive the behavior from them, so
 the name-vs-body gap no longer exists, and the flatten — whose one-axis layout was the only reason
-sharding was ever restricted — is gone entirely. The full decision record, including what was
-tried, measured and rejected along the way, is in
-[`contributor/batching_internals`](contributor/batching_internals.md); the implementation itself is
-in [`contributor/contractions_internals`](contributor/contractions_internals.md).
+sharding was ever restricted — is gone entirely. The implementation is described in
+[`contributor/contractions_internals`](contributor/contractions_internals.md).

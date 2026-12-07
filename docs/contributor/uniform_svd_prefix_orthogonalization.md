@@ -5,7 +5,7 @@
 > masks assert the *real* orthonormal frame vectors occupy the **leading** slots of each (padded)
 > frame core, with `[rank, pad)` being don't-care garbage. This note records why that assertion is
 > correct **only because the orthogonalization is SVD-based**, and would break under (non-pivoted
-> or pivoted) QR. Pairs with `docs/uniform_masks_vs_ranks.md` and `uniform_pytree_composition.md`.
+> or pivoted) QR. Pairs with `../uniform_masks_vs_ranks.md` and `uniform_pytree_composition.md`.
 
 ## The contract
 
@@ -56,7 +56,7 @@ SVD gives the prefix-mask design exactly the two things it needs:
    are loop-invariant and neither the backend (close-over) nor the frontend (value-hashed holder) path
    recompiles. Under pivoted QR the masks would shift each iteration and you would recompile *regardless*.
 
-## The completion at zero-σ slots (pad-safe since 2026-08)
+## The completion at zero-σ slots
 
 When the **structural** rank exceeds the **numerical** rank, the SVD completes the prefix with
 orthonormal vectors at the zero-σ slots. This is intentional — it is how a rank-deficient frame escapes
@@ -66,9 +66,8 @@ is invisible to jit.
 
 For the mask to mark them real, though, they must actually **live in the real slots** — and a black-box
 SVD does not promise that: the zero-σ eigenspace *contains the pad coordinates*, and LAPACK may place
-the completion there, which the masks then erase — a silently lost tangent direction (it hit
-every zero-padded `resize` warm start). Since 2026-08 every kept-basis SVD in the sweeps is therefore
-the **pad-safe** one (`backend.base.linalg.pad_safe_svd`): the masks are handed to the factorization as
+the completion there, which the masks then erase — a silently lost tangent direction. Every kept-basis SVD in the sweeps is
+therefore the **pad-safe** one (`backend.base.linalg.pad_safe_svd`): the masks are handed to the factorization as
 data, the completion is confined to the real rows bitwise, and the prefix property and the
 real-support property are enforced by the same mechanism. Deterministic (fixed sketch), one jit
 compile across mask patterns.
@@ -77,16 +76,12 @@ compile across mask patterns.
 
 SVD throughout: `backend/algebra/ut3_orthogonalization.py` and `backend/algebra/t3_orthogonalization.py`; the uniform
 mask-aware sites route through `backend.base.linalg.pad_safe_svd`, the rest through `xnp.linalg.svd`; the
-functions are named `down_svd_*` / `left_svd_*` / `right_svd_*`; the pad-safe SVD's full
+step functions are `t3_{down,up,left,right}_svd_*`, over `linalg.*_svd_pair`; the pad-safe SVD's full
 derivation is [`../pad_safe_svd.tex`](../pad_safe_svd.tex) (+pdf). There is **no QR** in any
 orthogonalization path in the sense of this note — `pad_safe_svd` uses Householder QR *internally*
 (pads permuted to the trailing pivots), but its output contract is the SVD's (sorted σ, prefix
 content), which is what the mask design needs.
 
 One QR is used as such, and it is not an orthogonalization: the seeded completion of the hint-free padded frame
-(`backend.base.linalg.pad_safe_pinned_completion`, called by `backend.algebra.uniform_padded_frames.ufv_padded_frame`). It
-completes an already orthonormal old block with Gaussian seeds in Gram–Schmidt order, a convention defined by the
-ORDER of the seeds, which an SVD (ordering by singular value) would not reproduce. The ragged twin uses the same
-sign-fixed Householder completion (`pinned_completion`), so the layers' starts agree to rounding. Its padded form
-uses static host permutations from the masks (pins and selected seeds first, junk rows last), so no rank is ever
-decided from content ([`padded_frame_internals.md`](padded_frame_internals.md)).
+(`backend.base.linalg.pad_safe_pinned_completion`), whose convention is defined by the order of the seeds, which an
+SVD would not reproduce ([`padded_frame_internals.md`](padded_frame_internals.md)).
