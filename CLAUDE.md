@@ -267,9 +267,12 @@ under jax and `jit` is tested separately, in `tests/test_dispatch.py`; a new fun
 there. For uniform code, `docs/contributor/testing_strategy.md` says what to check beyond agreement
 with ragged.
 
-Checking is in proportion to the change. While working, run the tests the change can reach; the
-full suite takes about a quarter of an hour on four workers (longer the first time, while jax's compiled
-programs are cached on disk) and is for the end of a change with wide reach. If a result
+Checking is in proportion to the change. While working, run the tests the change can reach.
+`dev/refactor/tools/run_gate.sh -n 4 affected` chooses them by coverage: the tests and docstring examples
+that executed a function changed since they last ran (seconds for a leaf function, about half the suite
+for one the core stands on); add `docs-check`, a minute, when docs or docstrings changed. The full suite
+takes about a quarter of an hour on four workers (longer the first time, while jax's compiled programs
+are cached on disk) and is for the end of a change with wide reach; CI runs everything on each push. If a result
 looks off, dig in or say so: a passing weak test is not evidence.
 
 Tests are `unittest` classes in `tests/`, seeded per test and independent of order. Run them with

@@ -39,8 +39,13 @@ says where we are and what is next, and points to where the detail lives. Keep i
   the first time): `tests/conftest.py` keeps jax's compiled programs on disk (`~/.cache/t3toolbox-jax`) and releases
   jax's memory when a test process passes 1.5 GB. The gate script has a step `docs-check` (about a minute: sphinx
   reads and resolves everything, writes no HTML), and builds the HTML on 3 processes. Measurements, what was tried
-  and what was not adopted: `dev/process/speed/report.html`. Tentatively planned, not yet adopted: choosing the tests
-  to run after a slice by coverage (`pytest-testmon`); the report's addendum has the trial.
+  and what was not adopted: `dev/process/speed/report.html`.
+- **The check after a slice is `run_gate.sh -n 4 affected`** (2026-12-07): the tests and docstring examples that
+  executed a function changed since they last ran, chosen by `pytest-testmon` (installed in the maintainer's
+  `t3toolbox` environment), then the six tests that run the library in a separate process. Its two records,
+  `.testmondata` and `.testmondata-doctests`, are git-ignored files at the repository root; without them the step
+  records everything first (about half an hour). With nothing changed it takes 8 seconds. Other measured reductions
+  to individual optimizer tests were left unapplied (`dev/process/speed/data/optimizer_reductions.patch`).
 - **Open from that session**, in order:
   1. When the maintainer says the process work is finished, archive `dev/process/` and `dev/backend_folders/`.
 - **The trial of independent work** was the `from_t3` slice (2026-12-07): one implementer, one reviewer, the full

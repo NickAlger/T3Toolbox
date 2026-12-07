@@ -11,9 +11,16 @@
 #   doctest-modules     pytest --doctest-modules t3toolbox -q
 #   doctest-quickstart  python -m doctest docs/getting_started.rst
 #   doctest-pages       python -m doctest on every docs/*.md and docs/contributor/*.md except doctest_style.md
-#   examples            every examples/*.py, each must exit 0
+#   examples            every examples/*.py, each must exit 0 (four at a time)
 #   sphinx              python -m sphinx -W --keep-going -j 3 -b html docs LOGDIR/sphinx_html
-# Two more steps, never part of the default list, run only when named:
+# Three more steps, never part of the default list, run only when named:
+#   affected            the tests, and the docstring examples, that executed code changed since they last ran, chosen
+#                       by pytest-testmon from what each test executed when it last ran (records .testmondata and
+#                       .testmondata-doctests at the repository root, git-ignored), then the few tests that run the
+#                       library in a separate process, which the tool cannot see. The check after a slice: seconds
+#                       for a leaf function or a test, about half the suite for a function the core stands on. A
+#                       docstring change selects, a comment does not. The first run records everything (about half
+#                       an hour). Needs pytest-testmon. Measured 2026-12-07: dev/process/speed/report.html.
 #   docs-check          python -m sphinx -W --keep-going -b dummy docs ...: sphinx reads every page and resolves every
 #                       link, and writes no HTML. About a minute, against several for `sphinx`; it finds broken page
 #                       and API links and duplicate descriptions, and cannot see a fault that only arises while
@@ -26,7 +33,8 @@
 #   -n N        test workers for `suite` and `quick` (default 1 = plain pytest, no xdist). 4 is the measured choice
 #               on the maintainer's laptop (4 physical cores, 13 GB; 2026-12-07): more workers are no faster. It is
 #               safe there because tests/conftest.py releases jax's memory above a limit; before that, 2 was the most
-#               that fitted. `sphinx` uses 3 processes (the machine's cap); the other steps are single-process.
+#               that fitted. `affected` uses them too. `sphinx` uses 3 processes (the machine's cap) and `examples`
+#               runs four at a time; the other steps are single-process.
 #   -t SECONDS  a time limit for each step (each example, in `examples`); 0, the default, is no limit. A step that
 #               reaches it is ended with its whole process tree and counts as FAIL ("stopped at the time limit").
 #   -l LOGDIR   where the logs go (default: a fresh directory under /tmp, printed first). Each step writes
@@ -54,8 +62,9 @@
 #   step, result, counts, seconds, peak RSS (MB), lowest MemAvailable (MB).
 # Exit code of a foreground run: 0 if every step passed, 1 otherwise.
 #
-# Nothing is written into the repository: pytest runs with its cache off, and sphinx builds under LOGDIR (the
-# docs/autoapi folder that sphinx-autoapi makes while it builds is removed afterwards if this run created it).
+# Nothing is written into the repository but the two git-ignored records of `affected`: pytest runs with its cache
+# off, and sphinx builds under LOGDIR (the docs/autoapi folder that sphinx-autoapi makes while it builds is removed
+# afterwards if this run created it).
 
 {   # in braces: bash reads the whole block before it runs any of it, so editing this file cannot disturb a run
 set -u
@@ -64,7 +73,7 @@ REPO="$(cd "$HERE/../../.." && pwd)"
 TIMED="$HERE/timed.py"
 LOCK=/tmp/t3toolbox_gate.lock
 ALL_STEPS="suite doctest-modules doctest-quickstart doctest-pages examples sphinx"
-KNOWN_STEPS="suite doctest-modules doctest-quickstart doctest-pages docs-check examples sphinx slow"   # docs-check and slow run only when named
+KNOWN_STEPS="affected suite doctest-modules doctest-quickstart doctest-pages docs-check examples sphinx slow"   # affected, docs-check and slow run only when named
 export PYTHONPATH="$REPO"
 
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -264,6 +273,25 @@ xdist_args() { if [ "$WORKERS" -gt 1 ]; then echo "-n $WORKERS --dist worksteal"
 
 # ---------------------------------------------------------------- the steps
 
+# The tests that start a fresh python to run the library (jax hidden, asserts stripped): coverage in this process
+# cannot see what they execute, so `affected` runs them every time. A new test of that kind is added here.
+ALWAYS_RUN="tests/test_jax_absent.py tests/test_tucker_tensor_train.py::TestEntriesIndexSemantics::test_structural_checks_are_errors_not_asserts"
+
+step_affected() {            # jax's caches are cleared after every test, so each test traces, and is recorded with, what it uses
+  timed affected env T3TOOLBOX_JAX_RELEASE_ABOVE_MB=1 bash -c '
+    rc=0
+    run() { "$@"; local c=$?; [ "$c" = 5 ] && c=0; [ "$c" = 0 ] || rc=1; }      # 5: nothing was selected
+    echo "== tests selected by coverage"
+    run python3 -m pytest tests/ -q -rfEs -p no:cacheprovider --testmon '"$(xdist_args)"'
+    echo "== docstring examples selected by coverage"
+    TESTMON_DATAFILE=.testmondata-doctests run python3 -m pytest --doctest-modules t3toolbox -q -rfEs -p no:cacheprovider --testmon '"$(xdist_args)"'
+    echo "== tests that run the library in a separate process"
+    run python3 -m pytest '"$ALWAYS_RUN"' -q -rfEs -p no:cacheprovider
+    exit $rc'
+  record affected $? "$(grep -E '(passed|failed|error|no tests ran|deselected)' "$LOGDIR/affected.log" \
+                          | sed -E 's/^=+ *//; s/ *=+$//; s/ in [0-9.]+s.*$//' | paste -sd ';' | sed 's/;/; /g')"
+}
+
 step_suite() {
   timed suite python3 -m pytest tests/ -q -rfEs -p no:cacheprovider $(xdist_args)
   record suite $? "$(pytest_counts "$LOGDIR/suite.log")"
@@ -305,13 +333,18 @@ step_doctest-pages() {
   record doctest-pages $? "$(doctest_counts "$LOGDIR/doctest-pages.log" "$(echo "$pages" | wc -l)")"   # 48 at P0
 }
 
-step_examples() {            # every example runs even if one fails, as in CI; one log each
+step_examples() {            # every example runs even if one fails, as in CI; one log each; four at a time
   mkdir -p "$LOGDIR/examples"
   local n=0 failed="" start=$SECONDS peak=0 avail=999999 f name code
   : > "$LOGDIR/examples.log"
   for f in examples/*.py; do
-    name="examples/$(basename "$f" .py)"; n=$((n + 1))
-    timed "$name" python3 "$f"; code=$?
+    name="examples/$(basename "$f" .py)"
+    while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n; done
+    ( timed "$name" python3 "$f"; echo $? > "$LOGDIR/$name.code" ) &
+  done
+  wait
+  for f in examples/*.py; do
+    name="examples/$(basename "$f" .py)"; n=$((n + 1)); code=$(cat "$LOGDIR/$name.code")
     [ "$code" = 0 ] || failed="$failed $(basename "$f")"
     printf '%-4s %7ss %6s MB  %s\n' "$( [ "$code" = 0 ] && echo PASS || echo FAIL)" \
       "$(stat_of "$LOGDIR/$name.stats" seconds)" "$(stat_of "$LOGDIR/$name.stats" peak_tree_rss_mb)" "$f" >> "$LOGDIR/examples.log"
