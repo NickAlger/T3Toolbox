@@ -149,7 +149,7 @@ Numbers and letters are those of `LIBRARY_FINDINGS.md`. "Page" names the how-do-
 | 31 | `from_vector` reads only the start of a too-long vector (also a too-small `stack_shape`): `TuckerTensorTrain`, `T3Tangent`, `t3_from_vector`, `fv_variations_from_vector` | reproduces | outside_tools |
 | 32 | `t3svd(..., assume_orthogonal=True)` truncates suboptimally on a right-orthogonal input with boundary TT ranks above 1 (it squashes first, undoing the orthogonality) | not re-run | orthogonalize |
 | 33 | A gradient of other ranks passes silently through `jax.tree_util.tree_map` / optax when the shapes broadcast | not re-run | outside_tools |
-| 82 | `UniformTuckerTensorTrain.from_t3(x, n=..., r=...)` with a width below a rank truncates silently; so does backend `t3_to_ut3`. **This is the defect Part 1's `from_t3` slice fixes** (`07_REMAINING_PART1.md`) | reproduces | errors |
+| 82 | `UniformTuckerTensorTrain.from_t3(x, n=..., r=...)` with a width below a rank truncates silently; so does backend `t3_to_ut3`. **Fixed 2026-12-07 by Part 1's `from_t3` slice** (`07_REMAINING_PART1.md`): it raises | fixed | errors |
 | 83 | `TuckerTensorTrain.randn` with rank sequences of the wrong length takes `d` from the Tucker ranks and drops extras silently | reproduces | errors |
 | 84 | `x + ux`, `x - ux`, `x * ux` (a ragged T3 with a uniform one) return a broken T3 through the scalar branch (same mechanism as 3) | reproduces | errors |
 | 85 | `MANIFOLD.frame(ux)` returns the frame of the tensor zero-padded to the padded shape and runs on (`UNIFORM_MANIFOLD.frame(x)` raises an unpacking error) | reproduces | errors |

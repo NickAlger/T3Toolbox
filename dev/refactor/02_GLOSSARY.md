@@ -163,7 +163,7 @@ as a recurrence and as a subnetwork; partly stale, see section 4).
 | K7 | `37415450`, 12-05 | The junk guards: the registry, hostile test helpers, the rule in `testing_strategy.md`; the same-frame guard fixed |
 | after K7 | `8cea63d9`, `ba58cc4a`, `99f0d17a`, `d8bc281f`, `402ee628`, `6ade2284`, `b58752e3` (12-05) | The corewise `mask=`; the doubled `allclose`; `local_model(frame=F)` keeps the caller's frame; the padding gaps; `UNIFORM_COREWISE.randn`; the `zero_padding` keyword and the zeroing guidelines; fixes A and B |
 | (seed route) | not built | A small slice: a transpose's `c` enters the engine as the seed (section 2) |
-| (`from_t3`) | not built | A small slice: `UniformTuckerTensorTrain.from_t3` raises when the padded sizes `n` or `r` are below the tensor's ranks |
+| (`from_t3`) | built 2026-12-07 | A small slice: `UniformTuckerTensorTrain.from_t3` and the other converters to uniform raise when a padded size is below what it pads |
 | V0 to V7 | proposed | The matcher arc: `typ.Any` audit; `backend/shape_patterns.py`; comment grammar and lint; comments normalized; `validate()` on patterns; the public backend; signature-check mode; the duality lints |
 
 ### Labels used as pointers

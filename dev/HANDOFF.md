@@ -10,9 +10,9 @@ says where we are and what is next, and points to where the detail lives. Keep i
 - **Released:** 2026.5.0 (tag `v2026.5.0`, 2026-11-15; on PyPI). `main` has not moved since.
 - **In progress, on the branch `graded-messages`:** the refactor of the sampling layer ("graded
   messages") and the arcs that grew out of it. Built: Part 1's slices P0 to P16, the jets (P4a to P4d),
-  the data metric (M0 to M5), the packing arc (K0 to K7, which includes the old P20), and seven small
-  pieces on 2026-12-05. The suite stands at 2,097 passed; CI was green at `ae7db51d`.
-- **Not built:** the rest of Part 1 (two small slices, then P17, P18, P19). The documentation, the
+  the data metric (M0 to M5), the packing arc (K0 to K7, which includes the old P20), seven small
+  pieces on 2026-12-05, and the `from_t3` slice on 2026-12-07. The suite stands at 2,080 passed.
+- **Not built:** the rest of Part 1 (the seed route for `c`, then P17, P18, P19). The documentation, the
   examples and the CHANGELOG still describe the 2026.5.0 interface. Nothing of the refactor is released,
   and the draft pull request #26 (which gives CI on every push) is not to be merged before Part 1 and
   Part 2 are both done.
@@ -36,8 +36,9 @@ says where we are and what is next, and points to where the detail lives. Keep i
   markdown-to-HTML renderer, and `docs_audit/`: the audit of the contributor pages, the review page and the
   report of the cut-and-correct pass). To be archived when the process work is finished.
 - **Open from that session**, in order:
-  1. A trial of independent work on a well-specified piece, such as the `from_t3` slice, in a new session.
-  2. When the process work is finished, archive `dev/process/` and `dev/backend_folders/`.
+  1. When the maintainer says the process work is finished, archive `dev/process/` and `dev/backend_folders/`.
+- **The trial of independent work** was the `from_t3` slice (2026-12-07): one implementer, one reviewer, the full
+  gate, a report (`dev/process/from_t3_report.html`).
 - **Done in that session:** two passes over `docs/contributor/` and `docs/naming_conventions.md`. The first cut
   and corrected the pages against the code (report: `dev/process/docs_audit/report.html`). The second reworked
   every page for the reader who arrives wanting guidance for a decision: who the page is for, the questions they
@@ -69,6 +70,13 @@ Stale text in code (docstrings and comments):
   `from_point` does raise on a non-minimal point; whether that sits well with "minimal rank is a precondition
   of nothing" (`CLAUDE.md`) is worth a look.
 
+Small cleanups:
+
+- `backend/algebra/ut3_conversions.py`, `t3_to_ut3`: when `N` is too small, the message ends by naming `resize`
+  and `t3svd` as the ways to truncate, as it does for `n` and `r`. `t3svd` cannot cut a mode. Giving `N` its own
+  call of `require_pads_cover` without that sentence is two lines and one test line (the maintainer, 2026-12-07:
+  not worth doing on its own; fold it into a later change there).
+
 Stale text in docs, for the documentation slice:
 
 - `docs/fitting_and_optimization.md`, near line 493: the old claim about minibatch scaling of the regularizer.
@@ -98,7 +106,7 @@ Not written, and each needs the maintainer:
 2. A session on how the work is done: orchestration, how agents get up to speed, how questions reach the
    maintainer. Its factual ground is `dev/refactor/10_PROCESS.md`. The remaining Part 1 slices are not
    started before it (the maintainer, 2026-12-05).
-3. The rest of Part 1: the `from_t3` slice, the seed route for `c`, P17, P18, P19
+3. The rest of Part 1: the seed route for `c`, P17, P18, P19
    (`dev/refactor/07_REMAINING_PART1.md`).
 4. After Part 1 (`dev/refactor/08_ROADMAP.md`): fixes for the silent wrong answers found by the
    "How do I ...?" pages; the matcher arc, beginning with the `typ.Any` audit; Part 2 (performance); the
@@ -127,7 +135,7 @@ Not written, and each needs the maintainer:
   > **On the branch `graded-messages` (not on `main`, not released): the graded-messages refactor of the
   > sampling layer.** Built: Part 1's slices P0 to P16, the jets (P4a to P4d), the data-metric arc (M0 to
   > M5), the packing arc (K0 to K7; K0 is the old P20) and seven small pieces on 2026-12-05. Not built:
-  > the `from_t3` slice, the seed route for `c`, P17, P18, P19. **Start at `dev/refactor/README.md`** (the
+  > the seed route for `c`, P17, P18, P19. **Start at `dev/refactor/README.md`** (the
   > consolidated documents of 2026-12-06: overview, glossary, design, record, remaining work, roadmap,
   > decisions, process); `dev/HANDOFF.md` is the short where-we-are. The earlier notes are archived at
   > `dev/archive/graded_messages_2026-12-05/`. CI runs on the branch through the draft PR #26. Process

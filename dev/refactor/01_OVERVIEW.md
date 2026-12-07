@@ -122,7 +122,7 @@ Library sizes are lines inserted / deleted in `t3toolbox/` (from the commit map 
 | Small pieces and zeroing guidance | Padding fixes ordered one at a time; a contributor page on when to zero padding | seven pieces | 12-05 | done | +323 / -202; tests 2,073 to 2,097 | `06_BUILT_packing_and_after.md` |
 | "How do I ...?" pages | Task-oriented user pages | three waves, 20 pages | 12-04 to 12-05 | written and signed off; not wired into the docs or CI | 15,143 lines, 145 generated programs, no library code | `06_BUILT_packing_and_after.md` |
 | Matcher plan | Plan a shape-pattern matcher replacing hand-written checks | five rounds of rulings | 12-03 | plan done; arc not started | `dev/validator/`, no library code | `06_BUILT_packing_and_after.md` |
-| `from_t3` slice | Refuse padded sizes below a rank instead of silently truncating | one | — | planned (before P17) | small | `07_REMAINING_PART1.md` |
+| `from_t3` slice | Refuse padded sizes below a rank instead of silently truncating | one | 12-07 | built | small: one check function, six converters | `07_REMAINING_PART1.md` |
 | Seed route for `c` | Let a transpose's argument `c` enter the engine as its seed, not in a slot of the dual type | one | — | planned (before P17) | 18 wrappers | `07_REMAINING_PART1.md` |
 | Bug fixes after Part 1 | The silent wrong answers and high-priority findings from the how-do-I pages | not planned | — | planned | 20 findings | `08_ROADMAP.md` |
 | Matcher arc | Build the matcher; starts with the `typ.Any` audit | V0 onward | — | planned | — | `08_ROADMAP.md` |
@@ -234,8 +234,8 @@ and 2 are done.
 
 **Remaining Part 1** (in order; full descriptions and checklist in `07_REMAINING_PART1.md`):
 
-1. **`from_t3`**: `UniformTuckerTensorTrain.from_t3` silently truncates when a padded size is below a rank; make it
-   raise and point to `resize` or `t3svd`.
+1. **`from_t3`** (built 2026-12-07): `UniformTuckerTensorTrain.from_t3` silently truncated when a padded size was
+   below a rank; it and the other converters to uniform now raise, and point to `resize` or `t3svd`.
 2. **The seed route for `c`**: 18 backend transpose wrappers hold `c` (type `Y`, the predual of the data space) in
    the engine's `Jp` or `r` slot (type `Y*`); give the engine a seed entry. No released result is wrong.
 3. **P17**: move every old-form optimizer call (examples, pages, README) to `(geometry, oracle, batch, x0)`; delete

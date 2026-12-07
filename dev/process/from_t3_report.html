@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The from_t3 slice: converting to uniform no longer truncates</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>The <code>from_t3</code> slice: converting to uniform no longer truncates</h1>
+<p class="meta">For Nick. 2026-12-07. A slice of Part 1, done as a trial of independent work: one implementer, one reviewer, the full gate. Nothing is committed.</p>
+
+<p class="ask"><strong>What I need from you:</strong> a look at the three decisions in the table below, and your word to commit.</p>
+
+<h2>What was asked, and what was built</h2>
+<p>Converting a ragged object to the uniform layout pads its cores into common sizes. It is a change of representation: the tensor, frame or tangent must stay the same. Before this slice, <code>UniformTuckerTensorTrain.from_t3(x, n=, r=)</code> sliced the cores when a padded size was below a rank, and returned a different tensor without a word. Now every converter from ragged to uniform that takes padded sizes raises a <code>ValueError</code> when a size is too small, and says what the size has to be.</p>
+
+<table>
+<thead><tr><th>Converter</th><th>Sizes checked</th><th>Before</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td><code>from_t3</code>, backend <code>t3_to_ut3</code></td><td><code>N</code>, <code>n</code>, <code>r</code> (the TT size counted after the tails are squashed)</td><td>Truncated silently: 51% error at <code>n=4</code> on Tucker ranks (5, 5, 2). The backend also cut the mode axis for a small <code>N</code>.</td><td>Raises, and names <code>resize</code> and <code>t3svd</code> as the ways to truncate on purpose.</td></tr>
+<tr><td><code>from_t3weights</code></td><td><code>n</code>, <code>r</code></td><td rowspan="4">Raised numpy's <code>index can't contain negative values</code>.</td><td rowspan="4">Raises with the size, its value and its minimum.</td></tr>
+<tr><td><code>from_t3frame</code>, <code>from_t3variations</code></td><td><code>N</code>, <code>nD</code>, <code>nU</code>, <code>rL</code>, <code>rR</code></td></tr>
+<tr><td><code>from_t3frameweights</code></td><td><code>nD</code>, <code>nU</code>, <code>rL</code>, <code>rR</code></td></tr>
+<tr><td><code>from_t3tangent</code></td><td>through the frame and variations converters</td></tr>
+</tbody>
+</table>
+
+<h2>How to see it working</h2>
+<pre><code>import numpy as np, t3toolbox as t3t
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (5, 5, 2), (1, 3, 2, 1))
+U = t3t.UniformTuckerTensorTrain
+
+U.from_t3(x, n=4)
+# ValueError: padded size n=4 is too small: this object needs n >= 5.
+#   To truncate deliberately, use TuckerTensorTrain.resize (by slicing) or t3svd.
+
+ux = U.from_t3(x, N=16, n=8, r=6)             # padding up is unchanged
+np.allclose(ux.to_dense(), x.to_dense())      # True
+
+xs = x.resize(x.shape, (4, 4, 2), x.tt_ranks) # truncating is still possible, on purpose
+U.from_t3(xs, n=4).tucker_ranks               # [4, 4, 2]</code></pre>
+
+<h2>What will look different in the code</h2>
+<table>
+<thead><tr><th>Where</th><th>What</th><th>Lines added</th></tr></thead>
+<tbody>
+<tr><td><code>backend/base/common.py</code></td><td>One new function, <code>require_pads_cover(sizes, hint='')</code>, beside <code>prefix_mask</code>. It takes a list of (name, padded size, largest size it has to hold) and raises for the first that is too small. It has a doctest.</td><td>20</td></tr>
+<tr><td><code>backend/algebra/ut3_conversions.py</code>, <code>ufv_conversions.py</code></td><td>One call of it in each of five converters, after the default sizes are worked out.</td><td>9</td></tr>
+<tr><td>Three frontend files</td><td>A Raises section on the six <code>from_...</code> methods; <code>from_t3</code> also says that padding does not truncate.</td><td>41</td></tr>
+<tr><td>Three test files</td><td>Refusals in backend and frontend, stacked and unstacked, tails squashed and not; at and above the ranks, the dense tensor (<code>np.allclose</code>) and the ranks equal the ragged ones.</td><td>93</td></tr>
+<tr><td><code>docs/howdoi/errors.md</code> and its generated program</td><td>The section that demonstrated the truncation now shows the refusal; one new row in the page's table of errors.</td><td>13</td></tr>
+<tr><td>Records</td><td><code>CHANGELOG.md</code> has a new "Unreleased" heading with this fix; finding 82 is marked fixed; the refactor notes and the handoff say the slice is built.</td><td></td></tr>
+</tbody>
+</table>
+
+<h2>How it was checked</h2>
+<table>
+<thead><tr><th>Check</th><th>By</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>A sweep of 216 cases of <code>from_t3</code>, written apart from the change's own tests: three values each of <code>N</code>, <code>n</code>, <code>r</code>; with and without a stack; tails squashed and not; numpy and jax</td><td>reviewer</td><td>Every case accepted or refused exactly when it should be; every accepted case matches the ragged dense tensor.</td></tr>
+<tr><td>A stacked frame and a stacked tangent at their tightest sizes</td><td>reviewer</td><td>Convert correctly, in numpy and jax.</td></tr>
+<tr><td>The test suite</td><td>me</td><td>2,080 passed, 6 skipped, 1 expected failure. No caller in the tests relied on the truncation.</td></tr>
+<tr><td>Module doctests, the quickstart, the doc pages</td><td>me</td><td>350 passed; 46 pages, no failures.</td></tr>
+<tr><td>The examples and the docs build</td><td>me</td><td>14 examples ran; the build has no warnings.</td></tr>
+<tr><td>The how-do-I guard</td><td>implementer, then me after the rewording</td><td>All 21 pages ok.</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th>#</th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>The message is generic: "padded size n=4 is too small: this object needs n &gt;= 5." It does not say that <code>n</code> is the Tucker size. I shortened it from the implementer's wording after the review.</td><td>Have each converter pass a word for what the size holds ("the largest Tucker rank is 5"). That makes the shared function and each call a little larger.</td><td>Small.</td></tr>
+<tr><td>2</td><td>For a small <code>N</code>, the T3 message carries the same closing sentence as for <code>n</code> and <code>r</code>, naming <code>resize</code> and <code>t3svd</code>. <code>resize</code> can cut a mode; <code>t3svd</code> cannot.</td><td>Give <code>N</code> its own call without that sentence: two lines and one test line.</td><td>Small.</td></tr>
+<tr><td>3</td><td>With tails squashed, a refused <code>r</code> reports the minimum counted after squashing, which can be below the boundary ranks that <code>x.tt_ranks</code> shows. The number is right, and the <code>from_t3</code> docstring says how it is counted.</td><td>Add "after the tails are squashed" to the message in that case.</td><td>Small.</td></tr>
+</tbody>
+</table>
+
+<h2>Noticed and left alone</h2>
+<table>
+<thead><tr><th>Where</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>from_t3</code></td><td>It still squashes the boundary TT ranks to 1 by default. That is a separate finding (105) and was outside this slice.</td></tr>
+<tr><td><code>tests/test_dispatch.py</code></td><td>The new function has no case there, since it takes no arrays.</td></tr>
+<tr><td>The suite count</td><td>The handoff said 2,097 passed; it is now 2,080. The difference is the padding tests removed on 2026-12-06, less the tests added here.</td></tr>
+</tbody>
+</table>
+
+<h2>How the process went</h2>
+<table>
+<thead><tr><th>Step</th><th>Who</th><th>Time and cost</th><th>What it gave</th></tr></thead>
+<tbody>
+<tr><td>Getting up to speed and agreeing the goal</td><td>me, with you</td><td>one exchange</td><td>Running the converters first showed three things the notes had wrong or open, which you then decided.</td></tr>
+<tr><td>Building</td><td>one implementer</td><td>about 7 minutes, 137,000 tokens</td><td>The whole slice in one go, within the expected size. It flagged its own doubts about the wording.</td></tr>
+<tr><td>Review</td><td>one reviewer, given the goal and the diff</td><td>about 3 minutes, 83,000 tokens</td><td>Size judged right; correctness checked by a sweep of its own; two wording points.</td></tr>
+<tr><td>After the review</td><td>me</td><td>a few minutes</td><td>The message and the Raises lines shortened; one alignment restored. The change got slightly smaller.</td></tr>
+<tr><td>The full gate</td><td>me</td><td>about 45 minutes</td><td>All six steps passed.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

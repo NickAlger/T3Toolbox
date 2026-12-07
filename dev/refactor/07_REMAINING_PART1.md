@@ -94,7 +94,7 @@ Each item ends with its status and its source.
 | # | Piece | Purpose | Size (as the notes give it) | Waits on |
 |---|---|---|---|---|
 | 0 | New-process session (not a slice) | Settle how much process each change gets, then try it on the slices below | not given | the maintainer |
-| 1 | `from_t3` | Make the ragged-to-uniform conversion refuse widths below the ranks instead of truncating silently | "a small slice" | 0; either order with 2 |
+| 1 | `from_t3` | Make the ragged-to-uniform conversion refuse widths below the ranks instead of truncating silently | **built 2026-12-07** (see section 2) | done |
 | 2 | Seed route for `c` | Hand a transpose's data argument to the engine as the seed, at its own type, instead of in a slot of the dual type | own plan phase; "its evidence is cheap" | 0; before 3 |
 | 3 | P17 | Move every example, page, test and the README to the new optimizer call form; delete the translation; add the external-optimizer helper | not given | 2 (agreed order); see the decisions below |
 | 4 | P18 | Run T3Polynomial's main fit through the new interface without changing it, so Part 2 can benchmark it | not given | 3 |
@@ -128,6 +128,16 @@ the full review process (proposal, critic, implementation, review, gates)" (Nick
 ---
 
 ## 2. The `from_t3` slice
+
+**Built 2026-12-07.** Every ragged-to-uniform converter that takes padded sizes now raises a `ValueError` for a size
+that is too small: `t3_to_ut3` (all of `N`, `n`, `r`, counted after the tails are squashed), the weights converter,
+and the frame, variations, frame-weights and tangent converters. One shared check,
+`common.require_pads_cover`; the T3 message also names `resize` and `t3svd`. Three things differ from the text below,
+each decided by the maintainer that day: the backend checks `N` too (it truncated the mode axis silently; only the
+frontend refused); the frame, variations and tangent converters are in the slice (they raised already, with numpy's
+message); and the tests compare the dense tensor and the ranks with a tolerance, not bitwise against the old output.
+Finding 82 is closed, the how-do-I page `errors.md` shows the refusal, and `CHANGELOG.md` has an "Unreleased" entry.
+What follows is the plan as it stood.
 
 ### Purpose
 
