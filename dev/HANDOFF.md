@@ -25,6 +25,28 @@ says where we are and what is next, and points to where the detail lives. Keep i
   were then consolidated: **everything about the refactor is now in `dev/refactor/`; start at
   `dev/refactor/README.md`.**
 
+## How the work is done now (the session of 2026-12-06/07)
+
+- **`CLAUDE.md` was rewritten** as aims and reasons, a third of its old length. There is no standing review
+  process: work is done in conversation with the maintainer, who asks for more when a change needs it.
+- **Independent work** uses the personal `implementer` and `reviewer` agents and the `independent-work` skill;
+  a document for the maintainer to read is an HTML page (the `briefing` skill). These live in his personal
+  configuration, not in the repository.
+- **Working files of that session** are in `dev/process/` (the rules catalog, the signature column check, a
+  markdown-to-HTML renderer, and `docs_audit/`: the audit of the contributor pages, the review page and the
+  report of the cut-and-correct pass). To be archived when the process work is finished.
+- **Open from that session**, in order:
+  1. Commit the cut-and-correct pass over `docs/contributor/` if it is not yet committed (see
+     `dev/process/docs_audit/report.html`; its last two tables list the decisions to look at and what was
+     left alone, including a few stale docstrings).
+  2. A second pass over the contributor pages for tone. The first pass removed absolutes and stale text; the
+     pages still read as lists of constraints (the maintainer, 2026-12-07). The aim is pages that state their
+     goal and guide a reader to decisions in the spirit of the library, as `howdoi_pages.md` does. Start with
+     `signature_style.md`, with the maintainer: its goal is that a signature comment carries the type
+     information Python cannot (shapes, and also which axes are jets, primal or dual spaces, and the like),
+     not a list of rules about shapes.
+  3. A trial of independent work on a well-specified piece, such as the `from_t3` slice, in a new session.
+
 ## What is next, in order
 
 1. The maintainer reads `dev/refactor/` (and the story, `dev/refactor/story/index.html`).

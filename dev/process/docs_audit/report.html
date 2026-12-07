@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contributor pages: what the pass changed</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Contributor pages: what the pass changed</h1>
+<p class="meta">For Nick. 2026-12-07. The cut-and-correct pass over <code>docs/contributor/</code> and <code>docs/naming_conventions.md</code>, done as a trial of the lighter process. Nothing is committed.</p>
+
+<p class="ask"><strong>What I need from you:</strong> a look at the five decisions in the last table, and your word to commit.</p>
+
+<h2>Summary</h2>
+<p>You asked for the contributor pages to be made self-consistent, true to the code, in line with the aims in <code>CLAUDE.md</code>, and written as aims and advice. Three agents audited the 28 pages; three implementers then cut and corrected them from the audit's findings; one reviewer read the result. The pages lost 1,887 lines and gained 794. The reviewer judged the change the right size and mostly correct, and its five findings were all fixed by removing or correcting text.</p>
+
+<h2>How the work went</h2>
+<table>
+<thead><tr><th>Step</th><th>Who</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Audit</td><td>3 agents, one per group of pages</td><td>About 1,000 lines of findings, one entry per edit, in <a href="A_uniform_and_jit.html">A</a>, <a href="B_style_and_testing.html">B</a>, <a href="C_feature_internals.html">C</a></td></tr>
+<tr><td>Your decisions</td><td>you</td><td>Six, on the <a href="review.html">review page</a></td></tr>
+<tr><td>Cut and correct</td><td>3 implementers</td><td>34 files changed; each ran the doctests of its pages</td></tr>
+<tr><td>Review</td><td>1 reviewer, given the goal and the diff</td><td>Right size; no precondition information lost; five findings</td></tr>
+<tr><td>After the review</td><td>me</td><td>The five findings fixed: one bullet and one section deleted, three sentences corrected. The change got smaller.</td></tr>
+<tr><td>Checks</td><td>me</td><td>Page doctests (46 pages), module doctests (349) and the docs build passed before the five corrections; a rebuild after them is running.</td></tr>
+</tbody>
+</table>
+
+<h2>What changed, page by page</h2>
+<table>
+<thead><tr><th>Page</th><th>Lines removed</th><th>Lines added</th><th>What changed</th></tr></thead>
+<tbody>
+<tr><td><code>howdoi_pages</code></td><td>6</td><td>2</td><td>Stale pointer fixed; added to the contributor guide's contents.</td></tr>
+<tr><td><code>doctest_style</code></td><td>14</td><td>13</td><td>Precondition (raises) separated from caveat.</td></tr>
+<tr><td><code>naming_rules</code></td><td>24</td><td>15</td><td>The <code>x</code> / <code>data</code> rule is retired.</td></tr>
+<tr><td><code>refactoring_methodology</code></td><td>28</td><td>20</td><td>Checklist boxes became plain advice.</td></tr>
+<tr><td><code>verification_records</code></td><td>20</td><td>14</td><td>Light edit; kept as a record.</td></tr>
+<tr><td><code>contractions_internals</code></td><td>37</td><td>28</td><td>Comparisons with removed code gone; gained the one surviving argument from the deleted batching page.</td></tr>
+<tr><td><code>t3svd_design_rationale</code></td><td>21</td><td>13</td><td>History and dated notes removed.</td></tr>
+<tr><td><code>t3svd_verification</code></td><td>8</td><td>10</td><td>The truncation rule now counts tail norms, as the code does.</td></tr>
+<tr><td><code>uniform_svd_prefix_orthogonalization</code></td><td>12</td><td>7</td><td>Dates removed; names fixed.</td></tr>
+<tr><td><code>uniform_rank_masks_rationale</code></td><td>24</td><td>20</td><td>No longer calls checked preconditions "non-enforced".</td></tr>
+<tr><td><code>padded_frame_internals</code></td><td>15</td><td>14</td><td>Uses the current fitting interface.</td></tr>
+<tr><td><code>signature_style</code></td><td>80</td><td>58</td><td>A comment says what a thing is, not what it is for; the example is marked as adapted.</td></tr>
+<tr><td><code>scan_body_principles</code></td><td>39</td><td>27</td><td>Owns the jit-boundary story; "sets no precedent" passage removed.</td></tr>
+<tr><td><code>sharing_internals</code></td><td>51</td><td>33</td><td>History removed; rules restated as facts.</td></tr>
+<tr><td><code>weighted_internals</code></td><td>67</td><td>28</td><td>History removed; two false statements corrected.</td></tr>
+<tr><td><code>testing_strategy</code></td><td>100</td><td>68</td><td>Claims cover real entries only; mandates removed; gained a section on comparing layers by gauge-invariant quantities.</td></tr>
+<tr><td><code>naming_conventions (in docs/)</code></td><td>79</td><td>51</td><td>Both polymorphism patterns described; current sampling names.</td></tr>
+<tr><td><code>deferred_and_rejected</code></td><td>161</td><td>41</td><td>Entries about removed code deleted; the ambient entry reworded.</td></tr>
+<tr><td><code>curvature_internals</code></td><td>88</td><td>44</td><td>Renamed to the current interface; padding promises and the removed-kernel section cut.</td></tr>
+<tr><td><code>fitting_internals</code></td><td>64</td><td>34</td><td>Minibatch scaling and the norm paragraph corrected; history removed.</td></tr>
+<tr><td><code>uniform_polymorphism</code></td><td>54</td><td>31</td><td>Describes both patterns the code has; prescribes neither.</td></tr>
+<tr><td><code>uniform_internals</code></td><td>59</td><td>18</td><td>Padding promise and the varying-<code>C</code> directive removed.</td></tr>
+<tr><td><code>uniform_pytree_composition</code></td><td>91</td><td>20</td><td>History and a duplicated how-to cut to links.</td></tr>
+<tr><td><code>precompute_and_caching</code></td><td>72</td><td>32</td><td>Uses the current fitting interface; audit record removed.</td></tr>
+<tr><td><code>parameters_not_closures</code></td><td>166</td><td>68</td><td>Rewritten around the three-way rule for the compilation key.</td></tr>
+<tr><td><code>numerical_contract_catalog</code></td><td>200</td><td>71</td><td>Now a short current page: which property is a precondition, which a caveat, and why.</td></tr>
+<tr><td><code>batching_internals</code></td><td>161</td><td>0</td><td>Deleted.</td></tr>
+<tr><td><code>ambient_derivative_transpose_note</code></td><td>128</td><td>0</td><td>Moved, body untouched, to <code>dev/parked_ambient_derivative_transpose_note.md</code> with a banner.</td></tr>
+</tbody>
+</table>
+
+<h2>How to see it</h2>
+<table>
+<thead><tr><th>To see</th><th>Do</th></tr></thead>
+<tbody>
+<tr><td>Everything that changed</td><td><code>git diff HEAD -- docs</code></td></tr>
+<tr><td>One page before and after</td><td><code>git diff HEAD -- docs/contributor/testing_strategy.md</code></td></tr>
+<tr><td>The old numerical catalog</td><td><code>git show HEAD:docs/contributor/numerical_contract_catalog.md</code></td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th>#</th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>The numerical catalog went from 200 lines to 71. The reviewer checked that every row of the old page appears in the user page <code>docs/numerical_contracts.md</code>.</td><td>Keep the op-by-op table in the contributor page as well.</td><td>Small: the old page is in git.</td></tr>
+<tr><td>2</td><td><code>testing_strategy.md</code> gained a short section on comparing ragged and uniform by gauge-invariant quantities. It is the one piece of new text; <code>CLAUDE.md</code> already sends readers there for it.</td><td>Leave it for the documentation slice.</td><td>Small: delete the section.</td></tr>
+<tr><td>3</td><td>The section "Preconditions on varying-<code>C</code> tangent stacks" in <code>uniform_internals.md</code> was deleted. It was a directive about operations that do not exist.</td><td>Keep it as advice.</td><td>Small.</td></tr>
+<tr><td>4</td><td>The deferred ledger's entry on a rank guard between a sampling kind and a geometry was deleted, since both objects are gone. Whether a packed batch and a uniform geometry carry the same hazard was not looked into.</td><td>Keep an entry for the possible hazard.</td><td>Small, but the question itself is open.</td></tr>
+<tr><td>5</td><td>The ambient note was parked at the top of <code>dev/</code> with a banner, and a backlog line added (roadmap item 56c).</td><td>Another home, such as a folder for parked mathematics.</td><td>Small: a file move.</td></tr>
+</tbody>
+</table>
+
+<h2>Noticed and left alone</h2>
+<table>
+<thead><tr><th>Where</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>docs/glossary.md</code>, <code>docs/numerical_contracts.md</code></td><td>Still describe one removed helper and the removed <code>*_derivatives</code> methods. For the documentation slice.</td></tr>
+<tr><td>"garbage" and "junk"</td><td><code>testing_strategy.md</code> and <code>CLAUDE.md</code> say "junk"; other pages and a glossary entry say "garbage". One word should win.</td></tr>
+<tr><td>Code docstrings</td><td><code>utv_to_ut3</code> says its boundary mask slots are ones (the code builds zeros); one in <code>ut3_linalg.py</code> says the uniform norm and inner functions do not exist; <code>geometry.py</code> says the uniform layer "requires a minimal-rank start".</td></tr>
+<tr><td><code>probing.py</code></td><td>One signature comment still describes what a flag does.</td></tr>
+<tr><td><code>contractions.py</code></td><td><code>_grouped_einsum</code> has no caller.</td></tr>
+<tr><td>Uniform <code>rank_adjustment_sweep</code></td><td>Lossy in the wrong direction, and its orthogonality precondition is not checked.</td></tr>
+<tr><td>Not written</td><td>An internals section for <code>jet_contract</code>; where the oracle's design reasons live. Both need you.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
