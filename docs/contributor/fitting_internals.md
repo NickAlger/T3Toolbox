@@ -1,118 +1,142 @@
-# Fitting & optimization — implementation internals
+# Fitting and optimization: implementation notes
 
-Contributor-facing rationale behind the fitting stack. The user-facing reference — structure,
-usage, and the design properties users rely on — is
-[`../fitting_and_optimization.md`](../fitting_and_optimization.md); this note carries the
-engineering decisions, tradeoffs, and deferred work.
+For someone changing the optimizers, the regularizer or the sampling transposes that feed them, and
+wanting to know why they are built as they are. The user reference (structure, usage, the properties
+users rely on) is [`../fitting_and_optimization.md`](../fitting_and_optimization.md); the exact
+Hessian has its own page, [`curvature_internals.md`](curvature_internals.md).
+
+| If you are asking | Read |
+|---|---|
+| Where does a new optimizer, or a check, go? | [Backend-first](#backend-first-the-razor) |
+| Why does the apply or entries gradient recompute a sweep? | [Store or recompute](#store-or-recompute-the-gradients-right-context) |
+| How do I add a regularizer, or change the identity one? | [Regularization](#regularization) |
+| Is this feature already planned? | [Not built yet](#not-built-yet) |
 
 ## Backend-first (the razor)
 
-The **algorithms live in the backend** (`backend/optimization/optimizers.py`), operating on raw cores / tangent tuples
-via backend functions only, **free of the numerical safety preconditions** (which live in the frontend).
-The frontend `optimizers.py` is a thin validate-once adapter. **Why:** an important minority of users
-bypass the OO frontend and work on raw `.data` tuples — they must be able to run the *same* optimizer code.
-It also means `jit` just works (no `unsafe()` wrapping — the backend has no checks to skip).
+The algorithms live in `backend/optimization/optimizers.py` and work on raw cores and tangent tuples
+through backend functions; the frontend `optimizers.py` validates its inputs once and calls them.
+Some users work only on raw `.data` tuples, and this way they run the same optimizer code as everyone
+else. The numerical preconditions are checked in the frontend only, so the backend has nothing for
+`jit` to skip and needs no `unsafe()`.
 
-## Low-memory transpose: adjoint-state over scatter (store-vs-recompute)
+An optimizer speaks only to a geometry (where it optimizes) and an oracle (what is fitted), so one
+optimizer serves every geometry, kind and layer. A new one is best written the same way.
 
-The gradient `𝒥ᵀr` for apply/entries needs a **right context** beyond the forward's left sweep. Two ways:
-the **scatter** *stores* the full frame sweep `(xi,mu,nu,eta)` (cheap matvec, more memory), or the
-**adjoint-state** method *recomputes* the right context as a seeded `sigma_hat` reverse sweep (stores only
-`(xi,mu)`, costs a sweep per matvec). T3Toolbox uses **adjoint-state** — **exactly 2× less `W`-scaling
-memory**. **Why:** at real scale the `W`-batched edge variables get large; memory is the binding constraint
-on a 40GB GPU, *worst* for minibatched Newton-CG (smaller batches → more ill-conditioned `H` → wants more
-data → larger `W`). It is the classic **checkpointing** tradeoff, and the project's standing preference is
-low memory over compute (trade ~2× compute for ~2× memory on `W`-scaling ops). *Probe can't use it* — its
-residual is a vector (one free mode), which must be propagated by the full adjoint sweeps + `nu`/`eta`;
-the scalar-seed shortcut is apply/entries-only (in the sampling engine, the apply kind's adjoint is seeded
-on the ones closing bond `d`).
+The same aim decides how work is reused at one frame. An oracle query returns the sweep variables it
+computed (`HeldVariables`), and handing them back (`held=`) skips recomputing them. This is a public
+argument rather than a private cache, so a raw-`.data` user composes the same public functions, with
+their docstrings, that the optimizers do.
 
-(The numpy/jax einsum dispatch is described in
-[`contractions_internals.md`](contractions_internals.md#6-dispatch-and-why-the-pairwise-path-is-computed-on-the-grouped-string).)
+## Store or recompute: the gradient's right context
 
-## Design notes
+The gradient `𝒥ᵀr` needs the right context of the sweep as well as the left sweep the forward pass
+computes. There are two ways to have it:
 
-- **Geometry as a bundle.** Optimizers are written once against a geometry and an oracle, not per
-  geometry.
-- **Reuse at a frame is `held=`.** A sampling call returns the variables it computed, and passing them back
-  (`sampling_variables(..., held=...)`) skips recomputing them; this is public in the backend (rather than a
-  private cache) so a raw-`.data` user composes public functions with docstrings — the razor's "capability,
-  not line count" corollary.
+- **store** the whole frame sweep `(xi, mu, nu, eta)`: each transpose is cheap, and the memory is larger;
+- **recompute** the right side in each transpose, as the plain recurrence started from the residual's
+  seed: only `(xi, mu)` is kept, at the cost of one sweep per transpose.
+
+For apply and entries the library recomputes, which halves the memory that scales with `W`. At real
+sizes the `W`-batched edge variables are what fills a 40 GB GPU first, and minibatched Newton-CG is the
+worst case: smaller batches give a worse-conditioned `H`, which wants more data, so a larger `W`. This is
+the checkpointing tradeoff, and for operations that scale with `W` the library prefers to spend about
+twice the compute to save about half the memory.
+
+The probe kind cannot do this. Its residual is a vector per sample (one free mode), so its adjoint needs
+the full `nu` and `eta`. For apply the residual is one number per sample, and the adjoint's seed sits on
+the vector of ones that closes bond `d` (`backend/sampling/sampling_variables.py`, "The apply kind").
+What each kind keeps between queries:
+
+```python
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.manifold as t3m
+>>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+>>> np.random.seed(0)
+>>> x, target = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+>>> frame = t3m.MANIFOLD.frame(x).data
+>>> ww = [np.random.randn(7, N) for N in x.shape]
+>>> for kind in ('apply', 'probe'):
+...     y = target.apply(ww) if kind == 'apply' else target.probe(ww)
+...     _, held = LeastSquaresOracle().query(frame, LeastSquaresBatch(kind, (), ww, y), ('f', 'g'))
+...     print(kind, held.keys())
+apply ('xi', 'mu', 'r')
+probe ('xi', 'mu', 'nu', 'eta', 'r')
+
+```
+
+How `contract` chooses between numpy and jax, and its pairwise path, is in
+[`contractions_internals.md`](contractions_internals.md#6-dispatch-and-why-the-pairwise-path-is-computed-on-the-grouped-string).
 
 ## Regularization
 
-A `regularizer` is an **objective term** `ρ(x)` folded into the backend `optimizers.LocalModel`
-(`objective`/`gradient`/`gn_quadratic`/`hvp`) and `point_objective`, so it reaches **every** optimizer and
-kind for free (they only ever touch those surfaces). It is **backend-homed** (`backend/optimization/regularization.py`,
-check-free) and re-exported, so a raw-`.data` user attaches it with the same one kwarg as the frontend.
-**Why an objective term and not Newton-Hessian-only damping**: damping the Hessian alone is
-invisible to the objective and gradient, so the first-order optimizers (`gradient_descent`/`mc_sgd`/`adam`)
-and even Newton's line search would be *unregularized*. To reach all of them, regularization must be a term
-in the objective, hence contribute to the gradient.
+A regularizer is a term `ρ(x)` of the objective. It enters the backend `LocalModel` (`objective`,
+`gradient`, `gn_quadratic`, `hvp`) and `point_objective`, which are all the optimizers ever touch, so it
+reaches every optimizer and every kind. It lives in `backend/optimization/regularization.py`, with no
+checks, and the frontend `optimizers.py` re-exports it, so a raw-`.data` user attaches it with the same
+keyword. A new regularizer is a subclass of `Regularizer` with its four methods, `value`, `gradient`,
+`hessian` and `quadratic`; `LocalModel` and the optimizers need no change.
 
-**Identity reg is `ρ = ½λ‖x‖²` in the geometry's own tangent metric** → it contributes
-`H_R = λ·project` (`= λp` for a gauged tangent). On the **manifold** the tangent coordinate metric *is* the
-Hilbert–Schmidt metric, so this is exactly the ambient ridge `½λ‖x‖²_HS`; on **corewise** it is weight decay
-`½λΣ‖core‖²` (which, as a bonus, makes the otherwise gauge-singular corewise Newton Hessian strictly PD).
-Regularizing in each geometry's own metric — rather than an ambient ridge bolted on some other way — is also
-what makes the **uniform** layer safe (below), because it inherits the mask-correctness of `inner`/`project`.
+It is a term of the objective, and not a damping of the Newton Hessian, because a damping of the Hessian
+alone is invisible to the objective and the gradient: the first-order optimizers (`gradient_descent`,
+`mc_sgd`, `adam`), and even Newton's line search, would then run unregularized.
 
-**The base point as a tangent (`v_X`) — the non-obvious part.** The reg gradient needs `x` in tangent
-coordinates. Key fact: the attachment point `X` is a *single gauged tangent term* — **all variations zero
-except the last TT variation, set to the frame's last left core `L_last`** (the one slot with no gauge
-condition, so it is already gauged; `dense(v_X)=X`). Hence `point_tangent(frame)=v_X` is a direct
-construction and `point_norm_sq = ‖L_last‖²` — **not** the naive "sum of frame-core norms," which is *wrong*
-(orthogonal frame cores have norm `√rank`, not content: measured `42291.8` vs the true `‖X‖²=42280.8`). The
-tangent isometry (paper Appendix A.3) is stated for the zero-centered space but extends to `X` because `v_X`
-is itself gauged. A consequence worth knowing: on the manifold `H_R = λI` is the **exact** Riemannian Hessian
-(grad `= x` is fully tangent — scaling preserves rank — so the Weingarten curvature term vanishes), not just
-a Gauss–Newton approximation.
+**The identity regularizer** is `ρ = ½λ‖x‖²` in the geometry's own tangent metric, so `H_R = λΠ`
+(`λp` on a gauged tangent). On the manifold the tangent coordinate metric is the Hilbert–Schmidt metric,
+so this is exactly the ambient ridge `½λ‖x‖²_HS`. On the corewise geometry it is weight decay
+`½λΣ‖core‖²`, which also makes the otherwise gauge-singular corewise Newton Hessian positive definite.
+Working in each geometry's own metric is also what keeps the uniform layer right (below).
 
-**`‖X‖²_HS` for any point.** `ManifoldGeometryOps.point_norm_sq` left-orthogonalizes first, then reads
-`‖last TT core‖²`, so it is exact for any point; the check-free fast path for a point known to be
-left-orthogonal is `t3_left_orthogonal_norm_sq`.
+### The base point as a tangent
 
-**Uniform mask-safety.** `ρ` is a *reduction*, so a naive `½λ·Σ(supercore²)` would sum the garbage padding in
-the out-of-mask rank slots — wrong *and* nondeterministic (the phantom-rank failure class,
-[`testing_strategy.md`](testing_strategy.md)). The regularizer reads the point only through `geom.inner` /
-`geom.project` and the uniform tangent norms, which mask, so its value does not depend on the padding.
+The regularizer's gradient needs `x` in tangent coordinates. The base point `X` is a single gauged
+tangent term: every variation is zero except the last TT variation, which is the frame's last left
+core `L_last` (`fv_base_point_tangent`, `ufv_base_point_tangent` in `backend/optimization/geometry.py`).
+That slot has no gauge condition, so the term is already gauged, `dense(v_X) = X`, and
+`‖X‖²_HS = ‖L_last‖²`.
 
-**Stochastic scaling.** `ρ` is deterministic; the misfit on a drawn batch of `b` of `n` samples is scaled
-up by `minibatch_scale = n/b`, so it estimates the full batch's misfit, and the optimizers add the
-regularizer unscaled. So `λ` means the same on every batch size.
+The tempting shortcut, the sum of the frame cores' squared norms, is wrong: an orthogonal frame core
+has norm `√rank` whatever the tensor (measured 42291.8 against the true `‖X‖² = 42280.8`). The tangent
+isometry (T4S, Appendix A.3) is stated for the space centred at zero, and it extends to `X` because
+`v_X` is itself gauged.
 
-## What's deferred (not built)
+A consequence: on the manifold, `H_R = λΠ` is the exact Riemannian Hessian of `ρ`, not a Gauss–Newton
+approximation. Its gradient is `λx`, which is tangent (scaling keeps the rank), so the curvature term
+vanishes.
 
-- **The Goal-1 `fit(...)` facade** — a "just fit my tensor" entry point that picks a sensible geometry +
-  optimizer, supplies the geometry-correct `x0`, and runs **rank continuation** with validation. The
-  current layer is a clean *mid-level toolkit*; the facade is what delivers "standard user, no fiddling".
-  The rank *ladder* is library surface (`x.continuation_ranks(...)` / `backend.algebra.ranks.compute_continuation_ranks`,
-  user page [`../rank_continuation.md`](../rank_continuation.md)); what is still example-only is the outer
-  continuation **loop** and validation (the right defaults: manifold → zero start + warm continuation;
-  corewise → nonzero start + cold per level).
-- **A Riemannian L-BFGS** (with vector transport) — the quasi-Newton method only this library could
-  provide; the Euclidean case is deliberately left to the scipy bridge.
-- **Order-slicing minibatches** and order/polynomial-degree continuation — research, likely outer loops.
-  Order-slicing is not a `draw`: order is an *output-only* axis — the forward computes the whole jet jointly,
-  so subsetting orders is output-*masking*, not input-*slicing*.
-- **Per-sample gradients / multi-source fits** (SVRG-style; fitting from applies *and* entries together) —
-  reachable at the backend level (`sum_over_samples=False`; a user `Oracle` for a multi-source fit), not
-  packaged.
-- **Grasedyck–Kramer regularization** — a `SingularValueRegularizer` implementing the same four
-  `Regularizer` methods with a frame-dependent SPD `M` built from the matricization and unfolding singular values
-  (penalize poorly-determined, small-σ directions more). Drops in with **no** change to
-  `local_model`, `LocalModel`, the optimizers or the oracle, and is the sharper
-  tool for denoising a *good* fit (where identity λ is only a modest secondary knob; user doc §5). Reuses
-  `point_tangent`/`project` composed with an `M`-apply on tangents.
-- **Base-point-as-tangent as a public op.** Representing `X` as its gauged tangent `v_X` (last TT variation
-  `= L_last`, else zero — already gauged) is broadly useful beyond the reg gradient; worth a first-class
-  `T3Tangent`/`UT3Tangent` factory + backend helper. The reg's `point_tangent`
-  (`backend/optimization/geometry.py::fv_base_point_tangent` / `ufv_base_point_tangent`) is the
-  current internal implementation to promote.
-- **`already_left_orthogonal` retraction amortization** — `MANIFOLD.retract` (`t3svd`) emits left-orthogonal
-  cores, but the next step's `t3_orthogonal_representations` re-orthogonalizes from scratch;
-  `already_left_orthogonal=True` skips that sweep. Passing it after a retraction speeds **every** Newton step
-  (needs the optimizer to carry a "came from retract" flag).
+**`‖X‖²_HS` for any point.** `ManifoldGeometryOps.point_norm_sq` left-orthogonalizes first and then
+reads `‖last TT core‖²`, so it is exact for any point. `t3_left_orthogonal_norm_sq` skips the
+orthogonalization, and is right only for a point already left-orthogonal (a frame's `(D, L)`, a `t3svd`
+output); on a raw point it is simply wrong.
 
-The polynomial/derivative fitting studies (MC-SGD minibatch findings, the symmetric-fit "halo") live in a
-separate research repo (maintainer-local); the user doc's §5 carries their practical takeaways.
+### Uniform padding
+
+`ρ` is a reduction, so summing `½λ·Σ(supercore²)` directly would add up whatever is in the padding:
+a wrong value, and a different one on each run. The regularizer reads the point only through
+`geom.inner`, `geom.project` and the uniform tangent norms, which mask, so its value does not depend on
+the padding.
+
+### Minibatches
+
+`ρ` is deterministic. On a drawn batch of `b` of `n` samples the misfit is scaled by
+`minibatch_scale = n/b`, so it estimates the full batch's misfit, and the optimizers add the regularizer
+unscaled. So `λ` means the same at every batch size.
+
+## Not built yet
+
+Each of these is reachable from what exists. The wider ledger is
+[`deferred_and_rejected.md`](deferred_and_rejected.md).
+
+| What | What it would be | Where it starts |
+|---|---|---|
+| A `fit(...)` entry point | "Fit my tensor": picks a geometry and optimizer, the right `x0`, and runs rank continuation with validation. The current layer is a mid-level toolkit. | The rank ladder is library surface (`x.continuation_ranks(...)`, `backend.algebra.ranks.compute_continuation_ranks`, [`../rank_continuation.md`](../rank_continuation.md)); the outer loop and the validation live in examples. Their defaults: manifold, zero start and warm continuation; corewise, nonzero start and a cold start per level. |
+| A Riemannian L-BFGS with vector transport | The quasi-Newton method only this library can provide. The Euclidean one is left to the scipy bridge on purpose. | |
+| Order-slicing minibatches; continuation in order or polynomial degree | Research, probably outer loops. Order is an output-only axis (the forward computes the whole jet at once), so subsetting orders masks the output rather than slicing the input, and is not a `draw`. | |
+| Per-sample gradients, multi-source fits (SVRG; applies and entries together) | Packaged support. | Reachable in the backend: `sum_over_samples=False`, and a user `Oracle` for a multi-source fit. |
+| Grasedyck–Kramer regularization | A `SingularValueRegularizer` with a frame-dependent SPD `M` built from the matricization and unfolding singular values, penalizing the poorly determined, small-σ directions more. The sharper tool for denoising a good fit, where identity `λ` is a modest knob (user doc §5). | The same four `Regularizer` methods, with no change to `local_model`, `LocalModel`, the optimizers or the oracle; `point_tangent` and `project` composed with an `M`-apply on tangents, which is absorb ([`weighted_internals.md`](weighted_internals.md#not-built-yet)). |
+| The base point as a tangent, in the frontend | A `T3Tangent` / `UT3Tangent` factory for `v_X`, which is useful beyond the regularizer. | The backend functions `fv_base_point_tangent`, `ufv_base_point_tangent`. |
+| Reusing the retraction's orthogonality | `MANIFOLD.retract` (`t3svd`) returns left-orthogonal cores, and the next step's `t3_orthogonal_representations` orthogonalizes again from scratch; `already_left_orthogonal=True` skips that sweep, on every Newton step. | The optimizer would carry a "came from a retraction" flag. |
+
+The studies behind the user doc's §5 advice (MC-SGD minibatches, the symmetric-fit "halo") are in a
+separate research repo (maintainer-local).

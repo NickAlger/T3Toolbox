@@ -1,127 +1,107 @@
 # Parameters are fields, not closures
 
-The geometry, the oracle and the local model ride through `jit` as pytree `aux_data` or as pytrees, so
-their hash and equality are the compilation cache key. This page says how such an object is built, why,
-and where the rule stops.
+For someone adding or changing an object that crosses a `jit` boundary in the optimization layer: a
+geometry, an oracle, a batch, a local model, or a new value on one of them.
 
-## The problem
+| If you are asking | Read |
+|---|---|
+| Does this apply to my class? | [When this applies](#when-this-applies) |
+| I am adding a value. Where does it go? | [Where a value goes](#where-a-value-goes) |
+| How do I build the object? | [Building the object](#building-the-object) |
+| May the backend have a class at all? | [The mathematics stays reachable](#the-mathematics-stays-reachable) |
+| What can still go wrong? | [Known limits](#known-limits) |
 
-`jit` keys its cache on the function's identity, the treedef (whose aux it compares by hash and `==`)
-and the abstract values of the leaves. An object built from closures (a record of lambdas a factory
-partially applied) hashes by identity, so a rebuilt-but-identical object is a *new* key, and the
-parameters that would prove otherwise are sealed in closure cells where nothing can read them. A
-fitting loop rebuilds its local model at every outer step, so "rebuilt-but-identical" is the normal case.
+## The goal
 
-A hand-kept `identity` tuple beside the closures is no fix: `dataclasses.replace` copies it unchanged,
-so a derived object claimed to *be* its parent, and `jit` silently served it the parent's compiled
-program (measured: 115.30 under jit against 28.83 eager).
+`jit` compiles one program for each cache key: the function, the structure of its arguments
+(compared by hash and `==`), and the shapes and dtypes of the arrays. **An object's key should say
+what the compiled program depends on, and nothing else.** If the key says less, two different
+objects share one program and the numbers are silently wrong. If it says more, an identical object
+built again is a new key and the program recompiles. A fitting loop rebuilds its local model at
+every outer step, so "built again, identical" is the normal case.
 
-## The decision
+## When this applies
 
-**Parameters are dataclass fields; behaviour is methods.** Value identity then comes from the fields
-themselves (`common.ValueHashedFields`), so there is nothing to keep in sync, and a user-defined
-geometry or oracle gets correct cache behaviour without knowing the rule exists. Replacing a method with
-`dc.replace` raises (methods are not fields), and a variant is a **subclass**, which the type check in
-`__eq__` separates.
+To an object that enters a trace, as `aux_data` or as a registered pytree: the geometries, the
+oracle, `LeastSquaresBatch`, `LocalModel`. A host-side helper that stays outside every trace (the
+compile timer `_CompileSeconds`, the timing records) is an ordinary class.
 
-This is also the more faithful encoding of the mathematics. A uniform manifold *at a given rank* is a
-different manifold from one at another rank, so the rank belongs in the object's defining data. The
-closure encoding erased exactly the data that defines the object.
+## Where a value goes
 
-Note that a record-of-functions **is** a class — the dictionary-passing encoding of an interface. The
-choice is not class-versus-no-class; it is which encoding, and only one of them keeps the parameters
-readable.
+| The value | Goes in | A new value | Examples |
+|---|---|---|---|
+| is structure that changes the compiled program | a hashed field, or static aux | recompiles | the batch's `kind` and jet shape `order`, a geometry's sharing `groups`, the uniform masks |
+| is an array of numbers | a traced leaf | does not recompile | the sample, the data, the block and full weights, the lift damping |
+| changes only how a solver proceeds | a keyword argument of the solver, passed down to the call that reads it | is not in the key | a CG forcing power, a trust radius, a step-control mode, `hessian`, `g0_reference` |
 
-## The backend rule this replaces
+What puts a value in the key is that the structure of the program depends on it, not that the
+result does: a weight changes the objective and is still a traced leaf. To tell the first row from
+the third, ask whether the value changes the set optimized over. `groups` does, so it is a geometry
+field. The exact Hessian's lift damping does not, so it is a keyword:
 
-"No classes in the backend" was a proxy for something truer. The value it protected is that **the math
-stays reachable**: a mathematically sophisticated user should be able to find a function, call it on
-plain data, and even copy-paste it, without learning any architecture. The sharpened form:
+    newton_cg(hessian='exact', curvature_damping=…)
+      → local_model(geom, oracle, batch, x_cores, ..., hessian=, curvature_damping=)
+      → geom.curvature_precompute(frame, misfit_gradient, aux, curvature_damping)
 
-> **Backend functions implement the math on plain data. Backend classes bind parameters and name
-> roles — every line of math in a method is also reachable as a standalone function.**
+The last call resolves `None` to `backend.optimization.geometry.DEFAULT_CURVATURE_DAMPING`. The
+value reaches the computation as the traced leaf `LiftFactors.eps`, so a different damping does not
+recompile (`test_dispatch` checks this). Given where nothing would read it (Gauss-Newton, a
+corewise geometry), it raises.
 
-The closure encoding eroded that value: a factory gives you nowhere to put a name, so math accretes
-inside lambdas, and whether a construction is reachable is decided by how each factory happened to be
-written.
+## Building the object
 
-## Options are not parameters
+```python
+@dc.dataclass(frozen=True, eq=False)
+class ManifoldGeometryOps(ValueHashedFields):
+    groups:  typ.Tuple[typ.Tuple[int, ...], ...] = ()   # sharing partition; () = unshared
+```
 
-What is in the compilation key, as the code has it:
+- **Parameters are dataclass fields; behaviour is methods.** `common.ValueHashedFields` builds the
+  hash and equality from the fields, so there is nothing to keep in sync, and a geometry or oracle
+  written by a user gets the right cache behaviour without knowing why.
+- **A variant is a subclass.** The type is part of the key.
+- **Fields hold host data**: hashable values, or numpy arrays, which are compared by content. A
+  device array in a field raises, because it belongs among the traced leaves.
+- **An object that holds arrays is a registered pytree**, with the arrays as leaves and the
+  structure as aux: `LeastSquaresBatch` keeps `kind` and `order` as aux and everything else as
+  leaves.
+- **Raw backend tuples mix the two.** A uniform frame is `(supercores…, shape, masks)`, and a bare
+  tuple is a pytree whose every element is a leaf, so flattening one would trace the masks.
+  `common.partition_static` splits it: host boolean masks and Python ints go in the aux, and
+  arrays stay leaves, including an integer array such as the `entries` index.
 
-1. **Structure that changes the compiled program** is a hashed field or static aux: the batch's `kind`
-   and jet shape `order`, a geometry's sharing `groups`, the uniform masks.
-2. **Array values are traced leaves**: the sample, the data, the block and full weights
-   (`LeastSquaresBatch`), the lift damping. A new value does not recompile. `ValueHashedFields` refuses a
-   device array as a field.
-3. **Solver choices are keyword arguments** of the solver, threaded down to the call that reads them: a
-   CG forcing power, a trust radius, a step-control mode, `hessian`, `g0_reference`.
-
-The exact Hessian's lift damping is the worked case. It does not change the set optimized over (unlike
-`groups`), so it is not a geometry field: `newton_cg(hessian='exact', curvature_damping=…)` →
-`local_model(geom, oracle, batch, x_cores, ..., hessian=, curvature_damping=)` →
-`geom.curvature_precompute(frame, misfit_gradient, aux, curvature_damping)`, which resolves `None` to
-`backend.optimization.geometry.DEFAULT_CURVATURE_DAMPING` (the only T3-specific thing, kept out of the
-T3-free `backend/optimization/optimizers.py`). It reaches the computation only as the traced
-`LiftFactors.eps` leaf, so a different damping does not recompile (`test_dispatch` asserts it). A
-non-`None` value where nothing would read it (Gauss-Newton, a corewise geometry) is a structural error,
-not a silent no-op.
-
-## Where to put a jit boundary
-
-A jit boundary is only as good as the value hashing of what crosses it. The `_cg_solve` account, and the
-general advice on choosing between a closure-free body and a jitted caller, are in
+A `jit` boundary is only as good as the hashing of what crosses it. Where to put one:
 [`scan_body_principles.md`](scan_body_principles.md#why-not-simply-jit-the-callers-instead).
 
-Raw backend data tuples mix arrays with static structure (a uniform frame is `(supercores…, shape,
-masks)`), and a bare tuple is a pytree whose every element is a leaf — so flattening one naively traces
-the rank masks, which `require_concrete_masks` rejects. `common.partition_static` splits them, keeping
-host-numpy bool masks and Python ints in the aux, as the frontend `UT3Frame` keeps its masks. Masks are
-always host numpy and never traced, so an integer numpy *array* — the `entries` index sample — stays
-traced.
+## The mathematics stays reachable
 
-## Honest limits
+The backend aims to be functions on plain data, so that a user who knows the mathematics can find
+a function, call it on arrays, and copy it. The classes here serve that aim: they bind parameters
+and name roles, and the mathematics in a method is also reachable as a function. When a method
+needs new mathematics, write the function and have the method call it.
 
-The design makes one class of bug impossible and, in exchange, sharpens the failure mode of a
-different one. Both are worth knowing before you write your own oracle or geometry.
+## Known limits
 
-**A parameter that is not a *field* is invisible to the identity — guarded.** Stash a parameter on
-the instance instead of declaring it, and every instance keys on the same field tuple, so differently
-parameterized objects compare equal and `jit` serves one the other's compiled program. Measured on an
-object whose `scale` lives in a hand-written `__init__`: `scale=2.0` and `scale=3.0` both returned
-`293.561489`, where eager gives `1174.245955` and `2642.053398`.
+| What you do | What happens | Guarded |
+|---|---|---|
+| Set a parameter in a hand-written `__init__`, or leave off `@dataclass` | The value is not in the key, so two objects compare equal and `jit` gives one the other's program. | Yes: a `TypeError` when the key is first built (`require_parameters_are_fields`). |
+| Give each subclass its own value as a class attribute | Safe: the type is in the key. | Not needed. |
+| Change a class attribute, or patch a method, after first use | The key is unchanged, so the old program is served (measured: 461.2 under `jit`, 9339.5 eager). | No. |
+| Make a field a function (a lambda, a `functools.partial`) | It hashes by identity, so every rebuild recompiles. Correct, and slow. | No. Parameterize by data where you can. |
 
-`ValueHashedFields.require_parameters_are_fields` rejects that. It runs from `_fields_key` — the
-moment the identity is first built — rather than from `__post_init__`, because a hand-written
-`__init__` sets its attributes *after* the dataclass `__init__` that would have run `__post_init__`, so
-there is nothing to see yet. Values cached by `functools.cached_property` live in `__dict__` by design
-and are excluded.
+## Why not closures
 
-Two of the three broken spellings raise: a hand-written `__init__`, and a class annotated but missing
-its `@dataclass` decorator. The third — a parameter as a bare **class** attribute — is safe: a class
-attribute is per-class, so two different values mean two different *types*, and the type is part of
-the identity (measured: `ScaleTwo()` and `ScaleThree()` compare unequal and each gets its own correct
-program). What is *not* safe is **mutating** a class attribute after use, which is the monkeypatch case
-below.
+An object built from closures hashes by identity, so an identical object built again is a new key,
+and its parameters are sealed in closure cells where nothing can read them. A hand-kept `identity`
+tuple beside the closures does not fix this: `dataclasses.replace` copies it unchanged, so a
+derived object claims to be its parent and `jit` serves it the parent's program (measured: 115.30
+under `jit`, 28.83 eager). Fields also match the mathematics: a uniform manifold at one rank is a
+different manifold from one at another rank, so the rank belongs in the object's defining data.
 
-**Behaviour is methods, so mutating a class defeats the cache.** This covers both a monkeypatched
-method and a mutated class attribute used as a parameter (`ScaleTwo.scale = 9.0` after first use:
-`jit 461.211554` where eager gives `9339.533968`).
-`unittest.mock.patch.object(LeastSquaresOracle, 'query', ...)` changes what the oracle computes without
-changing its identity, and there is no guard against it. Ordinary instance mutation is blocked
-(`FrozenInstanceError`); this is the one route left, and it is deliberate Python.
+## Alternatives considered
 
-**A callable field silently forfeits the benefit.** `functools.partial` objects and lambdas hash by
-identity, so an object parameterized by a *function* recompiles on every rebuild — correct, but slow.
-Parameterize by data where you can.
-
-## Rejected
-
-- **Structured backend data (design B).** Give backend frames and tangents their own types carrying
-  shape and masks, and the geometry could be stateless — one hierarchy for backend and frontend, no
-  mapping layer. Rejected because the backend's data stops being plain tuples of arrays, which is the
-  backend razor's core promise. Keeping bare data and putting the rank on the geometry is also what
-  [`uniform_backend_jit_recipe.md`](../uniform_backend_jit_recipe.md) prescribes.
-- **Sharing as a wrapper class in the backend.** It is a `groups` field on the geometry instead, so
-  shared and unshared are one code path and value identity falls out. The public frontend
-  `SharedGeometry` stays as the user-facing constructor.
+- **Backend frames and tangents as types that carry shape and masks**, so that a geometry could be
+  stateless. Not taken: the backend's data would stop being plain tuples of arrays.
+- **Sharing as a wrapper class in the backend.** It is a `groups` field on the geometry, so shared
+  and unshared run one code path. The frontend `SharedGeometry` remains as the constructor users
+  see.

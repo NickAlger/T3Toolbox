@@ -644,7 +644,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Backend-first](contributor/fitting_internals.md#backend-first-the-razor)
 - **backend rule** (also: plain data, basic types; parameters are fields, behaviour is methods). Backend functions
   implement the math on plain data; backend classes only bind parameters and name roles, and every line of math in a
-  method is also a standalone function. [The backend rule](contributor/parameters_not_closures.md#the-backend-rule-this-replaces)
+  method is also a standalone function. [The mathematics stays reachable](contributor/parameters_not_closures.md#the-mathematics-stays-reachable)
 - **body-local suffix** (`mu_WCa`, `C_aib`). A local variable's name ends in its axis layout: capitals for groups,
   lowercase for single axes, a leading `d` for the supercore or derivative axis.
   [Shape-notation legend](batching_and_stacking.md#shape-notation-legend-how-to-read-the-shapes-in-the-code)
@@ -709,12 +709,13 @@ different pages are collected at the end, in [Symbols](#symbols).
   subscripts, replaced in 2026.1.0 by `contract`. [Where it came from](grouped_contractions.md#5-where-it-came-from-motivation-in-brief)
 - **numerical contracts**. The op-by-op statement of what each operation requires and guarantees, and what safe mode
   checks. [Numerical contracts](numerical_contracts.md)
-- **options are not parameters**. A value that changes what is computed is a hashed field of a geometry or kind; one
-  that changes only how a solver proceeds stays a keyword argument. [Options are not parameters](contributor/parameters_not_closures.md#options-are-not-parameters)
+- **options are not parameters**. A value that changes what is computed is structure in the compilation key (a hashed
+  field of a geometry, the batch's kind and jet shape); one that changes only how a solver proceeds stays a keyword
+  argument. [Where a value goes](contributor/parameters_not_closures.md#where-a-value-goes)
 - **oracle sweeps** (`tests/test_oracle_sweep.py`, `tests/oracle_sweeps/`; `T3TOOLBOX_SLOW_TESTS=1`). Dense
   ground-truth checks of fitting and Hessian quantities across kinds, geometries and layers, in an always-on and a
   slow tier. [Testing strategy](contributor/testing_strategy.md)
-- **parameters are fields, not closures** (`ValueHashedFields`). Geometries, kinds and local models are frozen
+- **parameters are fields, not closures** (`ValueHashedFields`). Geometries and oracles are frozen
   dataclasses whose parameters are fields, so they hash and compare by value as jit cache keys.
   [Parameters are fields](contributor/parameters_not_closures.md)
 - **phantom rank**. A too-permissive mask that claims rank where the supercore is zero; dense comparisons pass, so only

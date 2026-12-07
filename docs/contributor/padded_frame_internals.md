@@ -1,8 +1,18 @@
 # Padded and aligned frames: internals
 
-The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the mathematics is the math
-note [`../padded_frame_cone.tex`](../padded_frame_cone.tex) (+pdf). This page is for whoever changes
-`backend/algebra/padded_frames.py`, `backend/algebra/uniform_padded_frames.py` or the optimizer seam that uses them.
+For someone changing `backend/algebra/padded_frames.py`, `backend/algebra/uniform_padded_frames.py` or the
+optimizer seam that uses them. The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md);
+the mathematics, with proofs and measurements, is the note [`../padded_frame_cone.tex`](../padded_frame_cone.tex)
+(+pdf).
+
+| If you are changing | Read |
+|---|---|
+| the alignment step, ragged | [The step as message passing](#the-step-as-message-passing) |
+| the uniform step or the compaction | [The uniform layer: block layout](#the-uniform-layer-block-layout) |
+| the hint-free start | [The start](#the-start-the-pad-safe-pinned-completion-and-why-a-qr) |
+| what is jitted, or compile counts | [Jit](#jit-kernels-getters-and-compile-accounting) |
+| how the optimizers call it | [The optimizer seam](#the-optimizer-seam-t3-free) |
+| anything: which tests guard it | [Where the guarantees live](#where-the-guarantees-live) |
 
 ## The step as message passing
 
@@ -70,8 +80,8 @@ best value does not depend on which side. The math note (§5) has the matrix pro
 
 Every rank slot of a uniform padded frame is `[old block | new block]`, each padded to one width with its own mask. The
 only positional fact is the static split `(Na, Rb)`, the old block's Tucker and bond widths. The old block is the old
-frame's supercores AS GIVEN, with whatever gappy mask pattern they have; junk is zeroed once, at entry. Nothing
-assumes junk-last on input.
+frame's supercores as given, with whatever gappy mask pattern they have; junk is zeroed once, at entry, and nothing
+assumes the junk comes last on input.
 
 - **The empty frame** (`fv_empty_frame` / `ufv_empty_frame`, `Na = 0`, `Rb = 1`) is the orthogonal representation
   of the rank-0 T3: zero-width rank axes except the boundary bonds. The zero point then needs no special case: every
@@ -93,7 +103,7 @@ layer completes them with `linalg.pinned_completion`, the sign-fixed Householder
 layer places the same rows at the real rows (the flat slot order is the ragged row-major order) and calls
 `linalg.pad_safe_pinned_completion`.
 
-A QR, not an SVD, because the convention is defined by the seeds' ORDER (Gram–Schmidt: column `j` is seed `j` made
+A QR, not an SVD, because the convention is defined by the seeds' order (Gram–Schmidt: column `j` is seed `j` made
 orthonormal against the pins and the earlier seeds), and an SVD orders by singular value. The padded form gets the
 ragged order from static host permutations built from the masks: real rows first; columns ordered as real pins, the
 selected seeds in order, then the rest. The junk rows are zero and trail, so no reflector of a selected column
@@ -119,7 +129,7 @@ Nothing jits unless asked.
     (2, …, 7))`, with the old ranks, output ranks, `sharing` and `update` as statics. A level compiles at most four
     step programs: the oversampled `('D', 'U', 'L', 'R')`, the truncating `('D', 'U', 'L', 'R')`, `('D', 'L')` and
     `('U', 'R')`. The projection runs eagerly between steps.
-  - **Uniform** (`ufv_aligned_padded_frame(use_jit=True)`): the WHOLE loop is
+  - **Uniform** (`ufv_aligned_padded_frame(use_jit=True)`): the whole loop is
     `_jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))`. The statics are the skeleton (structure and masks), `project`,
     the hashable `schedule` (working and target ranks, sharing, seed, `n_over`, `max_passes`, `alternate`, level
     widths) and `use_jit`. The traced part is the old frame's and the hint's arrays, and `tol`. Inside: a `fori_loop`

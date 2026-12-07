@@ -1,179 +1,125 @@
-# Doctest style — reproducible examples that teach
+# Doctests
 
-A house convention for doctests in T3Toolbox. Read this once; apply the **principles**, the mechanics
-**within reason**. Reference exemplars: `t3toolbox/manifold.py`, `TuckerTensorTrain.__mul__` / `inner`, and, for a
-`# WRONG` gotcha, `TuckerTensorTrain.rank_adjustment_sweep`. Companion to `docs/contributor/signature_style.md`.
+How to write the examples in docstrings, and the `>>>` examples on docs pages. The how-do-I pages
+have their own format: [`howdoi_pages.md`](howdoi_pages.md).
 
-## The principle (this is the part that matters)
+## The reader
 
-**Doctests are examples first — their job is to help a user learn the API — held to a
-reproducible-and-correct bar so they don't mislead.** They are *not* a test suite: coverage of
-branches and edge cases belongs in `tests/`. The payoff of making them reproducible is that they are
-**wired into CI** (the `tests` workflow runs the module doctests and the quickstart page on both
-numpy generations), where the doctest run **guards the docs against rot** (it checks that the
-examples still produce what they claim) — it does *not* test the code (that's `tests/`' job). So:
+A user learning a function. They look at the example to see how to call it and what comes back,
+and they may copy it.
 
-- optimize each example for **teaching one thing clearly**, not for coverage;
-- but every shown output must **actually reproduce** — a captured `1.04e-13` a reader can't reproduce
-  is fiction, and even a *deterministic* captured value rots (a real case we hit: a doc claimed
-  `xy.tt_ranks == (1, 6, 6, 1)` when the true value is `(3, 6, 6, 2)`).
+## The goal
 
-A nuance on "not coverage": *illustrating a property* (e.g. that `t3svd`'s singular values are the dense
-matricizations' and unfoldings' spectra) is legitimate **pedagogy**, not coverage — provided it is reproducible and limited
-to one **representative** case (one unfolding + "the rest are analogous"). Exhaustive verification of a
-property across every mode/branch stays in `tests/` or a verification doc.
+**An example teaches one thing about the function, and what it shows is true.** CI runs every
+example (the module docstrings, the quickstart and every docs page, on both numpy generations), so
+an example that stops being true fails the build. That is what the examples guard: the
+documentation. Testing the code, with its branches and edge cases, is the job of `tests/`.
 
-## Reproducibility (a target, not a hard rule)
+## Aims
 
-Every shown output should reproduce. Achieve it by **seeding** (`np.random.seed(0)`) or using **fixed
-inputs**. Escape hatch for the rare case where a non-reproducible value is genuinely the most
-informative thing to show: mark the line `# doctest: +SKIP` so it stays illustrative without breaking
-a doctest run.
+Most important first.
 
-## Mechanics
+- **Teaches one thing.** One idea per block, and short. Two focused blocks teach more than one
+  combined block.
+- **Shows what running it prints.** Outputs are pasted from a run. A value written by hand is how
+  a docstring came to claim TT ranks `(1, 6, 6, 1)` where the code gives `(3, 6, 6, 2)`.
+- **The same on every machine.** Seeded or fixed inputs, and printed shapes, ranks and booleans in
+  place of raw floats and arrays, whose digits and formatting vary.
+- **Says what the operation means.** `np.allclose(result, dense_reference)` printing `True` is
+  both a check and a definition.
+- **Can be copied.** In a docstring each block has its own imports, seed and setup, so a reader
+  can paste that block alone. Sharing setup between blocks is for when a block would otherwise
+  be very long.
+- **Within reason.** The spirit matters more than the letter.
+
+## An example
+
+From `TuckerTensorTrain.__mul__`:
 
 ```python
->>> import numpy as np                                                  # self-contained: imports,
->>> import t3toolbox.tucker_tensor_train as t3                          #   seed, and setup IN the block
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1), stack_shape=(2, 3))
->>> y = t3.TuckerTensorTrain.randn((14, 15, 16), (2, 3, 4), (3, 2, 3, 2), stack_shape=(2, 3))
->>> xy = x * y                                    # elementwise product of two T3s
->>> print(np.allclose(x.to_dense() * y.to_dense(), xy.to_dense()))      # value-match -> np.allclose
+>>> y = np.random.randn(*(x.stack_shape + x.shape))
+>>> xy = x * y                                    # T3 * ndarray -> dense ndarray (elementwise product)
+>>> print(xy.shape)
+(2, 3, 14, 15, 16)
+>>> print(np.allclose(x.to_dense() * y, xy))
 True
->>> print(xy.tucker_ranks)                        # Tucker ranks MULTIPLY: 4*2, 5*3, 6*4
-(8, 15, 24)
->>> print(xy.tt_ranks)                            # and the TT bonds: 1*3, 3*2, 2*3, 1*2
-(3, 6, 6, 2)
 ```
 
-- **Self-contained blocks are the norm.** Each block carries its own imports, `seed`, and setup so a
-  user can copy-paste *that block* and run it. Re-using setup from an earlier block is a *case-by-case
-  exception*, only when self-containment would make the block excessively long.
-- **Value-match → `np.allclose(result, reference)`** → `True`. It is relative+absolute and
-  magnitude-robust (matters: e.g. an inner product of magnitude `~3e5`, where an absolute `< 1e-6`
-  would read as tight but is loose). Use a plain `bool(norm < bound)` only for a genuine
-  **tolerance-bound** claim ("the truncation error is below this bound").
-- **Print structure, not raw values.** Shapes, ranks, dims, lengths reproduce *and* teach the return
-  contract (especially for stacked returns) — prefer them over printing values. Avoid printing raw
-  arrays (NumPy reprs drift across versions); prefer `.shape`, `.tolist()`, a scalar, or a bool.
-- **Non-unique or fragile outputs → check the *relationship*, not the values.** Singular vectors /
-  cores / orthogonal frames are defined only up to sign/gauge, and any float array from random input is
-  digit-fragile across BLAS/platforms — never print them raw. Verify the defining relationship
-  (`np.allclose(ss_tt[i], dense_unfolding_svals[:k])` → `True`) and show counts (`len(...)`, a rank).
-- **Exact algebraic `0.0`** is fine to show when it's guaranteed (e.g. `(2v - v) - v`); otherwise use
-  `np.allclose`.
-- **Magnitude in a comment** when it's informative: `True   # residual ~1e-13 (machine precision)`.
-- **Small dimensions** (fast, readable) unless a realistic size is itself the point.
+## What to print
 
-## Lossy / approximate operations (truncation)
+| To show | Print | Why |
+|---|---|---|
+| two values agree | `np.allclose(result, reference)` | It is relative as well as absolute. An absolute bound of `1e-6` on a quantity of size `3e5` looks tight and is loose. |
+| what comes back | shapes, ranks, lengths | They reproduce, and they teach the return, most of all for stacked results. |
+| something defined up to sign or gauge (singular vectors, cores, frames) | the relation that defines it, and counts | The values differ between machines. |
+| an error is below a bound | `bool(err <= bound)` | The claim is the bound, not equality. |
+| a zero that is exact by arithmetic, such as `(2v - v) - v` | `0.0` | It is guaranteed. |
+| a size worth knowing | a comment beside the output: `True   # residual ~1e-13` | The reader learns the magnitude and the output stays stable. |
 
-When the operation is a *deliberate approximation* (truncation/rounding), the `np.allclose(result,
-input)` value-match **inverts** — the result is *supposed* to differ. Instead:
+## Judgement calls
 
-- show the **controlled observable** — the reduced/capped ranks (`print(x.tt_ranks, '->', xt.tt_ranks)`);
-- assert the **documented error bound**, not equality. For T3-SVD truncation there are *two* (see
-  `docs/contributor/t3svd_verification.md`): **accuracy** — `||x - xt|| <= sqrt(dropped singular-value energy)` at the
-  *chosen* ranks (generalized Oseledets); and **parsimony** — each chosen rank `<= #{ original singular
-  values >= tau }`, `tau = max(rtol*||xt||, atol)`;
-- to make a **tolerance** (`rtol`/`atol`) example truncate at all, feed a **graded-spectrum** input (a
-  smooth sampled function like `1/(i+j+k)`) — a sharp random spectrum truncates nothing or everything;
-  don't fake it by forcing a small `max_rank` (that dodges the tolerance behavior).
+- **Approximate operations.** After a truncation the result is meant to differ from the input, so
+  `np.allclose` against the input is the wrong check. Show what was controlled (the ranks before
+  and after) and the documented error bound
+  ([`t3svd_verification.md`](t3svd_verification.md) has the two for T3-SVD). For a tolerance to
+  truncate anything, the input needs a decaying spectrum, such as the sampled function
+  `1/(i+j+k)`; a random tensor truncates nothing or everything.
+- **Failures.** A short example of a function failing teaches its contract well, usually in a
+  block of its own. If the call raises, show the traceback and match the type only:
 
-## Gotchas and failure modes — show them
-
-A short example of a function *failing* on bad input teaches the contract better than prose. Two kinds:
-
-- **Structural violation, or a numerical precondition in safe mode → it raises** → a traceback block, matching the *type* and ignoring the
-  message/path:
   ```python
-  >>> x.inner(y)   # shapes must match   # doctest: +IGNORE_EXCEPTION_DETAIL
+  >>> result = x.t3svd(rtol=1e-2) # Error!   # doctest: +IGNORE_EXCEPTION_DETAIL
   Traceback (most recent call last):
       ...
   ValueError
   ```
-- **A caveat → it returns a valid number that means something else** → show the **wrong value next to
-  the right one**, with the cautionary line clearly labelled (`# WRONG: frame not orthogonal, so this
-  coordinate dot is not the HS inner product`).
 
-A gotcha is usually its **own short block**.
+  If the call returns a number that means something else, show the wrong value beside the right
+  one and label it, as `TuckerTensorTrain.rank_adjustment_sweep` does with `# WRONG direction`.
+- **Which options to show.** Each behaviour a user can observe, once, changing one option at a
+  time against the defaults. The other options are documented under `Parameters`.
 
-## Which options/configurations to demonstrate
+  | An option is worth an example when it | For example |
+  |---|---|
+  | is the default path | every function |
+  | changes the shape, type or meaning of the result | `include_shift`, `sum_over_samples` |
+  | has a precondition or caveat a user can trip over | `rtol` on a stacked T3 |
+  | does something the signature would not predict | |
+  | **and probably not when it** | |
+  | leaves the numbers unchanged | `use_jax` |
+  | chooses among ways to get the same result | `t3m(method=...)`: one example, and a sentence on when to pick which |
 
-The tension: an example using option X is gold for a user who wants X, but examples for every
-combination explode combinatorially. Resolution (it follows from "examples, not coverage"):
+  Two options are shown together when they interact: `oversample` matters only for
+  `method='swap'`.
+- **How many.** Two to five blocks covers most functions. A foundational function such as `t3svd`
+  can carry more, and can show a mathematical property on one representative case; checking it
+  on every mode is for `tests/`.
+- **Size.** Small dimensions run fast and read easily. A large one is right when the size is the
+  lesson.
 
-**Demonstrate each distinct *observable behavior* once — varying one option at a time, not the
-cross-product.** That makes coverage roughly linear in the options that actually change something, and
-most options change nothing worth showing.
+## Examples on docs pages
 
-An option **earns an example** when it is (in priority order):
-1. the **default / common path** (always — one clean example);
-2. an option that **changes the output contract** (shape, type, or semantics) — e.g. `include_shift`,
-   `sum_over_samples`;
-3. a **gotcha / precondition** (the failure-mode block);
-4. **non-obvious** behavior a reader couldn't predict from the signature.
+CI also runs the `>>>` examples on every page in `docs/` and `docs/contributor/`. Four things
+differ from a docstring:
 
-An option **does not** earn one when it has **no observable effect on the result** (`use_jax` — same
-numbers), is a **choice among equivalent outputs** (`t3m(method=...)` — all methods return the same
-product; one default example + a prose line on *when to pick which*), or is **obvious from the
-signature**.
+- **A `>>>` session inside the python fence is run; bare code is not.** The page renders the same
+  either way.
+- **A blank line goes before the closing fence.** doctest reads expected output up to a blank
+  line, so a fence directly under an output line is read as part of the output, and the diff it
+  reports is baffling.
+- **A page shares one namespace across its blocks.** Imports and setup go in the first block.
+- **Schematic blocks stay plain**: pseudo-code, a signature, a multi-device recipe. An
+  illustration that teaches is worth more than a contorted one that runs.
 
-Two levers:
-- **One option at a time, against defaults** — show A's effect with B at default, B's with A at default.
-- **Combinations only when emergent** — only if the options genuinely *couple* (the result isn't
-  predictable from each alone, e.g. `oversample` only matters *for* `method='swap'`). Orthogonal
-  options → say "these compose independently" in prose and write no combination example.
-- For a **binary behavior-changing** option, a *single* block showing both values and how they differ
-  teaches it more efficiently than two blocks.
+This page is left out of the CI step, because its fragments are illustrations.
 
-The long tail lives in the `Parameters`/prose section — **not-doctested ≠ undocumented**. A soft cap of
-**~2–5 example blocks per function** forces the prioritization. (Concretely, `t3m`'s big option grid
-collapses to ~3 blocks: exact product / truncation-reduces-ranks / the `rtol`+stacked gotcha.)
+## Running them
 
-## Brevity
-
-One idea per block; keep blocks short. Two focused blocks beat one combined block.
-
-## Verifying (and authoring)
-
-- **Never hand-write outputs — run the example and paste the real result.** (Hand-written values are
-  exactly how the stale ones crept in.)
-- Run a module's doctests: `python -m doctest t3toolbox/<module>.py` (inline directives like
-  `+IGNORE_EXCEPTION_DETAIL` / `+SKIP` are honored automatically). To run one function's doctests, use
-  `doctest.DocTestFinder().find(obj)` + `doctest.DocTestRunner().run(...)`.
-
-## Within reason
-
-This is a convention, not a contract. Apply it where it earns its keep:
-- a non-reproducible value that is genuinely the clearest illustration → `# doctest: +SKIP`;
-- a trivial property whose behavior is obvious may need no example at all;
-- realism (a genuinely large shape) can override "small dimensions" when the size *is* the lesson;
-- a **foundational, math-rich function** (e.g. `t3svd`) earns a richer doctest — the ~2–5-block cap
-  bends when the properties themselves (a key correspondence, the error/rank bounds) are the value.
-
-The accepted cost: reproducibility occasionally trades a little informativeness (mitigated by the
-magnitude-in-comment habit) — paid on purpose. (Doctests are CI-enforced on both numpy generations,
-so run them locally when you touch a docstring: a stale output fails the build, not just the reader.)
-
-## The doc *pages* are doctested too
-
-CI runs `python -m doctest` over `docs/getting_started.rst` **and every `docs/*.md` +
-`docs/contributor/*.md` page**, on both numpy generations. The examples in the design notes are
-therefore executable specifications: a library change that invalidates a documented example fails the
-build instead of rotting quietly. Four things follow.
-
-- **Write page examples as `>>>` sessions inside the ```` ```python ```` fence** (not as bare code with
-  results in `#` comments). The rendered page looks the same; the difference is that CI now runs it.
-- **Leave a blank line before the closing fence.** doctest reads expected output until a blank line,
-  so a ```` ``` ```` sitting directly under an output line is swallowed *into* the expected text and
-  the example fails with a baffling diff. This bites once per page.
-- **Unlike a docstring, a page shares one namespace across its blocks.** Put imports and setup in the
-  first block and reuse the names later; nothing crosses between pages.
-- **Genuinely schematic blocks stay plain fences** — pseudo-code, a signature illustration, a
-  multi-device `shard_map` recipe. Do not contort an example to make it runnable; an unrunnable
-  illustration that teaches beats a runnable one that does not.
-
-This page is the one exclusion in the CI step: its `>>>` fragments are deliberately illustrative
-(including deliberately-wrong ones), and doctest cannot even parse it. How-do-I pages have their own
-format and guard: [`howdoi_pages.md`](howdoi_pages.md).
+```text
+PYTHONPATH=$PWD python -m pytest --doctest-modules t3toolbox/<module>.py -q
+PYTHONPATH=$PWD python -m doctest docs/<page>.md
+```

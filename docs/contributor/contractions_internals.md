@@ -1,9 +1,17 @@
 # The grouped-einsum interpreter — implementation internals
 
 How `backend.base.contractions.contract('WCa,Caib,WCi->WCb', *operands, len_W=...)` works, and why each
-piece is the way it is. The user-facing story (dialect, usage, guarantees) is
-[`../grouped_contractions`](../grouped_contractions.md). This note is for reading or modifying the
-implementation.
+piece is the way it is, for someone reading or changing the implementation, or adding a contraction
+to the library. How to write a string and call `contract` is
+[`../grouped_contractions`](../grouped_contractions.md).
+
+| If you are asking | Read |
+|---|---|
+| I added a `contract` call and a test fails. What is owed? | [§9](#9-the-evidence-structure-and-the-one-maintenance-duty), last paragraph |
+| Why does my string need `len_W=`? | [§3](#3-group-lengths-as-an-exact-linear-system) |
+| Why are `W` and `K` never asked to be split? | [§4](#4-co-traveling-runs--the-splits-that-never-matter) |
+| Why not reshape the groups instead? | [§7](#7-what-einsum-validates-for-free), [§8](#8-sharding-by-construction-and-by-compiler) |
+| How is the code checked? | [§9](#9-the-evidence-structure-and-the-one-maintenance-duty) |
 
 ## 1. The pipeline
 
@@ -142,7 +150,7 @@ The greedy path, however, is computed on the **grouped** string, not the expande
 Computing greedy on the *expanded* string would also skew the heuristic itself: a 3-axis group
 would count as three shared indices where it used to count as one.
 
-## 7. What einsum now validates for free
+## 7. What einsum validates for free
 
 Because every group axis is a named index in the expanded einsum, extent agreement is checked
 **per axis, per operand** by einsum itself. A flatten could not do this: a transposed batch
@@ -190,7 +198,7 @@ six lines of evidence, each independent of the implementation's mechanism:
 The vocabulary for (1), (3) and the sharding sweep is **AST-scanned from the library source**, so a
 new call site is covered the moment it is written — there is no inventory to maintain.
 
-**The one duty when adding a contraction:** write the string at the call site, then record its
-expected supplement in `HISTORICAL` — *deciding it by hand first*, so the table pins the solver
-against your analysis rather than the solver blessing itself. `TestVocabularyCompleteness` fails
-until the entry exists, with instructions in the failure message.
+**What a new contraction asks of you:** write the string at the call site, then record its expected
+supplement in `HISTORICAL`. Decide the entry by hand first, from §3: the table then checks the
+solver against your analysis, rather than recording whatever the solver says.
+`TestVocabularyCompleteness` fails until the entry exists, and its message says what to add.

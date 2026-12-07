@@ -1,12 +1,29 @@
-# The exact Hessian — curvature internals
+# The exact Hessian: curvature internals
 
-The design record behind `hessian='exact'`: how the exact Riemannian Hessian is assembled from
-the library's own sweeps, the rules each piece obeys, and the measurements the design rests on. The user
-story — when to use it, the API, reading the display — is
-[`../fitting_and_optimization.md`](../fitting_and_optimization.md) §4.12; the mathematics in full (the
-derivations, the two-hole sweep as algorithms, the verification) is the math note
+For someone about to change the code behind `hessian='exact'` and `hessian='switch'`: the lift, the
+two-hole rows of the sampling engine, the curvature companions, the Gauss-Newton view, the zero-point
+frame, the operand-scaled gauge check or the trust region. It says how the exact Riemannian Hessian is
+assembled from the library's own sweeps, what each piece relies on, and why.
+
+When to use it, the API and the display are in
+[`../fitting_and_optimization.md`](../fitting_and_optimization.md) §4.12 and §4.14. The mathematics in
+full (the derivations, the two-hole sweep as algorithms, the verification) is the math note
 [`../exact_hessian_two_hole.pdf`](../exact_hessian_two_hole.pdf) (source `docs/exact_hessian_two_hole.tex`).
-Read this before touching the lift, the two-hole variables, the curvature companions or the trust region.
+The measurements from the verification runs are in
+[`verification_records.md`](verification_records.md#the-exact-riemannian-hessian-202630).
+
+| If you are asking | Read |
+|---|---|
+| Which function computes which term? | [The formula](#the-formula-and-where-each-piece-lives) |
+| Is the lift exact? What does the damping do? | [The lift](#the-lift-and-its-one-sided-exactness) |
+| How are the curvature variables computed and tested? | [The two-hole sweep](#the-two-hole-sweep) |
+| How is the exact model built, and what must stay bit-identical? | [Model-level rules](#model-level-rules) |
+| Which masks does a uniform direction use? | [Masking from the frame](#masking-from-the-frame-uniform) |
+| Where does the default Newton reference come from? | [The zero-point frame](#the-canonical-zero-point-frame-the-default-newton-reference) |
+| What changes with shared factors? | [Shared factors](#shared-factors) |
+| Why does `M.norm(a - b)` not false-fail its gauge check? | [The operand-scaled gauge check](#the-operand-scaled-gauge-check) |
+| How does the trust region accept and stop? | [The trust region](#the-trust-region-steihaugtoint) |
+| How do I test a change here? | [Testing](#testing) |
 
 ## The formula, and where each piece lives
 
@@ -19,37 +36,39 @@ H p = Π 𝒥ᵀM𝒥 Π p  +  Π Lᵀ (K_{AᵀMr} − K_{grad f}) L Π p  +  H_
 ```
 
 the Gauss-Newton term plus the Weingarten term (Absil, Mahony & Trumpf 2013, "An extrinsic look at the
-Riemannian Hessian"): the residual's normal part paired with the second fundamental form, written as a
-Lagrangian Hessian `f∘Φ − ⟨grad f, Φ⟩` pulled back through the lift. Reference: T4S (arXiv:2603.21141)
-App. A for the frame and gauge, Psenka–Boumal (arXiv:2011.13395) for the second-order retraction.
+Riemannian Hessian"): the residual's normal part paired with the second fundamental form, written as the
+Hessian of the Lagrangian `f∘Φ − ⟨grad f, Φ⟩` pulled back through the lift. References: T4S
+(arXiv:2603.21141) App. A for the frame and gauge, Psenka–Boumal (arXiv:2011.13395) for the second-order
+retraction.
 
-| math | code | notes |
+| Math | Code | Notes |
 |---|---|---|
-| frame factors `T_i = ⟨L_i, H_i⟩`, `S_iᵀ = ⟨U_i, H_i⟩`, centers `H_i = L_i T_i` | `fv_operations.fv_center_factors` | `T_i` by zipper on demand, never stored on the frame; `σ(S_i)` is the mode-`i` Tucker spectrum, `σ(T_i)` the bond spectrum; `‖X‖² = Σσ(S_0)²` |
-| the lift `L`: `Ḃ_i = (S_iᵀ)^{+ε} V_i`, `Ġ_i = H_i ×₃ T_i^{+ε}` (`i ≤ d−2`), `Ġ_{d−1} = H_{d−1}` | `tv_operations.tv_corewise_lift` / `_transpose`; factors `fv_lift_factors` | raw core directions of the base point `θ = (D, L)` |
+| frame factors `T_i = ⟨L_i, H_i⟩`, `S_iᵀ = ⟨U_i, H_i⟩`, centers `H_i = L_i T_i` | `fv_operations.fv_center_factors` | `T_i` by zipper when needed, never stored on the frame; `σ(S_i)` is the mode-`i` Tucker spectrum, `σ(T_i)` the bond spectrum; `‖X‖² = Σσ(S_0)² = Σσ(T_i)²` (≤ 1.4e-15) |
+| the lift `L`: `Ḃ_i = (S_iᵀ)^{+ε} V_i`, `Ġ_i = H_i ×₃ T_i^{+ε}` (`i ≤ d−2`), `Ġ_{d−1} = H_{d−1}` | `tv_operations.tv_corewise_lift`, `tv_corewise_lift_transpose`; factors `fv_lift_factors` | raw core directions of the base point `θ = (D, L)` |
 | the filter `f(σ) = σ/(σ²+ε²)`, clipped, `f(0) = 0` | `linalg.filtered_reciprocal`, `damped_pseudo_inverse` | `ε = curvature_damping·‖X‖_HS`; `eps=None` is the tied solve's filter, bit for bit |
-| `K_c θ̂ = d/ds ∇_θ⟨c, S(Φ(θ + sθ̂))⟩` | `t3_{probe,apply,entries}_corewise_hessian` and `ut3_*` twins (`backend/sampling/`), each one engine call wanting `Kp`; in a fit, the oracle's `Kp` | the two-hole sweep, raw `K + C` |
+| `K_c θ̂ = d/ds ∇_θ⟨c, S(Φ(θ + sθ̂))⟩` | `t3_{probe,apply,entries}_corewise_hessian` and the `ut3_*` twins (`backend/sampling/`), each one engine call wanting `Kp`; in a fit, the oracle's `Kp` | the two-hole sweep; raw `K + C` |
 | `Z = grad f` as a doubled-rank T3; `K_Z θ̂` | `tv_to_t3(frame, g)`; `t3_linalg.t3_inner_product_corewise_hessian[_from_sweep]` | the geometry's `tangential_curvature` |
-| the model | `backend.optimization.optimizers.LocalModel.hvp` / `curvature_hvp`; `optimizers.local_model(..., hessian='exact')` | `hvp` projects `𝒥ᵀz + y` once |
-| corewise exact | `GN + K_{AᵀMr}` | no lift, no gradient term: the plain Hessian of `f ∘ Φ` |
+| the model | `backend.optimization.optimizers.LocalModel.hvp`, `curvature_hvp`; `optimizers.local_model(..., hessian='exact')` | `hvp` projects `𝒥ᵀz + y` once |
+| corewise exact | `GN + K_{AᵀMr}` | no lift and no gradient term: the plain Hessian of `f ∘ Φ` |
 | regularizer | `H_R = λΠ` | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
 
-The curvature body (`LocalModel.hvp` and `_curvature_from`) is four calls, each a geometry or oracle member:
-`θ̂ = geom.lift(frame, Πp, data)`, one `oracle.query(..., ('JtJp', 'Kp'), core_directions=θ̂)` shared with the
-Gauss-Newton product, `k = Kp − geom.tangential_curvature(frame, θ̂, data)` (`None` on corewise), and
-`y = geom.lift_transpose(frame, k, data)`. Everything T3-specific is behind those members, so
-`backend/optimization/optimizers.py` imports no T3 module.
+The curvature part of `LocalModel.hvp` (with `_curvature_from`) is four calls, each a member of the
+geometry or the oracle: `θ̂ = geom.lift(frame, Πp, data)`; one `oracle.query(..., ('JtJp', 'Kp'),
+core_directions=θ̂)`, shared with the Gauss-Newton product; `k = Kp − geom.tangential_curvature(frame, θ̂,
+data)` (`None` on corewise); and `y = geom.lift_transpose(frame, k, data)`. Everything specific to T3s is
+behind those members, so `backend/optimization/optimizers.py` imports no T3 module. A change that needs
+T3 knowledge in the optimizer probably belongs in the geometry.
 
 ## The lift and its one-sided exactness
 
-The lift turns gauged frame coordinates into raw core directions of the base point, so that a *corewise*
-second derivative can act on a *tangent* direction. It is a pseudo-inverse, and it is exact on one side:
-`tv_to_dense(t3_corewise_frame(D, L), L v) == tv_to_dense(frame, v)` for every tangent `v` — at zero
+The lift turns gauged frame coordinates into raw core directions of the base point, so that a corewise
+second derivative can act on a tangent direction. It is a pseudo-inverse, exact on one side:
+`tv_to_dense(t3_corewise_frame(D, L), L v) == tv_to_dense(frame, v)` for every tangent `v`, at zero
 damping, on every frame `t3_orthogonal_representations` builds, minimal or not. On a Tucker-slack frame
 `S_iᵀ` is wide and on a TT-slack frame `T_i` is tall, and the pinv is still an exact one-sided inverse
-there (6e-15 / 9e-16); only a hand-built frame with a *wide* `T_i` would give a least-squares lift
-(a caveat, never reached by the library). The last TT slot passes through undamped. The same factors serve
-both directions, so `Lᵀ_ε K L_ε` stays symmetric for every `ε`.
+there (6e-15 and 9e-16). Only a hand-built frame with a wide `T_i` would give a least-squares lift; the
+library never builds one, so this is a caveat. The last TT slot passes through undamped. The same factors
+serve both directions, so `Lᵀ_ε K L_ε` is symmetric for every `ε`.
 
 ```python
 >>> import numpy as np
@@ -71,97 +90,96 @@ True
 
 ```
 
-**The damping is a solver parameter, not a geometry field** (the "options are not parameters" rule
-of [`parameters_not_closures.md`](parameters_not_closures.md)). It reaches the computation only through the
-traced `LiftFactors.eps` leaf — so a new damping never recompiles — and the default `1e-6` lives in
-`backend/optimization/geometry.py` (`DEFAULT_CURVATURE_DAMPING`), which resolves `None`. At a zero-padded warm start the new
-singular values are roundoff (~1e-17); the relative clip zeroes them, which is what makes restarts need no
-special case (the trust region bounds the rest).
+**The damping is a solver parameter, not a geometry field**: it changes how the solver proceeds, not
+the set optimized over ([`parameters_not_closures.md`](parameters_not_closures.md#where-a-value-goes)).
+It reaches the computation only through the traced leaf `LiftFactors.eps`, so a new damping does not
+recompile. The default `1e-6` is `DEFAULT_CURVATURE_DAMPING` in `backend/optimization/geometry.py`, which
+resolves `None`. At a zero-padded warm start the new singular values are roundoff (about 1e-17); the
+relative clip zeroes them, which is why restarts need no special case (the trust region bounds the rest).
 
 ## The two-hole sweep
 
-`K_c θ̂` is the directional derivative of the corewise transpose: the one-hole sweep leaves one core
-out and contracts everything else; its derivative along `θ̂` leaves one core out *and* replaces one other
-core by its direction — two holes. The curvature variables are the **product rule of the Gauss-Newton
-recurrences**, written as rows of the sampling engine's declared graph (the `*_dot` rows of
-`backend/sampling/sampling_variables.py`); autodiff and the T3-SVD are used only as test oracles.
+`K_c θ̂` is the directional derivative of the corewise transpose. The one-hole sweep leaves one core
+out and contracts everything else; its derivative along `θ̂` leaves one core out and replaces one other
+core by its direction: two holes. The curvature variables are the product rule applied to the
+Gauss-Newton recurrences, written as rows of the sampling engine's declared graph (the `*_dot` rows of
+`backend/sampling/sampling_variables.py`). Autodiff and the T3-SVD serve only as test oracles
+([`deferred_and_rejected.md`](deferred_and_rejected.md) says why autodiff is not the shipped route).
 
-**The block-sum oracle** is the reference every two-hole is tested against, and lives only in
-`tests/backend/_curvature_oracles.py`: embed `(θ, θ̂)` into a doubled-rank train `Y` whose
-`i`-th diagonal block carries `θ̂_i`, run the *one-hole* corewise transpose at `Y`, and read back the
-blocks — equal to `K_c θ̂` exactly, and to a central finite difference of the one-hole to the FD's
-resolution. A third, independent oracle is the jvp: `jax.jvp` of the shipped corewise transpose along `θ̂`
-(`tests/test_dispatch.py`, `TestCurvatureJvpOracle`, float64, 1e-12). The whole Hessian has a fourth, dense
-one: the extrinsic Weingarten form through the parametrization's exact Jacobians
-(`tests/oracle_sweeps/sweep_exact.py`, every kind × geometry × representation × sharing).
-
-**Jets.** Every edge quantity is multilinear in the cores and the sample vectors. The core direction is an
-index *independent* of the jet's, truncated at first order, for which Leibniz needs no binomials,
-`(fgh)˙ = ḟgh + fġh + fgḣ`. In the graph the dotted rows carry the direction stack `K` and the plain rows do
-not (the `carries_K` column), so no plain variable is broadcast over `K`. Jet products go through
+**Jets.** Every edge quantity is multilinear in the cores and the sample vectors. The core direction is
+an index independent of the jet's, truncated at first order, so Leibniz needs no binomials:
+`(fgh)˙ = ḟgh + fġh + fgḣ`. In the graph the dotted rows carry the direction stack `K` and the plain rows
+do not (the `carries_K` column), so no plain variable is broadcast over `K`. Jet products go through
 `jet_contract`, which never forms a binomial tensor.
 
-**The T/S transforms**. At the *manifold* frame the corewise sweep and adjoint state are cheap
-transforms of the manifold ones (`ν_c = Tν`, `η_c = Sη`, `σ̃_c = Tσ̃`, `dx̃i_c = S dx̃i`, apply's `σ̂_c =
-Tσ̂`; ≤ 9.5e-16) — at the corewise frame they are not (`ν_c = Tν` fails by 6.2). The library recomputes
-instead, reusing the model's held variables (`held=`); a **store** variant using the transforms is deferred
-([`deferred_and_rejected.md`](deferred_and_rejected.md)).
+**The T/S transforms.** At the manifold frame, the corewise sweep and adjoint state are cheap transforms
+of the manifold ones (`ν_c = Tν`, `η_c = Sη`, `σ̃_c = Tσ̃`, `dx̃i_c = S dx̃i`, apply's `σ̂_c = Tσ̂`; to
+≤ 9.5e-16). At the corewise frame they are not (`ν_c = Tν` is off by 6.2). The library recomputes
+instead, reusing the model's held variables (`held=`); a variant that stores the transforms is in
+[`deferred_and_rejected.md`](deferred_and_rejected.md).
 
 **The T3-to-T3 term.** `K_{grad f}` is the same second derivative for `θ ↦ ⟨Z, Φ(θ)⟩` at the misfit
 gradient `Z` (a doubled-rank T3, `tv_to_t3`): the ungauged kernel `t3_inner_product_corewise_transpose`
-(`tv_project_t3_onto_tangent_space` gauges it), its precomputed sweep, and the two-hole through the dotted zippers `tt_zipper_tangent_*`. Its cost is
-`m`-independent.
+(which `tv_project_t3_onto_tangent_space` gauges), its precomputed sweep, and the two-hole through the
+dotted zippers `tt_zipper_tangent_*`. Its cost does not depend on the number of samples.
 
 ## Model-level rules
 
-**Misfit gradient once.** Exact mode costs no second transpose: `local_model` computes
-`g = Π 𝒥ᵀMr` once, stores it in `CurvatureState.misfit_gradient`, and both `LocalModel.gradient` (plus
-`g_R`) and the geometry's `curvature_precompute` read it. So an exact model's gradient is the
-Gauss-Newton one **bit for bit**, and the per-Newton-step overhead is the `Z` build, one T3-to-T3 sweep and
+**The misfit gradient is computed once.** Exact mode costs no second transpose: `local_model` computes
+`g = Π 𝒥ᵀMr` once and stores it in `CurvatureState.misfit_gradient`, and both `LocalModel.gradient`
+(plus `g_R`) and the geometry's `curvature_precompute` read it. So an exact model's gradient is the
+Gauss-Newton one bit for bit, and the overhead per Newton step is the `Z` build, one T3-to-T3 sweep and
 `2d − 1` small SVDs (the lift's `d` Tucker and `d − 1` bond pseudo-inverses).
 
-**The companion pytrees.** `LiftFactors`, `ManifoldCurvatureData` and `CurvatureState` are
-registered pytrees (each under `if jax_available:` in its defining module) whose flatten runs
-`partition_static`: arrays are leaves, masks / shape ints / Python bools go into a value-hashed
-`StaticSkeleton` aux. One registration serves both layers — the backend `LocalModel` and the frontend
-model just carry the companion as a child — so a rebuilt exact model, a new frame or a new damping is one
-jit cache key, and a uniform companion's host masks are never traced. The mode is **derived**, never
-stored (`is_exact = curvature is not None`); the term is present iff `geometry_data is not None`.
+**The companion pytrees.** `LiftFactors`, `ManifoldCurvatureData` and `CurvatureState` are registered
+pytrees (each under `if jax_available:` in its defining module) whose flatten runs `partition_static`:
+arrays are leaves; masks, shape integers and Python bools go into a value-hashed `StaticSkeleton` aux. One
+registration serves both layers (the backend `LocalModel` and the frontend model carry the companion as a
+child), so a rebuilt exact model, a new frame or a new damping is one jit cache key, and a uniform
+companion's host masks are never traced. The mode is derived, never stored (`is_exact` is
+`curvature is not None`); the term is present when `geometry_data is not None`.
 
-**The Gauss-Newton view** (`hessian='switch'`). The switch's Gauss-Newton phase builds each point once, in
-exact mode, and hands CG, the step control and the history row `_gauss_newton_view(lm)`, which is
-`dc.replace(lm, curvature=None)`: frame, centers, held, `f`, companion and regularizer shared, so its `hvp` /
-`quadratic` / `gn_quadratic` / `retract` are a Gauss-Newton model's bit for bit, and since the mode is derived from
-`curvature`, its pytree structure is a Gauss-Newton model's too. **One build, one transpose**: the loop reads
-`g` from the exact build (`CurvatureState.misfit_gradient`), never from the view, whose `gradient` would redo the
-misfit gradient's query. **Two CG programs per structure**: under `use_jit` the
-Gauss-Newton phase reuses a pure Gauss-Newton run's compiled `_cg_core` and the exact phase adds one (measured: two
-on a cold firing run, none on a repeat, none for a `switch_tau=0` run after a Gauss-Newton trust-region run). The
-tracking product is the exact build's `curvature_quadratic(p)`, the term alone, reported as `switch_pKp` and never
-added to the row's `pHp`, so the display's `κ = pKp / (pHp − pKp)`, which assumes `pHp` contains `pKp`, is
-untouched. The build and the product run eagerly in the host loop, as exact mode's build and `pᵀHp` do. User story:
-[`../fitting_and_optimization.md`](../fitting_and_optimization.md) §4.14.
+**The Gauss-Newton view** (`hessian='switch'`). In the switch's Gauss-Newton phase each point is built
+once, in exact mode, and CG, the step control and the history row get `_gauss_newton_view(lm)`, which is
+`dc.replace(lm, curvature=None)`. Frame, centers, held, `f`, companion and regularizer are shared, so its
+`hvp`, `quadratic`, `gn_quadratic` and `retract` are a Gauss-Newton model's bit for bit, and since the
+mode is derived from `curvature`, so is its pytree structure.
 
-**θ̂ masking from the FRAME** (uniform). On a uniform supercore a direction's padding
-multiplies *into* real slots in the second derivative, so the masks are load-bearing (an unmasked `θ̂`
-corrupts the real block by 2.6e3), not hygiene. The uniform base point carries the **frame's** `(down,
-left)` masks, not the point's own, which are a strict superset at TT slack (`geometry._uniform_point`), and
-`θ` and `θ̂` are masked with them. The uniform lift factors clip each block at its REAL
-dimensions; padded singular values are exactly 0.
+- **One build, one transpose.** The loop reads `g` from the exact build
+  (`CurvatureState.misfit_gradient`), never from the view, whose `gradient` would query the misfit
+  gradient again.
+- **Two CG programs per structure.** Under `use_jit` the Gauss-Newton phase reuses a pure Gauss-Newton
+  run's compiled `_cg_core` and the exact phase adds one (measured: two on a cold run that switches, none
+  on a repeat, none for a `switch_tau=0` run after a Gauss-Newton trust-region run).
+- **The tracking product** is the exact build's `curvature_quadratic(p)`, the term alone, reported as
+  `switch_pKp` and never added to the row's `pHp`. So the display's `κ = pKp / (pHp − pKp)`, which
+  assumes `pHp` contains `pKp`, is unaffected. The build and the product run eagerly in the host loop, as
+  exact mode's build and `pᵀHp` do.
 
-**Flat slots**. The curvature term is the second fundamental form of the representable set. A slot at maximal
-rank (Tucker rank = mode size, or a TT rank = the product of its neighbours) puts no constraint on its
-matricization (a Tucker slot) or unfolding (a TT slot), so the set is locally open in that slot's directions
-and the term has no component there; at `d = 1` every slot is maximal at once (the set is open in `ℝ^N`). The
-formula needs no special case — the filtered pinvs and the two-hole sum give `Lᵀ K_N L = 0` numerically. The
-manifold `d = 1` geometry's `curvature_precompute` returns `None` purely as a cost shortcut.
+### Masking from the frame (uniform)
+
+On a uniform supercore, a direction's padding multiplies into real slots in the second derivative, so
+the masks decide the answer: an unmasked `θ̂` corrupts the real block by 2.6e3, against 5.5e-17 masked.
+The uniform base point carries the **frame's** `(down, left)` masks, not the point's own, which are a
+strict superset at TT slack (`geometry._uniform_point`), and `θ` and `θ̂` are masked with them. The
+uniform lift factors clip each block at its real dimensions; padded singular values are exactly 0.
+
+### Flat slots
+
+The curvature term is the second fundamental form of the representable set. A slot at maximal rank
+(Tucker rank = mode size, or a TT rank = the product of its neighbours) puts no constraint on its
+matricization (a Tucker slot) or unfolding (a TT slot), so the set is locally open in that slot's
+directions and the term has no component there. At `d = 1` every slot is maximal at once (the set is open
+in `ℝ^N`). The formula needs no special case: the filtered pinvs and the two-hole sum give `Lᵀ K_N L = 0`
+numerically, and a test checks this. The manifold geometry's `curvature_precompute` returns `None` at
+`d = 1` only to save the cost.
 
 ## The canonical zero-point frame (the default Newton reference)
 
-The default Newton reference (`g0_reference='zero'` on the manifolds) is `‖Π𝒥ᵀ(−ω²y)‖` at the zero tensor
-of `x0`'s ranks. At `X = 0` every orthonormal completion is a valid frame and the gradient norm depends on
-the choice, so the library fixes one: `fv_zero_point_frame(frame, groups, seed=ZERO_FRAME_SEED)`.
-Per sharing group `g` (singletons are their own group), with `k_g` its first mode index:
+The default Newton reference (`g0_reference='zero'` on the manifolds) is `‖Π𝒥ᵀ(−ω²y)‖` at the zero
+tensor of `x0`'s ranks. At `X = 0` every orthonormal completion is a valid frame, and the gradient norm
+depends on the choice, so the library fixes one: `fv_zero_point_frame(frame, groups, seed=ZERO_FRAME_SEED)`.
+Per sharing group `g` (a singleton is its own group), with `k_g` its first mode index:
 
 ```
 G   = np.random.RandomState([seed, k_g]).standard_normal((n_g, N_g))
@@ -169,17 +187,17 @@ Q, R = np.linalg.qr(G.T)
 D_g = (Q * sign(diag(R))).T                  # replicated over the group's modes
 ```
 
-and identity-prefix TT cores with `L[d−1] = R[0] = 0`. Three properties, each by construction:
+and identity-prefix TT cores with `L[d−1] = R[0] = 0`. Three properties hold by construction:
 
-- **Rank independence.** Each group draws from its own keyed stream, so a factor never depends on another
-  mode's rank or size (bit-identical when they change).
+- **Rank independence.** Each group draws from its own keyed stream, so a factor never depends on
+  another mode's rank or size (bit-identical when they change).
 - **Nesting.** QR column `j` depends only on draw rows `≤ j`, so level `r`'s factor is exactly the
-  leading-row prefix of level `r + 1`'s — the per-level references along a continuation ladder are taken
-  on nested subspaces.
-- **Layer independence.** The uniform twin `ufv_zero_point_frame` unpacks, builds the same real blocks and
-  packs back (equal to ≤ 3.9e-16), so ragged and uniform runs share one reference; with per-layer LAPACK
-  completions 6 of 16 ragged/uniform pairs drifted, with one reference 0 of 16, and the 44 O2 pairs
-  agree to 3.5e-12.
+  leading-row prefix of level `r + 1`'s: the references along a continuation ladder are taken on nested
+  subspaces.
+- **Layer independence.** The uniform twin `ufv_zero_point_frame` unpacks, builds the same real blocks
+  and packs back (equal to ≤ 3.9e-16), so ragged and uniform runs share one reference. With a LAPACK
+  completion per layer, the references differed by 0.56–1.93× and 6 of 16 ragged/uniform pairs drifted
+  (O2 pairs off by 5.2e-4 and 3.9e-3); with one reference, 0 of 16, and the 44 O2 pairs agree to 3.5e-12.
 
 ```python
 >>> def zero_frame(tucker_ranks, tt_ranks):
@@ -197,111 +215,119 @@ True
 
 ```
 
-**Why Haar, and only for `D`.** The Tucker factor is the only part of the frame that meets the data. Any
-**coordinate-aligned** completion — LAPACK's of a zero core, or an identity prefix — gives a reference of
-**exactly 0** whenever the data have no energy on the leading coordinates; a Haar draw never does
-(seeds 0–5 gave 9.5–24 on such data). The TT cores act on rank indices, which carry no data orientation,
-so identity prefixes are exact and simple. The reference is therefore a **convention**: a deterministic
-data-gradient scale at these ranks, good to an O(1) factor (another seed, or a rotation of the problem,
-moved it by up to ~1.7×), which is harmless for a relative stop. `RandomState`'s legacy stream is
-frozen (NEP 19), so `G` is bit-identical across numpy generations; the QR is reproducible to ~1e-15 across
-BLAS builds. The corewise geometries have no zero-point frame (the zero cores are a critical point, the
-reference would be exactly 0), so their default is the warm start, and the member is optional
-and duck-typed for custom geometries. Alternatives considered: [`deferred_and_rejected.md`](deferred_and_rejected.md).
+**Why Haar, and only for `D`.** The Tucker factor is the only part of the frame that meets the data. A
+coordinate-aligned completion (LAPACK's of a zero core, or an identity prefix) gives a reference of
+**exactly 0** whenever the data have no energy on the leading coordinates; a Haar draw does not (seeds
+0–5 gave 9.5–24 on such data). The TT cores act on rank indices, which carry no orientation of the data,
+so identity prefixes are exact and simple.
+
+The reference is therefore a convention: a deterministic scale of the data gradient at these ranks,
+good to an O(1) factor (another seed, or a rotation of the problem, moved it by up to about 1.7×), which
+is harmless for a relative stop. `RandomState`'s legacy stream is frozen (NEP 19), so `G` is
+bit-identical across numpy versions; the QR is reproducible to about 1e-15 across BLAS builds.
+
+The corewise geometries have no zero-point frame: the zero cores are a critical point, so the reference
+would be exactly 0, and their default is the warm start. The member is optional and duck-typed for
+custom geometries. Alternatives considered: [`deferred_and_rejected.md`](deferred_and_rejected.md).
 
 ## Shared factors
 
-The shared set is the tied parametrization `Φ(Tθ)` (`T` copies each group's factor to its modes), so its
-Hessian is the same formula through a **tied lift** (`sharing.fv_tied_lift_factors`): each group's
-coordinates lift to ONE raw factor direction, `Ḃ_g = M_g^{+ε}[V_{i₁}; …]`, against the stacked-`S` SVD the
-tied projection already uses (the two share `_tied_filtered_solve`, bit-identical), the transpose sums the
-group's copies, and the normal part is taken against the **tied** misfit gradient. A per-mode lift
-represents the same tangent but not a tied direction; the two coincide iff every `S_iᵀ` is square, so the
-tests use **group-ceiling** structures (a group rank above some member's own ceiling `rL·rR`), where the
-per-mode lift is off by 5.6–19 in the quadratic form.
+The shared set is the tied parametrization `Φ(Tθ)` (`T` copies each group's factor to its modes), so
+its Hessian is the same formula through a **tied lift** (`sharing.fv_tied_lift_factors`). Each group's
+coordinates lift to one raw factor direction, `Ḃ_g = M_g^{+ε}[V_{i₁}; …]`, against the stacked-`S` SVD
+the tied projection already uses (the two share `_tied_filtered_solve`, bit-identical); the transpose
+sums the group's copies; and the normal part is taken against the **tied** misfit gradient. A per-mode
+lift represents the same tangent but not a tied direction. The two coincide exactly when every `S_iᵀ` is
+square, so the tests use **group-ceiling** structures (a group rank above some member's own ceiling
+`rL·rR`), where the per-mode lift is off by 5.6–19 in the quadratic form.
 
-- **`s_g` in place of the group modes' own spectra.** The tied lift inverts `M_g`, never a group mode's
-  `S_iᵀ`, so `lift_sigma_min` = min(bond spectra, untied modes' Tucker spectra, each group's `s_g`). A group
-  mode's own spectrum can be tiny at a perfectly regular shared point (a mode barely using a basis row that
-  another member uses fully).
-- **Warm starts (zero-padded).** A zero-padded shared warm start's new `s_g` levels are zero and filter to exactly 0:
-  the gated tied channel gets no curvature, as it gets no first-order motion; the TT variations carry the
-  escape. The group part of the lift stays exact there (a tied tangent's group coordinates lie in the range
-  of `M_g`; 8.8e-16).
-- **The uniform padded `s_g` mask**: see
-  [`sharing_internals.md`](sharing_internals.md#the-uniform-mirror).
-- The shared corewise geometry needs no lift: its exact Hessian is the per-group mean of the plain one
-  (the shared corewise geometry's `project`, a per-group mean, applied to `K θ̂`). The shared retraction's second order is **measured** (O(h²) finite differences),
-  not proven.
+- **`s_g` replaces the group modes' own spectra.** The tied lift inverts `M_g`, never a group mode's
+  `S_iᵀ`, so `lift_sigma_min` is the minimum of the bond spectra, the untied modes' Tucker spectra and
+  each group's `s_g`. A group mode's own spectrum can be tiny at a perfectly regular shared point (a mode
+  barely using a basis row that another member uses fully).
+- **Zero-padded warm starts.** The new `s_g` levels are zero and filter to exactly 0: the gated tied
+  channel gets no curvature, as it gets no first-order motion, and the TT variations carry the way out.
+  The group part of the lift stays exact there (a tied tangent's group coordinates lie in the range of
+  `M_g`; 8.8e-16).
+- **The uniform padded `s_g` mask**: [`sharing_internals.md`](sharing_internals.md#the-uniform-mirror).
+- **The shared corewise geometry** needs no lift: its exact Hessian is the plain one followed by its
+  `project`, a per-group mean, applied to `K θ̂`. The shared retraction's second order is measured
+  (O(h²) finite differences), not proven.
 
 ## The operand-scaled gauge check
 
-`MANIFOLD.norm` / `inner` check that their operands are gauged, relative to a scale. A tangent computed
+`MANIFOLD.norm` and `inner` check that their operands are gauged, relative to a scale. A tangent computed
 directly (a projection, a gradient) is measured against its own coordinate norm. A tangent built by
-arithmetic carries its operands' scale — `max(‖a‖, ‖b‖)` for `a ± b`, `|c|·‖a‖` for scalar `*` and `/`,
-per `K + C` element, recursively, through `stack_tangents` — as a **floor** under its own norm,
-`max(own, scale)`: never stricter than the self-relative check (replacing it would false-fail chains of
-sums). The motivating case is the finite-difference check of a Hessian, `M.norm(H_fd − hessian(p))`, whose
-operands agree to 1e-8 but each carry a 1e-16-relative gauge violation. The scale rides the cached
-`gauge_residual` slot, never a dataclass field (the classes hold only their cores), is recorded only in safe
-mode and eagerly, and is not pytree state (a jit round-trip measures self-relative again). Backend:
-`tv_gauge_residual(frame, variations, scale=None)` / `utv_gauge_residual`.
+arithmetic carries its operands' scale (`max(‖a‖, ‖b‖)` for `a ± b`, `|c|·‖a‖` for scalar `*` and `/`, per
+`K + C` element, recursively, through `stack_tangents`) as a **floor** under its own norm, `max(own, scale)`.
+It is never stricter than the self-relative check; replacing the self-relative scale would false-fail
+chains of sums.
 
-Recorded limits, both accepted: dividing an FD quotient by `2h` divides the recorded scale too, so
-`M.norm(H_fd − hessian(p))` certifies the gauge only to `1e-9·‖grad‖/(2h)` (≈ 1.6e6·‖Hp‖ at `h = 1e-5`); to
-certify a computed tangent's gauge, check that tangent (documented in
-[`../numerical_contracts.md`](../numerical_contracts.md)). And a safe-mode leaf `±` now computes both
-operand norms eagerly (55 → 314 µs at 3.2k dof); the optimizers run on backend `.data` and are unaffected.
-Follow-ups (not built): carry the scale through `normalized` / `sum_tangents` / `unstack_tangents`, and a
+The case it serves is the finite-difference check of a Hessian, `M.norm(H_fd − hessian(p))`, whose
+operands agree to 1e-8 while each carries a gauge violation of 1e-16 relative. The scale rides the cached
+`gauge_residual` slot, not a dataclass field (the classes hold only their cores); it is recorded only in
+safe mode and eagerly, and it is not pytree state (after a jit round trip the check is self-relative
+again). Backend: `tv_gauge_residual(frame, variations, scale=None)` and `utv_gauge_residual`.
+
+Two limits, both accepted:
+
+- Dividing an FD quotient by `2h` divides the recorded scale too, so `M.norm(H_fd − hessian(p))`
+  certifies the gauge only to `1e-9·‖grad‖/(2h)` (about 1.6e6·‖Hp‖ at `h = 1e-5`). To certify a computed
+  tangent's gauge, check that tangent ([`../numerical_contracts.md`](../numerical_contracts.md)).
+- A safe-mode `±` of two leaves computes both operand norms eagerly (55 → 314 µs at 3.2k dof). The
+  optimizers run on backend `.data` and are unaffected.
+
+Not built yet: carrying the scale through `normalized`, `sum_tangents` and `unstack_tangents`, and a
 `UT3Tangent.__truediv__` (ragged has `/`, uniform does not).
 
 ## The trust region (Steihaug–Toint)
 
-One CG body serves both step controls: the state carries `radius` and `boundary`; with
-`radius = inf` it is the plain CG bit for bit on eager numpy. Steihaug stops on the boundary on
+One CG body serves both step controls: its state carries `radius` and `boundary`, and with
+`radius = inf` it is the plain CG, bit for bit on eager numpy. Steihaug stops on the boundary at
 nonpositive curvature or when the next iterate would leave the region; a boundary stop is not a
-truncation (`cg_truncated` excludes it). One trial `retract(p)` per row, accepted on `ρ > 0.1`; the radius
-rules and constants (0.1 / 0.25 / 0.75, ¼‖p‖, 2Δ, `Δ_max = 10⁴Δ0`, `Δ0` the GN Cauchy length) ship as
-module constants. A descent-guard step with scale < 1 counts as a boundary step for the 2Δ rule.
-`pHp` is `gn_quadratic(p) + curvature_quadratic(p)` with ONE two-hole (`== lm.quadratic(p)`). The floors
-are checked only after a rejection (an accepted step never stops the run): `objective_floor` when
-`|pred| ≤ 10·ε·(‖ω⊙y‖·‖ω⊙r‖ + |f|)` with `ε = np.finfo(residual dtype).eps` (host-side, dtype-only),
-then `trust_region_floor` (`Δ < 10⁻¹²·Δ0`); the resolution is `_objective_resolution`, which the switch's
-rounding gate reads too, at a hundred times this floor. A rejected trial keeps `x` and its local model, so the
-row *after* it — at the same point, since each row describes `x` *before* its step — re-uses the rejected
-row's error tables; the display reuses them only when that row was rejected **and** `info.lm is` its model
-(a callback shared across continuation levels never prints a stale table).
+truncation (`cg_truncated` excludes it).
 
-## Facts the design rests on
+Each row makes one trial `retract(p)`, accepted when `ρ > 0.1`. The radius rules and constants (0.1,
+0.25, 0.75; `¼‖p‖`; `2Δ`; `Δ_max = 10⁴Δ0`; `Δ0` the Gauss-Newton Cauchy length `‖g‖³/⟨g, H_GN g⟩`) are the
+module constants `_TR_*` in `backend/optimization/optimizers.py`. A descent-guard step with scale < 1
+counts as a boundary step for the `2Δ` rule. `pHp` is `gn_quadratic(p) + curvature_quadratic(p)` with one
+two-hole (`== lm.quadratic(p)`).
 
-Measurements behind the design (the evidence behind each row is summarized in
-[`verification_records.md`](verification_records.md); the living guarantees are
-`tests/backend/test_curvature.py`, `tests/backend/test_uniform_curvature.py`, the exact oracle sweep and
-the dispatch tests).
+The floors are checked only after a rejection (an accepted step never stops the run). First
+`objective_floor`, when `|pred| ≤ 10·res`, where `res = _objective_resolution(lm, ρ)` is the oracle's
+`f_resolution`, `ε(‖y‖_M‖r‖_M + |f|)` for least squares, plus `ε|ρ|`, with `ε` read off the dtype of `f`.
+Then `trust_region_floor`, when `Δ < 10⁻¹²·Δ0`. The switch's rounding gate reads the same resolution, at a
+hundred times this floor.
 
-| claim | measured |
-|---|---|
-| exact matches FD to 5–6 digits at a small bond σ ∈ {1e-2, 1e-3, 1e-4}; the validity radius is ~σ and the Hessian is indefinite there | the FD tests draw points with `σ_min > 1e-3` by predicate |
-| float32 cancellation in the curvature term is benign | — |
-| `N ≡ 0` at `d = 1` and at maximal rank | tested (no special case) |
-| uniform `MANIFOLD` at `d = 1` already raised in the optimizers | unchanged |
-| the corewise zero reference is identically 0 | the warm-start default there |
-| the zero reference moves ≤ 1.6–1.7× under a mode rotation; a nonzero start's `‖g‖` is invariant | "good to an O(1) factor" |
-| per-layer zero references broke the O2 ragged/uniform pairing (5.2e-4 / 3.9e-3) | the canonical frame (below) |
-| the probe-derivative two-hole (orders 0–3, `K ∈ {(2,), (2,3)}`, `C ∈ {(), (2,)}`, d ∈ {4, 3, 1}) = the block sum | ≤ 1.0e-15 (apply/entries derivatives ≤ 7e-16; an independent dense oracle 9.7e-16) |
-| shared, sharing `(0,0,1)`: the tied lift satisfies `dΦ[Lv] = Ev`; the exact form matches FD along the shared retraction at O(h²) | lift 5.3e-16 (through `local_model`: 4.7e-16); FD ratios 4.0 / 4.25 |
-| θ and θ̂ masked on entry → real block exact; an unmasked θ̂ corrupts it | 5.5e-17; unmasked 2.6e3 |
-| the T/S transforms hold at the manifold frame, fail at the corewise one | ≤ 9.5e-16; 6.2 |
-| `‖X‖² = Σσ(S_0)² = Σσ(T_i)²` | ≤ 1.4e-15 |
-| the masking rule on a real `UniformTuckerTensorTrain` | 5.5e-17; mutation 2.6e3 |
-| probe derivatives, order 2, ω = `[1, .5, .25]`, restart rank 2 → 3, 5 % noise: GN + Armijo 39 steps / 130 hvps; exact + TR 8 / 23 at power 1.0, 10 / 28 at 0.5, 0 rejected | seeded |
-| the TR floor rule on both degenerate cases → `objective_floor` | tested |
-| the rate test's rates (plain `apply`; a GN warm-up of 15 steps with `g0_reference='warm_start'`): GN ratios 0.56–0.68; exact power 1.0 `e_{k+1}/e_k² ≤ 0.92`; power 0.5 `e_{k+1}/e_k^{1.5}` 0.43–0.98 in `[1e-6, 1e-1]` | through the library: 0.917 with the warm-start warm-up (the zero-reference warm-up moves it to 0.941 — drift of the warm-up's end point, not the kernels); the rate test itself is re-based on probe derivatives |
-| the uniform frame's down / left masks ⊆ the point's; a strict subset at TT slack | why the base point carries the frame's masks |
-| every step with `|pred| > 1e3·res` has `|1 − ρ| ≤ 1e-3` | the rate test's step criterion |
-| the frame argument reaches the real extent; numpy float32 → float64 residual | — |
-| g₀ interplay on the probe-derivative restart above: zero 7.01e4 vs warm start 2.07e4; GN 36 vs 39 steps; exact + TR 9/27 vs 10/28 (power 0.5), 7/24 vs 8/23 (1.0); COREWISE zero reference 0.0; `g0norm_newton=0.0` used to raise `ZeroDivisionError` | — |
-| full exact + TR from non-minimal points, no reduction: Tucker slack 20 outer / 4 rejected / 78 CG iterations (one Hessian-apply each; the per-step `pᵀHp` is extra) → 2.6e-9; TT slack 34 / 9 / 272 → 2.2e-12; the same counts from the minimal-rank tensor; `ε = 0` ≡ `1e-6‖X‖` | reproduced **exactly** by the library on plain `apply`; `apply_derivatives` order 1: 17/4/56, 31/10/240 |
-| per-layer LAPACK zero references diverge 0.56–1.93×; 6 / 16 pairs drift; with one reference 0 / 16 | — |
-| the canonical frame is valid at d = 1, 3, 4 and shared; layer-independent to ≤ 3.9e-16; rank-independent, nested (error 0.0 over r = 1…7); 44 O2 pairs agree to 3.5e-12 | tested |
-| on data with no energy on the leading coordinates, aligned completions give exactly 0; Haar seeds 0–5 give 9.5–24 | tested |
+A rejected trial keeps `x` and its local model. Each row describes `x` before its step, so the row after a
+rejection is at the same point and reuses the rejected row's error tables. The display reuses them only
+when that row was rejected **and** `info.lm is` its model, so a callback shared across continuation
+levels never prints a stale table.
+
+## Testing
+
+The tests that guard this code are `tests/backend/test_curvature.py`,
+`tests/backend/test_uniform_curvature.py`, the exact oracle sweep `tests/oracle_sweeps/sweep_exact.py`
+and the dispatch tests. Their reference values come from four oracles that share no code with the
+two-hole:
+
+| Oracle | Where | Checks |
+|---|---|---|
+| the block sum: embed `(θ, θ̂)` in a doubled-rank train `Y` whose `i`-th diagonal block carries `θ̂_i`, run the one-hole corewise transpose at `Y`, read back the blocks | `tests/backend/_curvature_oracles.py` | each two-hole, exactly; a central finite difference of the one-hole agrees to its resolution |
+| `jax.jvp` of the shipped corewise transpose along `θ̂` | `tests/test_dispatch.py`, `TestCurvatureJvpOracle` | each two-hole, float64, 1e-12 |
+| the extrinsic Weingarten form through the parametrization's exact Jacobians, dense | `tests/oracle_sweeps/sweep_exact.py` | the whole Hessian, every kind × geometry × representation × sharing |
+| a finite difference along the retraction | `test_curvature.py` | `⟨p, Hp⟩` |
+
+Facts worth knowing before writing a test here:
+
+- **A finite difference needs a step scaled with the smallest lift singular value.** Near a small bond
+  σ (1e-2 to 1e-4) the exact Hessian matches FD to 5–6 digits, but the quadratic model is valid only on a
+  radius of about σ, and the Hessian is indefinite there. `_fd_step` in `test_curvature.py` takes
+  `h = 0.05·min(σ_min, 1)`.
+- **Float32 cancellation in the curvature term is benign** (measured).
+- **A step's `ρ` is meaningful only above the resolution.** Every step with `|pred| > 10³·res` had
+  `|1 − ρ| ≤ 10⁻³`; the rate test uses this as its step criterion.
+- **The trust-region floors**: both degenerate cases end in `objective_floor`, and a test checks it.
+- **The rates, the seeded convergence counts and the cost measurements** are in
+  [`verification_records.md`](verification_records.md#the-exact-riemannian-hessian-202630), with what an
+  `apply_derivatives` rate test would need (a start drawn by predicate: one seed was genuinely indefinite).

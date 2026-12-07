@@ -1,139 +1,102 @@
-# Rank masks — the decision record (why they exist, and why boolean)
+# Rank masks: why they exist, and why they are boolean
 
-> The consolidated mask decision record, in two parts: **why the masks exist at all** (they cannot
-> be dropped — they are the functional rank constraint that makes variable-rank optimization work),
-> and **why the representation is boolean masks rather than integer ranks** (the closure argument,
-> the honest ledger, and the rejected alternatives). The user-facing "how masks behave" story is
-> `docs/uniform_masks_vs_ranks.md`. Pairs with `docs/uniform_ranks_and_varieties.md` (what the
-> object represents), `numerical_contract_catalog.md` (the minimal-rank audit),
-> `uniform_svd_prefix_orthogonalization.md`, and `uniform_pytree_composition.md`.
+For someone who wonders whether the uniform layer's masks could be dropped, or stored as integer
+ranks, position lists or float weights: usually someone weighing a simplification. How the masks
+behave, for a user, is [`../uniform_masks_vs_ranks.md`](../uniform_masks_vs_ranks.md); what a
+stacked uniform T3 represents is [`../uniform_ranks_and_varieties.md`](../uniform_ranks_and_varieties.md).
 
-## Part I — why the masks exist (and why "just inflate to uniform rank" fails)
+## Why the masks cannot be dropped
 
-### What the masks do
+### What they do
 
-A uniform Tucker tensor train pads each edge to a common size `R` — so a whole *stack* of T3s can live in
-one array, `lax.scan`-friendly — and marks slots `[0, rank)` real with a prefix mask (canonically; gappy
-after `+`, Part II). The real rank may
-differ **per edge and per stack element**: that is the *determinantal variety* — fixed shape, ranks that
-vary (`docs/uniform_ranks_and_varieties.md`). In the tangent / optimization layer the masks **name the real
-slots**; whatever lies in a variation's padded slots is not part of the tangent, so a step stays within the
-real rank.
+A uniform Tucker tensor train pads each edge to a common size, so that a whole stack of T3s lives in
+one array that `lax.scan` can sweep. A mask marks which slots of each edge are real: canonically the
+prefix `[0, rank)`, gappy after `+`. The real rank may differ per edge and per stack element: fixed
+shape, ranks that vary, which is the determinantal variety. In the tangent and optimization layer
+the masks name the real slots: what lies in a variation's padded slots is not part of the tangent,
+so a step stays within the real rank.
 
-### Why variable ranks matter
+Variable ranks are what the layer is for in fitting. A good fit may want a small rank on one edge
+and a large one on another; one rank everywhere either underfits or fits noise at extra cost. Rank
+continuation starts low and grows ranks edge by edge ([`../rank_continuation.md`](../rank_continuation.md),
+`examples/fit_varied_rank_tensor_newton_cg.py`). All of it needs an optimizer that holds the ranks
+where they were put.
 
-Real data rarely wants one rank everywhere. A good T3 fit may need a small rank on one edge and a large
-one on another; forcing a single rank either **underfits** (rank too low — accuracy left on the table) or
-**overfits** (rank too high — fitting noise, wasting compute). *Rank continuation* exploits exactly this:
-start low and grow ranks edge-by-edge under a conditioning criterion
-(`docs/rank_continuation.md`, `examples/fit_varied_rank_tensor_newton_cg.py`). All of it presumes you can
-hold ranks at chosen, possibly-varied values — i.e. that the optimizer **respects the rank structure**.
+### The tempting simplification, and why it fails
 
-### The tempting simplification — and why it fails
-
-The minimal-rank audit (`numerical_contract_catalog.md`, empirically verified against the dense oracle)
-found that **no manifold operation requires minimal rank**: `inner`/`norm` need only an orthonormal,
-gauged frame; `project`/`transport`/gauge need only orthonormality; `retract` is valid on a non-minimal
-frame. Equivalently, for a **given** tangent vector, inflating its ranks to the padded size (orthonormally
-completing the frame, zero-extending the variations) leaves every operation's result unchanged:
+No manifold operation requires minimal rank ([`numerical_contract_catalog.md`](numerical_contract_catalog.md),
+checked against the dense oracle): `inner` and `norm` need an orthonormal, gauged frame;
+`project`, `transport` and the gauge need orthonormality; `retract` is valid on a non-minimal frame.
+So for a **given** tangent vector, inflating its ranks to the padded size (completing the frame
+orthonormally, extending the variations by zeros) changes no result:
 
 ```
 op(inflate(tangent)).to_dense()  ==  op(tangent).to_dense()
 ```
 
-So why not drop the masks entirely, work on the padded supercores, and treat every slot as real? It would
-be a large simplification — no static structure in the jit cache key, so the per-step-recompile problem
-would vanish for the tangent layer.
+Why not drop the masks, then, and treat every padded slot as real? There would be no static
+structure in the `jit` key at all.
 
-**Because optimization does not operate on a fixed tangent — it computes a new one (the gradient) every
-step.** At a rank-deficient frame the projected gradient generally **has content in the padded
-("completion") directions** — moving there *increases* the rank. The masks say that content is not part of
-the tangent. Drop them and the gradient grows every edge toward the common padded rank `R`: you lose rank
-control and overfit — the precise failure the variable-rank feature exists to prevent.
+Because optimization does not act on a fixed tangent: it computes a new one, the gradient, at every
+step. At a rank-deficient frame the projected gradient generally has content in the padded
+(completion) directions, and moving along them raises the rank. The masks say that content is not
+part of the tangent. Without them every edge grows toward the padded size, and the rank control that
+variable-rank fitting depends on is gone. The maskless equivalence holds, but only for operations on
+a fixed tangent: the masks are a rank constraint, not bookkeeping.
 
-So the maskless equivalence is genuine, but only for **operations on a fixed tangent**. The masks are not
-bookkeeping; they are a **functional rank constraint** that makes variable-rank fitting work. Keeping them
-is the deliberate choice.
+### What keeping them costs, and how it is paid
 
-### The cost of keeping masks, and how it is paid
+Masks are static structure, carried in jax `aux_data` and so in the `jit` cache key. Rebuilt at
+every optimization step, they would risk a recompile at every step. Two choices remove that cost:
 
-Masks are static structure, so they ride in jax `aux_data` and become part of the `jit` cache key — which
-*risks a recompile* every time the frame is rebuilt (i.e. every optimization step). Two design choices
-remove that cost:
+- **SVD-based orthogonalization** puts the real content in the leading slots, so the masks come out
+  the same prefix at every step at a fixed rank
+  ([`uniform_svd_prefix_orthogonalization.md`](uniform_svd_prefix_orthogonalization.md)).
+- **Value-hashed mask holders** key the cache on the mask contents, so a rebuilt but identical
+  holder is a cache hit ([`uniform_pytree_composition.md`](uniform_pytree_composition.md)).
 
-- **SVD-based orthogonalization** places the real content in the leading slots, so the masks come out a
-  **deterministic prefix** — bit-identical every step at fixed rank
-  (`uniform_svd_prefix_orthogonalization.md`).
-- **Value-hashed mask holders** key the `jit` cache on mask *content*, so a rebuilt-but-identical holder
-  is a cache hit (`uniform_pytree_composition.md`).
+Together: no recompile within a fixed-rank stage, and one when the ranks change, as at a
+rank-continuation step.
 
-Together: **no recompile within a fixed-rank stage; a recompile only when the ranks genuinely change**
-(e.g. a rank-continuation step) — which is correct, and rare.
+## Why boolean masks, not integer ranks
 
-## Part II — why boolean masks rather than integer ranks (the representation decision)
+The rank structure has to be stored: a padded core cannot tell its own rank, since a real slot may
+be numerically zero and a padded slot may hold junk. The question is the format.
 
-### The two candidate representations
+- **Boolean edge masks** (the choice): for each edge, a 0/1 vector over the padded size marking the
+  real slots; equivalently, a diagonal projector onto the real subspace.
+- **Integer ranks**: the counts (`tucker_ranks`, `tt_ranks`), with a prefix mask `arange(pad) < k`
+  rebuilt when needed. This assumes the real block is always the prefix `[0, k)`.
 
-The rank metadata of a uniform T3 must be *stored*, not derived: a padded core cannot tell you its
-rank (a "real" slot may be numerically zero; a padded slot may carry garbage). The question is the
-*format*:
+The two agree only while every mask is a prefix, and the operations T3 algebra is made of do not
+keep it so: `+` concatenates masks, and a weights' `kronecker` takes their Kronecker product, and
+both leave gaps (the examples are in the user page). Boolean masks are closed under these
+operations with no data movement. Integer ranks are not: restoring the prefix after each `+` means
+gathering each stack element's data to the top-left, a different movement per element, which is the
+irregularity the uniform layout exists to avoid. Carrying the positions instead would reinvent the
+mask. In that sense the mask is the smallest state the operations preserve, while the integer rank
+is the smallest per object.
 
-- **(a) Boolean edge masks** (chosen): for each edge, a 0/1 vector over the padded size marking
-  which slots are real. Equivalently, a diagonal **projector** onto the real subspace.
-- **(b) Integer rank arrays**: store the counts (`tucker_ranks`, `tt_ranks`) and rebuild a prefix
-  mask `arange(pad) < k` on demand. This presumes the real block is always the **prefix** `[0, k)`.
+| Representation | Closed under `+`, `kronecker` | Same shape across the stack | Host-static | Notes |
+|---|---|---|---|---|
+| **boolean mask array** (chosen) | yes: concatenation, Kronecker | yes: the padded size | yes | used directly in the masking products; rank is `mask.sum(-1)` |
+| integer rank counts | no: a count cannot denote a gap | yes | yes | reads directly as the stratum of the variety, and is trivially canonical; but every `+` needs a per-element compaction |
+| lists of real positions | yes | no: lengths differ per element | yes | a sparse mask; ragged across the stack, so it would be padded and masked again |
+| tuples of bools | yes | yes | yes | hashable, but boxed: materialized for every product, slower eager and larger stacked; a bool array hashes by its bytes just as well |
+| float mask doubling as edge weights | n/a | n/a | no | mixes structure (static aux, not differentiated, defines the rank) with a parameter (traced leaf, differentiated, scales the contraction); autodiff would differentiate the "mask" and a gradient step would corrupt it. Weights are a separate object ([`weighted_internals.md`](weighted_internals.md)) |
 
-These coincide *only* if every mask is prefix-contiguous — and the natural operations do not
-preserve prefix-contiguity (the concat/Kronecker gap examples are in the user doc). The **boolean
-algebra of subsets** (under disjoint union and product) is *closed* under exactly the operations
-T3 algebra is made of; the **integers-as-prefixes** representation is not: every `+` (and a
-weights' `kronecker`) breaks the prefix invariant, and the only way to restore it is to gather/scatter the data to the
-top-left. In the stacked setting that compaction is *ragged per element* — precisely the
-irregularity the uniform layout exists to avoid. Read this way, the mask is "more minimal" in the
-sense that matters: it is the **minimal state the operations preserve**. The integer rank is
-minimal *per object*, but only stays valid if you continuously renormalize positions — i.e. pay
-for data movement, or secretly re-derive the positions (reinventing the mask).
+The one advantage of the integer and tuple forms, hashing by value for `jit` cache hits, can be had
+on the boolean mask by hashing its bytes. A rank count alone would not be a sufficient key: two
+gappy masks with equal counts but different positions are different computations.
 
-### Honest pros and cons
+What the choice costs:
 
-**Boolean masks (a):**
-- ✅ Closed under ⊕/⊗ (concatenate / Kronecker); zero data movement. The composition niceties
-  (add → concat masks, multiply → Kronecker masks, sweep → apply masks) are consequences, not
-  coincidences.
-- ✅ Directly usable in the masking einsums.
-- ✅ Minimal in the operationally relevant sense (state the algebra preserves).
-- ➖ The rank is implicit (`mask.sum(-1)`), so it reads less directly than an integer field.
-- ➖ A mask can sit in a non-canonical or meaningless pattern that `validate` cannot cheaply vet —
-  like minimal rank, `validate` does not check it.
-- ➖ Masks do not prevent rank growth under arithmetic (`+` adds ranks).
+- The rank is implicit (`mask.sum(-1)`), so it reads less directly than an integer field.
+- A mask can hold a non-canonical or meaningless pattern that `validate` cannot cheaply vet; like
+  minimal rank, `validate` does not check it.
+- Masks do not prevent rank growth under arithmetic: `+` adds ranks, as on the ragged layer.
 
-**Integer ranks (b):**
-- ✅ Smallest per object; reads literally as the *stratum label* of the determinantal variety.
-- ✅ Trivially the canonical form.
-- ➖ **Not closed**: every `+` (and a weights' `kronecker`) requires a per-stack-element compaction to restore the prefix —
-  ragged data movement — or it must carry positions anyway, which is the mask.
+## Host numpy
 
-### Other representations considered (and why they're off the map)
-
-Each fails one of the required properties — **closure under ⊕/⊗**, **uniform shape across the
-stack**, and (for jit) **host-static** (`uniform_pytree_composition.md`):
-
-| representation | closed under +/× | uniform shape across stack | notes |
-|---|---|---|---|
-| **bool mask (dense array)** ✅ chosen | ✅ concat / Kronecker | ✅ fixed padded size | the working representation; rank reported as `mask.sum(-1)` |
-| integer rank **counts** | ❌ gappy ⇒ per-element compaction | ✅ | a count can't denote a gap; compaction is ragged data movement on every operation |
-| hot-**position** lists / "hot rank" tuples | ✅ position arithmetic | ❌ varying length ⇒ ragged | a *sparse* mask; per-element lengths differ ⇒ jagged, defeating the uniform layout (you'd pad+remask — reinvent the mask) |
-| **bool tuples** (vs arrays) | ✅ | ✅ | value-hashable, but non-contiguous/boxed ⇒ must materialize for the multiply; slower eager, worse stacked memory; no win over a bool array (which can be value-hashed via its bytes) |
-| **float** mask doubling as edge **weights** | — | — | conflates *structure* (static aux, non-differentiable, defines rank, value-neutral) with a *parameter* (traced leaf, differentiable, scales the contraction, value-affecting): opposite jax treatment, and autodiff would silently differentiate — and a grad step corrupt — the "mask." Weights are a separate concept |
-
-The bool mask is the unique fixed point: **closed ∧ uniform-shaped ∧ host-static.** The one
-attractive property of the integer/tuple forms — value-based hashing for jit-cache hits — is real
-but *separable*: get it on the bool mask via a byte hash (`uniform_pytree_composition.md`).
-(Caveat: a rank *count* is an insufficient cache key off canonical form — two gappy masks with
-equal counts but different positions are different computations — so the value hash keys on the
-mask bytes; in canonical form the count suffices.)
-
-### Host numpy
-
-Masks are host numpy because their values are read on the host under `jit`
-([`uniform_pytree_composition.md`](uniform_pytree_composition.md)).
+The masks are host numpy arrays because their values are read on the host under `jit`:
+[`uniform_pytree_composition.md`](uniform_pytree_composition.md#why-the-masks-are-host-numpy).

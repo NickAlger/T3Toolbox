@@ -1,38 +1,40 @@
-# Refactoring and rename methodology
+# Renaming and moving
 
-Mechanics for renames, module moves, and file re-shelving in this codebase; each item comes from a
-real mistake. [`naming_rules.md`](naming_rules.md) says what to know about names; this note says *how*.
+For someone about to rename a function, module or file, or move a module between folders. What to
+know about the names themselves (which parts of a name carry meaning) is in
+[`naming_rules.md`](naming_rules.md); this page is about doing the change without breaking anything.
 
-## Before you start
+## The goal
 
-- **Exhaustive inventory first.** Grep every inbound reference to the tokens/files you will
-  touch — code, tests, docstrings, docs prose, `CLAUDE.md`, `dev/` — before changing anything. For
-  a file move, plan the reference sweep from the inventory: build failures find only some of the
-  references.
-- **Inventory BOTH import forms**: `import x.y as z` *and* `from x import y as z`. A missed
-  `from`-alias once silently broke the uniform seam.
-- **Plan longest-token-first substitution order**, so substring collisions cannot fire; renames
-  of bare names that other layers share must be **word-bounded and module-scoped**.
-- **A module move must respect the folder strata**: `tests/test_import_graph.py` checks that a module
-  imports only from its own folder and the ones above it.
+A rename is done when every reference to the old name has changed and nothing else has. Several
+kinds of reference are invisible to a find-and-replace on the token; each hazard below has broken
+something here.
 
-## During the rename
+## Before you start: the inventory
 
-- **Frontend-method collisions need scoped renames.** Many backend names double as frontend
-  method names (`apply_corewise_transpose`, `retract`, `rank_adjustment_sweep`); those need
-  *qualified* (alias-scoped) renames, with bare renames only inside the defining module — a blind
-  bare rename mangles the frontend.
-- **Substring module names need lookbehinds** (`t3_svd` ⊂ `ut3_svd`).
-- **`getattr(module, 'name')` string references are invisible to token renames** — the suite
-  catches them, loudly; expect and fix them rather than being surprised.
-- **Slash-glob prose** (`t3_probe/apply/entries`) and **brace-glob docstrings**
-  (`probing.{a,b,c}_*`) never match a token sweep — find and fix them by hand.
+Grep every reference to the names and files you will touch (code, tests, docstrings, doc pages,
+`CLAUDE.md`, `dev/`) before changing anything, and plan the sweep from that list. A failing build or
+test finds only some of the references; prose and docstrings fail nothing.
 
-## Running the checks
+| What a plain token sweep misses | Example | How to catch it |
+|---|---|---|
+| An import alias | `import x.y as z` and `from x import y as z` both rename the module locally; a missed `from`-alias once silently broke the ragged/uniform seam | Inventory both import forms |
+| A name inside a longer name | `t3_svd` inside `ut3_svd` | Match whole words (`\bt3_svd\b` does not match inside `ut3_svd`), and substitute the longest tokens first |
+| A frontend method with the same name | the method `x.rank_adjustment_sweep()` beside `t3_rank_adjustment_sweep`; `retract` on every geometry and tangent class | Rename bare names only inside the defining module, and qualified (`module.name`) references elsewhere |
+| A string reference | `getattr(m, 'tv_%s' % kind)` in `tests/test_sampling_typed.py` | The tests fail loudly on these; expect them |
+| Globbed prose | `t3_probe/apply/entries`, `probing.{a,b,c}_*` | By hand: read the inventory |
 
-- `pytest ... | tail` reports the *pipe's* exit status, not pytest's — use `set -o pipefail`, or
-  capture the status directly.
-- Leave tracked files alone while tests run: a run on a tree that is changing checks neither version.
-- The docs build with `sphinx -W` (zero warnings) is what catches missed cross-references after a
-  change to docstrings, doc pages, or file locations.
-- Two editors on one file lose each other's edits; different files in parallel is fine.
+A module that moves must still import only from its own folder and the folders above it
+(`tests/test_import_graph.py` checks this).
+
+## Checking the result
+
+- **The docs build** with warnings as errors (`python -m sphinx -W --keep-going -b html docs
+  docs/_build/html`, as in CI) is what finds missed cross-references in docstrings and doc pages.
+  The test suite does not look there.
+- **Read the test's exit status, not the pipe's.** `pytest ... | tail` reports `tail`'s status, so a
+  failing run looks green. Use `set -o pipefail`, or capture the status directly.
+- **Leave the tree alone while tests run.** A run over files that are changing checks neither
+  version.
+- **One editor per file.** Two agents editing the same file lose each other's edits; different files
+  in parallel are fine.

@@ -47,15 +47,15 @@ see below).
 it operates on (`t3_sharing_residual`, `ut3_tucker_factors_shared`, `fv_shared_frame_data`,
 `ufv_share_tucker_variations`). A *feature* is not a family.
 
-The founding disambiguation example: `fv_to_t3(index, frame, variations)` materializes ONE
-indexed term of the pair, while `tv_to_t3(frame, variations)` is the efficient SUM of all
-terms — distinct math on the same data, told apart by the prefix alone.
+What the prefix tells apart: `fv_to_t3(index, frame, variations)` materializes ONE indexed term
+of the pair, while `tv_to_t3(frame, variations)` is the efficient SUM of all terms. Different
+mathematics on the same data, told apart by the prefix alone.
 
 ## Polymorphism: two patterns
 
-The backend does two things here.
+The backend serves the two layers in one of two ways.
 
-- **One function for both layouts.** Older chain functions accept ragged **or** uniform operands and
+- **One function for both layouts.** Some functions accept ragged **or** uniform operands and
   dispatch internally (`is_ndarray` on the input — a tuple of cores is ragged, one stacked supercore is
   uniform), under the unadorned ragged name with no `u`-twin. The `tt_` chain family is like this
   (`tt_reverse`, `tt_squash_tails`, `tt_left_orthogonalize` serve both layers — `utt_` is reserved but
@@ -148,10 +148,10 @@ which layer you are holding.
     `x.has_shared_tucker_factors(sharing)`, `W.has_shared_tucker_weights(sharing)`. One that takes a
     tolerance or a spec argument is a **method**; a pure derived property (`has_minimal_ranks`) is a
     **property**.
-  - **Backend: `<family>_<subject>_<predicate>`, adjective last.** The family prefix must come first
+  - **Backend: `<family>_<subject>_<predicate>`, adjective last.** The family prefix comes first
     (that is the whole grammar), so `t3_is_...` would read badly and bury the subject. Hence
     `t3_tucker_factors_shared`, `ut3_tucker_weights_shared`, `fv_weights_consistent`
-    (`ranks.frame_has_minimal_ranks` is an older exception). The paired *residual* — the continuous quantity the boolean
+    (`ranks.frame_has_minimal_ranks` is an exception). The paired *residual* — the continuous quantity the boolean
     thresholds — takes the same stem with `_residual` (`t3_sharing_residual`,
     `fv_tied_variations_residual`), and both keep the stack.
 - **`_hessian`** — the derivative of the same-stem corewise transpose along raw core directions:
@@ -193,9 +193,10 @@ $J^m$ precedent) with running index $t = 0, \dots, m$ and binomial split $\binom
 The orthogonal representation of a tangent space (`T3Frame`, the `fv_`/`ufv_` families) is
 deliberately **not** called a basis. "Basis" implies minimality — a linearly independent spanning
 set — and the orthogonal representation does **not** require minimal ranks: at a non-minimal-rank
-point it is *overcomplete*, and the library supports that on purpose (see the numerical-contracts
-material: minimal rank is a precondition for essentially nothing). "Frame" is the idiomatic term in
-manifold optimization for exactly this kind of possibly-redundant orthogonal spanning system.
+point it is *overcomplete*, and the library supports that on purpose: minimal rank is a
+precondition of nothing
+([`numerical_contracts.md`](numerical_contracts.md#minimal-ranks-the-settled-verdict)). "Frame" is
+the idiomatic term in manifold optimization for exactly this kind of possibly-redundant orthogonal spanning system.
 
 ## Cataloged exceptions (deliberate)
 
@@ -241,7 +242,7 @@ manifold optimization for exactly this kind of possibly-redundant orthogonal spa
 ## Intended asymmetries (uniform vs ragged)
 
 Where a uniform class or method offers **less surface** than its ragged twin, the gap is a design
-decision, not an unfinished port — do not read these as TODOs:
+decision, not an unfinished port:
 
 - **`UT3Tangent` has no `save`/`load`/`to_vector`/`from_vector`** (all four exist on `T3Tangent`).
   A varying-rank uniform stack has no single flat-vector signature to reconstruct from; jax-native

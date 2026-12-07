@@ -5,8 +5,8 @@
 GARBAGE in every junk entry, read the real parts back, and check that a uniform frame's junk is exactly zero.
 
 Ported from the research prototype ``uniform_testing.py`` (maintainer-local research repo). The garbage is written
-into arrays of the clean layout's own shape and order (``testing_strategy.md``: bitwise invariance needs equal
-layouts).
+into arrays of the clean layout's own shape and order (numpy orders a reduction's sums by stride, so equal layouts
+keep the real entries comparable).
 """
 import numpy as np
 

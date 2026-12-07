@@ -308,7 +308,7 @@ Notes:
 - **Bare `𝒥` / `𝒥ᵀ`, no gauge projector.** The tangent methods are the bare single-sample Jacobian and
   its adjoint. The full Riemannian operators factor as **`J = 𝒥 ∘ Π`** and **`Jᵀ = Π ∘ 𝒥ᵀ`**, where
   `Π = MANIFOLD.project` projects onto gauged variations. Compose `Π` yourself: take the
-  gradient as `MANIFOLD.project(op_transpose(r, …, sum_over_probes=True))`.
+  gradient as `MANIFOLD.project(op_transpose(r, …, sum_over_samples=True))`.
 - **`sum_over_probes`** (transpose only): `False` (primary) keeps the probe stack `W` — one
   tangent per sample; `True` sums it — the Gauss-Newton data-misfit gradient `Jᵀr` (a single tangent
   when `W` is the only extra stack). See [`batching_and_stacking.md`](batching_and_stacking.md) §11.
@@ -317,7 +317,7 @@ Notes:
 
 For the least-squares objective `f(X) = ½‖S(X) − y‖²` on the fixed-rank manifold, with `S` any of the
 three operations, the matrix-free Riemannian gradient
-`g = MANIFOLD.project(op_transpose(r, …, sum_over_probes=True))` and the Gauss-Newton
+`g = MANIFOLD.project(op_transpose(r, …, sum_over_samples=True))` and the Gauss-Newton
 Hessian `H V = (𝒥ᵀ 𝒥 V)` gauged were checked end-to-end at an orthogonal, minimal-rank frame: the
 adjoint identity holds exactly, gradients match finite differences along the retraction, and the
 Gauss-Newton Hessian is symmetric PSD, for all three operators (the recorded verification numbers:

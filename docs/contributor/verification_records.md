@@ -1,8 +1,10 @@
 # Verification records
 
-Recorded numerical evidence behind claims the user docs state qualitatively. These are lab-notebook
-entries: the numbers are from the referenced verification runs, and the corresponding automated
-tests are the living guarantee. The run records are archived in the repository's `dev/archive/`.
+The numbers behind claims the user docs and the internals pages state qualitatively, for someone who
+wants the evidence for a claim, or who is about to change a default or a kernel and wants to know
+what was measured before. Each entry is a record of a run, dated by the release it measured; some
+kernels have since been replaced, as noted where it matters. What guards the behaviour today is the
+automated tests each section names. The run records are archived in the repository's `dev/archive/`.
 
 ## The three sampling transposes are Riemannian-compatible
 
@@ -23,7 +25,7 @@ suites (`tests/test_fitting.py`, `tests/test_manifold.py`).
 
 ## The exact Riemannian Hessian (2026.3.0)
 
-(Stated qualitatively in `../fitting_and_optimization.md` §4.12; the design and the facts table are
+(Stated qualitatively in `../fitting_and_optimization.md` §4.12; the design and the testing notes are
 [`curvature_internals.md`](curvature_internals.md).) The measurements below come from the implementation's
 verification runs, on the 2026.3.0 kernels; the sampling engine has since replaced those kernels. The automated guarantees are
 `tests/backend/test_curvature.py`, `tests/backend/test_uniform_curvature.py`, the exact oracle sweep

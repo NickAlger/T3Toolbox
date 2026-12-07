@@ -163,9 +163,9 @@ auto-formatter, would remove.
 
 ### Signature comments
 
-The trailing `#` on an argument or a return is a **type**: it says what Python's annotations cannot
-(a shape, a length, a range, a host-only array, which part of a plain tuple this is). It is written
-for people, who read a signature as a table when they jump to a definition.
+The trailing `#` on an argument or a return is a **type**: it carries the part of what the thing is
+that Python's annotations cannot express, such as its shape, the space it lives in, or which axes
+are jets. It is written for people, who read a signature as a table when they jump to a definition.
 
     def tt_zipper_left_to_right(
             coresA:  typ.Sequence[NDArray],  # len=d, elm_shape=C+(rAi, ni, rA(i+1))
@@ -180,7 +180,7 @@ for people, who read a signature as a table when they jump to a definition.
 - **One signature at a time.** A change touches the signatures it needs to. Restyling others is
   work of its own.
 
-The grammar and the rule for long signatures: `docs/contributor/signature_style.md`.
+Examples and judgement calls: `docs/contributor/signature_style.md`.
 
 ### Other conventions
 

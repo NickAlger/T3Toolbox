@@ -4,7 +4,7 @@ How T3Toolbox fits a fixed-rank Tucker tensor train to **sampled** data — appl
 and their symmetric directional derivatives — by minimizing the least-squares misfit `½‖S(x) − y‖²`.
 This is the user reference: the structure (what the pieces are), the usage (how to drive it), and
 the design properties you can rely on. (The implementation-side rationale — memory tradeoffs,
-einsum paths, deferred work — is [`contributor/fitting_internals.md`](contributor/fitting_internals.md).)
+regularization, deferred work — is [`contributor/fitting_internals.md`](contributor/fitting_internals.md).)
 
 ---
 
@@ -1254,6 +1254,6 @@ repo, maintainer-local):
   [`rank_continuation.md`](rank_continuation.md) (growing ranks during a fit),
   [`sharing.md`](sharing.md) (the shared-factor geometries), [`weighting.md`](weighting.md) (edge
   weights and the Grasedyck–Kramer tangent metric).
-- **Implementation rationale** (memory tradeoffs, einsum paths, deferred work):
+- **Implementation rationale** (memory tradeoffs, regularization, deferred work):
   [`contributor/fitting_internals.md`](contributor/fitting_internals.md); for the exact Hessian (the lift,
   the two-hole sweeps, the masking rules, the measurements) [`contributor/curvature_internals.md`](contributor/curvature_internals.md).

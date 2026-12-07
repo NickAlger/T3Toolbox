@@ -1,16 +1,21 @@
 # Numerical contracts: precondition or caveat, and why
 
-The user page [`../numerical_contracts.md`](../numerical_contracts.md) lists, surface by surface, what
-safe mode checks and what is only a caveat, with the minimal-rank evidence. This page gives the rule
+For someone adding a numerical check to an operation, or deciding whether a property such as
+orthogonality, gauge or minimal rank should be checked at all. The user page
+[`../numerical_contracts.md`](../numerical_contracts.md) lists, surface by surface, what safe mode
+checks and what is only a caveat, with the minimal-rank evidence. This page gives the distinction
 behind those tables, the reasons for the less obvious entries, and how a check is written.
 
-## The rule
+## Precondition or caveat
 
-- **Precondition**: the operation is undefined or numerically wrong without the property. Safe mode
-  checks it and raises; `safety.unsafe()` and a jax trace skip it.
-- **Caveat**: the operation is valid and correct as computed; the property only governs what the
-  result means (e.g. "this coordinate inner product equals Hilbert–Schmidt"). It is documented and
-  never checked, because checking it would reject legitimate use.
+- **Precondition**: without the property the operation is undefined or its numbers are wrong. Safe
+  mode checks it and raises; `safety.unsafe()` and a jax trace skip it.
+- **Caveat**: the operation is valid as computed; the property only governs what the result means
+  (e.g. "this coordinate inner product equals Hilbert–Schmidt"). It is documented, not checked,
+  because a check would reject legitimate use.
+
+The question to ask of a property is therefore not "is it usually true here?" but "is the result
+wrong without it?".
 
 The common trap: orthogonality and gauge are **caveats** for a raw coordinate inner product (valid on
 any frame; they only make it equal HS). So `T3Tangent.corewise_inner` checks only same-frame and
@@ -46,12 +51,25 @@ orthogonal frame and gauged operands, and `MANIFOLD.norm` the last two.
 
 ## Writing a check
 
-- Checks live in the **frontend only**. The backend offers the checkers and residual functions and runs
-  none of them; a raw-`.data` user guards with the same public checkers.
-- The pattern: `if safety.checks_active(*operand_data):` then
-  `safety.require(<checker>(atol=safety.effective_rtol(*operand_data)).all(), msg)`. `checks_active`
-  is false in unsafe mode and inside a trace; `effective_rtol` picks `rtol_jax` (looser; jax runs
-  float32 by default) when any operand is a jax array, else `rtol_numpy`.
+`ManifoldGeometry.norm` (`manifold.py`) shows the whole pattern:
+
+```python
+if safety.checks_active(t.frame.data, t.variations.data):
+    atol = safety.effective_rtol(t.frame.data, t.variations.data)
+    safety.require(t.frame.is_orthogonal(atol=atol).all(),
+                   'ManifoldGeometry.norm is the Hilbert-Schmidt metric and requires an '
+                   'orthogonal frame. Use T3Tangent.corewise_norm, or run in unsafe mode.')
+    safety.require(t.is_gauged(atol=atol).all(),
+                   'ManifoldGeometry.norm requires gauged variations. Gauge via '
+                   'ManifoldGeometry.project / project_oblique, use T3Tangent.corewise_norm, '
+                   'or run in unsafe mode.')
+```
+
+- **The frontend checks; the backend does not.** The backend offers the checkers and residual
+  functions and runs none of them; a raw-`.data` user guards with the same public checkers.
+- **`checks_active` first**, so the condition is not even computed in unsafe mode or inside a trace.
+  `effective_rtol` picks `rtol_jax` (looser; jax runs float32 by default) when any operand is a jax
+  array, else `rtol_numpy`. A good message names the way out (the unchecked variant, or unsafe mode).
 - **Checkers are per stack element** (a verdict of shape `stack_shape`), so a precondition reduces with
   `.all()`. The structural `has_minimal_ranks` is a scalar in the ragged layer
   ([`batching_and_stacking.md`](../batching_and_stacking.md) §9).

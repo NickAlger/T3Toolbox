@@ -1,22 +1,20 @@
 # Verifying a fixed-rank T3-SVD: error *and* rank checks
 
-A short note on how the test suite checks a Tucker-tensor-train SVD (T3-SVD: truncate a tensor `X`
-to a fixed-rank T3 `X̃`, with the ranks chosen from `rtol`/`atol` and/or hard caps). The method
-combines a generalized Oseledets error bound with a rank upper bound proved by a projection argument.
-The combination — in particular *which ranks each check uses* — is the subtle part, and getting it
-wrong produces a rare, input-dependent test failure.
+For someone writing or changing a test of a truncation (`t3svd`, `t3svd_dense`, or a variant such
+as the shared T3-SVD), or reading the bound a docstring cites. A T3-SVD truncates a tensor `X` to a
+T3 `X̃`, with the ranks chosen from `rtol`/`atol` and/or hard caps. The tests check it with two
+bounds: a generalization of Oseledets' error bound, and a rank bound proved by a projection
+argument. Which ranks each bound is evaluated at is the subtle part: getting it wrong gives a test
+that fails rarely, on particular inputs.
 
 ## Why two checks
 
-A correct truncation must be both **accurate** and **parsimonious**:
-
-1. **Accuracy** — `X̃` approximates `X` to within the requested tolerance.
-2. **Parsimony** — `X̃` uses ranks no larger than necessary for that tolerance.
-
-Neither alone suffices: a routine that returns `X` unchanged (maximal ranks) passes any accuracy
-check; a routine that returns `0` (rank 1) passes any rank check. So we check both. The trap is that
-the two checks are linked through the ranks, and if the accuracy bound is evaluated at the wrong ranks
-a faulty routine can borrow slack from one check to pass the other (see the last section).
+A correct truncation is both **accurate** (`X̃` is within the requested tolerance of `X`) and
+**parsimonious** (it uses no more rank than that tolerance needs). Neither check alone catches a
+wrong routine: returning `X` unchanged (maximal ranks) passes any accuracy check, and returning `0`
+passes any rank check. The two are linked through the ranks, and if the accuracy bound is evaluated
+at the wrong ranks, a faulty routine can borrow slack from one check to pass the other (last
+section).
 
 ## Notation
 
@@ -27,7 +25,7 @@ Work per stacked slice (batch axes drop out). `X ∈ ℝ^{N₁×···×N_d}`; `
 - **Tucker matricizations** `X_[i]`, `i = 1..d`: mode-`i` matricization `N_i × ∏_{j≠i} N_j`; its
   singular values `σ_[i]` govern the Tucker rank `n_i`.
 - `X̃`: the routine's output, with **chosen** ranks `r̂_k` (TT) and `n̂_i` (Tucker).
-- Threshold `τ = max(rtol·‖·‖, atol)`.
+- Threshold `τ`: the truncation threshold, defined in §2.
 
 ## 1. Accuracy check (Oseledets bound, generalized to T3)
 
@@ -108,20 +106,21 @@ user max-rank cap; both preserve the inequality.)
 >     assert n̂_i ≤ ρ
 > ```
 
-## The consistency pitfall (the bug this prevents)
+## Keep the two checks decoupled
 
-The two checks must use ranks consistently:
+- The **accuracy** bound (Algorithm 1) uses the **chosen** ranks `r̂`: only that gives a true upper
+  bound on `‖X − X̃‖`.
+- The **rank** bound (Algorithm 2) uses the **optimal** ranks `ρ`: the projection argument certifies
+  `r̂ ≤ ρ`.
 
-- The **accuracy** bound (Alg. 1) uses the **chosen** ranks `r̂` — this is the only choice that yields a
-  true upper bound on `‖X − X̃‖`.
-- The **rank** bound (Alg. 2) uses the **optimal** ranks `ρ` — the projection argument certifies `r̂ ≤ ρ`.
+Evaluating the accuracy bound at `ρ` instead, to do both in one pass, is tempting and wrong. Where
+the sequential truncation's `r̂_k` differs from `ρ_k` (a singular value sitting near `τ`), the bound
+at `ρ_k` can be smaller than the true error, and accuracy fails spuriously on a small fraction of
+inputs. Kept apart (error at `r̂`, rank at `ρ`), the test is both correct and a real guard against
+inflated ranks.
 
-It is tempting to compute the accuracy bound at the optimal ranks `ρ` instead (doing both in one pass).
-That is wrong: when the sequential truncation's chosen `r̂_k` differs from `ρ_k` — which happens at a
-singular value sitting near `τ` — the bound evaluated at `ρ_k` can be *smaller* than the true error,
-so accuracy fails spuriously on a small fraction of inputs. Keeping the two checks decoupled (error at
-`r̂`, rank at `ρ`) is what makes the test both correct and a genuine guard against inflated ranks.
+For the shared (grouped) T3-SVD the rank bound carries over to each group's concatenated
+matricization `[X_(i_1) | ... | X_(i_k)]`, with the relative threshold scaled by `sqrt(k)`; the
+statement and proof sketch are in the docstring of `_t3svd_shared` (`backend/algebra/t3_svd.py`).
 
----
-
-*See `tests/test_tucker_tensor_train.py::test_t3svd` and `::test_t3svd_dense` for the implementation.*
+The implementation: `tests/test_tucker_tensor_train.py`, `test_t3svd` and `test_t3svd_dense`.

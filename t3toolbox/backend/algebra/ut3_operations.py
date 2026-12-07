@@ -210,7 +210,7 @@ def ut3_absorb_weights(
     and slot ``i`` of the weight, so garbage can never mix into a real slot. Garbage padding in gives
     garbage padding out, which the equivalence contract declares don't-care
     (``docs/uniform_equivalence_contract.md``). Do not add a defensive entry-mask: it would be dead work,
-    and masking is a separate concern from weighting (``docs/contributor/weighted_internals.md`` §2).
+    and masking is a separate concern from weighting (``docs/contributor/weighted_internals.md``, "Masking and weighting are kept apart").
 
     **Precondition (structural; NOT enforced here):** ``weights``' masks must equal ``x``'s masks --
     :py:func:`ut3_weights_consistent`. Ragged catches a rank mismatch as a loud einsum shape error, but
@@ -387,7 +387,7 @@ def ut3_kronecker_weights(
 
     Note there is currently **no uniform Hadamard** (``ut3_add`` exists; ``ut3_mult`` does not), so this
     op ships verified against the ragged oracle but without a uniform core-combine partner -- see
-    ``docs/contributor/weighted_internals.md`` §3.
+    ``docs/contributor/weighted_internals.md``, "concatenate and kronecker".
     """
     xnp, (tkA, ttA), (tkB, ttB), (tkmA, ttmA), (tkmB, ttmB) = _weight_pair_backend(weights_A, weights_B)
 
