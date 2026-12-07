@@ -11,11 +11,18 @@
 # costs compute minutes rather than wall-clock waiting.
 name: tests
 
+# WHEN IT RUNS: on a push to any branch, unless the push changes nothing outside dev/ (working notes: nothing there
+# is imported, tested or built, so such a push cannot change a result here); and by hand (the "Run workflow" button,
+# or `gh workflow run tests.yaml --ref <branch>`). It is triggered by pushes, not by pull requests, because a
+# pull request's path filter looks at everything the pull request changes, not at the latest push: a long-lived
+# branch would never be skipped. Two consequences. A pull request from a FORK gets no run (add a `pull_request`
+# trigger if one arrives). And when the last push to a branch touched only dev/, its head commit has no checks: `main`
+# requires them, so run the workflow by hand on the branch before merging.
 on:
   push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+    branches: [ '**' ]
+    paths-ignore: [ 'dev/**' ]
+  workflow_dispatch:
 
 concurrency:
   group: tests-${{ github.ref }}

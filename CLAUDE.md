@@ -10,7 +10,8 @@ notably bigger or stranger, the line is being read past its purpose: say so.
 Pure-Python (NumPy + optional JAX) library for **Tucker tensor trains (T3)** — a Tucker
 decomposition whose central core is stored as a tensor train.
 
-- Repo: `github.com/NickAlger/T3Toolbox`. Branch `main`, direct commits.
+- Repo: `github.com/NickAlger/T3Toolbox`. `main` is the released or release-ready library, and changes only by
+  pull request. Work happens on a branch, pushed often: a push there is a backup, not an endorsement.
 - Authors: Nick Alger, Blake Christierson.
 - Env: pure-Python (numpy + optional jax), **forward-compatible across numpy 1.22↔2.x and
   jax 0.4.30↔0.10**. Run tests/scripts with the project's env Python and `PYTHONPATH=$PWD`; the optax
@@ -268,7 +269,7 @@ there. For uniform code, `docs/contributor/testing_strategy.md` says what to che
 with ragged.
 
 Checking is in proportion to the change. While working, run the tests the change can reach.
-`dev/refactor/tools/run_gate.sh -n 4 affected` chooses them by coverage: the tests and docstring examples
+`dev/refactor/tools/run_gate.sh affected` (with `-n N` for N workers) chooses them by coverage: the tests and docstring examples
 that executed a function changed since they last ran (seconds for a leaf function, about half the suite
 for one the core stands on); add `docs-check`, a minute, when docs or docstrings changed. The full suite
 takes about a quarter of an hour on four workers (longer the first time, while jax's compiled programs
