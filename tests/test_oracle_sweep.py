@@ -15,10 +15,10 @@ TWO TIERS (Nick's ruling, 2026-08-25: no coverage is dropped from what gates a r
   (the tag checklist) in addition to the always-on tier. Nothing the review matrix covered ever
   stops being enforced; only higher-order optimizer-trajectory crossings move off the per-commit path.
 
-Optimizer subset rule (pairwise coverage of the review's bug distribution -- 2-way interactions +
-degeneracy classes): keep a case iff (a) base options at d=3 (every geometry x kind pair), or
-(b) manifold-unshared at both d (every kind x order x weight x regularizer pair and every d x factor
-pair), or (c) probe_derivatives at d=3 (every geometry x weight/regularizer pair on the richest kind).
+Optimizer subset (pairwise coverage of the review's bug distribution -- 2-way interactions): 27 of the 176
+configurations, each run ragged and uniform, chosen so that every pair of values of two factors (d, geometry, kind,
+weight, regularizer) that occurs in the full matrix occurs in one of them; the test checks that it does. (A greedy
+covering design.)
 
 EXCLUDED ops (harness defect, not library defect): the six ``u_*_corewise[_derivatives]_transpose
 (_vs_ragged)`` checks were broken in the review harness itself -- their real-block slicing uses the
@@ -120,20 +120,43 @@ class TestO2ModelOracleSweep(unittest.TestCase):
         self.assertEqual(sweep_models.failures, [])
 
 
+_M, _C, _SM, _SC = ('manifold', False), ('corewise', False), ('manifold', True), ('corewise', True)
+_PAIRWISE = {   # (d, (geometry, shared), kind, weight, regularizer): every 2-way pair of the full matrix
+    (3, _M, 'apply', 'none', False), (3, _C, 'probe', 'mode', True), (2, _M, 'apply_derivatives', 'order', True),
+    (2, _C, 'probe_derivatives', 'matrix', False), (3, _SM, 'entries_derivatives', 'order', False),
+    (2, _SM, 'entries', 'none', True), (3, _SC, 'probe_derivatives', 'matrix', True), (2, _SC, 'probe', 'mode', False),
+    (3, _C, 'apply_derivatives', 'none', False), (2, _SC, 'entries_derivatives', 'none', True),
+    (3, _M, 'entries', 'none', False), (2, _C, 'apply', 'none', True), (3, _M, 'probe', 'none', False),
+    (3, _M, 'probe_derivatives', 'none', False), (3, _C, 'entries_derivatives', 'order', False),
+    (3, _SM, 'probe', 'mode', False), (3, _SM, 'probe_derivatives', 'order', False),
+    (3, _SC, 'apply_derivatives', 'order', False), (3, _M, 'probe', 'mode', False),
+    (3, _M, 'entries_derivatives', 'none', False), (3, _M, 'probe_derivatives', 'matrix', False),
+    (3, _C, 'entries', 'none', False), (3, _SM, 'apply', 'none', False),
+    (3, _SM, 'apply_derivatives', 'none', False), (3, _SM, 'probe_derivatives', 'matrix', False),
+    (3, _SC, 'apply', 'none', False), (3, _SC, 'entries', 'none', False)}
+
+
+def _configuration(key):    # a sweep case's key without its representation (ragged / uniform) and its order (kind's)
+    d, _rep, geom_name, shared, kind, _order, wspec, regspec = key
+    return (d, (geom_name, shared), kind, wspec, regspec)
+
+
 def _optimizer_subset(key):
-    d, _rep, geom_name, shared, kind, order, wspec, regspec = key
-    base = (wspec == 'none' and not regspec)
-    return ((d == 3 and base)
-            or (geom_name == 'manifold' and not shared)
-            or (d == 3 and kind == 'probe_derivatives'))
+    return _configuration(key) in _PAIRWISE
 
 
 class TestO2OptimizerOracleSweep(unittest.TestCase):
     def test_pairwise_subset(self):
+        import itertools
         import sweep_optimizers
         sweep_optimizers.failures.clear()
-        sweep_optimizers.main(case_filter=_optimizer_subset)
+        offered = []                                    # every key of the full matrix passes through the filter
+        sweep_optimizers.main(case_filter=lambda key: offered.append(key) or _optimizer_subset(key))
         self.assertEqual(sweep_optimizers.failures, [])
+        pairs = lambda configs: {(i, c[i], j, c[j]) for c in configs for i, j in itertools.combinations(range(5), 2)}
+        full = {_configuration(key) for key in offered}
+        self.assertEqual(len(full), 176)
+        self.assertEqual(pairs(_PAIRWISE & full), pairs(full))
 
     @unittest.skipUnless(os.environ.get('T3TOOLBOX_SLOW_TESTS'),
                          'full optimizer matrix: set T3TOOLBOX_SLOW_TESTS=1 (required at release)')

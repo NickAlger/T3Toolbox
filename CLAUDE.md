@@ -267,7 +267,8 @@ there. For uniform code, `docs/contributor/testing_strategy.md` says what to che
 with ragged.
 
 Checking is in proportion to the change. While working, run the tests the change can reach; the
-full suite takes about half an hour and is for the end of a change with wide reach. If a result
+full suite takes about a quarter of an hour on four workers (longer the first time, while jax's compiled
+programs are cached on disk) and is for the end of a change with wide reach. If a result
 looks off, dig in or say so: a passing weak test is not evidence.
 
 Tests are `unittest` classes in `tests/`, seeded per test and independent of order. Run them with

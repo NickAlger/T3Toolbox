@@ -7,20 +7,26 @@
 #   run_gate.sh stop LOGDIR                                       end a detached run and everything it started
 #
 # The steps, always in this order, strictly one after another:
-#   suite               pytest tests/ -q                      (with -n N when N > 1)
+#   suite               pytest tests/ -q                      (with -n N --dist worksteal when N > 1)
 #   doctest-modules     pytest --doctest-modules t3toolbox -q
 #   doctest-quickstart  python -m doctest docs/getting_started.rst
 #   doctest-pages       python -m doctest on every docs/*.md and docs/contributor/*.md except doctest_style.md
 #   examples            every examples/*.py, each must exit 0
-#   sphinx              python -m sphinx -W --keep-going -b html docs LOGDIR/sphinx_html
-# One more step, never part of the default list, run only when named (the slices that need it say so: P16, P17, P20):
+#   sphinx              python -m sphinx -W --keep-going -j 3 -b html docs LOGDIR/sphinx_html
+# Two more steps, never part of the default list, run only when named:
+#   docs-check          python -m sphinx -W --keep-going -b dummy docs ...: sphinx reads every page and resolves every
+#                       link, and writes no HTML. About a minute, against several for `sphinx`; it finds broken page
+#                       and API links and duplicate descriptions, and cannot see a fault that only arises while
+#                       writing HTML. For a change that touches docs or docstrings, between full builds.
 #   slow                the slow tier, a release-gate step (CLAUDE.md), always serial:
 #                       T3TOOLBOX_SLOW_TESTS=1 pytest tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py \
 #                           tests/test_sampling_uniform.py -q   (the last since K5: the junk matrix value by value)
 #
 # Options:
-#   -n N        test workers for `suite` and `quick` (default 1 = plain pytest, no xdist). P0_BASELINE.md says what
-#               is safe on the agents' machine. The other steps are single-process.
+#   -n N        test workers for `suite` and `quick` (default 1 = plain pytest, no xdist). 4 is the measured choice
+#               on the maintainer's laptop (4 physical cores, 13 GB; 2026-12-07): more workers are no faster. It is
+#               safe there because tests/conftest.py releases jax's memory above a limit; before that, 2 was the most
+#               that fitted. `sphinx` uses 3 processes (the machine's cap); the other steps are single-process.
 #   -t SECONDS  a time limit for each step (each example, in `examples`); 0, the default, is no limit. A step that
 #               reaches it is ended with its whole process tree and counts as FAIL ("stopped at the time limit").
 #   -l LOGDIR   where the logs go (default: a fresh directory under /tmp, printed first). Each step writes
@@ -58,7 +64,7 @@ REPO="$(cd "$HERE/../../.." && pwd)"
 TIMED="$HERE/timed.py"
 LOCK=/tmp/t3toolbox_gate.lock
 ALL_STEPS="suite doctest-modules doctest-quickstart doctest-pages examples sphinx"
-KNOWN_STEPS="$ALL_STEPS slow"                               # slow runs only when named, and last
+KNOWN_STEPS="suite doctest-modules doctest-quickstart doctest-pages docs-check examples sphinx slow"   # docs-check and slow run only when named
 export PYTHONPATH="$REPO"
 
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -254,7 +260,7 @@ pytest_counts() {            # the last line of a pytest -q log that carries the
   grep -E '(passed|failed|error|skipped|no tests ran)' "$1" | tail -1 | sed -E 's/^=+ *//; s/ *=+$//; s/ in [0-9.]+s.*$//'
 }
 
-xdist_args() { if [ "$WORKERS" -gt 1 ]; then echo "-n $WORKERS"; fi; }
+xdist_args() { if [ "$WORKERS" -gt 1 ]; then echo "-n $WORKERS --dist worksteal"; fi; }   # worksteal: the suite has a few very long tests
 
 # ---------------------------------------------------------------- the steps
 
@@ -317,10 +323,20 @@ step_examples() {            # every example runs even if one fails, as in CI; o
   record examples "$nfailed" "$n examples, $nfailed failed$( [ -n "$failed" ] && echo ":$failed")"
 }
 
+step_docs-check() {          # what sphinx reads and resolves, with no HTML written
+  local had_autoapi=0; [ -e docs/autoapi ] && had_autoapi=1
+  rm -rf "$LOGDIR/docs_check_out" "$LOGDIR/docs_check_doctrees"
+  timed docs-check python3 -m sphinx -W --keep-going -b dummy -d "$LOGDIR/docs_check_doctrees" docs "$LOGDIR/docs_check_out"
+  local code=$?
+  [ "$had_autoapi" = 0 ] && rm -rf docs/autoapi
+  rm -rf "$LOGDIR/docs_check_out" "$LOGDIR/docs_check_doctrees"
+  record docs-check $code "$(grep -c -E '(WARNING|ERROR|CRITICAL):' "$LOGDIR/docs-check.log") warning/error line(s)"
+}
+
 step_sphinx() {
   local had_autoapi=0; [ -e docs/autoapi ] && had_autoapi=1
   rm -rf "$LOGDIR/sphinx_html" "$LOGDIR/sphinx_doctrees"
-  timed sphinx python3 -m sphinx -W --keep-going -b html -d "$LOGDIR/sphinx_doctrees" docs "$LOGDIR/sphinx_html"
+  timed sphinx python3 -m sphinx -W --keep-going -j 3 -b html -d "$LOGDIR/sphinx_doctrees" docs "$LOGDIR/sphinx_html"
   local code=$?
   [ "$had_autoapi" = 0 ] && rm -rf docs/autoapi
   record sphinx $code "$(grep -c -E '(WARNING|ERROR):' "$LOGDIR/sphinx.log") warning/error line(s)"
