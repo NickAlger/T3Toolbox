@@ -451,7 +451,8 @@ class TestTheEngineTypeColumn(Fixture):
                 self.assertIn(kind, self.VOCABULARY)
                 self.assertEqual(index == 'mode', kind in ('Y*', 'Y flipped'))      # the data space is on the modes
                 self.assertEqual(size.startswith('('), kind == 'X*')                  # a block has a core's shape
-                self.assertEqual('tilde' in name and kind != 'X*', kind.endswith('flipped'))
+                flipped = ('tilde' in name or name == 'JtJp_seed') and kind != 'X*'        # a tilde, or the seed
+                self.assertEqual(flipped, kind.endswith('flipped'))
 
     def engine(self, kind, base_name, order, names):
         directions = dict(variations=self.variations,

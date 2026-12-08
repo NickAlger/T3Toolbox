@@ -43,7 +43,7 @@ import test_sampling_corewise as tsc
 TOL = 1e-10
 ZERO = ('xi_tilde', 'mu_tilde', 'xi_tilde_dot', 'mu_tilde_dot')
 FRAME_ONLY = ('nu', 'eta', 'nu_tilde', 'eta_tilde', 'xi_U_dot', 'mu_R_dot')   # the R and U bases: no corewise name
-WITH_K = ('xi_U_dot', 'mu_R_dot', 'nu_L_dot', 'eta_D_dot', 'Jp', 'Jp_norm_sq', 'JtJp', 'xi_dot', 'mu_dot',
+WITH_K = ('xi_U_dot', 'mu_R_dot', 'nu_L_dot', 'eta_D_dot', 'Jp', 'Jp_norm_sq', 'JtJp_seed', 'JtJp', 'xi_dot', 'mu_dot',
           'nu_L_tilde_dot', 'eta_D_tilde_dot', 'V_tilde_dot', 'H_tilde_dot', 'Kp',
           'nu_dot', 'eta_dot', 'nu_tilde_dot', 'eta_tilde_dot')
 
@@ -53,10 +53,11 @@ def names(call):
 
 
 def element(name, value, k, lead):
-    """Element ``k`` of the stack of directions: the apply kind's ``Jp`` is one array, its ``K`` after ``lead``."""
+    """Element ``k`` of the stack of directions: the apply kind's ``Jp`` and ``JtJp_seed`` are one array each, their
+    ``K`` after ``lead``."""
     if name not in WITH_K:
         return value
-    if name == 'Jp':
+    if name in ('Jp', 'JtJp_seed'):
         return np.take(value, k, axis=lead)
     return tsv.element(name, value, k, lead)
 
@@ -244,10 +245,10 @@ class TestTheStartNode(unittest.TestCase):
         self.assertEqual(sv._deps(rows['mu', frozenset()]), ('L', 'xi'))         # 'ones' is not a node
         twin = rows['_Jp.nu_tilde', frozenset()]
         self.assertEqual((twin.start, twin.carries_K, sv._deps(twin)),
-                         ('_Jp.w_tilde', True, ('R', 'xi', '_Jp.w_tilde')))
+                         ('JtJp_seed', True, ('R', 'xi', 'JtJp_seed')))
         corewise = {rule.name: rule for rule in sv._GRAPHS['apply', '_corewise']}
         self.assertEqual((corewise['nu_tilde'].reads, corewise['nu_tilde'].start), (('L', 'xi'), 'w_tilde'))
-        self.assertEqual(corewise['_Jp.nu_tilde'].start, '_Jp.w_tilde')
+        self.assertEqual(corewise['_Jp.nu_tilde'].start, 'JtJp_seed')
         names_ = [rule.name for rule in sv._closure('apply', ('nu_tilde',), frozenset(), frozenset({'y', '_manifold'}))]
         self.assertEqual(names_, ['xi', 'mu', 'z', 'r', 'w_tilde', 'nu_tilde'])        # the seed, through the start
         # apply's own start node is neither dropped nor renamed on a corewise point; later rows whose start node is

@@ -797,7 +797,7 @@ class T3Tangent(common.ExplicitEquality):
 
         Examples
         --------
-        Adjoint identity ``<z, J v> = <J^T z, v>`` (sum over probes):
+        Adjoint identity ``<c, J v> = <J^T c, v>`` (sum over probes):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
@@ -807,33 +807,33 @@ class T3Tangent(common.ExplicitEquality):
         >>> frame, _ = bvf.t3_orthogonal_representations(x)
         >>> v = t3m.MANIFOLD.randn(frame)
         >>> ww = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))
-        >>> z = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))
+        >>> c = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))
         >>> Jv = v.probe(ww)
-        >>> JTz = t3m.T3Tangent.probe_transpose(frame, ww, c=z)
-        >>> lhs = float(np.sum([np.sum(a * b) for a, b in zip(z, Jv)]))
-        >>> print(bool(abs(lhs - float(JTz.corewise_inner(v))) < 1e-9))
+        >>> JTc = t3m.T3Tangent.probe_transpose(frame, ww, c=c)
+        >>> lhs = float(np.sum([np.sum(a * b) for a, b in zip(c, Jv)]))
+        >>> print(bool(abs(lhs - float(JTc.corewise_inner(v))) < 1e-9))
         True
 
         Without summing, the result is a tangent-stacked T3Tangent (the tangent stack = the probe stack ``W``):
 
-        >>> JTz_batch = t3m.T3Tangent.probe_transpose(frame, ww, c=z, sum_over_samples=False)
-        >>> print(JTz_batch.tangent_stack_shape, JTz_batch.frame_stack_shape)
+        >>> JTc_batch = t3m.T3Tangent.probe_transpose(frame, ww, c=c, sum_over_samples=False)
+        >>> print(JTc_batch.tangent_stack_shape, JTc_batch.frame_stack_shape)
         (2,) ()
 
         With a ``K``-stacked ``c`` (``W + K + C``), the tangent batch ``K`` is carried through:
 
-        >>> zb = tuple(np.random.randn(2, 3, N) for N in (10, 11, 12))  # W=(2,), K=(3,), C=()
-        >>> print(t3m.T3Tangent.probe_transpose(frame, ww, c=zb).tangent_stack_shape)
+        >>> cb = tuple(np.random.randn(2, 3, N) for N in (10, 11, 12))  # W=(2,), K=(3,), C=()
+        >>> print(t3m.T3Tangent.probe_transpose(frame, ww, c=cb).tangent_stack_shape)
         (3,)
-        >>> print(t3m.T3Tangent.probe_transpose(frame, ww, c=zb,
+        >>> print(t3m.T3Tangent.probe_transpose(frame, ww, c=cb,
         ...                                     sum_over_samples=False).tangent_stack_shape)  # W + K
         (2, 3)
 
         ``sum_over_samples=True`` is exactly the probe-stack (``W``) sum of the ``False`` result:
 
-        >>> kept   = t3m.T3Tangent.probe_transpose(frame, ww, c=z, sum_over_samples=False)   # W stays
-        >>> summed = t3m.T3Tangent.probe_transpose(frame, ww, c=z)                          # W summed
-        >>> V_sum  = tuple(np.sum(c, axis=0) for c in kept.variations.tucker_variations)  # sum the W axis
+        >>> kept   = t3m.T3Tangent.probe_transpose(frame, ww, c=c, sum_over_samples=False)   # W stays
+        >>> summed = t3m.T3Tangent.probe_transpose(frame, ww, c=c)                          # W summed
+        >>> V_sum  = tuple(np.sum(a, axis=0) for a in kept.variations.tucker_variations)  # sum the W axis
         >>> err = max(float(np.linalg.norm(a - b))
         ...           for a, b in zip(V_sum, summed.variations.tucker_variations))
         >>> print(bool(err < 1e-9))

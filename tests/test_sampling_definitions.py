@@ -72,7 +72,8 @@ NAMES = {
     'dot, raw form':    ('xi_dot', 'mu_dot'),
     'tilde':            ('xi_tilde', 'mu_tilde', 'nu_tilde', 'eta_tilde', 'nu_L_tilde', 'eta_D_tilde'),
     'tilde-dot':        ('xi_tilde_dot', 'mu_tilde_dot', 'nu_L_tilde_dot', 'eta_D_tilde_dot'),
-    'outputs':          ('z', 'r', 'Jp', 'g', 'JtJp', 'Kp', 'V_tilde', 'H_tilde', 'V_tilde_dot', 'H_tilde_dot'),
+    'outputs':          ('z', 'r', 'Jp', 'g', 'JtJp_seed', 'JtJp', 'Kp', 'V_tilde', 'H_tilde', 'V_tilde_dot',
+                         'H_tilde_dot'),
     'sums':             ('f', 'r_block_sumsq', 'Jp_norm_sq'),
 }
 ALL_NAMES = tuple(name for group in NAMES.values() for name in group)
@@ -80,7 +81,7 @@ BOND_NAMES = ('mu', 'nu', 'nu_L', 'mu_R_dot', 'nu_L_dot', 'mu_dot', 'mu_tilde', 
               'mu_tilde_dot', 'nu_L_tilde_dot')
 SITE_NAMES = ('w', 'xi', 'eta', 'eta_D', 'xi_U_dot', 'eta_D_dot', 'xi_dot', 'xi_tilde', 'eta_tilde', 'eta_D_tilde',
               'xi_tilde_dot', 'eta_D_tilde_dot', 'V_tilde', 'H_tilde', 'V_tilde_dot', 'H_tilde_dot')
-MODE_NAMES = ('z', 'r', 'Jp', 'w_tilde')                    # indexed by the mode for probe, not indexed otherwise
+MODE_NAMES = ('z', 'r', 'Jp', 'w_tilde', 'JtJp_seed')       # indexed by the mode for probe, not indexed otherwise
 UNINDEXED_NAMES = ('g', 'JtJp', 'Kp', 'f', 'r_block_sumsq', 'Jp_norm_sq')
 LEAF_NAMES = ('xi', 'xi_dot', 'xi_U_dot')                   # the declared jet sizes: the input's, clipped to F
 
@@ -1222,7 +1223,8 @@ class TestJetsTwoWays(unittest.TestCase):
     they are stored flipped. The declared jet sizes are checked exactly."""
 
     JETTED = tuple(name for name in ALL_NAMES if name in BOND_NAMES + SITE_NAMES + MODE_NAMES
-                   and name not in ('V_tilde', 'H_tilde', 'V_tilde_dot', 'H_tilde_dot', 'r', 'w_tilde', 'w'))
+                   and name not in ('V_tilde', 'H_tilde', 'V_tilde_dot', 'H_tilde_dot', 'r', 'w_tilde', 'JtJp_seed',
+                                    'w'))
 
     def test_every_variable(self):
         self.assertEqual(len(self.JETTED), 24)              # z, Jp and the 22 edge variables
@@ -1563,7 +1565,7 @@ class TestStructure(unittest.TestCase):
 
     def test_the_names_are_those_of_the_plan(self):
         self.assertEqual(tuple(sdef.__all__), ALL_NAMES)
-        self.assertEqual(len(ALL_NAMES), 37)
+        self.assertEqual(len(ALL_NAMES), 38)
         self.assertEqual(set(BOND_NAMES + SITE_NAMES + MODE_NAMES + UNINDEXED_NAMES), set(ALL_NAMES))
         for name in ALL_NAMES:
             self.assertIs(getattr(sdef, name).__module__, sdef.__name__)
@@ -1717,7 +1719,7 @@ class TestStructure(unittest.TestCase):
     def test_a_missing_argument_raises(self):
         P, kind = small(), 'probe'
         sample, args = P.sample(kind, NO_JETS), P.arguments(kind, NO_JETS)
-        needs_variations = ('xi_U_dot', 'mu_R_dot', 'Jp', 'JtJp', 'Jp_norm_sq')
+        needs_variations = ('xi_U_dot', 'mu_R_dot', 'Jp', 'JtJp_seed', 'JtJp', 'Jp_norm_sq')
         needs_core_directions = ('xi_dot', 'mu_dot', 'xi_tilde_dot', 'mu_tilde_dot', 'nu_L_tilde_dot',
                                  'eta_D_tilde_dot', 'Kp', 'V_tilde_dot', 'H_tilde_dot')
         needs_a_seed = NAMES['tilde'] + NAMES['tilde-dot'] + ('w_tilde', 'g', 'Kp', 'V_tilde', 'H_tilde',

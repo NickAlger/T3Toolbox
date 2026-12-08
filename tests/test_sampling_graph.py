@@ -55,8 +55,10 @@ def names_of(cell):
 
 
 def held_for(facts):
-    """The held names a set of facts implies: ``Jp`` when the facts say it is held (P12's route of ``JtJp``)."""
-    return frozenset({'Jp'}) if sv._HELD_JP in facts else frozenset()
+    """The held names a set of facts implies: ``Jp`` and ``JtJp_seed`` when the facts say they are held (the routes of
+    ``JtJp`` with no direction)."""
+    return (frozenset({'Jp'}) if sv._HELD_JP in facts else frozenset()) | (
+        frozenset({'JtJp_seed'}) if sv._HELD_SEED in facts else frozenset())
 
 
 class TestGraph(unittest.TestCase):
@@ -104,7 +106,7 @@ class TestGraph(unittest.TestCase):
             with self.subTest(name=rule.name, reads=rule.reads):
                 self.assertTrue(set(rule.reads) <= made | sv._STORES | sv._ARGUMENTS)
                 self.assertTrue(rule.needs <= sv._ARGUMENTS | {'variations', 'core_directions', '_manifold',
-                                                               '_corewise', sv._HELD_JP})
+                                                               '_corewise', sv._HELD_JP, sv._HELD_SEED})
 
     def test_the_held_slots_are_the_public_computed_variables(self):
         """Every public computed variable of the graphs (row 6.4: every variable can be wanted and held); not the
@@ -188,10 +190,10 @@ class TestGraph(unittest.TestCase):
 
     def test_every_row_on_the_path_of_JtJp_has_its_twin(self):
         """The adjoint seeded by ``Jp``: every row on the residual's path from ``w_tilde`` to ``V_tilde``, ``H_tilde``
-        and the short node has a twin named ``'_Jp.' + name.lstrip('_')``, with the same step and start, ``carries_K``,
-        each read on the path renamed and ``r`` read as ``Jp``; ``JtJp`` is the twin of ``g``. The full ``eta_tilde``
-        and ``g`` have no ``'_Jp.'`` twin. ``JtJp`` has a second route, the same row needing a held ``Jp`` in place of
-        the direction (P12)."""
+        and the short node has a twin named ``'_Jp.' + name.lstrip('_')`` (that of ``w_tilde`` is the public
+        ``JtJp_seed``), with the same step and start, ``carries_K``, each read on the path renamed and ``r`` read as
+        ``Jp``; ``JtJp`` is the twin of ``g``. The full ``eta_tilde`` and ``g`` have no ``'_Jp.'`` twin. ``JtJp`` has
+        two more routes, the same row needing a held ``Jp``, or a held ``JtJp_seed``, in place of the direction."""
         rows = {rule.name: rule for rule in sv._PROBE_GRAPH}
         rows['JtJp'] = next(rule for rule in sv._PROBE_GRAPH if rule.name == 'JtJp')    # its first route
         path = sv._JP_PATHS['probe', '_manifold']
@@ -201,7 +203,7 @@ class TestGraph(unittest.TestCase):
             base = rows[name]
             twin = rows['JtJp' if name == 'g' else sv._twin(name)]
             with self.subTest(name=name):
-                self.assertEqual(twin.name, 'JtJp' if name == 'g' else '_Jp.' + name.lstrip('_'))
+                self.assertEqual(twin.name, {'g': 'JtJp', 'w_tilde': 'JtJp_seed'}.get(name, '_Jp.' + name.lstrip('_')))
                 # JtJp alone also needs the direction itself, so that a call without it names JtJp (P7's review)
                 needs = base.needs | {'variations'} if name == 'g' else base.needs
                 self.assertEqual((twin.step, twin.start, twin.needs, twin.carries_K),
@@ -211,10 +213,11 @@ class TestGraph(unittest.TestCase):
         self.assertNotIn('_Jp.eta_tilde', rows)
         self.assertNotIn('_Jp.g', rows)
         twins = [name for name in rows if name.startswith('_Jp.')]
-        self.assertEqual(len(twins), len(path))
+        self.assertEqual(len(twins), len(path) - 1)                             # w_tilde's twin is JtJp_seed
         jtjp = [rule for rule in sv._PROBE_GRAPH if rule.name == 'JtJp']
-        self.assertEqual(len(jtjp), 2)
+        self.assertEqual(len(jtjp), 3)
         self.assertEqual(jtjp[1], jtjp[0]._replace(needs=frozenset({sv._HELD_JP})))
+        self.assertEqual(jtjp[2], jtjp[0]._replace(needs=frozenset({sv._HELD_SEED})))
 
     def test_the_apply_docstring_table_is_its_own_rows(self):
         """The apply kind's table lists the rows of its manifold graph that are not in the shared blocks, row for
@@ -257,8 +260,8 @@ class TestGraph(unittest.TestCase):
 
     def test_one_table_of_the_paths_of_JtJp(self):
         """``_JP_PATHS`` is keyed like ``_GRAPHS``; each path's names are made by its graph, and each graph has one
-        twin per name of its path and ``JtJp``; the twin of a sweep that starts from a node on the path starts from
-        that node's twin."""
+        twin per name of its path (that of ``w_tilde`` the public ``JtJp_seed``) and ``JtJp``; the twin of a sweep
+        that starts from a node on the path starts from that node's twin."""
         self.assertEqual(set(sv._JP_PATHS), set(sv._GRAPHS))
         for key, graph in sv._GRAPHS.items():
             path = sv._JP_PATHS[key]
@@ -267,7 +270,8 @@ class TestGraph(unittest.TestCase):
                 rows.setdefault(rule.name, rule)
             with self.subTest(graph=repr(key)):
                 self.assertTrue(set(path) <= set(rows))
-                self.assertEqual({name for name in rows if name.startswith('_Jp.')}, {sv._twin(n) for n in path})
+                self.assertEqual({name for name in rows if name.startswith('_Jp.')} | {'JtJp_seed'},
+                                 {sv._twin(n) for n in path})
                 self.assertIn('JtJp', rows)
                 for name in path:
                     start = rows[name].start
@@ -282,7 +286,7 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(starts, {'mu': 'ones', 'nu': 'ones', 'nu_L': 'ones', 'nu_tilde': 'w_tilde',
                                   'nu_L_tilde': 'w_tilde', 'mu_R_dot': 'zeros', '_frame.nu_L_dot': 'zeros',
                                   'mu_dot': 'zeros', '_raw.nu_L_dot': 'zeros', 'nu_L_tilde_dot': 'zeros',
-                                  '_Jp.nu_tilde': '_Jp.w_tilde'})
+                                  '_Jp.nu_tilde': 'JtJp_seed'})
 
     def test_the_earlier_applicable_row_wins_on_apply(self):
         rows = {}

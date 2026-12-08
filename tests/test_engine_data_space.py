@@ -37,6 +37,9 @@ oracles of the plan, each independent of the engine's weighting:
    before it is squared.
 5. **The laws on the engine** (`TestTheLaws`): the jet law and the input law (``tests/_typing_laws.py``) on ``f``,
    ``g``, ``r``, ``w_tilde``, ``Jp``, ``Jp_norm_sq``, ``JtJp`` and ``Kp``, with the full weight moved by its own law.
+6. **A held seed is not weighted** (`TestAHeldSeedIsNotWeighted`): ``JtJp`` from a held ``JtJp_seed = flip(c)`` is
+   the same with a full weight of 2 and a block weight as with none, and is the reference's ``J^T c``; its ``K`` is
+   read off the seed; a held ``w_tilde``, or a second-order transpose's ``c``, with a ``K`` is refused.
 
 Garbage in the padding is finite garbage (the masks multiply; a NaN survives ``0 * NaN``, the house rule of
 ``docs/contributor/testing_strategy.md``). numpy only.
@@ -676,6 +679,108 @@ class TestTheLaws(unittest.TestCase):
                     assert_law(self, self.run_engine(kind, order), (self.x, sample, y, weight, self.cd),
                                (law.tucker(self.x), law.inputs(sample), measurement(y), dual(weight), moved_cd),
                                move_out, rtol=1e-11)
+
+
+class TestAHeldSeedIsNotWeighted(unittest.TestCase):
+    """The seed of ``JtJp``, held: ``JtJp_seed`` is an element of ``Y``, flipped, so no weight given to the engine
+    reaches it. Held as ``flip(c)`` with a full weight of 2 and a block weight, ``JtJp`` is the one with no weight, and
+    both are ``J^T c``, the reference's ``g`` seeded by ``flip(c)``. Its stack ``K`` is read off it; a direction's
+    ``K`` must agree. ``w_tilde`` never carries ``K``: held with one, it is refused, and so is a second-order
+    transpose's ``c`` with one. Three kinds, a manifold frame and a corewise point, the jet shapes ``()`` and
+    ``(2,)``."""
+
+    def setUp(self):
+        np.random.seed(5)
+        self.rng = np.random.default_rng(5)
+        self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
+        self.frame = t3m.MANIFOLD.frame(self.x).data
+
+    def flip(self, kind, order, c):
+        m = len(order)
+        flipped = lambda a: np.asarray(a)[(slice(None, None, -1),) * m]          # every jet axis, by slicing
+        return [flipped(a) for a in c] if kind == 'probe' else flipped(c)
+
+    def cases(self):
+        for kind in ('probe', 'apply', 'entries'):
+            for order in (((),) if kind == 'entries' else ((), (2,))):
+                yield kind, order
+
+    def test_no_weight_reaches_the_held_seed(self):
+        W = (3,)
+        for kind, order in self.cases():
+            F = tuple(n + 1 for n in order)
+            sample = sample_of(self.rng, kind, order, W)
+            c = of_kind(kind, [self.rng.standard_normal(s) for s in z_shapes(kind, order, W)])
+            seed = self.flip(kind, order, c)
+            full = of_kind(kind, [np.full(s, 2.0) for s in z_shapes(kind, order, W)])
+            block = 0.5 + self.rng.random(((d,) if kind == 'probe' else ()) + F)
+            for base in (self.frame, self.x.data):
+                with self.subTest(kind=kind, order=order, base=len(base)):
+                    held = sv.HeldVariables(JtJp_seed=seed)
+                    (bare,) = sv.sampling_variables(kind, base, sample, ('JtJp',), order=order, held=held)
+                    (weighted,) = sv.sampling_variables(kind, base, sample, ('JtJp',), order=order, held=held,
+                                                        full_weight=full, block_weight=block)
+                    close(self, weighted, bare, tol=0.0)
+                    frame = base if len(base) == 4 else (base[0], base[1], base[1], base[1])
+                    close(self, bare, sdef.g(kind, frame, sample, None, order, w_tilde=seed))     # J^T c
+
+    def test_K_is_read_off_the_held_seed(self):
+        W, K = (3,), (2,)
+        for kind, order in self.cases():
+            sample = sample_of(self.rng, kind, order, W)
+            F = tuple(n + 1 for n in order)
+            shapes = [F + W + K + (n,) for n in SHAPE] if kind == 'probe' else [F + W + K]
+            c = of_kind(kind, [self.rng.standard_normal(s) for s in shapes])
+            seed = self.flip(kind, order, c)
+            with self.subTest(kind=kind, order=order):
+                held = sv.HeldVariables(JtJp_seed=seed)
+                ((V, H),) = sv.sampling_variables(kind, self.frame, sample, ('JtJp',), order=order, held=held)
+                self.assertEqual([v.shape[:1] for v in V + H], [K] * (2 * d))
+                lead = len(F) + len(W)
+                for k in range(2):                                               # element by element of K
+                    seed_k = [np.take(a, k, axis=lead) for a in seed] if kind == 'probe' else np.take(seed, k, lead)
+                    (one,) = sv.sampling_variables(kind, self.frame, sample, ('JtJp',), order=order,
+                                                   held=sv.HeldVariables(JtJp_seed=seed_k))
+                    close(self, ([v[k] for v in V], [h[k] for h in H]), one)
+                other = t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(self.x), stack_shape=(3,)).variations.data
+                with self.assertRaisesRegex(ValueError, r'the held JtJp_seed has the stack of directions K = \(2,\), '
+                                                        r'where the directions give K = \(3,\)'):
+                    sv.sampling_variables(kind, self.frame, sample, ('JtJp',), order=order, held=held,
+                                          variations=other)
+
+    def test_w_tilde_and_a_second_order_c_never_carry_K(self):
+        import t3toolbox.backend.sampling.probing as probing
+        import t3toolbox.backend.sampling.apply as apply
+        import t3toolbox.backend.sampling.entries as entries
+        import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
+        W, K = (3,), (2,)
+        u = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=7)
+        cd = ([self.rng.standard_normal(B.shape) for B in self.x.data[0]],
+              [self.rng.standard_normal(G.shape) for G in self.x.data[1]])
+        ucd = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*cd), N=7).data[:2]
+        for kind, order in self.cases():
+            F = tuple(n + 1 for n in order)
+            sample = sample_of(self.rng, kind, order, W)
+            shapes = [F + W + K + (n,) for n in SHAPE] if kind == 'probe' else [F + W + K]
+            c = of_kind(kind, [self.rng.standard_normal(s) for s in shapes])
+            o = {} if kind == 'entries' else dict(order=order)
+            packed_sample = packing.pack_index(sample) if kind == 'entries' else packing.pack_vectors(
+                sample, N=7, len_P=len(order))
+            packed_c = packing.pack_vectors(c, N=7) if kind == 'probe' else c
+            module = {'probe': probing, 'apply': apply, 'entries': entries}[kind]
+            calls = {
+                'held w_tilde': lambda: sv.sampling_variables(kind, self.x.data, sample, ('Kp',), order=order,
+                                                              core_directions=cd,
+                                                              held=sv.HeldVariables(w_tilde=self.flip(kind, order, c))),
+                'ragged hessian': lambda: getattr(module, 't3_%s_corewise_hessian' % kind)(self.x.data, sample, c, cd,
+                                                                                           **o),
+                'uniform hessian': lambda: getattr(ut3_sampling, 'ut3_%s_corewise_hessian' % kind)(
+                    u.data, packed_sample, packed_c, ucd, **o),
+            }
+            for label, call in calls.items():
+                with self.subTest(kind=kind, order=order, call=label):
+                    with self.assertRaisesRegex(ValueError, 'the held w_tilde'):
+                        call()
 
 
 if __name__ == '__main__':

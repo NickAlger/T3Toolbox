@@ -15,6 +15,8 @@ order 0).
    with the corner coefficient of the product taken here by explicit loops over multi-indices, a route the functions
    do not take; the inverse at a zero weight (it divides, and raises and warns nothing); the refusals; the dtype;
    with no weight, a view of the jet.
+   **The flip** (`TestTheFlip`): ``probe_flip_jet_axes`` and ``apply_flip_jet_axes`` against their definition by
+   loops, each its own inverse, the packed form, no cast, the refusals.
 2. **The frontend has no dual-jet converter** (M1, 9.2): the engine's flipped form is the backend's. The data metrics
    are tested in ``test_data_metric.py``.
 3. **The derivative block weight** (`TestTheDerivativeBlockWeight`): ``derivative_block_weight_to_taylor`` and
@@ -285,6 +287,66 @@ class TestDualJet(unittest.TestCase):
         for out in (jets.apply_jet_to_dual_jet((), np.float64(2.0), None, None),
                     jets.apply_dual_jet_to_jet((), np.float64(2.0), 3.0 * np.ones(()), None)):
             self.assertIsInstance(out, np.ndarray)
+
+
+class TestTheFlip(unittest.TestCase):
+    """``probe_flip_jet_axes`` and ``apply_flip_jet_axes``: ``flipped[k] = c[order - k]`` on every jet axis, written out
+    by a loop over the multi-indices; each its own inverse; no metric and no cast; the probe one on the ragged and the
+    packed forms alike (``pack(flip(c)) == flip(pack(c))``, exactly); the refusals."""
+
+    def setUp(self):
+        self.rng = np.random.default_rng(11)
+
+    @staticmethod
+    def flip_by_loops(array, order):
+        m, out = len(order), np.empty(np.shape(array))
+        for idx in np.ndindex(np.shape(array)):
+            out[idx] = array[corner_minus(order, idx[:m]) + tuple(idx[m:])]
+        return out
+
+    def test_the_definition_and_the_involution(self):
+        flips = {'probe': jets.probe_flip_jet_axes, 'apply': jets.apply_flip_jet_axes}
+        for kind, order, W, extra in CASES:
+            if kind == 'entries':                           # no jet axes: nothing to flip, and no function
+                continue
+            with self.subTest(kind=kind, order=order, W=W, extra=extra):
+                c = random_jet(self.rng, kind, order, W, extra)
+                flipped = flips[kind](order, c)
+                self.assertIsInstance(flipped, tuple if kind == 'probe' else np.ndarray)
+                for got, a in zip(per_mode(kind, flipped), per_mode(kind, c)):
+                    self.assertTrue(np.array_equal(got, self.flip_by_loops(a, order)))
+                for back, a in zip(per_mode(kind, flips[kind](order, flipped)), per_mode(kind, c)):
+                    self.assertTrue(np.array_equal(back, a))
+
+    def test_the_packed_form_and_no_cast(self):
+        for order in JET_SHAPES:
+            with self.subTest(order=order):
+                c = [a.astype(np.float32) for a in random_jet(self.rng, 'probe', order, (3,), (2,))]
+                packed = jets.probe_flip_jet_axes(order, packing.pack_vectors(c, N=7))
+                self.assertTrue(np.array_equal(packed, packing.pack_vectors(jets.probe_flip_jet_axes(order, c), N=7)))
+                self.assertEqual(packed.dtype, np.float32)
+                self.assertEqual(jets.apply_flip_jet_axes(order, c[0][..., 0]).dtype, np.float32)
+
+    def test_the_refusals(self):
+        order = (2,)
+        c = random_jet(self.rng, 'probe', order, (3,))
+        rows = (
+            (TypeError, 'probe_flip_jet_axes: c is a tuple or a list of d arrays (ragged) or one packed array; got a '
+                        'PackedVectors (its .unpack() is the ragged form, its .array the packed one)',
+             lambda: jets.probe_flip_jet_axes(order, ut3.PackedVectors.pack(c))),
+            (TypeError, 'apply_flip_jet_axes: c of the apply kind is one array, never a tuple or a list; got a list '
+                        '(for probe data, one array per mode, call probe_flip_jet_axes)',
+             lambda: jets.apply_flip_jet_axes(order, c)),
+            (ValueError, None, lambda: jets.probe_flip_jet_axes((3,), c)),                  # its F is (3,), not (4,)
+            (ValueError, None, lambda: jets.apply_flip_jet_axes((3,), c[0])),
+            (TypeError, None, lambda: jets.apply_flip_jet_axes(2, c[0])),                   # an integer is no jet shape
+        )
+        for exception, words, call in rows:
+            with self.subTest(words=words):
+                with self.assertRaises(exception) as caught:
+                    call()
+                if words is not None:
+                    self.assertEqual(str(caught.exception), words)
 
 
 class TestTheDerivativeBlockWeight(unittest.TestCase):

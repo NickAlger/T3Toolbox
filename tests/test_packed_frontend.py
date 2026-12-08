@@ -1183,8 +1183,9 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     UNPACK = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'
     VECTORS = ('vectors must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,) (the ragged '
                'form: check before packing, since a packed array has lost the widths N_i)')
-    HELD = ('sampling_variables: on a ragged frame the held %s (the c of a transpose, the r of a Hessian) is a tuple '
-            'or a list of 3 arrays, one per mode')
+    HELD = 'sampling_variables: on a ragged frame the held %s is a tuple or a list of 3 arrays, one per mode'
+    SEED = HELD % 'JtJp_seed (the flipped c of a transpose)'
+    W_TILDE = HELD % 'w_tilde (the flipped c of a Hessian)'
 
     def setUp(self):
         self.x, self.ux, v = uniform_point()
@@ -1207,10 +1208,10 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
              lambda a: t3.TuckerTensorTrain.probe_ambient_transpose(ww, a),
              't3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode'),
             ('O5c', 'TuckerTensorTrain.probe_corewise_transpose, c', c,
-             lambda a: x.probe_corewise_transpose(ww, a), self.HELD % 'Jp'),
+             lambda a: x.probe_corewise_transpose(ww, a), self.SEED),
             ('O5c', 'TuckerTensorTrain.probe_corewise_hessian, c', c,
-             lambda a: x.probe_corewise_hessian(ww, a, x.data), self.HELD % 'r'),
-            ('O5c', 'T3Tangent.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), self.HELD % 'Jp'),
+             lambda a: x.probe_corewise_hessian(ww, a, x.data), self.W_TILDE),
+            ('O5c', 'T3Tangent.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), self.SEED),
             ('O5d', 'a ragged fit, the batch of the backend: check, y', c,
              lambda a: fb.LeastSquaresBatch('probe', (), ww, a).check(SHAPE),
              'the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check '

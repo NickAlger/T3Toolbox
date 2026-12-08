@@ -18,6 +18,7 @@ frame, given a uniform one, raises a ``TypeError`` naming its twin in :py:mod:`~
 import numpy as np
 import typing as typ
 
+import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 from t3toolbox.backend.base.common import *
 import t3toolbox.backend.sampling.probing as probing
@@ -186,10 +187,10 @@ def tv_apply_transpose(
     carries no metric, and none is applied here: for the gradient of a weighted least-squares fit pass
     ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``JtJp`` with
-    ``c`` held as ``Jp`` (the route of a held ``Jp``: ``J^T`` of the vector held; the engine turns ``c`` into its
-    dual-jet form inside). The blocks are summed over the samples by default. For repeated calls at one frame (inside an
-    iterative solver), call :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with ``held=``: the
-    frame's sweeps are then computed once.
+    the flip of ``c`` (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed,
+    ``JtJp_seed``. The blocks are summed over the samples by default. For repeated calls at one frame (inside an
+    iterative solver), call :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with
+    ``held=``: the frame's sweeps are then computed once.
 
     See Also
     --------
@@ -200,6 +201,7 @@ def tv_apply_transpose(
     --------
     >>> import numpy as np
     >>> import t3toolbox.backend.sampling.apply as apply
+    >>> import t3toolbox.backend.sampling.jets as jets
     >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
@@ -207,13 +209,14 @@ def tv_apply_transpose(
     >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> Jp = apply.tv_apply(frame, variations, ww)
-    >>> V, H = apply.tv_apply_transpose(frame, ww, Jp)
+    >>> c = jets.apply_data_metric((), Jp, None, None, None)                  # Y* -> Y: with no weight, Jp itself
+    >>> V, H = apply.tv_apply_transpose(frame, ww, c)
     >>> pair = lambda a, b: sum(float(np.sum(u * v)) for u, v in zip(a[0] + a[1], tuple(b[0]) + tuple(b[1])))
     >>> print(bool(np.isclose(pair((V, H), variations), float(np.sum(Jp * Jp)))))       # <p, J^T J p> = |J p|^2
     True
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_apply_transpose', 'utv_sampling.utv_apply_transpose')
-    held = sampling_variables.HeldVariables(Jp=c)
+    held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples)
     return blocks
@@ -278,15 +281,17 @@ def t3_apply_corewise_transpose(
                                                          #   elm_shape=[W]+[K]+C+(ri,nDi,r(i+1))
 ]:
     '''The corewise transpose: ``J^T`` applied to ``c`` in the cores of the point ``x``, the gradient of
-    ``phi(x) = <c, z(x)>`` (the pairing of ``Y`` with ``Y*``, slot by slot: no metric).
+    ``phi_c(x) = <c, z(x)>`` (the pairing of ``Y`` with ``Y*``, slot by slot: no metric).
 
     ``c`` is an element of ``Y`` (``P*`` per sample; a stack ``K`` of them allowed), paired with ``z`` slot by slot. It
     carries no metric, and none is applied here: for the gradient of a weighted least-squares fit pass
     ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` on the corewise point
-    ``x`` wanting ``JtJp`` with ``c`` held as ``Jp``. Summed over the samples by default. For repeated calls at one
-    frame (inside an iterative solver), call :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with
-    ``held=``: the frame's sweeps are then computed once.
+    ``x`` wanting ``JtJp`` with the flip of ``c``
+    (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed, ``JtJp_seed``. Summed over
+    the samples by default. For repeated calls at one frame (inside an iterative solver), call
+    :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with ``held=``: the frame's sweeps are
+    then computed once.
 
     See Also
     --------
@@ -297,20 +302,21 @@ def t3_apply_corewise_transpose(
     --------
     >>> import numpy as np
     >>> import t3toolbox.backend.sampling.apply as apply
+    >>> import t3toolbox.backend.sampling.jets as jets
     >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
-    >>> c = apply.t3_apply(x, ww)
+    >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None, None)     # z, through the metric: Y
     >>> B, G = apply.t3_apply_corewise_transpose(x, ww, c)
     >>> print([b.shape for b in B], [g.shape for g in G])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
     sampling_variables._require_layout(x, 'ragged', 't3_apply_corewise_transpose',
                                        'ut3_sampling.ut3_apply_corewise_transpose')
-    held = sampling_variables.HeldVariables(Jp=c)
+    held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples)
     return blocks
@@ -327,18 +333,20 @@ def t3_apply_corewise_hessian(
         typ.Tuple[NDArray, ...],                         # Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
         typ.Tuple[NDArray, ...],                         # TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
 ]:
-    '''The corewise Hessian: the second derivative of ``phi(x) = <c, z(x)>`` in the cores, applied to
-    ``core_directions`` (the derivative of :py:func:`t3_apply_corewise_transpose` along them).
+    '''The corewise Hessian: the second derivative of ``phi_c(x) = <c, z(x)>`` in the cores, applied to
+    ``core_directions`` (the derivative of :py:func:`t3_apply_corewise_transpose` along them). It is the Hessian of
+    ``phi_c``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton.
 
     ``c`` is an element of ``Y`` (``P*`` per sample), paired with ``z`` slot by slot. It carries no metric, and none is
     applied here: for the curvature term of a weighted least-squares fit (``Kp`` at ``c = M r``), pass
     ``batch.data_metric(r)`` (or ``apply_data_metric``), which is ``r`` itself with no weight and
     no scale. One call of
     :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` on the corewise point ``x`` wanting ``Kp`` with
-    ``c`` held as ``r``. Summed over the samples (``sum_over_samples=False``: per sample, ``W`` leading the blocks'
-    stack). For repeated calls at one frame (inside an iterative solver), call
-    :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with ``held=``: the frame's sweeps are then
-    computed once.
+    the flip of ``c`` (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as the seed
+    ``w_tilde``. Summed over the samples (``sum_over_samples=False``: per sample, ``W`` leading the blocks' stack).
+    For repeated calls at one frame (inside an iterative solver), call
+    :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` with ``held=``: the frame's sweeps are
+    then computed once.
 
     See Also
     --------
@@ -349,20 +357,21 @@ def t3_apply_corewise_hessian(
     --------
     >>> import numpy as np
     >>> import t3toolbox.backend.sampling.apply as apply
+    >>> import t3toolbox.backend.sampling.jets as jets
     >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
-    >>> c = apply.t3_apply(x, ww)
+    >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None, None)     # z, through the metric: Y
     >>> KB, KG = apply.t3_apply_corewise_hessian(x, ww, c, x)    # the direction x itself
     >>> print([b.shape for b in KB], [g.shape for g in KG])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
     sampling_variables._require_layout(x, 'ragged', 't3_apply_corewise_hessian',
                                        'ut3_sampling.ut3_apply_corewise_hessian')
-    held = sampling_variables.HeldVariables(r=c)
+    held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples)

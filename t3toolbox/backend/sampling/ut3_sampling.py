@@ -26,6 +26,7 @@ them and is checked.
 """
 import typing as typ
 
+import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 from t3toolbox.backend.base.common import *
 
@@ -139,11 +140,12 @@ def ut3_apply_corewise_transpose(
 ]:
     """The corewise transpose on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores (``c``
-    an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with ``c`` held as ``Jp``; the output is
+    an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with the flip of ``c``
+    (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed, ``JtJp_seed``; the output is
     masked by the point's masks."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_apply_corewise_transpose',
                                        'apply.t3_apply_corewise_transpose')
-    held = sampling_variables.HeldVariables(Jp=c)
+    held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples)
     return blocks
@@ -177,11 +179,11 @@ def ut3_entries_corewise_transpose(
 ]:
     """The corewise transpose on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores
-    (``c`` an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with ``c`` held as ``Jp``; the output
-    is masked by the point's masks."""
+    (``c`` an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with ``c`` held as its seed,
+    ``JtJp_seed`` (no jet axes: ``c`` is its own flip); the output is masked by the point's masks."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_entries_corewise_transpose',
                                        'entries.t3_entries_corewise_transpose')
-    held = sampling_variables.HeldVariables(Jp=c)
+    held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples)
     return blocks
@@ -216,11 +218,12 @@ def ut3_probe_corewise_transpose(
 ]:
     """The corewise transpose on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores (``c``
-    an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with ``c`` held as ``Jp`` (``ww`` and
+    an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with the flip of ``c``
+    (:py:func:`~t3toolbox.backend.sampling.jets.probe_flip_jet_axes`) held as its seed, ``JtJp_seed`` (``ww`` and
     ``c`` packed); the output is masked by the point's masks."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_probe_corewise_transpose',
                                        'probing.t3_probe_corewise_transpose')
-    held = sampling_variables.HeldVariables(Jp=c)
+    held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples)
     return blocks
@@ -245,8 +248,10 @@ def ut3_probe_corewise_hessian(
 ]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_hessian`: the core-coordinate Hessian
     of ``theta -> <c, probe(Phi(theta))>`` applied to ``theta_hat``, on supercores (``c`` an element of ``Y``, with no
-    metric, as there). ``theta`` is masked with its masks, ``theta_hat`` with the SAME masks, ``c`` and ``ww``
-    packed, and the output re-masked; per stack element the real block is the ragged two-hole of the real blocks,
+    metric, as there; it is the Hessian of ``phi_c``, not of a fit, and at ``c = M r`` the term the exact Hessian adds
+    to Gauss-Newton). The flip of ``c`` (:py:func:`~t3toolbox.backend.sampling.jets.probe_flip_jet_axes`) is held as
+    the engine's seed ``w_tilde``. ``theta`` is masked with its masks, ``theta_hat`` with the SAME masks, ``c`` and
+    ``ww`` packed, and the output re-masked; per stack element the real block is the ragged two-hole of the real blocks,
     whatever the padding holds.
 
     Examples
@@ -264,18 +269,18 @@ def ut3_probe_corewise_hessian(
     >>> rng = np.random.default_rng(0)
     >>> shape, W = (4, 5, 3), 6
     >>> theta, direction = (t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
-    >>> ww, zt = ([rng.standard_normal((W, N)) for N in shape] for _ in range(2))
+    >>> ww, c = ([rng.standard_normal((W, N)) for N in shape] for _ in range(2))
     >>> u = ut3.UniformTuckerTensorTrain.from_t3(theta, N=6, n=4, r=4).data
     >>> ud = ut3.UniformTuckerTensorTrain.from_t3(direction, N=6, n=4, r=4).data
     >>> pad = [1.0 - m for m in ut3m.ut3_apply_masks((np.ones_like(ud[0]), np.ones_like(ud[1]), ud[2], ud[3]))]
     >>> dirty = (ud[0] + 1e3 * pad[0], ud[1] + 1e3 * pad[1])               # garbage in the direction's padding
-    >>> KB, KG = ut3s.ut3_probe_corewise_hessian(u, packing.pack_vectors(ww, N=6), packing.pack_vectors(zt, N=6), dirty)
-    >>> ref = t3p.t3_probe_corewise_hessian(theta.data, ww, zt, direction.data)
+    >>> KB, KG = ut3s.ut3_probe_corewise_hessian(u, packing.pack_vectors(ww, N=6), packing.pack_vectors(c, N=6), dirty)
+    >>> ref = t3p.t3_probe_corewise_hessian(theta.data, ww, c, direction.data)
     >>> all(np.allclose(KG[i][:G.shape[0], :G.shape[1], :G.shape[2]], G) for i, G in enumerate(ref[1]))
     True
     """
     sampling_variables._require_layout(x, 'uniform', 'ut3_probe_corewise_hessian', 'probing.t3_probe_corewise_hessian')
-    held = sampling_variables.HeldVariables(r=c)
+    held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples)
@@ -295,9 +300,10 @@ def ut3_apply_corewise_hessian(
         NDArray,                                         # TT block:     X*, (d,)+[W]+K+C+(r,n,r)
 ]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_hessian` (``theta`` and ``theta_hat``
-    masked with ``theta``'s masks, ``ww`` packed, the output re-masked), as :py:func:`ut3_probe_corewise_hessian`."""
+    masked with ``theta``'s masks, ``ww`` packed, the flip of ``c`` held as ``w_tilde``, the output re-masked), as
+    :py:func:`ut3_probe_corewise_hessian`: the Hessian of ``phi_c``, not of a fit."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_apply_corewise_hessian', 'apply.t3_apply_corewise_hessian')
-    held = sampling_variables.HeldVariables(r=c)
+    held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples)
@@ -316,11 +322,11 @@ def ut3_entries_corewise_hessian(
         NDArray,                                         # TT block:     X*, (d,)+[W]+K+C+(r,n,r)
 ]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_hessian` (``index`` one integer
-    array ``(d,) + W``; the one-hot vectors are never formed: the kernel gathers and scatters columns), as
-    :py:func:`ut3_apply_corewise_hessian`."""
+    array ``(d,) + W``; the one-hot vectors are never formed: the kernel gathers and scatters columns; ``c`` held as
+    ``w_tilde``, its own flip), as :py:func:`ut3_apply_corewise_hessian`: the Hessian of ``phi_c``, not of a fit."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_entries_corewise_hessian',
                                        'entries.t3_entries_corewise_hessian')
-    held = sampling_variables.HeldVariables(r=c)
+    held = sampling_variables.HeldVariables(w_tilde=c)       # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
                                                        core_directions=core_directions,
                                                        sum_over_samples=sum_over_samples)

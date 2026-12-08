@@ -428,11 +428,10 @@ def _refusal_rows():
     rows += [
         ('t3_probe_corewise_transpose', 'c one packed array',
          lambda: probing.t3_probe_corewise_transpose(x.data, ww, np.zeros((3, 2, 6))), TypeError,
-         'sampling_variables: on a ragged frame the held Jp (the c of a transpose, the r of a Hessian) is a tuple or a '
-         'list of 3 arrays, one per mode'),
+         'sampling_variables: on a ragged frame the held JtJp_seed (the flipped c of a transpose) is a tuple or a list '
+         'of 3 arrays, one per mode'),
         ('the engine, held', 'z one array', lambda: held(z=np.stack([np.zeros((2, 6))] * 3)), TypeError,
-         'sampling_variables: on a ragged frame the held z (the c of a transpose, the r of a Hessian) is a tuple or a '
-         'list of 3 arrays, one per mode'),
+         'sampling_variables: on a ragged frame the held z is a tuple or a list of 3 arrays, one per mode'),
         ('the engine, held', 'mu one array', lambda: held(mu=mu[0]), TypeError,
          'sampling_variables: on a ragged frame the held mu is a tuple or a list of 4 arrays, one per bond (the two '
          'ends included)'),
@@ -925,8 +924,8 @@ class TestTheUniformBackend(unittest.TestCase):
         c = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
         want = probing.t3_probe_corewise_transpose(self.x.data, self.ww, c)
         z = sv.sampling_variables('probe', self.x.data, self.ww, ('z',))[0]
-        rows = (('Jp', 'JtJp', c, 'pack it with packing.pack_vectors(c, N=7)'),
-                ('r', 'Kp', c, 'pack it with packing.pack_vectors(c, N=7)'),
+        rows = (('JtJp_seed', 'JtJp', c, 'pack it with packing.pack_vectors(c, N=7)'),
+                ('w_tilde', 'Kp', c, 'pack it with packing.pack_vectors(c, N=7)'),
                 ('z', 'r', z, 'pack it with packing.pack_vectors(z, N=7)'))
         for name, wanted, ragged, fix in rows:
             words = ('sampling_variables: on a uniform frame the held %s is one packed array, (d,)+F+W+[K]+C+(N,)'
@@ -965,8 +964,9 @@ class TestTheUniformBackend(unittest.TestCase):
                      lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('z',),
                                                    held=sv.HeldVariables(xi=self.packed_vectors(np.zeros((3, 7))))))
         c = self.rng.standard_normal(self.W)                                         # an apply c: one array, W
-        self.refused(TypeError, 'sampling_variables: the held Jp is one array of shape (2,)',
-                     'got a PackedVectors (the held Jp has no mode axis; a PackedVectors holds a per-mode object)',
+        self.refused(TypeError, 'sampling_variables: the held JtJp_seed is one array of shape (2,)',
+                     'got a PackedVectors (the held JtJp_seed has no mode axis; a PackedVectors holds a per-mode '
+                     'object)',
                      lambda: ut3_sampling.ut3_apply_corewise_transpose(self.u.data, packed_ww, self.packed_vectors(
                          np.zeros((3, 7)))))
         ut3_sampling.ut3_apply_corewise_transpose(self.u.data, packed_ww, c)                     # one array: runs
@@ -1242,16 +1242,16 @@ class TestTheUniformBackend(unittest.TestCase):
         prep.ut3_unscale_coordinates((B, G, shape, (down, left)), packed)                      # the good parts: run
 
     def test_E1_E5_a_PackedVectors_through_the_twins(self):
-        """A frontend ``PackedVectors`` handed to a twin as its sample, or as the ``c`` a transpose holds as ``Jp``, is
-        told its ``.array`` (before, the engine's ``ValueError`` on a 0-d shape, and Python's ``TypeError`` before
-        that); its ``.array`` passed gives the ragged twin's values."""
+        """A frontend ``PackedVectors`` handed to a twin as its sample, or as the ``c`` a transpose flips, is told its
+        ``.array`` (before, the engine's ``ValueError`` on a 0-d shape, and Python's ``TypeError`` before that); its
+        ``.array`` passed gives the ragged twin's values."""
         ww = ut3.PackedVectors.pack(self.ww, N=7)
         c_ragged = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
         c = ut3.PackedVectors.pack(c_ragged, N=7)
         end = 'got a PackedVectors (its .array is the packed array)'
         self.refused(TypeError, 'sampling_variables: on a uniform frame the input jets are one packed array, '
                                 '(d,)+F_in+W+(N,)', end, lambda: ut3_sampling.ut3_probe(self.u.data, ww))
-        self.refused(TypeError, 'sampling_variables: on a uniform frame the held Jp is one packed array, '
+        self.refused(TypeError, 'sampling_variables: on a uniform frame the held JtJp_seed is one packed array, '
                                 '(d,)+F+W+[K]+C+(N,)', end,
                      lambda: ut3_sampling.ut3_probe_corewise_transpose(self.u.data, ww.array, c))
         self.assert_probe_close(ut3_sampling.ut3_probe(self.u.data, ww.array), probing.t3_probe(self.x.data, self.ww))
@@ -1285,7 +1285,7 @@ class TestTheUniformBackend(unittest.TestCase):
                      lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('JtJp',),
                                                    held=sv.HeldVariables(Jp=np.array(1.0))))
         self.refused(TypeError, 'sampling_variables: on a uniform frame the held Jp is one packed array, '
-                                '(d,)+F+W+[K]+C+(N,)', 'got a float; pack it with packing.pack_vectors(c, N=7)',
+                                '(d,)+F+W+[K]+C+(N,)', 'got a float; pack it with packing.pack_vectors(Jp, N=7)',
                      lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('JtJp',),
                                                    held=sv.HeldVariables(Jp=1.0)))
 
@@ -1403,9 +1403,10 @@ class TestTheUniformBackend(unittest.TestCase):
 
     def test_each_twin_refuses_each_of_its_per_mode_arguments(self):
         """Through each twin, every argument it hands the engine besides its point or frame (``T1``) and its
-        sample (``E1``, ``E2``), given in the ragged form, each alone: a probe ``c`` (held as ``Jp`` by a transpose,
-        as ``r`` by the Hessian: ``E5``), an apply or entries ``c`` as a tuple (``E6``), the core directions (``E9``)
-        and the variations (``E8``): the engine's ``TypeError``, its words before the first ``;`` exactly. With
+        sample (``E1``, ``E2``), given in the ragged form, each alone: a probe ``c`` (flipped and held as
+        ``JtJp_seed`` by a transpose, as ``w_tilde`` by the Hessian: ``E5``), an apply or entries ``c`` as a tuple
+        (``E6``), the core directions (``E9``) and the variations (``E8``): the engine's ``TypeError``, its words before
+        the first ``;`` exactly. With
         ``T1`` and ``E1``/``E2`` (``test_T1_...``, ``test_E1_E2_...``) every refusable argument of the 19 twins is
         covered."""
         ww, index = packing.pack_vectors(self.ww, N=7), packing.pack_index(self.index)
@@ -1421,9 +1422,9 @@ class TestTheUniformBackend(unittest.TestCase):
         E9 = 'sampling_variables: on a uniform frame the direction D_dot is one supercore, (d,)+K+C+(nD,N)'
         rows = (   # twin, argument, the call, the words (E6: a pattern of the whole message)
             ('ut3_probe_corewise_transpose', 'c', lambda: ut3_sampling.ut3_probe_corewise_transpose(u, ww, c_probe),
-             E5 % 'Jp'),
+             E5 % 'JtJp_seed'),
             ('ut3_probe_corewise_hessian', 'c', lambda: ut3_sampling.ut3_probe_corewise_hessian(
-                u, ww, c_probe, cd), E5 % 'r'),
+                u, ww, c_probe, cd), E5 % 'w_tilde'),
             ('ut3_probe_corewise_hessian', 'core_directions', lambda: ut3_sampling.ut3_probe_corewise_hessian(
                 u, ww, packing.pack_vectors(c_probe, N=7), rcd), E9),
             ('ut3_probe_corewise_tangent', 'core_directions',
@@ -1433,24 +1434,26 @@ class TestTheUniformBackend(unittest.TestCase):
             ('ut3_entries_corewise_tangent', 'core_directions',
              lambda: ut3_sampling.ut3_entries_corewise_tangent(u, index, rcd), E9),
             ('ut3_apply_corewise_transpose', 'c',
-             lambda: ut3_sampling.ut3_apply_corewise_transpose(u, ww, (c_apply,)), E6 % 'Jp'),
+             lambda: ut3_sampling.ut3_apply_corewise_transpose(u, ww, (c_apply,)), E6 % 'JtJp_seed'),
             ('ut3_entries_corewise_transpose', 'c',
-             lambda: ut3_sampling.ut3_entries_corewise_transpose(u, index, (c_entries,)), E6 % 'Jp'),
+             lambda: ut3_sampling.ut3_entries_corewise_transpose(u, index, (c_entries,)), E6 % 'JtJp_seed'),
             ('ut3_apply_corewise_hessian', 'c',
-             lambda: ut3_sampling.ut3_apply_corewise_hessian(u, ww, (c_apply,), cd), E6 % 'r'),
+             lambda: ut3_sampling.ut3_apply_corewise_hessian(u, ww, (c_apply,), cd), E6 % 'w_tilde'),
             ('ut3_apply_corewise_hessian', 'core_directions',
              lambda: ut3_sampling.ut3_apply_corewise_hessian(u, ww, c_apply, rcd), E9),
             ('ut3_entries_corewise_hessian', 'c',
-             lambda: ut3_sampling.ut3_entries_corewise_hessian(u, index, (c_entries,), cd), E6 % 'r'),
+             lambda: ut3_sampling.ut3_entries_corewise_hessian(u, index, (c_entries,), cd), E6 % 'w_tilde'),
             ('ut3_entries_corewise_hessian', 'core_directions',
              lambda: ut3_sampling.ut3_entries_corewise_hessian(u, index, c_entries, rcd), E9),
             ('utv_probe', 'variations', lambda: utv_sampling.utv_probe(uf, rv, ww), E8),
             ('utv_apply', 'variations', lambda: utv_sampling.utv_apply(uf, rv, ww), E8),
             ('utv_entries', 'variations', lambda: utv_sampling.utv_entries(uf, rv, index), E8),
-            ('utv_probe_transpose', 'c', lambda: utv_sampling.utv_probe_transpose(uf, ww, c_probe_K), E5 % 'Jp'),
-            ('utv_apply_transpose', 'c', lambda: utv_sampling.utv_apply_transpose(uf, ww, (c_apply_K,)), E6 % 'Jp'),
+            ('utv_probe_transpose', 'c', lambda: utv_sampling.utv_probe_transpose(uf, ww, c_probe_K),
+             E5 % 'JtJp_seed'),
+            ('utv_apply_transpose', 'c', lambda: utv_sampling.utv_apply_transpose(uf, ww, (c_apply_K,)),
+             E6 % 'JtJp_seed'),
             ('utv_entries_transpose', 'c',
-             lambda: utv_sampling.utv_entries_transpose(uf, index, (c_entries_K,)), E6 % 'Jp'),
+             lambda: utv_sampling.utv_entries_transpose(uf, index, (c_entries_K,)), E6 % 'JtJp_seed'),
         )
         for twin, argument, call, words in rows:
             with self.subTest(twin=twin, argument=argument):

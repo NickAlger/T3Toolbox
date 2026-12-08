@@ -1009,7 +1009,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """The corewise Hessian of :py:meth:`probe` on supercores: the second derivative of ``<c, z>`` in the
         supercores, applied to ``core_directions`` (as :py:meth:`probe_corewise_tangent` takes them). The uniform mirror
         of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_hessian`. ``ww`` and ``c`` are :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N``, each
-        refused as in :py:meth:`probe`."""
+        refused as in :py:meth:`probe`. It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r``
+        it is the term the exact Hessian adds to Gauss-Newton."""
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.shape,
                              self.N, order)
         c = _require_packed(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.shape,
@@ -1049,7 +1050,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         supercores, applied to ``core_directions`` (as :py:meth:`apply_corewise_tangent` takes them). The uniform mirror
         of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_hessian`. ``ww`` is a
         :py:class:`~.PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a
-        ``PackedVectors`` there raises a ``TypeError``: it has no mode axis)."""
+        ``PackedVectors`` there raises a ``TypeError``: it has no mode axis). It is the Hessian of
+        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_hessian', 'this tensor', self.shape,
                              self.N, order)
         c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_hessian')
@@ -1085,7 +1087,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         supercores, applied to ``core_directions`` (as :py:meth:`entries_corewise_tangent` takes them). The uniform
         mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`.
         ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`; ``c`` one
-        array."""
+        array. It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact
+        Hessian adds to Gauss-Newton."""
         index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_hessian')
         c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.entries_corewise_hessian')
         t3._check_core_directions(core_directions, uniform=True)

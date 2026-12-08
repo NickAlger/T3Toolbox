@@ -40,9 +40,10 @@ SECTION_9 = {'nu': 'nu_L', 'eta': 'eta_D', 'nu_tilde': 'nu_L_tilde', 'eta_tilde'
              'eta_dot': 'eta_D_dot', 'nu_tilde_dot': 'nu_L_tilde_dot', 'eta_tilde_dot': 'eta_D_tilde_dot'}
 NAMES = ('xi', 'mu', 'nu', 'eta', 'z', 'r', 'f', 'r_block_sumsq', 'w_tilde', 'xi_tilde', 'mu_tilde', 'nu_tilde',
          'eta_tilde', 'V_tilde', 'H_tilde', 'g', 'xi_dot', 'mu_dot', 'nu_dot', 'eta_dot', 'Jp', 'Jp_norm_sq',
-         'xi_tilde_dot', 'mu_tilde_dot', 'nu_tilde_dot', 'eta_tilde_dot', 'V_tilde_dot', 'H_tilde_dot', 'Kp', 'JtJp')
+         'xi_tilde_dot', 'mu_tilde_dot', 'nu_tilde_dot', 'eta_tilde_dot', 'V_tilde_dot', 'H_tilde_dot', 'Kp',
+         'JtJp_seed', 'JtJp')
 WITH_K = ('xi_dot', 'mu_dot', 'nu_dot', 'eta_dot', 'Jp', 'Jp_norm_sq', 'xi_tilde_dot', 'mu_tilde_dot', 'nu_tilde_dot',
-          'eta_tilde_dot', 'V_tilde_dot', 'H_tilde_dot', 'Kp', 'JtJp')
+          'eta_tilde_dot', 'V_tilde_dot', 'H_tilde_dot', 'Kp', 'JtJp_seed', 'JtJp')
 
 
 def corewise(problem, case, names, core_directions=None, **extra):
@@ -145,11 +146,12 @@ class TestTheDerivedGraph(unittest.TestCase):
                 self.assertNotIn('_manifold', rule.needs)
                 self.assertNotIn(rule.name, sv._COREWISE_RENAME)                     # every name renamed
                 self.assertTrue(set(rule.reads) <= made | {'D', 'L'} | sv._ARGUMENTS)
-        self.assertEqual({r.name for r in sv._PROBE_COREWISE_GRAPH if r.name.startswith('_Jp.')},
+        self.assertEqual({r.name for r in sv._PROBE_COREWISE_GRAPH if r.name.startswith('_Jp.')} | {'JtJp_seed'},
                          {sv._twin(n) for n in sv._JP_PATHS['probe', '_corewise']})
         jtjp = [r for r in sv._PROBE_COREWISE_GRAPH if r.name == 'JtJp']
-        # the direction's route, then (P12) the route from a held Jp
-        self.assertEqual([r.needs for r in jtjp], [frozenset({'core_directions'}), frozenset({sv._HELD_JP})])
+        # the direction's route, then the routes from a held Jp and from a held JtJp_seed
+        self.assertEqual([r.needs for r in jtjp], [frozenset({'core_directions'}), frozenset({sv._HELD_JP}),
+                                                   frozenset({sv._HELD_SEED})])
 
     def test_the_import_time_assertions(self):
         """A rename that would land on a name a surviving row keeps raises; every public name is reachable with

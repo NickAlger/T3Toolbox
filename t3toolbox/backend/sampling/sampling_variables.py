@@ -90,15 +90,16 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `V_tilde_dot` | site | `V_tilde_dot_step` | `_eta_D_tilde_dot_top`, `_raw.eta_D_dot`, `w`, `w_tilde` | `core_directions` | yes |  |
 | `H_tilde_dot` | site | `H_tilde_dot_step` | `mu_tilde_dot`, `mu_dot`, `mu_tilde`, `mu`, `xi_tilde_dot`, `xi_dot`, `xi_tilde`, `xi`, `nu_L_tilde_dot`, `_raw.nu_L_dot`, `nu_L_tilde`, `nu_L` | `core_directions` | yes |  |
 | `Kp` | whole | `g_step` | `V_tilde_dot`, `H_tilde_dot` | `core_directions` | yes |  |
-| `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
-| `_Jp.xi_tilde` | site | `xi_tilde_step` | `D`, `_Jp.w_tilde` |  | yes |  |
+| `JtJp_seed` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
+| `_Jp.xi_tilde` | site | `xi_tilde_step` | `D`, `JtJp_seed` |  | yes |  |
 | `_Jp.mu_tilde` | left | `mu_tilde_step` | `L`, `mu`, `xi`, `_Jp.xi_tilde` |  | yes | zeros |
 | `_Jp.nu_tilde` | right | `nu_tilde_step` | `R`, `nu`, `xi`, `_Jp.xi_tilde` |  | yes | zeros |
 | `_Jp.eta_tilde_top` | site | `eta_tilde_top_step` | `_Jp.mu_tilde`, `mu`, `U`, `_Jp.nu_tilde`, `nu`, `w` |  | yes |  |
-| `_Jp.V_tilde` | site | `V_tilde_step` | `_Jp.eta_tilde_top`, `eta`, `w`, `_Jp.w_tilde` |  | yes |  |
+| `_Jp.V_tilde` | site | `V_tilde_step` | `_Jp.eta_tilde_top`, `eta`, `w`, `JtJp_seed` |  | yes |  |
 | `_Jp.H_tilde` | site | `H_tilde_step` | `_Jp.mu_tilde`, `mu`, `_Jp.xi_tilde`, `xi`, `_Jp.nu_tilde`, `nu` |  | yes |  |
 | `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `variations` | yes |  |
 | `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `held:Jp` | yes |  |
+| `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `held:JtJp_seed` | yes |  |
 
 **The dot grades and the direction stack.** A direction comes in two forms: ``variations = (V, H)``, the frame's form,
 and ``core_directions = (D_dot, L_dot)``, the raw form at the base point ``(D, L)``. Their leading axes before the
@@ -116,13 +117,12 @@ from a raw ``Jp`` would give a mixed product with no use.
 
 **The adjoint seeded by** ``Jp`` (``JtJp``) is the private twin of each row on the residual's path from ``w_tilde`` to
 ``V_tilde``, ``H_tilde`` and the short node, named ``'_Jp.' + name.lstrip('_')``: the same step and start, the call's
-``K``, the seed reading ``Jp`` for ``r``. ``JtJp`` is the twin of ``g``. The full ``eta_tilde`` has no twin. ``JtJp``
-has a second route, from a held ``Jp`` with no direction (``held:Jp``, P12): the twin path is linear in ``Jp``, so
-**holding any vector of** ``Jp``'s **shape as** ``Jp`` **gives** ``J^T`` **of that vector** (the seed is the data metric
-of the held vector at ``gamma = 1``, ``block_weight**2 * full_weight**2`` times it, flipped; with no weight, the
-vector itself). The transposes
-take this route for ``c``, an element of ``Y`` with the shape of ``z`` (they pass no weight), with a stack ``K`` read
-off the held ``Jp``; a direction, when given, wins, and its ``K`` must agree.
+``K``, the seed reading ``Jp`` for ``r``. ``JtJp`` is the twin of ``g``. The full ``eta_tilde`` has no twin. The twin of
+``w_tilde`` is public, ``JtJp_seed``: the seed from which ``JtJp`` is made, of type ``Y flipped`` and the shape of
+``Jp`` (so it carries ``K``; ``w_tilde`` and ``g`` never do). ``JtJp`` has two more routes, with no direction: from a
+held ``Jp`` (``held:Jp``) and from a held ``JtJp_seed`` (``held:JtJp_seed``), each with the stack ``K`` read off the
+held value; a direction given as well must have the same ``K``. The transposes take the second: they hold the
+flip of their ``c``, an element of ``Y``, as ``JtJp_seed``, where no weight given to the engine reaches it.
 
 **The corewise point** ``(B, G)``: one basis on each edge. It binds the stores ``D = B`` and ``L = G``, and its graph
 is derived from the manifold one: every row that reads ``U``, ``R``, ``V``, ``H`` or ``Vc``, or a ``_frame.*`` node, is
@@ -181,13 +181,14 @@ whose whole steps take the kind) and the apply kind's own rows, its twins includ
 | `V_tilde_dot` | site | `V_top_step` | `_eta_D_tilde_dot_top`, `w` | `core_directions` | yes |  |
 | `H_tilde_dot` | site | `H_tilde_step` | `mu_dot`, `mu`, `xi_dot`, `xi`, `nu_L_tilde_dot`, `nu_L_tilde` | `core_directions` | yes |  |
 | `Kp` | whole | `g_step` | `V_tilde_dot`, `H_tilde_dot` | `core_directions` | yes |  |
-| `_Jp.w_tilde` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
-| `_Jp.nu_tilde` | right | `nu_step` | `R`, `xi` |  | yes | _Jp.w_tilde |
+| `JtJp_seed` | whole | `w_tilde_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
+| `_Jp.nu_tilde` | right | `nu_step` | `R`, `xi` |  | yes | JtJp_seed |
 | `_Jp.eta_tilde_top` | site | `eta_top_step` | `mu`, `U`, `_Jp.nu_tilde`, `w` |  | yes |  |
 | `_Jp.V_tilde` | site | `V_top_step` | `_Jp.eta_tilde_top`, `w` |  | yes |  |
 | `_Jp.H_tilde` | site | `H_readout_step` | `mu`, `xi`, `_Jp.nu_tilde` |  | yes |  |
 | `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `variations` | yes |  |
 | `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `held:Jp` | yes |  |
+| `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `held:JtJp_seed` | yes |  |
 
 The corewise point of the apply kind is derived from these rows in the same way as the probe kind's.
 
@@ -209,7 +210,7 @@ when wanted, in the result dtype; for probe and apply ``'w'`` is the sample as g
 short form of a trunk's tilde is the whole trunk, so the short nodes go and the blocks read the full ``eta_tilde``,
 ``eta_D_tilde`` and ``eta_D_tilde_dot`` (its path of the adjoint seeded by ``Jp`` has the full ``eta_tilde``). The
 scatter-add is ``W x n`` in memory, not the one-hot product's ``W x N``, and adds duplicate indices up. Its zero
-names, its corewise point and its shapes (``z``, ``r``, ``w_tilde`` and ``Jp`` are ``W + [K] + C``,
+names, its corewise point and its shapes (``z``, ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed`` are ``W + [K] + C``,
 ``r_block_sumsq`` a number) are the apply kind's.
 
 **The short form of** ``eta_tilde``. ``V_tilde`` reads only the slots of ``eta_tilde`` that meet the input at the
@@ -224,9 +225,9 @@ never depends on whether ``eta_tilde`` is wanted. ``eta_D_tilde`` (read by the c
 stack of base points; a block (no jet sizes) is ``C`` and the shape of the core it stands for, summed over the
 samples (with ``sum_over_samples=False``, ``W`` first: ``W + [K] + C`` and the core's shape).
 ``F = tuple(n + 1 for n in order)`` and ``F_in_i`` are the jet sizes of ``w[i]``. The tilde variables are dual jets,
-stored with every jet axis flipped. For the apply kind ``z``, ``r``, ``w_tilde`` and ``Jp`` are one array each,
-``F + W + [K] + C``, with no index and no mode edge, and ``r_block_sumsq`` has the block shape ``F``. The last
-column is the variable's type, explained below the table.
+stored with every jet axis flipped. For the apply kind ``z``, ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed`` are one
+array each, ``F + W + [K] + C``, with no index and no mode edge, and ``r_block_sumsq`` has the block shape ``F``. The
+last column is the variable's type, explained below the table.
 
 | Variable | Index | Jet sizes | Size | Type |
 | --- | --- | --- | --- | --- |
@@ -251,6 +252,7 @@ column is the variable's type, explained below the table.
 | `nu_L_dot` | bond | F | rL_i | P |
 | `eta_D_dot` | site | F | nD_i | P |
 | `Jp` | mode | F | N_i | Y* |
+| `JtJp_seed` | mode | F | N_i | Y flipped |
 | `xi_dot` | site | min(F_in_i, F) | nD_i | P |
 | `mu_dot` | bond | F | rL_i | P |
 | `nu_L_tilde` | bond | F | rL_i | P* flipped |
@@ -277,12 +279,12 @@ twins and ``Kp`` the pair ``(V_tilde_dot, H_tilde_dot)``, each in ``X*``. On a c
 ``U`` are those of ``L`` and ``D``. A bond index runs over ``0 .. d`` (``d + 1`` arrays), a site or a mode index over
 ``0 .. d-1``.
 
-**The types** (the last column; the letters are the glossary's Symbols). ``P``: a jet on an edge of the network,
-slot ``k`` the coefficient of ``s^k`` (the plain variables and the dots, linear in the direction). ``Y*``: the
-measurements, probe ``P⊗V_i*`` per mode, apply ``P``, entries ``ℝ``. ``Y flipped``: ``w_tilde``, an element of
-``Y`` (probe ``P*⊗V_i``, apply ``P*``, entries ``ℝ``) with every jet axis flipped, slot ``k`` holding the
-coefficient ``n - k`` of the dual jet. ``P* flipped``: every other tilde variable, a dual jet on an edge, flipped
-likewise. ``X*``: a block of the parameters' dual, before any projection. So under ``s_j -> ell_j s_j`` a ``P``
+**The types** (the last column; the letters are the glossary's Symbols). ``P``: a jet on an edge of the network, slot
+``k`` the coefficient of ``s^k`` (the plain variables and the dots, linear in the direction). ``Y*``: the measurements,
+probe ``P⊗V_i*`` per mode, apply ``P``, entries ``ℝ``. ``Y flipped``: ``w_tilde`` and ``JtJp_seed``, each an element of
+``Y`` (probe ``P*⊗V_i``, apply ``P*``, entries ``ℝ``) with every jet axis flipped, slot ``k`` holding the coefficient
+``n - k`` of the dual jet. ``P* flipped``: every other tilde variable, a dual jet on an edge, flipped likewise. ``X*``:
+a block of the parameters' dual, before any projection. So under ``s_j -> ell_j s_j`` a ``P``
 slot ``k`` scales as ``ell^k``, a flipped slot ``k`` as ``ell^-(n-k)``, and a block not at all.
 
 **What a call does, in order**: it checks what it needs to run, and nothing more; reads the
@@ -395,6 +397,9 @@ _COR = frozenset({'core_directions'})
 _COREWISE = frozenset({'_corewise'})
 _STARTS = ('ones', 'zeros')                 # the start values by name; any other start names a node
 _HELD_JP = 'held:Jp'                        # the fact of a held Jp, in present for a held Jp only (P12)
+_HELD_SEED = 'held:JtJp_seed'               # the fact of a held JtJp_seed, in present for a held JtJp_seed only
+_WHOSE_C = {'JtJp_seed': ' (the flipped c of a transpose)', 'w_tilde': ' (the flipped c of a Hessian)'}
+                                            # the held slots a wrapper fills with its caller's c, for the refusals
 
 # The rows split into blocks: the plain and dot grades depend only on the frame and the inputs, so every kind shares
 # them; the outputs, the seed's adjoint, the direction's output and the curvature are each kind's own. The residual's
@@ -639,8 +644,9 @@ _JP_PATHS = {
 
 
 def _twin(name: str) -> str:
-    '''The name of the twin, in the adjoint seeded by ``Jp``, of a row on the residual's path.'''
-    return '_Jp.' + name.lstrip('_')
+    '''The name of the twin, in the adjoint seeded by ``Jp``, of a row on the residual's path: private, but for the
+    twin of ``w_tilde``, the public ``JtJp_seed``.'''
+    return 'JtJp_seed' if name == 'w_tilde' else '_Jp.' + name.lstrip('_')
 
 
 def _jp_twins(
@@ -666,9 +672,9 @@ def _jp_twins(
         elif rule.name == 'g':
             jtjp = rule._replace(name='JtJp', reads=tuple(map(rename, rule.reads)), carries_K=True,
                                  needs=rule.needs | {direction})
-    # a second route: from a held Jp, with no direction (P12). The twin path is linear in Jp, so holding any vector of
-    # Jp's type as Jp gives J^T of that vector: the transposes' route for a residual with a stack K
-    return tuple(out) + (jtjp, jtjp._replace(needs=(jtjp.needs - {direction}) | {_HELD_JP}))
+    # two more routes, with no direction: from a held Jp, and from a held JtJp_seed (the transposes' route)
+    return tuple(out) + (jtjp, jtjp._replace(needs=(jtjp.needs - {direction}) | {_HELD_JP}),
+                         jtjp._replace(needs=(jtjp.needs - {direction}) | {_HELD_SEED}))
 
 
 # The corewise point (B, G): one basis on each edge. Its graph is derived from the manifold rows of its kind: every
@@ -810,6 +816,7 @@ _SHAPES = {
     'nu_L_dot':        ('bond', 'F',    'rL'),
     'eta_D_dot':       ('site', 'F',    'nD'),
     'Jp':              ('mode', 'F',    'N'),
+    'JtJp_seed':       ('mode', 'F',    'N'),
     'xi_dot':          ('site', 'leaf', 'nD'),
     'mu_dot':          ('bond', 'F',    'rL'),
     'nu_L_tilde':      ('bond', 'F',    'rL'),
@@ -834,9 +841,9 @@ _SHAPES = {
 # one array each (the index 'one': no index and no mode edge), P+W+[K]+C.
 _KIND_SHAPES = {
     'apply': {'z': ('one', 'F', None), 'r': ('one', 'F', None), 'w_tilde': ('one', 'F', None),
-              'Jp': ('one', 'F', None)},
+              'Jp': ('one', 'F', None), 'JtJp_seed': ('one', 'F', None)},
     'entries': {'z': ('one', 'F', None), 'r': ('one', 'F', None), 'w_tilde': ('one', 'F', None),
-                'Jp': ('one', 'F', None)},
+                'Jp': ('one', 'F', None), 'JtJp_seed': ('one', 'F', None)},
 }
 
 
@@ -864,7 +871,7 @@ def _closure(
                 break
         else:
             missing = sorted({fact for rule in rows[name] for fact in rule.needs - present
-                              if fact != _HELD_JP})     # a held Jp is not an argument to name
+                              if fact not in (_HELD_JP, _HELD_SEED)})   # a held variable is not an argument
             through = (' (needed through %s)' % ' -> '.join(chain + (name,))) if chain else ''
             raise ValueError('sampling_variables: %r needs the argument %s, which was not given%s'
                              % (name, ' or '.join(missing), through))
@@ -913,10 +920,7 @@ class HeldVariables:
     :py:meth:`with_values` returns a new record; a record is never changed in place.
 
     It checks no shape: the engine checks every held variable it is handed, at every call, against the shapes of its
-    table, and trusts the values. **One contract on a value:** a held ``Jp`` need not be the output of a direction.
-    ``JtJp`` is linear in ``Jp``, so holding any vector ``c`` of ``Jp``'s shape as ``Jp`` (with no direction) gives
-    ``J^T`` of ``M c``, ``M = block_weight**2 * full_weight**2``: this is how the transposes compute ``J^T c`` (they
-    pass no weight), ``K`` read off ``c``. Where jax is importable it is a registered pytree: the filled slots are the
+    table, and trusts the values. Where jax is importable it is a registered pytree: the filled slots are the
     leaves, the set of filled slots is the static structure. It refuses ``==`` and is unhashable, as every
     array-carrying class of the library is: compare the slots you mean.
 
@@ -968,6 +972,7 @@ class HeldVariables:
     V_tilde_dot:    typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=K+C+(nDi,Ni)
     H_tilde_dot:    typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=K+C+(rLi,nDi,rL(i+1))
     Kp:             typ.Optional[typ.Tuple] = None                  # (V_tilde_dot, H_tilde_dot)
+    JtJp_seed:      typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+K+C+(Ni,), flipped
     JtJp:           typ.Optional[typ.Tuple] = None                  # the pair of blocks, K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
     # the names of a corewise point that a manifold call spells with a basis
     nu_dot:         typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+K+C+(ri,)
@@ -1126,7 +1131,9 @@ def _read_setting(
         core_directions:  typ.Optional[typ.Tuple] = None,
         keep_W:           bool = False,
         masks:            typ.Optional[typ.Dict[str, NDArray]] = None,
-        held_Jp:          typ.Any = None,           # a held Jp: K is read off it when no direction gives one
+        held_seed:        typ.Any = None,           # a held JtJp_seed, else a held Jp: K is read off it when no
+                                                    #   direction gives one
+        held_seed_name:   str = 'Jp',               # its name, for the message
 ) -> _Setting:
     D, L = stores['D'], stores['L']
     U, R = stores.get('U', L), stores.get('R', L)       # a corewise point: one basis on each edge
@@ -1150,16 +1157,16 @@ def _read_setting(
         sizes = dict(rL=_bonds(L), rR=_bonds(R), nD=tuple(np.shape(B)[-2] for B in D),
                      nU=tuple(np.shape(G)[-2] for G in U), N=tuple(np.shape(B)[-1] for B in D))
     K = _read_K(variations, core_directions, C, uniform)
-    if held_Jp is not None:                             # K + C after the jets and W, before the mode edge (probe)
-        ragged = isinstance(held_Jp, (tuple, list))
-        shape = tuple(np.shape(held_Jp[0] if kind == 'probe' and ragged else held_Jp))
+    if held_seed is not None:                           # K + C after the jets and W, before the mode edge (probe)
+        ragged = isinstance(held_seed, (tuple, list))
+        shape = tuple(np.shape(held_seed[0] if kind == 'probe' and ragged else held_seed))
         lead = 1 if kind == 'probe' and not ragged else 0           # packed: its mode axis first, read whole
         held_K = shape[lead + m + len(W):len(shape) - len(C) - (1 if kind == 'probe' else 0)]
         if K is None:
             K = held_K
         elif held_K != K:
-            raise ValueError('sampling_variables: the held Jp has the stack of directions K = %s, where the directions '
-                             'give K = %s' % (held_K, K))
+            raise ValueError('sampling_variables: the held %s has the stack of directions K = %s, where the '
+                             'directions give K = %s' % (held_seed_name, held_K, K))
     return _Setting(
         d=d, order=order, box=tuple(n + 1 for n in order),
         F_in=F_in, W=W, C=C,
@@ -1672,7 +1679,8 @@ def _closure_facts(
     given = {'y': y, 'Vc': Vc, 'variations': variations, 'core_directions': core_directions}
     held_names = frozenset(held.keys()) if held is not None else frozenset()
     present = (frozenset(name for name, value in given.items() if value is not None) | {call}
-               | ({_HELD_JP} if 'Jp' in held_names else frozenset()))
+               | ({_HELD_JP} if 'Jp' in held_names else frozenset())
+               | ({_HELD_SEED} if 'JtJp_seed' in held_names else frozenset()))
     w_given = 'w' not in _made(_GRAPHS[kind, call])    # probe, apply: 'w' is the sample as given, no row
     rules = _closure(kind, tuple(name for name in want if not (name == 'w' and w_given)), held_names, present)
     return order, want, uniform, call, held_names, w_given, rules
@@ -1986,7 +1994,7 @@ def _require_uniform_engine_arguments(
                                                                    % (name, N))))
     for name in (() if held is None else held.keys()):     # a held variable of the type of z, likewise
         if _per(name, kind) == 'mode' and packing._form(held[name]) != 'packed':
-            word = 'c' if name in ('Jp', 'r') else name     # what a transpose or a Hessian holds of its caller's c
+            word = 'c' if name in ('JtJp_seed', 'w_tilde') else name    # a transpose or a Hessian holds its c there
             raise TypeError('sampling_variables: on a uniform frame the held %s is one packed array, '
                             '(d,)+F+W+[K]+C+(N,)%s'
                             % (name, end(held[name], 'pack it with packing.pack_vectors(%s, N=%d)' % (word, N))))
@@ -2149,7 +2157,7 @@ def sampling_variables(
     tuple
         One entry per name of ``want``: a tuple over the index for an indexed variable (``d + 1`` bonds, or ``d``
         sites or modes), an array for ``f`` and ``r_block_sumsq``, and for the apply and entries kinds' ``z``,
-        ``r``, ``w_tilde`` and ``Jp``.
+        ``r``, ``w_tilde``, ``Jp`` and ``JtJp_seed``.
 
     Raises
     ------
@@ -2247,9 +2255,9 @@ def sampling_variables(
                                 'arrays, one per mode%s' % (what, packing._ragged_refusal_end(given)))
         for name in (() if held is None else held.keys()):     # a held variable of the type of z, likewise
             if _per(name, kind) == 'mode' and packing._form(held[name]) != 'ragged':
-                raise TypeError('sampling_variables: on a ragged frame the held %s (the c of a transpose, the r of a '
-                                'Hessian) is a tuple or a list of %d arrays, one per mode%s'
-                                % (name, d, packing._ragged_refusal_end(held[name])))
+                raise TypeError('sampling_variables: on a ragged frame the held %s%s is a tuple or a list of %d '
+                                'arrays, one per mode%s' % (name, _WHOSE_C.get(name, ''), d,
+                                                            packing._ragged_refusal_end(held[name])))
         if kind == 'entries':                           # then the members: read once, kept as a tuple
             sample = packing._require_index_members(sample, 'sampling_variables: ')
     else:                                               # the packed form only, refused before any shape is read
@@ -2265,9 +2273,10 @@ def sampling_variables(
         if kind == 'entries':
             sample = _uniform_index(sample, frame[-2])
     graph = _GRAPHS[kind, call]
-    held_Jp = held['Jp'] if held is not None and 'Jp' in held else None
+    seed_name = next((name for name in ('JtJp_seed', 'Jp') if held is not None and name in held), None)
     setting = _read_setting(kind, stores, frame_stack_shape(frame), sample, order, variations, graph,
-                            core_directions, keep_W=not sum_over_samples, masks=masks, held_Jp=held_Jp)
+                            core_directions, keep_W=not sum_over_samples, masks=masks,
+                            held_seed=None if seed_name is None else held[seed_name], held_seed_name=seed_name)
     _check_stacks(setting, stores, sample, Vc, variations, core_directions)
     for given, size_one, what in ((y, ('C',), 'the data y'), (full_weight, ('W', 'C'), 'the full weight')):
         if given is not None:                           # packing's rule core, its words, on both layouts

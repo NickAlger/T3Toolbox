@@ -529,6 +529,8 @@ class TestDispatch(unittest.TestCase):
                     ('%s_dual_jet_to_jet' % label + tag,
                      lambda y, blocks, fn=getattr(jets, label + '_dual_jet_to_jet'), order=order: fn(order, y, blocks, None),
                      (y, blocks)),
+                    ('%s_flip_jet_axes' % label + tag,                  # the bare flip, Y <-> Y flipped
+                     lambda y, fn=getattr(jets, label + '_flip_jet_axes'), order=order: fn(order, y), (y,)),
                     ('%s_jet_to_dual_jet, no weight' % label + tag,
                      lambda y, fn=getattr(jets, label + '_jet_to_dual_jet'), order=order: fn(order, y, None, None), (y,)),
                     ('%s_data_metric' % label + tag,
@@ -566,6 +568,7 @@ class TestDispatch(unittest.TestCase):
             cases += [
                 ('probe_data_metric' + tag, lambda y, blocks, order=order: jets.probe_data_metric(order, y, blocks, None, None),
                  (packed, b_probe)),
+                ('probe_flip_jet_axes' + tag, lambda y, order=order: jets.probe_flip_jet_axes(order, y), (packed,)),
             ]
         y_entries = f(rng.standard_normal(W))
         cases += [

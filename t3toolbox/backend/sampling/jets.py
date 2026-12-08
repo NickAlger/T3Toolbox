@@ -18,17 +18,20 @@ data metrics, the dual-jet converters, the derivative converters and the prepara
 ``probe_*`` and ``apply_*`` functions (and :py:func:`entries_data_metric`); no function takes a ``kind``. A
 ``probe_*`` function takes one array per mode, a tuple or a list, and returns a tuple; a single array (probe values
 packed for the uniform layout) raises a ``TypeError`` naming :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`,
-and the frontend's ``PackedVectors`` is told its ``.unpack()``, except in :py:func:`probe_data_metric`, which also
-takes one packed array, ``(d,) + F + ... + (N,)``, and returns that form. An ``apply_*`` function takes one array
-whose leading axes are the jet axes; a tuple, a list or a ``PackedVectors`` (one array per mode: probe data) raises a
-``TypeError`` naming its ``probe_*`` twin. The entries kind has data and no jets: it has a metric and no converter,
-and its data are given to a fit as they are.
+and the frontend's ``PackedVectors`` is told its ``.unpack()``, except in :py:func:`probe_data_metric` and
+:py:func:`probe_flip_jet_axes`, which also take one packed array, ``(d,) + F + ... + (N,)``, and return that form.
+An ``apply_*`` function takes one array whose leading axes are the jet axes; a tuple, a list or a ``PackedVectors``
+(one array per mode: probe data) raises a ``TypeError`` naming its ``probe_*`` twin. The entries kind has data and
+no jets: it has a metric and no converter, and its data are given to a fit as they are.
 
-Four groups of functions:
+Five groups of functions:
 
 - **The data metric** ``M: Y* -> Y``, ``gamma * block_weight**2 * full_weight**2 * r``: what a transpose is applied
   to for the gradient of a weighted fit. :py:func:`probe_data_metric`, :py:func:`apply_data_metric`,
   :py:func:`entries_data_metric`; a batch has the metric of its kind as its method ``data_metric``.
+- **The flip** of every jet axis, ``Y -> Y flipped``, with no metric: how an element of ``Y`` is handed to the
+  engine as a seed (a transpose's ``c``). :py:func:`probe_flip_jet_axes`, :py:func:`apply_flip_jet_axes`; each is its
+  own inverse. The entries kind has no jet axes, so nothing to flip.
 - **The dual jet,** the engine's form of an element of ``Y``: the data metric at ``gamma = 1``, then the flip of
   every jet axis (:py:func:`probe_jet_to_dual_jet`, :py:func:`apply_jet_to_dual_jet`), and its inverse
   (:py:func:`probe_dual_jet_to_jet`, :py:func:`apply_dual_jet_to_jet`). They are for the engine's ``w_tilde`` and
@@ -181,6 +184,9 @@ __all__ = [
     'probe_data_metric',
     'apply_data_metric',
     'entries_data_metric',
+    # The flip
+    'probe_flip_jet_axes',
+    'apply_flip_jet_axes',
     # The dual jet
     'probe_jet_to_dual_jet',
     'apply_jet_to_dual_jet',
@@ -333,10 +339,32 @@ def _taylor_block_weight(
 
 
 def _flipped(
-        array_FX:  NDArray,         # m leading jet axes
+        array_FX:  NDArray,         # m jet axes, after lead axes
         m:         int,
+        lead:      int = 0,         # 1 for a packed probe array (the mode axis first), else 0
 ) -> NDArray:                       # every jet axis flipped: slot k and slot order - k change places
-    return array_FX[(slice(None, None, -1),) * m]
+    return array_FX[(slice(None),) * lead + (slice(None, None, -1),) * m]
+
+
+def _flipped_held(
+        c:     typ.Any,             # as given: a transpose's or a second-order transpose's c, any container
+        order: typ.Any,             # the jet shape as given (the engine checks it)
+        lead:  typ.Optional[int],   # None: a tuple or a list of arrays (ragged probe); else one array, its jet axes
+                                    #   after lead axes (1: packed probe; 0: apply)
+) -> typ.Any:                       # c flipped where its form is the expected one; anything else as given
+    '''The flip of every jet axis of a ``c`` the wrappers hold as the engine's seed, with no check: the engine reads
+    every held container on entry and is the one place that refuses a malformed one, so a ``c`` of another form is
+    handed on untouched for it to refuse in its words. :py:func:`probe_flip_jet_axes` and
+    :py:func:`apply_flip_jet_axes` are the checked public flips.'''
+    m = len(order) if isinstance(order, tuple) else 0     # another jet shape is the engine's to refuse
+    flippable = lambda a: is_ndarray(a) and a.ndim >= (lead or 0) + m
+    if m == 0:
+        return c
+    if lead is None:
+        if isinstance(c, (tuple, list)) and all(flippable(a) for a in c):
+            return tuple(_flipped(a, m) for a in c)
+        return c
+    return _flipped(c, m, lead) if flippable(c) else c
 
 
 _BLOCKS = {'probe': 'a mode at a slot', 'apply': 'a slot', 'entries': 'all of the data'}
@@ -562,6 +590,105 @@ def _prepare_derivative_data(
     return y_taylor, block_taylor, validation_taylor
 
 
+##############################
+########    The flip    ######
+##############################
+
+def probe_flip_jet_axes(
+        order:  typ.Tuple[int, ...],                    # the jet shape; F = tuple(n+1 for n in order)
+        c:      typ.Union[typ.Sequence[NDArray], NDArray],
+                                                        # Y: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed,
+                                                        #   (d,)+F+W+[K]+C+(N,)
+) -> typ.Union[typ.Tuple[NDArray, ...], NDArray]:      # Y flipped: c's form and shapes, every jet axis flipped
+    """Flip every jet axis of a probe object: slot ``k`` and slot ``order - k`` change places.
+
+    **Its type is** ``Y -> Y flipped`` (and back: it is its own inverse), a change of representation with no metric.
+    It is how an element ``c`` of ``Y`` is handed to
+    :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` as a seed: the transposes hold
+    ``probe_flip_jet_axes(order, c)`` as ``JtJp_seed``, and the second-order transposes as ``w_tilde``. For a
+    measurement (``r``, in ``Y*``) pass it through the data metric first (:py:func:`probe_data_metric`), or use
+    :py:func:`probe_jet_to_dual_jet`, which does both.
+
+    **The forms** are :py:func:`probe_data_metric`'s: one array per mode, a tuple or a list of ``d`` (a tuple back),
+    or one packed array ``(d,) + F + ... + (N,)`` (one array back, its mode axis kept first). Each array leads (after
+    a packed array's mode axis) with the jet axes ``F`` exactly, and has a mode edge. Each array comes back an array of
+    numpy or jax, as given; nothing is cast or copied: the result may be a view of ``c``.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or ``c`` is the frontend's ``PackedVectors``.
+    ValueError
+        If a jet shape entry is negative, ``c`` has no mode, or an array of ``c`` does not lead with ``F``.
+
+    See Also
+    --------
+    apply_flip_jet_axes
+    probe_jet_to_dual_jet
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.sampling.jets as jets
+    >>> from t3toolbox.backend.sampling.packing import pack_vectors
+    >>> c = [np.arange(3.0)[:, None, None] * np.ones((3, 2, N)) for N in (4, 5)]    # F = (3,), W = (2,)
+    >>> print(jets.probe_flip_jet_axes((2,), c)[1][:, 0, 0].tolist())             # mode 1: slots 2, 1, 0
+    [2.0, 1.0, 0.0]
+    >>> packed = jets.probe_flip_jet_axes((2,), pack_vectors(c))                    # packed in, packed out
+    >>> print(packed.shape, bool(np.array_equal(packed, pack_vectors(jets.probe_flip_jet_axes((2,), c)))))
+    (2, 3, 2, 5) True
+    """
+    name = 'probe_flip_jet_axes'
+    if _is_packed_vectors(c):
+        raise TypeError('%s: c is a tuple or a list of d arrays (ragged) or one packed array; got a PackedVectors '
+                        '(its .unpack() is the ragged form, its .array the packed one)' % name)
+    order, pairs, ragged = _probe_pairs(order, c, None, None, name, False, 'c')
+    xnp, _, _ = get_backend(False, tree_contains_jax(c))
+    if ragged:
+        return tuple(xnp.asarray(_flipped(xnp.asarray(c_X), len(order))) for c_X, _, _ in pairs)
+    return xnp.asarray(_flipped(xnp.asarray(c), len(order), lead=1))
+
+
+def apply_flip_jet_axes(
+        order:  typ.Tuple[int, ...],    # the jet shape; F = tuple(n+1 for n in order)
+        c:      NDArray,                # Y: shape=F+W+[K]+C
+) -> NDArray:                           # Y flipped: c's shape, every jet axis flipped
+    """Flip every jet axis of an apply object: slot ``k`` and slot ``order - k`` change places.
+
+    As :py:func:`probe_flip_jet_axes`, for the apply kind's one array, its leading axes the jet axes: ``Y -> Y
+    flipped`` and back, no metric. The transposes hold ``apply_flip_jet_axes(order, c)`` as ``JtJp_seed``, the
+    second-order transposes as ``w_tilde``. A tuple, a list or a ``PackedVectors`` (probe data) is a ``TypeError``
+    naming :py:func:`probe_flip_jet_axes`. The entries kind has no jet axes: its ``c`` is its own flip. The result is
+    an array of numpy or jax, as given (a number becomes a 0-d array); nothing is cast or copied: it may be a view of
+    ``c``.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or ``c`` is a tuple, a list or a ``PackedVectors``.
+    ValueError
+        If a jet shape entry is negative, or ``c`` does not lead with ``F``.
+
+    See Also
+    --------
+    probe_flip_jet_axes
+    apply_jet_to_dual_jet
+
+    Examples
+    --------
+    In two jet variables both jet axes are reversed:
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.sampling.jets as jets
+    >>> c = np.arange(6.0).reshape(2, 3, 1)                                 # F + W = (2, 3) + (1,)
+    >>> print(jets.apply_flip_jet_axes((1, 2), c)[:, :, 0].tolist())
+    [[5.0, 4.0, 3.0], [2.0, 1.0, 0.0]]
+    """
+    order = _apply_pair('apply', order, c, None, None, 'apply_flip_jet_axes', 'c')
+    xnp, _, _ = get_backend(False, tree_contains_jax(c))
+    return xnp.asarray(_flipped(xnp.asarray(c), len(order)))      # a 0-d one too: indexing by () gives a scalar
+
+
 ####################################
 ########    The dual jet    ########
 ####################################
@@ -578,7 +705,8 @@ def probe_jet_to_dual_jet(
 
     **Its type is** ``Y* -> Y`` **in the engine's flipped coordinates**: ``flip(probe_data_metric(order, jet, b, f,
     None))``, mode by mode. With no weights it reads as the flip alone, ``Y -> Y`` flipped: an element of ``Y`` in slot
-    coordinates (what :py:func:`probe_data_metric` returns) into the engine's form. **It is for**
+    coordinates (what :py:func:`probe_data_metric` returns) into the engine's form, as
+    :py:func:`probe_flip_jet_axes` is. **It is for**
     :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`' ``w_tilde`` **and its held tilde variables,
     never for a transpose**: a transpose takes an element of ``Y`` in slot coordinates, unflipped, and flips it itself.
 

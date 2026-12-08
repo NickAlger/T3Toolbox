@@ -3910,11 +3910,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> np.random.seed(0)
         >>> x, x_dot = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
-        >>> ww, r = ([np.random.randn(3, N) for N in x.shape] for _ in range(2))
-        >>> lhs = sum(float(np.sum(a * b)) for a, b in zip(r, x.probe_corewise_tangent(ww, x_dot.data)))
+        >>> ww, c = ([np.random.randn(3, N) for N in x.shape] for _ in range(2))
+        >>> lhs = sum(float(np.sum(a * b)) for a, b in zip(c, x.probe_corewise_tangent(ww, x_dot.data)))
         >>> pair = lambda g: sum(float(np.sum(a * b)) for p, q in zip(g, x_dot.data) for a, b in zip(p, q))
-        >>> right = x.probe_corewise_transpose(ww, r)                 # the sample, then c
-        >>> wrong = x.probe_corewise_transpose(r, ww)                 # the old order: runs, and is wrong
+        >>> right = x.probe_corewise_transpose(ww, c)                 # the sample, then c
+        >>> wrong = x.probe_corewise_transpose(c, ww)                 # the old order: runs, and is wrong
         >>> print(abs(lhs - pair(right)) < 1e-12 * abs(lhs), abs(lhs - pair(wrong)) < 1e-12 * abs(lhs))
         True False
         """
@@ -4217,6 +4217,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ]:
         """The corewise Hessian of probing: the second derivative of ``phi(x) = <c, x.probe(ww)>`` in the cores at
         ``self``, applied to ``core_directions`` (the derivative of :py:meth:`probe_corewise_transpose` along them).
+        It is the Hessian of ``phi_c``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to
+        Gauss-Newton.
         ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s output slot by slot, with no metric
         (for the curvature term of a weighted fit, ``Kp`` at ``c = M r``, pass
         ``batch.data_metric(r)`` or ``probe_data_metric``). ``core_directions`` as in :py:meth:`probe_corewise_tangent`.
@@ -4262,7 +4264,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
             Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
     ]:
-        """The corewise Hessian of :py:meth:`apply`, as :py:meth:`probe_corewise_hessian`."""
+        """The corewise Hessian of :py:meth:`apply`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
+        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         packing.check_vectors(ww, order, self.shape)
         _check_core_directions(core_directions)
         return apply.t3_apply_corewise_hessian(self.data, ww, c, core_directions, order=order,
@@ -4281,7 +4284,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
             Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
     ]:
-        """The corewise Hessian of :py:meth:`entries`, as :py:meth:`probe_corewise_hessian`."""
+        """The corewise Hessian of :py:meth:`entries`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
+        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         packing.check_index(index, self.shape)
         _check_core_directions(core_directions)
         return entries.t3_entries_corewise_hessian(self.data, index, c, core_directions,

@@ -26,7 +26,7 @@ SLOTS = ('xi', 'mu', 'nu', 'nu_L', 'eta', 'eta_D', 'z', 'r', 'f', 'r_block_sumsq
          'w_tilde', 'xi_tilde', 'mu_tilde', 'nu_tilde', 'eta_tilde',
          'nu_L_tilde', 'eta_D_tilde', 'V_tilde', 'H_tilde', 'g', 'xi_U_dot', 'mu_R_dot', 'xi_dot', 'mu_dot', 'nu_L_dot',
          'eta_D_dot', 'Jp', 'Jp_norm_sq', 'xi_tilde_dot', 'mu_tilde_dot', 'nu_L_tilde_dot', 'eta_D_tilde_dot',
-         'V_tilde_dot', 'H_tilde_dot', 'Kp', 'JtJp', 'nu_dot', 'eta_dot', 'nu_tilde_dot', 'eta_tilde_dot')
+         'V_tilde_dot', 'H_tilde_dot', 'Kp', 'JtJp_seed', 'JtJp', 'nu_dot', 'eta_dot', 'nu_tilde_dot', 'eta_tilde_dot')
 
 
 def arrays(n, size=2):

@@ -102,9 +102,9 @@ of the residual, or ``w_tilde`` for a seed of your own; ``w_tilde`` wins where b
   ``W``. ``order`` says how many leading axes of ``ww[i]`` are jet axes, never the shape of the array. The sample is a
   tuple or a list on every kind; one array is refused (a ``TypeError``).
 - ``i``: the index of the variable: a bond ``0 .. d`` for ``mu`` and ``nu`` (in any basis and grade), a site
-  ``0 .. d-1`` for ``xi``, ``eta``, ``w`` and the blocks, a mode ``0 .. d-1`` for ``z``, ``r``, ``Jp`` and
-  ``w_tilde`` of the probe kind. ``None`` (the default) returns the whole variable: a tuple over the index, or,
-  for a variable with no index, the array itself.
+  ``0 .. d-1`` for ``xi``, ``eta``, ``w`` and the blocks, a mode ``0 .. d-1`` for ``z``, ``r``, ``Jp``,
+  ``w_tilde`` and ``JtJp_seed`` of the probe kind. ``None`` (the default) returns the whole variable: a tuple over
+  the index, or, for a variable with no index, the array itself.
 - ``order``: the jet shape, a tuple; ``()`` (the default) for no jets, and the only one ``'entries'`` takes.
 - ``variations``: ``(V, H)``, ``V[i]`` of shape ``(nUi, Ni)`` and ``H[i]`` of shape ``(rLi, nDi, rR(i+1))``.
 - ``core_directions``: ``(D_dot, L_dot)``, with the shapes of ``D`` and ``L``.
@@ -191,6 +191,7 @@ __all__ = [
     'r',
     'Jp',
     'g',
+    'JtJp_seed',
     'JtJp',
     'Kp',
     'V_tilde',
@@ -2894,6 +2895,61 @@ def g(
     _no_index(i, 'g')
     S = _setting(kind, frame, sample, order)
     return _jacobian_transpose(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'g'))
+
+
+def JtJp_seed(
+        kind:             str,                               # 'probe' | 'apply' | 'entries'
+        frame:            typ.Tuple,                         # (D, U, L, R), each len=d
+        sample:           typ.Any,                           # ww (input jets, F_in_i+W+(Ni,)) | index (entries)
+        i:                typ.Optional[int] = None,          # the mode, 0 .. d-1 (probe only); None = all of it
+        order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        *,
+        variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
+        block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
+                                                             #   None = ones
+        full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+) -> typ.Any:                                                # JtJp_seed[i]. probe F+W+(Ni,); apply F+W; entries W
+    """``JtJp_seed``: the seed from which ``JtJp`` is made. ``Jp`` weighted by both weights, then flipped: an element
+    of ``Y``, stored flipped, with the shape of ``Jp``. Needs ``variations``.
+
+        ``JtJp_seed[i][k] = b[i][order - k]**2 * f[i][order - k]**2 * Jp[i][order - k]``   (probe; no mode index for
+        apply and entries; entries has no jets)
+
+    :py:func:`JtJp` is the transpose applied to it, as :py:func:`g` is the transpose applied to :py:func:`w_tilde`.
+
+    Returns
+    -------
+    NDArray or tuple of NDArray
+        One array; for probe with ``i`` None, a tuple of ``d`` of them.
+        The seed. probe: ``JtJp_seed[i]``, shape=F+W+(Ni,); apply: shape=F+W; entries: shape=W
+
+    Examples
+    --------
+    With no weight, the seed is ``Jp`` flipped:
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.reference.sampling_definitions as sdef
+    >>> rng = np.random.default_rng(0)
+    >>> N, nD, nU, rL, rR = (4, 5, 6), (2, 3, 2), (3, 2, 3), (1, 2, 3, 1), (1, 3, 2, 1)
+    >>> D = [rng.standard_normal((nD[i], N[i])) for i in range(3)]
+    >>> U = [rng.standard_normal((rL[i], nU[i], rR[i + 1])) for i in range(3)]
+    >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
+    >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> frame = (D, U, L, R)
+    >>> line = [rng.standard_normal((2, 7, n)) for n in N]                 # F_in = (2,), W = (7,)
+    >>> V = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # a direction at the frame: (V, H)
+    >>> H = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> seed1 = sdef.JtJp_seed('probe', frame, line, 1, (2,), variations=(V, H))
+    >>> Jp1 = sdef.Jp('probe', frame, line, 1, (2,), variations=(V, H))
+    >>> print(seed1.shape, bool(np.allclose(seed1, Jp1[::-1])))            # F + W + (N1,)
+    (3, 7, 5) True
+    """
+    S = _setting(kind, frame, sample, order)
+    return _per_mode(S, i, _dual_jet(S, _Jp(S, _need(variations, 'JtJp_seed', 'variations (V, H)')), block_weight,
+                                     full_weight), 'JtJp_seed')
 
 
 def JtJp(

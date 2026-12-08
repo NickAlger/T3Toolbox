@@ -22,6 +22,7 @@ output** with them (the real block is unchanged bit for bit).
 import typing as typ
 
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 from t3toolbox.backend.base.common import *
 
@@ -119,11 +120,12 @@ def utv_probe_transpose(
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
 ):  # -> X*: UT3Variations .data (V_tilde, H_tilde, shape, masks); stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe_transpose` (the bare ``J^T``, no gauge
-    projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as ``Jp``
-    (``ww`` and ``c`` packed), then the result variation masks attached, the frame's gauge masks broadcast over the new
+    projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
+    (:py:func:`~t3toolbox.backend.sampling.jets.probe_flip_jet_axes`) held as its seed, ``JtJp_seed`` (``ww`` and
+    ``c`` packed), then the result variation masks attached, the frame's gauge masks broadcast over the new
     tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``), and the output re-masked with them."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_probe_transpose', 'probing.tv_probe_transpose')
-    held = sampling_variables.HeldVariables(Jp=c)
+    held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
@@ -138,11 +140,12 @@ def utv_apply_transpose(
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
 ):  # -> X*: UT3Variations .data (V_tilde, H_tilde, shape, masks); stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply_transpose` (the bare ``J^T``, no gauge projector;
-    ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as ``Jp``, then the
+    ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
+    (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed, ``JtJp_seed``, then the
     result variation masks attached, the frame's gauge masks broadcast over the new tangent stack ``K_new`` (``W+K`` if
     ``sum_over_samples=False``, else ``K``), and the output re-masked with them."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_apply_transpose', 'apply.tv_apply_transpose')
-    held = sampling_variables.HeldVariables(Jp=c)
+    held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
@@ -156,11 +159,12 @@ def utv_entries_transpose(
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
 ):  # -> X*: UT3Variations .data (V_tilde, H_tilde, shape, masks); stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries_transpose` (the bare ``J^T``, no gauge
-    projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as ``Jp``,
-    then the result variation masks attached, the frame's gauge masks broadcast over the new tangent stack ``K_new``
-    (``W+K`` if ``sum_over_samples=False``, else ``K``), and the output re-masked with them."""
+    projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as its seed,
+    ``JtJp_seed`` (no jet axes: ``c`` is its own flip), then the result variation masks attached, the frame's gauge
+    masks broadcast over the new tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``), and the
+    output re-masked with them."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_entries_transpose', 'entries.tv_entries_transpose')
-    held = sampling_variables.HeldVariables(Jp=c)
+    held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
                                                                    sum_over_samples=sum_over_samples)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)

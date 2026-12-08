@@ -991,7 +991,7 @@ def w_tilde_step(
     '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
     the flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
     layout); the apply kind's one number per sample and slot, which sits on the ones that close bond ``d``. Seeded by
-    ``Jp`` (``_Jp.w_tilde``), ``r`` carries ``K`` and the full weight is placed against it (``_with_K``). The weights
+    ``Jp`` (``JtJp_seed``), ``r`` carries ``K`` and the full weight is placed against it (``_with_K``). The weights
     are applied before the flip: slot ``k`` of the seed is ``M r`` at slot ``order - k``.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
     seed = [jets._metric(array, block, full, None, xnp)[(slice(None),) * lead + (slice(None, None, -1),) * lens.P]
