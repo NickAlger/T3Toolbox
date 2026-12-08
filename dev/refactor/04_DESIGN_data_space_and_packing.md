@@ -136,8 +136,8 @@ P19 upgrade notes).
 **Limits.** No scaling law can see `c` and the sample swapped in a probe transpose (an exact symmetry); the right and
 wrong adjoint doctests are the guard. One silent identification remains on the parameter side: the ambient
 transposes return CP factors in `E*`, and reading them as a tensor identifies `E*` with `E` by Hilbert-Schmidt.
-Inside the library, 18 backend wrappers still hold a `c` in the engine's `Jp` or `r` slot, which is typed `Y*`;
-correct with no weight, a latent hazard with one. The "seed route" slice fixes it (`07_REMAINING_PART1.md`). Where
+Inside the library, a transpose's `c` enters the engine as a seed of type `Y`, flipped (`JtJp_seed` for the 12
+transposes, `w_tilde` for the 6 second-order ones), where no weight reaches it (the seed-route slice, 2026-12-07). Where
 the corewise operations live and whether "Hessian" is the right name (the audit's decisions 3 and 4) are still
 pending with Nick (`09_DECISIONS.md`).
 

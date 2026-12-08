@@ -95,7 +95,7 @@ Each item ends with its status and its source.
 |---|---|---|---|---|
 | 0 | New-process session (not a slice) | Settle how much process each change gets, then try it on the slices below | not given | the maintainer |
 | 1 | `from_t3` | Make the ragged-to-uniform conversion refuse widths below the ranks instead of truncating silently | **built 2026-12-07** (see section 2) | done |
-| 2 | Seed route for `c` | Hand a transpose's data argument to the engine as the seed, at its own type, instead of in a slot of the dual type | own plan phase; "its evidence is cheap" | 0; before 3 |
+| 2 | Seed route for `c` | Hand a transpose's data argument to the engine as a seed of its own type, not in a slot of the dual type | **built 2026-12-07** (see section 3) | done |
 | 3 | P17 | Move every example, page, test and the README to the new optimizer call form; delete the translation; add the external-optimizer helper | not given | 2 (agreed order); see the decisions below |
 | 4 | P18 | Run T3Polynomial's main fit through the new interface without changing it, so Part 2 can benchmark it | not given | 3 |
 | 5 | P19 | Write the CHANGELOG and upgrade notes; rewrite and correct every page; new pages on the sampling variables | not given; the largest | 3 (its external-optimizer section), 1, 2 |
@@ -206,6 +206,18 @@ TT bonds to 1 by default, a separate fact, LIBRARY_FINDINGS #105).
 ---
 
 ## 3. The seed-route slice for `c`
+
+**Built 2026-12-07** (commit `92ccf195`), on decisions the maintainer made that day (`09_DECISIONS.md`, C.5, last rows),
+which differ from the plan below in three ways. (1) The seed with a stack `K` is not the public `w_tilde` but a seed
+of its own: the `Jp`-seeded sweep's seed, made public as `JtJp_seed`; `w_tilde` and `g` never carry `K` (the stacks
+principle). The 12 transposes hold the flip of `c` as `JtJp_seed` and want `JtJp`; the 6 second-order transposes hold
+it as `w_tilde` and want `Kp`. (2) The public flips are `jets.probe_flip_jet_axes` and `jets.apply_flip_jet_axes`,
+and the word is "flip" everywhere ("turn" is gone, commit `903bda7c`). (3) The licence to hold a `c` as `Jp` is
+deleted from the engine's text; the route of a held true `Jp` stays. Nine doctests (the six below and their entries
+twins) pass their `Jp` or `z` through the data metric with no weights; the two examples were found correctly typed
+and left. No number changed: `dev/process/seed_route/capture.py` compares 2,560 arrays bitwise with the library
+before the change. The names `*_corewise_hessian` stay (A2), with a sentence in each docstring. What follows is the
+plan as it stood.
 
 ### Purpose
 

@@ -292,8 +292,9 @@ Labels are numbered per document and collide across documents; read each with it
 - **`held`, `HeldVariables`**: values handed back to the engine (`held=`) so it does not recompute them; a frozen
   record, one slot per public computed variable (`w` and private nodes excepted); shapes checked, values trusted.
   Valid for one frame and one batch.
-- **`held:Jp`**: the pseudo-need of `JtJp`'s second route: holding any vector `c` of `Jp`'s shape as `Jp` gives
-  `Jᵀ(M c)`. The transposes use it today (see seed route).
+- **`held:Jp`, `held:JtJp_seed`**: the facts of `JtJp`'s two routes with no direction: from a held `Jp` (the seed
+  is then made from it, weights applied), and from a held `JtJp_seed` (used as held: the transposes' route for the
+  flip of their `c`). `K` is read off the held value.
 - **`Hp`**: the exact Hessian product, assembled by `LocalModel` from `JtJp` and `Kp`; never the Gauss-Newton product.
 - **input jet**: the sample given as a jet: `ww[i]` of shape `F_in_i + W + (N_i,)`, with jet sizes of its own. There
   is no separate direction; leaves read the input clipped to the box.
@@ -393,10 +394,10 @@ Labels are numbered per document and collide across documents; read each with it
   one side of a cut edge, at some grade. Every one can be wanted and held (decision 6.4, Nick, firm). Section 4.
 - **seed**: `w_tilde`, the residual made into a dual jet: multiplied by `block_weight**2 * full_weight**2` (the data
   metric at `gamma = 1`), then flipped. It takes the place of one input (probe) or multiplies the ones closing bond
-  `d` (apply, entries), and starts the tilde grade. The `Jp`-made seed of `JtJp` is the private `_Jp.w_tilde`.
-- **seed route**: a small slice ruled by Nick on 2026-12-03 (placed after K7 and before P17; firmness not recorded):
-  a transpose's `c`, of type `Y`, is to enter the engine as the seed. Today 18 wrappers hold it in the `Jp` slot (12)
-  or the `r` slot (6), a `Y` in a `Y*` slot, right only because no weight is passed. Not built.
+  `d` (apply, entries), and starts the tilde grade. The `Jp`-made seed of `JtJp` is the public `JtJp_seed` (with `K`; `w_tilde` never has one).
+- **seed route**: the slice built on 2026-12-07: a transpose's `c`, of type `Y`, enters the engine as a seed. The 12
+  transposes hold its flip as `JtJp_seed` and want `JtJp`; the 6 second-order transposes hold it as `w_tilde` and
+  want `Kp`. Before, the 18 wrappers held `c` in the `Jp` or the `r` slot, a `Y` in a `Y*` slot.
 - **short node**: a private node holding only the corner slots of a tilde jet that a block readout needs
   (`_eta_tilde_top` and two others), so that the adjoint keeps the old cost.
 - **site, bond**: site `i = 0 .. d-1` holds TT core `i` over Tucker core `i` over input `i`. Bond `i = 0 .. d` is the

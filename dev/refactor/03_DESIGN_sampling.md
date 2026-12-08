@@ -214,7 +214,8 @@ at `γ = 1` and the oracle scales afterwards). What the outputs are:
   Gauss-Newton (2026-11-14).
 
 The tilde names always mean the adjoint seeded by the residual (Nick agreed, 2026-11-16, 01:36). The adjoint seeded
-by `Jp`, which `JtJp` needs, runs on private twin nodes. Every public variable at every grade can be wanted and held,
+by `Jp`, which `JtJp` needs, runs on private twin nodes, except its seed, the public `JtJp_seed` (since 2026-12-07:
+the name is a result's, outside the letter grammar; a transpose holds the flip of its `c` there). Every public variable at every grade can be wanted and held,
 and wanting a variable never changes a value (Nick: "Table written out and tested against the declared graph",
 2026-11-16, 02:37; firm). The table is written by hand in the docstring and tested exactly against the graph.
 
