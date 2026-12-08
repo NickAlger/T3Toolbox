@@ -215,7 +215,7 @@ it as `w_tilde` and want `Kp`. (2) The public flips are `jets.probe_flip_jet_axe
 and the word is "flip" everywhere ("turn" is gone, commit `903bda7c`). (3) The licence to hold a `c` as `Jp` is
 deleted from the engine's text; the route of a held true `Jp` stays. Nine doctests (the six below and their entries
 twins) pass their `Jp` or `z` through the data metric with no weights; the two examples were found correctly typed
-and left. No number changed: `dev/process/seed_route/capture.py` compares 2,560 arrays bitwise with the library
+and left. No number changed: `dev/archive/process_2026-12-08/seed_route/capture.py` compares 2,560 arrays bitwise with the library
 before the change. The names `*_corewise_hessian` stay (A2), with a sentence in each docstring. What follows is the
 plan as it stood.
 

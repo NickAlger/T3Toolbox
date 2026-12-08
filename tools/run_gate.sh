@@ -20,7 +20,7 @@
 #                       library in a separate process, which the tool cannot see. The check after a slice: seconds
 #                       for a leaf function or a test, about half the suite for a function the core stands on. A
 #                       docstring change selects, a comment does not. The first run records everything (about half
-#                       an hour). Needs pytest-testmon. Measured 2026-12-07: dev/process/speed/report.html.
+#                       an hour). Needs pytest-testmon. Measured 2026-12-07: dev/archive/process_2026-12-08/speed/report.html.
 #   docs-check          python -m sphinx -W --keep-going -b dummy docs ...: sphinx reads every page and resolves every
 #                       link, and writes no HTML. About a minute, against several for `sphinx`; it finds broken page
 #                       and API links and duplicate descriptions, and cannot see a fault that only arises while

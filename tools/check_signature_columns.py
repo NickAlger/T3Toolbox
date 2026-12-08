@@ -1,7 +1,7 @@
 """Report signatures whose columns are not straight. A prototype; it changes nothing.
 
-    python dev/process/check_signature_columns.py FILE.py ...            # every multi-line signature in the files
-    python dev/process/check_signature_columns.py --changed FILE.py ...  # only signatures with uncommitted changes
+    python tools/check_signature_columns.py FILE.py ...            # every multi-line signature in the files
+    python tools/check_signature_columns.py --changed FILE.py ...  # only signatures with uncommitted changes
 
 A signature is read as the table the style page describes (`docs/contributor/signature_style.md`): names,
 annotations and trailing `#` comments, each in a column. The script does not decide what a block is. A block is

@@ -144,8 +144,8 @@ weights.</td><td>firm</td></tr>
 <td><code>python -m pytest tests/test_engine_data_space.py -k HeldSeed -q</code></td><td>3 passed</td></tr>
 <tr><td>The flips</td><td><code>python -m pytest tests/test_jets.py -k TheFlip -q</code></td><td>passes</td></tr>
 <tr><td>The 18 wrappers, before against after</td>
-<td><code>python dev/process/seed_route/capture.py compare dev/process/seed_route/before.npz
-dev/process/seed_route/after.npz</code></td>
+<td><code>python dev/archive/process_2026-12-08/seed_route/capture.py compare dev/archive/process_2026-12-08/seed_route/before.npz
+dev/archive/process_2026-12-08/seed_route/after.npz</code></td>
 <td>"arrays compared: 2560; bitwise equal: True". The two <code>.npz</code> files are on your laptop only
 (git-ignored).</td></tr>
 <tr><td>The corewise value and gradient an external optimizer uses</td><td><code>python -m pytest tests/test_corewise_value_and_gradient.py -q</code></td>
@@ -157,7 +157,7 @@ dev/process/seed_route/after.npz</code></td>
 <td><code>python dev/dry_port_t3polynomial/dry_port.py /path/to/T3Polynomial</code></td>
 <td>"ALL CHECKS PASSED", about 4.5 minutes. A recorded run is <code>output.txt</code> beside it.</td></tr>
 <tr><td>The stacks audit</td>
-<td><code>python dev/process/stacks_audit/audit_K.py</code>, then <code>audit_inputs.py</code></td>
+<td><code>python dev/archive/process_2026-12-08/stacks_audit/audit_K.py</code>, then <code>audit_inputs.py</code></td>
 <td>Six graphs, "out of line: 0"; then a table of which stacks each input accepts</td></tr>
 </tbody>
 </table>
@@ -191,8 +191,8 @@ core gradient off the model for an external optimizer.</td></tr>
 <code>TestTheFlip</code>. 16 tests of the translation deleted, 1 added. The suite collects 2,090 tests (2,105
 before P17).</td></tr>
 <tr><td><code>dev/</code></td>
-<td>New folders <code>dev/dry_port_t3polynomial/</code>, <code>dev/process/seed_route/</code>,
-<code>dev/process/stacks_audit/</code>. <code>dev/refactor/07_REMAINING_PART1.md</code> records slices 2 and 3 as
+<td>New folders <code>dev/dry_port_t3polynomial/</code>, <code>dev/archive/process_2026-12-08/seed_route/</code>,
+<code>dev/archive/process_2026-12-08/stacks_audit/</code>. <code>dev/refactor/07_REMAINING_PART1.md</code> records slices 2 and 3 as
 built, with what is left of P17's checklist.</td></tr>
 </tbody>
 </table>
@@ -379,7 +379,7 @@ held.</td><td>"Leave it refused, and almost certainly keep it that way" (firm). 
 </table>
 
 <p>Also yours, with no question from me: the minibatch rule for the regularizer, which you parked
-(<code>09_DECISIONS.md</code>, A6); and whether <code>dev/process/</code> and <code>dev/backend_folders/</code> are
+(<code>09_DECISIONS.md</code>, A6); and whether <code>dev/archive/process_2026-12-08/</code> and <code>dev/archive/backend_folders_2026-12-08/</code> are
 now archived, since the trial on a longer arc has been made.</p>
 
 </main>

@@ -1189,7 +1189,7 @@ and what the K7 test guard did not catch. What is left of item 37 is not about p
     lines past 120 columns: 244 of them by 13 characters or fewer, 167 of them docstring prose in the library (mostly
     cross-references). Nothing fails. Nick, 2026-12-06: fine for now, to be considered for Part 3. Re-wrapping means
     re-flowing about 200 docstring paragraphs, so the diff has to be read for diagrams and aligned comments. (The
-    move's plan and script: `dev/backend_folders/`, in the archive once swept.)
+    move's plan and script: `dev/archive/backend_folders_2026-12-08/`, in the archive once swept.)
 56c. **The parked note on the ambient derivative transpose** (`dev/parked_ambient_derivative_transpose_note.md`,
     moved out of the contributor guide on 2026-12-07). Its mathematics is kept; it was written for the removed
     `*_derivatives` functions and uses derivative scaling where the library now uses Taylor coefficients. To be

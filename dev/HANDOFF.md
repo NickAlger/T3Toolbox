@@ -19,11 +19,11 @@ says where we are and what is next, and points to where the detail lives. Keep i
   Part 2 are both done.
 - **The backend is in folders (2026-12-06, on the branch `backend-folders`).** Its modules moved, unchanged,
   into `t3toolbox/backend/{base,algebra,sampling,optimization,reference}/`, and `t3toolbox/corewise.py` is
-  now `backend/base/corewise.py`; which module went where is the table in `dev/backend_folders/PLAN.md`.
+  now `backend/base/corewise.py`; which module went where is the table in `dev/archive/backend_folders_2026-12-08/PLAN.md`.
   The documents in `dev/refactor/` and `CLAUDE.md` still write the old flat paths: read a folder into
   them. The CHANGELOG entry for the move belongs to the documentation slice, with the refactor's others.
 - **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
-  independent work: four slices, seven agents, one report, `dev/process/independent_arc_report.html`. Its four
+  independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at
   `dev/refactor/README.md`.**
 - **What that session changed** is in the code and in its report. In brief: the word is "flip"; a transpose's
@@ -35,20 +35,22 @@ says where we are and what is next, and points to where the detail lives. Keep i
 - **Independent work** uses the personal `implementer` and `reviewer` agents and the `independent-work` skill;
   a document for the maintainer to read is an HTML page (the `briefing` skill). These live in his personal
   configuration, not in the repository.
-- **Working files of that session** are in `dev/process/` (the rules catalog, the signature column check, a
-  markdown-to-HTML renderer, and `docs_audit/`: the audit of the contributor pages, the review page and the
-  report of the cut-and-correct pass). To be archived when the process work is finished.
+- **The process work is finished** (the maintainer, 2026-12-08). Its working files are archived at
+  `dev/archive/process_2026-12-08/` (the reports of the two trials, the docs audit, the measurements of test and
+  build times, the scripts of the seed-route and stacks checks), and the plan of the backend's move into folders at
+  `dev/archive/backend_folders_2026-12-08/`. The signature column check lives on as
+  `tools/check_signature_columns.py`.
 - **Test and docs build times (2026-12-07).** The suite runs in about 14 minutes on 4 workers (37 before; about 24
   the first time): `tests/conftest.py` keeps jax's compiled programs on disk (`~/.cache/t3toolbox-jax`) and releases
   jax's memory when a test process passes 1.5 GB. The gate script has a step `docs-check` (about a minute: sphinx
   reads and resolves everything, writes no HTML), and builds the HTML on 3 processes. Measurements, what was tried
-  and what was not adopted: `dev/process/speed/report.html`.
+  and what was not adopted: `dev/archive/process_2026-12-08/speed/report.html`.
 - **The check after a slice is `tools/run_gate.sh -n 4 affected`** (2026-12-07): the tests and docstring examples that
   executed a function changed since they last ran, chosen by `pytest-testmon` (installed in the maintainer's
   `t3toolbox` environment), then the six tests that run the library in a separate process. Its two records,
   `.testmondata` and `.testmondata-doctests`, are git-ignored files at the repository root; without them the step
   records everything first (about half an hour). With nothing changed it takes 8 seconds. Other measured reductions
-  to individual optimizer tests were left unapplied (`dev/process/speed/data/optimizer_reductions.patch`).
+  to individual optimizer tests were left unapplied (`dev/archive/process_2026-12-08/speed/data/optimizer_reductions.patch`).
 - **Branches, pushes and `main` (decided 2026-12-07).** `main` is the endorsed library; everything else on GitHub is
   not, and need not be vetted. Work happens on the arc's branch, pushed often (a push is a backup, and starts CI
   unless it changes nothing outside `dev/`; when the last push was notes only, the head commit has no checks, and
@@ -59,17 +61,15 @@ says where we are and what is next, and points to where the detail lives. Keep i
   on again himself: an agent does not override it or change a repository setting. The required checks are named by
   their CI job names, so renaming a job in `.github/workflows/` (a jax version in a matrix name, say) needs the
   rule updated. Publishing to PyPI already waits for the maintainer's approval in the `pypi` environment.
-- **Open from that session**, in order:
-  1. When the maintainer says the process work is finished, archive `dev/process/` and `dev/backend_folders/`.
-- **The trials of independent work**: the `from_t3` slice (2026-12-07; `dev/process/from_t3_report.html`), then
-  the arc of four slices (2026-12-07/08; `dev/process/independent_arc_report.html`, whose section "How the process
+- **The trials of independent work**: the `from_t3` slice (2026-12-07; `dev/archive/process_2026-12-08/from_t3_report.html`), then
+  the arc of four slices (2026-12-07/08; `dev/archive/process_2026-12-08/independent_arc_report.html`, whose section "How the process
   went" says what worked and what did not). One lesson for briefs: an agent that starts the gate detached should be
   told to report only after the final table, or the orchestrator ends up waiting on the run itself.
 - **Done in that session:** two passes over `docs/contributor/` and `docs/naming_conventions.md`. The first cut
-  and corrected the pages against the code (report: `dev/process/docs_audit/report.html`). The second reworked
+  and corrected the pages against the code (report: `dev/archive/process_2026-12-08/docs_audit/report.html`). The second reworked
   every page for the reader who arrives wanting guidance for a decision: who the page is for, the questions they
   come with, aims and reasons in place of rules, history de-emphasized (report:
-  `dev/process/docs_audit/report_tone.html`). `signature_style.md`, `doctest_style.md` and
+  `dev/archive/process_2026-12-08/docs_audit/report_tone.html`). `signature_style.md`, `doctest_style.md` and
   `parameters_not_closures.md` were rebuilt with the maintainer and, with `howdoi_pages.md`, show the form.
 
 ## Parked (2026-12-07): possible later, not planned
@@ -77,17 +77,15 @@ says where we are and what is next, and points to where the detail lives. Keep i
 - **Shorter CI runs**: keep the installed packages, and jax's compiled programs, between CI runs. Needs measuring;
   CI's cache has size limits.
 - **The other measured reductions to optimizer tests** (the frontend twins, the switch identities, the stochastic
-  adapters): about 20 seconds of waiting. The patch is `dev/process/speed/data/optimizer_reductions.patch`.
+  adapters): about 20 seconds of waiting. The patch is `dev/archive/process_2026-12-08/speed/data/optimizer_reductions.patch`.
 - **A copy of the session transcripts**, which are the only record of the conversations and are not in the
   maintainer's configuration backup.
 - **An automatic backup of the maintainer's configuration** at the end of a session; today it is done by hand.
-- **`dev/process/` and `dev/backend_folders/` stay unarchived** until the maintainer says the process work is
-  finished. The condition he set on 2026-12-07 (a trial on a longer arc of several slices) is now met.
 
 ## Noticed and left alone
 
 Found during the documentation passes of 2026-12-06/07, outside what those passes were for. None is scheduled.
-What the slices of 2026-12-07/08 noticed and left is in their report (`dev/process/independent_arc_report.html`,
+What the slices of 2026-12-07/08 noticed and left is in their report (`dev/archive/process_2026-12-08/independent_arc_report.html`,
 "Noticed and left alone") and, for P17's checklist, in `dev/refactor/07_REMAINING_PART1.md`, section 4.
 
 Stale text in code (docstrings and comments):
