@@ -293,8 +293,11 @@ with and without jets and a `K` stack; the full gate.
 
 ## 4. P17: the examples, the pages and the end of the old call form
 
-**Built 2026-12-08**, in two commits. `49de8fdf`: `fitting.point_value_and_gradient(geometry, oracle, batch, x,
-regularizer=None)`, the objective and its partial derivatives with respect to the cores as a pair of core tuples:
+**Built 2026-12-08**. The helper of `49de8fdf` described next was **removed the same day** on the maintainer's
+decision (`70febd4b`: it added little over `local_model`, and a frontend function with no backend twin treated the
+two users differently); each layer's `local_model` docstring now gives the recipe, the three examples use it again,
+and the helper's tests stay as `tests/test_corewise_value_and_gradient.py`. `49de8fdf`:
+`fitting.point_value_and_gradient(geometry, oracle, batch, x, regularizer=None)`, the objective and its partial derivatives with respect to the cores as a pair of core tuples:
 the `objective` and `gradient` of the backend `local_model` at `x`. It is **frontend only** (the plan below asked for
 a backend twin; a raw-data user reads the two off `local_model`, and a twin would have made the backend optimizers
 module test a geometry's class to refuse a manifold geometry). On shared factors the gradient is each group's mean,
@@ -312,8 +315,9 @@ test helper `_uniform_pd_problem_jax` (item 7), item 8, item 9; comments naming 
 `tests/_fits.py:205`, `tests/test_fitting.py:426, 513`. For P19: the prose of `docs/fitting_and_optimization.md`
 still describes the old call ("Kind is a string", the `sample`/`data`/`weight` bullets, `probe_model` in its section
 2.2), as do `docs/weighting.md:15` and the glossary's entries on the residual weight and the verbose display; the
-frontend has no name for flattening a core pair (`t3_to_vector` is imported from the backend in the examples); the
-page section on external optimizers. What follows is the plan as it stood.
+page section on external optimizers (the recipe on `local_model`: `model.objective_value`,
+`model.gradient.to_vector()`); the line for scoring in derivative form,
+`probe_taylor_to_derivatives((J,), X.probe(affine_jet(ww, pp), order=(J,)))` (no helper, the maintainer 2026-12-08). What follows is the plan as it stood.
 
 ### Purpose
 

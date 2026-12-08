@@ -942,6 +942,7 @@ quantities the caller passes in ("held").
 | Preparation functions in both tiers | Nick | firm | | TD O-16 |
 | The old optimizer call form kept running by a translation until P17 | Nick ("Split. Two commits.") | firm | | TD O-24 |
 | A bridge to external optimizers, `point_value_and_gradient` (owed in P17); on a shared geometry the gradient is the group mean | Nick agreed; the mean by an agent | not recorded | | P1P O-50 |
+| No `point_value_and_gradient`: built in P17 and removed the same day. An external optimizer reads the value and the core gradient off `local_model`, in either layer (frontend: `model.objective_value`, `model.gradient.to_vector()`); on a shared geometry that gradient is the group mean, pinned by `tests/test_corewise_value_and_gradient.py` | Nick ("very weakly lean towards removing it"); Claude agreed | a very weak lean | it added little, and a frontend function with no backend twin treats the two users differently ("both or neither"). Supersedes the row above | 2026-12-08 |
 | `format_newton_iter`'s `obj_unweighted` removed | orchestrator; Nick accepted | not recorded | | MD 20 |
 | The oracle does not ask for per-sample blocks; wait for a use case | Nick | tentative | | HO 381-390 |
 

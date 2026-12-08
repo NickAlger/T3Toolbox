@@ -31,8 +31,8 @@ nav a { margin-right: 1rem; }
 <p class="meta">For Nick. 2026-12-08. What the four slices of 2026-12-07/08 built on the branch
 <code>graded-messages</code>, how to see it working, and what you might have decided differently.</p>
 
-<p class="ask"><strong>What I need from you:</strong> four small decisions in the last table. None blocks
-anything. The rest is for reading.</p>
+<p class="ask"><strong>What I need from you:</strong> nothing more. You answered the four decisions in the last
+table on 2026-12-08; the page is updated to what followed from them (marked "Update").</p>
 
 <nav>
 <a href="#built">What was built</a>
@@ -76,9 +76,11 @@ and held as a seed of type <code>Y</code>, which no weight reaches.</td>
 <tr><td>3a. P17, the helper</td>
 <td><code>f(x) = ½⟨r, M r⟩ + ρ(x)</code> and its partial derivatives with respect to the cores. On shared
 factors, each group's mean, replicated: the projection onto the tied subspace.</td>
-<td><code>fitting.point_value_and_gradient(geometry, oracle, batch, x, regularizer=None)</code> returns
-<code>(f, g)</code> for scipy or optax. Three examples use it.</td>
-<td><code>49de8fdf</code></td></tr>
+<td><strong>Update: removed on your decision</strong> (<code>70febd4b</code>). It was
+<code>fitting.point_value_and_gradient(...)</code>, returning <code>(f, g)</code>. Each layer now documents the
+recipe on <code>local_model</code>: in the frontend, <code>model.objective_value</code> and
+<code>model.gradient.to_vector()</code>. The tests stayed, as <code>tests/test_corewise_value_and_gradient.py</code>.</td>
+<td><code>49de8fdf</code>, <code>70febd4b</code></td></tr>
 <tr><td>3b. P17, one call form</td>
 <td>None.</td>
 <td>The four optimizers take only <code>(geometry, oracle, batch, x0, ...)</code>. The 2026.5.0 form raises a
@@ -146,8 +148,8 @@ weights.</td><td>firm</td></tr>
 dev/process/seed_route/after.npz</code></td>
 <td>"arrays compared: 2560; bitwise equal: True". The two <code>.npz</code> files are on your laptop only
 (git-ignored).</td></tr>
-<tr><td>The helper</td><td><code>python -m pytest tests/test_point_value_and_gradient.py -q</code></td>
-<td>11 passed, about 2 s</td></tr>
+<tr><td>The corewise value and gradient an external optimizer uses</td><td><code>python -m pytest tests/test_corewise_value_and_gradient.py -q</code></td>
+<td>10 passed, about 2 s</td></tr>
 <tr><td>The old call form refused</td>
 <td><code>python -c "import t3toolbox as t; t.newton_cg(t.MANIFOLD, 'apply', 0, 0, 0)"</code></td>
 <td>A <code>TypeError</code> showing the new form</td></tr>
@@ -179,12 +181,13 @@ above.</td></tr>
 <td>A dense definition <code>JtJp_seed</code> (38 names, was 37). Private <code>_turn</code> is
 <code>_flip</code>.</td></tr>
 <tr><td><code>t3toolbox/fitting.py</code></td>
-<td>New <code>point_value_and_gradient</code>. <code>_canonical_weight</code> deleted.</td></tr>
+<td><code>_canonical_weight</code> deleted. A sentence in <code>local_model</code>'s docstring on reading the value and the
+core gradient off the model for an external optimizer.</td></tr>
 <tr><td><code>t3toolbox/optimizers.py</code></td>
 <td>About 250 lines shorter: the translation of the 2026.5.0 call form is gone. New private
 <code>_refuse_the_old_form</code>.</td></tr>
 <tr><td><code>tests/</code></td>
-<td>New <code>test_point_value_and_gradient.py</code>; new classes <code>TestAHeldSeedIsNotWeighted</code> and
+<td>New <code>test_corewise_value_and_gradient.py</code>; new classes <code>TestAHeldSeedIsNotWeighted</code> and
 <code>TestTheFlip</code>. 16 tests of the translation deleted, 1 added. The suite collects 2,090 tests (2,105
 before P17).</td></tr>
 <tr><td><code>dev/</code></td>
@@ -243,10 +246,10 @@ JtJp_seed (the flipped c of a transpose) ...".</td>
 <tr><td>5</td><td><code>point_value_and_gradient</code> is frontend only. A backend twin was built and then
 removed after review: it made the backend optimizers module test a geometry's class, which that module does
 nowhere else.</td>
-<td>A function in both layers, as the old plan asked.</td><td>About 10 lines.</td></tr>
+<td>A function in both layers, as the old plan asked.</td><td>Update: moot. The function was removed.</td></tr>
 <tr><td>6</td><td>The helper refuses a manifold geometry. Without the refusal the same code returns the
 Riemannian gradient, as variations at a frame the caller never sees.</td>
-<td>Accept every geometry.</td><td>Delete four lines.</td></tr>
+<td>Accept every geometry.</td><td>Update: moot. The function was removed.</td></tr>
 <tr><td>7</td><td>The 16 tests of the translation and of old-form behaviour were deleted, with one test of the
 refusal added.</td><td>Convert their pinned numbers to the new form.</td>
 <td>They are in the history at <code>49de8fdf</code>.</td></tr>
@@ -346,29 +349,32 @@ card.</td></tr>
 </tbody>
 </table>
 
-<h2 id="decisions">Decisions for you</h2>
+<h2 id="decisions">Decisions for you, with your answers of 2026-12-08</h2>
 <table>
-<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Your answer, and what followed</th></tr></thead>
 <tbody>
 <tr><td>1</td><td>Does <code>fitting.point_value_and_gradient</code> earn its place? It is two lines over
 <code>local_model</code> (its <code>objective</code> and <code>gradient</code>) plus the refusal of a manifold
 geometry.</td>
 <td>Keep it, frontend only: it gives the documentation one name to point at for scipy and optax.</td>
 <td>Remove it and document the two-line recipe; or add the backend twin.</td>
-<td>Small either way, before the release.</td></tr>
+<td>A very weak lean to remove: it adds little, and a frontend function with no backend twin treats the two
+users differently. <strong>Removed</strong> (<code>70febd4b</code>); restoring it is a revert of that commit.</td></tr>
 <tr><td>2</td><td>Should the branch report a version other than <code>2026.5.0</code>, so that a benchmark against
 the release can tell the two apart?</td>
 <td>Yes, before Part 2: a development version string in <code>pyproject.toml</code>.</td>
-<td>Leave it and have benchmarks record the commit.</td><td>One line.</td></tr>
+<td>Leave it and have benchmarks record the commit.</td><td>"Yes (lean)". <strong>Done</strong>: the branch reports
+<code>2026.6.0.dev0</code> (<code>64542851</code>). On your laptop the installed metadata is stale; <code>pip install -e .
+--no-deps</code> refreshes it.</td></tr>
 <tr><td>3</td><td>Should there be one call for scoring in derivative form? T3Polynomial's
 <code>X.probe_derivatives(ww, pp, J)</code> became
 <code>probe_taylor_to_derivatives((J,), X.probe(affine_jet(ww, pp), order=(J,)))</code>.</td>
 <td>Leave it as three calls and show the line on the page in P19. A method would bring back a name the refactor
-removed on purpose.</td><td>Add a helper.</td><td>Adding later is cheap; removing after a release is not.</td></tr>
+removed on purpose.</td><td>Add a helper.</td><td>The call "looks right to me". <strong>No helper</strong>; P19 shows the line.</td></tr>
 <tr><td>4</td><td>Should a <code>c</code> (or a direction) with a <code>C</code> axis of size 1 be accepted, as
 <code>y</code> and the full weight are? It would mean one <code>c</code> shared by all base points.</td>
 <td>Leave it refused for now; no use has come up.</td><td>Accept it, by broadcasting before the seed is
-held.</td><td>A few lines; accepting later breaks nothing.</td></tr>
+held.</td><td>"Leave it refused, and almost certainly keep it that way" (firm). <strong>Stays refused.</strong></td></tr>
 </tbody>
 </table>
 

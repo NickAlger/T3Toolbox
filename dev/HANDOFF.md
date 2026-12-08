@@ -23,14 +23,16 @@ says where we are and what is next, and points to where the detail lives. Keep i
   The documents in `dev/refactor/` and `CLAUDE.md` still write the old flat paths: read a folder into
   them. The CHANGELOG entry for the move belongs to the documentation slice, with the refactor's others.
 - **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
-  independent work: four slices, seven agents, one report, `dev/process/independent_arc_report.html`. It ends
-  with four small decisions for the maintainer. **Everything about the refactor is in `dev/refactor/`; start at
+  independent work: four slices, seven agents, one report, `dev/process/independent_arc_report.html`. Its four
+  closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at
   `dev/refactor/README.md`.**
 - **Decided in that session** (`dev/refactor/09_DECISIONS.md`: A1, A2, A3 answered; rows in C.4 and C.5): the
   stacks principle (a derived sampling variable carries a stack exactly when something in its definition does; a
   quantity the user makes may carry what its meaning allows); the seed with a stack `K` is the public `JtJp_seed`,
   and `w_tilde` and `g` never carry `K`; the word is "flip"; the corewise sampling operations stay methods on raw
-  core pairs; the names `*_corewise_hessian` stay. Left as a design question for later: whether the regularizer
+  core pairs; the names `*_corewise_hessian` stay; no `point_value_and_gradient` (built and removed: an external
+  optimizer reads the value and the core gradient off `local_model`); the branch reports the version
+  `2026.6.0.dev0`; a `C` axis of size 1 on a transpose's `c` stays refused (firm). Left as a design question for later: whether the regularizer
   is scaled on a minibatch (A6). Also from the maintainer: decisions recorded during the earlier slices are
   context to weigh, not authority; several were tentative calls on questions he did not fully follow.
 
@@ -163,9 +165,6 @@ Not written, and each needs the maintainer:
 
 ## Waiting on the maintainer
 
-- **The four decisions** at the end of `dev/process/independent_arc_report.html`: whether
-  `fitting.point_value_and_gradient` earns its place; a version string for the branch before Part 2's benchmark;
-  a one-call scoring in derivative form; a `C` axis of size 1 on a transpose's `c`.
 - **GitHub.** The branch `graded-messages` is pushed (it is pushed after every slice now). Still to do, when you
   have looked:
 
