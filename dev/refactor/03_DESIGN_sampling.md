@@ -147,9 +147,9 @@ letters `J` and `J_in_i`).
 
 **Taylor jets.** Derivatives along a line `w + s p` are handled by making every message a polynomial in `s`,
 stored as Taylor coefficients (not derivatives) and multiplied as truncated polynomials. In Taylor coefficients the
-forward step and the adjoint step are the same truncated product, once an adjoint jet is stored **turned** (flipped
+forward step and the adjoint step are the same truncated product, once an adjoint jet is stored **flipped** (reversed
 along its jet axes): pairing a jet `a` with a dual jet `c` is the corner coefficient of a product,
-`sum_k a_k c_k = [s^n] (a(s) * turn(c)(s))`. So no separate adjoint kernels are needed, and factorials appear only
+`sum_k a_k c_k = [s^n] (a(s) * flip(c)(s))`. So no separate adjoint kernels are needed, and factorials appear only
 where data enter and leave (section 3).
 
 **Why one engine.** With seven rules, four grades, three kinds and two forms of a direction, every sampling
@@ -442,7 +442,7 @@ einsum `contract` with one more rule: the group `P` multiplies as truncated poly
 - `order` is the **output's** jet shape, an argument with no default, because it differs between the calls of one
   computation (a leaf against a sweep variable).
 - With `P` in the output, the result is the product's coefficients on the box; with no `P` in the output it is the
-  one **corner coefficient**, a **readout**: the pairing of a jet with a dual jet stored turned.
+  one **corner coefficient**, a **readout**: the pairing of a jet with a dual jet stored flipped.
 - At `order = ()` it is exactly one `contract` call on the string as written.
 - How it is computed: one jet operand is a "ride" (one contraction); in a product the operand with the most slots
   is carried and the others taken one multi-index at a time; in a readout the two largest are folded together.
@@ -463,19 +463,19 @@ Every term of every step is one `jet_contract` call with its string written out 
 `8530f679`, `backend/sampling_steps.py` makes 92 such calls with 33 distinct strings. (2026.5.0's 188 `contract`
 calls with 117 strings were counted over four modules; the two counts are not measured the same way.)
 
-### 3.4 Dual jets and the turn
+### 3.4 Dual jets and the flip
 
 The data `y` and the residual `r = z - y` have the type of `z`, in forward order; the misfit pairs them slot by slot
-with no reversal. Dualization happens once, at the seed: the data metric, then the **turn**, a flip of every jet axis,
+with no reversal. Dualization happens once, at the seed: the data metric, then the **flip** of every jet axis,
 `w_tilde[k] = b[n-k]² f[n-k]² r[n-k]` (`b` the block weight, `f` the full weight, `n` the corner). Every tilde and
-tilde-dot variable is stored turned, held ones included. The sign is the library's, `r = S(x) - data`. The
+tilde-dot variable is stored flipped, held ones included. The sign is the library's, `r = S(x) - data`. The
 formulation is Nick's; he agreed to Claude's three precisions on 2026-11-15 (row 2.4: "1. Agree. 2. No preference ...
 Keep the libraries sign convention ... 3. Ok.").
 
 The converters `probe_jet_to_dual_jet`, `apply_jet_to_dual_jet` and their inverses `probe_dual_jet_to_jet`,
 `apply_dual_jet_to_jet` are backend-public, not re-exported by the frontend. They are for the engine's `w_tilde` and
 held tilde variables, never for a transpose, which takes `c` in forward order (section 5.5). Entries has no jets and
-so nothing to turn.
+so nothing to flip.
 
 ### 3.5 Taylor coefficients only; derivative data
 

@@ -101,7 +101,7 @@ In the arrays an element of `Y` and one of `Y*` have the same shape. They differ
 
 **The pairing** of `Y` with `Y*` is slot by slot on the Taylor coefficients: `<c, a> = Σ c·a` over modes, slots,
 samples and the edge, one pairing per element of `K` and `C`. It holds no metric. Inside the engine an element of `Y`
-is stored "turned" (every jet axis flipped, the dual jet, e.g. `w_tilde`), so that the pairing becomes the corner
+is stored flipped (every jet axis reversed: the dual jet, e.g. `w_tilde`), so that the pairing becomes the corner
 coefficient of a jet product. The flip is a change of representation, not half of a metric (Claude corrected its own
 earlier claim on this, 2026-11-21). The engine side is in `03_DESIGN_sampling.md`.
 
@@ -176,7 +176,7 @@ c:   typ.Sequence[NDArray],   # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
   of them is owed to a page in P19.
 - The weights, the frame and the centers `Vc` take a role, not a type: a weight is not an element of `Y` or `Y*`
   (only `ω²` is `M`'s diagonal).
-- The engine's variable table has a `Type` column (`P`, `Y*`, `Y turned`, `P* turned`, `X*`), pinned by
+- The engine's variable table has a `Type` column (`P`, `Y*`, `Y flipped`, `P* flipped`, `X*`), pinned by
   `tests/test_sampling_typed.py`.
 - Two homogeneity laws are tested in `tests/_typing_laws.py`: the jet law (`ℓ^k` on `P`, `ℓ^-k` on `P*`) and the
   input law (`w_i → Δ_i w_i`). They are necessary, not sufficient: blind to a constant factor and to the `(c, ww)`

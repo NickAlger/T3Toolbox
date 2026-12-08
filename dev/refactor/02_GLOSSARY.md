@@ -234,7 +234,7 @@ Labels are numbered per document and collide across documents; read each with it
   frame would go; its graph is derived from the manifold graph, so each sweep runs once, and a name carrying a basis is
   unknown there (O-13). First-class since 2026-11-20, with the trio `t3_<kind>_corewise_tangent` (`J ẋ`),
   `_corewise_transpose` (`Jᵀ c`) and `_corewise_hessian` (`∇²<c, z(x)> ẋ`).
-- **corner coefficient, readout**: the coefficient of `s_1^n_1 ... s_m^n_m` in the product of a jet and a turned dual
+- **corner coefficient, readout**: the coefficient of `s_1^n_1 ... s_m^n_m` in the product of a jet and a flipped dual
   jet, which equals their slot-by-slot pairing. A `jet_contract` term with no `P` in its output is a readout. Older
   notes say "top coefficient".
 - **covector, vector**: in the M-arc typing (Nick, 2026-11-22) the measurements `z`, `y`, `r`, `Jp` are covectors, in
@@ -255,7 +255,7 @@ Labels are numbered per document and collide across documents; read each with it
 - **doors**: the K arc's word for the functions that hold the masks and mask every input on entry and every output on
   exit: the engine,
   the oracle's own sums in `LeastSquaresOracle.query`, and `ut3_unscale_coordinates`.
-- **dual jet**: a linear functional on jets, stored turned so that its pairing with a jet is a corner coefficient.
+- **dual jet**: a linear functional on jets, stored flipped so that its pairing with a jet is a corner coefficient.
   Every tilde variable is one. Converters `probe_jet_to_dual_jet`, `apply_jet_to_dual_jet` and inverses, backend only.
 - **edge**: in the network, a bond (between TT cores), a Tucker edge (TT core to Tucker core) or a mode edge (Tucker
   core to its input; older notes also say "mode edge" for the Tucker edge). In packing, the last axis of a per-mode
@@ -268,6 +268,8 @@ Labels are numbered per document and collide across documents; read each with it
   from nothing else".
 - **exception rule**: in the sampling layer a wrong container is a `TypeError`; a wrong count, shape, size or dtype a
   `ValueError` (orchestrator, K2, decision 85(c)); every refusal names its fix.
+- **flip**: reversing every jet axis: slot `k` of a flipped array holds coefficient `n - k`. How dual jets and
+  tilde variables are stored. Called "turn", "turned" until 2026-12-07; the archived notes use those words.
 - **frame form, raw form**: the two forms of a direction: variations `(V, H)` and core directions `(D_dot, L_dot)`.
   Given both, the public `nu_L_dot` and `eta_D_dot` are the raw form (O-12); `Jp` reads the frame form, `Kp` the raw.
 - **frame readers**: a frame is read as ragged manifold `(D, U, L, R)`, uniform manifold `(D, U, L, R, shape, masks)`,
@@ -390,7 +392,7 @@ Labels are numbered per document and collide across documents; read each with it
 - **sampling variable**: an intermediate or output array of a sampling operation: the contraction of the network on
   one side of a cut edge, at some grade. Every one can be wanted and held (decision 6.4, Nick, firm). Section 4.
 - **seed**: `w_tilde`, the residual made into a dual jet: multiplied by `block_weight**2 * full_weight**2` (the data
-  metric at `gamma = 1`), then turned. It takes the place of one input (probe) or multiplies the ones closing bond
+  metric at `gamma = 1`), then flipped. It takes the place of one input (probe) or multiplies the ones closing bond
   `d` (apply, entries), and starts the tilde grade. The `Jp`-made seed of `JtJp` is the private `_Jp.w_tilde`.
 - **seed route**: a small slice ruled by Nick on 2026-12-03 (placed after K7 and before P17; firmness not recorded):
   a transpose's `c`, of type `Y`, is to enter the engine as the seed. Today 18 wrappers hold it in the `Jp` slot (12)
@@ -415,8 +417,6 @@ Labels are numbered per document and collide across documents; read each with it
   layout it comes back as a zeroed copy, left so tentatively.
 - **TT slack**: a uniform point whose TT rank masks are wider than its real ranks; there the direction masks must be
   the frame's, not the point's.
-- **turn, flip**: reversing every jet axis: slot `k` of a turned array holds coefficient `n - k`. How dual jets and
-  tilde variables are stored.
 - **twins**: (1) the uniform backend sampling functions `ut3_*`, `utv_*` (19 since K5), each mirroring a ragged
   `t3_*` or `tv_*`; (2) the engine's private `_Jp.` rows, copies of the residual's adjoint path seeded by `Jp`, which
   give `JtJp`; (3) the generic twin `tests/_generic_twin.py`, an independent program the tests compare with.
@@ -427,7 +427,7 @@ Labels are numbered per document and collide across documents; read each with it
 - **typed face**: a public sampling function that is one engine call with the kind, call type, layer and `want`
   fixed (for example `tv_probe_transpose`).
 - **typing laws**: homogeneity tests in `tests/_typing_laws.py`: the jet law (`s_j -> ℓ_j s_j`: a `P` slot `k` scales
-  as `ℓ^k`, a turned slot as `ℓ^-(n-k)`) and the input law (`w_i -> Δ_i w_i`). Necessary, not sufficient.
+  as `ℓ^k`, a flipped slot as `ℓ^-(n-k)`) and the input law (`w_i -> Δ_i w_i`). Necessary, not sufficient.
 - **variations** `(V, H)`: a tangent direction in the frame's form: `V[i]` `(nU_i, N_i)` under `U[i]` in place of
   `D[i]`, `H[i]` `(rL_i, nD_i, rR_(i+1))` over `D[i]`.
 - **`zero_padding=`**: the keyword of the uniform random constructors (default `True`).
@@ -445,7 +445,7 @@ contraction string are groups of zero or more axes; lowercase letters are single
 | `K` | the stack of directions at one frame; only on what is linear in a direction | never the derivative order (now `order`) |
 | `C` | the stack of base points (the frame stack), on every core; innermost: `W + K + C` | before the refactor these blocks were written `F`, `V`, `G` |
 | `P` | the jet axes, a group; also the ring of jets on the box. `P*` its dual; `P_in_i` the input jets of mode `i` | `J` until M0 (2026-11-22); before 2026-11-17/19 two groups, `T` (a full jet's order axis) and `A` (a two-slot affine axis) |
-| `Q` | the dual-jet group in turned form; reserved, in no string yet | |
+| `Q` | the dual-jet group in flipped form; reserved, in no string yet | |
 | `[G]` | in a family of shapes, the group `G` is present only for some variables or settings | |
 | `F` | the box sizes, a concrete shape; `F_in_i` the input jet sizes of mode `i`; `F_in` a packed sample's (the largest per axis) | `F_in_i` was `J_in_i`; `len_P` was `len_J`. `F` also names a frame in `P_F`, `T(F)` |
 | `J` | the Jacobian only (`J`, `Jp`, `JtJp`); `𝒥` the bare Jacobian, `J = 𝒥∘Π` | why `J` stopped naming the jet group |
@@ -484,8 +484,8 @@ different arguments"). In formulas: the Greek letter, the tilde, the dot above i
 
 **Shapes** are on the ragged layout, at index `i`: `xi`, `eta` and the blocks at a site `0 .. d-1`; `mu`, `nu` at a
 bond `0 .. d`; `z`, `r`, `w_tilde`, `Jp` at a mode. A variable of the dot or tilde-dot grade carries `K` after `W`. The
-uniform layout adds a leading `(d,)` or `(d+1,)` and pads. **Types** are the code's: `P` a jet on an edge; `P* turned`
-a dual jet stored turned; `Y*` the measurements; `Y turned` an element of the predual, turned; `X*` a block of the
+uniform layout adds a leading `(d,)` or `(d+1,)` and pads. **Types** are the code's: `P` a jet on an edge; `P* flipped`
+a dual jet stored flipped; `Y*` the measurements; `Y flipped` an element of the predual, flipped; `X*` a block of the
 parameters' dual, before any projection. Rows follow the engine's table (`backend/sampling_variables.py`), with the
 inputs first and the sums and pairs last. "lib" marks names of the 2026.5.0 kernels.
 
@@ -501,11 +501,11 @@ inputs first and the sums and pairs last. "lib" marks names of the 2026.5.0 kern
 | `eta_D[i]` | the trunk with `L[i]` for `U[i]` and `L` cores right: the trunk at the base point | `F + W + C + (nD_i,)` | `P` | `zeta` |
 | `z[i]` | the value, mode edge `i` open: through `D[i]` from `eta_D[i]`, or through `Vc[i]` from `eta[i]` | `F + W + C + (N_i,)` | `Y*` | `phi` |
 | `r[i]` | the residual `z - y` | as `z` | `Y*` | |
-| `w_tilde[i]` | the seed: `turn(block_weight**2 * full_weight**2 * r)`, or a seed given | `F + W + C + (N_i,)` | `Y` turned | `w_z`; lib `ztildes` |
-| `xi_tilde[i]` | `D[i]` applied to the seed | `F + W + C + (nD_i,)` | `P*` turned | `xi_z`; lib `deta_tilde` |
-| `mu_tilde[i]` | `mu[i]` with the seed in place of one of inputs `0 .. i-1`, summed | `F + W + C + (rL_i,)` | `P*` turned | `mu_z`; lib `tau_tilde` |
-| `nu_tilde[i]` | `nu[i]` with the seed put in | `F + W + C + (rR_i,)` | `P*` turned | `nu_z`; lib `sigma_tilde`, `sigma_hat` |
-| `eta_tilde[i]` | `eta[i]` with the seed in place of one input other than `i` | `F + W + C + (nU_i,)` | `P*` turned | `eta_z`; lib `dxi_tilde`, `dxi_hat` |
+| `w_tilde[i]` | the seed: `flip(block_weight**2 * full_weight**2 * r)`, or a seed given | `F + W + C + (N_i,)` | `Y` flipped | `w_z`; lib `ztildes` |
+| `xi_tilde[i]` | `D[i]` applied to the seed | `F + W + C + (nD_i,)` | `P*` flipped | `xi_z`; lib `deta_tilde` |
+| `mu_tilde[i]` | `mu[i]` with the seed in place of one of inputs `0 .. i-1`, summed | `F + W + C + (rL_i,)` | `P*` flipped | `mu_z`; lib `tau_tilde` |
+| `nu_tilde[i]` | `nu[i]` with the seed put in | `F + W + C + (rR_i,)` | `P*` flipped | `nu_z`; lib `sigma_tilde`, `sigma_hat` |
+| `eta_tilde[i]` | `eta[i]` with the seed in place of one input other than `i` | `F + W + C + (nU_i,)` | `P*` flipped | `eta_z`; lib `dxi_tilde`, `dxi_hat` |
 | `V_tilde[i]` | Tucker block of `g`: the network with the leaf core under `U[i]` taken out and the seed put in, summed over samples | `C + (nU_i, N_i)` | `X*` | `dB_z` |
 | `H_tilde[i]` | TT block of `g`: the TT core of site `i` taken out (`L` left, `R` right), the seed put in | `C + (rL_i, nD_i, rR_(i+1))` | `X*` | `dG_z` |
 | `xi_U_dot[i]` | `V[i]` applied to `w[i]` | `min(F_in_i, F) + W + K + C + (nU_i,)` | `P` | the frame's `xi_dot`; `xi_t`; lib `dxis` |
@@ -515,12 +515,12 @@ inputs first and the sums and pairs last. "lib" marks names of the 2026.5.0 kern
 | `Jp[i]` | the direction's output: `z_term(eta_D_dot, D) + z_term(eta, V)` (also a raw route) | `F + W + K + C + (N_i,)` | `Y*` | `z_t`, `phi_t` |
 | `xi_dot[i]` | `D_dot[i]` applied to `w[i]` | `min(F_in_i, F) + W + K + C + (nD_i,)` | `P` | `c_xi_dot`; lib `xis_dot` |
 | `mu_dot[i]` | the left of bond `i`, `L` basis, with the raw direction at one of sites `0 .. i-1` | `F + W + K + C + (rL_i,)` | `P` | `c_mu_dot`; lib `mus_dot` |
-| `nu_L_tilde[i]` | `nu_L[i]` with the seed put in | `F + W + C + (rL_i,)` | `P*` turned | `gamma_tilde` |
-| `eta_D_tilde[i]` | `eta_D[i]` with the seed put in; read only by the corewise gradient | `F + W + C + (nD_i,)` | `P*` turned | `zeta_tilde` |
-| `xi_tilde_dot[i]` | `D_dot[i]` applied to the seed | `F + W + K + C + (nD_i,)` | `P*` turned | `xi_tz` |
-| `mu_tilde_dot[i]` | the left of bond `i` with the raw direction at one site and the seed at one input (six terms) | `F + W + K + C + (rL_i,)` | `P*` turned | `mu_tz`; lib `tau_tildes_dot` |
-| `nu_L_tilde_dot[i]` | the right of bond `i`, likewise | `F + W + K + C + (rL_i,)` | `P*` turned | `gamma_tilde_dot`, `nu_tz` |
-| `eta_D_tilde_dot[i]` | the trunk, likewise, the seed not at input `i` | `F + W + K + C + (nD_i,)` | `P*` turned | `zeta_tilde_dot` |
+| `nu_L_tilde[i]` | `nu_L[i]` with the seed put in | `F + W + C + (rL_i,)` | `P*` flipped | `gamma_tilde` |
+| `eta_D_tilde[i]` | `eta_D[i]` with the seed put in; read only by the corewise gradient | `F + W + C + (nD_i,)` | `P*` flipped | `zeta_tilde` |
+| `xi_tilde_dot[i]` | `D_dot[i]` applied to the seed | `F + W + K + C + (nD_i,)` | `P*` flipped | `xi_tz` |
+| `mu_tilde_dot[i]` | the left of bond `i` with the raw direction at one site and the seed at one input (six terms) | `F + W + K + C + (rL_i,)` | `P*` flipped | `mu_tz`; lib `tau_tildes_dot` |
+| `nu_L_tilde_dot[i]` | the right of bond `i`, likewise | `F + W + K + C + (rL_i,)` | `P*` flipped | `gamma_tilde_dot`, `nu_tz` |
+| `eta_D_tilde_dot[i]` | the trunk, likewise, the seed not at input `i` | `F + W + K + C + (nD_i,)` | `P*` flipped | `zeta_tilde_dot` |
 | `V_tilde_dot[i]` | Tucker block of `Kp`: `D[i]` taken out, raw direction at one site, seed at one input | `K + C + (nD_i, N_i)` | `X*` | `dB_tz` |
 | `H_tilde_dot[i]` | TT block of `Kp`: `L[i]` taken out, likewise (nine readouts) | `K + C + (rL_i, nD_i, rL_(i+1))` | `X*` | `dG_tz` |
 | `f` | the misfit `½<r, M r>` (the engine's `M` has no `gamma`; the oracle multiplies by it) | `C` | `ℝ` | |
