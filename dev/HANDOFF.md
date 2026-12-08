@@ -48,8 +48,8 @@ says where we are and what is next, and points to where the detail lives. Keep i
   to individual optimizer tests were left unapplied (`dev/process/speed/data/optimizer_reductions.patch`).
 - **Branches, pushes and `main` (decided 2026-12-07).** `main` is the endorsed library; everything else on GitHub is
   not, and need not be vetted. Work happens on the arc's branch, pushed often (a push is a backup, and starts CI
-  unless it changes nothing outside `dev/`; CI can also be started by hand, which a merge needs when the last push
-  was notes only: `gh workflow run tests.yaml --ref <branch>`, and the same for `build-sphinx-docs.yaml`); in independent work the orchestrator commits and pushes slices as it sees fit.
+  unless it changes nothing outside `dev/`; when the last push was notes only, the head commit has no checks, and
+  marking the pull request ready for review runs them, which a merge needs); in independent work the orchestrator commits and pushes slices as it sees fit.
   `main` is protected on GitHub: a pull request is required (no approvals), the four CI checks must pass, force
   pushes and deletion are blocked, and the rules bind admins too. The maintainer merges, and decides when (not
   `graded-messages` before Part 2 is finished). An exception means the maintainer switches the protection off and
