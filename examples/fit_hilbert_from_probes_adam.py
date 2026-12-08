@@ -33,9 +33,9 @@ fit is well-posed from far fewer samples than entry-completion needs.
 The method -- corewise Adam
 ---------------------------
 We minimize ``f(X) = 1/2 sum_probes sum_modes ||X.probe(ww) - y||^2`` over the cores. Each step draws a
-minibatch of probes, builds a corewise ``fitting.local_model`` (objective + corewise gradient ``J^T r``),
-and takes an Adam step on the flat core vector, with a **cosine learning-rate decay** so the late steps
-settle (a constant rate leaves the iterate jittering and gives a noisier rank table). Rank by validation,
+minibatch of probes, takes the gradient with respect to the cores there (``fitting.point_value_and_gradient``,
+the corewise ``J^T r``), and takes an Adam step on the flat core vector, with a **cosine learning-rate decay** so
+the late steps settle (a constant rate leaves the iterate jittering and gives a noisier rank table). Rank by validation,
 cold random restart per level -- corewise cannot warm-start (see ``fit_hilbert_from_entries_lbfgs.py`` /
 ``docs/entries_completion_findings.md``: the zero tensor has a vanishing Jacobian, and zero-padded
 continuation freezes the new rank block).
@@ -148,10 +148,9 @@ def corewise_adam(X0, ww, data, rng,
     """Fit X to probe data by corewise Adam, minibatching over probes. Adam steps the **native core tuples**
     ``X.data = (tucker_cores, tt_cores)`` directly -- no flat ``to_vector``/``from_vector`` copies: the
     moments ``m``/``v`` are trees of the same shape and each update is a pytree map over the cores
-    (``_tmap``). Adam is elementwise, so this is exactly per-core Adam. The corewise gradient is
-    ``local_model(...).gradient.variations.data``, a tree matching the cores. (An *external* optimizer that
-    wants a flat array uses the bridge instead -- see the entries/L-BFGS example; our own optimizer steps
-    the cores in place.)"""
+    (``_tmap``). Adam is elementwise, so this is exactly per-core Adam. The gradient with respect to the cores
+    is ``fitting.point_value_and_gradient(...)[1]``, a tree matching the cores. (An optimizer that wants a flat
+    array flattens it -- see the entries/L-BFGS example; this one steps the cores in place.)"""
     b1, b2 = betas
     n = ww[0].shape[0]                                    # number of probes (axis 0 of each (M, N_i))
     cores = X0.data                                       # (tucker_cores, tt_cores) -- stepped each iter
@@ -163,8 +162,8 @@ def corewise_adam(X0, ww, data, rng,
         data_B = [dd[sel] for dd in data]
         X = t3.TuckerTensorTrain(*cores)
         drawn = fitting.LeastSquaresBatch('probe', (), ww_B, data_B)
-        model = fitting.local_model(t3m.COREWISE, fitting.LeastSquaresOracle(), drawn, X)   # the minibatch's objective
-        grad = model.gradient.variations.data                                       # tree of core grads
+        oracle = fitting.LeastSquaresOracle()
+        _, grad = fitting.point_value_and_gradient(t3m.COREWISE, oracle, drawn, X)   # the minibatch's core gradient
 
         t = k + 1
         m = _tmap(lambda mi, gi: b1 * mi + (1.0 - b1) * gi, m, grad)

@@ -114,7 +114,7 @@ from t3toolbox.backend.sampling.data_preparation import (    # reachable here un
 )
 from t3toolbox.backend.base.common import *
 
-__all__ = ['LocalModel', 'local_model',
+__all__ = ['LocalModel', 'local_model', 'point_value_and_gradient',
            'LeastSquaresOracle', 'LeastSquaresBatch',
            # derivative data and the data metric (the backend functions)
            'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
@@ -1248,6 +1248,64 @@ def local_model(
     if frame is not None:                    # the caller's frame, carried: seed the cached property with the object
         model.__dict__['frame'] = frame
     return model
+
+
+def point_value_and_gradient(
+        geometry,                                  # COREWISE / UNIFORM_COREWISE / a SharedGeometry over one
+        oracle,                                    # e.g. LeastSquaresOracle()
+        batch,                                     # e.g. LeastSquaresBatch('entries', (), index, y)
+        x,                                         # the point: a TuckerTensorTrain or a UniformTuckerTensorTrain
+        regularizer:  typ.Any = None,              # e.g. IdentityRegularizer(lam)
+) -> typ.Tuple[
+        NDArray,                                   # f (+ rho(x)), shape C
+        typ.Tuple,                                 # g: X* in core coordinates, the form of x.data's two core members
+]:
+    '''The objective and its gradient with respect to the cores of ``x``, for an external optimizer (scipy, optax)
+    that steps the cores: the ``objective`` and ``gradient`` of the backend
+    :py:func:`~t3toolbox.backend.optimization.optimizers.local_model` at ``x``. ``g`` is a pair of raw core tuples (on
+    a uniform ``x`` a supercore pair), not a ``TuckerTensorTrain``, because adding those adds tensors, not cores.
+    :py:func:`~t3toolbox.backend.algebra.t3_conversions.t3_to_vector` of it is the flat gradient scipy's ``jac=True``
+    wants, in the layout of ``x.to_vector()``; optax takes the pair as it is.
+
+    The batch is taken as by :py:func:`local_model` (ragged for a ragged ``x``, packed for a uniform one). On a shared
+    geometry ``x``'s factors are tied first (each group's mean) and ``g`` is the mean of each group's partial
+    derivatives on every member: the gradient of ``x ↦ f(tied x)``, so a step along ``g`` keeps tied factors tied. On
+    a drawn batch the misfit is scaled by the batch's minibatch scale and the regularizer is not. A manifold geometry
+    raises (an external optimizer cannot retract); use the library optimizers, or :py:func:`local_model` for the
+    Riemannian gradient.
+
+    The flat function scipy's ``minimize(fun, v0, jac=True)`` takes, and its slope along a direction against a
+    difference quotient:
+
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.manifold as t3m
+    >>> import t3toolbox.fitting as fitting
+    >>> from t3toolbox.backend.algebra.t3_conversions import t3_to_vector
+    >>> np.random.seed(0)
+    >>> shape, tucker_ranks, tt_ranks = (4, 5, 6), (2, 2, 2), (1, 2, 2, 1)
+    >>> target = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)
+    >>> index = tuple(np.random.randint(0, N, 60) for N in shape)
+    >>> batch = fitting.LeastSquaresBatch('entries', (), index, target.entries(index))
+    >>> def fun(v):
+    ...     x = t3.TuckerTensorTrain.from_vector(v, shape, tucker_ranks, tt_ranks)
+    ...     f, g = fitting.point_value_and_gradient(t3m.COREWISE, fitting.LeastSquaresOracle(), batch, x)
+    ...     return float(f), t3_to_vector(g)
+    >>> v0 = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks).to_vector()
+    >>> u = np.random.randn(v0.size)
+    >>> slope = (fun(v0 + 1e-6 * u)[0] - fun(v0 - 1e-6 * u)[0]) / 2e-6
+    >>> bool(np.isclose(slope, fun(v0)[1] @ u))
+    True
+    '''
+    _require_layer(geometry, x)
+    if _is_manifold(geometry):
+        raise ValueError('point_value_and_gradient: a manifold geometry steps by its retraction, which an external '
+                         'optimizer cannot apply; use COREWISE / UNIFORM_COREWISE (or a shared wrapper over one), or '
+                         'the library optimizers, or local_model for the Riemannian gradient')
+    x = _tied(geometry, x)
+    bbatch = prepare_batch(batch, x, 'point_value_and_gradient')
+    model = bopt.local_model(backend_geometry(geometry, x), oracle, bbatch, (x.data[0], x.data[1]), regularizer)
+    return model.objective, model.gradient
 
 
 if jax_available:

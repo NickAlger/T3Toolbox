@@ -465,7 +465,8 @@ def local_model(
     """The local model at ``x_cores``: the frame (and its centers) from ``geom.frame``, then **one** oracle query
     wanting ``f`` (and ``g`` in exact mode), with the centers' ``Vc``. The model keeps the build's ``f`` and the
     ``held`` the query returned, and every later method of the model is one query at this frame on this batch with that
-    ``held`` (:py:class:`LocalModel`).
+    ``held`` (:py:class:`LocalModel`). On a corewise geometry the model's ``objective`` and ``gradient`` (the partial
+    derivatives with respect to the cores; on a shared one, each group's mean) are what an external optimizer needs.
 
     It checks only what is structural, before any work: the ``hessian`` mode; ``hessian='exact'`` needs an oracle that
     supplies ``Kp`` (``'Kp'`` in ``oracle.optional_outputs``) and a geometry with the four exact-mode members (see
