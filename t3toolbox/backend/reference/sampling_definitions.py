@@ -9,7 +9,7 @@ and a few outputs. This module says what each of them **is**. Every function her
 variable and computes it from its definition, as the dense contraction of a part of the network, with no sweep
 along the chain and no reuse of one variable by another. It is slow and meant for small problems. Use it to
 check a fast computation against (the library's own tests do), to see what a variable means, or to check a
-modification of your own. Each variable's algebraic type (``P``, ``Y*``, a turned ``P*`` or ``Y``, ``X*``) is the
+modification of your own. Each variable's algebraic type (``P``, ``Y*``, a flipped ``P*`` or ``Y``, ``X*``) is the
 last column of the variable table of :py:mod:`t3toolbox.backend.sampling.sampling_variables`.
 
 **The network** has ``d`` sites. Site ``i`` holds a TT core over a Tucker core over an input vector::
@@ -82,12 +82,12 @@ order grows (the transform is unitary up to a scale), and a coefficient that is 
 level. The outputs and the blocks do not interpolate at all. The cost grows with the grid, ``M_1 ... M_m``
 evaluations per variable, so the module is for small problems.
 
-**The seed, and the turn.** The data ``y`` and the residual ``r = z - y`` are of the type of ``z``, in forward
-order. The seed is the residual made into a dual jet: weighted, then turned, a flip of every jet axis,
+**The seed, and the flip.** The data ``y`` and the residual ``r = z - y`` are of the type of ``z``, in forward
+order. The seed is the residual made into a dual jet: weighted, then flipped on every jet axis,
 ``w_tilde[k] = b[order - k]**2 * f[order - k]**2 * r[order - k]`` (``k`` a multi-index; ``b`` the block weight's
 row of the mode, read at the slot; ``f`` the full weight, read at the same entry as the residual). As a polynomial
 in ``s`` the seed is
-``sum_k w_tilde[k] s^k``, so the tilde and tilde-dot variables are stored turned too: paired with a jet, the
+``sum_k w_tilde[k] s^k``, so the tilde and tilde-dot variables are stored flipped too: paired with a jet, the
 number they stand for is the coefficient of the corner ``s_1^n_1 ... s_m^n_m`` of the product. Pass ``y`` (and the weights) for the seed
 of the residual, or ``w_tilde`` for a seed of your own; ``w_tilde`` wins where both are given.
 
@@ -120,7 +120,7 @@ list (one array is a ``TypeError``), each of the rank of ``z``'s array. ``y`` ha
 has its jet axes and its mode edge exactly, its sample axes 1 or full. A size of 1 elsewhere (a jet axis, the edge)
 raises a ``ValueError``: a weight per slot or per mode is a block weight. They are read by position, with no reshape.
 The two weights multiply: the misfit is ``1/2 sum b**2 f**2 r**2``.
-- ``w_tilde``: a seed, of the type of ``z``, stored turned.
+- ``w_tilde``: a seed, of the type of ``z``, stored flipped.
 
 A function reads only the arguments its variable depends on, and raises a ``ValueError`` if one of those is
 missing.
@@ -783,8 +783,8 @@ def _weight_squared(
     return squared
 
 
-def _turn(S: _Setting, jet_TX: NDArray) -> NDArray:
-    '''Turn the jets: a flip of every jet axis, so slot ``k`` and slot ``order - k`` change places. Nothing with no
+def _flip(S: _Setting, jet_TX: NDArray) -> NDArray:
+    '''Flip every jet axis, so slot ``k`` and slot ``order - k`` change places. Nothing with no
     jets.'''
     return jet_TX[(slice(None, None, -1),) * len(S.order)]
 
@@ -795,8 +795,8 @@ def _dual_jet(
         block_weight:  typ.Any,                 # per block: probe (d,)+F, apply F, entries (); None = ones
         full_weight:   typ.Any,                 # of the type of z: z's shape, each W axis 1 or W's size; None = ones
 ) -> typ.Any:                                   # of the type of z: b**2 f**2 jet, then every jet axis flipped
-    '''The seed made from a jet: the weights, then the turn.'''
-    return _map_type_of_z(S, lambda i, jet_TX: _turn(S, _weight_squared(S, block_weight, full_weight, i, jet_TX.shape)
+    '''The seed made from a jet: the weights, then the flip.'''
+    return _map_type_of_z(S, lambda i, jet_TX: _flip(S, _weight_squared(S, block_weight, full_weight, i, jet_TX.shape)
                                                      * jet_TX), jet)
 
 
@@ -808,7 +808,7 @@ def _the_seed(
         full_weight:   typ.Any,
         w_tilde:       typ.Any,
         name:          str,
-) -> typ.Any:                                   # the seed, of the type of z, stored turned
+) -> typ.Any:                                   # the seed, of the type of z, stored flipped
     '''The seed a tilde variable is built on: ``w_tilde`` where it is given, else the one made from the residual
     ``z - y`` and the weights.'''
     if w_tilde is not None:
@@ -819,9 +819,9 @@ def _the_seed(
 
 def _at_nodes(
         S:     _Setting,
-        seed:  typ.Any,         # of the type of z, stored turned: probe len=d, elm_shape=F+W+(Ni,); else F+W
+        seed:  typ.Any,         # of the type of z, stored flipped: probe len=d, elm_shape=F+W+(Ni,); else F+W
 ) -> typ.Any:                   # the seed as a polynomial in s, at the nodes: probe len=d, elm_shape=M+(Ni,); else M
-    '''``sum_k seed[k] s^k`` on the grid. This is where "stored turned" is used: slot ``k`` of the stored seed is the
+    '''``sum_k seed[k] s^k`` on the grid. This is where "stored flipped" is used: slot ``k`` of the stored seed is the
     coefficient of ``s_1^k_1 ... s_m^k_m``.'''
     def at_nodes(i, seed_TX):
         xnp, _, _ = get_backend(False, tree_contains_jax((seed_TX,)))
@@ -832,15 +832,15 @@ def _at_nodes(
 
 def _pair(
         S:     _Setting,
-        seed:  typ.Any,         # of the type of z, stored turned: probe len=d, elm_shape=F+W+(Ni,); else F+W
+        seed:  typ.Any,         # of the type of z, stored flipped: probe len=d, elm_shape=F+W+(Ni,); else F+W
         jet:   typ.Any,         # of the type of z, with a stack X after W: F+W+X+(Ni,); else F+W+X
 ) -> NDArray:                   # shape=X
     '''The number a seed and a jet stand for together: the coefficient of ``s^order`` of their product, summed
     over the samples (and, for probe, over the modes and the mode edge). The same as the plain sum, slot by slot,
-    of the jet against the seed turned back.'''
+    of the jet against the seed flipped back.'''
     def pair(i, seed_TX, jet_TX):
         xnp, _, _ = get_backend(False, tree_contains_jax((seed_TX, jet_TX)))
-        functional_TX = _turn(S, xnp.asarray(seed_TX))                     # forward order again
+        functional_TX = _flip(S, xnp.asarray(seed_TX))                     # forward order again
         if i is not None:                                                   # probe: the mode edge next to W
             jet_TX = xnp.moveaxis(jet_TX, -1, functional_TX.ndim - 1)
         return xnp.tensordot(functional_TX, jet_TX, axes=functional_TX.ndim)
@@ -860,7 +860,7 @@ def _basis(
 
 def _jacobian_transpose(
         S:     _Setting,
-        seed:  typ.Any,                         # of the type of z, stored turned
+        seed:  typ.Any,                         # of the type of z, stored flipped
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                # V blocks. len=d, elm_shape=(nUi,Ni)
         typ.Tuple[NDArray, ...],                # H blocks. len=d, elm_shape=(rLi,nDi,rR(i+1))
@@ -889,7 +889,7 @@ def _jacobian_transpose(
 
 def _objective(
         S:       _Setting,
-        seed:    typ.Any,                   # of the type of z, stored turned
+        seed:    typ.Any,                   # of the type of z, stored flipped
         tucker:  typ.Sequence[NDArray],     # B. len=d, elm_shape=(nDi,Ni); one core may carry a stack X
         tt:      typ.Sequence[NDArray],     # G. len=d, elm_shape=(rLi,nDi,rL(i+1))
 ) -> NDArray:                               # shape=X
@@ -899,7 +899,7 @@ def _objective(
 
 def _Kp_by_finite_differences(
         S:                _Setting,
-        seed:             typ.Any,          # of the type of z, stored turned
+        seed:             typ.Any,          # of the type of z, stored flipped
         core_directions:  typ.Tuple,        # (D_dot, L_dot)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],            # V_tilde_dot. len=d, elm_shape=(nDi,Ni)
@@ -933,7 +933,7 @@ def _Kp_by_finite_differences(
 
 def _Kp_by_jax(
         S:                _Setting,
-        seed:             typ.Any,          # of the type of z, stored turned
+        seed:             typ.Any,          # of the type of z, stored flipped
         core_directions:  typ.Tuple,        # (D_dot, L_dot)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],            # V_tilde_dot. len=d, elm_shape=(nDi,Ni)
@@ -976,7 +976,7 @@ def w(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # w[i]. shape=min(F_in_i,F)+W+(Ni,)
     """``w[i]``: the input of site ``i``, as a jet.
 
@@ -1047,12 +1047,12 @@ def w_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Any:                                                # w_tilde[i]. probe F+W+(Ni,); apply F+W; entries W
-    """``w_tilde``: the seed, of the type of ``z``, stored turned.
+    """``w_tilde``: the seed, of the type of ``z``, stored flipped.
 
     The seed is what the adjoint (tilde) variables are built on. With ``y`` given it is the residual ``r = z - y``
-    made into a dual jet: weighted, then turned, a flip of every jet axis (``k`` a multi-index of the box ``F``),
+    made into a dual jet: weighted, then flipped on every jet axis (``k`` a multi-index of the box ``F``),
 
         ``w_tilde[i][k] = b[i][order - k]**2 * f[i][order - k]**2 * r[i][order - k]``   (probe; no mode index for the
                                                                                      others; b a number for entries),
@@ -1060,9 +1060,9 @@ def w_tilde(
     the block weight ``b`` read at the slot, the full weight ``f`` at the same entry as the residual (positionally; a
     sample axis of 1 is constant).
 
-    The turn is what makes its pairing with a jet the coefficient of the corner ``s_1^n_1 ... s_m^n_m`` of their
+    The flip is what makes its pairing with a jet the coefficient of the corner ``s_1^n_1 ... s_m^n_m`` of their
     product: ``sum_k w_tilde[order - k] * a[k] = sum_k b[k]**2 f[k]**2 r[k] a[k]``, the weighted inner product with
-    the residual. With no jets there is nothing to turn. With ``w_tilde`` given, that seed is returned as it is.
+    the residual. With no jets there is nothing to flip. With ``w_tilde`` given, that seed is returned as it is.
 
     Returns
     -------
@@ -1072,7 +1072,7 @@ def w_tilde(
 
     Examples
     --------
-    The seed of the residual: the weights, then the turn (here one jet variable, the line ``ww + s pp``):
+    The seed of the residual: the weights, then the flip (here one jet variable, the line ``ww + s pp``):
 
     >>> import numpy as np
     >>> import t3toolbox.backend.reference.sampling_definitions as sdef
@@ -1093,7 +1093,7 @@ def w_tilde(
     >>> w_tilde1 = sdef.w_tilde('probe', frame, line, 1, **args)
     >>> print(w_tilde1.shape)                                              # F + W + (N1,)
     (3, 7, 5)
-    >>> print(bool(np.allclose(w_tilde1[0], block[1, 2] ** 2 * r1[2])))    # slot 0 holds order 2: turned
+    >>> print(bool(np.allclose(w_tilde1[0], block[1, 2] ** 2 * r1[2])))    # slot 0 holds order 2: flipped
     True
     >>> print(bool(np.allclose(w_tilde1[2], block[1, 0] ** 2 * r1[0])))
     True
@@ -1136,7 +1136,7 @@ def xi(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi[i]. shape=min(F_in_i,F)+W+(nDi,)
     """``xi[i]``: the leaf below Tucker edge ``i``, in the ``D`` basis: ``D[i]`` applied to the input ``w[i]``.
 
@@ -1184,7 +1184,7 @@ def mu(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu[i]. shape=F+W+(rLi,)
     """``mu[i]``: the left of bond ``i``, in the ``L`` basis: the ``L`` cores of sites ``0 .. i-1``, each over its
     ``D`` core and its input, from the ones at bond 0.
@@ -1271,7 +1271,7 @@ def nu(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu[i]. shape=F+W+(rRi,)
     """``nu[i]``: the right of bond ``i``, in the ``R`` basis: the ``R`` cores of sites ``i .. d-1``, each over its
     ``D`` core and its input, up to the ones at bond ``d``.
@@ -1321,7 +1321,7 @@ def eta(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta[i]. shape=F+W+(nUi,)
     """``eta[i]``: the trunk above Tucker edge ``i``, in the ``U`` basis: ``U[i]`` with ``L`` cores to its left and
     ``R`` cores to its right, every site but ``i`` over its ``D`` core and its input.
@@ -1373,7 +1373,7 @@ def nu_L(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L[i]. shape=F+W+(rLi,)
     """``nu_L[i]``: the right of bond ``i``, in the ``L`` basis: as ``nu[i]`` with ``L`` cores in place of ``R`` cores.
     It is the right side at the base point ``(D, L)``.
@@ -1422,7 +1422,7 @@ def eta_D(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D[i]. shape=F+W+(nDi,)
     """``eta_D[i]``: the trunk above Tucker edge ``i``, in the ``D`` basis: as ``eta[i]`` with ``L[i]`` in place of
     ``U[i]`` and ``L`` cores to the right, so every TT core is an ``L`` core. It is the trunk at the base point
@@ -1479,7 +1479,7 @@ def xi_U_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi_U_dot[i]. shape=min(F_in_i,F)+W+(nUi,)
     """``xi_U_dot[i]``: the leaf below Tucker edge ``i`` with the direction in it, in the ``U`` basis: ``V[i]`` applied
     to the input ``w[i]``. Needs ``variations``.
@@ -1530,7 +1530,7 @@ def mu_R_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_R_dot[i]. shape=F+W+(rRi,)
     """``mu_R_dot[i]``: the left of bond ``i`` with the direction at one of the sites ``0 .. i-1``, summed over the
     sites, in the ``R`` basis. Needs ``variations``.
@@ -1594,7 +1594,7 @@ def nu_L_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_dot[i]. shape=F+W+(rLi,)
     """``nu_L_dot[i]``: the right of bond ``i`` with the direction at one of the sites ``i .. d-1``, summed over the
     sites, in the ``L`` basis. Needs ``variations`` or ``core_directions``.
@@ -1703,7 +1703,7 @@ def eta_D_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D_dot[i]. shape=F+W+(nDi,)
     """``eta_D_dot[i]``: the trunk above Tucker edge ``i`` with the direction at one site, summed over the sites, in
     the ``D`` basis. Needs ``variations`` or ``core_directions``.
@@ -1781,7 +1781,7 @@ def xi_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi_dot[i]. shape=min(F_in_i,F)+W+(nDi,)
     """``xi_dot[i]``: the leaf below Tucker edge ``i`` with the raw direction in it, in the ``D`` basis: ``D_dot[i]``
     applied to the input ``w[i]``. Needs ``core_directions``.
@@ -1832,7 +1832,7 @@ def mu_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_dot[i]. shape=F+W+(rLi,)
     """``mu_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1``, summed over the
     sites, in the ``L`` basis. Needs ``core_directions``.
@@ -1908,14 +1908,14 @@ def xi_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi_tilde[i]. shape=F+W+(nDi,)
     """``xi_tilde[i]``: the leaf below Tucker edge ``i`` with the seed in place of its input, in the ``D`` basis:
     ``D[i]`` applied to the seed ``w_tilde[i]``. Needs ``y`` or ``w_tilde``.
 
     That is the probe kind, whose seed has one vector per input. Recurrence: ``xi_tilde[i] = xi_term(D[i],
     w_tilde[i])``. The seed is a full dual jet, so this has the full jet sizes ``F``, not the input's, and is stored
-    turned.
+    flipped.
     For the probe kind it is the multiplier of ``eta_D_dot[i]``.
 
     For ``'apply'`` and ``'entries'`` the seed is one number per sample at bond ``d``, not at an input, and
@@ -1972,7 +1972,7 @@ def mu_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_tilde[i]. shape=F+W+(rLi,)
     """``mu_tilde[i]``: ``mu[i]`` with the seed in place of one of the inputs ``0 .. i-1``, summed over them. In the
     ``L`` basis. Needs ``y`` or ``w_tilde``.
@@ -2042,7 +2042,7 @@ def nu_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_tilde[i]. shape=F+W+(rRi,)
     """``nu_tilde[i]``: ``nu[i]`` with the seed put in, in the ``R`` basis. Needs ``y`` or ``w_tilde``.
 
@@ -2129,7 +2129,7 @@ def eta_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_tilde[i]. shape=F+W+(nUi,)
     """``eta_tilde[i]``: ``eta[i]`` with the seed put in, in the ``U`` basis. Needs ``y`` or ``w_tilde``.
 
@@ -2196,7 +2196,7 @@ def nu_L_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_tilde[i]. shape=F+W+(rLi,)
     """``nu_L_tilde[i]``: ``nu_L[i]`` with the seed put in, in the ``L`` basis: as ``nu_tilde[i]`` with ``L`` cores in
     place of ``R`` cores. Needs ``y`` or ``w_tilde``.
@@ -2262,7 +2262,7 @@ def eta_D_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D_tilde[i]. shape=F+W+(nDi,)
     """``eta_D_tilde[i]``: ``eta_D[i]`` with the seed put in, in the ``D`` basis: as ``eta_tilde[i]`` with every TT
     core an ``L`` core. Needs ``y`` or ``w_tilde``.
@@ -2337,7 +2337,7 @@ def xi_tilde_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi_tilde_dot[i]. shape=F+W+(nDi,)
     """``xi_tilde_dot[i]``: the leaf below Tucker edge ``i`` with the raw direction and the seed in it: ``D_dot[i]``
     applied to the seed ``w_tilde[i]``. In the ``D`` basis. Needs ``core_directions``, and ``y`` or ``w_tilde``.
@@ -2399,7 +2399,7 @@ def mu_tilde_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_tilde_dot[i]. shape=F+W+(rLi,)
     """``mu_tilde_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1`` and the
     seed in place of one of the inputs ``0 .. i-1``, summed over both. In the ``L`` basis. Needs
@@ -2476,7 +2476,7 @@ def nu_L_tilde_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_tilde_dot[i]. shape=F+W+(rLi,)
     """``nu_L_tilde_dot[i]``: the right of bond ``i`` with the raw direction at one of the sites ``i .. d-1`` and the
     seed put in, summed over both. In the ``L`` basis. Needs ``core_directions``, and ``y`` or ``w_tilde``.
@@ -2552,7 +2552,7 @@ def eta_D_tilde_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D_tilde_dot[i]. shape=F+W+(nDi,)
     """``eta_D_tilde_dot[i]``: the trunk above Tucker edge ``i`` with the raw direction at one site and the seed put
     in, summed over both. In the ``D`` basis. Needs ``core_directions``, and ``y`` or ``w_tilde``.
@@ -2636,7 +2636,7 @@ def z(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Any:                                                # z[i]. probe F+W+(Ni,); apply F+W; entries W
     """``z``: the value. The whole network at the base point ``(D, L)``, sampled.
 
@@ -2734,7 +2734,7 @@ def r(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Any:                                                # r[i]. probe F+W+(Ni,); apply F+W; entries W
     """``r = z - y``: the residual, of the type of ``z``, in forward order (slot ``k`` is the coefficient of ``s^k``).
     Needs ``y``.
@@ -2781,7 +2781,7 @@ def Jp(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Any:                                                # Jp[i]. probe F+W+(Ni,); apply F+W; entries W
     """``Jp``: the direction's output. The whole network with the direction ``(V, H)`` at one site, summed over the
     sites, sampled as ``z`` is. Needs ``variations``.
@@ -2844,7 +2844,7 @@ def g(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                             # V_tilde. len=d, elm_shape=(nUi,Ni)
         typ.Tuple[NDArray, ...],                             # H_tilde. len=d, elm_shape=(rLi,nDi,rR(i+1))
@@ -2909,12 +2909,12 @@ def JtJp(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                             # V_tilde. len=d, elm_shape=(nUi,Ni)
         typ.Tuple[NDArray, ...],                             # H_tilde. len=d, elm_shape=(rLi,nDi,rR(i+1))
 ]:
-    """``JtJp``: the Gauss-Newton product. ``Jp`` made into a seed (weighted by both weights, then turned), and the
+    """``JtJp``: the Gauss-Newton product. ``Jp`` made into a seed (weighted by both weights, then flipped), and the
     transpose applied to it: the blocks of :py:func:`g` with that seed in place of the residual's. Needs ``variations``.
 
     Returns
@@ -2967,7 +2967,7 @@ def Kp(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                             # V_tilde_dot. len=d, elm_shape=(nDi,Ni)
         typ.Tuple[NDArray, ...],                             # H_tilde_dot. len=d, elm_shape=(rLi,nDi,rL(i+1))
@@ -3038,7 +3038,7 @@ def V_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # V_tilde[i]. shape=(nUi,Ni)
     """``V_tilde[i]``: the Tucker block of ``g``, with the shape of ``V[i]``: the whole network with the leaf core under
     ``U[i]`` taken out and the seed put in, summed over the samples. Needs ``y`` or ``w_tilde``.
@@ -3094,7 +3094,7 @@ def H_tilde(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # H_tilde[i]. shape=(rLi,nDi,rR(i+1))
     """``H_tilde[i]``: the TT block of ``g``, with the shape of ``H[i]``: the whole network with the TT core of site
     ``i`` taken out (``L`` cores to its left, ``R`` cores to its right) and the seed put in, summed over the samples.
@@ -3154,7 +3154,7 @@ def V_tilde_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # V_tilde_dot[i]. shape=(nDi,Ni)
     """``V_tilde_dot[i]``: the Tucker block of ``Kp``, with the shape of ``D[i]``: the network at the base point with
     ``D[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
@@ -3215,7 +3215,7 @@ def H_tilde_dot(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # H_tilde_dot[i]. shape=(rLi,nDi,rL(i+1))
     """``H_tilde_dot[i]``: the TT block of ``Kp``, with the shape of ``L[i]``: the network at the base point with
     ``L[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
@@ -3292,7 +3292,7 @@ def f(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> NDArray:                                                # f. shape=()
     """``f``: the misfit, ``1/2 <r, M r>`` with ``M = b**2 f**2``: half the sum, over the modes, the orders, the
     samples and the mode edge, of the squared weighted residual, slot by slot. Needs ``y``.
@@ -3356,7 +3356,7 @@ def r_block_sumsq(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> NDArray:                                                # the block shape: probe (d,)+F; apply F; entries ()
     """``r_block_sumsq``: ``<r, M r>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the residual
     (the sum of squares with no weight). A block is one mode at one slot of the box ``F`` (probe) or one slot (apply;
@@ -3433,7 +3433,7 @@ def Jp_norm_sq(
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
-        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored turned
+        w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> NDArray:                                                # Jp_norm_sq. shape=()
     """``Jp_norm_sq``: ``<Jp, M Jp>`` with ``M = b**2 f**2``, the squared weighted norm of the direction's output,
     summed as ``f`` is (without the half). Needs ``variations``.

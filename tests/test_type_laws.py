@@ -10,8 +10,8 @@ library's own instances of the laws, the two rescalings: graded messages, the da
    ``P* (x) V_i`` with a full-edge weight moved by ``Delta_i``. The scale does not move. The batch's method follows
    the law with its block weight.
 2. **The converters** (`TestConverters`): ``probe_jet_to_dual_jet`` and ``apply_jet_to_dual_jet`` are ``Y* -> Y``
-   turned (``P`` with the block weight moved, to ``P*`` turned), and with no weight ``Y -> Y`` turned (``P*`` to
-   ``P*`` turned); ``probe_dual_jet_to_jet`` and ``apply_dual_jet_to_jet`` the other way.
+   flipped (``P`` with the block weight moved, to ``P*`` flipped), and with no weight ``Y -> Y`` flipped (``P*`` to
+   ``P*`` flipped); ``probe_dual_jet_to_jet`` and ``apply_dual_jet_to_jet`` the other way.
 3. **The rescalings are the laws** (`TestRescalings`): ``probe_`` and ``apply_rescale_direction`` are the jet law on
    the sample and the data, and the forwards at its sample are the data's law; ``probe_`` and
    ``apply_rescale_coordinates`` and ``t3_unscale_coordinates`` are the input law, and the probe forward at the moved
@@ -103,15 +103,15 @@ class TestConverters(unittest.TestCase):
                            (lambda r, w: jets.apply_jet_to_dual_jet(order, r, w, None)))      # K1 part 3
                 to_jet = ((lambda c, w: jets.probe_dual_jet_to_jet(order, c, w, None)) if kind == 'probe' else
                           (lambda c, w: jets.apply_dual_jet_to_jet(order, c, w, None)))
-                with self.subTest(kind=kind, order=order, reading='Y* -> Y turned'):
+                with self.subTest(kind=kind, order=order, reading='Y* -> Y flipped'):
                     assert_law(self, to_dual, (r, weight), (law.P(r), law.P_star(weight, lead=lead)),
-                               law.P_star_turned)
-                    turned = to_dual(r, weight)
-                    assert_law(self, to_jet, (turned, weight),
-                               (law.P_star_turned(turned), law.P_star(weight, lead=lead)), law.P)
-                with self.subTest(kind=kind, order=order, reading='Y -> Y turned (no weight)'):
-                    assert_law(self, lambda c: to_dual(c, None), (r,), (law.P_star(r),), law.P_star_turned)
-                    assert_law(self, lambda c: to_jet(c, None), (r,), (law.P_star_turned(r),), law.P_star)
+                               law.P_star_flipped)
+                    flipped = to_dual(r, weight)
+                    assert_law(self, to_jet, (flipped, weight),
+                               (law.P_star_flipped(flipped), law.P_star(weight, lead=lead)), law.P)
+                with self.subTest(kind=kind, order=order, reading='Y -> Y flipped (no weight)'):
+                    assert_law(self, lambda c: to_dual(c, None), (r,), (law.P_star(r),), law.P_star_flipped)
+                    assert_law(self, lambda c: to_jet(c, None), (r,), (law.P_star_flipped(r),), law.P_star)
 
 
 class TestRescalings(unittest.TestCase):
@@ -182,10 +182,10 @@ class TestTheLawsCatch(unittest.TestCase):
         no_square = lambda r, w: w * r
         self.assertGreater(law_error(no_square, (r, omega), (law.P(r), law.P_star(omega)), law.P_star), self.FAULT)
         no_flip = lambda r, w: jets.apply_data_metric(order, r, w, None, None)
-        self.assertGreater(law_error(no_flip, (r, blocks), (law.P(r), law.P_star(blocks)), law.P_star_turned),
+        self.assertGreater(law_error(no_flip, (r, blocks), (law.P(r), law.P_star(blocks)), law.P_star_flipped),
                            self.FAULT)
         one_axis = lambda r, w: no_flip(r, w)[::-1]                             # one jet axis flipped of the two
-        self.assertGreater(law_error(one_axis, (r, blocks), (law.P(r), law.P_star(blocks)), law.P_star_turned),
+        self.assertGreater(law_error(one_axis, (r, blocks), (law.P(r), law.P_star(blocks)), law.P_star_flipped),
                            self.FAULT)
         swapped = lambda r, w: jets.apply_jet_to_dual_jet(order, r, w, None)   # a dual jet read as a jet
         self.assertGreater(law_error(swapped, (r, blocks), (law.P(r), law.P_star(blocks)), law.P), self.FAULT)

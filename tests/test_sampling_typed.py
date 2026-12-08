@@ -435,13 +435,13 @@ def type_column():
 
 class TestTheEngineTypeColumn(Fixture):
     """The last column of the engine's variable table, name by name: under the jet law a ``P`` slot ``k`` scales as
-    ``ell^k``, a turned one (``Y turned``, ``P* turned``) as ``ell^-(n-k)``, a block (``X*``) not at all; under the
-    input law the edge variables (``P``, ``P* turned``) are fixed, ``Y*`` moves as a measurement, ``Y turned`` as an
+    ``ell^k``, a flipped one (``Y flipped``, ``P* flipped``) as ``ell^-(n-k)``, a block (``X*``) not at all; under the
+    input law the edge variables (``P``, ``P* flipped``) are fixed, ``Y*`` moves as a measurement, ``Y flipped`` as an
     element of ``Y`` and an ``X*`` block on the mode axis (size ``(., N_i)``) by ``Delta_i``. On probe and apply (an
     entries index does not move with the input law, so its edge variables do: the column's types are kind-free, its
     input law is not), on a manifold frame and on a corewise point."""
 
-    VOCABULARY = {'P', 'Y*', 'Y turned', 'P* turned', 'X*'}
+    VOCABULARY = {'P', 'Y*', 'Y flipped', 'P* flipped', 'X*'}
 
     def test_the_column_is_complete_and_its_vocabulary(self):
         column = type_column()
@@ -449,9 +449,9 @@ class TestTheEngineTypeColumn(Fixture):
         for name, (index, size, kind) in column.items():
             with self.subTest(name=name):
                 self.assertIn(kind, self.VOCABULARY)
-                self.assertEqual(index == 'mode', kind in ('Y*', 'Y turned'))       # the data space is on the modes
+                self.assertEqual(index == 'mode', kind in ('Y*', 'Y flipped'))      # the data space is on the modes
                 self.assertEqual(size.startswith('('), kind == 'X*')                  # a block has a core's shape
-                self.assertEqual('tilde' in name and kind != 'X*', kind.endswith('turned'))
+                self.assertEqual('tilde' in name and kind != 'X*', kind.endswith('flipped'))
 
     def engine(self, kind, base_name, order, names):
         directions = dict(variations=self.variations,
@@ -482,7 +482,7 @@ class TestTheEngineTypeColumn(Fixture):
             base = self.frame if base_name == 'frame' else self.x.data
             out = run(base, sample, y, weight, dd)
             moved = run(base, law.inputs(sample), law.P(y), law.P_star(weight), dd)
-            mover = {'P': law.P, 'Y*': law.P, 'Y turned': law.P_star_turned, 'P* turned': law.P_star_turned,
+            mover = {'P': law.P, 'Y*': law.P, 'Y flipped': law.P_star_flipped, 'P* flipped': law.P_star_flipped,
                      'X*': lambda v: v}
             for name, a, b in zip(names, out, moved):
                 with self.subTest(kind=kind, order=order, base=base_name, name=name, type=column[name][2]):
@@ -507,7 +507,7 @@ class TestTheEngineTypeColumn(Fixture):
             moved = run(moved_base, law.inputs(sample), meas(y), dual(weight), moved_dd)
             for name, a, b in zip(names, out, moved):
                 index, size, kind_of = column[name]
-                mover = {'P': lambda v: v, 'P* turned': lambda v: v, 'Y*': meas, 'Y turned': dual,
+                mover = {'P': lambda v: v, 'P* flipped': lambda v: v, 'Y*': meas, 'Y flipped': dual,
                          'X*': law.tucker_dual if size.endswith('N_i)') else (lambda v: v)}[kind_of]
                 with self.subTest(kind=kind, order=order, base=base_name, name=name, type=kind_of):
                     self.assertLessEqual(law_error(lambda v: v, (a,), (b,), mover), 1e-11)

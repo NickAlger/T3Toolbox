@@ -114,7 +114,7 @@ class TestAgainstTheReference(unittest.TestCase):
     block weight; per entry, or with size-1 sample axes, a full weight; a full weight with a structural axis of 1 (the
     slots, the edge) and a ``y`` constant in ``W`` are written out (``np.broadcast_to``: the same values). Since K1's
     part 2 the engine gets the same pair as the reference: the block weight (drawn at random, so no two slots of a jet
-    axis are equal: a weight applied after the turn would show) and the full weight."""
+    axis are equal: a weight applied after the flip would show) and the full weight."""
 
     PATTERNS = ('per entry', 'per sample, written out', 'per slot: a block weight', 'one per mode: a block weight',
                 'edge and first jet axis, written out', 'with W of 1', 'a block and a full weight')
@@ -423,7 +423,7 @@ class TestAZeroBlockDeletesTheBlock(unittest.TestCase):
     removed by a full weight that is zero on them (every other block keeping its block weight), and ``f`` equals half
     the reference's unweighted block sums over the other blocks, each times its block weight squared. The block's
     deletion is visible: with its block weight nonzero, ``f`` changes. The block tables are drawn at random and the
-    slot is not the middle one, so a block weight read on the wrong slot (or after the turn) would show."""
+    slot is not the middle one, so a block weight read on the wrong slot (or after the flip) would show."""
 
     def test_f_g_and_the_gauss_newton_terms(self):
         problems = (defs.PROBLEMS[0], defs.PROBLEMS[1])                     # small (sizes coincide), tails
@@ -650,7 +650,7 @@ class TestTheLaws(unittest.TestCase):
 
                     def move_out(out):
                         f, r, w_tilde, g, Jp, Jp_norm_sq, JtJp, Kp = out
-                        return (f, law.P(r), law.P_star_turned(w_tilde), g, law.P(Jp), Jp_norm_sq, JtJp, Kp)
+                        return (f, law.P(r), law.P_star_flipped(w_tilde), g, law.P(Jp), Jp_norm_sq, JtJp, Kp)
                     assert_law(self, self.run_engine(kind, order), (self.x, sample, y, weight, self.cd),
                                (self.x, law.inputs(sample), law.P(y), law.P_star(weight), self.cd), move_out,
                                rtol=1e-11)

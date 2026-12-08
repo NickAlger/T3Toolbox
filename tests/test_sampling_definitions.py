@@ -21,7 +21,7 @@ checked by lines of evidence that share nothing with it but the library's conver
 4. **The pairings** (`TestPairings`): section 8 of the page, at every cut edge.
 5. **Jets two ways** (`TestJetsTwoWays`): every variable at a jet shape against the interpolation, on two real
    grids that are not the reference's, of the same variable with no jets at the input jets evaluated there (with the
-   stored seed as the polynomial ``sum_k w_tilde[k] s^k``, which is what "stored turned" means).
+   stored seed as the polynomial ``sum_k w_tilde[k] s^k``, which is what "stored flipped" means).
 6. **Kp** (`TestKp`): automatic differentiation (jax arrays) against finite differences (numpy arrays), and that
    the route is read off the arrays; against the difference quotient of ``g`` on the corewise frame with the seed
    held; against the second derivative of the dense objective.
@@ -463,11 +463,11 @@ class TestOutputsAgainstDense(unittest.TestCase):
                 for r_i, z_i, y_i in zip(r, z, ring.lift(modes_of(kind, y))):
                     self.check(r_i, z_i - y_i)
 
-                # the seed: the weights, then the turn, a flip of every jet axis
+                # the seed: the weights, then the flip of every jet axis
                 seed = ring.lift(modes_of(kind, sdef.w_tilde(kind, P.frame, sample, **args)))
                 for seed_i, weighted_r_i in zip(seed, ring.weighted(r, weight, kind)):
                     self.check(seed_i, ring.flip(weighted_r_i))
-                if case.m:                                  # and the turn is not a no-op here
+                if case.m:                                  # and the flip is not a no-op here
                     self.assertGreater(relative_error(seed[0], ring.weighted(r, weight, kind)[0]), 1e-3)
 
                 f = sdef.f(kind, P.frame, sample, **args)
@@ -543,7 +543,7 @@ class TestOutputsAgainstDense(unittest.TestCase):
 
     def test_a_given_seed_is_used_as_it_is(self):
         # g with the residual's seed passed in as w_tilde is g from y and the weight; and a seed of one's own is
-        # paired turned: the transpose of an UN-turned functional c is g(w_tilde = c turned).
+        # paired flipped: the transpose of an UN-flipped functional c is g(w_tilde = c flipped).
         for labels, P, kind, case in cases(problems=PROBLEMS[:1], jet_cases=(NO_JETS, LINE_3, PLANE)):
             with self.subTest(**labels):
                 ring = Jets(case.order)
@@ -555,8 +555,9 @@ class TestOutputsAgainstDense(unittest.TestCase):
                     self.assertTrue(np.array_equal(a, b))
 
                 c = [P.rng.standard_normal(np.shape(s)) for s in modes_of(kind, seed)]      # forward order
-                turned = [ring.flip(c_i) for c_i in c]
-                got = sdef.g(kind, P.frame, sample, order=case.order, w_tilde=turned if kind == 'probe' else turned[0])
+                flipped = [ring.flip(c_i) for c_i in c]
+                got = sdef.g(kind, P.frame, sample, order=case.order,
+                             w_tilde=flipped if kind == 'probe' else flipped[0])
                 expected = self.transposed(self.jacobian_columns(P, kind, case), ring.lift(c))
                 for a, b in zip(list(got[0]) + list(got[1]), expected):
                     self.check(a, b)
@@ -659,8 +660,8 @@ class TestTheTwoWeights(unittest.TestCase):
                             pair_g += omega2 * r_i[index] * Jp_i[index]
                             pair_JtJp += omega2 * Jp_i[index] * Jq_i[index]
                             norm_Jp += omega2 * Jp_i[index] ** 2
-                            turned = tuple(n - k for n, k in zip(case.order, index[:m])) + index[m:]
-                            seed_i[index] = weight2(i, turned) * r_i[turned]
+                            flipped = tuple(n - k for n, k in zip(case.order, index[:m])) + index[m:]
+                            seed_i[index] = weight2(i, flipped) * r_i[flipped]
                         seeds.append(seed_i)
 
                     for a, b in zip(modes_of(kind, sdef.w_tilde(kind, P.frame, sample, **args)), seeds):
@@ -680,7 +681,7 @@ class TestTheTwoWeights(unittest.TestCase):
 
     def test_every_name_that_reads_the_seed_reads_both_weights(self):
         # Each function that builds the seed from (y, block_weight, full_weight) passes both weights on: its value
-        # equals its value at w_tilde = the seed written out here by loops (b**2 f**2 r at the turned slot, entry by
+        # equals its value at w_tilde = the seed written out here by loops (b**2 f**2 r at the flipped slot, entry by
         # entry, r from the tests' own dense route). A weight not passed on, or the two swapped, in one function's
         # own call is seen only by that function's row.
         P = small()
@@ -697,11 +698,11 @@ class TestTheTwoWeights(unittest.TestCase):
             for i, (z_i, y_i) in enumerate(zip(z, y)):
                 seed_i = np.zeros(z_i.shape)
                 for index in np.ndindex(*z_i.shape):
-                    turned = tuple(n - k for n, k in zip(case.order, index[:m])) + index[m:]
-                    b = (block[i][turned[:m]] if kind == 'probe' else
-                         (block[turned[:m]] if kind == 'apply' else block))
-                    f = at(np.asarray(full[i] if kind == 'probe' else full), turned)
-                    seed_i[index] = b ** 2 * f ** 2 * (z_i[turned] - y_i[turned])
+                    flipped = tuple(n - k for n, k in zip(case.order, index[:m])) + index[m:]
+                    b = (block[i][flipped[:m]] if kind == 'probe' else
+                         (block[flipped[:m]] if kind == 'apply' else block))
+                    f = at(np.asarray(full[i] if kind == 'probe' else full), flipped)
+                    seed_i[index] = b ** 2 * f ** 2 * (z_i[flipped] - y_i[flipped])
                 seed.append(seed_i)
             common_args = dict(variations=(P.V, P.H), core_directions=(P.D_dot, P.L_dot))
             for name in self.SEED_NAMES:
@@ -1218,7 +1219,7 @@ class TestJetsTwoWays(unittest.TestCase):
     """Every variable at a jet shape, against the Taylor expansion of the same variable with no jets at the input
     jets evaluated at ``s``, by interpolation on two real grids that are not the reference's. For the tilde grades
     the no-jet call is given the stored seed as the polynomial ``sum_k w_tilde[k] s^k``: that is what it means that
-    they are stored turned. The declared jet sizes are checked exactly."""
+    they are stored flipped. The declared jet sizes are checked exactly."""
 
     JETTED = tuple(name for name in ALL_NAMES if name in BOND_NAMES + SITE_NAMES + MODE_NAMES
                    and name not in ('V_tilde', 'H_tilde', 'V_tilde_dot', 'H_tilde_dot', 'r', 'w_tilde', 'w'))
@@ -1255,7 +1256,7 @@ class TestJetsTwoWays(unittest.TestCase):
 
     def test_slot_zero_is_the_variable_with_no_jets(self):
         # For the plain and dot grades, and the outputs: slot (0, ..., 0) of the jet at any jet shape is the variable
-        # with no jets at the input jets' slot 0 (the point ww). Not so for the tilde grades, whose seed is turned:
+        # with no jets at the input jets' slot 0 (the point ww). Not so for the tilde grades, whose seed is flipped:
         # their slot 0 holds the corner.
         P = small()
         for kind in ('probe', 'apply'):

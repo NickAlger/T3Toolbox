@@ -29,10 +29,10 @@ Four groups of functions:
 - **The data metric** ``M: Y* -> Y``, ``gamma * block_weight**2 * full_weight**2 * r``: what a transpose is applied
   to for the gradient of a weighted fit. :py:func:`probe_data_metric`, :py:func:`apply_data_metric`,
   :py:func:`entries_data_metric`; a batch has the metric of its kind as its method ``data_metric``.
-- **The dual jet,** the engine's form of an element of ``Y``: the data metric at ``gamma = 1``, then the turn, a
-  flip of every jet axis (:py:func:`probe_jet_to_dual_jet`, :py:func:`apply_jet_to_dual_jet`), and its inverse
+- **The dual jet,** the engine's form of an element of ``Y``: the data metric at ``gamma = 1``, then the flip of
+  every jet axis (:py:func:`probe_jet_to_dual_jet`, :py:func:`apply_jet_to_dual_jet`), and its inverse
   (:py:func:`probe_dual_jet_to_jet`, :py:func:`apply_dual_jet_to_jet`). They are for the engine's ``w_tilde`` and
-  its held tilde variables, never for a transpose. The entries kind has nothing to turn: its dual jet is
+  its held tilde variables, never for a transpose. The entries kind has nothing to flip: its dual jet is
   :py:func:`entries_data_metric` with no scale.
 - **Derivative data.** The library works in Taylor coefficients, everywhere. A user whose data are derivatives
   converts them before fitting: :py:func:`probe_derivatives_to_taylor`, :py:func:`apply_derivatives_to_taylor`,
@@ -494,14 +494,14 @@ def _apply_pair(
     return order
 
 
-def _turned_back(
-        dual_X:   NDArray,                  # one array of a dual jet, turned
+def _flipped_back(
+        dual_X:   NDArray,                  # one array of a dual jet, flipped
         block_X:  typ.Optional[NDArray],    # its part of the block weight
         full_X:   typ.Optional[NDArray],    # its full weight
         m:        int,                      # the number of jet axes
         use_jax:  bool,                     # read once, over all the inputs of the call
 ) -> NDArray:                               # every jet axis flipped back, divided by block_X**2 * full_X**2
-    '''The inverse of the dual jet for one array: the metric's dtype rule, the turn back, then the division by the
+    '''The inverse of the dual jet for one array: the metric's dtype rule, the flip back, then the division by the
     diagonal of the metric, :py:func:`_metric` of ones (a zero there divides by zero, silently).'''
     xnp, _, _ = get_backend(False, use_jax)
     dtype = _lowest_precision_dtype(xnp, dual_X, block_X, full_X)
@@ -572,25 +572,25 @@ def probe_jet_to_dual_jet(
         block_weight:  typ.Optional[NDArray],   # shape=(d,)+F exactly; None = ones
 
         full_weight:   typ.Optional[typ.Sequence[NDArray]],    # len=d, as probe_data_metric's; None = ones
-) -> typ.Tuple[NDArray, ...]:                   # Y, turned: the metric at gamma = 1, every jet axis flipped;
+) -> typ.Tuple[NDArray, ...]:                   # Y, flipped: the metric at gamma = 1, every jet axis flipped;
                                                 #   len=d, elm_shape=F+W+[K]+C+(Ni,)
-    """Make a probe jet into a dual jet: the data metric at ``gamma = 1``, then the turn, a flip of every jet axis.
+    """Make a probe jet into a dual jet: the data metric at ``gamma = 1``, then the flip of every jet axis.
 
-    **Its type is** ``Y* -> Y`` **in the engine's turned coordinates**: ``flip(probe_data_metric(order, jet, b, f,
-    None))``, mode by mode. With no weights it reads as the turn alone, ``Y -> Y`` turned: an element of ``Y`` in slot
+    **Its type is** ``Y* -> Y`` **in the engine's flipped coordinates**: ``flip(probe_data_metric(order, jet, b, f,
+    None))``, mode by mode. With no weights it reads as the flip alone, ``Y -> Y`` flipped: an element of ``Y`` in slot
     coordinates (what :py:func:`probe_data_metric` returns) into the engine's form. **It is for**
     :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`' ``w_tilde`` **and its held tilde variables,
-    never for a transpose**: a transpose takes an element of ``Y`` in slot coordinates, unturned, and turns it itself.
+    never for a transpose**: a transpose takes an element of ``Y`` in slot coordinates, unflipped, and flips it itself.
 
     A residual ``r`` is a jet, in forward order. The engine's adjoint sweeps are seeded by a dual jet, the functional
     ``a -> sum_k M[k] * r[k] * a[k]`` on jets, ``M = block_weight**2 * full_weight**2`` (``k`` a multi-index of the box
-    ``F``, the sum also over the samples and the mode edge). It is stored turned,
+    ``F``, the sum also over the samples and the mode edge). It is stored flipped,
 
         ``dual_jet[k] = M[order - k] * jet[order - k]``,
 
     so that its pairing with a jet ``a`` is the coefficient of the corner ``s_1^n_1 ... s_m^n_m`` of the product of
     the two as polynomials in ``s``: ``sum_k dual_jet[order - k] * a[k]``. The box keeps this property, which a
-    truncation by total degree would not. The weights are applied before the turn: slot ``k`` of the dual jet carries
+    truncation by total degree would not. The weights are applied before the flip: slot ``k`` of the dual jet carries
     the weights of slot ``order - k``.
 
     **The jet is one array per mode**, a tuple or a list of ``d``, and the result is a tuple. A single array (a jet
@@ -607,7 +607,7 @@ def probe_jet_to_dual_jet(
     Parameters
     ----------
     order: tuple of int
-        The jet shape. ``()`` for no jets: nothing is turned, and the dual jet is the metric.
+        The jet shape. ``()`` for no jets: nothing is flipped, and the dual jet is the metric.
     jet: tuple or list of NDArray
         ``len=d``, ``elm_shape=F+W+[K]+C+(Ni,)``.
     block_weight: NDArray or None
@@ -639,7 +639,7 @@ def probe_jet_to_dual_jet(
 
     Examples
     --------
-    One number per mode and slot; mode 1, slot 2 weighs 3, and the turn puts it at slot 0:
+    One number per mode and slot; mode 1, slot 2 weighs 3, and the flip puts it at slot 0:
 
     >>> import numpy as np
     >>> import t3toolbox.backend.sampling.jets as jets
@@ -679,22 +679,22 @@ def apply_jet_to_dual_jet(
         jet:           NDArray,                 # Y*: shape=F+W+[K]+C
         block_weight:  typ.Optional[NDArray],   # shape=F exactly; None = ones
         full_weight:   typ.Optional[NDArray],   # as apply_data_metric's; None = ones
-) -> NDArray:                                   # Y, turned: the metric at gamma = 1, every jet axis flipped;
+) -> NDArray:                                   # Y, flipped: the metric at gamma = 1, every jet axis flipped;
                                                 #   the jet's shape
-    """Make an apply jet into a dual jet: the data metric at ``gamma = 1``, then the turn, a flip of every jet axis.
+    """Make an apply jet into a dual jet: the data metric at ``gamma = 1``, then the flip of every jet axis.
 
     As :py:func:`probe_jet_to_dual_jet`, for the apply kind's jet: one array ``F + W + [K] + C``, its leading axes the
     jet axes, ``dual_jet[k] = block_weight[order - k]**2 * full_weight[order - k]**2 * jet[order - k]``. The weights
     are :py:func:`apply_data_metric`'s, checked as it checks them: the block weight of shape ``F`` exactly; the full
     weight of the jet's rank, ``F`` exact and each other axis 1 or the jet's size (an axis of 1 for a stack of
     directions ``K``). A ``TypeError`` for a jet or a weight given as a tuple or a list. The entries kind has no jets,
-    so nothing to turn: its dual jet is :py:func:`entries_data_metric` with no scale. With nothing to apply (no
+    so nothing to flip: its dual jet is :py:func:`entries_data_metric` with no scale. With nothing to apply (no
     weight, a floating jet), the result may be the input itself or a view of it; copy before writing into it.
 
     Parameters
     ----------
     order: tuple of int
-        The jet shape. ``()`` for no jets: nothing is turned, and the dual jet is the metric.
+        The jet shape. ``()`` for no jets: nothing is flipped, and the dual jet is the metric.
     jet: NDArray
         ``shape=F+W+[K]+C``.
     block_weight: NDArray or None
@@ -731,7 +731,7 @@ def apply_jet_to_dual_jet(
     >>> r = np.array([[1.0], [2.0], [3.0]])
     >>> block = np.array([1.0, 2.0, 10.0])                                # F
     >>> dual = jets.apply_jet_to_dual_jet((2,), r, block, None)
-    >>> print(dual[:, 0].tolist())                                      # block**2 * r is (1, 8, 300); then turned
+    >>> print(dual[:, 0].tolist())                                      # block**2 * r is (1, 8, 300); then flipped
     [300.0, 8.0, 1.0]
 
     The pairing with a jet ``a`` is the corner coefficient of the product, and equals the weighted inner product:
@@ -741,7 +741,7 @@ def apply_jet_to_dual_jet(
     >>> print(bool(np.allclose(corner, np.sum(block[:, None] ** 2 * r * a, axis=0))))
     True
 
-    In two jet variables the turn flips both jet axes, and the pairing is the corner ``s_1^1 s_2^2`` of the product,
+    In two jet variables the flip reverses both jet axes, and the pairing is the corner ``s_1^1 s_2^2`` of the product,
     a sum over the slots ``k`` of the box; here a full weight, one number per entry:
 
     >>> np.random.seed(0)
@@ -760,7 +760,7 @@ def apply_jet_to_dual_jet(
 
 def probe_dual_jet_to_jet(
         order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
-        dual_jet:      typ.Sequence[NDArray],   # Y, turned: len=d, elm_shape=F+W+[K]+C+(Ni,)
+        dual_jet:      typ.Sequence[NDArray],   # Y, flipped: len=d, elm_shape=F+W+[K]+C+(Ni,)
         block_weight:  typ.Optional[NDArray],   # shape=(d,)+F exactly; None = ones
 
         full_weight:   typ.Optional[typ.Sequence[NDArray]],    # len=d, as probe_data_metric's; None = ones
@@ -768,8 +768,8 @@ def probe_dual_jet_to_jet(
                                                 #   block_weight**2 * full_weight**2; len=d
     """Make a probe dual jet into a jet: the inverse of :py:func:`probe_jet_to_dual_jet`.
 
-    **Its type is** ``Y -> Y*`` **from the engine's turned coordinates**, the inverse of the data metric at
-    ``gamma = 1`` after the turn back; with no weights it is the turn back alone, the engine's form of an element of
+    **Its type is** ``Y -> Y*`` **from the engine's flipped coordinates**, the inverse of the data metric at
+    ``gamma = 1`` after the flip back; with no weights it is the flip back alone, the engine's form of an element of
     ``Y`` into slot coordinates. Like :py:func:`probe_jet_to_dual_jet` it is for the engine's ``w_tilde`` and its held
     tilde variables, never for a transpose.
 
@@ -792,7 +792,7 @@ def probe_dual_jet_to_jet(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     dual_jet: tuple or list of NDArray
-        ``len=d``, ``elm_shape=F+W+[K]+C+(Ni,)``, turned.
+        ``len=d``, ``elm_shape=F+W+[K]+C+(Ni,)``, flipped.
     block_weight: NDArray or None
         As :py:func:`probe_jet_to_dual_jet`'s. Required: pass ``None`` for none.
     full_weight: tuple or list of NDArray, or None
@@ -828,12 +828,12 @@ def probe_dual_jet_to_jet(
     order, pairs, _ = _probe_pairs(order, dual_jet, block_weight, full_weight, 'probe_dual_jet_to_jet', True,
                                    'the dual jet')
     use_jax = tree_contains_jax((dual_jet, block_weight, full_weight))                     # once, over all the inputs
-    return tuple(_turned_back(dual_X, block_X, full_X, len(order), use_jax) for dual_X, block_X, full_X in pairs)
+    return tuple(_flipped_back(dual_X, block_X, full_X, len(order), use_jax) for dual_X, block_X, full_X in pairs)
 
 
 def apply_dual_jet_to_jet(
         order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
-        dual_jet:      NDArray,                 # Y, turned: shape=F+W+[K]+C
+        dual_jet:      NDArray,                 # Y, flipped: shape=F+W+[K]+C
         block_weight:  typ.Optional[NDArray],   # shape=F exactly; None = ones
         full_weight:   typ.Optional[NDArray],   # as apply_data_metric's; None = ones
 ) -> NDArray:                                   # Y*: every jet axis flipped back, divided by
@@ -850,7 +850,7 @@ def apply_dual_jet_to_jet(
     order: tuple of int
         The jet shape. ``()`` for no jets.
     dual_jet: NDArray
-        ``shape=F+W+[K]+C``, turned.
+        ``shape=F+W+[K]+C``, flipped.
     block_weight: NDArray or None
         As :py:func:`apply_jet_to_dual_jet`'s. Required: pass ``None`` for none.
     full_weight: NDArray or None
@@ -889,7 +889,7 @@ def apply_dual_jet_to_jet(
     """
     order = _apply_pair('apply', order, dual_jet, block_weight, full_weight, 'apply_dual_jet_to_jet', 'the dual jet')
     use_jax = tree_contains_jax((dual_jet, block_weight, full_weight))                     # once, over all the inputs
-    return _turned_back(dual_jet, block_weight, full_weight, len(order), use_jax)
+    return _flipped_back(dual_jet, block_weight, full_weight, len(order), use_jax)
 
 
 ######################################

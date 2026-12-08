@@ -15,7 +15,7 @@ order 0).
    with the corner coefficient of the product taken here by explicit loops over multi-indices, a route the functions
    do not take; the inverse at a zero weight (it divides, and raises and warns nothing); the refusals; the dtype;
    with no weight, a view of the jet.
-2. **The frontend has no dual-jet converter** (M1, 9.2): the engine's turned form is the backend's. The data metrics
+2. **The frontend has no dual-jet converter** (M1, 9.2): the engine's flipped form is the backend's. The data metrics
    are tested in ``test_data_metric.py``.
 3. **The derivative block weight** (`TestTheDerivativeBlockWeight`): ``derivative_block_weight_to_taylor`` and
    ``prepare_{probe,apply}_derivative_data`` against the factorials written out; the objective on derivatives
@@ -131,7 +131,7 @@ def dual_by_loops(jet, block, full, order):
 class TestDualJet(unittest.TestCase):
     """K1 part 3: the four converters (``probe_jet_to_dual_jet``, ``apply_jet_to_dual_jet`` and their inverses), each
     against the definition written out by loops, with a block weight drawn at random (no two slots of a jet axis
-    equal: a weight applied after the turn would show) and a full weight with ``W`` and ``K`` axes of 1; sizes distinct
+    equal: a weight applied after the flip would show) and a full weight with ``W`` and ``K`` axes of 1; sizes distinct
     and coinciding; the pairing law; the round trip; a zero weight; the refusals of the design note's §4.5."""
 
     CASES = (((2,), (4,), (2,), (5, 6, 7)), ((2, 1), (3,), (), (4, 5)), ((2,), (3,), (3,), (3, 3, 3)),
@@ -144,7 +144,7 @@ class TestDualJet(unittest.TestCase):
         full = [0.5 + rng.random(F + (1,) * len(W) + (1,) * len(K) + (N,)) for N in Ns]
         return jet, block, full
 
-    def test_the_dual_jet_is_the_weights_then_the_turn(self):
+    def test_the_dual_jet_is_the_weights_then_the_flip(self):
         rng = np.random.default_rng(41)
         for order, W, K, Ns in self.CASES:
             jet, block, full = self.problem(rng, order, W, K, Ns)
@@ -175,8 +175,8 @@ class TestDualJet(unittest.TestCase):
                 for i in range(len(Ns)):
                     corner = weighted = 0.0
                     for k in itertools.product(*(range(n + 1) for n in order)):
-                        turned = tuple(n - t for n, t in zip(order, k))
-                        corner = corner + dual[i][turned] * a[i][k]
+                        flipped = tuple(n - t for n, t in zip(order, k))
+                        corner = corner + dual[i][flipped] * a[i][k]
                         weighted = weighted + block[i][k] ** 2 * full[i][k] ** 2 * jet[i][k] * a[i][k]
                     self.assertLess(relerr(corner, weighted), TOL)
                 back = jets.probe_dual_jet_to_jet(order, dual, block, full)
@@ -192,7 +192,7 @@ class TestDualJet(unittest.TestCase):
                                                     None, full[0])
                 self.assertLess(relerr(a_back, jet[0]), TOL)
 
-    def test_no_weight_is_the_turn_alone(self):
+    def test_no_weight_is_the_flip_alone(self):
         rng = np.random.default_rng(43)
         jet = [rng.standard_normal((3, 2, 4, N)) for N in (5, 6)]
         dual = jets.probe_jet_to_dual_jet((2, 1), jet, None, None)
@@ -885,7 +885,7 @@ class TestFrontendReach(unittest.TestCase):
     def test_the_names_of_t3toolbox_fitting(self):
         """The preparation functions and the jet helpers whose names carry no kind are reachable from
         ``t3toolbox.fitting`` under their backend names, the backend functions themselves (the kind-first ones are the
-        next test's). The checkers are not re-exported, and neither are the dual-jet converters: the engine's turned
+        next test's). The checkers are not re-exported, and neither are the dual-jet converters: the engine's flipped
         form is the backend's (M1, 9.2), so no frontend name takes or returns it. Nor are the kind-switched helpers of
         earlier builds, which are gone."""
         import t3toolbox.backend.sampling.data_preparation as data_preparation

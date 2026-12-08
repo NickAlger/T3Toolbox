@@ -448,7 +448,7 @@ def contract(
 #
 #   P in the output       its coefficients on the box F = order + 1: the truncated product
 #   no P in the output    its one coefficient at the corner `order`: a block readout (the pairing of a
-#                         jet with a dual jet stored turned is the corner coefficient of their product)
+#                         jet with a dual jet stored flipped is the corner coefficient of their product)
 #
 # Which operand does what is read off the operands' jet sizes, which are static, each operand counted
 # after it is clipped to the box: slots beyond the box never reach the result and are never read.
@@ -474,8 +474,8 @@ def contract(
 #   'scan'   a scan over its coefficients. The carrier (in a readout, the first of the pair) rides the
 #            carry and is shifted one slot up per step, so every step has the same shapes and the zeros
 #            the shift brings in do the truncation: one program size at every order. In a readout each
-#            step meets the carried jet and the turned one along the jet axis (carried[t] = a[t-k] meets
-#            turned[t] = b[n-t]: the orders sum to n-k, the coefficient supplies k). With several partners
+#            step meets the carried jet and the flipped one along the jet axis (carried[t] = a[t-k] meets
+#            flipped[t] = b[n-t]: the orders sum to n-k, the coefficient supplies k). With several partners
 #            the first full one is scanned and the others are looped, the carrier starting as far up as
 #            the orders they took.
 #   'loop'   a Python loop over the same coefficients, with slices. The program grows with the order.
@@ -594,7 +594,7 @@ class _JetRoles(typ.NamedTuple):
     step_subscripts:  str                       # what `contract` is handed: the literal with P deleted from `taken`
     carrier:          typ.Optional[int]         # 'ride': the jet operand; 'product': the operand that keeps P;
                                                 #   'readout': the first of the pair (the one carried under 'scan')
-    turned:           typ.Optional[int]         # 'readout': the second of the pair, flipped on every jet axis
+    flipped:          typ.Optional[int]         # 'readout': the second of the pair, flipped on every jet axis
     taken:            typ.Tuple[int, ...]       # the operands taken one multi-index at a time (a lone readout's too)
     scannable:        typ.Optional[int]         # m = 1: the first full operand of `taken`, which 'scan' scans
 
@@ -943,7 +943,7 @@ def jet_contract(
             step_operands[alone] = xnp.zeros_like(operands[alone][(0,) * m])
         return contract(step_subscripts, *step_operands, **step_lens)
 
-    first, second = roles.carrier, roles.turned
+    first, second = roles.carrier, roles.flipped
     flip = (slice(None, None, -1),) * m
     top = None
     for taken in combinations:                      # one multi-index of every looped operand beyond the pair

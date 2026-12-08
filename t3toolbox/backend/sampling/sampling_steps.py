@@ -152,7 +152,7 @@ def z_step(
 
 def xi_tilde_step(
         B_Cio:          NDArray,            # a Tucker core, C+(n, N): D[i]
-        w_tilde_PWCo:   NDArray,            # the seed of mode i, F+W+[K]+C+(N,), stored turned
+        w_tilde_PWCo:   NDArray,            # the seed of mode i, F+W+[K]+C+(N,), stored flipped
         *,
         lens:           contractions.GroupLengths,
         order:          typ.Tuple[int, ...],
@@ -987,12 +987,12 @@ def w_tilde_step(
         order:         typ.Tuple[int, ...],
         form:          str,
         kind:          str,
-) -> RaggedOrPacked:                            # the seed: Y in the engine's turned coordinates, r's form
+) -> RaggedOrPacked:                            # the seed: Y in the engine's flipped coordinates, r's form
     '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
-    the turn, a flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
+    the flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
     layout); the apply kind's one number per sample and slot, which sits on the ones that close bond ``d``. Seeded by
     ``Jp`` (``_Jp.w_tilde``), ``r`` carries ``K`` and the full weight is placed against it (``_with_K``). The weights
-    are applied before the turn: slot ``k`` of the seed is ``M r`` at slot ``order - k``.'''
+    are applied before the flip: slot ``k`` of the seed is ``M r`` at slot ``order - k``.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
     seed = [jets._metric(array, block, full, None, xnp)[(slice(None),) * lead + (slice(None, None, -1),) * lens.P]
             for array, block, full, _, lead in _modes(kind, r, block_weight, _with_K(full_weight, kind, lens), xnp)]

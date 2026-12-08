@@ -10,7 +10,7 @@ result moves by the law of its result. Two laws (``DATA_METRIC_PLAN.md`` 9.3 in 
 
 - **The jet law** ``s_j -> ell_j s_j`` (:py:class:`JetLaw`): slot ``k`` of a jet (``P``: ``z``, ``y``, ``r``,
   ``Jp``, the input jets on their own sizes) times ``ell^k = prod_j ell_j**k_j``; of an element of ``P*`` (``c``,
-  ``M r``, the weight ``omega``) times ``ell^-k``; of an element of ``P*`` in the engine's turned form times
+  ``M r``, the weight ``omega``) times ``ell^-k``; of an element of ``P*`` in the engine's flipped form times
   ``ell^-(n-k)``, ``n`` the jet shape. The parameters ``X``, ``X*`` and the inputs' modes do not move.
 - **The input law** ``w_i -> Delta_i w_i`` (:py:class:`InputLaw`, ``Delta_i`` positive, of shape ``(N_i,)``), with
   every represented value fixed: the inputs times ``Delta_i``; a Tucker core (``X`` on the mode axis) times
@@ -61,18 +61,18 @@ class JetLaw:
         if any(e == 1.0 or e <= 0.0 for e in self.ell) or len(set(self.ell)) != self.m:
             raise ValueError('JetLaw: each ell must be positive, not 1, and distinct per variable, got %s' % (self.ell,))
 
-    def _factors(self, sizes, power, turned=False):
-        """``prod_j ell_j**(power * k_j)`` (``k_j -> n_j - k_j`` turned) on the slots of ``sizes``."""
+    def _factors(self, sizes, power, flipped=False):
+        """``prod_j ell_j**(power * k_j)`` (``k_j -> n_j - k_j`` flipped) on the slots of ``sizes``."""
         out = np.ones(sizes)
         for idx in np.ndindex(*sizes):
-            k = tuple((n - a) if turned else a for a, n in zip(idx, self.order))
+            k = tuple((n - a) if flipped else a for a, n in zip(idx, self.order))
             out[idx] = np.prod([e ** (power * kj) for e, kj in zip(self.ell, k)])
         return out
 
-    def _scale(self, value, power, lead, turned=False):
+    def _scale(self, value, power, lead, flipped=False):
         def one(_, array):
             sizes = array.shape[lead:lead + self.m]
-            factors = self._factors(sizes, power, turned)
+            factors = self._factors(sizes, power, flipped)
             return array * factors.reshape((1,) * lead + sizes + (1,) * (array.ndim - lead - self.m))
         return _map_arrays(one, value)
 
@@ -85,9 +85,9 @@ class JetLaw:
         """An element of ``P*`` in slot coordinates (``c``, ``M r``, the weight): slot ``k`` times ``ell^-k``."""
         return self._scale(value, -1, lead)
 
-    def P_star_turned(self, value, lead=0):
-        """An element of ``P*`` in the engine's turned form (``w_tilde``): slot ``k`` times ``ell^-(n-k)``."""
-        return self._scale(value, -1, lead, turned=True)
+    def P_star_flipped(self, value, lead=0):
+        """An element of ``P*`` in the engine's flipped form (``w_tilde``): slot ``k`` times ``ell^-(n-k)``."""
+        return self._scale(value, -1, lead, flipped=True)
 
     def inputs(self, ww):
         """The input jets, each on its own jet sizes: slot ``k`` times ``ell^k``."""

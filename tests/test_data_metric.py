@@ -164,7 +164,7 @@ class TestTheBlockWeighting(unittest.TestCase):
 
     @staticmethod
     def _old_block_weighting(kind, r, blocks):
-        """The pre-M2 seed before its turn, written out here (the library's converters share the metric's code, so
+        """The pre-M2 seed before its flip, written out here (the library's converters share the metric's code, so
         they cannot be the reference): for each array of ``r`` (the
         modes along the first axis for probe), its block row (probe) or the blocks, cast to the lower floating
         precision of the array and the whole block array, squared, placed on the leading jet axes, times the array
@@ -182,8 +182,8 @@ class TestTheBlockWeighting(unittest.TestCase):
     def test_through_the_metric_it_is_the_old_block_weighting_bitwise(self):
         """With no scale, the kind's metric with the blocks as its block weight is the old block weighting exactly
         (written out in `_old_block_weighting`): the same cast to the lower precision, the same square, one multiply;
-        and the dual-jet converter of the kind with the blocks as its block weight is it turned (entries:
-        ``entries_data_metric``, nothing to turn). In every pairing of float32 and float64 (a square formed in the
+        and the dual-jet converter of the kind with the blocks as its block weight is it flipped (entries:
+        ``entries_data_metric``, nothing to flip). In every pairing of float32 and float64 (a square formed in the
         higher precision and cast after differs in the last bit)."""
         rng = np.random.default_rng(9)
         dtypes = ((np.float64, np.float64), (np.float32, np.float64), (np.float64, np.float32), (np.float32, np.float32))
@@ -195,7 +195,7 @@ class TestTheBlockWeighting(unittest.TestCase):
             r = tuple(r_i.astype(r_dtype) for r_i in r) if isinstance(r, tuple) else r.astype(r_dtype)
             with self.subTest(kind=kind, order=order, W=W, C=C, packed=packed, r=r_dtype.__name__,
                               weight=w_dtype.__name__):
-                if kind == 'probe':                                                   # the metric, then the turn
+                if kind == 'probe':                                                   # the metric, then the flip
                     new = jets.probe_data_metric(order, r, blocks, None, None)
                     seed = jets.probe_jet_to_dual_jet(order, list(r), blocks, None)
                 elif kind == 'apply':
@@ -206,7 +206,7 @@ class TestTheBlockWeighting(unittest.TestCase):
                     seed = new
                 old = self._old_block_weighting(kind, r, blocks)
                 new = list(new) if kind == 'probe' else [new]
-                seed = [np.asarray(a)[(slice(None, None, -1),) * len(order)] for a in   # the turn undone, by hand
+                seed = [np.asarray(a)[(slice(None, None, -1),) * len(order)] for a in   # the flip undone, by hand
                         (seed if kind == 'probe' else [seed])]
                 self.assertEqual(len(new), len(old))
                 for a, b, c in zip(new, old, seed):

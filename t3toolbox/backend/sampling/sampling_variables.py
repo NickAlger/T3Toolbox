@@ -119,7 +119,7 @@ from a raw ``Jp`` would give a mixed product with no use.
 ``K``, the seed reading ``Jp`` for ``r``. ``JtJp`` is the twin of ``g``. The full ``eta_tilde`` has no twin. ``JtJp``
 has a second route, from a held ``Jp`` with no direction (``held:Jp``, P12): the twin path is linear in ``Jp``, so
 **holding any vector of** ``Jp``'s **shape as** ``Jp`` **gives** ``J^T`` **of that vector** (the seed is the data metric
-of the held vector at ``gamma = 1``, ``block_weight**2 * full_weight**2`` times it, turned; with no weight, the
+of the held vector at ``gamma = 1``, ``block_weight**2 * full_weight**2`` times it, flipped; with no weight, the
 vector itself). The transposes
 take this route for ``c``, an element of ``Y`` with the shape of ``z`` (they pass no weight), with a stack ``K`` read
 off the held ``Jp``; a direction, when given, wins, and its ``K`` must agree.
@@ -224,7 +224,7 @@ never depends on whether ``eta_tilde`` is wanted. ``eta_D_tilde`` (read by the c
 stack of base points; a block (no jet sizes) is ``C`` and the shape of the core it stands for, summed over the
 samples (with ``sum_over_samples=False``, ``W`` first: ``W + [K] + C`` and the core's shape).
 ``F = tuple(n + 1 for n in order)`` and ``F_in_i`` are the jet sizes of ``w[i]``. The tilde variables are dual jets,
-stored with every jet axis turned. For the apply kind ``z``, ``r``, ``w_tilde`` and ``Jp`` are one array each,
+stored with every jet axis flipped. For the apply kind ``z``, ``r``, ``w_tilde`` and ``Jp`` are one array each,
 ``F + W + [K] + C``, with no index and no mode edge, and ``r_block_sumsq`` has the block shape ``F``. The last
 column is the variable's type, explained below the table.
 
@@ -238,12 +238,12 @@ column is the variable's type, explained below the table.
 | `eta_D` | site | F | nD_i | P |
 | `z` | mode | F | N_i | Y* |
 | `r` | mode | F | N_i | Y* |
-| `w_tilde` | mode | F | N_i | Y turned |
-| `xi_tilde` | site | F | nD_i | P* turned |
-| `mu_tilde` | bond | F | rL_i | P* turned |
-| `nu_tilde` | bond | F | rR_i | P* turned |
-| `eta_tilde` | site | F | nU_i | P* turned |
-| `_eta_tilde_top` | site | min(F_in_i, F) | nU_i | P* turned |
+| `w_tilde` | mode | F | N_i | Y flipped |
+| `xi_tilde` | site | F | nD_i | P* flipped |
+| `mu_tilde` | bond | F | rL_i | P* flipped |
+| `nu_tilde` | bond | F | rR_i | P* flipped |
+| `eta_tilde` | site | F | nU_i | P* flipped |
+| `_eta_tilde_top` | site | min(F_in_i, F) | nU_i | P* flipped |
 | `V_tilde` | site | none | (nU_i, N_i) | X* |
 | `H_tilde` | site | none | (rL_i, nD_i, rR_(i+1)) | X* |
 | `xi_U_dot` | site | min(F_in_i, F) | nU_i | P |
@@ -253,21 +253,21 @@ column is the variable's type, explained below the table.
 | `Jp` | mode | F | N_i | Y* |
 | `xi_dot` | site | min(F_in_i, F) | nD_i | P |
 | `mu_dot` | bond | F | rL_i | P |
-| `nu_L_tilde` | bond | F | rL_i | P* turned |
-| `eta_D_tilde` | site | F | nD_i | P* turned |
-| `_eta_D_tilde_top` | site | min(F_in_i, F) | nD_i | P* turned |
-| `xi_tilde_dot` | site | F | nD_i | P* turned |
-| `mu_tilde_dot` | bond | F | rL_i | P* turned |
-| `nu_L_tilde_dot` | bond | F | rL_i | P* turned |
-| `eta_D_tilde_dot` | site | F | nD_i | P* turned |
-| `_eta_D_tilde_dot_top` | site | min(F_in_i, F) | nD_i | P* turned |
+| `nu_L_tilde` | bond | F | rL_i | P* flipped |
+| `eta_D_tilde` | site | F | nD_i | P* flipped |
+| `_eta_D_tilde_top` | site | min(F_in_i, F) | nD_i | P* flipped |
+| `xi_tilde_dot` | site | F | nD_i | P* flipped |
+| `mu_tilde_dot` | bond | F | rL_i | P* flipped |
+| `nu_L_tilde_dot` | bond | F | rL_i | P* flipped |
+| `eta_D_tilde_dot` | site | F | nD_i | P* flipped |
+| `_eta_D_tilde_dot_top` | site | min(F_in_i, F) | nD_i | P* flipped |
 | `V_tilde_dot` | site | none | (nD_i, N_i) | X* |
 | `H_tilde_dot` | site | none | (rL_i, nD_i, rL_(i+1)) | X* |
 | `nu_dot` | bond | F | rL_i | P |
 | `eta_dot` | site | F | nD_i | P |
-| `nu_tilde_dot` | bond | F | rL_i | P* turned |
-| `eta_tilde_dot` | site | F | nD_i | P* turned |
-| `_eta_tilde_dot_top` | site | min(F_in_i, F) | nD_i | P* turned |
+| `nu_tilde_dot` | bond | F | rL_i | P* flipped |
+| `eta_tilde_dot` | site | F | nD_i | P* flipped |
+| `_eta_tilde_dot_top` | site | min(F_in_i, F) | nD_i | P* flipped |
 
 A variable made by a row with ``K = yes`` has ``K`` after ``W`` (``P + W + K + C + (size,)``; a block ``K + C`` and the
 core's shape); a private node's shape is its base's. ``f`` (``ℝ``) has the shape ``C``; ``r_block_sumsq`` (``ℝ`` per
@@ -279,11 +279,11 @@ twins and ``Kp`` the pair ``(V_tilde_dot, H_tilde_dot)``, each in ``X*``. On a c
 
 **The types** (the last column; the letters are the glossary's Symbols). ``P``: a jet on an edge of the network,
 slot ``k`` the coefficient of ``s^k`` (the plain variables and the dots, linear in the direction). ``Y*``: the
-measurements, probe ``P⊗V_i*`` per mode, apply ``P``, entries ``ℝ``. ``Y turned``: ``w_tilde``, an element of
-``Y`` (probe ``P*⊗V_i``, apply ``P*``, entries ``ℝ``) with every jet axis turned, slot ``k`` holding the
-coefficient ``n - k`` of the dual jet. ``P* turned``: every other tilde variable, a dual jet on an edge, turned
+measurements, probe ``P⊗V_i*`` per mode, apply ``P``, entries ``ℝ``. ``Y flipped``: ``w_tilde``, an element of
+``Y`` (probe ``P*⊗V_i``, apply ``P*``, entries ``ℝ``) with every jet axis flipped, slot ``k`` holding the
+coefficient ``n - k`` of the dual jet. ``P* flipped``: every other tilde variable, a dual jet on an edge, flipped
 likewise. ``X*``: a block of the parameters' dual, before any projection. So under ``s_j -> ell_j s_j`` a ``P``
-slot ``k`` scales as ``ell^k``, a turned slot ``k`` as ``ell^-(n-k)``, and a block not at all.
+slot ``k`` scales as ``ell^k``, a flipped slot ``k`` as ``ell^-(n-k)``, and a block not at all.
 
 **What a call does, in order**: it checks what it needs to run, and nothing more; reads the
 layout and the call type from the structure of the frame; takes the closure of what is wanted over the graph, the
@@ -943,13 +943,13 @@ class HeldVariables:
     r:              typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(Ni,)
     f:              typ.Optional[NDArray] = None                    # shape=C
     r_block_sumsq:  typ.Optional[NDArray] = None                    # shape=(d,)+F
-    w_tilde:        typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(Ni,), turned
-    xi_tilde:       typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(nDi,), turned
-    mu_tilde:       typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+C+(rLi,), turned
-    nu_tilde:       typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+C+(rRi,), turned
-    eta_tilde:      typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(nUi,), turned
-    nu_L_tilde:     typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+C+(rLi,), turned
-    eta_D_tilde:    typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(nDi,), turned
+    w_tilde:        typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(Ni,), flipped
+    xi_tilde:       typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(nDi,), flipped
+    mu_tilde:       typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+C+(rLi,), flipped
+    nu_tilde:       typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+C+(rRi,), flipped
+    eta_tilde:      typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(nUi,), flipped
+    nu_L_tilde:     typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+C+(rLi,), flipped
+    eta_D_tilde:    typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+C+(nDi,), flipped
     V_tilde:        typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=C+(nUi,Ni)
     H_tilde:        typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=C+(rLi,nDi,rR(i+1))
     g:              typ.Optional[typ.Tuple] = None                  # (V_tilde, H_tilde)
@@ -961,10 +961,10 @@ class HeldVariables:
     eta_D_dot:      typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+K+C+(nDi,)
     Jp:             typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+K+C+(Ni,)
     Jp_norm_sq:     typ.Optional[NDArray] = None                    # shape=K+C
-    xi_tilde_dot:   typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+K+C+(nDi,), turned
-    mu_tilde_dot:   typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+K+C+(rLi,), turned
-    nu_L_tilde_dot: typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+K+C+(rLi,), turned
-    eta_D_tilde_dot: typ.Optional[typ.Sequence[NDArray]] = None     # len=d,   elm_shape=F+W+K+C+(nDi,), turned
+    xi_tilde_dot:   typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+K+C+(nDi,), flipped
+    mu_tilde_dot:   typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+K+C+(rLi,), flipped
+    nu_L_tilde_dot: typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+K+C+(rLi,), flipped
+    eta_D_tilde_dot: typ.Optional[typ.Sequence[NDArray]] = None     # len=d,   elm_shape=F+W+K+C+(nDi,), flipped
     V_tilde_dot:    typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=K+C+(nDi,Ni)
     H_tilde_dot:    typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=K+C+(rLi,nDi,rL(i+1))
     Kp:             typ.Optional[typ.Tuple] = None                  # (V_tilde_dot, H_tilde_dot)
@@ -972,8 +972,8 @@ class HeldVariables:
     # the names of a corewise point that a manifold call spells with a basis
     nu_dot:         typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+K+C+(ri,)
     eta_dot:        typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+K+C+(ni,)
-    nu_tilde_dot:   typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+K+C+(ri,), turned
-    eta_tilde_dot:  typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+K+C+(ni,), turned
+    nu_tilde_dot:   typ.Optional[typ.Sequence[NDArray]] = None      # len=d+1, elm_shape=F+W+K+C+(ri,), flipped
+    eta_tilde_dot:  typ.Optional[typ.Sequence[NDArray]] = None      # len=d,   elm_shape=F+W+K+C+(ni,), flipped
 
     @classmethod
     def slots(cls) -> typ.Tuple[str, ...]:
