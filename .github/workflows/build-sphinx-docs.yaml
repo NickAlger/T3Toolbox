@@ -1,5 +1,6 @@
 # Docs CI: build the Sphinx site (fail on ANY warning) on a push to any branch, unless the push changes nothing
-# outside dev/ (working notes are not part of the site), and by hand; deploy to GitHub Pages (via the official Pages
+# outside dev/ (working notes are not part of the site), when a pull request against main is opened, reopened or
+# marked ready for review, and by hand; deploy to GitHub Pages (via the official Pages
 # actions -- no gh-pages branch) from main only. Why pushes and not pull requests: see tests.yaml.
 #
 # Requires the repo setting: Settings -> Pages -> Build and deployment -> Source = "GitHub Actions".
@@ -9,6 +10,9 @@ on:
   push:
     branches: [ '**' ]
     paths-ignore: [ 'dev/**' ]
+  pull_request:
+    branches: [ main ]
+    types: [ opened, reopened, ready_for_review ]
   workflow_dispatch:
 
 concurrency:
