@@ -188,7 +188,9 @@ After the release, every renamed name needs a deprecation.
 
 ### A3. The seed route for `c`: the points left for its plan
 
-**Answered in part 2026-12-07 (Nick).** Firm: the engine's public `w_tilde` carries the stack `K` (no new entry);
+**Answered 2026-12-07 (Nick).** The seed with a stack `K` is a seed of its own, the `Jp`-seeded sweep's, made
+holdable ("Go with B"); `w_tilde` and `g` never carry `K`. This replaced his first answer of the same day (the public
+`w_tilde` carries `K`), which he withdrew on working out which stacks `g` can have; the principle is in C.5. Firm:
 the six doctests and two examples of point 2 pass their `Jp` or `z` through the data metric with no weights; the
 public flips are `jets.probe_flip_jet_axes` and `jets.apply_flip_jet_axes`; the library's word is "flip" and "flipped"
 everywhere, "turn" and "turned" go. Point 3 follows from ruling 17's own text ("the docstring's contract and the
@@ -890,7 +892,8 @@ quantities the caller passes in ("held").
 | The engine creates no array with a default dtype; jax beats numpy; lower precision beats higher ("the output will not be more precise than its inputs") | Nick | not recorded | | TD 5.6, O-11 |
 | Transposes that return cores sum the samples by default (`sum_over_samples=True`); ambient transposes default `False` | Nick | firm | ambient: the sum folds `W` into the CP rank | TD 3.7; TD ambient |
 | Argument order: the object, then the sample, then what is applied | Nick agreed ("I like your proposal") | firm | | TD N16 |
-| A transpose's `c` enters the engine as the seed: the public `w_tilde` carries the stack `K` | Nick | firm | no new entry or name for a seed with `K`; part of A3 | 2026-12-07 |
+| Which stacks a sampling variable carries. A general quantity, one the user makes (`c`, the sample, `y`, a direction), may carry whatever stacks its meaning allows. A derived quantity (`g`, `w_tilde`, `Jp`) carries a stack exactly when something in its definition carries it: `C` comes with the base point, `W` with the sample, `K` with a direction or a `K`-stacked `c` | Nick; the propagation wording Claude's, Nick agreed | not stated | permissive means refusing no stack the definition gives meaning to where a path exists; it is no duty to build a path. A held variable is a derived variable's slot: its stacks are checked strictly, its value trusted | 2026-12-07 |
+| A transpose's `c` enters the engine as a seed, of type `Y`, flipped. The 12 transposes hold it as the seed of the `Jp`-seeded sweep, which carries `K`, made holdable under the name `Jp_tilde` (Claude's name, not confirmed), and want `JtJp`; the 6 second-order transposes hold it as `w_tilde`, which never carries `K`, and want `Kp` | Nick ("Go with B") | not stated | by the principle above: no engine-made `w_tilde` or `g` has `K`. Left for the matcher arc to consider: `c` as an input of the engine with a result name of its own | 2026-12-07 |
 | A doctest or example that hands a `Jp` or a `z` to a transpose passes it through the data metric with no weights | Nick ("Agree with default") | firm | the map `Y* → Y` is visible in teaching text; part of A3 | 2026-12-07 |
 | The public bare flips are `jets.probe_flip_jet_axes` and `jets.apply_flip_jet_axes`; the word for reversing the jet axes, and for the stored state, is "flip", "flipped": no "turn", "turned" | Nick | firm | one word for one thing; the flip is a change of representation, `Y → Y`, with no metric | 2026-12-07 |
 | The names `*_corewise_hessian` stay | Claude, at Nick's "Keep. (your call)" | your call | the Hessian of `<c, z(x)>`, of no objective; answers A2 | 2026-12-07 |
