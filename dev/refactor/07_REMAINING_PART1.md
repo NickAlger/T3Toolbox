@@ -96,7 +96,7 @@ Each item ends with its status and its source.
 | 0 | New-process session (not a slice) | Settle how much process each change gets, then try it on the slices below | not given | the maintainer |
 | 1 | `from_t3` | Make the ragged-to-uniform conversion refuse widths below the ranks instead of truncating silently | **built 2026-12-07** (see section 2) | done |
 | 2 | Seed route for `c` | Hand a transpose's data argument to the engine as a seed of its own type, not in a slot of the dual type | **built 2026-12-07** (see section 3) | done |
-| 3 | P17 | Move every example, page, test and the README to the new optimizer call form; delete the translation; add the external-optimizer helper | not given | 2 (agreed order); see the decisions below |
+| 3 | P17 | Move every example, page, test and the README to the new optimizer call form; delete the translation; add the external-optimizer helper | **built 2026-12-08** (see section 4) | done |
 | 4 | P18 | Run T3Polynomial's main fit through the new interface without changing it, so Part 2 can benchmark it | not given | 3 |
 | 5 | P19 | Write the CHANGELOG and upgrade notes; rewrite and correct every page; new pages on the sampling variables | not given; the largest | 3 (its external-optimizer section), 1, 2 |
 | 6 | Check-in on `t3_corewise_frame` | Show the maintainer every remaining use; delete or keep with a reason | small | 5 (its closing note) |
@@ -292,6 +292,28 @@ with and without jets and a `K` stack; the full gate.
 ---
 
 ## 4. P17: the examples, the pages and the end of the old call form
+
+**Built 2026-12-08**, in two commits. `49de8fdf`: `fitting.point_value_and_gradient(geometry, oracle, batch, x,
+regularizer=None)`, the objective and its partial derivatives with respect to the cores as a pair of core tuples:
+the `objective` and `gradient` of the backend `local_model` at `x`. It is **frontend only** (the plan below asked for
+a backend twin; a raw-data user reads the two off `local_model`, and a twin would have made the backend optimizers
+module test a geometry's class to refuse a manifold geometry). On shared factors the gradient is each group's mean,
+replicated (checked against the mathematics: the slope along a tied direction). On a drawn batch the regularizer is
+not scaled, as built; the maintainer left that rule as a design question (`09_DECISIONS.md`, A6). The three examples
+`fit_hilbert_from_entries_lbfgs`, `..._probes_optax`, `..._probes_adam` use it. `d3199249`: every caller of the four
+optimizers uses `(geometry, oracle, batch, x0, ...)`; the translation and `fitting._canonical_weight` are deleted; a
+string where the oracle goes raises a `TypeError` showing the new form; the 16 tests of the translation are deleted
+and one test of the refusal added; the converted examples print the same numbers.
+
+**Left from the checklist below** (none is a call of the optimizers; no user sees them): item 5 (the test-only
+2026.5.0 vocabulary: `old_vocabulary`, `old_model`, `old_factory`, `_fmodel`, `_model`, `_pair`, `pp=`), item 6
+(`sum_over_probes` in the test helper `tests/_derivative_data.py`, 63 occurrences), the `chunk_size` keyword of the
+test helper `_uniform_pd_problem_jax` (item 7), item 8, item 9; comments naming the deleted translation tests at
+`tests/_fits.py:205`, `tests/test_fitting.py:426, 513`. For P19: the prose of `docs/fitting_and_optimization.md`
+still describes the old call ("Kind is a string", the `sample`/`data`/`weight` bullets, `probe_model` in its section
+2.2), as do `docs/weighting.md:15` and the glossary's entries on the residual weight and the verbose display; the
+frontend has no name for flattening a core pair (`t3_to_vector` is imported from the backend in the examples); the
+page section on external optimizers. What follows is the plan as it stood.
 
 ### Purpose
 
