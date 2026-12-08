@@ -69,7 +69,7 @@
 {   # in braces: bash reads the whole block before it runs any of it, so editing this file cannot disturb a run
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-REPO="$(cd "$HERE/../../.." && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
 TIMED="$HERE/timed.py"
 LOCK=/tmp/t3toolbox_gate.lock
 ALL_STEPS="suite doctest-modules doctest-quickstart doctest-pages examples sphinx"

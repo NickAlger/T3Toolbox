@@ -269,7 +269,7 @@ there. For uniform code, `docs/contributor/testing_strategy.md` says what to che
 with ragged.
 
 Checking is in proportion to the change. While working, run the tests the change can reach.
-`dev/refactor/tools/run_gate.sh affected` (with `-n N` for N workers) chooses them by coverage: the tests and docstring examples
+`tools/run_gate.sh affected` (with `-n N` for N workers) chooses them by coverage: the tests and docstring examples
 that executed a function changed since they last ran (seconds for a leaf function, about half the suite
 for one the core stands on); add `docs-check`, a minute, when docs or docstrings changed. The full suite
 takes about a quarter of an hour on four workers (longer the first time, while jax's compiled programs

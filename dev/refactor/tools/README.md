@@ -1,3 +1,6 @@
+> The gate script `run_gate.sh` and its helpers `timed.py` and `versions.py` moved to `tools/` at the repository
+> root on 2026-12-07; where this folder's notes write `dev/refactor/tools/run_gate.sh`, read `tools/run_gate.sh`.
+
 # Tools of the refactor
 
 The gate script and the small helpers that the slices of the refactor used. They were moved here from the

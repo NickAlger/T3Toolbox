@@ -40,7 +40,7 @@ says where we are and what is next, and points to where the detail lives. Keep i
   jax's memory when a test process passes 1.5 GB. The gate script has a step `docs-check` (about a minute: sphinx
   reads and resolves everything, writes no HTML), and builds the HTML on 3 processes. Measurements, what was tried
   and what was not adopted: `dev/process/speed/report.html`.
-- **The check after a slice is `run_gate.sh -n 4 affected`** (2026-12-07): the tests and docstring examples that
+- **The check after a slice is `tools/run_gate.sh -n 4 affected`** (2026-12-07): the tests and docstring examples that
   executed a function changed since they last ran, chosen by `pytest-testmon` (installed in the maintainer's
   `t3toolbox` environment), then the six tests that run the library in a separate process. Its two records,
   `.testmondata` and `.testmondata-doctests`, are git-ignored files at the repository root; without them the step
@@ -66,6 +66,18 @@ says where we are and what is next, and points to where the detail lives. Keep i
   come with, aims and reasons in place of rules, history de-emphasized (report:
   `dev/process/docs_audit/report_tone.html`). `signature_style.md`, `doctest_style.md` and
   `parameters_not_closures.md` were rebuilt with the maintainer and, with `howdoi_pages.md`, show the form.
+
+## Parked (2026-12-07): possible later, not planned
+
+- **Shorter CI runs**: keep the installed packages, and jax's compiled programs, between CI runs. Needs measuring;
+  CI's cache has size limits.
+- **The other measured reductions to optimizer tests** (the frontend twins, the switch identities, the stochastic
+  adapters): about 20 seconds of waiting. The patch is `dev/process/speed/data/optimizer_reductions.patch`.
+- **A copy of the session transcripts**, which are the only record of the conversations and are not in the
+  maintainer's configuration backup.
+- **An automatic backup of the maintainer's configuration** at the end of a session; today it is done by hand.
+- **`dev/process/` and `dev/backend_folders/` stay unarchived** until the independent-work process has been tried
+  on a longer arc of several slices (the maintainer, 2026-12-07).
 
 ## Noticed and left alone
 
@@ -175,7 +187,7 @@ Not written, and each needs the maintainer:
 | What | Where |
 |---|---|
 | The refactor: purpose, design, record, remaining work, roadmap, decisions, process | `dev/refactor/` |
-| The gate script and helpers | `dev/refactor/tools/` |
+| The gate script and its two helpers | `tools/` (moved 2026-12-07 from `dev/refactor/tools/`, which keeps the refactor's own tools) |
 | The "How do I ...?" pages' working notes (page ideas, library findings, wiring plan) | `dev/howdoi/` |
 | The matcher plan and the maintainer's rulings on it | `dev/validator/` |
 | Standing open questions | `dev/OPEN_QUESTION_extension_surface.md` |
