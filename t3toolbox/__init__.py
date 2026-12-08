@@ -54,7 +54,7 @@ try:
     from importlib.metadata import version as _pkg_version
     __version__ = _pkg_version('t3toolbox')
 except Exception:  # not installed (e.g. PYTHONPATH use) -- keep in sync with pyproject.toml
-    __version__ = '2026.5.0'
+    __version__ = '2026.6.0.dev0'
 
 __all__ = [
     # tensors
