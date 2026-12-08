@@ -6,15 +6,14 @@ Adam. It exists to work out, in practice, **how T3Toolbox objects interact with 
 users will hit, and one we want answered before we design the optimizer module.
 
 The key fact: a ``TuckerTensorTrain``'s ``.data = (tucker_cores, tt_cores)`` is a **native JAX pytree** (a
-nested tuple of arrays), and so is the gradient with respect to the cores, which
-``fitting.point_value_and_gradient`` returns as that pair. optax is built to operate on pytrees, so it hooks in
-with **no glue** -- no flat ``to_vector``/``from_vector`` bridge (that is for non-pytree optimizers like scipy),
-no per-leaf bookkeeping:
+nested tuple of arrays), and so is the corewise gradient (``model.gradient.variations.data``). optax is
+built to operate on pytrees, so it hooks in with **no glue** -- no flat ``to_vector``/``from_vector``
+bridge (that is for non-pytree optimizers like scipy), no per-leaf bookkeeping:
 
     optimizer = optax.adam(optax.cosine_decay_schedule(lr, n_steps))
     opt_state = optimizer.init(cores)                       # cores = (tucker_cores, tt_cores) pytree
     ...
-    _, grad = fitting.point_value_and_gradient(t3m.COREWISE, oracle, batch, X)   # matching pytree of core gradients
+    grad = model.gradient.variations.data                  # matching pytree of core gradients
     updates, opt_state = optimizer.update(grad, opt_state, cores)
     cores = optax.apply_updates(cores, updates)            # new (tucker_cores, tt_cores)
 
@@ -110,7 +109,7 @@ def corewise_optax(X0, ww, data, rng, optimizer, batch=OPTAX_BATCH, max_iter=OPT
     (tucker_cores, tt_cores)`` is a JAX pytree, so optax operates on it directly: ``optimizer.init`` /
     ``.update`` consume the cores and the corewise gradient (also a matching pytree) with no flat bridge.
 
-    The whole per-step computation -- build the point, probe the minibatch, take the gradient in the cores,
+    The whole per-step computation -- build the point, probe the minibatch, take the corewise gradient,
     optax-update -- is **``jax.jit``-compiled** as one function of ``(cores, opt_state, ww_B, data_B)``.
     The minibatch shapes are fixed within a rank level, so it compiles once and the 1200 steps reuse it;
     that is the difference between **~7.5 min (eager) and ~55 s (jit)** here -- an ~8x speedup. (It
@@ -126,8 +125,8 @@ def corewise_optax(X0, ww, data, rng, optimizer, batch=OPTAX_BATCH, max_iter=OPT
     def step(cores, opt_state, ww_B, data_B):
         X = t3.TuckerTensorTrain(*cores)                  # jax cores -> jax dispatch throughout
         drawn = fitting.LeastSquaresBatch('probe', (), ww_B, data_B)
-        oracle = fitting.LeastSquaresOracle()
-        _, grad = fitting.point_value_and_gradient(t3m.COREWISE, oracle, drawn, X)   # the minibatch's core gradient
+        model = fitting.local_model(t3m.COREWISE, fitting.LeastSquaresOracle(), drawn, X)   # the minibatch's objective
+        grad = model.gradient.variations.data
         updates, opt_state = optimizer.update(grad, opt_state, cores)
         return optax.apply_updates(cores, updates), opt_state
 

@@ -1781,17 +1781,6 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda m, q: m.gn_hessian(q), model, p)
         self.assert_jit_jax(lambda m: m.gradient, model)
 
-    def test_jit_point_value_and_gradient(self):
-        # the value and the core gradient for an external optimizer (frontend), ragged and uniform
-        import t3toolbox.uniform_manifold as ut3m
-        ww = tuple(jnp.asarray(np.random.randn(5, N)) for N in STRUCT[0])
-        batch = fitting.LeastSquaresBatch('apply', (), ww, jnp.asarray(np.random.randn(5)))
-        oracle = fitting.LeastSquaresOracle()
-        self.assert_jit_jax(lambda x: fitting.point_value_and_gradient(t3m.COREWISE, oracle, batch, x), self.x)
-        ubatch = batch.pack()
-        self.assert_jit_jax(lambda ux: fitting.point_value_and_gradient(ut3m.UNIFORM_COREWISE, oracle, ubatch, ux),
-                            self.ux)
-
     # ---------------------------------------------------- jit bucket: Gauss-Newton fitting (fitting.py)
     def test_jit_fitting(self):
         # the geometry-generic GN model, every (kind x geometry): the model's held values and frame fold in as

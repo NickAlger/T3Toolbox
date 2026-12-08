@@ -5,13 +5,6 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ## Unreleased
 
-### Added
-
-- **`fitting.point_value_and_gradient(geometry, oracle, batch, x, regularizer=None)`**, for an external optimizer
-  (scipy, optax): the objective and its gradient with respect to the cores, as a pair of core tuples, on a corewise
-  geometry. On shared factors the gradient is the mean of each group's partial derivatives, on every member; a
-  regularizer is included, and on a drawn batch the misfit is scaled and the regularizer is not.
-
 ### Fixed
 
 - **Converting to the uniform layout no longer truncates.** `UniformTuckerTensorTrain.from_t3(x, n=, r=)` (and the

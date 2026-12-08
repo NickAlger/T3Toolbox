@@ -15,10 +15,9 @@ Newton-CG): same target tensor, a different information source (entries), the *o
      flat valleys (no damping needed -- contrast Newton on the cores, which would need regularization).
   3. **Driving the fit from an external optimizer via a flat array** -- ``TuckerTensorTrain.to_vector`` /
      ``from_vector`` map our cores to/from the 1-D vector scipy wants, and -- the crux -- the corewise
-     gradient (``fitting.point_value_and_gradient``, a pair of core tuples) flattens with ``t3_to_vector`` into
-     the **same** coordinates as the point (``to_vector`` routes through the same function). So
-     ``scipy.optimize.minimize(..., jac=True)`` "just works". This is the reusable recipe for plugging a T3
-     fit into *any* flat-array optimizer (scipy, your own, ...).
+     gradient flattens (``model.gradient.to_vector()``) into the **same** coordinates as the point (both
+     route through one ``t3_to_vector``). So ``scipy.optimize.minimize(..., jac=True)`` "just works". This
+     is the reusable recipe for plugging a T3 fit into *any* flat-array optimizer (scipy, your own, ...).
      The library itself stays dependency-free; scipy is imported **only here, in the example**.
 
 The problem
@@ -31,8 +30,8 @@ validation set), with a little noise, and complete it. Unlike applies / probes, 
 The method -- corewise L-BFGS-B
 -------------------------------
 We minimize the training misfit ``f(X) = 1/2 ||X.entries(idx) - y||^2`` over the cores. Each scipy
-function evaluation rebuilds the point from the flat vector, asks ``fitting.point_value_and_gradient`` for the
-objective and its gradient with respect to the cores (the corewise ``J^T r``, *no* gauge projection), and
+function evaluation rebuilds the point from the flat vector, builds the corewise ``fitting.local_model`` of the
+entries fit there (which gives the objective and the corewise gradient ``J^T r``, *no* gauge projection), and
 hands scipy ``(f, grad_flat)``. scipy owns the L-BFGS update and the (robust, well-
 tested) Wolfe line search -- exactly the machinery we don't want to reimplement.
 
@@ -79,7 +78,6 @@ from scipy.optimize import minimize          # external optimizer -- imported ON
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.fitting as fitting
-from t3toolbox.backend.algebra.t3_conversions import t3_to_vector
 
 
 # --------------------------------------------------------------------------------------------------
@@ -138,17 +136,19 @@ def corewise_lbfgs(X0, index, y, tucker_ranks, tt_ranks,
                    maxiter=LBFGS_MAXITER, gtol=LBFGS_GTOL):
     """Fit X to entries ``y`` at ``index`` by corewise L-BFGS-B (scipy), via the flat-vector bridge.
 
-    Each scipy evaluation: rebuild the point from the flat core vector, take the objective and its gradient with
-    respect to the cores there, and return ``(f, grad_flat)``. The gradient is the *corewise* ``J^T r`` (no gauge
-    projection), a pair of core tuples; ``t3_to_vector`` of it shares the point's flat layout, which is what makes
-    the round-trip exact."""
+    Each scipy evaluation: rebuild the point from the flat core vector, build the corewise local model of the
+    entries fit there, and return ``(f, grad_flat)``. The gradient is the *corewise* ``J^T r`` (no gauge
+    projection -- ``COREWISE.project`` is the identity); its ``to_vector()`` shares the point's flat layout,
+    which is what makes the round-trip exact."""
     oracle = fitting.LeastSquaresOracle()                        # the objective 1/2 ||X[index] - y||^2
     batch = fitting.LeastSquaresBatch('entries', (), index, y)   # its data
 
     def objective_and_grad(x_flat):
         X = t3.TuckerTensorTrain.from_vector(x_flat, SHAPE, tucker_ranks, tt_ranks)
-        f, g = fitting.point_value_and_gradient(t3m.COREWISE, oracle, batch, X)   # 1/2 ||r||^2 and J^T r
-        return float(f), np.asarray(t3_to_vector(g), dtype=float)                # g in the point's flat layout
+        model = fitting.local_model(t3m.COREWISE, oracle, batch, X)   # corewise model at X
+        f = float(model.objective_value)                          # 1/2 ||r||^2
+        g_flat = np.asarray(model.gradient.to_vector(), dtype=float)   # corewise J^T r, point's layout
+        return f, g_flat
 
     res = minimize(objective_and_grad, X0.to_vector(), method="L-BFGS-B", jac=True,
                    options=dict(maxiter=maxiter, gtol=gtol))

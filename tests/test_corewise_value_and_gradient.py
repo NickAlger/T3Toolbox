@@ -1,5 +1,5 @@
-'''Tests for ``fitting.point_value_and_gradient``: the objective of a least-squares fit and its gradient with respect
-to the cores, for an external optimizer.
+'''The corewise local model as an external optimizer (scipy, optax) uses it: its value and its gradient with respect
+to the cores, read off ``fitting.local_model`` through its public members (``_value_and_gradient`` below).
 
 The expected values are dense: ``x.to_dense()`` sampled by a hand-written ``np.einsum``, then ``½ Σ (ω r)²``, and
 its central difference quotient along random core directions. One check uses the library on purpose: the regularized
@@ -26,6 +26,13 @@ TUCKER_RANKS = (2, 3, 2)
 TT_RANKS = (1, 2, 3, 1)
 W = 7                                    # samples
 ORACLE = fitting.LeastSquaresOracle()
+
+
+def _value_and_gradient(geometry, batch, x, regularizer=None):
+    '''``(f, g)`` read off the frontend local model: the objective and the gradient with respect to the cores, a
+    pair of core tuples (on a uniform ``x`` the supercore pair).'''
+    model = fitting.local_model(geometry, ORACLE, batch, x, regularizer=regularizer)
+    return model.objective_value, tuple(model.gradient.variations.data[:2])
 
 
 # ------------------------------------------------------------------ the dense objective
@@ -96,7 +103,7 @@ class TestValueAndGradient(unittest.TestCase):
 
     def _check_against_dense(self, x, kind, sample, y, h=1e-5, order=(), **weights):
         batch = fitting.LeastSquaresBatch('apply' if kind == 'apply_jet' else kind, order, sample, y, **weights)
-        f, g = fitting.point_value_and_gradient(t3m.COREWISE, ORACLE, batch, x)
+        f, g = _value_and_gradient(t3m.COREWISE, batch, x)
         fd = lambda cores: _dense_f(cores, kind, sample, y, **weights)
         self.assertEqual(np.shape(f), x.stack_shape)
         np.testing.assert_allclose(f, fd(x.data), rtol=1e-10)
@@ -137,7 +144,7 @@ class TestValueAndGradient(unittest.TestCase):
         x = _tied_point()
         sample = [np.random.randn(W, N) for N in x.shape]
         y = np.random.randn(W)
-        f, g = fitting.point_value_and_gradient(geometry, ORACLE, fitting.LeastSquaresBatch('apply', (), sample, y), x)
+        f, g = _value_and_gradient(geometry, fitting.LeastSquaresBatch('apply', (), sample, y), x)
         np.testing.assert_array_equal(g[0][0], g[0][2])                         # one direction per group
         fd = lambda cores: 0.5 * np.sum((np.einsum('ijk,wi,wj,wk->w', t3.TuckerTensorTrain(*cores).to_dense(),
                                                    *sample) - y) ** 2)
@@ -160,8 +167,7 @@ class TestValueAndGradient(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((5, 4, 5), (2, 3, 2), TT_RANKS)
         sample = [np.random.randn(W, N) for N in x.shape]
         y = np.random.randn(W)
-        f, g = fitting.point_value_and_gradient(sg.shared_corewise(sharing), ORACLE,
-                                                fitting.LeastSquaresBatch('apply', (), sample, y), x)
+        f, g = _value_and_gradient(sg.shared_corewise(sharing), fitting.LeastSquaresBatch('apply', (), sample, y), x)
 
         def fd(cores):                            # f(tied x), the tie written out: modes 0 and 2 averaged
             (B0, B1, B2), G = cores
@@ -178,7 +184,7 @@ class TestValueAndGradient(unittest.TestCase):
         sample, y = _sample('entries')
         batch = fitting.LeastSquaresBatch('entries', (), sample, y)
         reg = IdentityRegularizer(0.3)
-        f, g = fitting.point_value_and_gradient(t3m.COREWISE, ORACLE, batch, x, regularizer=reg)
+        f, g = _value_and_gradient(t3m.COREWISE, batch, x, regularizer=reg)
         np.testing.assert_allclose(f, bopt.point_objective(bgeo.CorewiseGeometryOps(), ORACLE, batch.data, x.data,
                                                            reg), rtol=1e-12)
         fd = lambda cores: (_dense_f(cores, 'entries', sample, y)
@@ -195,7 +201,7 @@ class TestValueAndGradient(unittest.TestCase):
         reg = IdentityRegularizer(0.2)
         indices = np.array([1, 4, 5])
         drawn = fitting.LeastSquaresBatch('apply', (), sample, y).take(indices)
-        f, g = fitting.point_value_and_gradient(t3m.COREWISE, ORACLE, drawn, x, regularizer=reg)
+        f, g = _value_and_gradient(t3m.COREWISE, drawn, x, regularizer=reg)
         fd = lambda cores: (_dense_f(cores, 'apply', [w[indices] for w in sample], y[indices], scale=W / len(indices))
                             + 0.1 * sum(np.sum(a ** 2) for grp in cores for a in grp))
         np.testing.assert_allclose(f, fd(x.data), rtol=1e-10)
@@ -216,20 +222,11 @@ class TestValueAndGradient(unittest.TestCase):
             for ragged, uniform in ((t3m.COREWISE, ut3m.UNIFORM_COREWISE),
                                     (sg.shared_corewise((0, 1, 0)), sg.shared(ut3m.UNIFORM_COREWISE, (0, 1, 0)))):
                 with self.subTest(kind=kind, geometry=repr(ragged)):
-                    f, g = fitting.point_value_and_gradient(ragged, ORACLE, batch, x)
-                    uf, ug = fitting.point_value_and_gradient(uniform, ORACLE, batch.pack(), ux)
+                    f, g = _value_and_gradient(ragged, batch, x)
+                    uf, ug = _value_and_gradient(uniform, batch.pack(), ux)
                     np.testing.assert_allclose(uf, f, rtol=1e-12)
                     back = ut3.UniformTuckerTensorTrain(ug[0], ug[1], ux.shape, ux.masks).to_t3()
                     np.testing.assert_allclose(t3_to_vector(back.data), t3_to_vector(g), rtol=1e-12, atol=1e-12)
-
-    def test_a_manifold_geometry_is_refused(self):
-        x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS)
-        sample, y = _sample('apply')
-        batch = fitting.LeastSquaresBatch('apply', (), sample, y)
-        for geometry, point, b in ((t3m.MANIFOLD, x, batch), (sg.shared_manifold((0, 1, 2)), x, batch),
-                                   (ut3m.UNIFORM_MANIFOLD, ut3.UniformTuckerTensorTrain.from_t3(x), batch.pack())):
-            with self.subTest(geometry=repr(geometry)), self.assertRaisesRegex(ValueError, 'retract'):
-                fitting.point_value_and_gradient(geometry, ORACLE, b, point)
 
 
 class TestExternalOptimizers(unittest.TestCase):
@@ -249,7 +246,7 @@ class TestExternalOptimizers(unittest.TestCase):
 
         def fun(v):
             x = t3.TuckerTensorTrain.from_vector(v, SHAPE, TUCKER_RANKS, TT_RANKS)
-            f, g = fitting.point_value_and_gradient(t3m.COREWISE, ORACLE, self.batch, x)
+            f, g = _value_and_gradient(t3m.COREWISE, self.batch, x)
             return float(f), t3_to_vector(g)
         v0 = self.x0.to_vector()
         result = minimize(fun, v0, jac=True, method='L-BFGS-B', options=dict(maxiter=10))
@@ -262,11 +259,10 @@ class TestExternalOptimizers(unittest.TestCase):
         except ImportError:
             self.skipTest('optax not available')
         cores = tuple(tuple(jnp.asarray(a) for a in grp) for grp in self.x0.data)
-        f0, g = fitting.point_value_and_gradient(t3m.COREWISE, ORACLE, self.batch, t3.TuckerTensorTrain(*cores))
+        f0, g = _value_and_gradient(t3m.COREWISE, self.batch, t3.TuckerTensorTrain(*cores))
         optimizer = optax.sgd(1e-3)
         updates, _ = optimizer.update(g, optimizer.init(cores), cores)
-        f1, _ = fitting.point_value_and_gradient(t3m.COREWISE, ORACLE, self.batch,
-                                                 t3.TuckerTensorTrain(*optax.apply_updates(cores, updates)))
+        f1, _ = _value_and_gradient(t3m.COREWISE, self.batch, t3.TuckerTensorTrain(*optax.apply_updates(cores, updates)))
         self.assertLess(float(f1), float(f0))
 
 
