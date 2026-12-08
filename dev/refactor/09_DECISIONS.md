@@ -107,6 +107,9 @@ in `07_REMAINING_PART1.md`), then P17. By Nick's instruction none starts before 
 
 ### A1. Where the corewise sampling operations live (the sampling audit's decision 3)
 
+**Answered 2026-12-07 (Nick, firm):** they stay methods taking raw core pairs. Recorded in C.4. The text below is
+the question as it stood.
+
 **The question.** Should the corewise sampling operations stay methods of the tensor classes that take a plain pair of
 core tuples, or become operations on tangent vectors of the corewise geometry?
 
@@ -155,6 +158,11 @@ change. Deciding before P17 keeps the examples and pages to one rewrite (the aud
 
 ### A2. The name "Hessian" (the sampling audit's decision 4)
 
+**Answered 2026-12-07 (Nick: "Keep. (your call)"):** the names stay. `*_corewise_hessian` is the exact Hessian of
+`φ_c(x) = <c, z(x)>`, as the released `*_inner_product_corewise_hessian` is the Hessian of the inner product; it is
+neither the Gauss-Newton Hessian of a fit nor its full Hessian, and at `c = M r` it is the term the full Hessian adds
+to Gauss-Newton. The docstrings say so in a sentence. Recorded in C.5. The text below is the question as it stood.
+
 **The question.** Should the corewise second-order transposes keep the word "Hessian" in their names?
 
 **Background.** Twelve names on the branch (`t3_probe_corewise_hessian`, `ut3_apply_corewise_hessian`, ..., and the
@@ -179,6 +187,13 @@ stem you chose for the forward derivative, O-48); `*_corewise_second_adjoint`; `
 After the release, every renamed name needs a deprecation.
 
 ### A3. The seed route for `c`: the points left for its plan
+
+**Answered in part 2026-12-07 (Nick).** Firm: the engine's public `w_tilde` carries the stack `K` (no new entry);
+the six doctests and two examples of point 2 pass their `Jp` or `z` through the data metric with no weights; the
+public flips are `jets.probe_flip_jet_axes` and `jets.apply_flip_jet_axes`; the library's word is "flip" and "flipped"
+everywhere, "turn" and "turned" go. Point 3 follows from ruling 17's own text ("the docstring's contract and the
+lint's exception go"): the sentence licensing a `c` in the `Jp` slot is deleted, and the route stays for a true `Jp`.
+Recorded in C.5. The text below is the question as it stood.
 
 **Background.** A transpose's or second-order transpose's `c` is a vector of the data space `Y`. Today 18 backend
 wrappers hand it to the engine (the one function `sampling_variables` that computes every sampled quantity) in the
@@ -267,6 +282,12 @@ before P17 rewrites the examples.
 | A ragged mode wider than its declared width was silently cut by the uniform backend | Refused (a fix) | orchestrator | KD 141 |
 | `T3Variations.allclose` ignored different stack shapes | Raises, as its docstring says | implementer, beyond the order | KD 197 |
 | `format_newton_iter` took a fourth argument `obj_unweighted` | Removed with no shim; an old positional call passes silently | orchestrator; you "accepted" (11-24) | MD 20 |
+
+**The first row, 2026-12-07 (Nick):** "I see this as a design question with the regularizer. Leave for now, make a
+note to think about it later." So the rule stays as built, unconfirmed: it is a question about how a regularizer
+should behave under minibatching, to be thought through with him, and not a detail to settle in passing. P17's
+`point_value_and_gradient` follows the rule as built until then; whatever is decided applies to it and to the
+minibatch steps together.
 
 **For the record, no longer a change:** a stacked local model took one residual per stack element in 2026.5.0; P16
 made it share one `y` across the stack ("a capability narrowing, accepted for P16"; orchestrator, LOG 1239-1242). This
@@ -845,6 +866,7 @@ A frame is the orthogonal base point of a tangent, four stores of cores `(D, U, 
 | A corewise call passes `(B, G)` in place of a frame; the engine does not sweep twice | Nick ("This will be a real performance hit and is unacceptable.") | firm | | RD 58, 59 |
 | A frontend corewise direction is the pair of core tuples only | Nick ("Although the arrays are the same, the meaning is different.") | firm | `+` of a tensor concatenates ranks | P1P O-49 |
 | A corewise call takes `core_directions`; `variations` raises | orchestrator; Nick ("agree, keep core_directions only for corewise and refuse variations") | not recorded | | P8 |
+| The corewise sampling operations (`*_corewise_tangent`, `*_corewise_transpose`, `*_corewise_hessian`) stay methods of the tensor classes taking raw core pairs | Nick | firm | answers A1 (the sampling audit's decision 3) | 2026-12-07 |
 | `point_data(x_cores)` is a required geometry member | Nick agreed | not recorded | | P16 D1 |
 | `project` returns the frame it was given, the same object; `retract` returns a new point | Nick | not recorded (read through KD 198) | frames are compared by identity | KD 191 |
 | `local_model(frame=F)` keeps `F` | Nick | medium confidence, not precedent | | KD 199 |
@@ -868,6 +890,10 @@ quantities the caller passes in ("held").
 | The engine creates no array with a default dtype; jax beats numpy; lower precision beats higher ("the output will not be more precise than its inputs") | Nick | not recorded | | TD 5.6, O-11 |
 | Transposes that return cores sum the samples by default (`sum_over_samples=True`); ambient transposes default `False` | Nick | firm | ambient: the sum folds `W` into the CP rank | TD 3.7; TD ambient |
 | Argument order: the object, then the sample, then what is applied | Nick agreed ("I like your proposal") | firm | | TD N16 |
+| A transpose's `c` enters the engine as the seed: the public `w_tilde` carries the stack `K` | Nick | firm | no new entry or name for a seed with `K`; part of A3 | 2026-12-07 |
+| A doctest or example that hands a `Jp` or a `z` to a transpose passes it through the data metric with no weights | Nick ("Agree with default") | firm | the map `Y* → Y` is visible in teaching text; part of A3 | 2026-12-07 |
+| The public bare flips are `jets.probe_flip_jet_axes` and `jets.apply_flip_jet_axes`; the word for reversing the jet axes, and for the stored state, is "flip", "flipped": no "turn", "turned" | Nick | firm | one word for one thing; the flip is a change of representation, `Y → Y`, with no metric | 2026-12-07 |
+| The names `*_corewise_hessian` stay | Claude, at Nick's "Keep. (your call)" | your call | the Hessian of `<c, z(x)>`, of no objective; answers A2 | 2026-12-07 |
 | Old positional probe-transpose calls documented, not guarded | Nick | firm | see B.5 | TD (third pause) |
 | The engine is exempt from G3 "and from nothing else"; typed faces fix the kind, the call type, the layer and `want` | Nick | not recorded | so that the exemption does not leak | PN 2 |
 | The seed route: a transpose's `c` enters as the seed ("enter at the right type") | Nick | firm on the route | A3 | VD 17; KD 145 |
