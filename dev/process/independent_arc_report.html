@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Independent arc: the word flip, the seed route for c, P17, P18</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Independent arc: the word "flip", the seed route for <code>c</code>, P17, P18</h1>
+<p class="meta">For Nick. 2026-12-08. What the four slices of 2026-12-07/08 built on the branch
+<code>graded-messages</code>, how to see it working, and what you might have decided differently.</p>
+
+<p class="ask"><strong>What I need from you:</strong> four small decisions in the last table. None blocks
+anything. The rest is for reading.</p>
+
+<nav>
+<a href="#built">What was built</a>
+<a href="#see">See it working</a>
+<a href="#code">In the code</a>
+<a href="#checks">Checks</a>
+<a href="#mine">Calls I made</a>
+<a href="#left">Left alone</a>
+<a href="#process">The process</a>
+<a href="#decisions">Decisions for you</a>
+</nav>
+
+<h2>Summary</h2>
+<p>You asked for the rest of Part 1's code slices to be carried through as one piece of independent work: the
+seed route for <code>c</code>, P17 and P18. A fourth slice, the rename of "turned" to "flipped", came out of
+your decisions at the start. All four are built, committed and pushed. Part 1 now lacks only its documentation
+slice (P19) and the check-in on <code>t3_corewise_frame</code>.</p>
+<p>The design of the seed route changed before it was built. Your question about which stacks <code>g</code> can
+carry led to a principle for the stacks of every sampling variable, and to a different, smaller engine change
+than the one first decided.</p>
+
+<h2 id="built">What was built</h2>
+<table>
+<thead><tr><th>Slice</th><th>The mathematics</th><th>What a user sees</th><th>Commit</th></tr></thead>
+<tbody>
+<tr><td>1. The word "flip"</td>
+<td>None. Reversing every jet axis had two words, "turn" and "flip".</td>
+<td>One word. The engine's types read <code>Y flipped</code> and <code>P* flipped</code>. No public name
+changed.</td>
+<td><code>903bda7c</code></td></tr>
+<tr><td>2. The seed route for <code>c</code></td>
+<td>A transpose is <code>Jᵀ: Y → X*</code>. Its argument <code>c ∈ Y</code> was handed to the engine in a slot
+of type <code>Y*</code> (<code>Jp</code> or <code>r</code>), where the engine applies the data metric
+<code>M</code>; the result was <code>Jᵀc</code> only because no weight was passed. Now <code>c</code> is flipped
+and held as a seed of type <code>Y</code>, which no weight reaches.</td>
+<td>No number changes. Two new functions, <code>jets.probe_flip_jet_axes</code> and
+<code>jets.apply_flip_jet_axes</code>. One new engine variable, <code>JtJp_seed</code>. Nine doctests show
+<code>*_data_metric(...)</code> where they handed a <code>Jp</code> or <code>z</code> to a transpose. Each
+<code>*_corewise_hessian</code> docstring says it is the Hessian of <code>⟨c, z(x)⟩</code>, of no fit.</td>
+<td><code>92ccf195</code></td></tr>
+<tr><td>3a. P17, the helper</td>
+<td><code>f(x) = ½⟨r, M r⟩ + ρ(x)</code> and its partial derivatives with respect to the cores. On shared
+factors, each group's mean, replicated: the projection onto the tied subspace.</td>
+<td><code>fitting.point_value_and_gradient(geometry, oracle, batch, x, regularizer=None)</code> returns
+<code>(f, g)</code> for scipy or optax. Three examples use it.</td>
+<td><code>49de8fdf</code></td></tr>
+<tr><td>3b. P17, one call form</td>
+<td>None.</td>
+<td>The four optimizers take only <code>(geometry, oracle, batch, x0, ...)</code>. The 2026.5.0 form raises a
+<code>TypeError</code> that shows the new form. Every example, page and the README use the new form.</td>
+<td><code>d3199249</code></td></tr>
+<tr><td>4. P18, the dry port</td>
+<td>None.</td>
+<td>A script runs T3Polynomial's toy fits through the new interface on its three backends, changing neither
+repository's library code. Notes say what its port needs.</td>
+<td><code>545d5e32</code></td></tr>
+</tbody>
+</table>
+
+<h3>The seed route, as built</h3>
+<p>The engine already had two adjoint sweeps with the same steps. The change gives the second one a public
+door.</p>
+<table>
+<thead><tr><th>Sweep</th><th>Seed</th><th>Stack <code>K</code></th><th>Result</th><th>Who holds a <code>c</code> there</th></tr></thead>
+<tbody>
+<tr><td>Residual-seeded</td><td><code>w_tilde = flip(M r)</code></td><td>never</td><td><code>g</code>; feeds
+<code>Kp</code></td><td>the 6 second-order transposes: <code>w_tilde = flip(c)</code>, want <code>Kp</code></td></tr>
+<tr><td><code>Jp</code>-seeded</td><td><code>JtJp_seed = flip(M Jp)</code>, was the private
+<code>_Jp.w_tilde</code></td><td>yes</td><td><code>JtJp</code></td><td>the 12 transposes:
+<code>JtJp_seed = flip(c)</code>, want <code>JtJp</code></td></tr>
+</tbody>
+</table>
+
+<h3>What you decided during the arc</h3>
+<p>All are recorded in <code>dev/refactor/09_DECISIONS.md</code> (A1, A2, A3 answered; rows added to C.4 and
+C.5; a note under A6).</p>
+<table>
+<thead><tr><th>Decision</th><th>Firmness you gave</th></tr></thead>
+<tbody>
+<tr><td><strong>The stacks principle.</strong> A general quantity, one the user makes (<code>c</code>, the
+sample, <code>y</code>), may carry whatever stacks its meaning allows. A derived quantity (<code>g</code>,
+<code>w_tilde</code>, <code>Jp</code>) carries a stack exactly when something in its definition does.</td>
+<td>agreed; not stated</td></tr>
+<tr><td>So <code>w_tilde</code> and <code>g</code> never carry <code>K</code>, and the seed with <code>K</code> is a
+seed of its own ("B"). This replaced your first answer, "the public <code>w_tilde</code> carries
+<code>K</code>".</td><td>"Go with B"</td></tr>
+<tr><td>That seed is named <code>JtJp_seed</code>.</td><td>"Go with JtJp_seed"</td></tr>
+<tr><td>The word is "flip"; no more "turned". The functions are <code>probe_flip_jet_axes</code>,
+<code>apply_flip_jet_axes</code>.</td><td>firm</td></tr>
+<tr><td>Doctests that hand a <code>Jp</code> or <code>z</code> to a transpose go through the data metric with no
+weights.</td><td>firm</td></tr>
+<tr><td>The corewise sampling operations stay methods taking raw core pairs.</td><td>firm</td></tr>
+<tr><td>The names <code>*_corewise_hessian</code> stay.</td><td>"Keep. (your call)"</td></tr>
+<tr><td>The minibatch rule for the regularizer is a design question for later; it stays as built.</td>
+<td>parked</td></tr>
+<tr><td>Decisions recorded in the earlier slices are context, not authority.</td><td>guidance</td></tr>
+</tbody>
+</table>
+
+<h2 id="see">How to see it working</h2>
+<p>From the repository root, with the project's Python and <code>PYTHONPATH=$PWD</code>.</p>
+<table>
+<thead><tr><th>What</th><th>Command</th><th>What you see</th></tr></thead>
+<tbody>
+<tr><td>A weight cannot reach a held seed; <code>K</code> is read off it; <code>K</code> on
+<code>w_tilde</code> is refused</td>
+<td><code>python -m pytest tests/test_engine_data_space.py -k HeldSeed -q</code></td><td>3 passed</td></tr>
+<tr><td>The flips</td><td><code>python -m pytest tests/test_jets.py -k TheFlip -q</code></td><td>passes</td></tr>
+<tr><td>The 18 wrappers, before against after</td>
+<td><code>python dev/process/seed_route/capture.py compare dev/process/seed_route/before.npz
+dev/process/seed_route/after.npz</code></td>
+<td>"arrays compared: 2560; bitwise equal: True". The two <code>.npz</code> files are on your laptop only
+(git-ignored).</td></tr>
+<tr><td>The helper</td><td><code>python -m pytest tests/test_point_value_and_gradient.py -q</code></td>
+<td>11 passed, about 2 s</td></tr>
+<tr><td>The old call form refused</td>
+<td><code>python -c "import t3toolbox as t; t.newton_cg(t.MANIFOLD, 'apply', 0, 0, 0)"</code></td>
+<td>A <code>TypeError</code> showing the new form</td></tr>
+<tr><td>The dry port</td>
+<td><code>python dev/dry_port_t3polynomial/dry_port.py /path/to/T3Polynomial</code></td>
+<td>"ALL CHECKS PASSED", about 4.5 minutes. A recorded run is <code>output.txt</code> beside it.</td></tr>
+<tr><td>The stacks audit</td>
+<td><code>python dev/process/stacks_audit/audit_K.py</code>, then <code>audit_inputs.py</code></td>
+<td>Six graphs, "out of line: 0"; then a table of which stacks each input accepts</td></tr>
+</tbody>
+</table>
+
+<h2 id="code">What looks different in the code</h2>
+<table>
+<thead><tr><th>Where</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td><code>backend/sampling/sampling_variables.py</code></td>
+<td>New public variable <code>JtJp_seed</code> (a held slot, a row of the tables, type <code>Y flipped</code>).
+<code>JtJp</code> has a third route, from a held <code>JtJp_seed</code>. The paragraph and the sentence that
+licensed holding a <code>c</code> as <code>Jp</code> are gone. "turned" is "flipped" throughout.</td></tr>
+<tr><td><code>backend/sampling/jets.py</code></td>
+<td>New section "The flip": <code>probe_flip_jet_axes</code>, <code>apply_flip_jet_axes</code> (public, checked),
+and the private <code>_flipped_held</code> the wrappers use. Renamed private <code>_flipped_back</code>.</td></tr>
+<tr><td><code>probing.py</code>, <code>apply.py</code>, <code>entries.py</code>, <code>utv_sampling.py</code>,
+<code>ut3_sampling.py</code></td>
+<td>The 18 wrappers hold a seed instead of <code>Jp</code> or <code>r</code>. Docstrings and doctests as
+above.</td></tr>
+<tr><td><code>backend/reference/sampling_definitions.py</code></td>
+<td>A dense definition <code>JtJp_seed</code> (38 names, was 37). Private <code>_turn</code> is
+<code>_flip</code>.</td></tr>
+<tr><td><code>t3toolbox/fitting.py</code></td>
+<td>New <code>point_value_and_gradient</code>. <code>_canonical_weight</code> deleted.</td></tr>
+<tr><td><code>t3toolbox/optimizers.py</code></td>
+<td>About 250 lines shorter: the translation of the 2026.5.0 call form is gone. New private
+<code>_refuse_the_old_form</code>.</td></tr>
+<tr><td><code>tests/</code></td>
+<td>New <code>test_point_value_and_gradient.py</code>; new classes <code>TestAHeldSeedIsNotWeighted</code> and
+<code>TestTheFlip</code>. 16 tests of the translation deleted, 1 added. The suite collects 2,090 tests (2,105
+before P17).</td></tr>
+<tr><td><code>dev/</code></td>
+<td>New folders <code>dev/dry_port_t3polynomial/</code>, <code>dev/process/seed_route/</code>,
+<code>dev/process/stacks_audit/</code>. <code>dev/refactor/07_REMAINING_PART1.md</code> records slices 2 and 3 as
+built, with what is left of P17's checklist.</td></tr>
+</tbody>
+</table>
+
+<h2 id="checks">Checks</h2>
+<table>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Slice 2: all 18 wrappers captured before and after, 560 cases (both layers, three kinds, jets,
+<code>K</code>, <code>C</code>, both settings of <code>sum_over_samples</code>)</td>
+<td>2,560 arrays bitwise equal; the 80 refusals keep their exception types. I reran it myself, and so did the
+reviewer from a clean copy of the commit before.</td></tr>
+<tr><td>Slice 2, reviewer's own checks with two jet variables and with jax, which the capture does not
+reach</td>
+<td><code>⟨c, Jp⟩ = ⟨Jᵀc, p⟩</code> to about 1e-15; each second-order transpose against a central difference of
+its transpose to about 1e-10; uniform against ragged to about 1e-15.</td></tr>
+<tr><td>Helper: value against dense computations, gradient against difference quotients</td>
+<td>Passes for entries, apply and probe, with jets, weights, three stack shapes, a regularizer, a drawn batch,
+shared factors (tied and untied points) and the uniform layer. The reviewer confirmed each independently.</td></tr>
+<tr><td>P17 conversion</td>
+<td>Seven examples run before and after: same numbers. No old-form call found by search. Page doctests, the
+quickstart and all 14 examples pass.</td></tr>
+<tr><td>P18</td><td>Reran by me: all checks passed. T3Polynomial's working tree is unchanged.</td></tr>
+<tr><td>CI on GitHub, full suite on both legs and the docs build, after each push</td>
+<td>Passed on both test legs and the docs build for every push that changed code: slice 1, slice 2, the helper, the conversion. (The P18 push touches <code>dev/</code> only, which CI does not run.)</td></tr>
+<tr><td>The whole gate on the laptop at the end, with the slow tier</td>
+<td>All passed, at the last code commit. Suite: 2,083 passed, 6 skipped, 1 expected failure. Module doctests: 354. Quickstart and 46 pages: no failures. Examples: 14 of 14. <code>sphinx -W</code>: no warnings. Slow tier: 79 passed (26 minutes). Not run: <code>test_the_remainder_is_small</code> in <code>tests/backend/test_optimizers.py</code>, which the slow flag switches on but which lies outside the slow step's three files (a known gap, <code>07_REMAINING_PART1.md</code> 7.5).</td></tr>
+</tbody>
+</table>
+
+<h2 id="mine">Calls I made that you might have made differently</h2>
+<table>
+<thead><tr><th>#</th><th>What I did</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>JtJp_seed</code> is fully public: it can be wanted as well as held, and has a dense
+definition in the reference module.</td>
+<td>Holdable only. That would be a new category of variable.</td>
+<td>About 45 lines and a few test pins.</td></tr>
+<tr><td>2</td><td>The two examples (<code>fit_hilbert_from_apply_derivatives</code> and its <code>_flat</code>
+twin) are unchanged, though your decision named them. They are already correctly typed: they pass
+<code>Dᵀ(r/s)</code>, the transpose of their own derivative-coordinate map, which lands in <code>Y</code>.</td>
+<td>Route them through the data metric anyway.</td><td>A few lines in each.</td></tr>
+<tr><td>3</td><td>The three entries doctests got the same treatment as the six you approved. Doctests whose
+array is random and only named <code>z</code> or <code>r</code> were renamed to <code>c</code>, with no
+metric.</td><td>Leave them.</td><td>Trivial.</td></tr>
+<tr><td>4</td><td>The wrappers flip with a private, unchecked function, so the engine stays the one place that
+refuses a malformed <code>c</code>. Its message names the slot and whose <code>c</code> it is: "the held
+JtJp_seed (the flipped c of a transpose) ...".</td>
+<td>A check in each of the 18 wrappers that names <code>c</code> alone.</td>
+<td>Small, but 18 places.</td></tr>
+<tr><td>5</td><td><code>point_value_and_gradient</code> is frontend only. A backend twin was built and then
+removed after review: it made the backend optimizers module test a geometry's class, which that module does
+nowhere else.</td>
+<td>A function in both layers, as the old plan asked.</td><td>About 10 lines.</td></tr>
+<tr><td>6</td><td>The helper refuses a manifold geometry. Without the refusal the same code returns the
+Riemannian gradient, as variations at a frame the caller never sees.</td>
+<td>Accept every geometry.</td><td>Delete four lines.</td></tr>
+<tr><td>7</td><td>The 16 tests of the translation and of old-form behaviour were deleted, with one test of the
+refusal added.</td><td>Convert their pinned numbers to the new form.</td>
+<td>They are in the history at <code>49de8fdf</code>.</td></tr>
+<tr><td>8</td><td>Test-only leftovers of the 2026.5.0 vocabulary were left: helper names such as
+<code>old_model</code>, and <code>sum_over_probes</code> in one test helper (63 occurrences).</td>
+<td>Rename them in P17, as the old checklist listed.</td><td>A mechanical pass of its own.</td></tr>
+<tr><td>9</td><td>P18 does not benchmark, does not measure the memory of a per-sample weight, and does not
+convert T3Polynomial's scripts.</td><td>The old checklist's items 4, 6 and 10.</td><td>Not applicable.</td></tr>
+</tbody>
+</table>
+
+<h3>Earlier recorded decisions the work leaned on</h3>
+<table>
+<thead><tr><th>Recorded decision</th><th>How it was used</th></tr></thead>
+<tbody>
+<tr><td>"A tilde name always means the residual-seeded adjoint" (2026-11-16)</td>
+<td>It was part of my case for <code>JtJp_seed</code> over a tilde-style name. The part that stands without it:
+the name says what the object is. If that rule was a tentative call, the alternative was
+<code>Jp_w_tilde</code>.</td></tr>
+<tr><td>A corewise direction, and so the helper's gradient, is a pair of core tuples</td>
+<td>Checked on its merits: it is what scipy and optax take, and <code>+</code> on a T3 is tensor addition.</td></tr>
+<tr><td>On shared factors the gradient is the group mean (an agent's call)</td>
+<td>Checked: along a tied direction <code>(v, …, v)</code> over <code>m</code> members the slope is
+<code>⟨S, v⟩</code>, <code>S</code> the sum of the members' partials. The mean replicated gives that; the sum
+replicated gives <code>m</code> times too much. A test pins it.</td></tr>
+<tr><td>On a minibatch the regularizer is not scaled (the orchestrator's call)</td>
+<td>Followed as built, by the same code path as <code>mc_sgd</code>. You parked the question.</td></tr>
+</tbody>
+</table>
+
+<h2 id="left">Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Where</th><th>For</th></tr></thead>
+<tbody>
+<tr><td>Three inputs are refused more strictly than "permissive" would be: a second-order transpose's
+<code>c</code> with <code>K</code>; the data <code>y</code> with <code>K</code>; a <code>c</code> or a direction
+with a <code>C</code> axis of size 1 (which <code>y</code> and the full weight accept). All are refusals, not
+wrong answers.</td><td>the stacks audit</td><td>your call, below</td></tr>
+<tr><td>A second-order transpose's <code>c</code> with <code>K</code> is refused as "the held w_tilde has shape
+...", naming the engine's slot and not <code>c</code>. It said "the held r" before.</td>
+<td>the engine</td><td>the matcher arc</td></tr>
+<tr><td>Three tests still exercise the held-<code>Jp</code> route with random vectors held as <code>Jp</code>.
+The route stays, so they pass; their framing is the deleted licence.</td>
+<td><code>tests/test_sampling_functions.py</code></td><td>a later clean-up</td></tr>
+<tr><td><code>t3toolbox.__version__</code> reports <code>2026.5.0</code> on the branch. A benchmark recording the
+version would label both arms the same.</td><td><code>pyproject.toml</code></td><td>your call, below</td></tr>
+<tr><td>Scoring in derivative form is three calls where 2026.5.0 had one method.</td>
+<td>the dry port's notes</td><td>your call, below</td></tr>
+<tr><td>A weight computed from derivative data and passed straight as <code>block_weight</code> beside Taylor
+data is silently wrong by <code>k!</code> per slot. <code>prepare_probe_derivative_data</code> converts both
+together; the library cannot detect the mistake.</td><td>the dry port's notes</td><td>P19: say it on the
+page</td></tr>
+<tr><td>The frontend has no name for flattening a core pair; the examples import <code>t3_to_vector</code> from
+the backend.</td><td>the three helper examples</td><td>P19</td></tr>
+<tr><td>Page prose still describes the old call form ("Kind is a string", <code>probe_model</code>,
+<code>val_sample</code>); <code>docs/transposes.md</code> shows old argument orders.</td>
+<td><code>docs/fitting_and_optimization.md</code>, <code>docs/weighting.md</code>, the glossary</td><td>P19</td></tr>
+<tr><td>26 scripts and one test of T3Polynomial use removed names; in its package only
+<code>fitting.py</code> does.</td><td><code>dev/dry_port_t3polynomial/NOTES.md</code></td><td>its port</td></tr>
+<tr><td>A design left for the matcher arc: <code>c</code> as an input of the engine, with a result name of its
+own, instead of a value held in a derived variable's slot.</td>
+<td><code>09_DECISIONS.md</code>, C.5</td><td>the matcher arc</td></tr>
+</tbody>
+</table>
+
+<h2 id="process">How the process went</h2>
+<table>
+<thead><tr><th>Piece</th><th>Agents</th><th>Rounds</th><th>Subagent tokens, about</th></tr></thead>
+<tbody>
+<tr><td>Slice 1</td><td>implementer (Sonnet)</td><td>1</td><td>100k</td></tr>
+<tr><td>Slice 2</td><td>implementer (Opus), reviewer (Opus)</td><td>design, build, one fix</td><td>435k + 180k</td></tr>
+<tr><td>P17 helper</td><td>implementer (Opus), reviewer (Opus)</td><td>build, one revision</td><td>240k + 125k</td></tr>
+<tr><td>P17 conversion</td><td>implementer (Sonnet)</td><td>1</td><td>310k</td></tr>
+<tr><td>P18</td><td>implementer (Opus)</td><td>1</td><td>165k</td></tr>
+</tbody>
+</table>
+<p>Seven agents, as agreed, and about 1.55 million subagent tokens.</p>
+<table>
+<thead><tr><th>What happened</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>Your question "why would <code>w_tilde</code> need <code>K</code>?" overturned a decision an hour old,
+before anything was built on it.</td>
+<td>Having the implementer report its design before building left room for this. It cost nothing.</td></tr>
+<tr><td>I argued for a name by citing two recorded decisions as if they settled it.</td>
+<td>You corrected this; it is now a standing note for future sessions.</td></tr>
+<tr><td>I told you the helper's class check had a precedent in its module. It did not: I had searched a tree
+that already contained the change. The reviewer caught it.</td>
+<td>A review independent of my reading earned its cost here: the change got smaller.</td></tr>
+<tr><td>I asked for a test that compared the helper with the same call <code>mc_sgd</code> makes. The reviewer
+called it a tautology, and it was replaced.</td><td>The same.</td></tr>
+<tr><td>Slice 2 first changed the words a user sees for a malformed <code>c</code>. The gate caught it in a test
+file the implementer had not run.</td>
+<td>The affected-tests step does what it is for.</td></tr>
+<tr><td>Three times an agent handed back while its gate run was still going, and I waited on the run
+myself.</td><td>The briefs now say "report only after the final table". Worth adding to the implementer's
+card.</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Does <code>fitting.point_value_and_gradient</code> earn its place? It is two lines over
+<code>local_model</code> (its <code>objective</code> and <code>gradient</code>) plus the refusal of a manifold
+geometry.</td>
+<td>Keep it, frontend only: it gives the documentation one name to point at for scipy and optax.</td>
+<td>Remove it and document the two-line recipe; or add the backend twin.</td>
+<td>Small either way, before the release.</td></tr>
+<tr><td>2</td><td>Should the branch report a version other than <code>2026.5.0</code>, so that a benchmark against
+the release can tell the two apart?</td>
+<td>Yes, before Part 2: a development version string in <code>pyproject.toml</code>.</td>
+<td>Leave it and have benchmarks record the commit.</td><td>One line.</td></tr>
+<tr><td>3</td><td>Should there be one call for scoring in derivative form? T3Polynomial's
+<code>X.probe_derivatives(ww, pp, J)</code> became
+<code>probe_taylor_to_derivatives((J,), X.probe(affine_jet(ww, pp), order=(J,)))</code>.</td>
+<td>Leave it as three calls and show the line on the page in P19. A method would bring back a name the refactor
+removed on purpose.</td><td>Add a helper.</td><td>Adding later is cheap; removing after a release is not.</td></tr>
+<tr><td>4</td><td>Should a <code>c</code> (or a direction) with a <code>C</code> axis of size 1 be accepted, as
+<code>y</code> and the full weight are? It would mean one <code>c</code> shared by all base points.</td>
+<td>Leave it refused for now; no use has come up.</td><td>Accept it, by broadcasting before the seed is
+held.</td><td>A few lines; accepting later breaks nothing.</td></tr>
+</tbody>
+</table>
+
+<p>Also yours, with no question from me: the minibatch rule for the regularizer, which you parked
+(<code>09_DECISIONS.md</code>, A6); and whether <code>dev/process/</code> and <code>dev/backend_folders/</code> are
+now archived, since the trial on a longer arc has been made.</p>
+
+</main>
+</body>
+</html>

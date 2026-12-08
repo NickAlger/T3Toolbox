@@ -11,9 +11,10 @@ says where we are and what is next, and points to where the detail lives. Keep i
 - **In progress, on the branch `graded-messages`:** the refactor of the sampling layer ("graded
   messages") and the arcs that grew out of it. Built: Part 1's slices P0 to P16, the jets (P4a to P4d),
   the data metric (M0 to M5), the packing arc (K0 to K7, which includes the old P20), seven small
-  pieces on 2026-12-05, and the `from_t3` slice on 2026-12-07. The suite stands at 2,080 passed.
-- **Not built:** the rest of Part 1 (the seed route for `c`, then P17, P18, P19). The documentation, the
-  examples and the CHANGELOG still describe the 2026.5.0 interface. Nothing of the refactor is released,
+  pieces on 2026-12-05, the `from_t3` slice on 2026-12-07, and on 2026-12-07/08 the word "flip" (for
+  "turned"), the seed route for `c`, P17 and P18. The suite collects 2,090 tests.
+- **Not built:** the rest of Part 1: P19 (the documentation slice) and the check-in on `t3_corewise_frame`. The
+  examples and the pages' code use the new interface; the pages' prose and the CHANGELOG still describe 2026.5.0. Nothing of the refactor is released,
   and the draft pull request #26 (which gives CI on every push) is not to be merged before Part 1 and
   Part 2 are both done.
 - **The backend is in folders (2026-12-06, on the branch `backend-folders`).** Its modules moved, unchanged,
@@ -21,9 +22,17 @@ says where we are and what is next, and points to where the detail lives. Keep i
   now `backend/base/corewise.py`; which module went where is the table in `dev/backend_folders/PLAN.md`.
   The documents in `dev/refactor/` and `CLAUDE.md` still write the old flat paths: read a folder into
   them. The CHANGELOG entry for the move belongs to the documentation slice, with the refactor's others.
-- **No building is under way.** The maintainer closed the last building session on 2026-12-05. The notes
-  were then consolidated: **everything about the refactor is now in `dev/refactor/`; start at
+- **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
+  independent work: four slices, seven agents, one report, `dev/process/independent_arc_report.html`. It ends
+  with four small decisions for the maintainer. **Everything about the refactor is in `dev/refactor/`; start at
   `dev/refactor/README.md`.**
+- **Decided in that session** (`dev/refactor/09_DECISIONS.md`: A1, A2, A3 answered; rows in C.4 and C.5): the
+  stacks principle (a derived sampling variable carries a stack exactly when something in its definition does; a
+  quantity the user makes may carry what its meaning allows); the seed with a stack `K` is the public `JtJp_seed`,
+  and `w_tilde` and `g` never carry `K`; the word is "flip"; the corewise sampling operations stay methods on raw
+  core pairs; the names `*_corewise_hessian` stay. Left as a design question for later: whether the regularizer
+  is scaled on a minibatch (A6). Also from the maintainer: decisions recorded during the earlier slices are
+  context to weigh, not authority; several were tentative calls on questions he did not fully follow.
 
 ## How the work is done now (the session of 2026-12-06/07)
 
@@ -58,8 +67,10 @@ says where we are and what is next, and points to where the detail lives. Keep i
   rule updated. Publishing to PyPI already waits for the maintainer's approval in the `pypi` environment.
 - **Open from that session**, in order:
   1. When the maintainer says the process work is finished, archive `dev/process/` and `dev/backend_folders/`.
-- **The trial of independent work** was the `from_t3` slice (2026-12-07): one implementer, one reviewer, the full
-  gate, a report (`dev/process/from_t3_report.html`).
+- **The trials of independent work**: the `from_t3` slice (2026-12-07; `dev/process/from_t3_report.html`), then
+  the arc of four slices (2026-12-07/08; `dev/process/independent_arc_report.html`, whose section "How the process
+  went" says what worked and what did not). One lesson for briefs: an agent that starts the gate detached should be
+  told to report only after the final table, or the orchestrator ends up waiting on the run itself.
 - **Done in that session:** two passes over `docs/contributor/` and `docs/naming_conventions.md`. The first cut
   and corrected the pages against the code (report: `dev/process/docs_audit/report.html`). The second reworked
   every page for the reader who arrives wanting guidance for a decision: who the page is for, the questions they
@@ -76,12 +87,14 @@ says where we are and what is next, and points to where the detail lives. Keep i
 - **A copy of the session transcripts**, which are the only record of the conversations and are not in the
   maintainer's configuration backup.
 - **An automatic backup of the maintainer's configuration** at the end of a session; today it is done by hand.
-- **`dev/process/` and `dev/backend_folders/` stay unarchived** until the independent-work process has been tried
-  on a longer arc of several slices (the maintainer, 2026-12-07).
+- **`dev/process/` and `dev/backend_folders/` stay unarchived** until the maintainer says the process work is
+  finished. The condition he set on 2026-12-07 (a trial on a longer arc of several slices) is now met.
 
 ## Noticed and left alone
 
 Found during the documentation passes of 2026-12-06/07, outside what those passes were for. None is scheduled.
+What the slices of 2026-12-07/08 noticed and left is in their report (`dev/process/independent_arc_report.html`,
+"Noticed and left alone") and, for P17's checklist, in `dev/refactor/07_REMAINING_PART1.md`, section 4.
 
 Stale text in code (docstrings and comments):
 
@@ -139,27 +152,31 @@ Not written, and each needs the maintainer:
 2. A session on how the work is done: orchestration, how agents get up to speed, how questions reach the
    maintainer. Its factual ground is `dev/refactor/10_PROCESS.md`. The remaining Part 1 slices are not
    started before it (the maintainer, 2026-12-05).
-3. The rest of Part 1: the seed route for `c`, P17, P18, P19
-   (`dev/refactor/07_REMAINING_PART1.md`).
+3. The rest of Part 1: P19, then the check-in on `t3_corewise_frame` (`dev/refactor/07_REMAINING_PART1.md`,
+   sections 6 and 7; its sections 3 and 4 say what the slices of 2026-12-07/08 left for P19). P19 is prose,
+   names and conventions: work for a step-by-step session with the maintainer, not for independent work.
+   Before Part 2: T3Polynomial's dry port is `dev/dry_port_t3polynomial/` (its `NOTES.md` lists what the port
+   needs and what the new interface looks like from the consumer's side).
 4. After Part 1 (`dev/refactor/08_ROADMAP.md`): fixes for the silent wrong answers found by the
    "How do I ...?" pages; the matcher arc, beginning with the `typ.Any` audit; Part 2 (performance); the
    backlog; a simplification pass; a full review; a release.
 
 ## Waiting on the maintainer
 
-- **GitHub.** The consolidation was done locally only. To apply it on GitHub, when you have looked:
+- **The four decisions** at the end of `dev/process/independent_arc_report.html`: whether
+  `fitting.point_value_and_gradient` earns its place; a version string for the branch before Part 2's benchmark;
+  a one-call scoring in derivative form; a `C` axis of size 1 on a transpose's `c`.
+- **GitHub.** The branch `graded-messages` is pushed (it is pushed after every slice now). Still to do, when you
+  have looked:
 
   ```
-  git push origin graded-messages
   git push origin 'refs/tags/archive/*'
   git push origin --delete k1-wip k3-wip k4-wip k5-wip k6-wip k7-wip corewise-mask allclose-fix \
       carried-frame padding-gaps randn-padding randn-keyword padding-ab howdoi-docs validator-plan
   ```
 
-  The first runs CI through pull request #26 (the new commits touch `dev/` only, plus the merge that
-  brings in the "How do I ...?" pages, which CI does not run). The second puts the fifteen archive tags
-  on GitHub; two of them (`archive/p16-wip`, `archive/m2-wip`) exist nowhere else. The third deletes the
-  side branches there: all fifteen are either merged or kept under a tag.
+  The first puts the fifteen archive tags on GitHub; two of them (`archive/p16-wip`, `archive/m2-wip`) exist
+  nowhere else. The second deletes the side branches there: all fifteen are either merged or kept under a tag.
 - **`CLAUDE.md`.** Its "Current state" section still says the packing arc is planned and not built, and
   points into `dev/graded_messages/`, which is now `dev/archive/graded_messages_2026-12-05/`. The
   consolidation was confined to `dev/` and did not touch it. A replacement for that section's first
@@ -179,8 +196,8 @@ Not written, and each needs the maintainer:
 
   The same file's routing section names `dev/OPEN_QUESTION_extension_surface.md` as the one open
   question (the one on the masking method was answered on 2026-12-06 and is archived).
-- **The open questions:** `dev/refactor/09_DECISIONS.md`, Part A (twenty-four, ordered by when an answer
-  is needed; five bear on the next slices).
+- **The open questions:** `dev/refactor/09_DECISIONS.md`, Part A (ordered by when an answer is needed; A1, A2
+  and A3 were answered on 2026-12-07; A6, A7, A9 and A10 bear on P19).
 
 ## Where things are
 
