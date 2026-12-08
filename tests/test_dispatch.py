@@ -2232,8 +2232,7 @@ class TestDispatch(unittest.TestCase):
     def test_uniform_exact_newton_cg_use_jit(self):
         """S8: ``newton_cg(hessian='exact', use_jit=True)`` on a uniform x0 -- backend, with the W-chunked two-hole
         engaged (W = 7 at chunk 2) -- compiles the Steihaug CG body at most ONCE per structure, across a run's
-        several solves and a second run from another point; the frontend run with ``chunk_size='auto'`` resolves the
-        chunk for the exact mode and is jax-backed. Compile time (a first run in a fresh process, CPU, x64): ~15 s
+        several solves and a second run from another point; the frontend run is jax-backed. Compile time (a first run in a fresh process, CPU, x64): ~15 s
         for this structure and for (6,6,6,6) at |W| = 200, order 2, against ~9.5 s for the same Gauss-Newton runs --
         inside the GN uniform jit tests' 11-43 s band; the bound below is a 20x guard, not a benchmark."""
         import time
@@ -2255,8 +2254,10 @@ class TestDispatch(unittest.TestCase):
             self.assertLessEqual(mid - before, 1, "the uniform exact CG recompiled within a run")
             self.assertEqual(cg._cache_size(), mid, "the uniform exact CG recompiled across runs")
         self.assertLess(first, 300.0)
-        xf, fst = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe_derivatives', sample, data, ux0, order=1,
-                                 weight=weight, max_newton=2, hessian='exact', use_jit=True, chunk_size='auto')
+        y, block, _ = fitting.prepare_probe_derivative_data((1,), data, weight)
+        batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(*sample), y, block_weight=block)
+        xf, fst = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, fitting.LeastSquaresOracle(), batch.pack(N=ux0.N), ux0,
+                                 max_newton=2, hessian='exact', use_jit=True)
         self._leaves_all_jax(xf)
         self.assertEqual(fst['history'][0]['hessian'], 'exact')
         self.assertEqual(fst['history'][0]['step_control'], 'trust_region')
@@ -2351,8 +2352,10 @@ class TestDispatch(unittest.TestCase):
             self.assertEqual(cg._cache_size(), mid, "the shared uniform exact CG recompiled across runs")
         self.assertTrue(bool(np.all(bsharing.ut3_tucker_factors_shared(
             (np.asarray(x[0]), np.asarray(x[1])) + ux0.data[2:], labels))))
-        xf, fst = topt.newton_cg(sgm.shared(ut3m.UNIFORM_MANIFOLD, labels), 'probe_derivatives', (ww, pp), data, ux0,
-                                 order=order, max_newton=2, hessian='exact', use_jit=True, chunk_size=None)
+        y, block, _ = fitting.prepare_probe_derivative_data((order,), data)
+        fbatch = fitting.LeastSquaresBatch('probe', (order,), fitting.affine_jet(ww, pp), y, block_weight=block)
+        xf, fst = topt.newton_cg(sgm.shared(ut3m.UNIFORM_MANIFOLD, labels), fitting.LeastSquaresOracle(),
+                                 fbatch.pack(N=ux0.N), ux0, max_newton=2, hessian='exact', use_jit=True)
         self._leaves_all_jax(xf)
         self.assertEqual(fst['history'][0]['hessian'], 'exact')
         self.assertTrue(bool(np.all(xf.has_shared_tucker_factors(labels))))
@@ -2368,7 +2371,9 @@ class TestDispatch(unittest.TestCase):
         np.random.seed(4)
         data = [np.asarray(z) + 0.01 for z in dd.forward(t3.TuckerTensorTrain.randn(*STRUCT), 'probe', ww, pp, ORDER)]
         x0 = t3.TuckerTensorTrain.randn(*STRUCT)
-        x, stats = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', (ww, pp), data, x0, order=ORDER, max_newton=3,
+        y, block, _ = fitting.prepare_probe_derivative_data((ORDER,), data)
+        batch = fitting.LeastSquaresBatch('probe', (ORDER,), fitting.affine_jet(ww, pp), y, block_weight=block)
+        x, stats = topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x0, max_newton=3,
                                   hessian='exact', curvature_damping=1e-5, use_jit=True)
         self._leaves_all_jax(x)
         self.assertEqual(stats['history'][0]['hessian'], 'exact')
@@ -4052,8 +4057,11 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
                 geometry = t3m.MANIFOLD if layer == 'ragged' else ut3m.UNIFORM_MANIFOLD
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N)
-                runs = [topt_.newton_cg(geometry, 'probe', ww, data, start, max_newton=2, padded_from=old,
-                                        g0_reference='cone', use_jit=use_jit) for use_jit in (False, True)]
+                batch = fitting.LeastSquaresBatch('probe', (), ww, data)
+                batch = batch if layer == 'ragged' else batch.pack(N=start.N)
+                runs = [topt_.newton_cg(geometry, fitting.LeastSquaresOracle(), batch, start, max_newton=2,
+                                        padded_from=old, g0_reference='cone', use_jit=use_jit)
+                        for use_jit in (False, True)]
                 (_, eager), (x_j, jitted) = runs
                 leaves = x_j.data if layer == 'ragged' else x_j.data[:2]
                 self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves(leaves)))

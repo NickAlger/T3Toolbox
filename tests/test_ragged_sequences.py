@@ -671,7 +671,7 @@ class TestAFitOfAnIndexWithListMembers(unittest.TestCase):
 
     def test_newton_cg(self):
         index, data = _old_entries_problem()
-        x0 = TestTheReleasedCallForm._x0(False)
+        x0 = TestAnEntriesFitInEveryFormOfIndex._x0(False)
         for use_jit in ((False, True) if jax_available else (False,)):
             fits = {}
             for form, sample in (('arrays', tuple(index)), ('lists', tuple(m.tolist() for m in index))):
@@ -743,12 +743,10 @@ def _old_entries_problem(seed=0, W=40):
     return index, target[tuple(index)] + 0.01 * rng.standard_normal(W)
 
 
-class TestTheReleasedCallForm(unittest.TestCase):
-    '''The optimizers' call form of 2026.5.0, ``(geometry, kind, sample, data, x0, ...)``, kind ``'entries'`` or
-    ``'entries_derivatives'``: the index given as one ``(d,)+W`` array (the released form, which the translation
-    turns into its rows), or as a nested list, a tuple of arrays, or a list of ``d`` integers (one sample), gives the
-    numbers of the array form, on a ragged and a uniform ``x0``. Compared at the tolerance of the translation's own
-    test (the last loss and the norm of the result, to 1e-8).'''
+class TestAnEntriesFitInEveryFormOfIndex(unittest.TestCase):
+    '''An entries fit whose index is given as a nested list, as a list of arrays, or as a list of ``d`` integers
+    (one sample) gives the numbers of the tuple of arrays, on a ragged and a uniform ``x0`` (the batch packed once).
+    Compared at the last loss and the norm of the result, to 1e-8.'''
 
     @staticmethod
     def _x0(uniform):
@@ -767,34 +765,18 @@ class TestTheReleasedCallForm(unittest.TestCase):
         index, data = _old_entries_problem()
         for uniform in (False, True):
             geometry = ut3m.UNIFORM_MANIFOLD if uniform else t3m.MANIFOLD
-            fit = lambda s, y: topt.newton_cg(geometry, 'entries', s, y, self._x0(uniform), max_newton=4)
+            def fit(s, y):
+                batch = fitting.LeastSquaresBatch('entries', (), s, y)
+                return topt.newton_cg(geometry, LeastSquaresOracle(), batch.pack() if uniform else batch,
+                                      self._x0(uniform), max_newton=4)
             with warnings_ignored():
-                want = fit(index, data)
-                for form, sample in (('a nested list', index.tolist()), ('a tuple', tuple(index)),
-                                     ('a list of arrays', list(index))):
+                want = fit(tuple(index), data)
+                for form, sample in (('a nested list', index.tolist()), ('a list of arrays', list(index))):
                     with self.subTest(uniform=uniform, form=form):
                         self._same(fit(sample, data), want, form)
                 with self.subTest(uniform=uniform, form='a list of d integers'):
                     one = index[:, 0]
-                    self._same(fit(one.tolist(), data[:1][0]), fit(one, data[:1][0]), 'one sample')
-
-    def test_entries_derivatives(self):
-        index, _ = _old_entries_problem(W=30)
-        rng = np.random.default_rng(9)
-        pp = [rng.standard_normal((30, N)) for N in SHAPE]
-        x_t = self._x0(False)
-        one_hot = [np.eye(N)[m] for N, m in zip(SHAPE, index)]
-        data = np.stack([np.asarray(x_t.apply(one_hot)), np.asarray(x_t.apply_corewise_tangent(one_hot, x_t.data))])
-        data = data + 0.01 * rng.standard_normal(data.shape)
-        for uniform in (False, True):
-            geometry = ut3m.UNIFORM_MANIFOLD if uniform else t3m.MANIFOLD
-            fit = lambda s: topt.newton_cg(geometry, 'entries_derivatives', (s, pp), data, self._x0(uniform), order=1,
-                                           max_newton=4)
-            with warnings_ignored():
-                want = fit(index)
-                for form, sample in (('a nested list', index.tolist()), ('a tuple', tuple(index))):
-                    with self.subTest(uniform=uniform, form=form):
-                        self._same(fit(sample), want, form)
+                    self._same(fit(one.tolist(), data[:1][0]), fit(tuple(one), data[:1][0]), 'one sample')
 
 
 class warnings_ignored:

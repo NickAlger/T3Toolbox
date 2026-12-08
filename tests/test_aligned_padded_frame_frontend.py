@@ -162,7 +162,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                                          padded_max_passes=4)
                 self.assertEqual(front['losses'], back['losses'])
                 self.assertEqual(front['start_movements'], back['start_movements'])
-                _, plain = topt.newton_cg(geometry, 'probe', ww, data, start, max_newton=2)
+                _, plain = topt.newton_cg(geometry, oracle, fbatch, start, max_newton=2)
                 self.assertNotIn('start_frame', plain)
 
 
@@ -229,12 +229,14 @@ class TestZeroOldPoint(unittest.TestCase):
             with self.subTest(layer=layer):
                 geometry = t3m.MANIFOLD if layer == 'ragged' else ut3m.UNIFORM_MANIFOLD
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
+                batch = LeastSquaresBatch('probe', (), ww, data)
+                batch = batch if layer == 'ragged' else batch.pack(N=start.N)
                 frames = []
                 for old_ranks in (ZERO, PARTIAL):
                     old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
                     old = old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(old, N=start.N)
                     seen = []
-                    topt.newton_cg(geometry, 'probe', ww, data, start, max_newton=1, padded_from=old,
+                    topt.newton_cg(geometry, LeastSquaresOracle(), batch, start, max_newton=1, padded_from=old,
                                    callback=lambda info: seen.append(info.lm.frame))
                     frames.append(seen[0])
                 self.assertTrue(equal_trees(frames[0], frames[1]))
@@ -251,7 +253,10 @@ class TestNewtonValidation(unittest.TestCase):
         self.x0 = self.x_old.resize(SHAPE, *TARGET)
 
     def run_newton(self, x0=None, geometry=t3m.MANIFOLD, **kw):
-        return topt.newton_cg(geometry, 'probe', self.ww, self.data, self.x0 if x0 is None else x0, max_newton=1, **kw)
+        x0 = self.x0 if x0 is None else x0
+        batch = LeastSquaresBatch('probe', (), self.ww, self.data)
+        batch = batch.pack(N=x0.N) if isinstance(x0, ut3.UniformTuckerTensorTrain) else batch
+        return topt.newton_cg(geometry, LeastSquaresOracle(), batch, x0, max_newton=1, **kw)
 
     def test_structural_messages(self):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(self.x0)

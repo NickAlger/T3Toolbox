@@ -13,8 +13,8 @@ magnitude, so their measurement-noise levels ``σ_i`` do too. An *unweighted* su
 the noisiest mode: the fit chases that mode's noise and under-constrains the others, corrupting the
 recovered tensor.
 
-The fix is a **per-mode weight** ``ω`` in ``probe_model(..., weight=ω)`` (or ``topt.newton_cg(...,
-weight=ω)``): the objective becomes ``½ Σ_i ‖ω_i (probe_i(X) − y_i)‖²``. Choosing ``ω_i = 1/σ_i``
+The fix is a **per-mode weight** ``ω``, the ``block_weight`` of the batch (``LeastSquaresBatch('probe', (), ww, y,
+block_weight=ω)``): the objective becomes ``½ Σ_i ‖ω_i (probe_i(X) − y_i)‖²``. Choosing ``ω_i = 1/σ_i``
 (inverse-noise weighting) makes every mode's residual unit-variance -- this is the classic
 Gauss--Markov / generalized-least-squares estimate, which is minimum-variance, so it recovers ``A``
 with smaller error. (Per-mode weighting is a **probe** feature: apply/entries contract every mode into
@@ -37,6 +37,7 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
+import t3toolbox.fitting as fitting
 
 
 # --------------------------------------------------------------------------------------------------
@@ -87,8 +88,11 @@ def fit_once(seed, verbose=False):
     x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)                # manifold zero-start is valid
     omega = 1.0 / np.asarray(SIGMA)                                   # inverse-noise per-mode weight (d,)
 
-    x_unw, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', ww, noisy, x0, max_newton=MAX_NEWTON)
-    x_wtd, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', ww, noisy, x0, weight=omega, max_newton=MAX_NEWTON)
+    oracle = fitting.LeastSquaresOracle()
+    unweighted = fitting.LeastSquaresBatch('probe', (), ww, noisy)
+    weighted = fitting.LeastSquaresBatch('probe', (), ww, noisy, block_weight=omega)
+    x_unw, _ = topt.newton_cg(t3m.MANIFOLD, oracle, unweighted, x0, max_newton=MAX_NEWTON)
+    x_wtd, _ = topt.newton_cg(t3m.MANIFOLD, oracle, weighted, x0, max_newton=MAX_NEWTON)
 
     err_unw = float(np.linalg.norm(x_unw.to_dense() - A)) / A_norm
     err_wtd = float(np.linalg.norm(x_wtd.to_dense() - A)) / A_norm

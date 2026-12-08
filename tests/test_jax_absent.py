@@ -26,6 +26,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.optimizers as topt
 import t3toolbox.manifold as t3m
+import t3toolbox.fitting as fitting
 assert not common.jax_available
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter('always')
@@ -34,7 +35,8 @@ with warnings.catch_warnings(record=True) as w:
     xj = x.to_jax()
     xnp, _, _ = common.get_backend(False, True)
     ww = tuple(np.random.randn(6, n) for n in x.shape)
-    x_opt, stats = topt.newton_cg(t3m.MANIFOLD, 'apply', ww, x.apply(ww), x, max_newton=2, use_jit=True)
+    fbatch = fitting.LeastSquaresBatch('apply', (), ww, x.apply(ww))
+    x_opt, stats = topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), fbatch, x, max_newton=2, use_jit=True)
 assert all(isinstance(c, np.ndarray) for c in x.tucker_cores), 'randn(use_jax=True) must fall back to numpy'
 assert isinstance(xj.tucker_cores[0], np.ndarray) and isinstance(ux.tucker_supercore, np.ndarray)
 assert xnp is np
@@ -50,7 +52,6 @@ assert common.tree_block_until_ready((np.ones(2), 3, None, 'D')) is None
 assert common.tree_block_until_ready(x.data) is None
 
 # T28: the exact mode's classes, constructed without jax
-import t3toolbox.fitting as fitting
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.optimization.geometry as bgeo
@@ -90,7 +91,9 @@ assert abs(float(p.corewise_inner(Hp)) - float(model.quadratic(p))) <= 1e-10 * a
 common._JAX_WARNED.clear()          # the warning is once per call site; re-arm it for the exact run
 with warnings.catch_warnings(record=True) as w2:
     warnings.simplefilter('always')
-    xe_opt, st = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', (wwe, ppe), data, xe, order=order,
+    y_taylor, block, _ = fitting.prepare_probe_derivative_data((order,), data)
+    dbatch = fitting.LeastSquaresBatch('probe', (order,), fitting.affine_jet(wwe, ppe), y_taylor, block_weight=block)
+    xe_opt, st = topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), dbatch, xe,
                                 hessian='exact', use_jit=True, max_newton=4)
 assert isinstance(xe_opt, t3.TuckerTensorTrain) and isinstance(xe_opt.tucker_cores[0], np.ndarray)
 assert st['history'][0]['hessian'] == 'exact' and st['history'][0]['step_control'] == 'trust_region'

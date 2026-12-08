@@ -2,18 +2,19 @@
 
 The library counterpart of ``examples/fit_hilbert_from_apply_derivatives.py``: the **same problem** (fit
 the Hilbert tensor from symmetric apply-derivative jets by Manifold Cauchy SGD, with rank continuation),
-but the optimizer is the library's ``t3toolbox.optimizers.mc_sgd`` over the ``apply_derivatives`` sampling
-kind, instead of an inline loop. Three things the library carries that the reference inlines:
+but the optimizer is the library's ``t3toolbox.optimizers.mc_sgd`` over a batch of the ``apply`` kind with a jet
+shape ``(ORDER,)``, instead of an inline loop. Three things the library carries that the reference inlines:
 
-  * **The apply-derivatives operator** -- the sampling-kind string ``'apply_derivatives'`` bundles the
-    forward jet Jacobian ``J``, its transpose ``Jᵀ``, and the per-order squared-norm reduction. No inline
-    forward/transpose closures.
+  * **The apply operator on jets** -- the oracle ``LeastSquaresOracle()`` and a batch of the ``apply`` kind at the
+    jet shape ``(ORDER,)`` bundle the forward jet Jacobian ``J``, its transpose ``Jᵀ``, and the per-order
+    squared-norm reduction. No inline forward/transpose closures.
   * **The per-order normalization** -- a *residual weight* ``ω = 1/s_vec`` (``s_vec`` = the order-``t``
-    RMS), passed as ``weight=ω``. The objective is ``½‖ω ⊙ (S(x) − y)‖²``, so the orders are balanced
-    *inside* the kind and the data stays **raw** (no pre-normalization of ``y``).
+    RMS), passed through ``prepare_apply_derivative_data`` as the batch's ``block_weight``. The objective is
+    ``½‖ω ⊙ (S(x) − y)‖²``, so the orders are balanced *inside* the oracle and the data stays **raw** (no
+    pre-normalization of ``y``).
   * **The minibatch** -- a custom ``draw`` that slices base points ``X`` (mirroring the reference: a few
-    ``X`` with all their directions ``P``). One line; the flat default (a random subset across the whole
-    probe stack) would be ``draw=None``.
+    ``X`` with all their directions ``P``) and returns a batch. A few lines; the flat default (a random subset
+    across the whole probe stack) would be ``draw=None``.
 
 Everything else -- the ``ω``-weighted objective, the Cauchy step, the manifold retraction, the absolute-
 iteration stopping window -- lives in ``mc_sgd``. The rank continuation + validation stay here (a fitting
@@ -30,7 +31,8 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.sampling.apply import dense_apply
-from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives
+from t3toolbox.fitting import (affine_jet, apply_taylor_to_derivatives, prepare_apply_derivative_data,
+                               LeastSquaresOracle, LeastSquaresBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -95,16 +97,22 @@ def oracle_relerr(A, tucker_ranks, tt_ranks):
 
 # --------------------------------------------------------------------------------------------------
 # A custom minibatch draw: slice base points X (keep all their directions P). The library calls it with
-# the optimizer's rng each step and feeds (sample_B, data_B) to the (jit-able) step. `data` carries a
-# leading order axis (axis 0), so the base-point slice is over axis 2 of (order+1, N_P, N_X).
+# the optimizer's rng each step and feeds the batch it returns to the (jit-able) step. `data` carries a
+# leading order axis (axis 0), so the base-point slice is over axis 2 of (order+1, N_P, N_X). The batch is of
+# the minibatch's size, so its `minibatch_scale` (n / b, the full batch's size over the minibatch's) says how to
+# scale its misfit to estimate the full one.
 # (The flat default -- a random subset across the whole (N_P, N_X) stack -- is just draw=None.)
 # --------------------------------------------------------------------------------------------------
-def x_minibatch_draw(ww, pp, data, n_x_batch):
+def x_minibatch_draw(ww, pp, data, omega, n_x_batch):
     n_x = ww[0].shape[1]                                        # base points (axis 1 of the (N_P, N_X) stack)
+    n_p = ww[0].shape[0]
+    scale = n_x * n_p / (min(n_x_batch, n_x) * n_p)             # n / b: the full batch's size over the minibatch's
 
     def draw(rng):
         idx = rng.choice(n_x, size=min(n_x_batch, n_x), replace=False)
-        return ([w[:, idx] for w in ww], [p[:, idx] for p in pp]), data[:, :, idx]
+        y, block, _ = prepare_apply_derivative_data((ORDER,), data[:, :, idx], omega)
+        return LeastSquaresBatch('apply', (ORDER,), affine_jet([w[:, idx] for w in ww], [p[:, idx] for p in pp]), y,
+                                 block_weight=block, minibatch_scale=scale)
     return draw
 
 
@@ -121,7 +129,7 @@ def main():
     print(f"\nHilbert tensor: shape {SHAPE}  ({np.prod(SHAPE):,} entries),  order d={d}")
     print(f"Measurements: apply-derivatives orders 0..{ORDER}  "
           f"({N_X_TRAIN} train + {N_X_VAL} val base pts, {N_P} directions each, {NOISE_LEVEL*100:.0f}% noise).")
-    print(f"Fit by library topt.mc_sgd over the 'apply_derivatives' kind (ω = 1/s_vec; X-slice draw of "
+    print(f"Fit by library topt.mc_sgd over the 'apply' kind at jet shape ({ORDER},) (ω = 1/s_vec; X-slice draw of "
           f"{N_X_BATCH} frame pt(s)/step).\n")
 
     A = hilbert_tensor(SHAPE)
@@ -153,6 +161,9 @@ def main():
     print(header)
     print("-" * len(header))
 
+    oracle = LeastSquaresOracle()
+    y_tr, block, _ = prepare_apply_derivative_data((ORDER,), b_tr, omega)
+    batch = LeastSquaresBatch('apply', (ORDER,), affine_jet(ww_tr, pp_tr), y_tr, block_weight=block)
     X = t3.TuckerTensorTrain.zeros(SHAPE, *level_ranks(RANK_LEVELS[0], SHAPE))
     records = []
     t_start = time.perf_counter()
@@ -160,11 +171,11 @@ def main():
         tucker_ranks, tt_ranks = level_ranks(level, SHAPE)
         dof = t3m.manifold_dim((SHAPE, tucker_ranks, tt_ranks))
         X0 = X.resize(SHAPE, tucker_ranks, tt_ranks)             # warm start: zero-pad to the new ranks
-        draw = x_minibatch_draw(ww_tr, pp_tr, b_tr, N_X_BATCH)
+        draw = x_minibatch_draw(ww_tr, pp_tr, b_tr, omega, N_X_BATCH)
         X, stats = topt.mc_sgd(
-            t3m.MANIFOLD, 'apply_derivatives', (ww_tr, pp_tr), b_tr, X0,
-            rng_opt, N_X_BATCH * N_P,            # batch -- overridden by the custom draw (= its measurement count)
-            order=ORDER, weight=omega, draw=draw, max_iter=MCSGD_MAXITER,
+            t3m.MANIFOLD, oracle, batch, X0,
+            rng_opt, N_X_BATCH * N_P,            # batch_size -- overridden by the custom draw (= its measurement count)
+            draw=draw, max_iter=MCSGD_MAXITER,
             # Stopping window, tuned for this toy scale: check the full-batch loss once per "epoch"
             # (N_X / N_X_BATCH iters) over a 3-check plateau. The library defaults (check_every=25,
             # plateau_lag=4) give a ~100-iteration window -- conservative for larger problems, but it

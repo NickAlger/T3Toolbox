@@ -105,7 +105,8 @@ fine on the manifold, and unit-norm probe rows keep the least-squares well-condi
 	>>> print(b.shape)
 	(120,)
 	>>> x0 = t3t.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))  # zero start
-	>>> x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, 'apply', ww, b, x0, max_newton=30)
+	>>> batch = t3t.LeastSquaresBatch('apply', (), ww, b)                     # the measurements, as a batch
+	>>> x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
 	>>> rel_err = np.linalg.norm(x_fit.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense())
 	>>> print(bool(rel_err < 1e-6))
 	True
@@ -139,7 +140,8 @@ label per mode; equal labels share one Tucker factor. A symmetric target is the 
 	>>> ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
 	>>> b = A.apply(ww)
 	>>> x0 = t3t.TuckerTensorTrain.zeros(A.shape, xs.tucker_ranks, xs.tt_ranks)
-	>>> x_fit, stats = t3t.newton_cg(t3t.shared_manifold((0, 0, 0)), 'apply', ww, b, x0, max_newton=30)
+	>>> batch = t3t.LeastSquaresBatch('apply', (), ww, b)
+	>>> x_fit, stats = t3t.newton_cg(t3t.shared_manifold((0, 0, 0)), t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
 	>>> rel = np.linalg.norm(x_fit.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense())
 	>>> print(bool(np.all(x_fit.has_shared_tucker_factors((0, 0, 0)))), bool(rel < 1e-3))
 	True True

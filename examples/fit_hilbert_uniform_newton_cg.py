@@ -12,8 +12,11 @@ The uniform pipeline (what actually differs from ragged)
 Everything is driven by the batteries-included optimizer :py:func:`t3toolbox.optimizers.newton_cg`, which
 accepts **either** representation and infers it from ``x0``:
 
-    x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD,        'apply', ww, b, x0_ragged)     # ragged
-    x_opt, stats = optimizers.newton_cg(ut3m.UNIFORM_MANIFOLD, 'apply', ww, b, x0_uniform)  # uniform  <-- this file
+    x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD,          oracle, batch,        x0_ragged)   # ragged
+    x_opt, stats = optimizers.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, batch.pack(), x0_uniform)  # uniform  <-- here
+
+(``oracle = LeastSquaresOracle()``, ``batch = LeastSquaresBatch('apply', (), ww, b)``; a uniform ``x0`` takes the batch
+packed once with ``batch.pack()``.)
 
 The uniform run returns a ``UniformTuckerTensorTrain``, fully packed, and (under ``use_jit=True`` with jax
 inputs) its per-step kernel **compiles once** across Newton steps -- the masks are held loop-invariant and
@@ -29,7 +32,7 @@ the ranks with fixed masks, so we keep the cheap continuation bookkeeping (``res
 
     X = X.resize(SHAPE, tucker_ranks, tt_ranks)          # ragged: zero-pad the previous solution
     ux0 = UniformTuckerTensorTrain.from_t3(X)            # -> uniform for the fit
-    ux, stats = optimizers.newton_cg(UNIFORM_MANIFOLD, 'apply', ww, b, ux0)
+    ux, stats = optimizers.newton_cg(UNIFORM_MANIFOLD, oracle, batch.pack(), ux0)
     X = ux.to_t3()                                       # -> ragged for the next resize
 
 A zero-padded start is numerically rank-deficient but **structurally** minimal (its nominal ranks are
@@ -50,6 +53,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m                     # for manifold_dim (the tangent-space DOF)
 import t3toolbox.uniform_manifold as ut3m            # UNIFORM_MANIFOLD  <-- the uniform geometry
 import t3toolbox.optimizers as optimizers
+import t3toolbox.fitting as fitting
 
 
 # --------------------------------------------------------------------------------------------------
@@ -129,6 +133,8 @@ def main():
     ww_train = [w[:N_TRAIN] for w in ww_all]
     ww_val = [w[N_TRAIN:] for w in ww_all]
     b_train, b_val = b_all[:N_TRAIN], b_all[N_TRAIN:]
+    oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww_train, b_train)
+    ubatch = batch.pack()                                    # the uniform layer takes the batch packed, once
     print(f"Measurements (applies): {N_TRAIN} train + {N_VAL} validation,  "
           f"{NOISE_LEVEL * 100:.0f}% noise.  (probe rows normalized to unit norm)\n")
 
@@ -149,7 +155,7 @@ def main():
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(X0)       # ------> UNIFORM start point   (diff #1)
         # (no reference bookkeeping: each level's Newton stop is relative to the zero tensor of its ranks)
         ux, stats = optimizers.newton_cg(
-            ut3m.UNIFORM_MANIFOLD, "apply", ww_train, b_train, ux0, max_newton=MAX_NEWTON)  # UNIFORM geometry (diff #2)
+            ut3m.UNIFORM_MANIFOLD, oracle, ubatch, ux0, max_newton=MAX_NEWTON)  # UNIFORM geometry (diff #2)
         X = ux.to_t3()                                       # ragged again, for the next resize
 
         train_e = rms(X.apply(ww_train) - b_train) / b_rms

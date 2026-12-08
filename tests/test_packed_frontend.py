@@ -985,155 +985,27 @@ class TestAUniformFitNamesNoBackendModule(unittest.TestCase):
         self.assertNotIn('back' + 'end', inspect.getsource(TestAUniformFitNamesNoBackendModule))   # the word, split
 
 
-class TestTheReleasedFormOnAUniformStart(unittest.TestCase):
-    '''The optimizers' call form of 2026.5.0 on a uniform start, translated: with a packed sample (2026.5.0's uniform
-    layer took one), the fitted tensor of 2026.5.0 (its relative error against the target and its norm, measured on
-    ``v2026.5.0``); a start padded wider than its largest mode; a sample of another width refused (T1), a packed sample
-    on a ragged start (T2). ``adam`` on a manifold geometry is checked for running and for descent only: its iterates
-    depend on the frame's gauge, which rounding chooses at repeated singular values; the corewise geometry is the
-    reproducible one.'''
-
-    @classmethod
-    def setUpClass(cls):
-        np.random.seed(1)
-        A = t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
-        cls.Ad = Ad = A.to_dense()
-        t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))                        # the record's draws
-        t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
-        cls.x0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1)))
-        n = 60
-        cls.ww = ww = [np.random.randn(n, N) / np.sqrt(N) for N in SHAPE]
-        cls.pp = pp = [np.random.randn(n, N) / np.sqrt(N) for N in SHAPE]
-        cls.yp = dense_probe(Ad, ww)
-        cls.ya = np.einsum('ijk,wi,wj,wk->w', Ad, *ww)
-        cls.yd = [np.stack([a, b]) for a, b in zip(cls.yp, cls._first_order(Ad, ww, pp))]   # the value, d/ds
-
-    @staticmethod
-    def _first_order(D, w, p):
-        '''d/ds probe(w + s p) at s = 0, mode by mode (the record's jets_probe).'''
-        return [np.einsum('ijk,wj,wk->wi', D, p[1], w[2]) + np.einsum('ijk,wj,wk->wi', D, w[1], p[2]),
-                np.einsum('ijk,wi,wk->wj', D, p[0], w[2]) + np.einsum('ijk,wi,wk->wj', D, w[0], p[2]),
-                np.einsum('ijk,wi,wj->wk', D, p[0], w[1]) + np.einsum('ijk,wi,wj->wk', D, w[0], p[1])]
-
-    @staticmethod
-    def packed(vectors, N=6):
-        return hand_pack(vectors, N)
-
-    def pinned(self, x, rel_err, norm):
-        X = x.to_t3().to_dense()
-        self.assertIsInstance(x, ut3.UniformTuckerTensorTrain)
-        self.assertAlmostEqual(float(np.linalg.norm(X - self.Ad) / np.linalg.norm(self.Ad)), rel_err,
-                               delta=1e-6 * rel_err)
-        self.assertAlmostEqual(float(np.linalg.norm(X)), norm, delta=1e-8)
-
-    def test_a_packed_sample_gives_2026_5_0_s_fitted_tensor(self):
-        G, x0, ww, pp, ya, P = ut3m.UNIFORM_MANIFOLD, self.x0, self.ww, self.pp, self.ya, self.packed
-        n = 60
-
-        def old_draw_packed(rng):
-            i = rng.choice(n, 20, replace=False)
-            return P([w[i] for w in ww]), ya[i]
-
-        rows = [  # (row, the call, the 2026.5.0 relative error and norm: k4/released_fits_records_r1.txt, === rel)
-            ('probe, packed ww, ragged y', lambda: topt.newton_cg(G, 'probe', P(ww), self.yp, x0, max_newton=4),
-             1.562520e-01, 39.0682426358),
-            ('probe, packed ww, packed y', lambda: topt.newton_cg(G, 'probe', P(ww), P(self.yp), x0, max_newton=4),
-             1.562520e-01, 39.0682426358),
-            ('apply, packed ww, packed val_sample',
-             lambda: topt.newton_cg(G, 'apply', P(ww), ya, x0, max_newton=4, val_sample=P(ww), val_data=ya),
-             1.018913e+00, 31.9166611155),
-            ('probe_derivatives, packed (ww, pp)',
-             lambda: topt.newton_cg(G, 'probe_derivatives', (P(ww), P(pp)), self.yd, x0, order=1, max_newton=4),
-             1.205834e-01, 43.1787383920),
-            ('probe_derivatives, packed ww, ragged pp',              # measured on v2026.5.0 by the part R build
-             lambda: topt.newton_cg(G, 'probe_derivatives', (P(ww), pp), self.yd, x0, order=1, max_newton=4),
-             1.205834e-01, 43.1787383920),
-            ('mc_sgd, an old draw returning packed arrays',
-             lambda: topt.mc_sgd(G, 'apply', P(ww), ya, x0, np.random.default_rng(0), 20, draw=old_draw_packed,
-                                 max_iter=10),
-             8.191047e-01, 23.6356143512)]
-        for row, call, rel_err, norm in rows:
-            with self.subTest(row=row):
-                with warnings.catch_warnings():
-                    warnings.simplefilter('ignore')
-                    x, _ = call()
-                self.pinned(x, rel_err, norm)
-
-    def test_a_start_padded_wider_and_the_refusals(self):
-        G, ww, ya, P = ut3m.UNIFORM_MANIFOLD, self.ww, self.ya, self.packed
-        wide = ut3.UniformTuckerTensorTrain.from_t3(self.x0.to_t3(), N=8)
-        with self.subTest(row='a start padded wider'):
-            x, _ = topt.newton_cg(G, 'apply', ww, ya, wide, max_newton=4)
-            xr, _ = topt.newton_cg(t3m.MANIFOLD, 'apply', ww, ya, self.x0.to_t3(), max_newton=4)
-            self.assertEqual(x.N, 8)
-            self.assertTrue(np.allclose(x.to_dense(), xr.to_dense(), rtol=1e-8, atol=1e-8))
-        with self.subTest(row='T1'):
-            with self.assertRaisesRegex(ValueError, exactly("newton_cg: the old call form's packed sample has the "
-                                                            'width 8, where the uniform point is padded to N = 6')):
-                topt.newton_cg(G, 'apply', P(ww, 8), ya, self.x0, max_newton=4)
-        with self.subTest(row='T2'):
-            with self.assertRaisesRegex(TypeError, exactly('newton_cg: the old call form takes a ragged sample on a '
-                                                           'TuckerTensorTrain, a tuple or a list of d arrays; got one '
-                                                           'array (packed)')):
-                topt.newton_cg(t3m.MANIFOLD, 'apply', P(ww), ya, self.x0.to_t3(), max_newton=4)
-
-    def test_a_malformed_old_form_is_refused_in_the_checker_s_words(self):
-        '''The old call form on a uniform start checks its batch and its validation batch with the batch's checker
-        before it packs them at the start's ``N``, so a malformed call is refused in the checker's words, as before
-        part R (the fifth reviewer's Q1): not in the words of ``pack``, nor of the entry's mode-size row, which name
-        calls the user never made.'''
-        G, x0, ww, ya = ut3m.UNIFORM_MANIFOLD, self.x0, self.ww, self.ya
-        narrow = ww[:2] + [ww[2][:, :5]]                                  # mode sizes (4, 5, 5)
-        wide = ww[:2] + [np.concatenate([ww[2], ww[2][:, :1]], axis=1)]   # (4, 5, 7): wider than N = 6
-        rows = [('other mode sizes', lambda: topt.newton_cg(G, 'apply', narrow, ya, x0, max_newton=1),
-                 'vectors[2] has the mode size 5; expected N_2 = 6'),
-                ('a sample wider than N', lambda: topt.newton_cg(G, 'apply', wide, ya, x0, max_newton=1),
-                 'vectors[2] has the mode size 7; expected N_2 = 6'),
-                ('one mode too few', lambda: topt.newton_cg(G, 'apply', ww[:2], ya, x0, max_newton=1),
-                 'vectors must have one array per mode: expected 3, got 2'),
-                ('probe data of other mode sizes',
-                 lambda: topt.newton_cg(G, 'probe', ww, self.yp[:2] + [self.yp[2][:, :5]], x0, max_newton=1),
-                 'the data y of the probe kind (mode 2) has shape (60, 5); it is of the type of z'),
-                ('a validation sample of other mode sizes',
-                 lambda: topt.newton_cg(G, 'apply', ww, ya, x0, max_newton=1, val_sample=narrow, val_data=ya),
-                 'vectors[2] has the mode size 5; expected N_2 = 6')]
-        for row, call, words in rows:
-            with self.subTest(row=row):
-                with self.assertRaisesRegex(ValueError, '^' + re.escape(words)):
-                    call()
-
-    def test_an_old_draw_and_a_validation_batch_on_a_start_padded_wider(self):
-        '''The old call form on a start padded wider than its largest mode (``N = 9``, the mode sizes (4, 5, 6)): an
-        old draw's batches and the validation batch are packed to the start's ``N``, and the fit is the fit at the
-        tight width on the real modes (to rounding; the fifth reviewer's Q5).'''
-        G, ww, ya = ut3m.UNIFORM_MANIFOLD, self.ww, self.ya
-        wide = ut3.UniformTuckerTensorTrain.from_t3(self.x0.to_t3(), N=9)
-
-        def old_draw(rng):
-            i = rng.choice(60, 20, replace=False)
-            return [w[i] for w in ww], ya[i]
-
-        rows = [('mc_sgd, an old draw',
-                 lambda x0: topt.mc_sgd(G, 'apply', ww, ya, x0, np.random.default_rng(0), 20, draw=old_draw,
-                                        max_iter=6)),
-                ('newton_cg, a validation batch',
-                 lambda x0: topt.newton_cg(G, 'apply', ww, ya, x0, max_newton=4, val_sample=ww, val_data=ya))]
-        for row, fit in rows:
-            with self.subTest(row=row):
-                x, stats = fit(wide)
-                xt, stats_t = fit(self.x0)
-                self.assertEqual((x.N, xt.N), (9, 6))
-                X, Xt = x.to_dense(), xt.to_dense()
-                self.assertTrue(np.allclose(X, Xt, rtol=1e-9, atol=1e-9 * np.linalg.norm(Xt)))
+class TestAdamOnAUniformManifold(unittest.TestCase):
+    '''``adam`` on a manifold geometry is checked for running and for descent only: its iterates depend on the frame's
+    gauge, which rounding chooses at repeated singular values; the corewise geometry is the reproducible one.'''
 
     def test_adam_on_a_manifold_geometry_runs_and_descends(self):
+        np.random.seed(1)
+        A = t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
+        for _ in range(2):                                                                 # draws of the old fixture
+            t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
+        x0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1)))
+        ww = [np.random.randn(60, N) / np.sqrt(N) for N in SHAPE]
+        ya = A.apply(ww)
+        batch = fitting.LeastSquaresBatch('apply', (), ww, ya).pack()
+
         def loss(x):
-            return 0.5 * float(np.sum((np.einsum('ijk,wi,wj,wk->w', x.to_dense(), *self.ww) - self.ya) ** 2))
+            return 0.5 * float(np.sum((x.to_t3().apply(ww) - ya) ** 2))
         with self.assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported'):
-            x, _ = topt.adam(ut3m.UNIFORM_MANIFOLD, 'apply', self.ww, self.ya, self.x0, np.random.default_rng(0), 20,
-                             max_iter=10)
+            x, _ = topt.adam(ut3m.UNIFORM_MANIFOLD, fitting.LeastSquaresOracle(), batch, x0, np.random.default_rng(0),
+                             20, max_iter=10)
         self.assertIsInstance(x, ut3.UniformTuckerTensorTrain)
-        self.assertLess(loss(x), loss(self.x0))
+        self.assertLess(loss(x), loss(x0))
 
 
 class TestAFitAtAPaddedWidth(unittest.TestCase):
@@ -1175,7 +1047,7 @@ class TestAFitAtAPaddedWidth(unittest.TestCase):
 class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     '''The ragged layer given the frontend's ``PackedVectors`` where the ragged form of a per-mode object is due is told
     its ``.unpack()`` (prose §0, O5a to O5d: the sample, an ambient and a corewise transpose's ``c``, a Hessian's, a
-    tangent's, a ragged fit's probe data), and so is the old call form (T2's ending, T3, T4); each a ``TypeError``, the
+    tangent's, a ragged fit's probe data); each a ``TypeError``, the
     layer's exception for a wrong container, with its exact words. The same calls given one bare packed array or a dict
     keep the words they had (the ``unpack_vectors`` clause, then what was given): only a ``PackedVectors`` changes.'''
 
@@ -1237,44 +1109,6 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
                 with self.subTest(row=row, call=call, given=label):
                     with self.assertRaisesRegex(TypeError, exactly(words + self.UNPACK + '; got ' + given)):
                         f(a)
-
-    def test_the_old_call_form(self):
-        '''The 2026.5.0 call form is not widened (a ``PackedVectors`` is not one of its forms): T2 on a ragged start
-        says what it was given, T3 refuses a sample on a uniform start that is neither of its forms (it met an
-        ``IndexError``), T4 the probe data (it met ``unpack_vectors``' words). One bare packed array stays T2's on a
-        ragged start and runs on a uniform one, as in 2026.5.0.'''
-        x, ux, ww, P = self.x, self.ux, self.ww, PackedVectors.pack
-        G, U = t3m.MANIFOLD, ut3m.UNIFORM_MANIFOLD
-        y, ya = list(x.probe(ww)), x.apply(ww)
-        d = [np.stack([a, a]) for a in y]
-        T2 = 'newton_cg: the old call form takes a ragged sample on a TuckerTensorTrain, a tuple or a list of d arrays'
-        T3 = ('newton_cg: the old call form takes a sample on a UniformTuckerTensorTrain as a tuple or a list of d '
-              'arrays, or one packed array')
-        T4 = 'newton_cg: the old call form takes the probe data as a tuple or a list of d arrays, or one packed array'
-        rows = [('T2', 'a PackedVectors', lambda: topt.newton_cg(G, 'apply', P(ww), ya, x, max_newton=1), T2 + self.PV),
-                ('T2', 'one bare array', lambda: topt.newton_cg(G, 'apply', P(ww).array, ya, x, max_newton=1),
-                 T2 + '; got one array (packed)'),
-                ('T2', 'a dict', lambda: topt.newton_cg(G, 'apply', {}, ya, x, max_newton=1), T2 + '; got a dict'),
-                ('T3', 'a PackedVectors', lambda: topt.newton_cg(U, 'apply', P(ww), ya, ux, max_newton=1),
-                 T3 + self.PV),
-                ('T3', 'pp a PackedVectors',
-                 lambda: topt.newton_cg(U, 'probe_derivatives', (ww, P(ww)), d, ux, order=1, max_newton=1),
-                 T3 + self.PV),
-                ('T4', 'a PackedVectors, ragged start',
-                 lambda: topt.newton_cg(G, 'probe', ww, P(y), x, max_newton=1), T4 + self.PV),
-                ('T4', 'a PackedVectors, uniform start',
-                 lambda: topt.newton_cg(U, 'probe', ww, P(y), ux, max_newton=1), T4 + self.PV),
-                ('T4', 'derivative data, a PackedVectors',
-                 lambda: topt.newton_cg(G, 'probe_derivatives', (ww, ww), P(d), x, order=1, max_newton=1),
-                 T4 + self.PV),
-                ('T4', 'a dict', lambda: topt.newton_cg(G, 'probe', ww, {}, x, max_newton=1), T4 + '; got a dict')]
-        for row, label, f, words in rows:
-            with self.subTest(row=row, given=label):
-                with self.assertRaisesRegex(TypeError, exactly(words)):
-                    f()
-        with self.subTest(row='a released form', given='one bare array on a uniform start'):
-            out, _ = topt.newton_cg(U, 'apply', P(ww).array, ya, ux, max_newton=1)
-            self.assertIsInstance(out, ut3.UniformTuckerTensorTrain)
 
 
 if __name__ == '__main__':

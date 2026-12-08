@@ -84,7 +84,8 @@ ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]          # unit-
 b  = A.apply(ww)                                                         # 120 measurements
 
 x0 = t3t.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
-x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, 'apply', ww, b, x0, max_newton=30)
+batch = t3t.LeastSquaresBatch('apply', (), ww, b)                        # the measurements and where they were taken
+x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
 # relative error of the recovery: < 1e-6
 ```
 

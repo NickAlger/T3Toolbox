@@ -2,6 +2,7 @@
 the loss descends, and the fit recovers a low-rank target. The heavy correctness check (backend oracle ==
 fitting.LocalModel) lives in tests/backend/test_optimizers.py."""
 import itertools
+import re
 import typing as typ
 import unittest
 import warnings
@@ -14,6 +15,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.base.common import jax_available
+from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _derivative_data as dd
@@ -45,6 +47,8 @@ class TestFrontendOptimizers(unittest.TestCase):
         ww = [rng.standard_normal((M, N)) for N in SHAPE]
         self.ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         self.data = dense_probe(self.A, self.ww)
+        self.oracle = LeastSquaresOracle()
+        self.batch = LeastSquaresBatch('probe', (), self.ww, self.data)
         # a scaled random start (well-conditioned)
         X = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         def rms(a): return float(np.sqrt(np.mean(np.concatenate([np.asarray(x).ravel() for x in a]) ** 2)))
@@ -59,7 +63,7 @@ class TestFrontendOptimizers(unittest.TestCase):
         true error drops -- on both geometries."""
         for geometry in (t3m.MANIFOLD, t3m.COREWISE):
             with self.subTest(geometry=type(geometry).__name__):
-                x_opt, stats = topt.gradient_descent(geometry, 'probe', self.ww, self.data, self.X0, n_iter=120)
+                x_opt, stats = topt.gradient_descent(geometry, self.oracle, self.batch, self.X0, n_iter=120)
                 self.assertIsInstance(x_opt, t3.TuckerTensorTrain)
                 L = stats['losses']
                 self.assertLess(L[-1], 0.1 * L[0], "loss did not descend substantially")
@@ -68,19 +72,19 @@ class TestFrontendOptimizers(unittest.TestCase):
     def test_mc_sgd_and_adam_adapters(self):
         """The stochastic adapters (mc_sgd on manifold, adam on corewise) run end-to-end and recover."""
         e0 = self._true_err(self.X0)
-        x_m, _ = topt.mc_sgd(t3m.MANIFOLD, 'probe', self.ww, self.data, self.X0,
-                             np.random.default_rng(5), batch=40, max_iter=400)
+        x_m, _ = topt.mc_sgd(t3m.MANIFOLD, self.oracle, self.batch, self.X0,
+                             np.random.default_rng(5), batch_size=40, max_iter=400)
         self.assertIsInstance(x_m, t3.TuckerTensorTrain)
         self.assertLess(self._true_err(x_m), 0.4 * e0)
-        x_a, _ = topt.adam(t3m.COREWISE, 'probe', self.ww, self.data, self.X0,
-                           np.random.default_rng(5), batch=40, lr=2e-2, max_iter=500)
+        x_a, _ = topt.adam(t3m.COREWISE, self.oracle, self.batch, self.X0,
+                           np.random.default_rng(5), batch_size=40, lr=2e-2, max_iter=500)
         self.assertIsInstance(x_a, t3.TuckerTensorTrain)
         self.assertLess(self._true_err(x_a), 0.4 * e0)
 
     def test_newton_cg_adapter(self):
         """Newton-CG through the adapter recovers the (exact low-rank, noiseless) target to high accuracy."""
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)   # manifold zero-start is valid
-        x, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0, max_newton=30)
+        x, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, x0, max_newton=30)
         self.assertIsInstance(x, t3.TuckerTensorTrain)
         self.assertLess(self._true_err(x), 1e-3)
 
@@ -90,7 +94,7 @@ class TestFrontendOptimizers(unittest.TestCase):
         NewtonInfo."""
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
         seen = []
-        topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0,
+        topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, x0,
                        callback=seen.append, g0norm_newton=7.0, g0norm_cg=3.0,
                        cg_forcing_power=1.0, max_newton=3)
         self.assertTrue(seen and not seen[0].converged)
@@ -103,7 +107,7 @@ class TestFrontendOptimizers(unittest.TestCase):
         TuckerTensorTrain (the 'opting into jit = opting into jax world' contract)."""
         from t3toolbox.backend.base.common import is_jax_ndarray
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
-        x, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0, use_jit=True, max_newton=3)
+        x, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, x0, use_jit=True, max_newton=3)
         self.assertIsInstance(x, t3.TuckerTensorTrain)
         self.assertTrue(is_jax_ndarray(x.data[0][0]))         # jax-backed result
 
@@ -112,18 +116,18 @@ class TestFrontendOptimizers(unittest.TestCase):
         the solution vs the unregularized fit."""
         nrm = lambda X: float(np.linalg.norm(X.to_dense()))
         x0z = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
-        xu, _ = topt.mc_sgd(t3m.MANIFOLD, 'probe', self.ww, self.data, x0z,
-                            np.random.default_rng(5), batch=40, max_iter=400)
-        xr, _ = topt.mc_sgd(t3m.MANIFOLD, 'probe', self.ww, self.data, x0z,
-                            np.random.default_rng(5), batch=40, max_iter=400,
+        xu, _ = topt.mc_sgd(t3m.MANIFOLD, self.oracle, self.batch, x0z,
+                            np.random.default_rng(5), batch_size=40, max_iter=400)
+        xr, _ = topt.mc_sgd(t3m.MANIFOLD, self.oracle, self.batch, x0z,
+                            np.random.default_rng(5), batch_size=40, max_iter=400,
                             regularizer=topt.IdentityRegularizer(0.3))
         self.assertIsInstance(xr, t3.TuckerTensorTrain)
         self.assertLess(nrm(xr), nrm(xu))
 
-        au, _ = topt.adam(t3m.COREWISE, 'probe', self.ww, self.data, self.X0,
-                          np.random.default_rng(5), batch=40, lr=2e-2, max_iter=500)
-        ar, _ = topt.adam(t3m.COREWISE, 'probe', self.ww, self.data, self.X0,
-                          np.random.default_rng(5), batch=40, lr=2e-2, max_iter=500,
+        au, _ = topt.adam(t3m.COREWISE, self.oracle, self.batch, self.X0,
+                          np.random.default_rng(5), batch_size=40, lr=2e-2, max_iter=500)
+        ar, _ = topt.adam(t3m.COREWISE, self.oracle, self.batch, self.X0,
+                          np.random.default_rng(5), batch_size=40, lr=2e-2, max_iter=500,
                           regularizer=topt.IdentityRegularizer(1.0))
         self.assertIsInstance(ar, t3.TuckerTensorTrain)
         self.assertLess(nrm(ar), nrm(au))
@@ -133,8 +137,8 @@ class TestFrontendOptimizers(unittest.TestCase):
         weight ω composes with the regularizer (ω-independence). (Uniform reg is covered in
         TestFrontendUniformOptimizers.)"""
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
-        x_u, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0, max_newton=30)
-        x_r, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0,
+        x_u, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, x0, max_newton=30)
+        x_r, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, x0,
                                 regularizer=topt.IdentityRegularizer(1e-1), max_newton=30)
         self.assertIsInstance(x_r, t3.TuckerTensorTrain)
         self.assertLess(self._true_err(x_u), 1e-3)                                   # λ=0 recovers
@@ -143,14 +147,11 @@ class TestFrontendOptimizers(unittest.TestCase):
 
         # ω-independence: a per-mode residual weight composes with the regularizer (still shrinks, still runs)
         omega = np.linspace(0.5, 2.0, len(SHAPE))
-        x_wr, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0,
-                                 weight=omega, regularizer=topt.IdentityRegularizer(1e-1), max_newton=30)
+        wbatch = LeastSquaresBatch('probe', (), self.ww, self.data, block_weight=omega)
+        x_wr, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, wbatch, x0,
+                                 regularizer=topt.IdentityRegularizer(1e-1), max_newton=30)
         self.assertIsInstance(x_wr, t3.TuckerTensorTrain)
         self.assertLess(nrm(x_wr), nrm(x_u))
-
-    def test_bad_kind_errors(self):
-        with self.assertRaises(ValueError):
-            topt.gradient_descent(t3m.MANIFOLD, 'nope', self.ww, self.data, self.X0, n_iter=1)
 
     def test_verbose_display_and_diagnostics(self):
         """D4: verbose=True prints a per-iteration block (captured) and returns stats['diagnostics'] with
@@ -233,7 +234,8 @@ class TestFrontendOptimizers(unittest.TestCase):
         d = len(SHAPE)
         omega = np.linspace(0.5, 2.0, d)                      # per-mode (d,)
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
-        x, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0, weight=omega, max_newton=30)
+        batch = LeastSquaresBatch('probe', (), self.ww, self.data, block_weight=omega)
+        x, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, batch, x0, max_newton=30)
         self.assertIsInstance(x, t3.TuckerTensorTrain)
         self.assertLess(self._true_err(x), 1e-3)
 
@@ -241,12 +243,12 @@ class TestFrontendOptimizers(unittest.TestCase):
         """Plain apply/entries take no residual weight (no mode/order axis); a per-mode weight to plain
         probe must be 1-D (a 2-D (d,1) is rejected)."""
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
-        with self.assertRaises(ValueError):    # plain apply: no axis to weight (raised early, in the translation of the old form)
-            topt.newton_cg(t3m.MANIFOLD, 'apply', self.ww, np.ones(len(self.data[0])), x0,
-                           weight=[1.0], max_newton=1)
+        apply_batch = LeastSquaresBatch('apply', (), self.ww, np.ones(len(self.data[0])), block_weight=np.array([1.0]))
+        with self.assertRaises(ValueError):    # plain apply: no axis to weight
+            topt.newton_cg(t3m.MANIFOLD, self.oracle, apply_batch, x0, max_newton=1)
+        probe_batch = LeastSquaresBatch('probe', (), self.ww, self.data, block_weight=np.ones((len(SHAPE), 1)))
         with self.assertRaises(ValueError):    # plain probe: a 2-D (d,1) is rejected (no order axis)
-            topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, x0,
-                           weight=np.ones((len(SHAPE), 1)), max_newton=1)
+            topt.newton_cg(t3m.MANIFOLD, self.oracle, probe_batch, x0, max_newton=1)
 
 
 class TestFrontendUniformOptimizers(unittest.TestCase):
@@ -260,7 +262,9 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         r = TestFrontendOptimizers()
         r.setUp()
         self.A, self.A_norm, self.ww, self.data, self.X0 = r.A, r.A_norm, r.ww, r.data, r.X0
+        self.oracle, self.batch = r.oracle, r.batch
         self.uX0 = ut3.UniformTuckerTensorTrain.from_t3(self.X0)
+        self.ubatch = self.batch.pack(N=self.uX0.N)
 
     def _true_err(self, X):  # X is a UniformTuckerTensorTrain
         return float(np.linalg.norm(X.to_dense() - self.A)) / self.A_norm
@@ -269,8 +273,8 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         """Deterministic gradient_descent on the uniform layer returns a UniformTuckerTensorTrain and its
         loss trajectory matches the ragged run to tolerance (the equivalence contract; ~1e-14 rel here --
         packed-vs-ragged summation order, never bit-exactness)."""
-        xr, sr = topt.gradient_descent(t3m.MANIFOLD, 'probe', self.ww, self.data, self.X0, n_iter=8)
-        xu, su = topt.gradient_descent(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, self.uX0, n_iter=8)
+        xr, sr = topt.gradient_descent(t3m.MANIFOLD, self.oracle, self.batch, self.X0, n_iter=8)
+        xu, su = topt.gradient_descent(ut3m.UNIFORM_MANIFOLD, self.oracle, self.ubatch, self.uX0, n_iter=8)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertTrue(np.allclose(sr['losses'], su['losses']))
         self.assertTrue(np.allclose(xu.to_dense(), xr.to_dense(), atol=1e-8))
@@ -279,7 +283,7 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         """Newton-CG on the uniform manifold recovers the exact low-rank target to high accuracy from a
         zero start (returned in kind)."""
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT))
-        xu, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, ux0, max_newton=30)
+        xu, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, self.oracle, self.ubatch, ux0, max_newton=30)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertLess(self._true_err(xu), 1e-3)
 
@@ -288,7 +292,8 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         the ragged weight plumbing)."""
         omega = np.linspace(0.5, 2.0, len(SHAPE))
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT))
-        xu, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, ux0, weight=omega, max_newton=30)
+        batch = LeastSquaresBatch('probe', (), self.ww, self.data, block_weight=omega).pack(N=ux0.N)
+        xu, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, self.oracle, batch, ux0, max_newton=30)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertLess(self._true_err(xu), 1e-3)
 
@@ -327,33 +332,34 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         xr0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)
         xu0 = ut3.UniformTuckerTensorTrain.from_t3(xr0)
         R = topt.IdentityRegularizer(lam)
-        xr, _ = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, xr0, regularizer=R, max_newton=30)
-        xu, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, xu0, regularizer=R, max_newton=30)
+        xr, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, xr0, regularizer=R, max_newton=30)
+        xu, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, self.oracle, self.ubatch, xu0, regularizer=R, max_newton=30)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertTrue(np.allclose(np.asarray(xu.to_dense()), xr.to_dense(), atol=1e-6))   # uniform == ragged
-        xu_u, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, xu0, max_newton=30)
+        xu_u, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, self.oracle, self.ubatch, xu0, max_newton=30)
         self.assertLess(float(np.linalg.norm(np.asarray(xu.to_dense()))),
                         float(np.linalg.norm(np.asarray(xu_u.to_dense()))))                 # ridge shrinks ‖x‖
 
         # garbage-robustness: 1e6 in the masked-out padding of a (nonzero) start must not change the fit
-        clean, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, self.uX0, regularizer=R, max_newton=20)
+        clean, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, self.oracle, self.ubatch, self.uX0, regularizer=R,
+                                  max_newton=20)
         tk, tt, shape, masks_tuple = self.uX0.data
         onem = ut3mask.ut3_apply_masks((np.ones_like(tk), np.ones_like(tt), shape, masks_tuple))
         uX0g = ut3.UniformTuckerTensorTrain(np.asarray(tk) + 1e6 * (1.0 - np.asarray(onem[0])),
                                             np.asarray(tt) + 1e6 * (1.0 - np.asarray(onem[1])), shape, self.uX0.masks)
-        dirty, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, uX0g, regularizer=R, max_newton=20)
+        dirty, _ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, self.oracle, self.ubatch, uX0g, regularizer=R, max_newton=20)
         self.assertTrue(np.allclose(np.asarray(dirty.to_dense()), np.asarray(clean.to_dense()), atol=1e-6))
 
     def test_mc_sgd_and_adam_adapters(self):
         """The stochastic adapters (mc_sgd on the uniform manifold, adam on uniform corewise) run
         end-to-end on packed minibatches and recover."""
         e0 = self._true_err(self.uX0)
-        x_m, _ = topt.mc_sgd(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, self.uX0,
-                             np.random.default_rng(5), batch=40, max_iter=400)
+        x_m, _ = topt.mc_sgd(ut3m.UNIFORM_MANIFOLD, self.oracle, self.ubatch, self.uX0,
+                             np.random.default_rng(5), batch_size=40, max_iter=400)
         self.assertIsInstance(x_m, ut3.UniformTuckerTensorTrain)
         self.assertLess(self._true_err(x_m), 0.4 * e0)
-        x_a, _ = topt.adam(ut3m.UNIFORM_COREWISE, 'probe', self.ww, self.data, self.uX0,
-                           np.random.default_rng(5), batch=40, lr=2e-2, max_iter=500)
+        x_a, _ = topt.adam(ut3m.UNIFORM_COREWISE, self.oracle, self.ubatch, self.uX0,
+                           np.random.default_rng(5), batch_size=40, lr=2e-2, max_iter=500)
         self.assertIsInstance(x_a, ut3.UniformTuckerTensorTrain)
         self.assertLess(self._true_err(x_a), 0.4 * e0)
 
@@ -361,9 +367,9 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         """A uniform x0 with a ragged geometry (or a ragged x0 with a uniform geometry) is a structural
         error -- the geometry must match x0's representation."""
         with self.assertRaises(ValueError):   # uniform x0 + ragged geometry
-            topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, self.data, self.uX0, max_newton=1)
+            topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, self.uX0, max_newton=1)
         with self.assertRaises(ValueError):   # ragged x0 + uniform geometry
-            topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, self.X0, max_newton=1)
+            topt.newton_cg(ut3m.UNIFORM_MANIFOLD, self.oracle, self.batch, self.X0, max_newton=1)
 
     def test_nonminimal_x0_handled_transparently(self):
         """The frontend reduces a non-minimal x0 to minimal ranks (uniform_minimal) transparently -- unlike
@@ -372,7 +378,7 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 3, 3, 1)))   # TT bond 3 unrealizable for 2x2x2
         self.assertFalse(bool(np.all(ux0.has_minimal_ranks)))            # genuinely non-minimal
-        xu, stats = topt.gradient_descent(ut3m.UNIFORM_MANIFOLD, 'probe', self.ww, self.data, ux0, n_iter=5)
+        xu, stats = topt.gradient_descent(ut3m.UNIFORM_MANIFOLD, self.oracle, self.ubatch, ux0, n_iter=5)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertTrue(bool(np.all(xu.has_minimal_ranks)))             # ran from the reduced (minimal) frame
         self.assertLess(stats['losses'][-1], stats['losses'][0])
@@ -386,7 +392,8 @@ class TestReview20260822Frontend(unittest.TestCase):
         np.random.seed(7)
         self.x_true = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         self.ww = tuple(np.random.randn(12, n) for n in self.x_true.shape)
-        self.b = self.x_true.apply(self.ww)
+        self.oracle = LeastSquaresOracle()
+        self.batch = LeastSquaresBatch('apply', (), self.ww, self.x_true.apply(self.ww))
 
     def test_adam_on_manifold_with_non_minimal_x0_runs_and_warns(self):
         # adam allocated its moments at x0's core shapes; the first retraction dropped the redundant rank
@@ -395,26 +402,13 @@ class TestReview20260822Frontend(unittest.TestCase):
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 1, 1))
         self.assertFalse(x0.has_minimal_ranks)
         with self.assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported'):
-            x_opt, stats = topt.adam(t3m.MANIFOLD, 'apply', self.ww, self.b, x0, np.random.default_rng(0),
-                                     batch=6, max_iter=3, lr=1e-3)
+            x_opt, stats = topt.adam(t3m.MANIFOLD, self.oracle, self.batch, x0, np.random.default_rng(0),
+                                     batch_size=6, max_iter=3, lr=1e-3)
         self.assertTrue(x_opt.has_minimal_ranks)
         # the other manifold optimizers also get the reduced start, and a MINIMAL start is untouched
         x_min = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
-        x_opt, _ = topt.newton_cg(t3m.MANIFOLD, 'apply', self.ww, self.b, x_min, max_newton=1)
+        x_opt, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, x_min, max_newton=1)
         self.assertEqual(x_opt.ranks, x_min.ranks)
-
-    def test_validation_args_go_together(self):
-        with self.assertRaises(ValueError):
-            topt.newton_cg(t3m.MANIFOLD, 'apply', self.ww, self.b, self.x_true, max_newton=1,
-                           verbose=True, val_data=self.b)
-        with self.assertRaises(ValueError):
-            topt.newton_cg(t3m.MANIFOLD, 'apply', self.ww, self.b, self.x_true, max_newton=1,
-                           verbose=True, val_sample=self.ww)
-
-    def test_kind_string_is_case_insensitive(self):
-        a, _ = topt.newton_cg(t3m.MANIFOLD, 'Apply', self.ww, self.b, self.x_true, max_newton=1)
-        b, _ = topt.newton_cg(t3m.MANIFOLD, 'apply', self.ww, self.b, self.x_true, max_newton=1)
-        self.assertLess(float(np.linalg.norm(a.to_dense() - b.to_dense())), 1e-12)
 
 
 class TestFrontendHeadsAndKeywords(unittest.TestCase):
@@ -436,6 +430,18 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         self.x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         self.oracle = LeastSquaresOracle()
         self.batch = LeastSquaresBatch('apply', (), self.ww, self.b)
+
+    def test_the_call_form_of_2026_5_0_is_refused(self):
+        """A kind string where the oracle goes raises a ``TypeError`` that names the optimizer and the new form."""
+        rng = np.random.default_rng(0)
+        for name, geometry, more in (('gradient_descent', t3m.MANIFOLD, ()), ('mc_sgd', t3m.MANIFOLD, (rng, 6)),
+                                     ('adam', t3m.COREWISE, (rng, 6)), ('newton_cg', t3m.MANIFOLD, ())):
+            with self.subTest(optimizer=name):
+                words = ('%s: the call form (geometry, kind, sample, data, x0, ...) of 2026.5.0 is gone; build batch = '
+                         'LeastSquaresBatch(kind, order, sample, y) and call %s(geometry, LeastSquaresOracle(), batch, '
+                         'x0, ...)' % (name, name))
+                with self.assertRaisesRegex(TypeError, '^' + re.escape(words) + '$'):
+                    getattr(topt, name)(geometry, 'apply', self.ww, self.b, self.x0, *more)
 
     def test_the_heads(self):
         import inspect
@@ -900,8 +906,8 @@ def _plain_fit_problem(kind, W=60, seed=13):
 
 
 class TestFrontendExactNewtonPlainKinds(unittest.TestCase):
-    """S10 / S11 through the frontend: ``optimizers.newton_cg(geometry, 'probe' | 'apply' | 'entries', ...,
-    hessian='exact')`` converges on the gradient test in fewer outer steps than Gauss-Newton on a misspecified fit,
+    """S10 / S11 through the frontend: ``optimizers.newton_cg(..., hessian='exact')`` on a probe, an apply and an
+    entries batch converges on the gradient test in fewer outer steps than Gauss-Newton on a misspecified fit,
     and is the backend run on its backend twin (``_twin``) bit for bit -- ragged and uniform."""
 
     def test_probe(self):
@@ -961,8 +967,8 @@ def _derivative_fit_problem(kind, W=60, seed=13, order=2):
 
 
 class TestFrontendExactNewtonDerivativeKinds(unittest.TestCase):
-    """S12 through the frontend: ``optimizers.newton_cg(geometry, 'apply_derivatives' | 'entries_derivatives', ...,
-    hessian='exact')`` (order 2, a per-order weight) converges on the gradient test in fewer outer steps than
+    """S12 through the frontend: ``optimizers.newton_cg(..., hessian='exact')`` on batches of derivative data
+    (order 2, a per-order weight) converges on the gradient test in fewer outer steps than
     Gauss-Newton on a misspecified fit, to the same minimizer, and is the backend run on its backend twin
     (``_twin``) bit for bit -- ragged and uniform."""
 
@@ -1259,16 +1265,6 @@ class TestReview4aChecks(unittest.TestCase):
                                                    r'batch is ragged: pack it once with batch\.pack\(N=%d\)$' % ux.N):
                 fitting.prepare_batch(self.batch, ux, 'newton_cg')
 
-    def test_the_old_plain_probe_weight_of_length_one_broadcasts(self):
-        """2026.5.0 read a plain-probe weight of length 1 as one weight for every mode; the translation does too."""
-        yp = self.x.probe(self.ww)
-        x0 = t3.TuckerTensorTrain.randn(self.x.shape, (2, 2, 2), (1, 2, 2, 1))
-        _, one = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, yp, x0, weight=[2.0], max_newton=3)
-        _, full = topt.newton_cg(t3m.MANIFOLD, 'probe', self.ww, yp, x0, weight=[2.0, 2.0, 2.0], max_newton=3)
-        self.assertEqual(one['losses'], full['losses'])
-        oracle, batch = topt._old_fit('probe', self.ww, yp, self.x.shape, None, [2.0], 'test')
-        self.assertTrue(np.array_equal(batch.block_weight, np.full(3, 2.0)) and batch.full_weight is None)
-
     def test_shared_retract_reuses_the_builds_companion(self):
         """The frontend model's ``retract`` on a shared manifold geometry is the geometry's retraction with the
         companion the build computed (``backend.geom_aux``), bit for bit the one recomputed from the frame."""
@@ -1308,297 +1304,6 @@ def cw_leaves(tree):
         return [leaf for item in tree for leaf in cw_leaves(item)]
     return [tree]
 
-
-
-# --------------------------------------------------------------------------------------------------
-# The translation of the 2026.5.0 call form (P16; deleted with the translation in P17)
-# --------------------------------------------------------------------------------------------------
-# The fits of the reviewer's frontend side-by-side (P16 part 4a review), built from dense coefficients with no library
-# code, so that the numbers below -- PINNED from runs of the pre-P16 library (git 0acf7868) -- are those of the
-# 2026.5.0 frontend on the very same arrays. The translation must reproduce them.
-_TR_SHAPE = (5, 6, 5)
-_TR_W = 40
-
-
-def _tr_target(seed):
-    rng = np.random.default_rng(seed)
-    nD, r = (2, 3, 2), (1, 2, 2, 1)
-    B = [rng.standard_normal((nD[i], _TR_SHAPE[i])) for i in range(3)]
-    G = [rng.standard_normal((r[i], nD[i], r[i + 1])) for i in range(3)]
-    return B, G
-
-
-def _tr_dense(B, G):
-    core = np.einsum('aib,bjc,ckd->aijkd', *G)[0, ..., 0]
-    return np.einsum('ijk,ix,jy,kz->xyz', core, *B)
-
-
-def _tr_coeffs_apply(Td, ww, pp, n):
-    '''Taylor coefficients in s of <T, (w1 + s p1) x (w2 + s p2) x (w3 + s p3)>, t = 0..n: (n+1, W).'''
-    import itertools
-    out = np.zeros((n + 1, ww[0].shape[0]))
-    for t in range(min(n, 3) + 1):
-        for S in itertools.combinations(range(3), t):
-            out[t] += np.einsum('abc,wa,wb,wc->w', Td, *[pp[j] if j in S else ww[j] for j in range(3)])
-    return out
-
-
-def _tr_coeffs_probe(Td, ww, pp, n):
-    import itertools
-    subs = {0: 'abc,wb,wc->wa', 1: 'abc,wa,wc->wb', 2: 'abc,wa,wb->wc'}
-    outs = []
-    for i in range(3):
-        others = [j for j in range(3) if j != i]
-        out = np.zeros((n + 1, ww[0].shape[0], _TR_SHAPE[i]))
-        for t in range(min(n, 2) + 1):
-            for S in itertools.combinations(others, t):
-                out[t] += np.einsum(subs[i], Td, *[pp[j] if j in S else ww[j] for j in others])
-        outs.append(out)
-    return outs
-
-
-def _tr_problem(kind, n, seed=0):
-    '''(sample, data) of an old-form fit: noisy data of a fixed target, derivative data as derivatives (t! times the
-    Taylor coefficients).'''
-    import math
-    rng = np.random.default_rng(100 + seed)
-    Td = _tr_dense(*_tr_target(seed))
-    ww = [rng.standard_normal((_TR_W, N)) / np.sqrt(N) for N in _TR_SHAPE]
-    pp = [rng.standard_normal((_TR_W, N)) / np.sqrt(N) for N in _TR_SHAPE]
-    index = np.stack([rng.integers(0, N, _TR_W) for N in _TR_SHAPE])
-    noise = lambda a: a + 0.01 * rng.standard_normal(np.shape(a))
-    fact = np.array([math.factorial(t) for t in range(n + 1)])
-    one_hot = [np.eye(N)[index[i]] for i, N in enumerate(_TR_SHAPE)]
-    if kind == 'apply':
-        return ww, noise(_tr_coeffs_apply(Td, ww, pp, 0)[0])
-    if kind == 'probe':
-        return ww, [noise(z[0]) for z in _tr_coeffs_probe(Td, ww, pp, 0)]
-    if kind == 'apply_derivatives':
-        return (ww, pp), noise(_tr_coeffs_apply(Td, ww, pp, n)) * fact[:, None]
-    if kind == 'entries_derivatives':
-        return (index, pp), noise(_tr_coeffs_apply(Td, one_hot, pp, n)) * fact[:, None]
-    return (ww, pp), [noise(z) * fact[:, None, None] for z in _tr_coeffs_probe(Td, ww, pp, n)]
-
-
-def _tr_x0(uniform=False):
-    B, G = _tr_target(7)
-    x = t3.TuckerTensorTrain(tuple(0.3 * b for b in B), tuple(G))
-    return ut3.UniformTuckerTensorTrain.from_t3(x) if uniform else x
-
-
-def _tr_draw(sample, data, kind, b):
-    '''An old custom draw ``draw(rng) -> (sample_B, data_B)``, the rng calls of the pinned runs.'''
-    deriv = kind.endswith('_derivatives')
-
-    def draw(rng):
-        idx = rng.choice(_TR_W, size=b, replace=False)
-        if kind.startswith('entries'):
-            s = (sample[0][:, idx], [p[idx] for p in sample[1]]) if deriv else sample[:, idx]
-        else:
-            s = ([w[idx] for w in sample[0]], [p[idx] for p in sample[1]]) if deriv else [w[idx] for w in sample]
-        if kind.startswith('probe'):
-            y = [a[:, idx] for a in data] if deriv else [a[idx] for a in data]
-        else:
-            y = data[:, idx] if deriv else data[idx]
-        return s, y
-    return draw
-
-
-class TestTheTranslation(unittest.TestCase):
-    """The old call form ``(geometry, kind, sample, data, x0, order=, weight=, ...)`` through the translation gives the
-    numbers of the pre-P16 library (2026.5.0) on the same arrays: the last loss and the norm of the result, pinned from
-    runs of git 0acf7868 (the reviewer's ``fe_sbs.py``; the new tree agreed to 1e-14 there, adam to 9e-8 through its
-    ``eps``). Covered: every old weight form (probe per mode on noisy data, a weight of length 1, extra rows; a bare
-    vector on a derivative kind at ``d == n + 1``, read per order; the full matrix, a column, a row), the derivative
-    kinds at order 2 (the ``t!`` conversion), ``entries_derivatives`` (the apply kind at the one-hot jet), order 0 as
-    ``(0,)``, positional ``order`` and ``weight``, ``val_sample`` / ``val_data`` (the verbose records), a custom draw
-    with a regularizer (the minibatch scale) and the positional and keyword ``batch``, ``chunk_size`` dropped, and the
-    uniform layer."""
-
-    REG = 0.05
-    PINNED = {      # (the last loss (None: not recorded), the norm of the result's dense tensor), 2026.5.0
-        'A_probe_permode': (101.81680882219945, 24.482585294446604),
-        'B_probe_len1': (43.93344565502416, 25.400570486387807),
-        'B2_probe_extra_rows': (101.81680882219945, 24.482585294446604),
-        'C_applyd2_bare3': (3.3419818610303746, 24.010695259182732),
-        'D_probed2_bare3': (79.22746946664677, 25.37224588298701),
-        'E_probed1_matrix': (10.1208247472897, 25.124930941667223),
-        'G_probed1_col': (3.6156203731947434, 25.397063355379526),
-        'G2_probed1_row': (42.02938073833289, 25.45188266628661),
-        'H_entriesd1': (15.629787689430692, 23.433122909494486),
-        'I_probed0': (101.8168088221995, 24.482585294446626),
-        'I2_applyd0': (0.8951524913891846, 21.462725076750125),
-        'P_applyd1_positional_exact': (1291.4888004039535, 0.17385824518500023),
-        'J_val_verbose': (374.76055081428274, 24.82345446133301),
-        'K_mcsgd_probed1_draw_reg': (None, 25.190918541457627),
-        'L_mcsgd_apply_flat_kwbatch_reg': (None, 12.810876230378927),
-        'M_adam_cw_entriesd_draw_reg': (None, 0.06933936763393679),
-        'N_gd_apply_chunk': (12.532266293638418, 11.876981899733108),
-        'O_uniform_probed1_matrix': (10.120824747290046, 25.124930941667206),
-        'O2_uniform_mcsgd_draw_reg': (None, 24.335923870026893),
-        # K1 part 4 (review r1, finding 2): no weight at order 2, where the k! table is not ones; pinned from 282b46a9
-        # by k1/part4_pin_order2.py (that tree's own helpers; the same numbers on part 4's)
-        'Q_applyd2_noweight': (23.557029760782687, 24.51594928189586),
-        'R_probed2_noweight': (453.9038406334754, 25.28044125905997),
-    }
-    J_TRAIN = [[0.1852343569440412, 0.17971357316154093], [0.19511138094346941, 0.2001638232247505],
-               [0.1750628675113875, 0.13378721155165466]]
-    J_VAL = [[2.7044717546854415, 2.549557249192397], [1.8541105485577671, 2.4509470324235196],
-             [2.39460151239039, 3.2433890554602254]]
-
-    def _check(self, name, result, rtol=1e-8):
-        x, stats = result
-        loss, norm = self.PINNED[name]
-        if loss is not None:
-            self.assertLess(abs(stats['losses'][-1] - loss), rtol * abs(loss), name)
-        got = float(np.linalg.norm(np.asarray(x.to_dense())))
-        self.assertLess(abs(got - norm), rtol * norm, name)
-
-    def test_newton_cg_weight_forms_and_kinds(self):
-        nc = dict(max_newton=6)
-        cases = [('A_probe_permode', 'probe', None, [1., 2., .5]), ('B_probe_len1', 'probe', None, [2.]),
-                 ('B2_probe_extra_rows', 'probe', None, [1., 2., .5, 9.]),
-                 ('C_applyd2_bare3', 'apply_derivatives', 2, [1., .5, .25]),
-                 ('D_probed2_bare3', 'probe_derivatives', 2, [1., .5, .25]),
-                 ('E_probed1_matrix', 'probe_derivatives', 1, [[1., .5], [2., .3], [.7, 1.1]]),
-                 ('G_probed1_col', 'probe_derivatives', 1, [[1.], [2.], [.7]]),
-                 ('G2_probed1_row', 'probe_derivatives', 1, [[1., 3.]]),
-                 ('H_entriesd1', 'entries_derivatives', 1, [1., 2.]),
-                 ('I_probed0', 'probe_derivatives', 0, [[1.], [2.], [.5]]),
-                 ('I2_applyd0', 'apply_derivatives', 0, None),
-                 ('Q_applyd2_noweight', 'apply_derivatives', 2, None),
-                 ('R_probed2_noweight', 'probe_derivatives', 2, None)]
-        for name, kind, order, weight in cases:
-            with self.subTest(case=name):
-                sample, data = _tr_problem(kind, order or 0)
-                kw = {} if order is None else dict(order=order)
-                self._check(name, topt.newton_cg(t3m.MANIFOLD, kind, sample, data, _tr_x0(), weight=weight, **kw,
-                                                 **nc))
-        sample, data = _tr_problem('apply_derivatives', 1)                  # positional order and weight; exact
-        self._check('P_applyd1_positional_exact', topt.newton_cg(t3m.MANIFOLD, 'apply_derivatives', sample, data,
-                                                                 _tr_x0(), 1, [1., 2.], hessian='exact', max_newton=5))
-        sample, data = _tr_problem('probe_derivatives', 1)                  # the uniform layer
-        self._check('O_uniform_probed1_matrix', topt.newton_cg(
-            ut3m.UNIFORM_MANIFOLD, 'probe_derivatives', sample, data, _tr_x0(uniform=True), order=1,
-            weight=[[1., .5], [2., .3], [.7, 1.1]], max_newton=6))
-
-    def test_validation_records_and_both_or_neither(self):
-        import contextlib
-        import io
-        sample, data = _tr_problem('probe_derivatives', 1, seed=0)
-        vsample, vdata = _tr_problem('probe_derivatives', 1, seed=1)
-        with contextlib.redirect_stdout(io.StringIO()):
-            x, stats = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', sample, data, _tr_x0(), order=1,
-                                      weight=[1., 2.], verbose=True, val_sample=vsample, val_data=vdata, max_newton=4)
-        self._check('J_val_verbose', (x, stats))
-        last = stats['diagnostics'][-1]
-        self.assertTrue(np.allclose(last['train_err'], self.J_TRAIN, rtol=1e-8, atol=0))
-        self.assertTrue(np.allclose(last['val_err'], self.J_VAL, rtol=1e-8, atol=0))
-        for kw in (dict(val_sample=vsample), dict(val_data=vdata)):
-            with self.subTest(given=list(kw)[0]):
-                with self.assertRaisesRegex(ValueError, 'pass val_sample and val_data together, or neither'):
-                    topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', sample, data, _tr_x0(), order=1, max_newton=2,
-                                   **kw)
-
-    def test_stochastic_draws_the_scale_and_the_batch_argument(self):
-        reg = topt.IdentityRegularizer(self.REG)
-        sample, data = _tr_problem('probe_derivatives', 1)
-        self._check('K_mcsgd_probed1_draw_reg', topt.mc_sgd(           # a custom draw, a regularizer, positional batch
-            t3m.MANIFOLD, 'probe_derivatives', sample, data, _tr_x0(), np.random.default_rng(3), 15, order=1,
-            weight=[1., 2.], draw=_tr_draw(sample, data, 'probe_derivatives', 15), regularizer=reg, max_iter=8))
-        self._check('O2_uniform_mcsgd_draw_reg', topt.mc_sgd(           # the same on the uniform layer
-            ut3m.UNIFORM_MANIFOLD, 'probe_derivatives', sample, data, _tr_x0(uniform=True), np.random.default_rng(3),
-            15, order=1, draw=_tr_draw(sample, data, 'probe_derivatives', 15), regularizer=reg, max_iter=6))
-        sa, ya = _tr_problem('apply', 0)
-        self._check('L_mcsgd_apply_flat_kwbatch_reg', topt.mc_sgd(     # the flat draw, batch= by keyword
-            t3m.MANIFOLD, 'apply', sa, ya, _tr_x0(), np.random.default_rng(4), batch=20, regularizer=reg, max_iter=8))
-        se, ye = _tr_problem('entries_derivatives', 1)
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore')
-            self._check('M_adam_cw_entriesd_draw_reg', topt.adam(      # Adam: the scale differs only through eps
-                t3m.COREWISE, 'entries_derivatives', se, ye, _tr_x0(), np.random.default_rng(5), 12, order=1,
-                draw=_tr_draw(se, ye, 'entries_derivatives', 12), regularizer=reg, max_iter=8, lr=1e-2), rtol=1e-6)
-
-    def test_chunk_size_is_accepted_and_dropped(self):
-        sa, ya = _tr_problem('apply', 0)
-        self._check('N_gd_apply_chunk', topt.gradient_descent(t3m.MANIFOLD, 'apply', sa, ya, _tr_x0(), chunk_size=None,
-                                                              n_iter=5))
-        _, a = topt.newton_cg(t3m.MANIFOLD, 'apply', sa, ya, _tr_x0(), chunk_size=7, max_newton=2)
-        _, b = topt.newton_cg(t3m.MANIFOLD, 'apply', sa, ya, _tr_x0(), max_newton=2)
-        self.assertEqual(a['losses'], b['losses'])
-
-    def test_each_old_form_is_the_new_form(self):
-        """The translation's oracle and batch (``_old_fit``) against the new form built by hand: the jet shape, the
-        lines, the Taylor data and the weight times ``t!`` exactly, the old weight forms broadcast to the exact shape,
-        and the old entries derivatives as the apply kind at the one-hot jet."""
-        from t3toolbox.fitting import affine_jet, index_to_one_hot
-        import math
-        shape, d = _TR_SHAPE, 3
-        fact2 = np.array([math.factorial(t) for t in range(3)], dtype=float)
-        s, y = _tr_problem('probe_derivatives', 2)
-        for weight, full in (([1., .5, .25], np.tile([1., .5, .25], (d, 1))),            # bare: per order
-                             ([[1.], [2.], [.7]], np.tile([[1.], [2.], [.7]], (1, 3))),     # column: per mode
-                             ([[1., 3., 2.]], np.tile([1., 3., 2.], (d, 1))),               # row
-                             (np.arange(12.).reshape(4, 3) + 1, np.arange(9.).reshape(3, 3) + 1)):   # extra rows
-            with self.subTest(weight=np.shape(weight)):
-                oracle, batch = topt._old_fit('probe_derivatives', s, y, shape, 2, weight, 'test')
-                self.assertEqual((batch.kind, batch.order), ('probe', (2,)))
-                self.assertTrue(np.array_equal(batch.block_weight, full * fact2) and batch.full_weight is None)
-                for got, want in zip(batch.y, y):
-                    self.assertTrue(np.allclose(got, want / fact2[:, None, None], rtol=1e-15, atol=0))
-                for got, want in zip(batch.sample, affine_jet(*s)):
-                    self.assertTrue(np.array_equal(got, want))
-        for kind, table in (('probe_derivatives', np.tile(fact2, (d, 1))), ('apply_derivatives', fact2)):
-            with self.subTest(kind=kind, weight='none'):                 # no weight: the k! table, not ones
-                oracle, batch = topt._old_fit(kind, *_tr_problem(kind, 2), shape, 2, None, 'test')
-                self.assertTrue(np.array_equal(batch.block_weight, table) and batch.full_weight is None)
-        s, y = _tr_problem('entries_derivatives', 1)
-        oracle, batch = topt._old_fit('ENTRIES_DERIVATIVES', s, y, shape, 1, [1., 2.], 'test')
-        self.assertEqual((batch.kind, batch.order), ('apply', (1,)))
-        for got, want in zip(batch.sample, affine_jet(index_to_one_hot(tuple(s[0]), shape), s[1])):
-            self.assertTrue(np.array_equal(got, want))
-        self.assertTrue(np.array_equal(batch.block_weight, np.array([1., 2.])) and batch.full_weight is None)
-        s, y = _tr_problem('probe', 0)
-        oracle, batch = topt._old_fit('probe', s, y, shape, None, [1., 2., .5, 9.], 'test')   # extra rows dropped
-        self.assertEqual((batch.kind, batch.order), ('probe', ()))
-        self.assertTrue(np.array_equal(batch.block_weight, np.array([1., 2., .5])) and batch.full_weight is None)
-        with self.assertRaisesRegex(ValueError, "takes no residual weight"):
-            topt._old_fit('apply', *_tr_problem('apply', 0), shape, None, [1.], 'test')
-        with self.assertRaisesRegex(ValueError, 'mode dimension'):
-            topt._old_fit('probe', s, y, shape, None, [1., 2.], 'test')                      # fewer rows than modes
-        with self.assertRaisesRegex(ValueError, 'requires order='):
-            topt._old_fit('probe_derivatives', *_tr_problem('probe_derivatives', 1), shape, None, None, 'test')
-        # a custom draw's batch carries 2026.5.0's nominal factor n / min(batch, n), batch above n included
-        sample, data = _tr_problem('probe_derivatives', 1)
-        for b, scale in ((15, _TR_W / 15), (_TR_W, 1.0), (60, 1.0)):
-            with self.subTest(batch=b):
-                args, kw = topt._translate('mc_sgd', (t3m.MANIFOLD, 'probe_derivatives', sample, data, _tr_x0(),
-                                                      np.random.default_rng(0), b),
-                                           dict(order=1, draw=_tr_draw(sample, data, 'probe_derivatives', min(b, _TR_W))))
-                self.assertEqual(args[5], b)                                     # batch -> batch_size
-                drawn = kw['draw'](np.random.default_rng(1))
-                self.assertEqual(drawn.minibatch_scale, scale)
-
-    def test_a_packed_old_probe_dataset_on_a_uniform_start_is_the_ragged_one(self):
-        """A pin of released behaviour: 2026.5.0 ran a probe dataset given packed, one array ``(d,) + ... + (N,)``, on a
-        uniform ``x0``, with the ragged dataset's numbers. The graded-messages branch refused it from P16 on (each
-        mode's array checked against its real size); K1 part 4's translation unpacks it first (P4-5), which restores
-        the released run: the ragged dataset's, bitwise (the losses and the result's cores). Plain probe and probe
-        derivatives, weighted."""
-        from t3toolbox.backend.sampling.packing import pack_vectors
-        for kind, n, weight in (('probe', 0, [1., 2., .5]), ('probe_derivatives', 1, [[1., .5], [2., .3], [.7, 1.1]])):
-            sample, data = _tr_problem(kind, n)
-            ux0 = _tr_x0(uniform=True)
-            N = int(np.shape(ux0.data[0])[-1])
-            order = {'order': n} if n else {}
-            runs = [topt.newton_cg(ut3m.UNIFORM_MANIFOLD, kind, sample, y, _tr_x0(uniform=True), weight=weight,
-                                   max_newton=3, **order) for y in (data, pack_vectors(data, N))]
-            with self.subTest(kind=kind):
-                self.assertEqual(np.shape(pack_vectors(data, N))[0], len(_TR_SHAPE))
-                (x_ragged, s_ragged), (x_packed, s_packed) = runs
-                self.assertEqual(s_ragged['losses'], s_packed['losses'])
-                for a, b in zip(x_ragged.data[:2], x_packed.data[:2]):
-                    self.assertEqual(np.asarray(a).tobytes(), np.asarray(b).tobytes())
 
 
 class TestOneKindAndOrderPerFit(unittest.TestCase):

@@ -735,52 +735,6 @@ def _coordinates_of(p):
     return p.variations.supercores if isinstance(p, ut3m.UT3Tangent) else p.variations.data
 
 
-def _canonical_weight(
-        weight:    typ.Optional[typ.Any],  # None, or array / (nested) sequence -- the raw ω input
-        kind_name: str,                    # 'probe' / 'probe_derivatives' / 'apply_derivatives' / ...
-        d:         int,                    # number of modes
-        order:     int,                    # highest derivative order (0 for a plain kind)
-) -> typ.Optional[NDArray]:                # None, or the canonical 2-D ω[m,o], m in {1,d}, o in {1,order+1}
-    '''Validate + canonicalize a residual weight to the 2-D matrix ``ω[mode, order]`` (structural errors,
-    both modes -- shape is not a numerical property). Enforces the frontend contracts the backend leaves
-    lenient: **plain probe** takes a 1-D per-mode weight ``(d,)`` (a 2-D ``(d, 1)`` is rejected -- it has no
-    order axis, and accepting it would break forward compat if a less-important axis is ever added);
-    **apply/entries** have no mode axis, so their weight is **order-only** (mode dim must be 1 -- mode
-    weighting is probe-only). A bare 1-D vector binds to each model's innermost/most-important axis: order
-    for the derivative kinds (the backward-compatible rule), mode for plain probe.'''
-    if weight is None:
-        return None
-    w = np.asarray(weight, dtype=float)
-    plain_probe = (kind_name == 'probe')            # plain probe: 1-D per-mode, no order axis
-    if plain_probe:
-        if w.ndim != 1:
-            raise ValueError("plain probe takes a 1-D per-mode residual weight of shape (d,); it has no "
-                             "order axis (got shape %s). For per-(mode, order) weighting use "
-                             "probe_derivatives." % (w.shape,))
-        wm = w[:, None]                             # (d, 1) -- per-mode
-    elif w.ndim == 1:
-        wm = w[None, :]                             # bare vector -> per-order row (1, order+1)
-    elif w.ndim == 2:
-        wm = w
-    else:
-        raise ValueError("residual weight must be 1-D or 2-D (ω[mode, order]); got shape %s" % (w.shape,))
-    m, o = wm.shape
-    if o not in (1, order + 1):
-        raise ValueError("residual weight's order dimension must be 1 or order+1=%d; got %d (shape %s)"
-                         % (order + 1, o, wm.shape))
-    if 1 < m < d:
-        # m > d is allowed: the extra rows are ignored (a continuation scheme can carry one per-mode weight
-        # across stages that add modes; the backend truncates at apply time). Fewer rows than modes is a
-        # structural error.
-        raise ValueError("residual weight's mode dimension must be 1 or >= d=%d (extra rows are ignored); "
-                         "got %d (shape %s)" % (d, m, wm.shape))
-    if 'probe' not in kind_name and m > 1:          # apply/entries: no mode axis (mode weighting is probe-only)
-        raise ValueError("apply / entries contract every mode into a scalar -- they have no mode axis, so a "
-                         "per-mode weight (mode dim %d > 1) is undefined. Use an order-only weight "
-                         "(order+1,); per-mode weighting is defined only for probe." % m)
-    return wm
-
-
 def ragged_backend_geometry(geometry, shape=None):
     '''Map a ragged frontend geometry to its backend geometry (:py:mod:`t3toolbox.backend.optimization.geometry`),
     or ``None`` if ``geometry`` is not one.

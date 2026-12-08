@@ -164,7 +164,7 @@ def apply_derivative_operator(ww, pp, order, s_vec):
 # We stop a fixed-rank stage when an exponentially-smoothed FULL-batch loss stops decreasing (checked
 # once per epoch -- the single-minibatch loss is too noisy a stop signal; see below).
 # (The same g and ‖J g‖² are exactly what fitting.LocalModel.gradient / .gn_quadratic compute -- the model
-# fitting.apply_derivatives_model builds; we inline them here against the apply-derivative closures.)
+# fitting.local_model builds; we inline them here against the apply-derivative closures.)
 def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
                         n_x_batch=N_X_BATCH, max_iter=MCSGD_MAXITER,
                         c_tau=MCSGD_C_TAU, c_t=MCSGD_C_T):
