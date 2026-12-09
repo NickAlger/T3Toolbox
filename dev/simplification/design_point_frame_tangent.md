@@ -250,3 +250,32 @@ classes from the manifold tangent and cotangent, with the same operation names s
 geometry runs in both. Reasons: `+` on two tuples concatenates them; and switching geometry in one argument is the
 purpose the corewise geometry serves. This is a weak call and not a precedent: plain tuples remain the fallback if
 the classes grow past "thin".
+
+### 2026-12-09: what a frame holds
+
+**Decided (the maintainer: "Go with A").** With the point out of the frame, the left and right stores hold `d − 1` cores
+each: exactly the cores the tangent space uses. The frame cores are pairs associated with each edge: `L[e]` is just
+left of edge `e`, `R[e]` just right of it. So the right store's index is shifted against the sites compared with the
+left store's, and the documentation makes that clear.
+
+His reason: "it brings the data structure in line with the mathematical definition of a frame." He expects the change
+to "create off-by-one bugs all over the library" on the way, and the downstream code to be slightly simpler after:
+no slicing of sequences or arrays to drop one element, no scans that start or stop early.
+
+The alternative offered and not taken (B): `d` orthonormal cores in each store, the sweeps going one step further at
+each end, with a center left on the boundary bond. Checked that it exists: after one more step the last left core is
+orthonormal to 2e-16, and with boundary rank 1 the 1×1 bond center equals `‖x‖`. Kept here as a fact about the
+boundary, not as a design.
+
+Consequences noted for the plan:
+
+- The frame is then: for each of the `d − 1` internal TT bonds a pair `(L, R)`, and for each of the `d` Tucker edges a
+  pair `(D, U)`; `2d − 1` internal edges in all.
+- The engine's plain sweeps fit without early stops: `mu` over the `d − 1` left cores gives bonds `0 … d−1`, and `nu`
+  over the `d − 1` right cores gives bonds `d … 1`. (Today `nu` at bond 0 reads `R[0]` and no row consumes it.)
+- The rows that need the base point's left-canonical cores (`nu_L`, `eta_D`, `z` without `Vc`, `Kp`, and the apply
+  and entries kinds) read the last TT center from the centers, not from the frame.
+- The boundary ranks `r_0` and `r_d` belong to the point and the coordinates, not to any frame core.
+- The uniform left and right supercores have `d − 1` slices.
+- To be confirmed with the maintainer: the numbering of "edge `e`" (0-based internal edge, which is bond `e + 1` in the
+  library's bond numbering `0 … d`).
