@@ -123,3 +123,21 @@ Where the discussion stands:
   the frame.
 - Open: whether the stored datum is the centers, typed as centers, with `centers / 2d` as the explicit map to a
   tangent vector; or `c/2d` typed as a tangent vector. And how the operations that need the point take it.
+
+### 2026-12-09: agreed so far
+
+| Decision | The maintainer |
+|---|---|
+| The stored datum for the point is the centers, typed as centers; `centers / 2d` is the explicit map to a tangent vector. (Not `c/2d` held as a tangent: "each slot alone is the point" is not a property a tangent vector has; most consumers want the centers unscaled; `c/2d` is ungauged.) | "Yes, ideal. I agree with your three refinements." |
+| A tangent is a frame with coordinates; it does not carry its base point. The point is passed to the operations that need it (retraction, the shift, lift and curvature). Matching frames is the exact condition for adding vectors; matching base points would refuse legitimate sums (`x` and `2x`). | agreed |
+| A cotangent is its own thin class, not a flag on the tangent. There is no coframe: a covector's components are taken against the same frame's coordinates. The Riesz map from cotangent to tangent is explicit and belongs to the geometry's metric. | agreed |
+
+Checked numerically for the cotangent decision: a raw transpose block `g` differs from its orthogonal gauge
+projection `Πg` by 74% of its norm; the pairing `⟨g, c⟩` is the same in gauged and ungauged coordinates of `c`;
+`⟨Πg, w⟩` as vectors equals the pairing `⟨g, w⟩`; reading the raw block as a vector gives a different number; the
+coordinate dot of a vector with itself is right only in gauged coordinates.
+
+Under discussion: the maintainer proposes one name for the arrays that sit in a frame's slots, "coordinates" in
+place of "variations" (and no separate word "blocks" for a covector's), on the ground that they have no geometric
+meaning until paired with a frame. This matches how the `K` stack is read off only when variations meet a frame,
+an asymmetry he wants revisited.
