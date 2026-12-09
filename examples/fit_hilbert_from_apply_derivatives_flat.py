@@ -1,7 +1,7 @@
 """Fit a Tucker tensor train to APPLY-DERIVATIVE data -- MC-SGD with FLAT ``(X, P)`` minibatches.
 
 A variant of ``examples/fit_hilbert_from_apply_derivatives.py``. **Same problem, same optimizer
-(Manifold Cauchy SGD, T4S Section 5.3.2); the only change is how minibatches are drawn.** The
+(Manifold Cauchy SGD); the only change is how minibatches are drawn.** The
 reference example minibatches over **base points ``X``**: a few ``X``, each carrying *all* its
 directions ``P``. Here we instead view the data as a **flat list of ``(X, P)`` pairs** and draw a
 minibatch of those pairs **totally at random**, mixing freely across base points.
@@ -67,8 +67,8 @@ SEED         = 0
 N_X_BATCH_EQ  = 2                          # the reference example's base-point batch (for matching only)
 BATCH_PAIRS   = N_X_BATCH_EQ * N_P         # = 60 random (X,P) pairs/step, 20% of the 300 training pairs
 MCSGD_MAXITER = 3000                       # hard cap (the smoothed-loss criterion normally stops sooner)
-MCSGD_C_TAU   = 1.0                        # loss-smoothing timescale, in epochs (T4S 5.3.2 default)
-MCSGD_C_T     = 3.0                        # plateau-detection lag, in epochs (T4S 5.3.2 default)
+MCSGD_C_TAU   = 1.0                        # loss-smoothing timescale, in epochs
+MCSGD_C_T     = 3.0                        # plateau-detection lag, in epochs
 
 
 # --------------------------------------------------------------------------------------------------
@@ -145,7 +145,7 @@ def apply_derivative_operator(ww, pp, order, s_vec):
 
 
 # --------------------------------------------------------------------------------------------------
-# Manifold Cauchy SGD (MC-SGD), T4S (arXiv:2603.21141) Section 5.3.2 -- FLAT (X,P)-pair minibatching
+# Manifold Cauchy SGD (MC-SGD) -- FLAT (X,P)-pair minibatching
 # --------------------------------------------------------------------------------------------------
 # Same tuning-free Cauchy-step method as the reference example; the minibatch is the difference. Each
 # iteration:
@@ -164,7 +164,7 @@ def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
     iters_per_epoch = max(1, int(round(n_pairs / batch)))            # = n_pairs / |B|
 
     # Stopping signal: the deterministic FULL-batch loss over all pairs, checked once per epoch and
-    # exponentially smoothed; stop when it stops decreasing (T4S 5.3.2's tuning-free criterion).
+    # exponentially smoothed; stop when it stops decreasing (a tuning-free criterion).
     fwd_full, _, _ = apply_derivative_operator(ww, pp, order, s_vec)
     full_loss = lambda Z: 0.5 * float(np.mean((np.asarray(fwd_full(Z)) - b) ** 2))
     a_smooth = 1.0 - np.exp(-1.0 / c_tau)                 # EMA weight, timescale C_TAU epochs

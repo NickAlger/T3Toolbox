@@ -246,8 +246,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         - Minimal TT ranks are equal to the ranks of ``(N0*...*Ni) x (N(i+1)*...*N(d-1))`` matrix unfoldings.
         - Minimal Tucker ranks are equal to the ranks of ``Ni x (N0*...*N(i-1)*N(i+1)*...*N(d-1))`` matricizations.
 
-    More details on the connection between minimal ranks and unfoldings/matricizations are given in Section 3.2
-    and Appendix A.2 of [1]_.
+    More on the connection between minimal ranks and unfoldings/matricizations: :doc:`/t3svd_minimal_ranks`.
 
     Example:
 
@@ -322,13 +321,6 @@ class TuckerTensorTrain(common.ExplicitEquality):
     >>> result2 = np.einsum('ijkl,ijkl', (X * (Y * 2.4 + Z)), Z) + np.linalg.norm(X - Y) + Z.sum()
     >>> print(np.allclose(result, result2))
     True
-
-    References
-    ----------
-    .. [1] Alger, N., Christierson, B., Chen, P., & Ghattas, O. (2026).
-           Tucker Tensor Train Taylor Series.
-           arXiv preprint arXiv:2603.21141.
-           .. __: https://arxiv.org/abs/2603.21141
     """
 
     tucker_cores:   Tuple[NDArray,...] # len=d, elm_shape=stack_shape+(ni, Ni)
@@ -4374,8 +4366,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         This is the basic algorithm: it does **not** guarantee minimal ranks. The result is always
         **left-orthogonal**, but under a hard rank cap it can leave a Tucker rank / bond above its
-        structural minimum (``has_minimal_ranks`` may be ``False``) -- exactly as the paper's algorithm
-        (and Oseledets' TT-SVD) do. To reduce to minimal ranks, follow with
+        structural minimum (``has_minimal_ranks`` may be ``False``), as Oseledets' TT-SVD can.
+        To reduce to minimal ranks, follow with
         :py:meth:`rank_adjustment_sweep` (the result is left-orthogonal, so ``'right_to_left'`` minimizes
         it). See ``docs/t3svd_minimal_ranks.md``.
 
@@ -4873,17 +4865,6 @@ class TuckerTensorTrain(common.ExplicitEquality):
         --------
         :py:meth:`.TuckerTensorTrain.t3svd`
         :py:meth:`.TuckerTensorTrain.get_minimal_ranks`
-
-        Notes
-        -----
-        See the dense T3-SVD (Algorithm 9) in Appendix A of [1]_.
-
-        References
-        ----------
-        .. [1] Alger, N., Christierson, B., Chen, P., & Ghattas, O. (2026).
-           Tucker Tensor Train Taylor Series.
-           arXiv preprint arXiv:2603.21141.
-           .. __: https://arxiv.org/abs/2603.21141
 
         Examples
         --------

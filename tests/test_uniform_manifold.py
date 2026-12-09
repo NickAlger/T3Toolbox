@@ -106,8 +106,8 @@ def _corrupt(obj, scale=1e3):
 
 
 def _expected_doubled_masks(frame):
-    """Independently build the doubled (tucker_edge_mask, tt_edge_mask) from the BASE ranks + the paper
-    rule (eqs 50-53) -- a different derivation than utv_to_ut3's concat, so the comparison is
+    """Independently build the doubled (tucker_edge_mask, tt_edge_mask) from the BASE ranks + the block
+    rule of the doubled-rank cores -- a different derivation than utv_to_ut3's concat, so the comparison is
     non-circular. Tucker = prefix-pair [down | up]; TT bond = [R-block | L-block] with honest boundaries
     (R0=0, Ri=right_rank_i; Ld=0, Li=left_rank_i)."""
     nD, nU, rL, rR = frame.nD, frame.nU, frame.rL, frame.rR
@@ -681,7 +681,7 @@ def _wrap_ut3(data):
 class TestExactMasks(unittest.TestCase):
     """3b-4c (B): assert EXACT output masks (not just dense), so a too-permissive mask (phantom rank) is
     caught -- the bug class our dense-on-clean-padding tests are blind to. Expected masks are derived
-    independently (frame ranks + the paper rule), so the comparison is non-circular."""
+    independently (frame ranks + the block rule), so the comparison is non-circular."""
     def setUp(self):
         np.random.seed(0)
         import t3toolbox.backend.algebra.utv_operations as utv_operations
@@ -869,7 +869,7 @@ def _wrap_var(vd):
 
 class TestGauge(unittest.TestCase):
     """3b-3: the gauge layer -- orthogonal / oblique gauge projection + gauge_residual / is_gauged,
-    verified against the ragged tv_operations (conditions (48)-(49), Appendix A.3)."""
+    verified against the ragged tv_operations."""
     def setUp(self):
         np.random.seed(0)
         import t3toolbox.backend.algebra.utv_operations as utv_operations

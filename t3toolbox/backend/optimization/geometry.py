@@ -291,8 +291,7 @@ class ManifoldGeometryOps(ValueHashedFields):
     """The fixed-rank T3 manifold geometry on raw ``(tucker_cores, tt_cores)`` data -- the check-free twin
     of :py:data:`t3toolbox.manifold.MANIFOLD`.
 
-    ``frame`` is the orthonormal frame (T4S Algorithm 11, swept left-then-right; the paper sweeps
-    right-then-left -- equivalent frames), ``project`` the gauge projection ``Pi``, ``retract``
+    ``frame`` is the orthonormal frame (swept left-then-right), ``project`` the gauge projection ``Pi``, ``retract``
     the implicit truncated T3-SVD retraction, and ``inner`` the ragged coordinate dot (equal to
     Hilbert-Schmidt on an orthonormal, gauged frame). With a non-empty ``groups`` this is the SF-T3
     geometry: ``precompute`` derives the per-frame companion
@@ -312,7 +311,7 @@ class ManifoldGeometryOps(ValueHashedFields):
             self,
             x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
     ) -> typ.Tuple[
-            typ.Tuple,             # (D, U, L, R) orthonormal frame (Algorithm 11)
+            typ.Tuple,             # (D, U, L, R) orthonormal frame
             typ.Tuple,             # centers (Vc, Hc): each, in the frame's hole at its site, gives the point
     ]:
         """The linearization frame at ``x_cores``, and the centers ``(Vc, Hc)``: the second result of

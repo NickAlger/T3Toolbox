@@ -767,8 +767,7 @@ def t3_inner_product_corewise_transpose(
     """The gradient of ``theta -> <z, Phi(theta)>`` with respect to the raw cores ``theta = core_pair``.
 
     The corewise transpose of the inner product: the frame transpose of ``<z, .>`` at the corewise frame
-    ``(B, G, G, G)`` -- the Section 6.3 substitution ``(U, L, R) -> G`` of Alger et al. (2026), "Tucker
-    Tensor Train Taylor Series" (arXiv:2603.21141), applied to the T3-to-T3 tangent projection. The
+    ``(B, G, G, G)`` -- the substitution ``(U, L, R) -> G`` applied to the T3-to-T3 tangent projection. The
     result has the shapes of ``theta``'s cores (a raw tuple, a gradient -- not a tensor). In the exact
     Riemannian Hessian it is the one-hole of the term ``-<grad f, Phi(theta)>``, whose derivative
     :py:func:`t3_inner_product_corewise_hessian` is. Stack ``C`` on both operands.

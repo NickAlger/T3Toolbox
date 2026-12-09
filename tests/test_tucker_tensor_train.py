@@ -2907,7 +2907,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                                         for r2, r_max in zip(x2.tt_ranks, MAX_TT_RANKS):
                                             self.assertLessEqual(r2, r_max)
 
-                                    # The dense T3-SVD (Algorithm 9) truncates SEQUENTIALLY on the reduced
+                                    # The dense T3-SVD truncates SEQUENTIALLY on the reduced
                                     # tensor, so the rank/error must be checked against the ranks it
                                     # ACTUALLY chose (x2.tucker_ranks / x2.tt_ranks), evaluated using the
                                     # ORIGINAL unfoldings'/matricizations' singular values. This is the

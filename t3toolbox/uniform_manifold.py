@@ -476,7 +476,7 @@ class UT3Tangent(common.ExplicitEquality):
 
         Gauge conditions (needed for the manifold Hilbert-Schmidt inner product / norm to equal the
         coordinate ones; not enforced at construction): ``D_i V_i^T = 0`` (all i) and
-        ``(L_i^L)^T H_i^L = 0`` (i = 0..d-2) -- conditions (47)-(48), Appendix A.3 of Alger et al. (2026).
+        ``(L_i^L)^T H_i^L = 0`` (i = 0..d-2).
         **Per-stack-element bool array** (reduce with ``.all()`` for a single verdict)."""
         return self.gauge_residual <= atol
 
@@ -490,7 +490,7 @@ class UT3Tangent(common.ExplicitEquality):
         The Tucker and TT ranks are (roughly) doubled (masks double via concatenation). With
         ``include_shift=True`` the result represents ``base point + v`` (used by retraction). The uniform
         mirror of :py:meth:`T3Tangent.to_t3`; see
-        :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3` (Appendix A.3.1)."""
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`."""
         tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(
             self.frame.data, self.variations.data, include_shift=include_shift)
         return ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(tucker_mask, tt_mask))
@@ -879,7 +879,7 @@ if jax_available:
 # chart-level choices (frame / gauge projection / retraction + metric); the point lives in the caller. Each
 # method delegates to the 3b backend (utv_operations) and the 2c UT3Frame / UT3Variations, behind
 # the per-element safe-mode preconditions (.all() over the per-stack-element checkers, from 2c-G). See the
-# ragged docstrings for the math (Section 6 + Appendix A.3 of Alger et al. 2026, arXiv:2603.21141).
+# ragged docstrings for the math.
 
 def _ut3_from_data(data) -> ut3.UniformTuckerTensorTrain:  # data = (tk_sc, tt_sc, shape, (tucker_mask, tt_mask))
     return ut3.UniformTuckerTensorTrain(data[0], data[1], data[2], ut3.UT3Masks(*data[3]))
@@ -1017,7 +1017,7 @@ class UniformManifoldGeometry:
     ) -> UT3Tangent:  # gauged tangent at v's frame (a DIFFERENT vector)
         """The gauge projection ``Pi``: raw cotangent -> Riemannian gradient (orthogonal gauge).
 
-        Orthogonally projects ``v``'s variations onto the gauged tangent space (conditions (47)-(48), Appendix A.3).
+        Orthogonally projects ``v``'s variations onto the gauged tangent space.
         Represents a DIFFERENT tangent vector than ``v`` -- the map that turns a bare adjoint ``J^T c`` (with
         ``c = M r``: the misfit's raw gradient) into the Riemannian gradient. For the vector-preserving fix see
         :py:meth:`project_oblique`. **Safe mode** requires ``v``'s frame orthogonal (raises otherwise; skipped under
@@ -1091,8 +1091,8 @@ class UniformManifoldGeometry:
     ) -> ut3.UniformTuckerTensorTrain:  # retracted point on M, at p's frame ranks
         """Retract the step ``p`` to the manifold: shifted doubled-rank embedding, truncated to frame ranks.
 
-        Forms ``base point + p`` and truncates back to ``p``'s frame ranks via the implicit uniform T3-SVD
-        (Algorithm 10). The current point is carried by ``p.frame``, so no separate point argument is needed.
+        Forms ``base point + p`` and truncates back to ``p``'s frame ranks via the implicit uniform T3-SVD.
+        The current point is carried by ``p.frame``, so no separate point argument is needed.
         **Safe mode** requires ``p``'s frame orthogonal (raises otherwise; skipped under ``safety.unsafe()`` /
         a jax trace). ORTH only -- retract is gauge-invariant; minimal rank is a documented caveat."""
         _require_orthogonal_frame(p.frame, 'UniformManifoldGeometry.retract')

@@ -114,9 +114,6 @@ def tv_orthogonal_gauge_projection(
     (:py:func:`~t3toolbox.backend.algebra.sharing.fv_share_tucker_variations`) -- the composition is
     the orthogonal projection onto the TIED gauged tangent subspace, since the tied subspace is
     contained in the gauged one. Default ``None``: unchanged behavior.
-
-    Gauge conditions (47)-(48), Appendix A.3, of Alger et al. (2026), "Tucker Tensor Train
-    Taylor Series" (arXiv:2603.21141).
     """
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     tucker_variations, tt_variations = variations
@@ -165,8 +162,7 @@ def tv_oblique_gauge_projection(
     then the TT variations are made left-perpendicular (compensating through the right cores).
     Stack-aware. Uniform twin: :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection`.
 
-    Enforces the gauge conditions (47)-(48), Appendix A.3, of Alger et al. (2026), "Tucker Tensor
-    Train Taylor Series" (arXiv:2603.21141).
+    Enforces the gauge conditions.
     """
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     tucker_variations, tt_variations = variations
@@ -234,9 +230,6 @@ def tv_to_t3(
     an exact rewrite of each Tucker term). The naive ``[D_g; V_i]`` embedding is NOT tied (the
     ``V_i = S_i^T Ddot`` differ across a group in value, and in shape when the ``nU_i``
     differ). Cf. the SF-ETT tangent representation, Molozhavenko & Rakhuba (2026) Sec. 5.2.
-
-    Equations (49)-(52) and Figure 22, Appendix A.3.1, of Alger et al. (2026),
-    "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
     """
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     tucker_variations, tt_variations = variations
@@ -880,8 +873,7 @@ def tv_retract(
     retracted point's group factors are exactly one shared array per group -- the shared
     manifold's retraction.
 
-    The truncation is the implicit T3-SVD (Algorithm 10) of Alger et al. (2026), "Tucker Tensor
-    Train Taylor Series" (arXiv:2603.21141).
+    The truncation is the implicit T3-SVD.
     '''
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     shifted = tv_to_t3(frame, variations, include_shift=True, shared_data=shared_data)

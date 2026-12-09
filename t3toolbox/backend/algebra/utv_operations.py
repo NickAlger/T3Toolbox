@@ -193,8 +193,8 @@ def utv_to_ut3(
 ):  # -> doubled-rank UniformTuckerTensorTrain .data: (tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))
     """Doubled-rank uniform Tucker tensor train representing a uniform frame-variations tangent vector.
 
-    The uniform mirror of :py:func:`tv_operations.tv_to_t3` (equations (49)-(52) / Figure 22,
-    Appendix A.3.1 of Alger et al. 2026). The Tucker supercore becomes ``[D ; V]`` (concat along the
+    The uniform mirror of :py:func:`tv_operations.tv_to_t3`.
+    The Tucker supercore becomes ``[D ; V]`` (concat along the
     Tucker-rank axis); the TT supercore is the block-bidiagonal embedding, uniform-padded to bonds
     ``rL+rR`` for every core with the **frame-inner ``[R, L]`` bond order** (mirroring the ragged build).
     The doubled rank masks are concatenations of the existing masks (the **#1 trap**: the appended boundary
@@ -314,7 +314,7 @@ def utv_to_ut3(
     tt_supercore = xnp.concatenate(blocks, axis=0)                             # (d,)+ss+(rR+rL, nD+nU, rR+rL)
 
     # ---- Doubled rank masks (HOST numpy; carry K+C from the variation masks). The order respects the
-    # block structure (T4S (49)-(52)): Tucker axis [D | V] = [down | up]; the TT bond is [R | L] (T4S's [Q | P]), so
+    # block structure: Tucker axis [D | V] = [down | up]; the TT bond is [R | L], so
     # the right-chain mask sits in the R block and the left-chain mask in the L block -- the unique
     # concatenation where each diagonal mask multiplies the core block it belongs to. At the two boundary
     # bonds the global "1" sits in the CONTENT block (L at bond 0, R at bond d); the opposite (free) block
@@ -342,7 +342,7 @@ def utv_retract(
     ranks and ``left`` TT ranks read off the frame masks -- via the mask-truncated uniform T3-SVD. The output
     is a UT3 at the frame padded dims (``ut3svd`` truncates by max rank to a fixed shape, so no extra slice
     is needed), one retracted point per stack element. The uniform mirror of
-    :py:func:`tv_operations.tv_retract` (the implicit T3-SVD / Algorithm 10, Alger et al. 2026).
+    :py:func:`tv_operations.tv_retract` (the implicit T3-SVD).
 
     **Varying ranks across ``C``** work for free: the per-``C`` frame ranks are the per-element truncation
     targets. **The ``K`` (tangent) stack:** the frame ranks have stack ``C`` while the shifted UT3 has stack
@@ -383,8 +383,8 @@ def utv_corewise_retract(
 ):  # -> retracted UniformTuckerTensorTrain .data (at the base point's ranks; stack = K + C)
     """Additive (corewise) retraction: ``cores += variations``.
 
-    The uniform mirror of the additive retraction on the corewise frame ``(B, G, G, G)`` (Section 6.3,
-    Alger et al. 2026 -- the ``(U, L, R) -> G`` substitution): recovers the point ``(B, G)`` from the frame
+    The uniform mirror of the additive retraction on the corewise frame ``(B, G, G, G)`` (the
+    ``(U, L, R) -> G`` substitution): recovers the point ``(B, G)`` from the frame
     (``down_tucker_supercore`` and ``left_tt_supercore``, which the corewise frame sets to the single core
     ``G``) and adds the variation supercores, giving a uniform Tucker tensor train at the base point's own
     ranks. Mirrors ``CorewiseGeometry.utv_retract`` / ``corewise.corewise_add`` -- but the uniform supercores are
@@ -454,7 +454,7 @@ def utv_orthogonal_gauge_projection(
     """Orthogonally project the variations onto the gauge-satisfying subspace (the uniform mirror of
     :py:func:`tv_operations.tv_orthogonal_gauge_projection`). Removes the component of each Tucker
     variation parallel to its down-core ``D`` and of each left-interior TT variation parallel to its
-    left-core ``L`` -- the gauge conditions (47)-(48), Appendix A.3 of Alger et al. (2026). The
+    left-core ``L``, which enforces the gauge conditions. The
     represented tangent vector CHANGES (orthogonal, not oblique).
 
     Mask-once up front (the frame and variation padding zeroed), then mask-agnostic einsums vectorized over
@@ -510,7 +510,7 @@ def utv_oblique_gauge_projection(
     forward to the next core (a left-to-right sweep), implemented as an ``xscan`` over ``d`` -- NOT a Python
     loop: an unrolled loop bakes ``d`` copies of the step into the jit graph (compile time superlinear in
     the tensor order ``d``), while a scan compiles the body once. Mask-once up front. Enforces the gauge
-    conditions (47)-(48), Appendix A.3 of Alger et al. (2026)."""
+    conditions."""
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
     tkv, ttv = ufv_masking.ufv_apply_variations_masks(variations_data)
     _tkv0, _ttv0, shape, masks = variations_data

@@ -1,5 +1,5 @@
 """Fit a Tucker tensor train to "apply" probes of a tensor with **deliberately varied ranks**, using
-Riemannian Newton-CG with the **condition-number rank continuation of Section 5.4.1** (T4S, arXiv:2603.21141).
+Riemannian Newton-CG with **condition-number rank continuation**.
 
 What this example adds over ``fit_hilbert_tensor_newton_cg.py``
 --------------------------------------------------------------
@@ -42,7 +42,7 @@ next model would become underdetermined (data divided by manifold dimension fall
 and **select** the rank level with the smallest held-out (validation) error.
 
 ``tau``: this smooth target's conditioning spread across edges is only moderate (~5-8x at the levels
-that matter), so we differentiate edges with ``tau = 3``; the paper's default ``tau = 10`` is more
+that matter), so we differentiate edges with ``tau = 3``; the default ``tau = 10`` is more
 conservative and suited to the wider spreads of random tensors. (Try ``TAU = 10`` below: continuation
 then grows uniformly and matches the uniform sweep.)
 

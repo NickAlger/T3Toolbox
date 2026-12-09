@@ -166,10 +166,7 @@ def t3_orthogonal_representations(
 ]:
     '''Construct frame-variation representations of TuckerTensorTrain with orthogonal frame.
 
-    Sweeping orthogonalization (Algorithm 11) producing the representations (44)-(45), Appendix A.3,
-    of Alger et al. (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141). NOTE: the
-    left/right sweep order here differs from Algorithm 11 (left-then-right vs the paper's
-    right-then-left); the resulting orthogonal representations are equivalent.
+    A sweeping orthogonalization: the Tucker cores down, a left sweep, a right sweep, then the up cores.
     '''
     is_uniform = is_ndarray(x[0])
 

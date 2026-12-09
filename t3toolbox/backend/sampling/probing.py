@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The ``probe`` sampling type: contract a T3 with vectors in all but one mode, giving ``d`` vectors (T4S §6).
+"""The ``probe`` sampling type: contract a T3 with vectors in all but one mode, giving ``d`` vectors.
 
 The probe of a point and of a tangent, their transposes (ambient, corewise, tangent), the corewise forward
 derivative and the corewise Hessian (the exact Hessian's sampling term), each but the ambient transpose one call

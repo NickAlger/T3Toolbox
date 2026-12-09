@@ -2,8 +2,8 @@
 
 A worked example of Riemannian fixed-rank fitting from **symmetric directional derivatives** of the
 all-modes ``apply`` operation -- the derivative analogue of ``examples/fit_hilbert_tensor_newton_cg.py``
-(which fits from ordinary applies). Here we fit with **Manifold Cauchy SGD (MC-SGD)**, the stochastic
-method of the T4S paper (Section 5.3.2): a minibatched, tuning-free Riemannian optimizer. The forward
+(which fits from ordinary applies). Here we fit with **Manifold Cauchy SGD (MC-SGD)**, a minibatched,
+tuning-free stochastic Riemannian optimizer. The forward
 ``T3Tangent.apply`` at the input jet of the line (the Jacobian ``J``) and its transpose ``apply_transpose``
 (``J^T``) drive it, so this is also the end-to-end integration test of the derivative pipeline.
 
@@ -36,7 +36,7 @@ measure on a training set of base points and a held-out validation set, with noi
 
 The method -- Manifold Cauchy SGD (MC-SGD)
 ------------------------------------------
-A first-order stochastic Riemannian method (T4S Section 5.3.2). Each iteration draws a fresh **minibatch
+A first-order stochastic Riemannian method. Each iteration draws a fresh **minibatch
 of base points** ``X`` (a few ``X``, with *all* their directions ``P`` -- base points are the scarce
 resource, directions the cheap one), so the per-step work is a fraction of the full batch. On that
 minibatch it forms the gauged stochastic gradient ``g = Pi J^T r`` (the forward ``Z.apply`` at the jet
@@ -79,14 +79,14 @@ RANK_LEVELS  = (1, 2, 3, 4, 5)     # rank-continuation schedule
 SEED         = 0
 
 # MC-SGD (Manifold Cauchy SGD) knobs -- the Cauchy step is tuning-free, so there is no learning rate.
-# Minibatch = a few base points per step (with ALL their directions P). The paper's rule of thumb is ~10%
+# Minibatch = a few base points per step (with ALL their directions P). A rule of thumb is ~10%
 # of the samples, but with only N_X=10 base points that rounds to a single one, whose gradient is too
-# noisy (it makes the stopping test trigger-happy); 2 base points smooths it enough that the paper's
+# noisy (it makes the stopping test trigger-happy); 2 base points smooths it enough that the
 # default stopping works, while staying a small minibatch. (3+ over-shrinks the epoch and destabilizes.)
 N_X_BATCH    = min(N_X_TRAIN, max(2, N_X_TRAIN // 10))
 MCSGD_MAXITER = 3000               # hard cap (the smoothed-loss criterion normally stops much sooner)
-MCSGD_C_TAU  = 1.0                 # loss-smoothing timescale, in epochs (T4S 5.3.2 default)
-MCSGD_C_T    = 3.0                 # plateau-detection lag, in epochs (T4S 5.3.2 default)
+MCSGD_C_TAU  = 1.0                 # loss-smoothing timescale, in epochs
+MCSGD_C_T    = 3.0                 # plateau-detection lag, in epochs
 
 
 # --------------------------------------------------------------------------------------------------
@@ -150,7 +150,7 @@ def apply_derivative_operator(ww, pp, order, s_vec):
 
 
 # --------------------------------------------------------------------------------------------------
-# Manifold Cauchy SGD (MC-SGD), T4S (arXiv:2603.21141) Section 5.3.2
+# Manifold Cauchy SGD (MC-SGD)
 # --------------------------------------------------------------------------------------------------
 # A tuning-free stochastic Riemannian method. Each iteration:
 #   * draw a fresh minibatch of base points X (a few X, with ALL their directions P -- the cheap,
@@ -174,7 +174,7 @@ def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
     # The stopping signal is the FULL-batch loss, checked once per epoch: a single base point's minibatch
     # loss has too much base-point-to-base-point variance to detect the plateau (it false-triggers early).
     # One full forward (no transpose) per epoch is cheap. We exponentially smooth it (one sample/epoch) and
-    # stop when it stops decreasing -- the paper's tuning-free criterion (T4S 5.3.2), on the clean signal.
+    # stop when it stops decreasing -- a tuning-free criterion, on the clean signal.
     fwd_full, _, _ = apply_derivative_operator(ww, pp, order, s_vec)
     full_loss = lambda Z: 0.5 * float(np.mean((np.asarray(fwd_full(Z)) - b) ** 2))
     a_smooth = 1.0 - np.exp(-1.0 / c_tau)                 # EMA weight, timescale C_TAU epochs

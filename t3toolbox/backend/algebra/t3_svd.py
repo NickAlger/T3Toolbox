@@ -53,12 +53,11 @@ def t3svd(
 ]:
     '''Compute (truncated) T3-SVD of TuckerTensorTrain.
 
-    Implicit T3-SVD (Algorithm 10), Appendix A.2, of Alger et al. (2026), "Tucker Tensor Train
-    Taylor Series" (arXiv:2603.21141) -- the basic algorithm, analogous to Oseledets' TT-SVD.
+    The implicit T3-SVD: the basic algorithm, analogous to Oseledets' TT-SVD.
 
     Orthogonalize, then a single left-to-right truncating sweep. The result is **always left-orthogonal**.
     It is **not** re-tuned to minimal ranks: a hard rank cap can leave a Tucker rank / bond above its
-    structural minimum (non-minimal), exactly as the paper's algorithm does. To reduce to minimal ranks,
+    structural minimum (non-minimal). To reduce to minimal ranks,
     follow with :py:func:`t3_rank_adjustment_sweep` -- the output is left-orthogonal, so
     ``t3_rank_adjustment_sweep(x, 'right_to_left')`` minimizes it; check with
     ``TuckerTensorTrain.has_minimal_ranks``. See ``docs/t3svd_minimal_ranks.md``.
@@ -177,7 +176,7 @@ def _t3svd_shared(
        Output left-orthogonal at the TT caps.
     2. **Collect**: one lossless right sweep (``tt_right_orthogonalize(...,
        return_variation_cores=True)``) yields every mode's center core ``H_i`` of the SAME
-       TT-rounded tensor, simultaneously -- the paper's ``NonOrthCores``.
+       TT-rounded tensor, simultaneously -- Molozhavenko & Rakhuba's ``NonOrthCores``.
     3. **Tucker steps, simultaneous**: singleton modes truncate the SVD of their center's
        up-matricization ``W2_i``; each group truncates ONE SVD of the concatenation
        ``[W2_{i_1} | ... | W2_{i_k}]``, whose singular values ARE the group spectrum ``s_g``

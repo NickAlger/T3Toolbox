@@ -52,8 +52,7 @@ def manifold_dim(
 ) -> int:  # dimension of the fixed-rank (shared-factor) T3 manifold
     """Get the dimension of the fixed rank T3 manifold with a given structure.
 
-    The fixed-rank Tucker tensor train manifold M_{n,r} is described in Appendix A.3 of Alger et al.
-    (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141). With ``sharing`` (one hashable
+    With ``sharing`` (one hashable
     group label per mode), the dimension of the shared-factor submanifold -- Tucker factors tied
     within each group (cf. Molozhavenko & Rakhuba (2026); arbitrary partitions are our extension):
     the minimal-rank reduction is the shared one, and each group contributes ONE Stiefel term
@@ -124,8 +123,7 @@ class T3Tangent(common.ExplicitEquality):
     orthonormal, gauged frame -- see :py:meth:`is_orthogonal` / :py:meth:`is_gauged` and the contract
     catalog; minimal rank is *not* required), with no HS claim.
 
-    A tangent vector is the sum of 2d single-core variation terms -- equation (46), Appendix A.3, of
-    Alger, Christierson, Chen & Ghattas (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
+    A tangent vector is the sum of 2d single-core variation terms (:doc:`/frame_variations`).
 
     Examples
     --------
@@ -302,9 +300,6 @@ class T3Tangent(common.ExplicitEquality):
 
         The Tucker and TT ranks are (roughly) doubled. With ``include_shift=True`` the result
         represents ``base point + v`` (the standard shifted embedding used by :py:meth:`retract`).
-
-        This is the doubled-rank representation of Appendix A.3.1 (equations (49)-(52) and Figure 22)
-        in Alger et al. (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
         """
         cores = tv_operations.tv_to_t3(
             self.frame.data, self.variations.data, include_shift=include_shift,
@@ -477,8 +472,7 @@ class T3Tangent(common.ExplicitEquality):
         This is the *coordinate* inner product; it equals Hilbert-Schmidt on an orthonormal, gauged frame
         (minimal rank is not required). For that semantic -- with the orthogonal/gauge preconditions checked -- use
         :py:meth:`ManifoldGeometry.inner` (or :py:meth:`CorewiseGeometry.inner` for the Euclidean metric).
-        The gauged identity ``<v, v'>_HS = sum_i <V_i, V_i'> + sum_i <H_i, H_i'>`` is Appendix A.3 of
-        Alger et al. (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
+        The gauged identity is ``<v, v'>_HS = sum_i <V_i, V_i'> + sum_i <H_i, H_i'>``.
         """
         self._check_same_tangent_space(other)
         return cw.corewise_stack_dot(
@@ -687,8 +681,7 @@ class T3Tangent(common.ExplicitEquality):
         - ``einsum('...ia,...ja->...ij', D_i, V_i) = 0`` for all i (Tucker variations ⟂ D).
         - ``einsum('...abi,...abj->...ij', L_i, H_i) = 0`` for i = 0..d-2 (TT variations ⟂ L).
 
-        These are the gauge conditions (47)-(48), Appendix A.3, of Alger et al. (2026),
-        "Tucker Tensor Train Taylor Series" (arXiv:2603.21141). **Per-stack-element bool array** (shape =
+        These are the gauge conditions (:doc:`/frame_variations`). **Per-stack-element bool array** (shape =
         variation stack ``K+C``; scalar when unstacked); reduce with ``.all()`` for a single verdict.
         """
         return self.gauge_residual <= atol
@@ -712,9 +705,6 @@ class T3Tangent(common.ExplicitEquality):
 
         This is the bare ``J^(s)`` (no gauge projector ``Pi``); for the Riemannian ``J = J^(s) o Pi``
         compose a gauge projection (e.g. :py:meth:`ManifoldGeometry.project`) yourself.
-
-        See Section 6.2.2 (Algorithms 6-7) of Alger et al. (2026), "Tucker Tensor Train Taylor
-        Series" (arXiv:2603.21141).
 
         Raises
         ------
@@ -788,8 +778,7 @@ class T3Tangent(common.ExplicitEquality):
         ``Y*``). See *Batching & stacking* §11 (``docs/batching_and_stacking.md``) for which mode to use and why.
 
         Bare ``(J^(s))^T`` (no gauge projector): the result is an element of ``X*``, carried in a ``T3Tangent`` at
-        ``frame`` before the projection (the geometry's ``project`` maps it into ``X``). See Section 6.2.3
-        (Algorithm 8) of Alger et al. (2026).
+        ``frame`` before the projection (the geometry's ``project`` maps it into ``X``).
 
         See Also
         --------
@@ -856,9 +845,6 @@ class T3Tangent(common.ExplicitEquality):
         than probing -- a single left-to-right sweep, no right/central sweeps, no per-mode assembly.
         The result is stacked ``W + K + C`` (apply-vector stack ``W`` outer, tangent stack ``K``, frame
         stack ``C`` inner); a plain scalar when there are no stacks.
-
-        See Section 6.2.2 (Algorithms 6-7) of Alger et al. (2026), "Tucker Tensor Train Taylor
-        Series" (arXiv:2603.21141).
 
         Raises
         ------
@@ -1141,8 +1127,7 @@ class ManifoldGeometry:
     (:py:meth:`retract`) -- plus the manifold-only ambient projection and transport. The point lives
     in the caller (or the fitting model), not the geometry; use the module singleton :py:data:`MANIFOLD`.
 
-    See Section 6 and Appendix A.3 of Alger et al. (2026), "Tucker Tensor Train Taylor Series"
-    (arXiv:2603.21141). The corewise counterpart is :py:class:`CorewiseGeometry`.
+    The corewise counterpart is :py:class:`CorewiseGeometry`.
 
     Examples
     --------
@@ -1220,8 +1205,8 @@ class ManifoldGeometry:
     ) -> T3Tangent:  # gauged tangent at v's frame (a DIFFERENT vector)
         """The gauge projection ``Pi``: raw cotangent -> Riemannian gradient (orthogonal gauge).
 
-        Orthogonally projects ``v``'s variations onto the gauged tangent space (the gauge conditions (47)-(48), Appendix
-        A.3). Represents a DIFFERENT tangent vector than ``v``. This is the map that turns a bare adjoint ``J^T c``
+        Orthogonally projects ``v``'s variations onto the gauged tangent space.
+        Represents a DIFFERENT tangent vector than ``v``. This is the map that turns a bare adjoint ``J^T c``
         (with ``c = M r``: the misfit's raw gradient) into the Riemannian gradient. For the vector-preserving gauge fix
         see :py:meth:`project_oblique`.
 
@@ -1300,8 +1285,8 @@ class ManifoldGeometry:
     ) -> t3.TuckerTensorTrain:  # retracted point on M, at p's frame ranks
         """Retract the step ``p`` to the manifold: shifted doubled-rank embedding, truncated to frame ranks.
 
-        Forms ``base point + p`` and truncates back to ``p``'s frame ranks via the implicit T3-SVD
-        (Algorithm 10). The current point is carried by ``p.frame`` (its orthonormal frame), so no
+        Forms ``base point + p`` and truncates back to ``p``'s frame ranks via the implicit T3-SVD.
+        The current point is carried by ``p.frame`` (its orthonormal frame), so no
         separate point argument is needed. It is **second order** on a minimal, numerically full-rank
         frame (it agrees with the exponential map to second order), which is what makes the exact Hessian's
         quadratic model (``fitting.LocalModel`` with ``hessian='exact'``) the objective's second derivative
@@ -1330,8 +1315,8 @@ class ManifoldGeometry:
         ``P_T(grad)``; the residual ``grad - P_T(grad)`` is orthogonal to the tangent space. Requires
         an **orthogonal** ``frame`` (minimal rank is *not* required). For a dense ``grad``, ``method``
         selects the algorithm (same projection): ``'contraction'`` (default, contract against the
-        frames, no SVD) or ``'t3svd'`` (exact T3-SVD then project; expensive). This is the
-        tangent-space projection of Section 6 / Appendix A.3. **Safe mode** enforces the orthogonal
+        frames, no SVD) or ``'t3svd'`` (exact T3-SVD then project; expensive).
+        **Safe mode** enforces the orthogonal
         requirement (raises otherwise); skipped under ``safety.unsafe()`` / a jax trace.
         """
         _require_orthogonal_frame(frame, 'ManifoldGeometry.project_ambient')
@@ -1376,7 +1361,7 @@ class CorewiseGeometry:
     retraction is vector addition in the cores. The corewise gradient is a genuine
     :py:class:`T3Tangent` at this frame -- not a raw tuple. Gauge directions lie in the kernel of the
     pushforward, so the Gauss-Newton Hessian is gauge-singular (fine for Adam / L-BFGS, needs
-    regularization for Newton). Use the module singleton :py:data:`COREWISE`. The §6.3 substitution
+    regularization for Newton). Use the module singleton :py:data:`COREWISE`. The substitution
     ``(U, L, R) -> G`` is exactly this change of frame; the manifold counterpart is
     :py:class:`ManifoldGeometry`.
 

@@ -1253,7 +1253,7 @@ def mc_sgd(
         plateau_lag: int   = 4,      # stop when the smoothed loss rises over this many checks
         use_jit:     bool  = False,  # jit the per-step kernel (gradient + Cauchy step + retract) when jax
 ) -> typ.Tuple[Tangent, dict]:       # (x_cores, stats)
-    """Manifold Cauchy SGD (T4S §5.3.2): minibatch + the tuning-free Cauchy step
+    """Manifold Cauchy SGD: minibatch + the tuning-free Cauchy step
     ``α = ‖g‖² / ‖𝒥g‖²`` -- no learning rate. Intended for the **manifold** geometry (its bounded
     retraction makes the raw Cauchy step stable; on the additive corewise chart use ``adam``). Each step draws a batch
     (``draw(rng)``, which returns a batch of the full batch's kind and jet shape; by default :py:func:`flat_draw`, which

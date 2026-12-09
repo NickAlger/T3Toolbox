@@ -5,7 +5,7 @@
 """The frontend frame/variations classes: ``T3Frame`` (orthogonal frame) + ``T3Variations``.
 
 A (frame, variations) pair is the orthogonal representation of a tangent direction to the
-fixed-rank T3 manifold (T4S Appendix A). ``T3Frame.data = (down, up, left, right) = (D, U, L, R)``, each
+fixed-rank T3 manifold. ``T3Frame.data = (down, up, left, right) = (D, U, L, R)``, each
 store named for the side of its edges that its cores occupy (:doc:`/frame_variations`, "Four rank stores");
 structural validation runs in ``__post_init__``. ``t3_orthogonal_representations`` here returns
 the frontend objects; the same-named backend function (``backend.algebra.fv_conversions``) returns raw data.
@@ -128,9 +128,7 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
     (add, scale, dot product, etc) with the variations, and those core faithfully correspond
     to linear algebra with the N0 x ... x N(d-1) tangent vectors represented by the variations.
 
-    The orthogonal representations (44)-(45) and gauge conditions (47)-(48) are defined in Appendix
-    A.3 of Alger, Christierson, Chen & Ghattas (2026), "Tucker Tensor Train Taylor Series"
-    (arXiv:2603.21141).
+    The orthogonal representations and the gauge conditions: :doc:`/frame_variations`.
 
     See Also
     --------
@@ -363,9 +361,6 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         ``stack_shape``; a scalar when unstacked) -- different base points in a stack can differ; reduce
         with ``.all()`` for a single verdict.
 
-        Orthogonal cores (left/right/up/down) are defined in Appendix A.1 of Alger et al.
-        (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
-
         Examples
         --------
         >>> import numpy as np
@@ -416,9 +411,8 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         drops the redundant rank, staying a valid retraction). So this is a non-enforcing checker;
         ``T3Frame`` does not require minimal ranks at construction.
 
-        Minimal (non-degenerate) ranks and their connection to matricizations and matrix unfoldings
-        are discussed in Appendix A.2 of Alger et al. (2026), "Tucker Tensor Train Taylor Series"
-        (arXiv:2603.21141).
+        Minimal (non-degenerate) ranks and their connection to matricizations and matrix unfoldings:
+        :doc:`/t3svd_minimal_ranks`.
 
         Examples
         --------
@@ -1294,8 +1288,7 @@ def fv_to_t3(
              D0    D1   (V2)   D3
              |     |     |     |
 
-    These are the single-core variation terms summed in equation (46), Appendix A.3, of Alger et al.
-    (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
+    A tangent vector is the sum of these single-core variation terms (:doc:`/frame_variations`).
 
     Parameters
     ----------
@@ -1397,11 +1390,7 @@ def t3_orthogonal_representations(
         - tucker_variations  = (V0, V1, V2, V3)
         - tt_variations     = (H0, H1, H2, H3)
 
-    Implements the sweeping orthogonalization (Algorithm 11), producing the representations
-    (44)-(45), in Appendix A.3 of Alger et al. (2026), "Tucker Tensor Train Taylor Series"
-    (arXiv:2603.21141). NOTE: the left/right orthogonalization sweep order here differs from
-    Algorithm 11 (left-then-right vs the paper's right-then-left); the resulting orthogonal
-    representations are equivalent.
+    Computed by a sweeping orthogonalization: the Tucker cores down, a left sweep, a right sweep, then the up cores.
 
     Parameters
     ----------
