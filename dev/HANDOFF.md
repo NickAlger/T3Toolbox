@@ -22,6 +22,15 @@ says where we are and what is next, and points to where the detail lives. Keep i
   now `backend/base/corewise.py`; which module went where is the table in `dev/archive/backend_folders_2026-12-08/PLAN.md`.
   The documents in `dev/refactor/` and `CLAUDE.md` still write the old flat paths: read a folder into
   them. The CHANGELOG entry for the move belongs to the documentation slice, with the refactor's others.
+- **A simplification arc was opened on 2026-12-08, before P19** (the maintainer's request). **Start at
+  `dev/simplification/README.md`**: it says what was asked, what two survey rounds found, the maintainer's rulings,
+  what is open, the wrong answers found along the way, and how to resume. In brief: the first report minimized the
+  public surface and was corrected (absence of callers is not a reason to cut; code following a clean mathematical
+  specification is the simple code); the second report, `dev/simplification/briefing.html`, reads the internals by
+  that standard. Done in the library that day: the T4S paper's citations removed from the code; a new
+  `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
+  the engine module and tested, with the docs page checked against them. Next: a design session on point, frame and
+  tangent from the mathematics (`dev/simplification/design_point_frame_tangent.md`), then the open questions.
 - **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at

@@ -1,0 +1,97 @@
+# Design session: point, frame, tangent, geometry
+
+_Starting notes, 2026-12-08. Nothing here is decided. This is the first topic of the simplification arc's
+discussion (`README.md`). The facts about today's code are in `survey2/R11_frames_tangents_geometry_inventory.md`._
+
+## Why this comes first
+
+The maintainer: "the cluster of architectural issues around variations, tangents, geometries, and to some extent
+fitting where it connects to these. This whole aspect of the library needs a new look from first principles." And,
+of his own early decision to store the base point's centers as the last left and first right frame cores: "really
+an incorrect grouping of things from a mathematical perspective, and also technically gauge-incorrect. It also
+forces some awkward downstream architecture regarding how tangents and geometries work."
+
+## The idea on the table: type the objects by tangent spaces
+
+The maintainer's observation (2026-12-08): the Jacobian is a map between tangent spaces, not `J: X → Y*`. He asked
+how much of the design trouble would dissolve if the objects were thought through with that typing. What follows
+is the orchestrating session's answer, given in conversation and not yet discussed.
+
+The sampling map is linear on the ambient space of dense tensors; all the nonlinearity is in how the point is
+parametrized. So what the docs call `X` is three spaces:
+
+| Space | What it is |
+|---|---|
+| `E` | dense tensors; `S: E → Y*` is linear |
+| the core space | raw cores `(B, G)`; flat; `π` maps cores to the tensor |
+| `T_x` | the tangent space of the fixed-rank manifold at `x`, a subspace of `E` |
+| the coordinates of a frame `F` | the variations `(V, H)`; `Φ_F` maps them onto `T_x` |
+
+The library's sampling operations are compositions of a few maps between these:
+
+| Operation | Composition |
+|---|---|
+| the value at a point | `S ∘ π` |
+| the Jacobian in a frame, and its transpose | `S ∘ Φ_F`; `Φ_Fᵀ ∘ Sᵀ`, into the dual of the frame's coordinates |
+| the corewise Jacobian, and its transpose | `S ∘ dπ`; `dπᵀ ∘ Sᵀ`, into the dual of the core space |
+| the ambient transpose | `Sᵀ: Y → E*` |
+| the lift (exact Hessian) | the map from a frame's coordinates to raw core directions with `dπ ∘ lift = Φ_F` |
+
+### What it would dissolve
+
+| Conflation in the code today | Under the typing | What it explains |
+|---|---|---|
+| The point is stored in the frame | A frame is a parametrization `Φ_F` of a subspace; the point is a separate thing. At a degenerate point the frame is not a function of the point: any completion will do | the carriers and what follows from them (R11 threads 1 and 8) |
+| `T3Tangent` holds both vectors and covectors | A tangent vector is coordinates modulo gauge: many representatives, one of them gauged. A cotangent vector is a block that annihilates the gauge directions: one representative, no gauge to fix | a transpose's result documented as "an element of `X*`, carried in a `T3Tangent`" |
+| "Project" does two jobs | The oblique projection re-gauges a vector: same vector, gauged coordinates. The orthogonal projection is the Riesz map `T_x* → T_x` in an orthonormal frame, and never takes a vector | the warning that `project` "represents a DIFFERENT tangent vector than `v`" |
+| Inner product and pairing are one function | Pairing a covector with a vector is the coordinate dot and needs no gauge. An inner product of two vectors needs the metric | `inner` demanding gauged operands, and the scale-recording machinery |
+
+And three consequences:
+
+- **Manifold versus corewise** becomes three independent choices over the same set: which coordinates (`Φ_F` or
+  `dπ`), which metric (the Riesz map), which retraction. The corewise frame `(B, G, G, G)` is `dπ` written as a
+  frame, which is why the backend can take the point `(B, G)` in its place.
+- **The local model needs no metric.** `m(c) = f + ⟨g, c⟩ + ½⟨c, Hc⟩` uses only pairings, with `H: T_x → T_x*`. The
+  Gauss-Newton `Jᵀ M J` composes with no Riesz map on the point's side. The metric enters in three places: CG's
+  inner products, the trust-region norm, the stopping test. That Riesz map is the slot a preconditioner goes in
+  (what the experimental tangent metric, `T3FrameWeights`, was reaching for).
+- **`K` and `C` are different in type.** A `K` stack is several vectors in one fibre: they share a frame and can be
+  added. A `C` stack is several base points, each with its own fibre.
+
+On the data side nothing dissolves (`Y*` is flat), but one statement gets simpler: with `ℓ` the loss on `Y*`, `M r`
+is `dℓ` and the `M` in Gauss-Newton is `d²ℓ`, so the sampling layer has the chain rule and no Riesz map, and a
+general loss has an obvious slot. (The orchestrating session's reading; not in the code or the notes.)
+
+### What it would not dissolve
+
+Representation (masks, padding, the uniform layer, jit keys); the readability problems of the Newton loop and the
+engine's entry function; the reference gradient norm at the zero tensor (the typing explains why it is
+gauge-dependent, since there is a cone there and no tangent space, but gives no cheap canonical replacement).
+
+## Questions for the session
+
+1. Where does the point live once a frame holds only orthonormal cores? As a T3, or as coordinates in the frame
+   (the base point is the tangent at its own frame whose only nonzero coordinate is the last TT variation), or both?
+2. What does the optimizer carry between steps: the point, or the pair (frame, coordinates)?
+3. Is a covector a class of its own, or a plain tuple of blocks?
+4. Are "a point given in a frame" and "a tangent vector" one type?
+5. What are a geometry's members, and what does each take? (Today: 87 members across four backend classes, about a
+   third mathematics; R11 thread 6.)
+6. The corewise frame: one form.
+7. `T3Variations` beside `T3Tangent`.
+8. The arrows of plain T3 cores (open; the two exceptions in the maintainer's lean are the carriers).
+9. The `K` stack: keep, by the argument above, or not.
+10. `PackedVectors` (T5 of the briefing) if it comes up.
+
+## Constraints a redesign must respect
+
+Listed with the code sites that impose them in R11's last section: the engine's inputs; jit compile keys; the
+uniform masks; sharing; rank continuation at degenerate points (warm start, no jitter); the exact Hessian; the
+`W + K + C` batch order.
+
+## Notation
+
+`T_p` on every symbol would be a burden. What has to be kept apart is four kinds of object: a point, a frame, a
+vector in a frame's coordinates, and a covector on them. The maps table of `docs/sampling_variables.md`
+(`J: X → Y*`, `Jᵀ: Y → X*`, the core Riesz map `X* → X`) is the coarse version, with `X` standing for all three
+spaces; it would be restated once this is settled.

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The types of the sampling variables: what exists, and one proposed statement</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The types of the sampling variables</h1>
+<p class="meta">For Nick. 2026-12-08. Where the typing is written down today, whether the sources agree, and one proposed statement to become the single source of truth.</p>
+
+<p class="ask"><strong>What I need from you:</strong> check section 2 line by line, since it would become the reference, and answer the three questions in section 4.</p>
+
+<h2>Summary</h2>
+<p>There is a source of truth for half of the typing and none for the other half. A variable's type has two factors. The <em>order factor</em> (a jet or a dual jet, and for the outputs the data space) is declared in the engine's docstring table and is tested: the test reads that table and checks how each variable transforms. The <em>network factor</em> (which edge, which basis, and which way it travels relative to the arrow) is decided, but written only in archived dev notes and in the matcher arc's prototype; nothing in the library or the docs states it. The two layers do not contradict each other. One older rule in the archived notes contradicts the arrows and was superseded with your agreement on 2026-11-15; it is still written in two files.</p>
+
+<h2>1. Where the typing is written today</h2>
+<table>
+<thead><tr><th>Source</th><th>What it states</th><th>Standing</th></tr></thead>
+<tbody>
+<tr><td>Module docstring of <code>backend/sampling/sampling_variables.py</code>: the column "Type" of the variable table, and the paragraph "The types"</td><td>The order factor and the exterior spaces, in five words: <code>P</code>, <code>P* flipped</code>, <code>Y*</code>, <code>Y flipped</code>, <code>X*</code></td><td>In the library, and tested. <code>tests/test_sampling_typed.py</code> reads the table from the docstring and checks every variable under a rescaling of the jet variable and under a change of basis of the mode spaces. It passes today (4 tests, 459 subtests).</td></tr>
+<tr><td><code>docs/glossary.md</code>, Symbols</td><td>What <code>P</code>, <code>P*</code>, <code>V_i</code>, <code>X</code>, <code>X*</code>, <code>Y*</code>, <code>Y</code>, <code>M</code> are</td><td>Public docs. Agrees with the engine's table.</td></tr>
+<tr><td><code>dev/archive/graded_messages_2026-12-05/TYPE_CATALOG.md</code> §8 to §10</td><td>The arrows: your picture of 05:20, the legs of the frame cores, and the convention</td><td>The convention is recorded as decided and firm (target decision 9.5). The <code>L</code> and <code>R</code> rows are yours; <code>D</code>, <code>U</code>, <code>V</code>, <code>H</code> are Claude's continuation, confirmed numerically but with no record that you confirmed them.</td></tr>
+<tr><td>The same file, §2; and <code>SAMPLE_VARIABLES.md</code> §7, first rule</td><td>"The letter gives the variance: <code>mu</code> and <code>xi</code> are vectors, <code>nu</code> and <code>eta</code> covectors"</td><td><strong>Superseded.</strong> §8 corrects it: on an internal edge, vector or covector is a choice of orientation, not a fact. You agreed ("I agree with the first rule change, this is right"). Under the arrows <code>nu</code> and <code>eta</code> are plain. The old sentence is still in both files.</td></tr>
+<tr><td><code>dev/validator/prototype/duality/arrows.py</code> and <code>dev/validator/survey/I_duality_lint.md</code> §1</td><td>The network factor as data: ten core rows, the blocks, the exterior names, and one rule that gives a variable's leg from its name</td><td>A prototype for the matcher arc's planned duality lint. It checks every row of the engine's graph against the step functions' contraction strings.</td></tr>
+<tr><td><code>dev/refactor/09_DECISIONS.md</code>, A9; matcher ruling 10</td><td>The arrows of plain T3 cores (the base point)</td><td><strong>Open.</strong> Two options recorded as a lean. Ruling 10: "plain T3 cores have no arrow convention yet".</td></tr>
+<tr><td><code>docs/sampling_variables.md</code> (new today)</td><td>Nothing about types; it points to the engine's table for shapes</td><td>I left types out because of the contradiction above.</td></tr>
+</tbody>
+</table>
+
+<h2>2. The proposed statement</h2>
+<p>Everything below is collected from the sources above; nothing is new. A variable is an element of (a space of the network) ⊗ (a space of jets).</p>
+
+<h3>2.1 The arrow convention</h3>
+<p>An arrow shows the way a vector travels: out of a plain index and into a dual index. Written as a sign on each leg of an array: <code>−</code> where the arrow leaves the array (a plain index), <code>+</code> where it enters (a dual index). A contraction is well typed when its two ends are the same edge in the same basis with opposite signs. On an internal edge an object is neither plain nor dual in itself: it is plain for what it points towards and dual for what it points away from. Plain and dual have a definite meaning only at the exterior.</p>
+<p>Every arrow of a frame points away from its store, towards the hole. As a map from its <code>+</code> legs to its <code>−</code> leg, every frame core <code>M</code> satisfies <code>M Mᵀ = I</code>: the arrows are the orthogonality conditions.</p>
+
+<h3>2.2 The legs of the cores</h3>
+<table>
+<thead><tr><th>Core</th><th>Layout</th><th>Legs, with sign</th><th>Orthonormal over</th><th>Whose row</th></tr></thead>
+<tbody>
+<tr><td><code>L[i]</code></td><td><code>(rL_i, nD_i, rL_(i+1))</code></td><td>bond <code>i</code> in <code>L</code> <code>+</code>; Tucker in <code>D</code> <code>+</code>; bond <code>i+1</code> in <code>L</code> <code>−</code></td><td>left bond and Tucker</td><td>yours</td></tr>
+<tr><td><code>R[i]</code></td><td><code>(rR_i, nD_i, rR_(i+1))</code></td><td>bond <code>i</code> in <code>R</code> <code>−</code>; Tucker in <code>D</code> <code>+</code>; bond <code>i+1</code> in <code>R</code> <code>+</code></td><td>Tucker and right bond</td><td>yours</td></tr>
+<tr><td><code>D[i]</code></td><td><code>(nD_i, N_i)</code></td><td>Tucker in <code>D</code> <code>−</code>; mode <code>+</code></td><td>mode</td><td>continuation</td></tr>
+<tr><td><code>U[i]</code></td><td><code>(rL_i, nU_i, rR_(i+1))</code></td><td>bond <code>i</code> in <code>L</code> <code>+</code>; Tucker in <code>U</code> <code>−</code>; bond <code>i+1</code> in <code>R</code> <code>+</code></td><td>both bonds</td><td>continuation</td></tr>
+<tr><td><code>V[i]</code>, <code>Vc[i]</code> (in the Tucker hole)</td><td><code>(nU_i, N_i)</code></td><td>Tucker in <code>U</code> <code>+</code>; mode <code>+</code></td><td></td><td>continuation</td></tr>
+<tr><td><code>H[i]</code>, <code>Hc[i]</code> (in the TT hole)</td><td><code>(rL_i, nD_i, rR_(i+1))</code></td><td>bond <code>i</code> in <code>L</code> <code>+</code>; Tucker in <code>D</code> <code>+</code>; bond <code>i+1</code> in <code>R</code> <code>+</code></td><td></td><td>continuation</td></tr>
+</tbody>
+</table>
+<p><code>D_dot</code> and <code>L_dot</code> have the legs of <code>D</code> and <code>L</code>. A block has the legs of the core it stands for with every sign flipped: <code>V_tilde</code> is flip(<code>V</code>), <code>H_tilde</code> flip(<code>H</code>), <code>V_tilde_dot</code> flip(<code>D</code>), <code>H_tilde_dot</code> flip(<code>L</code>). A hole has every arrow entering: it is a vector of the space of the cores (<code>X</code>), and its block, with every arrow leaving, a covector of it (<code>X*</code>).</p>
+
+<h3>2.3 The network factor of a variable, from its name</h3>
+<p>One rule. The letter gives the edge and the usual basis. <strong>A name with no basis travels with the arrows: its leg is <code>−</code>. A name that carries a basis travels against them: its leg is <code>+</code>.</strong> The grade does not change the leg.</p>
+<table>
+<thead><tr><th>Leg</th><th>Variables</th></tr></thead>
+<tbody>
+<tr><td>bond in <code>L</code>, <code>−</code></td><td><code>mu</code>, <code>mu_dot</code>, <code>mu_tilde</code>, <code>mu_tilde_dot</code></td></tr>
+<tr><td>bond in <code>L</code>, <code>+</code></td><td><code>nu_L</code>, <code>nu_L_dot</code>, <code>nu_L_tilde</code>, <code>nu_L_tilde_dot</code></td></tr>
+<tr><td>bond in <code>R</code>, <code>−</code></td><td><code>nu</code>, <code>nu_tilde</code></td></tr>
+<tr><td>bond in <code>R</code>, <code>+</code></td><td><code>mu_R_dot</code></td></tr>
+<tr><td>Tucker in <code>D</code>, <code>−</code></td><td><code>xi</code>, <code>xi_dot</code>, <code>xi_tilde</code>, <code>xi_tilde_dot</code></td></tr>
+<tr><td>Tucker in <code>D</code>, <code>+</code></td><td><code>eta_D</code>, <code>eta_D_dot</code>, <code>eta_D_tilde</code>, <code>eta_D_tilde_dot</code></td></tr>
+<tr><td>Tucker in <code>U</code>, <code>−</code></td><td><code>eta</code>, <code>eta_tilde</code></td></tr>
+<tr><td>Tucker in <code>U</code>, <code>+</code></td><td><code>xi_U_dot</code></td></tr>
+<tr><td>mode, <code>−</code> (plain: points into the network)</td><td><code>w</code>; the seeds <code>w_tilde</code> and <code>JtJp_seed</code></td></tr>
+<tr><td>mode, <code>+</code> (dual: points out of the network)</td><td><code>z</code>, <code>y</code>, <code>r</code>, <code>Jp</code></td></tr>
+</tbody>
+</table>
+<p>A worked check, <code>mu[i+1] = mu_term(mu[i], L[i], xi[i])</code>: <code>mu[i]</code> leaves on bond <code>i</code> in <code>L</code> (<code>−</code>) and enters <code>L[i]</code> there (<code>+</code>); <code>xi[i]</code> leaves on the Tucker edge in <code>D</code> (<code>−</code>) and enters <code>L[i]</code> there (<code>+</code>); what comes out is <code>L[i]</code>'s remaining leg, bond <code>i+1</code> in <code>L</code>, <code>−</code>: the type of <code>mu[i+1]</code>.</p>
+<p>For <code>apply</code> and <code>entries</code> the outputs and the seed have no mode edge. On a corewise point there is one basis per edge and the names carry none; the point <code>(B, G)</code> is read as <code>(D, L)</code>.</p>
+
+<h3>2.4 The order factor and the exterior, from the name</h3>
+<table>
+<thead><tr><th>The engine's word</th><th>Which variables</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>P</code></td><td>every plain and dot variable on an edge</td><td>a jet: slot <code>k</code> is the coefficient of <code>s^k</code></td></tr>
+<tr><td><code>P* flipped</code></td><td>every tilde and tilde-dot variable on an edge</td><td>a dual jet, stored reversed along every jet axis: slot <code>k</code> holds coefficient <code>n − k</code></td></tr>
+<tr><td><code>Y*</code></td><td><code>z</code>, <code>y</code>, <code>r</code>, <code>Jp</code></td><td>the measurements: probe <code>P ⊗ V_i*</code> per mode, apply <code>P</code>, entries <code>ℝ</code></td></tr>
+<tr><td><code>Y flipped</code></td><td><code>w_tilde</code>, <code>JtJp_seed</code></td><td>an element of the predual <code>Y</code> (probe <code>P* ⊗ V_i</code>, apply <code>P*</code>, entries <code>ℝ</code>), stored flipped</td></tr>
+<tr><td><code>X*</code></td><td>the blocks; <code>g</code>, <code>JtJp</code>, <code>Kp</code></td><td>a covector of the core coordinates, before any projection; no jet axes</td></tr>
+</tbody>
+</table>
+<p>The two layers agree at the exterior: <code>z</code> has a dual mode leg and is in <code>P ⊗ V_i*</code>; the seed has a plain mode leg and is in <code>P* ⊗ V_i</code>.</p>
+
+<h3>2.5 The maps</h3>
+<table>
+<thead><tr><th>Map</th><th>Type</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>the sampling map and its derivative</td><td><code>S: X → Y*</code>, <code>J: X → Y*</code></td><td></td></tr>
+<tr><td>the transpose</td><td><code>Jᵀ: Y → X*</code></td><td>takes <code>c</code> in <code>Y</code>; applies no metric</td></tr>
+<tr><td>the data metric</td><td><code>M: Y* → Y</code></td><td>the only Riesz map in the sampling layer, applied in one step (<code>w_tilde_step</code>) together with the flip</td></tr>
+<tr><td>the flip</td><td><code>P* → P*</code> in other coordinates</td><td>not a Riesz map: a storage convention, so that the adjoint recurrences are the forward products</td></tr>
+<tr><td>the core Riesz map</td><td><code>X* → X</code></td><td>the identity on arrays; applied outside the engine, before the gauge projection</td></tr>
+</tbody>
+</table>
+
+<h2>3. What I checked today</h2>
+<table>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>The order factor: the test of the engine's type column</td><td>Passes: 4 tests, 459 subtests.</td></tr>
+<tr><td>The network factor: the prototype's arrow check, run on a scratch copy with its file paths updated for the backend's folders (the prototype itself predates the move and no longer runs as it stands)</td><td>264 of the engine's 274 graph rows check with no violation, over 509 contraction terms. The other 10 rows all involve <code>JtJp_seed</code>, a name added on 12-07 that the prototype does not know. Given the seed's declaration, they agree on its leg and order factor and differ only in the prototype's own bookkeeping of grades. Its 11 seeded mistakes are still caught.</td></tr>
+<tr><td>The rule of 2.3 against the engine's declared graph</td><td>I worked the plain rows by hand from the graph (<code>mu</code>, <code>nu</code>, <code>eta</code>, <code>eta_D</code>, both routes of <code>z</code>): every contraction joins a <code>−</code> with a <code>+</code> on the same edge and basis.</td></tr>
+</tbody>
+</table>
+
+<h2>4. Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Are the four rows of 2.2 marked "continuation" (<code>D</code>, <code>U</code>, <code>V</code>, <code>H</code>) right? They follow from "away from the store, towards the hole": <code>D</code> and <code>U</code> satisfy <code>M Mᵀ = I</code> along their arrows (checked numerically in the archive's script), and the holes <code>V</code> and <code>H</code> have every arrow entering. But the record has your word only for <code>L</code> and <code>R</code>.</td><td>Confirm them.</td><td></td><td>None yet; they are in no library file.</td></tr>
+<tr><td>2</td><td>Where does the single statement live?</td><td>A section "Types" on <code>docs/sampling_variables.md</code>, holding section 2 of this page. The engine's docstring keeps its tested table and points to the page for the meaning. The design note stops naming the archived page as the reference for types. The archive is left as it is.</td><td>Make it data in the library now: a table of legs beside the engine's shape table, with the arrow check as a test in the suite. That is the matcher arc's planned duality lint brought forward: about 100 lines of declarations and 300 of checker. It would make the network factor tested, as the order factor already is.</td><td>Low either way.</td></tr>
+<tr><td>3</td><td>The arrows of plain T3 cores (the base point) are undecided. Your lean was "bottom to top and left to right, so that all edges point towards the last TT core", with the last <code>L</code> core and the first <code>R</code> core as exceptions.</td><td>Leave it open here: the statement covers frames, tangents and the engine, where it is decided. Those two exceptions are the carriers, so this question belongs with the design of point and frame, where they may stop being exceptions.</td><td>Decide it now.</td><td>None.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
