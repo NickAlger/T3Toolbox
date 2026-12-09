@@ -166,3 +166,19 @@ Thinking about the placement of the inner product has convinced me."):
   predicates; the point as a T3 and as a tangent (`centers / 2d`) on the point at a frame.
 - Not yet verified: that one geometry object can serve ragged and uniform data under `jit` once frames and tangents
   carry their own masks (today the uniform geometry holds them because the optimizer's state is bare supercores).
+
+### 2026-12-09: the oblique projection, and whether tangents are gauged
+
+What the oblique projection is: on tangent vectors, the identity; on coordinates, the map to the gauged
+representative of the same vector. Its type is `(frame, coordinates) → coordinates`. Checked: with gauged
+coordinates the `2d` slot terms of a vector are mutually orthogonal as tensors (largest cosine 6e-16), and ungauged
+they are not (0.59). So the gauge conditions are what make the slots an orthogonal decomposition of the tangent
+space, and the operation resolves a vector into its components in it. The orthogonal projection, by contrast, is not
+well defined on vectors (two coordinate arrays of one vector gave vectors 68% apart); it is well defined on
+covectors, where it is the Riesz map. The two projections are not variants of one thing.
+
+**The maintainer's lean** (against the orchestrating session's recommendation of a gauged invariant): a tangent may
+hold any coordinates. "We should only enforce preconditions for the operations that need them. A lot of tangent
+operations (addition, scaling, etc) can be done regardless of gauge." The oblique projection lives as a method on
+the tangent. Its name (`project_oblique` names the mechanism and suggests the vector changes) is to be looked at
+with the other renames.
