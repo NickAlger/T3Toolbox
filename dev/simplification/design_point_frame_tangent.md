@@ -204,3 +204,19 @@ so it gauges its operands in the same way.
 Checked: the coordinate dot with neither operand gauged, with one, and with both gave 6.54, 6.29 and 4.901039
 against a true value of 4.901039. One oblique projection costs 3.5 ms at `d = 8`, `N = 200`, ranks 20, independent
 of the number of samples.
+
+**Confirmed, with a caveat** (the maintainer): equality of two tangents (`allclose`) compares the vectors, gauging its
+operands as `inner` does. To do when this is built: check every caller, the test suite in particular, that none
+assumes the opposite. Where a test compares two tangents, consider what the test is for and choose between the
+tangents' `allclose` and a comparison of the data arrays accordingly; some tests may be comparing data arrays where a
+gauge-independent quantity is what they mean. (The first survey's test lane counted such comparisons:
+`survey/lane_K_tests.md`.)
+
+### 2026-12-09: the corewise frame (under discussion)
+
+The maintainer's lean: the corewise frame is the array tuple `(B, G)`, consistently throughout the library. Unsure:
+the class structure (he does not want to duplicate the frame and tangent classes for corewise); what the gauge of
+the cores in a corewise frame is; in what sense a frame makes sense in another metric. His weighing: the corewise
+geometry is much less important than the manifold one, "basically a hack" that lets the fitting machinery switch
+between the two; but there is value in making concrete a corewise tangent as a sum of T3s, each the base with one
+core switched.
