@@ -152,3 +152,17 @@ the tensor's input coordinates: `rescale_coordinates`, `unscale_coordinates` and
 (about 75 identifier uses), beside its use in docstrings in the new sense ("coordinate inner product"). One of the
 two needs a qualifier ("frame coordinates" against "input coordinates") or another word. Size of the rename, for
 reference: "variation" occurs about 2,400 times in the library, 1,550 in the tests and 1,200 in the docs.
+
+### 2026-12-09: where operations live
+
+**Decided** (the maintainer: "I agree with the organization in the table, and reaffirmed the value of the singletons.
+Thinking about the placement of the inner product has convinced me."):
+
+- What is determined by the data belongs on the data; what is a choice of structure belongs to the geometry.
+- A geometry is three choices: which coordinates (how a frame is put at a point), which metric (inner product, norm,
+  and the Riesz map from cotangent to tangent), which retraction. The geometry objects stay as the owners of those
+  operations, with the point passed explicitly, in the manner of Manopt's `M.retr(x, v)` and `M.inner(x, u, v)`.
+- On the data: sums and multiples, the pairing of a cotangent with a tangent, `to_t3` and `to_dense`, the gauge
+  predicates; the point as a T3 and as a tangent (`centers / 2d`) on the point at a frame.
+- Not yet verified: that one geometry object can serve ragged and uniform data under `jit` once frames and tangents
+  carry their own masks (today the uniform geometry holds them because the optimizer's state is bare supercores).
