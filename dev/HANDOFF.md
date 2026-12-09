@@ -39,7 +39,9 @@ says where we are and what is next, and points to where the detail lives. Keep i
   Settled in conversation after the plan was written: the sampling engine is restated on the frame's own stores, with
   no entry or core that exists only because of the carriers (SPEC section 5; its new graph table is to be shown to
   the maintainer before the engine is changed); one `MANIFOLD` and one `COREWISE` serve ragged and uniform data, with
-  mixed-layer calls refused and the rule stated by `typ.overload` pairs. Next: his review of the plan's open
+  mixed-layer calls refused and the rule stated by `typ.overload` pairs. The arc is also the trial of new docstring
+  guidelines, scoped to it (`dev/simplification/design/DOCSTRING_GUIDELINES.md`; the plan's section "Docstrings in
+  this arc"; two trial runs in `dev/simplification/docstring_trial/`). Next: his review of the plan's open
   decisions, then the build, slice by slice. After that, the arc's other open questions (the README).
 - **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four

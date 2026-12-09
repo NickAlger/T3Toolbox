@@ -43,6 +43,7 @@ is for reading. No code is built until you have reviewed it.</p>
 <a href="#found">What the code said</a>
 <a href="#engine">The engine</a>
 <a href="#build">Build order</a>
+<a href="#docstrings">Docstrings</a>
 <a href="#risks">Risks</a>
 <a href="#decisions">Decisions</a>
 </nav>
@@ -219,6 +220,24 @@ that the change of meaning and the change of index are never in one commit.</p>
 <p>This is several days of implementer-and-reviewer work, slices 2 to 6 being the bulk. It is the size you said you
 would pay for; I flag it because it is larger than the session suggested.</p>
 
+<h2 id="docstrings">Docstrings in this arc</h2>
+<p>Much of what the slices touch is documentation (about 60% of the ragged frontend's lines), and the API
+documentation is due an overhaul in a later arc. So this arc is the trial of new docstring guidelines:
+<a href="DOCSTRING_GUIDELINES.md">DOCSTRING_GUIDELINES.md</a> (draft 6), written as aims and ideas to draw on. They
+apply to docstrings written or rewritten in this arc only. Afterwards you adjust them or move them to the contributor
+docs.</p>
+<table>
+<thead><tr><th>In each slice</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>The brief points the implementer at the guidelines, and at the signature and doctest style pages.</td><td>The guidelines place the types in the signature and the examples under doctest.</td></tr>
+<tr><td>The signature comments of a function whose docstring is written are part of the work: where one is missing or unclear, the writer works out what it should say and fixes it.</td><td>Your ruling. In two trial runs writers noted such comments and left them, so the brief asks for it.</td></tr>
+<tr><td>No numpydoc section headings: plain paragraphs and short lists.</td><td>Your ruling, as a trial.</td></tr>
+<tr><td>The reviewer of a slice reads its docstrings for four things the trial runs got wrong: a paragraph packed with several facts; a recommended function that is not a link; a sentence that became false when an older one was shortened; an argument the signature does not explain and the docstring does not mention.</td><td>These survived both drafts of the guidelines that were tried. See <a href="../docstring_trial/trial_report_run2.html">the second run</a>.</td></tr>
+</tbody>
+</table>
+<p>Four questions from the second run are still open with you (worked examples beside the guidelines; where the
+example goes; the base draft; signature fixes in the brief, which this section assumes).</p>
+
 <h2 id="risks">Risks and what is not yet known</h2>
 <table>
 <thead><tr><th>Risk</th><th>State</th><th>How it is handled</th></tr></thead>
@@ -241,7 +260,7 @@ would pay for; I flag it because it is larger than the session suggested.</p>
 <tr><td>3</td><td>The names. <code>T3BasePoint</code>; <code>riesz</code>; <code>gauged()</code>; <code>coordinate_dot</code>, <code>coordinate_norm</code>; <code>pair</code>; <code>pushforward</code>; <code>T3CorewiseTangent</code>, <code>T3CorewiseCotangent</code>.</td><td>These. "Base point" is the library's existing phrase; <code>riesz</code> is your word for the map.</td><td>Yours. Candidates I passed over: <code>T3PointAtFrame</code>, <code>T3FramedPoint</code>; <code>sharp</code>; <code>to_gauged</code>; <code>dot</code>.</td><td>A rename, before release.</td></tr>
 <tr><td>4</td><td><strong>Decided 2026-12-09.</strong> One <code>MANIFOLD</code> for ragged and uniform data, or four singletons as today?</td><td colspan="3">One: it is the same mathematical operation on the represented tensors. Every argument of a call is of one layer and the result is of that layer; a mixed call raises with a message naming the conversion. No promotion for now. Each method states the rule with a <code>typ.overload</code> pair (available on every supported Python), and a test exercises the refusal. <code>inner</code> takes two tangents only. The two arguments that exist on one layer (<code>zero_padding=</code>, <code>method=</code>) raise on the other.</td></tr>
 <tr><td>5</td><td><code>T3Frame.allclose</code> today asks "the same point, in any gauge". A frame now holds no point.</td><td>It compares the cores. "The same point" is <code>x.to_t3().allclose(y.to_t3())</code> on base points. 13 test sites change.</td><td>Remove <code>allclose</code> from the frame, so that no call silently changes meaning.</td><td>Low.</td></tr>
-<tr><td>6</td><td>The local model maps its input coordinates before applying <code>J</code>. With which map?</td><td>The one that keeps the vector (the oblique projection, then the tied pass when shared). No change on gauged input, and right for a backend user who passes ungauged coordinates.</td><td>No map: <code>J p</code> does not depend on the gauge. Saves one projection per CG matrix-vector product; the exact-Hessian path and shared models would then state gauged, tied input as a caveat.</td><td>Low: one call in five methods.</td></tr>
+<tr><td>6</td><td>The local model applies the orthogonal projection <code>Π</code> to its input coordinates before <code>J</code>, as in <code>Π Jᵀ M J Π p = −Π Jᵀ M r</code>. On a vector that is a type error: <code>Π p</code> is another vector unless <code>p</code> is gauged. (Revised 2026-12-09 after your question; the reasoning is in the session record.)</td><td>No input map on the Gauss-Newton path: the operator is <code>Π Jᵀ M J</code>, the Riesz map after <code>Jᵀ M J</code>. <code>J p</code> does not depend on the representative, so it is right in any gauge, and it saves one projection per CG matrix-vector product. On CG's own iterates nothing changes: they are gauged, and there <code>Π</code> is the identity. Where a formula does need a gauge (the exact-Hessian path, to be checked) or a tied input (sharing), the input goes through the gauge map that keeps the vector.</td><td>Gauge every input with the vector-preserving map (what this page first recommended): same numbers, one projection more per product. Or keep <code>Π</code> on the input and document that the model acts on <code>Π p</code>.</td><td>Low: one call in five methods.</td></tr>
 <tr><td>7</td><td>Raw Gaussian coordinates at a frame are drawn today with <code>COREWISE.randn(frame)</code> (69 uses), which the design retypes.</td><td><code>T3Tangent.randn(frame)</code> and <code>T3Cotangent.randn(frame)</code>: standard normal coordinates, beside <code>zeros</code> and <code>unit</code>. <code>MANIFOLD.randn(x)</code> remains the Gaussian vector in the metric.</td><td>No constructor; <code>from_vector</code> with a normal vector. Avoids two things called <code>randn</code>.</td><td>Low.</td></tr>
 <tr><td>8</td><td>Members that are one-line aliases of another public member: the tangent's copies of frame members (<code>is_orthogonal</code>, <code>minimal_ranks</code>, <code>has_minimal_ranks</code>, <code>has_numerically_minimal_ranks</code>, <code>tangent_space_dimension</code>, <code>structure</code>); <code>zeros_like</code>, <code>randn_like</code>; <code>T3Frame.random_orthogonal_like</code>; <code>MANIFOLD.random_orthogonal</code>, <code>.randn_like</code>.</td><td>Remove the tangent's copies (one home: the frame). Keep the rest; they are constructors, not duplicates of a fact.</td><td>Keep all, or strike more. This is yours: removing is not my call alone.</td><td>Low either way.</td></tr>
 <tr><td>9</td><td>"Coordinates" will name the arrays in a frame's slots. <code>rescale_coordinates</code>, <code>unscale_coordinates</code> use the word for the tensor's input coordinates (about 75 uses).</td><td>Rename those two to <code>rescale_modes</code>, <code>unscale_modes</code> in the last slice.</td><td>Keep them, and say "frame coordinates" where it matters. Or choose another word for the slot arrays.</td><td>A rename.</td></tr>
@@ -261,6 +280,7 @@ the cotangent uses the tangent's names for its <code>K</code> stack.</p>
 <tr><td><code>UNIFORM_COREWISE.project</code> zeroes the padding; its ragged twin is the identity.</td><td><code>uniform_manifold.py</code></td></tr>
 <tr><td><code>_DIRECTION_MASKS</code> is defined and never read; the uniform transposes re-mask outputs the engine has already masked.</td><td><code>sampling_variables.py:772</code>; <code>utv_sampling.py</code></td></tr>
 <tr><td>Two docs pages show a stale argument order for the transposes.</td><td>lane M1, section 3.1</td></tr>
+<tr><td>A docs page describes a flag <code>sum_over_probes</code> with default <code>False</code>; the library's flag is <code>sum_over_samples</code>, default <code>True</code>, and the other name occurs nowhere in the code.</td><td><code>docs/batching_and_stacking.md</code> lines 86, 158, section 11</td></tr>
 <tr><td>The frontend geometry's pytree rebuilds <code>ManifoldGeometry()</code>, so today's <code>geometry is MANIFOLD</code> lookups fail after a jit round trip.</td><td><code>manifold.py:1566</code>; removed by slice 6</td></tr>
 </tbody>
 </table>
@@ -273,6 +293,8 @@ the cotangent uses the tangent's names for its <code>K</code> stack.</p>
 <tr><td><a href="lanes/">lanes/M1 … M6</a></td><td>the six mapping reports: one row per member, the gaps, the indexing sites with <code>file:line</code></td></tr>
 <tr><td><code>lanes/m3/</code>, <code>lanes/m5/</code></td><td>the numerical checks behind this page</td></tr>
 <tr><td><a href="../design_point_frame_tangent.md">design_point_frame_tangent.md</a></td><td>the record of the session's decisions</td></tr>
+<tr><td><a href="DOCSTRING_GUIDELINES.md">DOCSTRING_GUIDELINES.md</a></td><td>the docstring guidelines on trial in this arc</td></tr>
+<tr><td><a href="../docstring_trial/">../docstring_trial/</a></td><td>the two trial runs on three functions, with a page for each</td></tr>
 </tbody>
 </table>
 

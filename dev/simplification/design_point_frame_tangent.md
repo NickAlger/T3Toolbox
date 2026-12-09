@@ -366,3 +366,45 @@ merge:
   refusal.
 - `inner` stays the metric on the tangent space; a tangent against a dense tensor is a different function.
 
+### 2026-12-09: the projection `Π` in the Gauss-Newton system, typed
+
+The maintainer's question: if `Π` is the Riesz map `T* → T`, then `Π²` is undefined, and in
+`Π Jᵀ M J Π p = −Π Jᵀ M r` the factor `Π p` is malformed for `p ∈ T`. Both observations are right. Worked out by
+reasoning from facts checked earlier in this record; not run numerically.
+
+Coordinates `X` with the coordinate dot. `N = ker Φ_F` (gauge directions); `G` the gauged subspace; `N⊥` where
+covectors live. `G ≠ N⊥` (checked earlier: `Jᵀ y` is not gauged). Two projectors onto `G`: `Π`, orthogonal (kernel
+`G⊥`), and `P`, oblique (kernel `N`), the map that keeps the vector. `A = J Φ_F` kills `N`, so `A P = A`.
+
+- `Π` restricted to `N⊥` is the Riesz map. As a matrix on `X` it is an orthogonal projector, and `Π² = Π` holds
+  there. With `Q` an orthonormal basis of `G`, `Π = Q Qᵀ`: `Qᵀ: T* → R^m`, `Q: R^m → T`. The typed content of
+  `Π² = Π` is `P Π = Π`: the Riesz map returns gauged coordinates. `Π` and `P` agree on `G`.
+- The typed normal equations are `Π Aᵀ M A p = −Π Aᵀ M r`, with no map on the input: `A p` does not depend on the
+  representative. The operator is self-adjoint in the Hilbert-Schmidt inner product, which on gauged coordinates is
+  the coordinate dot. CG from zero stays in `G`, since every direction is a combination of outputs of `Π`; there
+  `Π p = p`, so the sandwiched system is the same system on the iterates. The right-hand `Π` extends the operator to
+  a symmetric matrix on all of `X`; honestly typed it is `Qᵀ Aᵀ M A Q c = −Qᵀ Aᵀ M r` with `p = Q c`.
+- "No metric" means the metric is the identity in orthonormal coordinates; it enters through the left `Π`.
+- For the design: no input map on the Gauss-Newton path (decision 6 of the plan, revised). Not checked: whether the
+  exact-Hessian path needs a gauged input; the tied case.
+
+### 2026-12-09: docstring guidelines, on trial in this arc
+
+The maintainer drafted principles for API documentation and asked for a test on this arc, since much of what its
+slices touch is docstrings. Six drafts in conversation; two runs of three agents on three existing functions
+(`docstring_trial/`, a page for each run). He chose draft 6, written as aims and ideas to draw on, as good enough
+for now: `design/DOCSTRING_GUIDELINES.md`. It is scoped to this arc; afterwards he adjusts it or moves it to the
+contributor docs.
+
+His rulings along the way: no numpydoc section headings in this arc (a trial); an example can be pasted and run as
+it stands, imports included, and that is worth its lines; an argument the signature does not explain is worked out
+and explained, and its signature comment updated; a missing or unclear signature comment is fixed when found; every
+statement is one the writer checked. He does not want signature shapes duplicated in docstrings decided now: the
+comments are rendered verbatim on function and method pages, not on class pages, and that waits for the
+documentation arc.
+
+What the runs showed: the definitions and examples improved under both drafts; links improved under draft 6;
+paragraphs packed with several facts survived both a rule and an explanation; one sentence became false when an
+older one was shortened; no writer fixed a signature comment it had noticed. Four questions from the second run are
+open with him (`docstring_trial/trial_report_run2.html`).
+
