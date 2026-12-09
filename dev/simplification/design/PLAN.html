@@ -223,7 +223,7 @@ would pay for; I flag it because it is larger than the session suggested.</p>
 <h2 id="docstrings">Docstrings in this arc</h2>
 <p>Much of what the slices touch is documentation (about 60% of the ragged frontend's lines), and the API
 documentation is due an overhaul in a later arc. So this arc is the trial of new docstring guidelines:
-<a href="DOCSTRING_GUIDELINES.md">DOCSTRING_GUIDELINES.md</a> (draft 6), written as aims and ideas to draw on. They
+<a href="DOCSTRING_GUIDELINES.md">DOCSTRING_GUIDELINES.md</a> (draft 7: draft 6 plus the idea of a network diagram), written as aims and ideas to draw on. They
 apply to docstrings written or rewritten in this arc only. Afterwards you adjust them or move them to the contributor
 docs.</p>
 <table>
@@ -232,6 +232,7 @@ docs.</p>
 <tr><td>The brief points the implementer at the guidelines, and at the signature and doctest style pages.</td><td>The guidelines place the types in the signature and the examples under doctest.</td></tr>
 <tr><td>The signature comments of a function whose docstring is written are part of the work: where one is missing or unclear, the writer works out what it should say and fixes it.</td><td>Your ruling. In two trial runs writers noted such comments and left them, so the brief asks for it.</td></tr>
 <tr><td>No numpydoc section headings: plain paragraphs and short lists.</td><td>Your ruling, as a trial.</td></tr>
+<tr><td>The class docstrings of <code>T3Frame</code>, <code>T3BasePoint</code>, <code>T3Tangent</code> and their uniform twins carry an annotated tensor network diagram, on the model of the one in <code>TuckerTensorTrain</code>.</td><td>Your point: a reader who knows tensors takes in the topology, the names and the index conventions at a glance. Here the convention that most needs showing is the one a paragraph conveys worst: <code>L[e]</code> at site <code>e</code>, <code>R[e]</code> at site <code>e + 1</code>, paired by edge. Agents undervalue diagrams, so the brief asks for these by name.</td></tr>
 <tr><td>The reviewer of a slice reads its docstrings for four things the trial runs got wrong: a paragraph packed with several facts; a recommended function that is not a link; a sentence that became false when an older one was shortened; an argument the signature does not explain and the docstring does not mention.</td><td>These survived both drafts of the guidelines that were tried. See <a href="../docstring_trial/trial_report_run2.html">the second run</a>.</td></tr>
 </tbody>
 </table>

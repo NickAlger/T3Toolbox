@@ -1,9 +1,10 @@
-# API documentation: what we are aiming for (draft 6)
+# API documentation: what we are aiming for (draft 7)
 
 _A trial, scoped to the arc that rebuilds frame, base point, tangent, cotangent and geometry
 (`PLAN.html`). Docstrings written or rewritten in that arc aim for this page. Depending on how it
 goes, the maintainer will adjust it or move it to the contributor docs. How it was arrived at, and
-two runs of it on three functions: `../docstring_trial/`._
+two runs of it on three functions: `../docstring_trial/`. Draft 7 is draft 6 with the idea "A picture of the
+network" and its line under Mechanics added._
 
 A docstring is read by someone about to call the function, or trying to understand a call
 they are looking at. They know the subject and do not know the codebase. They want to know:
@@ -51,6 +52,15 @@ out to be missing or unclear, this is a good moment to work out what it should s
 most of all to someone new to the codebase. The most useful example checks the defining
 identity: it shows the call and confirms the definition at once.
 
+**A picture of the network.** To a reader who knows tensors, an annotated diagram of a tensor
+network says in a second what a paragraph struggles to: what the object is, its topology, the
+names of the cores and of the edge sizes, and the index conventions (where counting starts,
+which way it runs, what happens at the two ends). The diagram at the top of the
+`TuckerTensorTrain` class is the model. It is worth considering for the larger classes, for
+the most important functions, and for anything whose topology or indexing is awkward to put
+in words. A diagram helps a human reader far more than it helps an agent, so a writer who is
+an agent tends to undervalue it.
+
 **What must hold** is the one thing a reader cannot find out by trying: what the inputs must
 satisfy, what raises, what the result means otherwise, and the cost when it is not obvious.
 
@@ -72,6 +82,9 @@ maintainer; a guess in a docstring looks the same as a fact.
   write both.
 - **Examples are doctests.** Written with `>>>`, they are collected and run automatically,
   and the output shown is what was printed (`docs/contributor/doctest_style.md`).
+- **A diagram goes in a literal block**: a line ending in `::`, then the indented diagram, so
+  that it renders in a fixed-width font. It is worth a look by eye after any edit, since
+  scripted edits and re-indentation have broken diagrams before.
 - **Format, for this arc:** plain paragraphs and short lists, without numpydoc section
   headings. This is a trial.
 - **A docstring that is a table of the library's facts** (the sampling engine's variables)

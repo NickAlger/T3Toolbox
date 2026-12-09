@@ -408,3 +408,8 @@ paragraphs packed with several facts survived both a rule and an explanation; on
 older one was shortened; no writer fixed a signature comment it had noticed. Four questions from the second run are
 open with him (`docstring_trial/trial_report_run2.html`).
 
+Added the same day, on the maintainer's remark: annotated ASCII tensor network diagrams help a human reader far more
+than an agent, so agents undervalue them. The guidelines gained the idea "A picture of the network" (draft 7), and
+the plan asks by name for diagrams in the class docstrings of the frame, the base point and the tangent, where the
+edge pairing of the left and right stores is the convention that most needs showing.
+
