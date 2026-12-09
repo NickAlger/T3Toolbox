@@ -182,3 +182,25 @@ hold any coordinates. "We should only enforce preconditions for the operations t
 operations (addition, scaling, etc) can be done regardless of gauge." The oblique projection lives as a method on
 the tangent. Its name (`project_oblique` names the mechanism and suggests the vector changes) is to be looked at
 with the other renames.
+
+### 2026-12-09: the inner product and the gauge
+
+**Decided.** The geometry's `inner` (and `norm`) gauge their operands internally and have no precondition. The bare
+coordinate dot on the tangent (today `corewise_inner`) is the explicit fast path: no gauging, no check, equal to the
+inner product when both operands are gauged (a caveat). The maintainer: "You have convinced me ... The deciding
+factors were the fact that it allows us to avoid state, and that the user can avoid the gauge with coordinate dot if
+they like." His first lean had been a precondition checked in safe mode.
+
+What decided it: the difference of two gauged tangents is gauged only up to the rounding of the operands (measured:
+for `‖a − b‖ = 1.2e-09` the gauge residual judged against the difference itself is 6.7e-08, against the operands
+9.3e-18, and the coordinate norm is right to 1.6e-07). So a check needs the operands' scale, which today is written
+into a cached-property slot of the frozen tangent through `vars()` on every `+`, `−`, scalar multiple and stack
+(`manifold.py`, `_record_*_gauge_scale`; three other modules; 46 lines of tests). With no precondition that record
+has no purpose.
+
+Assumed to follow, not yet confirmed by the maintainer: equality of two tangents (`allclose`) compares the vectors,
+so it gauges its operands in the same way.
+
+Checked: the coordinate dot with neither operand gauged, with one, and with both gave 6.54, 6.29 and 4.901039
+against a true value of 4.901039. One oblique projection costs 3.5 ms at `d = 8`, `N = 200`, ranks 20, independent
+of the number of samples.
