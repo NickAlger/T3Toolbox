@@ -287,6 +287,10 @@ probe ``P⊗V_i*`` per mode, apply ``P``, entries ``ℝ``. ``Y flipped``: ``w_ti
 a block of the parameters' dual, before any projection. So under ``s_j -> ell_j s_j`` a ``P``
 slot ``k`` scales as ``ell^k``, a flipped slot ``k`` as ``ell^-(n-k)``, and a block not at all.
 
+This column is the order factor of a type. The other factor, the legs (which edge a variable sits on, in which basis,
+and which way it travels relative to the arrow), is declared in ``_CORE_LEGS`` and ``_leg`` and stated in
+``docs/sampling_variables.md``, "Types".
+
 **What a call does, in order**: it checks what it needs to run, and nothing more; reads the
 layout and the call type from the structure of the frame; takes the closure of what is wanted over the graph, the
 held variables its leaves; chooses numpy or jax over every array input and the result dtype, the lowest floating
@@ -845,6 +849,64 @@ _KIND_SHAPES = {
     'entries': {'z': ('one', 'F', None), 'r': ('one', 'F', None), 'w_tilde': ('one', 'F', None),
                 'Jp': ('one', 'F', None), 'JtJp_seed': ('one', 'F', None)},
 }
+
+# The legs: the network factor of a type (``docs/sampling_variables.md``, "Types"). A leg of an array is
+# ``(edge, offset, basis, sign)``. The edge is 'bond', 'tucker' or 'mode'. The offset says which one, relative to the
+# site i: 0 for bond i, Tucker edge i and mode edge i; 1 for bond i + 1. The basis is the store the edge is written in:
+# 'L' or 'R' on a bond, 'D' or 'U' on a Tucker edge, 'N' on a mode edge (which has one basis). The sign is '-' where
+# the edge's arrow leaves the array (a plain index) and '+' where it enters (a dual index). An arrow shows the way a
+# vector travels, and every arrow of a frame points away from its store, towards the hole: as a map from its '+' legs
+# to its '-' leg, a frame core M has M M^T = I. A contraction is well typed when its two ends are one edge in one basis
+# with opposite signs. The engine does not read these tables. They are the declaration: ``tests/test_sampling_typed.py``
+# checks them against what the engine computes, and checks the docs page against them.
+_CORE_LEGS = {                                          # a core at site i: one leg per axis, in the order of its axes
+    'D': (('tucker', 0, 'D', '-'), ('mode',   0, 'N', '+')),
+    'U': (('bond',   0, 'L', '+'), ('tucker', 0, 'U', '-'), ('bond', 1, 'R', '+')),
+    'L': (('bond',   0, 'L', '+'), ('tucker', 0, 'D', '+'), ('bond', 1, 'L', '-')),
+    'R': (('bond',   0, 'R', '-'), ('tucker', 0, 'D', '+'), ('bond', 1, 'R', '+')),
+    'V': (('tucker', 0, 'U', '+'), ('mode',   0, 'N', '+')),                          # a hole: every arrow enters
+    'H': (('bond',   0, 'L', '+'), ('tucker', 0, 'D', '+'), ('bond', 1, 'R', '+')),   # a hole
+}
+_CORE_LEGS.update(D_dot=_CORE_LEGS['D'], L_dot=_CORE_LEGS['L'], Vc=_CORE_LEGS['V'])   # a raw direction; the centers
+# A block has the legs of the core it stands for, every sign flipped. On a corewise point the cores are D and L.
+_BLOCK_CORES = {'V_tilde': 'V', 'H_tilde': 'H', 'V_tilde_dot': 'D', 'H_tilde_dot': 'L'}
+_COREWISE_BLOCK_CORES = {'V_tilde': 'D', 'H_tilde': 'L', 'V_tilde_dot': 'D', 'H_tilde_dot': 'L'}
+_USUAL_BASIS = {'mu': ('bond', 'L'), 'nu': ('bond', 'R'), 'xi': ('tucker', 'D'), 'eta': ('tucker', 'U')}
+_MODE_SIGNS = {'w': '-', 'w_tilde': '-', 'JtJp_seed': '-',           # plain: they point into the network
+               'z': '+', 'y': '+', 'r': '+', 'Jp': '+'}              # dual: they point out of it
+_MANIFOLD_NAME = {corewise: manifold for manifold, corewise in _COREWISE_RENAME.items()
+                  if not manifold.startswith('_') and manifold != 'variations'}       # 'nu' -> 'nu_L', ...
+
+
+def _leg(
+        name:      str,                  # a variable on a bond, a Tucker edge or a mode edge
+        corewise:  bool = False,         # the name is a corewise point's, which carries no basis
+) -> typ.Tuple[str, str, str]:           # (edge, basis, sign)
+    '''The leg of a variable, from its name. On a bond or a Tucker edge the letter gives the edge and the usual basis;
+    **a name with no basis travels with the arrows (``'-'``), and a name that carries a basis travels against them
+    (``'+'``)**; the grade changes nothing. A corewise point's name is read as the manifold name it stands for (``nu``
+    there is ``nu_L``). On the mode edge the sign is ``_MODE_SIGNS``'s.'''
+    base = _base(name)
+    if base.endswith('_top'):
+        base = base[:-len('_top')]
+    if corewise:
+        base = _MANIFOLD_NAME.get(base, base)
+    if base in _MODE_SIGNS:
+        return 'mode', 'N', _MODE_SIGNS[base]
+    parts = base.split('_')
+    edge, usual = _USUAL_BASIS[parts[0]]
+    basis = parts[1] if len(parts) > 1 and parts[1] in ('L', 'R', 'D', 'U') else None
+    return edge, basis or usual, '-' if basis is None else '+'
+
+
+def _block_legs(
+        name:      str,                  # 'V_tilde' | 'H_tilde' | 'V_tilde_dot' | 'H_tilde_dot'
+        corewise:  bool = False,
+) -> typ.Tuple[typ.Tuple[str, int, str, str], ...]:     # one leg per axis of the block
+    '''The legs of a block: those of the core it stands for, every sign flipped.'''
+    core = (_COREWISE_BLOCK_CORES if corewise else _BLOCK_CORES)[_base(name)]
+    return tuple((edge, offset, basis, '-' if sign == '+' else '+') for edge, offset, basis, sign in _CORE_LEGS[core])
+
 
 
 @functools.lru_cache(maxsize=None)

@@ -20,11 +20,17 @@ the functions no earlier slice tested, and on the type column of the engine's va
   ``JtJp``, ``Kp`` in ``X*``; ``f``, ``Jp_norm_sq``, ``f_resolution`` and the block sums in ``R``, invariant.
 - **The engine's type column** (`TestTheEngineTypeColumn`): read from the module docstring and checked name by name,
   under both laws, so that the column cannot drift from what the engine computes.
+- **The legs** (`TestTheLegs`): the other factor of a type, declared in the engine module (``_CORE_LEGS``, ``_leg``,
+  ``_block_legs``): which edge an array's axis is on, in which basis, and whether the arrow leaves it (``-``) or enters
+  it (``+``). Checked three ways (orthonormality along the arrows; every edge of every complete network; the law of
+  every engine variable under a change of basis of every internal edge), against the engine's shape table, and
+  against the tables of ``docs/sampling_variables.md``.
 
 Homogeneity tests: necessary, not sufficient; the dense oracles stay the primary tests. The moved frames are not
 orthonormal, so the frontend calls run under ``safety.unsafe()``. numpy only (jax dispatch is ``test_dispatch``'s).
 """
 import itertools
+import os
 import re
 import unittest
 
@@ -46,6 +52,9 @@ import t3toolbox.backend.sampling.utv_sampling as utvs
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.data_preparation as prep
 import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+import t3toolbox.backend.algebra.tv_operations as tv_operations
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 
 from _typing_laws import JetLaw, InputLaw, assert_law, law_error
@@ -527,6 +536,230 @@ class TestTheEngineTypeColumn(Fixture):
             with self.subTest(kind=kind, order=order):
                 assert_law(self, lambda s, y, w: run(self.x.data, s, y, w, dd), (sample, y, weight),
                            (law.inputs(sample), law.P(y), law.P_star(weight)), lambda v: v, rtol=1e-11)
+
+
+class TestTheLegs(unittest.TestCase):
+    """The legs declared in the engine module: ``(edge, offset, basis, sign)`` per axis of a core, and the rule that
+    gives a variable's leg from its name. A wrong sign fails each of the first three tests: they are independent."""
+
+    D_SITES = 4
+    DOCS_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'docs', 'sampling_variables.md')
+
+    def setUp(self):
+        np.random.seed(0)
+        self.rng = np.random.default_rng(0)
+
+    # ---- 1. the hole: a frame core is orthonormal from its '+' legs to its '-' leg --------------------------------
+
+    def test_a_frame_core_is_orthonormal_from_its_plus_legs_to_its_minus_leg(self):
+        """On the library's own frame, with the declared ``-`` axis as the output ``M M^T = I``, and with any other
+        axis as the output it is not. The last left core and the first right core hold the point and are left out."""
+        x = t3_constructors.t3_corewise_randn((7, 8, 9, 6, 7), (3, 4, 3, 4, 3), (2, 3, 5, 4, 3, 2))
+        (D, U, L, R), _ = fv_conversions.t3_orthogonal_representations(x)
+        d = len(D)
+
+        def error(core, out_axis):
+            M = np.moveaxis(core, out_axis, 0).reshape(core.shape[out_axis], -1)
+            return np.abs(M @ M.T - np.eye(M.shape[0])).max()
+
+        for name, store, sites in (('D', D, range(d)), ('U', U, range(d)), ('L', L, range(d - 1)), ('R', R, range(1, d))):
+            (minus,) = [axis for axis, leg in enumerate(sv._CORE_LEGS[name]) if leg[3] == '-']
+            for i in sites:
+                with self.subTest(core=name, site=i):
+                    self.assertLess(error(store[i], minus), 1e-12)
+                    if min(store[i].shape) > 1:                     # a leg of size 1 makes the question empty
+                        for other in set(range(store[i].ndim)) - {minus}:
+                            self.assertGreater(error(store[i], other), 1e-2)
+
+    # ---- 2. the holes: every edge of every complete network joins a '-' with a '+' in one basis -------------------
+
+    def networks(self):
+        """The base point, and the ``2d`` terms of a tangent: ``(the TT core at each site, the Tucker core at each)``."""
+        d = self.D_SITES
+        yield ['L'] * d, ['D'] * d
+        for j in range(d):
+            yield ['L'] * j + ['H'] + ['R'] * (d - j - 1), ['D'] * d                              # H[j] in the TT hole
+            yield ['L'] * j + ['U'] + ['R'] * (d - j - 1), ['D'] * j + ['V'] + ['D'] * (d - j - 1)  # V[j] under U[j]
+
+    def mismatched_edges(self, legs):
+        """The internal edges, over every network, whose two ends are not one basis with opposite signs."""
+        d, bad = self.D_SITES, []
+        for tt_cores, tucker_cores in self.networks():
+            ends = {}
+            for i in range(d):
+                for edge, offset, basis, sign in legs[tt_cores[i]] + legs[tucker_cores[i]]:
+                    ends.setdefault((edge, i + offset), []).append((basis, sign))
+            for edge, pair in ends.items():
+                if edge[0] == 'mode' or edge in (('bond', 0), ('bond', d)):     # the exterior: closed by w, by ones
+                    continue
+                if len(pair) != 2 or pair[0][0] != pair[1][0] or pair[0][1] == pair[1][1]:
+                    bad.append((tt_cores, tucker_cores, edge, pair))
+        return bad
+
+    def test_every_edge_of_every_network_joins_a_minus_with_a_plus(self):
+        self.assertEqual(self.mismatched_edges(sv._CORE_LEGS), [])
+        for core in ('D', 'U', 'L', 'R', 'V', 'H'):                 # and one flipped sign anywhere is seen
+            for axis, (edge, offset, basis, sign) in enumerate(sv._CORE_LEGS[core]):
+                if edge == 'mode':
+                    continue
+                legs = dict(sv._CORE_LEGS)
+                legs[core] = tuple((edge, offset, basis, '+' if sign == '-' else '-') if k == axis else leg
+                                   for k, leg in enumerate(legs[core]))
+                with self.subTest(flipped=(core, axis)):
+                    self.assertNotEqual(self.mismatched_edges(legs), [])
+
+    # ---- 3. the law: change the basis of every internal edge; each leg moves as its sign says ----------------------
+
+    N, nD, nU = (5, 6, 7, 4), (2, 3, 2, 3), (3, 2, 4, 2)            # every size different, tails included
+    rL, rR = (2, 3, 4, 3, 2), (3, 2, 5, 2, 3)
+
+    def bases(self):
+        """An invertible matrix for every internal edge and basis; the end bonds (closed by ones) and the mode edges
+        (the input law's, tested above) are left alone."""
+        d = self.D_SITES
+        invertible = lambda n: np.eye(n) + 0.4 * self.rng.standard_normal((n, n))
+        G = {}
+        for i in range(d + 1):
+            G['bond', i, 'L'] = invertible(self.rL[i]) if 0 < i < d else np.eye(self.rL[i])
+            G['bond', i, 'R'] = invertible(self.rR[i]) if 0 < i < d else np.eye(self.rR[i])
+        for i in range(d):
+            G['tucker', i, 'D'], G['tucker', i, 'U'] = invertible(self.nD[i]), invertible(self.nU[i])
+            G['mode', i, 'N'] = np.eye(self.N[i])
+        return G
+
+    @staticmethod
+    def moved(array, legs, i, G):
+        """``array`` at site ``i`` with ``legs`` on its last axes: a plain leg (``-``) by ``G``, a dual one by ``G^-T``."""
+        first = array.ndim - len(legs)
+        for k, (edge, offset, basis, sign) in enumerate(legs):
+            g = G[edge, i + offset if edge == 'bond' else i, basis]
+            g = g if sign == '-' else np.linalg.inv(g).T
+            array = np.moveaxis(np.tensordot(g, array, axes=(1, first + k)), 0, first + k)
+        return array
+
+    def moved_store(self, store, core, G):
+        return tuple(self.moved(a, sv._CORE_LEGS[core], i, G) for i, a in enumerate(store))
+
+    def assert_moves_as_declared(self, name, before, after, G, corewise):
+        """An engine variable ``name``, computed before and after the change of basis."""
+        blocks = {'g': ('V_tilde', 'H_tilde'), 'JtJp': ('V_tilde', 'H_tilde'), 'Kp': ('V_tilde_dot', 'H_tilde_dot')}
+        if name in blocks:
+            for block, b, a in zip(blocks[name], before, after):
+                self.assert_moves_as_declared(block, b, a, G, corewise)
+            return
+        for i in range(len(before)):
+            if sv._base(name) in sv._BLOCK_CORES:
+                predicted = self.moved(before[i], sv._block_legs(name, corewise), i, G)
+            else:
+                edge, basis, sign = sv._leg(name, corewise)
+                predicted = self.moved(before[i], ((edge, 0, basis, sign),), i, G)
+            self.assertLess(_rel(predicted, after[i]), 1e-11, (name, i))
+
+    def test_every_variable_moves_as_its_leg_says(self):
+        """Every variable the engine computes, on a manifold frame (with the direction in each of its two forms) and
+        on a corewise point, for probe and apply. The outputs ``z``, ``r`` and ``Jp`` have only mode legs, which are
+        not moved, so they must not change; nor does the dense tangent."""
+        d, r = self.D_SITES, self.rng.standard_normal
+        frame = (tuple(r((self.nD[i], self.N[i])) for i in range(d)),
+                 tuple(r((self.rL[i], self.nU[i], self.rR[i + 1])) for i in range(d)),
+                 tuple(r((self.rL[i], self.nD[i], self.rL[i + 1])) for i in range(d)),
+                 tuple(r((self.rR[i], self.nD[i], self.rR[i + 1])) for i in range(d)))
+        V = tuple(r((self.nU[i], self.N[i])) for i in range(d))
+        H = tuple(r((self.rL[i], self.nD[i], self.rR[i + 1])) for i in range(d))
+        D_dot, L_dot = tuple(r(a.shape) for a in frame[0]), tuple(r(a.shape) for a in frame[2])
+        ww = [r((6, n)) for n in self.N]
+        G = self.bases()
+        frame2 = tuple(self.moved_store(store, core, G) for store, core in zip(frame, 'DULR'))
+        V2, H2 = self.moved_store(V, 'V', G), self.moved_store(H, 'H', G)
+        D_dot2, L_dot2 = self.moved_store(D_dot, 'D', G), self.moved_store(L_dot, 'L', G)
+        self.assertLess(_rel(tv_operations.tv_to_dense(frame2, (V2, H2)), tv_operations.tv_to_dense(frame, (V, H))), 1e-11)
+
+        scalars = {'f', 'r_block_sumsq', 'Jp_norm_sq'}
+        cases = (('_manifold', frame, frame2, dict(variations=(V, H)), dict(variations=(V2, H2))),
+                 ('_manifold', frame, frame2, dict(core_directions=(D_dot, L_dot)), dict(core_directions=(D_dot2, L_dot2))),
+                 ('_corewise', (frame[0], frame[2]), (frame2[0], frame2[2]),
+                  dict(core_directions=(D_dot, L_dot)), dict(core_directions=(D_dot2, L_dot2))))
+        seen = set()
+        for kind in ('probe', 'apply'):
+            y = [r((6, n)) for n in self.N] if kind == 'probe' else r((6,))
+            for call, point, point2, direction, direction2 in cases:
+                graph = sv._GRAPHS[kind, call]
+                given = {'y', call} | set(direction)
+                names = tuple(rule.name for rule in graph
+                              if not rule.name.startswith('_') and rule.name not in scalars and rule.needs <= given)
+                names = tuple(dict.fromkeys(names))
+                before = sv.sampling_variables(kind, point, ww, names, y=y, **direction)
+                after = sv.sampling_variables(kind, point2, ww, names, y=y, **direction2)
+                for name, b, a in zip(names, before, after):
+                    with self.subTest(kind=kind, call=call, direction=tuple(direction), name=name):
+                        if kind == 'apply' and name in sv._MODE_SIGNS:              # no mode edge: one array, unmoved
+                            self.assertLess(_rel(a, b), 1e-11)
+                        else:
+                            self.assert_moves_as_declared(name, b, a, G, corewise=(call == '_corewise'))
+                        seen.add((call, name))
+        every = {(call, name) for (kind, call), graph in sv._GRAPHS.items() if kind != 'entries'
+                 for name in sv._public(graph) if name not in scalars}
+        self.assertEqual(seen, every)                               # no public variable of probe or apply was skipped
+
+    # ---- 4. the two tables of the engine agree ---------------------------------------------------------------------
+
+    def test_the_legs_agree_with_the_shape_table(self):
+        """The basis of a variable's leg is the basis its size is declared in: ``rL`` on a bond in ``L``, and so on."""
+        size_of = {('bond', 'L'): 'rL', ('bond', 'R'): 'rR', ('tucker', 'D'): 'nD', ('tucker', 'U'): 'nU', ('mode', 'N'): 'N'}
+        index_of = {'bond': 'bond', 'tucker': 'site', 'mode': 'mode'}
+        corewise_only = set(sv._MANIFOLD_NAME) - set(sv._public(sv._PROBE_GRAPH))
+        for name, (index, _, size) in sv._SHAPES.items():
+            with self.subTest(name=name):
+                if sv._base(name) in sv._BLOCK_CORES:
+                    self.assertEqual(len(sv._block_legs(name)), {'V': 2, 'VD': 2, 'H': 3, 'HL': 3}[size])
+                    continue
+                edge, basis, _ = sv._leg(name, corewise=name.lstrip('_').replace('_top', '') in corewise_only)
+                self.assertEqual((index_of[edge], size_of[edge, basis]), (index, size))
+
+    # ---- 5. the docs page states these legs -------------------------------------------------------------------------
+
+    def docs_table(self, header):
+        lines = open(self.DOCS_PAGE, encoding='utf-8').read().splitlines()
+        start = next(n for n, line in enumerate(lines) if line.startswith(header))
+        rows = []
+        for line in lines[start + 2:]:
+            if not line.startswith('|'):
+                break
+            rows.append([cell.strip() for cell in line.strip().strip('|').split('|')])
+        return rows
+
+    LEG = re.compile(r"(bond `i(\+1)?`|bond|Tucker edge|mode edge)(?: in `([LRDU])`)?, `([+-])`")
+
+    def docs_leg(self, text):
+        (where, plus_one, basis, sign), = self.LEG.findall(text)
+        edge = {'b': 'bond', 'T': 'tucker', 'm': 'mode'}[where[0]]
+        return edge, 1 if plus_one else 0, basis or 'N', sign
+
+    def test_the_docs_page_states_these_legs(self):
+        cores = {}
+        for names, legs in self.docs_table('| Core | Legs, in the order of its axes |'):
+            for name in re.findall(r'`([A-Za-z_]+)\[i\]`', names):
+                cores[name] = tuple(self.docs_leg(part) for part in legs.split(';'))
+        self.assertEqual(cores, {name: sv._CORE_LEGS[name] for name in ('D', 'U', 'L', 'R', 'V', 'Vc', 'H')})
+
+        blocks = {re.findall(r'`([^`]+)`', block)[0]: re.findall(r'`([^`]+)`', core)[0]
+                  for block, core in self.docs_table('| Block | Its core |')}
+        self.assertEqual(blocks, sv._BLOCK_CORES)
+
+        stated = {}
+        for leg, names in self.docs_table('| Leg | Variables |'):
+            edge, _, basis, sign = self.docs_leg(leg)
+            for name in re.findall(r'`([^`]+)`', names):
+                self.assertNotIn(name, stated)
+                stated[name] = (edge, basis, sign)
+        on_an_edge = {name for name in sv._public(sv._PROBE_GRAPH) if sv._letter(name) in sv._USUAL_BASIS}
+        self.assertEqual(set(stated), on_an_edge | set(sv._MODE_SIGNS))
+        for name, leg in stated.items():
+            with self.subTest(name=name):
+                self.assertEqual(leg, sv._leg(name))
+
+        words = {re.findall(r'`([^`]+)`', row[0])[0] for row in self.docs_table('| Type | Which variables | What it is |')}
+        self.assertEqual(words, TestTheEngineTypeColumn.VOCABULARY)
 
 
 def jax_free_like(rng, y):

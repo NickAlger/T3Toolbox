@@ -1,0 +1,431 @@
+# The sampling variables
+
+Sampling a Tucker tensor train at input vectors (`entries`, `apply`, `probe`, their tangent forms and their
+transposes) makes a family of intermediate arrays, the **sampling variables**. This page says what each one is
+and how it is named. Every variable is the contraction of the part of the network on one side of an edge, and
+its name says which side, in which basis, and what was put in.
+
+The engine that computes them is
+{py:func}`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`; the dense definition of each, in a
+function of the same name, is in {py:mod}`t3toolbox.backend.reference.sampling_definitions`.
+
+## The network
+
+A Tucker tensor train with `d` sites, numbered `0` to `d-1`, sampled at input vectors:
+
+```
+ bond 0     bond 1     bond 2            bond d
+   |--[TT 0]--|--[TT 1]--|--  ...  --[TT d-1]--|          the TT cores
+        |          |                     |                Tucker edge i, below TT core i
+     [Tu 0]     [Tu 1]               [Tu d-1]             the Tucker cores
+        |          |                     |                mode edge i, below Tucker core i
+      w[0]       w[1]                 w[d-1]              the inputs
+```
+
+- **Bond `i`** is the edge to the left of site `i`, for `i = 0 .. d`. Bonds `0` and `d` are the two ends, each
+  closed with a vector of ones, so boundary ranks above 1 are allowed.
+- **Tucker edge `i`** joins TT core `i` to Tucker core `i`. **Mode edge `i`** joins Tucker core `i` to its input.
+
+**A frame** `(D, U, L, R)` holds four stores of `d` cores each. At site `i`:
+
+| Store | What it is | Legs, in order | Sizes |
+| --- | --- | --- | --- |
+| `D[i]` | the down Tucker core | Tucker edge, mode edge | `(nD_i, N_i)` |
+| `L[i]` | the left TT core | bond `i`, Tucker edge, bond `i+1` | `(rL_i, nD_i, rL_(i+1))` |
+| `R[i]` | the right TT core | bond `i`, Tucker edge, bond `i+1` | `(rR_i, nD_i, rR_(i+1))` |
+| `U[i]` | the up TT core | bond `i`, Tucker edge, bond `i+1` | `(rL_i, nU_i, rR_(i+1))` |
+
+- **The base point** is `(D, L)`: the tensor is every `L[i]` over its `D[i]`.
+- **A direction in the frame's form** is `variations = (V, H)`. `V[i]`, of shape `(nU_i, N_i)`, sits under `U[i]`
+  in place of `D[i]`. `H[i]`, of shape `(rL_i, nD_i, rR_(i+1))`, sits over `D[i]`, with `L` cores to its left and
+  `R` cores to its right.
+- **A direction in the raw form** is `core_directions = (D_dot, L_dot)`, with the shapes of `D` and `L`: the
+  direction in which the base point's own cores move.
+- **The Tucker centers** `Vc` are the base point written into the frame's Tucker hole: `Vc[i]` under `U[i]`, with
+  `L` cores to the left and `R` cores to the right, is the base point.
+
+So each bond is written in two bases, the `L` basis (size `rL_i`) and the `R` basis (size `rR_i`), and each
+Tucker edge in two, the `D` basis (size `nD_i`) and the `U` basis (size `nU_i`). The `L` and `D` bases are the
+base point's own.
+
+## What identifies a variable
+
+1. **The side that is contracted.** There are four, each with a letter.
+2. **The basis the cut edge is written in**, named by a store: `L` or `R` for a bond, `D` or `U` for a Tucker
+   edge.
+3. **The grade: what was put into the subnetwork.** Nothing (plain); a direction at one site (dot); the seed in
+   place of one input (tilde); both (tilde-dot).
+
+| Letter | Side contracted | It travels | Usual basis | Other basis |
+| --- | --- | --- | --- | --- |
+| `mu` | the left of a bond: sites `0 .. i-1` | left to right | `L` | `R` |
+| `nu` | the right of a bond: sites `i .. d-1` | right to left | `R` | `L` |
+| `xi` | the leaf below a Tucker edge: Tucker core `i` on its input | bottom to top | `D` | `U` |
+| `eta` | the trunk above a Tucker edge: everything except that leaf | top to bottom | `U` | `D` |
+
+The usual basis of a letter is the store it travels away from.
+
+**A name is `<letter>[_<basis>][_tilde][_dot]`**, with the index in brackets after it.
+
+- The basis is written only where it is not the usual one: `nu_L`, `eta_D`, `mu_R`, `xi_U`.
+- `_tilde` comes before `_dot`: `nu_L_tilde_dot`.
+- `mu[i]` and `nu[i]` sit on bond `i`, for `i = 0 .. d`. `xi[i]` and `eta[i]` sit on Tucker edge `i`, for
+  `i = 0 .. d-1`.
+- The letter under a tilde or a dot still says which side is contracted. It does not say which variable the
+  tilde variable is the adjoint of; for that see [the multipliers](#the-multipliers).
+
+In a formula the same name is written with the Greek letter, a tilde or a dot above it, and the basis and index
+as subscripts. A mode edge has one basis, so `w`, `w_tilde`, `z` and `Jp` never carry one.
+
+Four sides, two bases and four grades give 32 possibilities, of which 22 occur:
+
+| Side contracted | In the base point's basis (`L`, `D`) | In the frame's other basis (`R`, `U`) |
+| --- | --- | --- |
+| The left of a bond | `mu`, `mu_dot`, `mu_tilde`, `mu_tilde_dot` | `mu_R_dot` |
+| The right of a bond | `nu_L`, `nu_L_dot`, `nu_L_tilde`, `nu_L_tilde_dot` | `nu`, `nu_tilde` |
+| The leaf below a Tucker edge | `xi`, `xi_dot`, `xi_tilde`, `xi_tilde_dot` | `xi_U_dot` |
+| The trunk above a Tucker edge | `eta_D`, `eta_D_dot`, `eta_D_tilde`, `eta_D_tilde_dot` | `eta`, `eta_tilde` |
+
+The first column is the base point's complete family: four sides in four grades. The second is what the
+orthogonal frame adds. Beside these there are the input `w`, the seed `w_tilde`, and the
+[outputs and blocks](#outputs-and-blocks).
+
+### An example
+
+```python
+import numpy as np
+import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+import t3toolbox.backend.sampling.sampling_variables as sampling_variables
+import t3toolbox.backend.reference.sampling_definitions as sampling_definitions
+
+np.random.seed(0)
+rng = np.random.default_rng(0)
+shape, tucker_ranks, tt_ranks = (5, 6, 7), (2, 3, 2), (1, 2, 3, 1)
+x = t3_constructors.t3_corewise_randn(shape, tucker_ranks, tt_ranks)
+frame, _ = fv_conversions.t3_orthogonal_representations(x)        # (D, U, L, R)
+ww = [rng.standard_normal((4, N)) for N in shape]                 # 4 samples: W = (4,)
+
+# Ask the engine for variables by name.
+mu, nu_L, eta_D, z = sampling_variables.sampling_variables('probe', frame, ww, ('mu', 'nu_L', 'eta_D', 'z'))
+print([m.shape for m in mu])        # one per bond 0 .. d:        W + (rL_i,)
+print([e.shape for e in eta_D])     # one per Tucker edge:        W + (nD_i,)
+print([zi.shape for zi in z])       # one per mode:               W + (N_i,)
+
+# The dense reference has a function of the same name for every variable.
+print(np.allclose(mu[2], sampling_definitions.mu('probe', frame, ww, 2)))
+print(np.allclose(eta_D[1], sampling_definitions.eta_D('probe', frame, ww, 1)))
+
+# mu[i] is the left of bond i and nu_L[i] the right of it, both in the L basis,
+# so pairing them at any bond closes the whole network: the same number at every bond.
+print(np.round([np.sum(mu[i] * nu_L[i], axis=-1)[0] for i in range(4)], 6))
+```
+
+```
+[(4, 1), (4, 2), (4, 3), (4, 1)]
+[(4, 2), (4, 3), (4, 2)]
+[(4, 5), (4, 6), (4, 7)]
+True
+True
+[-5.432297 -5.432297 -5.432297 -5.432297]
+```
+
+## The seven terms
+
+Every contraction is one of seven terms. Without jets each is one contraction; with [jets](#jets) it is the
+same contraction with the jet axes multiplying as truncated polynomials.
+
+| Term | Contraction | What it makes |
+| --- | --- | --- |
+| `xi_term(B, w)` | `'io,Wo->Wi'` | a leaf: a Tucker core applied to an input |
+| `mu_term(mu, G, xi)` | `'Wa,aib,Wi->Wb'` | the left of the next bond |
+| `nu_term(G, xi, nu)` | `'aib,Wi,Wb->Wa'` | the right of the previous bond |
+| `eta_term(mu, G, nu)` | `'Wa,aib,Wb->Wi'` | a trunk |
+| `z_term(eta, B)` | `'Wi,io->Wo'` | an output: a trunk through a Tucker core |
+| `V_term(eta, w)` | `'Wi,Wo->io'` | a block with the legs of a Tucker core |
+| `H_term(mu, xi, nu)` | `'Wa,Wi,Wb->aib'` | a block with the legs of a TT core |
+
+`B` stands for any Tucker core and `G` for any TT core. A TT core has the legs `a` (its left bond), `i` (its
+Tucker edge) and `b` (its right bond); a Tucker core has the legs `i` and `o` (its mode edge).
+
+## The definitions
+
+Each variable is given twice: by its recurrence, and as a subnetwork. The tables are for the `probe` kind;
+[the three kinds](#the-three-kinds) says what changes for `apply` and `entries`.
+
+One step of a recurrence is a function of {py:mod}`t3toolbox.backend.sampling.sampling_steps`, named by letter
+and grade only. It serves both bases: `nu_step` given `R` cores makes `nu`, and given `L` cores makes `nu_L`.
+
+### Plain
+
+| Variable | Recurrence | As a subnetwork |
+| --- | --- | --- |
+| `xi[i]` | `xi_term(D[i], w[i])` | `D[i]` applied to the input `w[i]` |
+| `mu[i+1]` | `mu_term(mu[i], L[i], xi[i])`, from `mu[0] = 1` | the `L` cores of sites `0 .. i`, each over its `D` core and its input |
+| `nu[i]` | `nu_term(R[i], xi[i], nu[i+1])`, from `nu[d] = 1` | the `R` cores of sites `i .. d-1`, each over its `D` core and its input |
+| `nu_L[i]` | `nu_term(L[i], xi[i], nu_L[i+1])`, from `nu_L[d] = 1` | the same with `L` cores in place of `R` |
+| `eta[i]` | `eta_term(mu[i], U[i], nu[i+1])` | `U[i]` with `mu[i]` on its left bond and `nu[i+1]` on its right: `L` cores to the left, `R` cores to the right, the leaf of site `i` left out |
+| `eta_D[i]` | `eta_term(mu[i], L[i], nu_L[i+1])` | the same with `L[i]` in place of `U[i]` and `L` cores to the right: every TT core is an `L` core |
+
+The start value `1` is the vector of ones that closes the end bond.
+
+### Dot: a direction put in at one site
+
+A dotted variable is a sum of terms. In each term the direction sits at one site of the contracted side, and
+the sum is over that site.
+
+**The frame's form, `variations = (V, H)`.** At its site the direction is `H` over the `D` core, or `U` over `V`
+in place of the `D` core. The TT cores to its left are `L` cores and those to its right are `R` cores.
+
+| Variable | Recurrence | As a subnetwork |
+| --- | --- | --- |
+| `xi_U_dot[i]` | `xi_term(V[i], w[i])` | `V[i]` applied to the input `w[i]` |
+| `mu_R_dot[i+1]` | `mu_term(mu_R_dot[i], R[i], xi[i]) + mu_term(mu[i], H[i], xi[i]) + mu_term(mu[i], U[i], xi_U_dot[i])`, from `0` | the left of bond `i+1` with the direction at one of the sites `0 .. i` |
+| `nu_L_dot[i]` | `nu_term(L[i], xi[i], nu_L_dot[i+1]) + nu_term(H[i], xi[i], nu[i+1]) + nu_term(U[i], xi_U_dot[i], nu[i+1])`, from `0` | the right of bond `i` with the direction at one of the sites `i .. d-1` |
+| `eta_D_dot[i]` | `eta_term(mu_R_dot[i], R[i], nu[i+1]) + eta_term(mu[i], H[i], nu[i+1]) + eta_term(mu[i], L[i], nu_L_dot[i+1])` | the trunk above Tucker edge `i` with the direction at one site; at site `i` itself it can only be `H[i]` |
+
+A bond to the right of the direction is in the `R` basis, because the cores after the direction are `R` cores,
+and a bond to its left is in the `L` basis. So the left of a bond that contains the direction ends in the `R`
+basis (`mu_R_dot`), and the right of a bond that contains it begins in the `L` basis (`nu_L_dot`).
+
+**The raw form, `core_directions = (D_dot, L_dot)`.** At its site the direction is `L_dot` over the `D` core, or
+`L` over `D_dot` in place of the `D` core. Every other TT core is an `L` core.
+
+| Variable | Recurrence | As a subnetwork |
+| --- | --- | --- |
+| `xi_dot[i]` | `xi_term(D_dot[i], w[i])` | `D_dot[i]` applied to the input `w[i]` |
+| `mu_dot[i+1]` | `mu_term(mu_dot[i], L[i], xi[i]) + mu_term(mu[i], L_dot[i], xi[i]) + mu_term(mu[i], L[i], xi_dot[i])`, from `0` | the left of bond `i+1` with the direction at one of the sites `0 .. i` |
+| `nu_L_dot[i]` | `nu_term(L[i], xi[i], nu_L_dot[i+1]) + nu_term(L_dot[i], xi[i], nu_L[i+1]) + nu_term(L[i], xi_dot[i], nu_L[i+1])`, from `0` | the right of bond `i` with the direction at one of the sites `i .. d-1` |
+| `eta_D_dot[i]` | `eta_term(mu_dot[i], L[i], nu_L[i+1]) + eta_term(mu[i], L_dot[i], nu_L[i+1]) + eta_term(mu[i], L[i], nu_L_dot[i+1])` | the trunk above Tucker edge `i` with the direction at one site; at site `i` itself it can only be `L_dot[i]` |
+
+`nu_L_dot` and `eta_D_dot` appear in both tables: one name, one meaning, computed from whichever form of the
+direction the call was given. The other four are one side in two bases: `mu_dot` and `mu_R_dot` are the left of
+a bond with the direction in it, in the `L` and in the `R` basis; `xi_dot` and `xi_U_dot` are the leaf with the
+direction in it, in the `D` and in the `U` basis.
+
+### Tilde: the seed put in
+
+**The seed** `w_tilde` is a vector of the data space, one array per output, stored with its jet axes flipped
+(see [jets](#jets)). In a fit it is made from the residual `r = z - y` by the data metric:
+`w_tilde = flip(block_weight² · full_weight² · r)`.
+
+A tilde variable is its plain variable with the seed in place of one input, summed over which input. There is
+one `mu_tilde`, one `nu_tilde`, one `xi_tilde` and one `eta_tilde`: one array per bond or site, as for the plain
+variables.
+
+| Variable | Recurrence | As a subnetwork |
+| --- | --- | --- |
+| `xi_tilde[i]` | `xi_term(D[i], w_tilde[i])` | `D[i]` applied to the seed `w_tilde[i]` |
+| `mu_tilde[i+1]` | `mu_term(mu_tilde[i], L[i], xi[i]) + mu_term(mu[i], L[i], xi_tilde[i])`, from `0` | `mu[i+1]` with the seed in place of one of the inputs `0 .. i` |
+| `nu_tilde[i]` | `nu_term(R[i], xi[i], nu_tilde[i+1]) + nu_term(R[i], xi_tilde[i], nu[i+1])`, from `0` | `nu[i]` with the seed in place of one of the inputs `i .. d-1` |
+| `nu_L_tilde[i]` | the same through `L`, with `nu_L` | `nu_L[i]` with the seed in place of one of the inputs `i .. d-1` |
+| `eta_tilde[i]` | `eta_term(mu_tilde[i], U[i], nu[i+1]) + eta_term(mu[i], U[i], nu_tilde[i+1])` | `eta[i]` with the seed in place of one input other than input `i` |
+| `eta_D_tilde[i]` | `eta_term(mu_tilde[i], L[i], nu_L[i+1]) + eta_term(mu[i], L[i], nu_L_tilde[i+1])` | `eta_D[i]` with the seed in place of one input other than input `i` |
+
+The tilde names always mean the seed made from the residual.
+
+### Tilde-dot: both
+
+At the base point, with the raw form of the direction. Each term has the direction at one site and the seed in
+place of one input, and the sum is over both. The two may be at the same site.
+
+| Variable | Recurrence | As a subnetwork |
+| --- | --- | --- |
+| `xi_tilde_dot[i]` | `xi_term(D_dot[i], w_tilde[i])` | `D_dot[i]` applied to the seed `w_tilde[i]` |
+| `mu_tilde_dot[i+1]` | six terms: `mu_term` of `(mu_tilde_dot, L, xi)`, `(mu_dot, L, xi_tilde)`, `(mu_tilde, L, xi_dot)`, `(mu, L, xi_tilde_dot)`, `(mu_tilde, L_dot, xi)`, `(mu, L_dot, xi_tilde)` at site `i` | the left of bond `i+1` with the direction at one of the sites `0 .. i` and the seed in place of one of the inputs `0 .. i` |
+| `nu_L_tilde_dot[i]` | the six mirror terms with `nu_term` and `nu_L` | the right of bond `i`, likewise |
+| `eta_D_tilde_dot[i]` | six terms: `eta_term` of `(mu_tilde_dot, L, nu_L)`, `(mu_dot, L, nu_L_tilde)`, `(mu_tilde, L, nu_L_dot)`, `(mu, L, nu_L_tilde_dot)`, `(mu_tilde, L_dot, nu_L)`, `(mu, L_dot, nu_L_tilde)` | the trunk above Tucker edge `i` with the direction at one site and the seed in place of one input other than input `i` |
+
+A tilde-dot variable is the derivative of its tilde variable along the raw direction, with the seed held.
+
+## Outputs and blocks
+
+| Name | Definition | What it is |
+| --- | --- | --- |
+| `z[i]` | `z_term(eta_D[i], D[i])`; or, where `Vc` is given, `z_term(eta[i], Vc[i])` | the value: the whole network at the base point with mode edge `i` open. The two forms are equal; the second needs no sweep through the base point's cores |
+| `r` | `z - y` | the residual |
+| `f` | `½ <r, M r>` | the misfit, with `M = block_weight² · full_weight²` the data metric |
+| `r_block_sumsq` | the same sum, per block | |
+| `Jp[i]` | `z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])` in the frame's form; `z_term(eta_D_dot[i], D[i]) + z_term(eta_D[i], D_dot[i])` in the raw form | the derivative of `z` along the direction: the whole network with the direction at one site and mode edge `i` open |
+| `Jp_norm_sq` | `<Jp, M Jp>` | |
+| `V_tilde[i]` | corner coefficient of `V_term(eta_tilde[i], w[i]) + V_term(eta[i], w_tilde[i])` | a block with the shape of `V[i]`: the whole network with the leaf core under `U[i]` taken out, and the seed in place of one input, which may be input `i` |
+| `H_tilde[i]` | corner coefficient of `H_term(mu_tilde[i], xi[i], nu[i+1]) + H_term(mu[i], xi_tilde[i], nu[i+1]) + H_term(mu[i], xi[i], nu_tilde[i+1])` | a block with the shape of `H[i]`: the whole network with the TT core of site `i` taken out, and the seed in place of one input |
+| `g` | `(V_tilde, H_tilde)` | the gradient of `f` with respect to the frame's variation cores, before any gauge projection |
+| `V_tilde_dot[i]` | corner coefficient of `V_term(eta_D_tilde_dot[i], w[i]) + V_term(eta_D_dot[i], w_tilde[i])` | a block with the shape of `D[i]`: the network at the base point with `D[i]` taken out, the direction at one site and the seed in place of one input |
+| `H_tilde_dot[i]` | corner coefficient of nine `H_term`s of `mu[i]`, `xi[i]`, `nu_L[i+1]`: the tilde on one of the three and the dot on one of the three | a block with the shape of `L[i]`: the network at the base point with `L[i]` taken out, the direction at one site and the seed in place of one input |
+| `Kp` | `(V_tilde_dot, H_tilde_dot)` | the second derivative of `<seed, z>` in the base point's cores, applied to `core_directions`: the curvature part of the exact Hessian |
+| `JtJp_seed` | `flip(block_weight² · full_weight² · Jp)` | the seed made from `Jp` in place of `r` |
+| `JtJp` | the blocks `(V_tilde, H_tilde)` computed from `JtJp_seed` | the Gauss-Newton product, before any gauge projection |
+
+A block is summed over the samples (unless the call says `sum_over_samples=False`) and has no jet axes: the
+**corner coefficient** is the coefficient of `s_1^n_1 ... s_m^n_m` of the product, which is how a flipped seed
+pairs with a jet.
+
+## The multipliers
+
+A tilde variable is the multiplier of the dot of the *other* side of its edge, in the same basis.
+
+| Tilde variable | Is the multiplier of | The edge, and its basis | Holds for |
+| --- | --- | --- | --- |
+| `nu_tilde` | `mu_R_dot` | a bond, `R` | every kind |
+| `eta_tilde` | `xi_U_dot` | a Tucker edge, `U` | every kind |
+| `mu_tilde` | `nu_L_dot` | a bond, `L` | `probe` only |
+| `xi_tilde` | `eta_D_dot` | a Tucker edge, `D` | `probe` only |
+
+The same statement for the direction: at a cut bond, the direction's sampled network is `mu_R_dot` paired with
+`nu` (the direction is on the left) plus `mu` paired with `nu_L_dot` (the direction is on the right). At a cut
+Tucker edge it is `xi_U_dot` paired with `eta` plus `xi` paired with `eta_D_dot`.
+
+## The three kinds
+
+The kinds differ in their inputs and outputs.
+
+| Kind | Inputs | Output `z` |
+| --- | --- | --- |
+| `'probe'` | vectors `ww`, one array per mode | one array per mode, `z[i]`, with mode edge `i` left open |
+| `'apply'` | vectors `ww` | one number per sample: every mode edge closed |
+| `'entries'` | integer grid points `index`, one integer array per mode; the inputs are the unit vectors at `index` | one number per sample; no jets |
+
+For `apply` and `entries` the seed is one number per sample and multiplies the vector of ones that closes bond
+`d`. A side that reaches bond `d` (a right side, a trunk) has the seed as a factor: its tilde variable is the
+seed times the plain one (`nu_tilde`, `nu_L_tilde`, `eta_tilde`, `eta_D_tilde`), and its tilde-dot variable the
+seed times the raw dot (`nu_L_tilde_dot`, `eta_D_tilde_dot`). A side that does not reach bond `d` (a left side, a
+leaf) has no place for the seed, so `xi_tilde`, `mu_tilde`, `xi_tilde_dot` and `mu_tilde_dot` are zero there.
+They are not names of those kinds: asking for one raises, and the message says why.
+
+## On a corewise point
+
+A call may pass the point's own cores `(B, G)` where a frame `(D, U, L, R)` would go. There is then one basis on
+each edge, so names lose their basis:
+
+| Grade | Names on a corewise point | What they are called on a frame |
+| --- | --- | --- |
+| plain | `xi`, `mu`, `nu`, `eta` | `xi`, `mu`, `nu_L`, `eta_D` |
+| dot | `xi_dot`, `mu_dot`, `nu_dot`, `eta_dot` | `xi_dot`, `mu_dot`, `nu_L_dot`, `eta_D_dot` in the raw form |
+| tilde | `xi_tilde`, `mu_tilde`, `nu_tilde`, `eta_tilde` | `xi_tilde`, `mu_tilde`, `nu_L_tilde`, `eta_D_tilde` |
+| tilde-dot | `xi_tilde_dot`, `mu_tilde_dot`, `nu_tilde_dot`, `eta_tilde_dot` | `xi_tilde_dot`, `mu_tilde_dot`, `nu_L_tilde_dot`, `eta_D_tilde_dot` |
+
+The direction is `core_directions` only; `xi_U_dot` and `mu_R_dot` do not exist, since there is no second basis
+for them to be in. A name with a basis is unknown on a corewise point.
+
+## Jets
+
+The jet shape `order = (n_1, ..., n_m)` is a tuple of maximum orders, one per jet variable `s_1 ... s_m`;
+`order = ()` is no jets. The inputs are then input jets: `ww[i]` has `m` leading jet axes, and its slot at the
+multi-index `k` is the Taylor coefficient of `s_1^k_1 ... s_m^k_m` of the input vector. The line `w + s p` is the
+input jet with the two slots `w` and `p`.
+
+Every variable is then a polynomial in `s`, stored as its Taylor coefficients (not derivatives) on the box
+`F = (n_1 + 1, ..., n_m + 1)`, on `m` leading jet axes, and the seven terms multiply as truncated polynomials.
+The leaves `xi`, `xi_dot` and `xi_U_dot` have the input's own jet sizes, clipped to `F`.
+
+A tilde or tilde-dot variable is a **dual jet, stored flipped**: reversed along every jet axis. Pairing a jet `a`
+with a dual jet `c` is then the corner coefficient of a product, `sum_k a_k c_k = [s^n] (a(s) · flip(c)(s))`, so
+the adjoint recurrences are the same truncated products as the forward ones.
+
+## Types
+
+A variable is an element of (a space of the network) ⊗ (a space of jets). Its type therefore has two factors, and
+both can be read off its name. The tables of this section are checked against the library by its tests, and those
+declarations are checked against what the engine computes.
+
+### The arrows
+
+An arrow shows the way a vector travels: out of a plain index and into a dual index. It is written as a sign on
+each leg of an array: `-` where the arrow leaves the array (a plain index), `+` where it enters (a dual index). A
+contraction is well typed when its two ends are the same edge, in the same basis, with opposite signs.
+
+On an internal edge an object is neither plain nor dual in itself: it is plain for what it points towards and
+dual for what it points away from. Plain and dual have a definite meaning only at the exterior, where something
+enters or leaves the network: the inputs `w` are plain and point in; the outputs `z` and `r` are dual and point
+out.
+
+**Every arrow of a frame points away from its store, towards the hole.** As a map from its `+` legs to its `-`
+leg, every frame core `M` satisfies `M Mᵀ = I`: the arrows are the orthogonality conditions.
+
+| Core | Legs, in the order of its axes |
+| --- | --- |
+| `D[i]` | Tucker edge in `D`, `-`; mode edge, `+` |
+| `U[i]` | bond `i` in `L`, `+`; Tucker edge in `U`, `-`; bond `i+1` in `R`, `+` |
+| `L[i]` | bond `i` in `L`, `+`; Tucker edge in `D`, `+`; bond `i+1` in `L`, `-` |
+| `R[i]` | bond `i` in `R`, `-`; Tucker edge in `D`, `+`; bond `i+1` in `R`, `+` |
+| `V[i]`, `Vc[i]` | Tucker edge in `U`, `+`; mode edge, `+` |
+| `H[i]` | bond `i` in `L`, `+`; Tucker edge in `D`, `+`; bond `i+1` in `R`, `+` |
+
+`V` and `H` sit in the holes, so every arrow enters them. `D_dot` and `L_dot` have the legs of `D` and `L`.
+
+A block has the legs of the core it stands for, with every sign flipped:
+
+| Block | Its core |
+| --- | --- |
+| `V_tilde` | `V` |
+| `H_tilde` | `H` |
+| `V_tilde_dot` | `D` |
+| `H_tilde_dot` | `L` |
+
+On a corewise point the blocks `V_tilde` and `H_tilde` stand for `D` and `L`.
+
+### The leg of a variable
+
+The letter gives the edge and the usual basis. **A name with no basis travels with the arrows: its leg is `-`. A
+name that carries a basis travels against them: its leg is `+`.** The grade does not change the leg.
+
+| Leg | Variables |
+| --- | --- |
+| bond in `L`, `-` | `mu`, `mu_dot`, `mu_tilde`, `mu_tilde_dot` |
+| bond in `L`, `+` | `nu_L`, `nu_L_dot`, `nu_L_tilde`, `nu_L_tilde_dot` |
+| bond in `R`, `-` | `nu`, `nu_tilde` |
+| bond in `R`, `+` | `mu_R_dot` |
+| Tucker edge in `D`, `-` | `xi`, `xi_dot`, `xi_tilde`, `xi_tilde_dot` |
+| Tucker edge in `D`, `+` | `eta_D`, `eta_D_dot`, `eta_D_tilde`, `eta_D_tilde_dot` |
+| Tucker edge in `U`, `-` | `eta`, `eta_tilde` |
+| Tucker edge in `U`, `+` | `xi_U_dot` |
+| mode edge, `-` | `w`, `w_tilde`, `JtJp_seed` |
+| mode edge, `+` | `z`, `y`, `r`, `Jp` |
+
+For example, in `mu[i+1] = mu_term(mu[i], L[i], xi[i])`: `mu[i]` leaves on bond `i` in `L` (`-`) and enters `L[i]`
+there (`+`); `xi[i]` leaves on the Tucker edge in `D` (`-`) and enters `L[i]` there (`+`); what comes out is the
+remaining leg of `L[i]`, bond `i+1` in `L`, `-`, which is the leg of `mu[i+1]`.
+
+For `apply` and `entries` the outputs and the seeds have no mode edge. On a corewise point a name carries no
+basis and is read as the name it stands for on a frame: `nu` there has the leg of `nu_L`.
+
+### The order factor
+
+| Type | Which variables | What it is |
+| --- | --- | --- |
+| `P` | every plain and dot variable on an edge | a jet: slot `k` is the coefficient of `s^k` |
+| `P* flipped` | every tilde and tilde-dot variable on an edge | a dual jet, stored reversed along every jet axis: slot `k` holds coefficient `n - k` |
+| `Y*` | `z`, `y`, `r`, `Jp` | the measurements: `P ⊗ V_i*` per mode for `probe`, `P` for `apply`, a number for `entries` |
+| `Y flipped` | `w_tilde`, `JtJp_seed` | an element of `Y`, the predual of the measurements (`P* ⊗ V_i` per mode for `probe`), stored flipped |
+| `X*` | the blocks; `g`, `JtJp`, `Kp` | a covector of the core coordinates `X`, before any gauge projection; no jet axes |
+
+The two factors agree at the exterior: `z` has a dual mode leg and is in `P ⊗ V_i*`; a seed has a plain mode leg
+and is in `P* ⊗ V_i`. The type of every variable is the last column of the table in the module docstring of
+{py:mod}`t3toolbox.backend.sampling.sampling_variables`.
+
+### The maps
+
+| Map | Type | |
+| --- | --- | --- |
+| the sampling map and its derivative | `S: X → Y*`, `J: X → Y*` | |
+| the transpose | `Jᵀ: Y → X*` | takes an element of `Y` and applies no metric |
+| the data metric | `M: Y* → Y` | the only Riesz map in the sampling layer: residual to seed, in one step, together with the flip |
+| the flip | `Y → Y`, `P* → P*` | not a Riesz map: a storage convention, so that the adjoint recurrences are the forward products |
+| the core Riesz map | `X* → X` | the identity on arrays; applied outside the engine, before the gauge projection |
+
+## Shapes
+
+Every variable at index `i` has the shape `P + W + [K] + C + (size,)`:
+
+| Group | Meaning |
+| --- | --- |
+| `P` | the jet axes; `()` when `order = ()` |
+| `W` | the sample stack |
+| `K` | the stack of directions, present on what is linear in a direction: the dot and tilde-dot grades, `Jp`, `JtJp_seed`, `JtJp`, `Kp` |
+| `C` | the stack of base points |
+| `size` | the size of the cut edge in the variable's basis: `rL_i`, `rR_i`, `nD_i` or `nU_i`; `N_i` for `w`, `w_tilde`, `z`, `Jp` |
+
+A block has the shape of the core it stands for, with `[K] + C` in front, and `W` first when the samples are not
+summed. The table of every variable's shape and algebraic type is in the module docstring of
+{py:mod}`t3toolbox.backend.sampling.sampling_variables`.

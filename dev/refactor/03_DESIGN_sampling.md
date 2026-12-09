@@ -141,9 +141,11 @@ grade. For example, with the direction in the frame's form `(V, H)` (at its site
     mu_R_dot[i+1] = mu_term(mu_R_dot[i], R[i], xi[i]) + mu_term(mu[i], H[i], xi[i]) + mu_term(mu[i], U[i], xi_U_dot[i])
 
 The full name grammar is `<letter>[_<basis>][_tilde][_dot]`. Nick locked it on 2026-11-15 at 23:23 ("I want to lock
-in this new notation"; firm). Its prose statement, with every variable drawn as a subnetwork, is
-`dev/archive/graded_messages_2026-12-05/SAMPLE_VARIABLES.md` (accurate in substance; its section 7 uses the retired
-letters `J` and `J_in_i`).
+in this new notation"; firm). Its statement is now public: `docs/sampling_variables.md` (the grammar, every
+definition, and the types; since 2026-12-08). The legs of the types are declared in the engine module (`_CORE_LEGS`,
+`_leg`) and tested in `tests/test_sampling_typed.py`, which also checks the page against them. The page it grew out
+of is `dev/archive/graded_messages_2026-12-05/SAMPLE_VARIABLES.md`; that page's section 7 and `TYPE_CATALOG.md`
+section 2 still state the superseded rule "the letter gives the variance".
 
 **Taylor jets.** Derivatives along a line `w + s p` are handled by making every message a polynomial in `s`,
 stored as Taylor coefficients (not derivatives) and multiplied as truncated polynomials. In Taylor coefficients the
