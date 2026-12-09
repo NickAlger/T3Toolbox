@@ -141,3 +141,14 @@ Under discussion: the maintainer proposes one name for the arrays that sit in a 
 place of "variations" (and no separate word "blocks" for a covector's), on the ground that they have no geometric
 meaning until paired with a frame. This matches how the `K` stack is read off only when variations meet a frame,
 an asymmetry he wants revisited.
+
+| Decision | The maintainer |
+|---|---|
+| The coordinates are plain arrays held by the tangent and the cotangent; they have no class of their own. `C` is the frame's, and `K` is read at the pairing as the leading axes the arrays have beyond it. The centers are plain arrays too, under their own name (all `2d` together are not one coordinate vector). | yes |
+| "Coordinates" is the concept's name (in place of "variations", with no separate word "blocks" for a covector's). How far the rename reaches in the code is decided when the plan is written. | yes |
+
+**Not to forget when the rename is planned: the naming collision.** "coordinates" is already used in the library for
+the tensor's input coordinates: `rescale_coordinates`, `unscale_coordinates` and their `probe_` and `apply_` forms
+(about 75 identifier uses), beside its use in docstrings in the new sense ("coordinate inner product"). One of the
+two needs a qualifier ("frame coordinates" against "input coordinates") or another word. Size of the rename, for
+reference: "variation" occurs about 2,400 times in the library, 1,550 in the tests and 1,200 in the docs.
