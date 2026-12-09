@@ -29,8 +29,18 @@ says where we are and what is next, and points to where the detail lives. Keep i
   specification is the simple code); the second report, `dev/simplification/briefing.html`, reads the internals by
   that standard. Done in the library that day: the T4S paper's citations removed from the code; a new
   `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
-  the engine module and tested, with the docs page checked against them. Next: a design session on point, frame and
-  tangent from the mathematics (`dev/simplification/design_point_frame_tangent.md`), then the open questions.
+  the engine module and tested, with the docs page checked against them.
+- **The design of frame, base point, tangent, cotangent and geometry is written and awaits the maintainer's review
+  (2026-12-09). Nothing of it is built.** Read in this order: `dev/simplification/design/PLAN.html` (the page for
+  him: the nouns, where each operation lives, what the code said, the build order in eight slices, eight open
+  decisions); `dev/simplification/design/SPEC.md` (the precise version); `dev/simplification/design_point_frame_tangent.md`
+  (the session's decisions and their reasons). Six agents applied the specification to the code member by member;
+  their reports, with every site that indexes a left or right store, are in `dev/simplification/design/lanes/`.
+  Settled in conversation after the plan was written: the sampling engine is restated on the frame's own stores, with
+  no entry or core that exists only because of the carriers (SPEC section 5; its new graph table is to be shown to
+  the maintainer before the engine is changed); one `MANIFOLD` and one `COREWISE` serve ragged and uniform data, with
+  mixed-layer calls refused and the rule stated by `typ.overload` pairs. Next: his review of the plan's open
+  decisions, then the build, slice by slice. After that, the arc's other open questions (the README).
 - **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at

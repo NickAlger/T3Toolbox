@@ -316,3 +316,53 @@ exactly one real slot. `ut3_squash_tails` already does this (it sums the boundar
 prefix masks, `ut3_operations.py:89-90`), and both layers' orthogonal representations squash by default. The rule is
 then a structural check on host masks. Yesterday's uniform wrong answers are code that assumed one real slot at index
 0 on the boundary where `squash_tails=False` let that be false.
+
+### 2026-12-09: the complete design, delegated
+
+The maintainer delegated the complete design ("where all classes, methods, and functions live") and a plan for his
+review. It is in `design/`:
+
+- `design/PLAN.html`: the page for his review, with nine decisions (the fourth since settled, below).
+- `design/SPEC.md`: the specification, revision 2.
+- `design/lanes/`: six agents applied revision 1 to the code member by member (ragged frontend, uniform frontend,
+  backend algebra, geometry and fitting, the sampling engine, tests and docs) and reported where it did not fit.
+
+What the mapping changed, against the session's notes above:
+
+- A shared geometry's tangent space depends on the point (`V_i = S_iᵀ Ḋ`, `S_iᵀ = ⟨U_i, Hc_i⟩`), so `riesz`, `randn`,
+  `project_ambient` and `transport` take the base point.
+- Rank tuples and uniform masks stay bond-indexed, length `d + 1`, with 1 (one real slot) at both ends. The edge
+  numbering proposed above (`e` = bond `e + 1`) stands for the stores only: the new `R[e]` is the old `R[e+1]`.
+- The sampling engine leans on the carriers in three places: `mu` at bond `d` and `nu` at bond 0 (each the whole point
+  contracted; the second is read by nothing, the first only as the apply kind's `z`); the dot sweeps, whose first step
+  multiplies a carrier by zero; and about 20 rows that read `L` meaning the point's cores. The engine lane recommended
+  keeping chains of `d` cores assembled at the engine's entry, and the first version of the plan passed that on. The
+  maintainer asked how an algorithm could need a core with no mathematical meaning; it cannot, and the recommendation
+  was withdrawn. The engine is restated on the frame's own stores (`design/SPEC.md` section 5): environments indexed
+  by site with `d` entries each; `z = mu[d−1] · Hc[d−1] · xi[d−1]`; dot sweeps whose first step is the source alone;
+  the point's left-canonical cores `L ⧺ Hc[d−1]` as a store of their own. Formulas checked against dense
+  (`design/lanes/orch/check_engine_restated.py`). The maintainer approved the change on 2026-12-09; the index
+  convention and the store's name are still his to confirm (decision 2 of the plan).
+- The local model applies the orthogonal projection to its input vector; the design replaces it by the gauge map
+  that keeps the vector.
+- Checked numerically (`design/lanes/m3/`): the old `L[d−1]`, `R[0]` are `Hc[d−1]`, `Hc[0]` bitwise; the center and
+  lift factors are local contractions with the centers; both uniform wrong answers recorded in the README become
+  correct under the boundary rule.
+
+### 2026-12-09: one geometry for both layers, mixing forbidden
+
+The maintainer's first reaction to one `MANIFOLD` for ragged and uniform data was averse: it looked like one code
+function bundling two mathematical ones, as a `kind=` argument would. After the cases for and against, he decided to
+merge:
+
+- It is the same mathematical operation on the represented tensor, computed on another representation. That is what
+  separates it from manifold against corewise, and from probe, apply and entries.
+- The layer is determined by the data and is never a choice; the geometry (manifold or corewise, and the sharing) is
+  a choice the data does not determine. So the layer does not belong on the geometry object.
+- Every argument of one call is of one layer; a mixed call raises with a helpful message. Promotion (uniform
+  absorbing ragged, the only total direction) was considered and left out; it can be added later.
+- Each method states the rule with a `typ.overload` pair. A constrained TypeVar can type only `inner` and `norm`: it
+  cannot tie three different classes to one layer. Nothing in the repo checks annotations, so a test exercises the
+  refusal.
+- `inner` stays the metric on the tangent space; a tangent against a dense tensor is a different function.
+

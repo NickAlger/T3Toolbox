@@ -12,7 +12,7 @@ The maintainer's plan for the arc (his opening message, 2026-12-08), with its st
 |---|---|---|
 | 1 | Survey the library with agents | done, twice (`survey/`, `survey2/`) |
 | 2 | Categorize what is overcomplicated; write a briefing | done, twice: `v1/briefing.html` (superseded), `briefing.html` |
-| 3 | Talk the candidates through, one at a time | **in progress**: the maintainer has read both reports and corrected their aim; the first topic is the design of point, frame and tangent (`design_point_frame_tangent.md`) |
+| 3 | Talk the candidates through, one at a time | **in progress**: the maintainer has read both reports and corrected their aim; the first topic is the design of point, frame and tangent (`design_point_frame_tangent.md`). On 2026-12-09 he delegated the complete design: `design/PLAN.html` awaits his review (nine decisions) |
 | 4 | Validate the agent's judgement on a few unforeseen examples | not done. The briefing proposes T10, T11 and T7 as the first examples |
 | 5 | A detailed plan document | not started |
 | 6 | Implementation with implementer and reviewer agents | not started |
@@ -94,7 +94,7 @@ From `briefing.html` section 6. None removes a capability, an option or generali
 
 | Id | Candidate | Kind | State |
 |---|---|---|---|
-| T1 | Point, frame, tangent, geometry | design | the session is starting: `design_point_frame_tangent.md` |
+| T1 | Point, frame, tangent, geometry | design | designed, awaiting review: `design/PLAN.html`, `design/SPEC.md` (rev 2), mapping reports in `design/lanes/` |
 | T2 | A specification for the boundary ranks of every operation's result | design | not discussed |
 | T3 | Rank 0, `d = 1`, the empty chain through the general formulas | design | not discussed; the maintainer's goal implies yes |
 | T4 | The experimental folder: edge weights, regularizers; which optimizer features are unsettled | design | a lean recorded; the folder's rules and the optimizer features not discussed |
@@ -187,6 +187,7 @@ More, of the same kind but smaller, are at the end of `readability_by_area.html`
 | `readability_by_area.html` | its second page: each area's operations with a verdict |
 | `sampling_variable_types.html` | the review page for the types of the sampling variables (its three questions are answered; the result is in the library and in `docs/sampling_variables.md`) |
 | `design_point_frame_tangent.md` | the starting notes of the design session |
+| `design/` | the complete design of T1: `PLAN.html` (for review), `SPEC.md`, and the six mapping reports in `lanes/` |
 | `survey2/` | the second round: `BRIEF_ROUND2.md`, the twelve reports `R1` to `R12`, the call-graph measurements and the scripts behind the checks |
 | `survey/` | the first round: `BRIEF_COMMON.md`, fifteen lane reports, the per-function measurements and the usage census |
 | `v1/` | the first report and its second page, superseded |
@@ -194,7 +195,8 @@ More, of the same kind but smaller, are at the end of `readability_by_area.html`
 ## To resume
 
 1. Read this file, then `survey2/BRIEF_ROUND2.md` for the standard, then `briefing.html`.
-2. The design session on point, frame and tangent comes first (`design_point_frame_tangent.md`; the facts are in
-   `survey2/R11_frames_tangents_geometry_inventory.md`).
+2. The design of point, frame and tangent comes first: `design/PLAN.html` awaits the maintainer's review. The session's
+   record is `design_point_frame_tangent.md`; the facts are in `survey2/R11_frames_tangents_geometry_inventory.md`
+   and `design/lanes/`. Nothing of it is built.
 3. Then the unanswered questions above, one at a time.
 4. Then step 4 of the plan: show two or three rewrites before doing more.
