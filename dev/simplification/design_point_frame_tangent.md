@@ -95,3 +95,31 @@ uniform masks; sharing; rank continuation at degenerate points (warm start, no j
 vector in a frame's coordinates, and a covector on them. The maps table of `docs/sampling_variables.md`
 (`J: X → Y*`, `Jᵀ: Y → X*`, the core Riesz map `X* → X`) is the coarse version, with `X` standing for all three
 spaces; it would be restated once this is settled.
+
+## Session log
+
+### 2026-12-09: how the point is held beside a frame
+
+Facts checked numerically (random T3, `d = 4`):
+
+- Each of the `2d` centers `(Vc, Hc)`, alone in its slot, is a coordinate vector of the point. All at once, read as
+  one tangent, they give `2d·x`. Exactly one, the last TT center, satisfies the gauge conditions; every other
+  center lies wholly in the part the gauge forbids.
+- `c/2d` (all centers, divided by `2d`) is a coordinate vector of the point. Its oblique (vector-preserving) gauge
+  projection is exactly the base-point tangent: zero except `Hc[d-1]` in the last TT slot.
+- `to_t3(c/2d + v)` is the same tensor as the conventional shift `to_t3(v, include_shift=True)`.
+- At the corewise frame `(B, G, G, G)` the centers are the cores themselves: each core alone in its slot gives `x`,
+  and the cores as coordinates give `2d·x`. This is Euler's theorem: the tensor is homogeneous of degree `2d` in its
+  cores, so `dπ(p) = 2d·π(p)`.
+
+Where the discussion stands:
+
+- The maintainer: holding the point as a second T3 beside the frame is the worst option. He will give up the
+  storage saving of one core in favour of keeping all centers at hand, and observed that `c/2d` is then a
+  legitimate tangent vector from which any center is recovered by scaling.
+- Three nouns proposed by the orchestrating session, not yet agreed: a frame (orthonormal cores only); a point at a
+  frame (the frame with the point's centers, the library's "orthogonal representation"); a vector (the frame with
+  coordinates). A tangent vector in the full sense includes its base point, which is why the carriers ended up in
+  the frame.
+- Open: whether the stored datum is the centers, typed as centers, with `centers / 2d` as the explicit map to a
+  tangent vector; or `c/2d` typed as a tangent vector. And how the operations that need the point take it.
