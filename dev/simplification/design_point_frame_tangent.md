@@ -279,3 +279,40 @@ Consequences noted for the plan:
 - The uniform left and right supercores have `d − 1` slices.
 - To be confirmed with the maintainer: the numbering of "edge `e`" (0-based internal edge, which is bond `e + 1` in the
   library's bond numbering `0 … d`).
+
+**Confirmed after a second look (the maintainer: "Call A stands"), with a rule added: the boundary bonds of a frame have
+rank 1.** A frame belongs to the tensor, which does not know how a T3 writes its ends; it is built from the closed
+network, the ones vectors contracted into the end cores.
+
+The maintainer's train of thought, kept because it is where the hypothetical-edge principle leads: the `d`-th left core
+makes sense once the boundary ones vectors are counted as nodes; the center then sits in the ones vector's slot (a
+vector; the number `‖x‖` at boundary rank 1); a T3 should not store its boundary vectors (they would be vectors among
+3-tensors); the coordinates could. That alternative ("the boundary is a slot": `d` orthonormal cores in the left store,
+a trailing vector slot in the coordinates, gauge conditions on every TT slot alike, the point's gauged coordinates zero
+except that slot) is coherent and was not built or checked beyond the one-more-step computation. Not taken: it solves
+nothing the rule leaves open and adds a third family of coordinates.
+
+Where the rule is needed, precisely: six legs. The left leg of the left core at site 0; the right leg of the right core
+at site `d − 1`; the left leg of the up core at site 0; the right leg of the up core at site `d − 1`; the left leg of the
+TT coordinate in slot 0 and the right leg of the one in slot `d − 1` (and of their centers).
+
+Checked:
+
+- Tails carried into the frame and its coordinates (`squash_tails=False`): two gauged vectors have inner product
+  −32.854736 as tensors and −35.499355 by the coordinate dot; a nonzero last-slot coordinate that sums to zero over the
+  tail has zero gauge residual and is the zero tensor. A redundancy the gauge does not see.
+- The maintainer's example, frame cores carrying tails and coordinates with scalar boundary legs: −5.549077 against
+  1.577363. The first left core is orthonormal as a 3-tensor (4e-16) but not as the network sees it, closed with the
+  ones (off by 0.78).
+- His second proposal, the boundary vector replaced by `ones/sqrt(r)` with `sqrt(r)` passed into the first core: the
+  first core is orthonormal as a 3-tensor (7e-16) and off by 0.54 as the network sees it. Left-orthogonality means each
+  core embeds its right bond isometrically into its left legs; a boundary vector would have to embed bond 0
+  isometrically into a one-dimensional space, which needs bond 0 of size 1.
+- Orthogonalizing the boundary node along its one leg is the squash: the bond drops to its rank, which is 1. So
+  squashing is the first step of the sweep, not an extra one.
+
+**On the uniform layer** the rule needs no change of shape: the padded boundary bond keeps its width, and its mask has
+exactly one real slot. `ut3_squash_tails` already does this (it sums the boundary bond into slot 0 and sets rank-1
+prefix masks, `ut3_operations.py:89-90`), and both layers' orthogonal representations squash by default. The rule is
+then a structural check on host masks. Yesterday's uniform wrong answers are code that assumed one real slot at index
+0 on the boundary where `squash_tails=False` let that be false.
