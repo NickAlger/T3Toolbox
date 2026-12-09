@@ -220,3 +220,15 @@ the cores in a corewise frame is; in what sense a frame makes sense in another m
 geometry is much less important than the manifold one, "basically a hack" that lets the fitting machinery switch
 between the two; but there is value in making concrete a corewise tangent as a sum of T3s, each the base with one
 core switched.
+
+**Decided: the corewise objects are different classes from the manifold ones.** The orchestrating session had proposed
+one tangent class and one cotangent class serving a frame of either kind, on the ground that "a sum of T3s, each the
+base with one core switched" describes a tangent in both geometries (checked: true in both). The maintainer: "I think
+we need different classes. The reason is that they are mathematically different things which we are trying to bundle
+together for code convenience. The sort of thing we were trying to remove with this simplification arc."
+
+Checked, and kept as a fact though the unification is rejected: at the corewise frame the tangent formula equals the
+sum of `2d` one-core-switched copies of the base (7e-17); at an orthonormal frame each slot's term is a T3 with one
+core switched, the base point being written with its orthogonality center at that slot (4e-15). A frame is in both
+cases "for each slot, the base point's network with that core removed", and is metric-free; orthonormality is a
+relation between a frame and the Hilbert-Schmidt metric.
