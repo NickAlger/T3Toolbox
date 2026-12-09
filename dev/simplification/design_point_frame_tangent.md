@@ -232,3 +232,21 @@ sum of `2d` one-core-switched copies of the base (7e-17); at an orthonormal fram
 core switched, the base point being written with its orthogonality center at that slot (4e-15). A frame is in both
 cases "for each slot, the base point's network with that core removed", and is metric-free; orthonormality is a
 relation between a frame and the Hilbert-Schmidt metric.
+
+**The corewise objects, as now understood.** The corewise geometry is the flat geometry of the core space, not a
+second geometry on the tensor manifold. A point is a T3's cores as data. There is no corewise frame as a geometric
+object: wherever a geometry-generic slot says "frame", corewise passes the point's cores `(B, G)` (the maintainer's
+lean; the backend's practice). A corewise vector is core-shaped arrays with no frame and no base point; vectors taken
+at different points can be added (which is why Adam is legitimate corewise and "ill-advised and unsupported" on a
+manifold geometry). There is no gauge: a direction that leaves the tensor unchanged is still a direction. The metric
+is Euclidean on the arrays, the Riesz map the identity, the retraction addition. "A sum of T3s with one core
+switched" is the derivative of the cores-to-tensor map applied to a vector at a point, so it is a method of the
+tensor class taking a core-space vector.
+
+**Decided, as the orchestrating session's call** (the maintainer: "Weak lean for two thin classes. If you asked me
+another day I might lean the opposite. Your call."): corewise vectors and covectors are two thin classes of
+core-shaped arrays, offering elementwise sums and multiples, the pairing, and conversion to the raw tuple; different
+classes from the manifold tangent and cotangent, with the same operation names so that code written against a
+geometry runs in both. Reasons: `+` on two tuples concatenates them; and switching geometry in one argument is the
+purpose the corewise geometry serves. This is a weak call and not a precedent: plain tuples remain the fallback if
+the classes grow past "thin".
