@@ -4,9 +4,10 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Backend geometries on raw data -- the *where you optimize* axis of a fit.
 
-A geometry bundles the chart-level choices an optimizer needs and nothing else: the linearization
-``frame``, the gauge projection ``project`` (``Pi``), the ``retract``, the coordinate ``inner``, and the
-optional per-frame ``precompute`` companion. The frontend twins are
+A geometry bundles the chart-level choices an optimizer needs and nothing else: the ``base_point`` at a point
+(a frame and the point's centers at it), the gauge projection ``project`` (``Pi``), the ``retract``, the coordinate
+``inner``, and the optional per-frame ``precompute`` companion. The members that need the point take the centers
+beside the frame: the frame alone does not determine the point. The frontend twins are
 :py:class:`t3toolbox.manifold.ManifoldGeometry` / ``CorewiseGeometry`` and their uniform counterparts;
 these are the check-free versions a raw-``.data`` user calls directly.
 
@@ -34,7 +35,7 @@ restricts every projection to the TIED tangent subspace and keeps the retraction
 
 **The exact Hessian's members** (``hessian='exact'`` only; a Gauss-Newton fit never calls them).
 ``curvature_precompute`` builds the per-frame curvature data once per local model -- on the manifold the
-lift factors, ``grad f`` as a doubled-rank T3 and its inner-product sweep
+lift factors, the point's cores, ``grad f`` as a doubled-rank T3 and its inner-product sweep against the point
 (:py:class:`ManifoldCurvatureData`); ``lift`` / ``lift_transpose`` map coordinates to raw core variations
 and back (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift`); ``tangential_curvature`` is the
 ``K_{grad f}`` term (:py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_inner_product_corewise_hessian_from_sweep`).
@@ -101,9 +102,9 @@ DEFAULT_CURVATURE_DAMPING = 1e-6    # the exact Hessian's lift damping, RELATIVE
 # The math the geometries bind (named, so a raw-.data user can find and reuse it)
 # --------------------------------------------------------------------------------------------------
 def t3_left_orthogonal_norm_sq(
-        x_cores:  typ.Tuple,   # (tucker_cores, tt_cores) -- a LEFT-orthogonal T3 (a frame's (D,L), or a retracted point)
+        x_cores:  typ.Tuple,   # (tucker_cores, tt_cores) -- a LEFT-orthogonal T3 (fv_point_cores, or a retracted point)
 ) -> NDArray:                  # ‖X‖²_HS, shape = stack C (a 0-d scalar for C=()); PER-ELEMENT over the stack
-    """``‖X‖²_HS = ‖last TT core‖²`` -- exact for a left-orthogonal T3 (the frame's ``(D,L)`` or a
+    """``‖X‖²_HS = ‖last TT core‖²`` -- exact for a left-orthogonal T3 (the point's cores at a frame or a
     ``t3svd`` retraction output), so no dense tensor and no re-orthogonalization. The left-orthogonal
     precondition is check-free here (backend) and is the caller's responsibility: on a raw point the value
     is simply wrong (measured 3 vs 1400 on a ``randn`` point -- the 2026-08-22 review). Use
@@ -139,14 +140,15 @@ def t3_alias_tied_tucker_factors(
 class ManifoldCurvatureData:
     """The per-frame data of the exact Riemannian Hessian's curvature term on the manifold geometry, built
     by :py:meth:`ManifoldGeometryOps.curvature_precompute` once per local model (beside the sampling sweep) --
-    or, with the same fields supercore-valued (``z`` as plain-UT3 ``.data``), by
+    or, with the same fields supercore-valued (``point`` and ``z`` as plain-UT3 ``.data``), by
     :py:meth:`UniformManifoldGeometryOps.curvature_precompute`.
 
     As a jax pytree every array is a leaf (the treedef's aux is the value-hashed static skeleton), so a new
     frame, a new gradient or a new damping changes leaf values only -- never the compilation key."""
     lift_factors:  fv_operations.LiftFactors   # the frame's damped lift factors (fv_lift_factors); eps a leaf
+    point:         typ.Tuple                   # the point's cores: fv_point_cores(frame, centers) (uniform: ufv_)
     z:             typ.Tuple                   # grad f as a doubled-rank T3: tv_to_t3(frame, misfit_gradient)
-    z_sweep:       typ.Tuple                   # t3_precompute_inner_product_sweep(z, base_point)
+    z_sweep:       typ.Tuple                   # t3_precompute_inner_product_sweep(z, point)
     sigma_min:     NDArray                     # the smallest lift singular value (Tucker, bond; s_g if shared), shape=C
 
     @property
@@ -177,6 +179,7 @@ def _lift_sigma_min(
 
 def _manifold_curvature_data(
         frame:              typ.Tuple,   # (D, U, L, R) -- an orthogonal frame
+        centers:            typ.Tuple,   # (Vc, Hc): the point's centers at the frame
         misfit_gradient:    typ.Tuple,   # gauged coordinates of grad f (the misfit's Riemannian gradient), stack C
         curvature_damping:  float,       # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
         shared_data:        typ.Optional[sharing_module.SharedFrameData] = None,   # shared: the frame's companion
@@ -186,14 +189,14 @@ def _manifold_curvature_data(
     the lift is the TIED one (:py:func:`~t3toolbox.backend.algebra.sharing.fv_tied_lift_factors`) and
     ``misfit_gradient`` is the shared (tied) gradient, so ``z`` is the shared ``grad f`` and the normal part
     ``A^T r - grad f`` is the shared manifold's."""
-    centers = fv_operations.fv_centers_from_carrier_frame(frame)      # temporary: the frame holds the point
     if shared_data is None:
         lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping)
     else:
         lift_factors = sharing_module.fv_tied_lift_factors(frame, centers, curvature_damping, shared_data)
+    point = fv_operations.fv_point_cores(frame, centers)
     z = tops.tv_to_t3(frame, misfit_gradient)
-    z_sweep = t3_linalg.t3_precompute_inner_product_sweep(z, (frame[0], frame[2]))
-    return ManifoldCurvatureData(lift_factors, z, z_sweep, _lift_sigma_min(lift_factors))
+    z_sweep = t3_linalg.t3_precompute_inner_product_sweep(z, point)
+    return ManifoldCurvatureData(lift_factors, point, z, z_sweep, _lift_sigma_min(lift_factors))
 
 
 # --------------------------------------------------------------------------------------------------
@@ -241,9 +244,50 @@ def _require_frame_form(
     except ValueError:
         form = None
     if form != expected:
-        raise ValueError('%s: expected a %s %s %s; got %s. The corewise frame is the point (P16): pass geom.frame(x)[0]'
+        raise ValueError('%s: expected a %s %s %s; got %s. The corewise frame is the point: pass geom.base_point(x)[0]'
                          % (who, expected[0], expected[1], 'point' if expected[1] == 'corewise' else 'frame',
                             'the form %r' % (form,) if form is not None else 'a structure of %d elements' % len(frame)))
+
+
+def _require_point_cores(
+        x:     typ.Tuple,   # what base_point was given
+        n:     int,         # the number of elements of a point's cores: (tucker, tt), or the bare supercore pair
+        who:   str,         # the member, for the message
+) -> None:
+    """Structural: ``base_point`` takes a point's cores, not a frame. Before this name meant the point, it meant a
+    frame's point (now :py:meth:`ManifoldGeometryOps.point_cores`); a frame passed to it would be orthogonalized as
+    if its first two stores were a T3, silently another tensor."""
+    if not isinstance(x, (tuple, list)) or len(x) != n:
+        raise ValueError('%s: expected the point\'s cores, a pair; got %s. The point of a frame with its centers is '
+                         'point_cores(frame, centers)' % (who, 'a structure of %d elements' % len(x)
+                                                            if isinstance(x, (tuple, list)) else type(x).__name__))
+
+
+def _require_aux(
+        aux:  typ.Any,      # a shared geometry's precompute(frame, centers) companion, or None
+        who:  str,          # the member, for the message
+) -> typ.Any:               # aux
+    """Structural: a shared geometry's projection needs its companion, which depends on the point and not only on the
+    frame, so the projection cannot rebuild it from the frame alone."""
+    if aux is None:
+        raise ValueError('%s: a shared geometry projects with its companion: pass aux=geom.precompute(frame, centers)'
+                         % who)
+    return aux
+
+
+@dc.dataclass(frozen=True, eq=False)   # eq=False + ValueHashedFields: equal fields, one jit cache key
+class _AtPaddedCenters(ValueHashedFields):
+    """``project`` in the form the alignment loops call, ``loop_project(frame, (hint, old_centers))``. Every frame of
+    a loop is a padded frame of the old point, whose centers there are the old centers padded; the old centers ride
+    in the loop's hint, and each pass's ``project(frame, centers, hint)`` receives its frame's centers. A frozen
+    object compared by its two fields, so that the uniform whole-loop jit, which takes it as a static, sees the same
+    key for the same ``project``."""
+    project:         typ.Callable   # project(frame, centers, hint) -> variations: the member's argument
+    padded_centers:  typ.Callable   # padded_frames.fv_padded_centers or uniform_padded_frames.ufv_padded_centers
+
+    def __call__(self, frame, hint_and_old_centers):
+        hint, old_centers = hint_and_old_centers
+        return self.project(frame, self.padded_centers(old_centers, frame), hint)
 
 
 @dc.dataclass(frozen=True, eq=False)   # eq=False + ValueHashedFields: value hash/eq, see the module docstring
@@ -251,9 +295,9 @@ class ManifoldGeometryOps(ValueHashedFields):
     """The fixed-rank T3 manifold geometry on raw ``(tucker_cores, tt_cores)`` data -- the check-free twin
     of :py:data:`t3toolbox.manifold.MANIFOLD`.
 
-    ``frame`` is the orthonormal frame (swept left-then-right), ``project`` the gauge projection ``Pi``, ``retract``
-    the implicit truncated T3-SVD retraction, and ``inner`` the ragged coordinate dot (equal to
-    Hilbert-Schmidt on an orthonormal, gauged frame). With a non-empty ``groups`` this is the SF-T3
+    ``base_point`` is the orthonormal frame (swept left-then-right) with the point's centers, ``project`` the gauge
+    projection ``Pi``, ``retract`` the implicit truncated T3-SVD retraction, and ``inner`` the ragged coordinate dot
+    (equal to Hilbert-Schmidt on an orthonormal, gauged frame). With a non-empty ``groups`` this is the SF-T3
     geometry: ``precompute`` derives the per-frame companion
     (:py:func:`~t3toolbox.backend.algebra.sharing.fv_shared_frame_data`, built once per local model),
     ``project`` composes the gauge projection with the tied post-pass, and ``retract`` builds the tied
@@ -267,19 +311,24 @@ class ManifoldGeometryOps(ValueHashedFields):
         """This geometry restricted to tied Tucker factors (``sharing=None`` gives it back unshared)."""
         return dc.replace(self, groups=canonical_groups(sharing, shape))
 
-    def frame(
+    def base_point(
             self,
             x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
     ) -> typ.Tuple[
             typ.Tuple,             # (D, U, L, R) orthonormal frame
             typ.Tuple,             # centers (Vc, Hc): each, in the frame's hole at its site, gives the point
     ]:
-        """The linearization frame at ``x_cores``, and the centers ``(Vc, Hc)``: the second result of
-        :py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations`, computed by the same sweep. At
-        every site the center in the frame's hole is the point itself
+        """The point ``x_cores`` as a frame and its centers: the linearization frame, and the centers ``(Vc, Hc)``
+        computed by the same sweep
+        (:py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations`). At every site the center
+        in the frame's hole is the point itself
         (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_consistency_residual`), so read as a tangent,
         ``(frame, centers)`` is ``2d`` times the point, not the point: the point as a tangent is
-        :py:meth:`~t3toolbox.backend.optimization.geometry.ManifoldGeometryOps.point_tangent` of the frame."""
+        :py:meth:`point_tangent`. The members that need the point take these centers beside the frame:
+        :py:meth:`point_cores`, :py:meth:`precompute`, :py:meth:`retract`, :py:meth:`point_tangent` and
+        :py:meth:`curvature_precompute`. A frame in place of ``x_cores`` raises (structural): the point of a frame is
+        :py:meth:`point_cores`."""
+        _require_point_cores(x_cores, 2, 'ManifoldGeometryOps.base_point')
         frame, centers = t3_orthogonal_representations(x_cores)
         return frame, centers
 
@@ -288,47 +337,49 @@ class ManifoldGeometryOps(ValueHashedFields):
             x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
     ) -> typ.Tuple[int, ...]:      # C -- the frame/core stack (empty for a single tensor)
         """The point's frame stack ``C``. Which axes are the stack is a layout question, so it belongs
-        to the geometry rather than to the caller (as :py:meth:`base_point` does)."""
+        to the geometry rather than to the caller (as :py:meth:`point_cores` does)."""
         return tuple(x_cores[0][0].shape[:-2])
 
-    def base_point(
+    def point_cores(
             self,
-            frame:  typ.Tuple,   # (D, U, L, R)
-    ) -> typ.Tuple:              # (tucker_cores, tt_cores) = (D, L) -- the tensor the frame is attached to
-        """The point ``X = (D, L)`` the frame is attached to. What a frame *is* belongs to the geometry,
-        so consumers (the regularizer, diagnostics) ask for the point rather than indexing the tuple. A frame of
-        another form (a corewise point) raises (structural)."""
-        _require_frame_form(frame, ('ragged', 'manifold'), 'ManifoldGeometryOps.base_point')
-        return (frame[0], frame[2])
+            frame:    typ.Tuple,   # (D, U, L, R)
+            centers:  typ.Tuple,   # (Vc, Hc): the point's centers at the frame
+    ) -> typ.Tuple:                # (tucker_cores, tt_cores): the point, left-orthogonal
+        """The point's cores ``(D, (L[0], ..., L[d-2], Hc[d-1]))``
+        (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`). What a base point *is* belongs to the
+        geometry, so consumers (the regularizer, diagnostics) ask for the point rather than indexing the tuples. A
+        frame of another form (a corewise point) raises (structural)."""
+        _require_frame_form(frame, ('ragged', 'manifold'), 'ManifoldGeometryOps.point_cores')
+        return fv_operations.fv_point_cores(frame, centers)
 
     def precompute(
             self,
-            frame:  typ.Tuple,   # (D, U, L, R)
-    ) -> typ.Any:                # the per-frame geometry companion, or None when there is none
+            frame:    typ.Tuple,   # (D, U, L, R)
+            centers:  typ.Tuple,   # (Vc, Hc): the point's centers at the frame
+    ) -> typ.Any:                  # the per-frame geometry companion, or None when there is none
         """The per-frame companion ``project`` / ``retract`` reuse -- the SF-T3 shared-frame data when
-        tied, ``None`` otherwise. Computed ONCE per local model (the ``sweep`` pattern) rather than once
-        per matvec; see ``docs/contributor/precompute_and_caching.md``."""
+        tied (it depends on the point, not only on the frame), ``None`` otherwise. Computed ONCE per local model
+        (the ``sweep`` pattern) rather than once per matvec; see ``docs/contributor/precompute_and_caching.md``."""
         if not self.groups:
             return None
-        return sharing_module.fv_shared_frame_data(frame, fv_operations.fv_centers_from_carrier_frame(frame),
-                                                   self.groups)
+        return sharing_module.fv_shared_frame_data(frame, centers, self.groups)
 
     def project(self, frame, variations, aux=None):
         """The gauge projection ``Pi`` (plus the tied post-pass when shared). ``aux`` is this frame's
-        :py:meth:`precompute` companion; ``None`` recomputes it."""
+        :py:meth:`precompute` companion, which a shared geometry needs (a ``ValueError`` without it)."""
         if not self.groups:
             return tops.tv_orthogonal_gauge_projection(frame, variations)
         return tops.tv_orthogonal_gauge_projection(
-            frame, variations, shared_data=aux if aux is not None else self.precompute(frame))
+            frame, variations, shared_data=_require_aux(aux, 'ManifoldGeometryOps.project'))
 
-    def retract(self, frame, variations, aux=None):
-        """The manifold retraction: shift the doubled-rank embedding and truncate back to the frame
-        ranks (the grouped ``t3svd`` when shared)."""
-        centers = fv_operations.fv_centers_from_carrier_frame(frame)   # temporary: the frame holds the point
+    def retract(self, frame, centers, variations, aux=None):
+        """The manifold retraction of the point ``(frame, centers)`` along ``variations``: shift the doubled-rank
+        embedding and truncate back to the frame ranks (the grouped ``t3svd`` when shared). ``aux`` is this frame's
+        :py:meth:`precompute` companion; ``None`` recomputes it."""
         if not self.groups:
             return tops.tv_retract(frame, centers, variations)
         return tops.tv_retract(
-            frame, centers, variations, shared_data=aux if aux is not None else self.precompute(frame))
+            frame, centers, variations, shared_data=aux if aux is not None else self.precompute(frame, centers))
 
     def inner(self, a, b):
         """The coordinate ``<.,.>`` on tangents (Hilbert-Schmidt on an orthonormal, gauged frame),
@@ -346,11 +397,12 @@ class ManifoldGeometryOps(ValueHashedFields):
         return t3_left_orthogonal_norm_sq(
             ragged_orth.t3_left_orthogonalize((tucker, tt_operations.tt_squash_tails(tt))))
 
-    def point_tangent(self, frame):
-        """The attachment point as a gauged tangent ``v_X`` -- the regularizer's gradient direction. A frame of
-        another form raises (structural)."""
+    def point_tangent(self, frame, centers):
+        """The point as a gauged tangent ``v_X`` at its frame -- the regularizer's gradient direction
+        (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_coordinates`). A frame of another form raises
+        (structural)."""
         _require_frame_form(frame, ('ragged', 'manifold'), 'ManifoldGeometryOps.point_tangent')
-        return fv_operations.fv_point_coordinates(fv_operations.fv_centers_from_carrier_frame(frame))
+        return fv_operations.fv_point_coordinates(centers)
 
     def point_data(
             self,
@@ -363,11 +415,15 @@ class ManifoldGeometryOps(ValueHashedFields):
     def zero_point_frame(
             self,
             frame:  typ.Tuple,   # (D, U, L, R) -- a frame of this geometry: the STRUCTURE to copy
-    ) -> typ.Tuple:              # (D, U, L, R) -- the canonical orthonormal frame at the zero tensor
-        """The canonical frame at the zero tensor with ``frame``'s ranks -- where the default Newton
-        reference ``‖g(0)‖`` is evaluated (``newton_cg(g0_reference='zero')``). One seeded Haar Tucker
-        factor per sharing group: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_zero_point_frame`."""
-        return fv_operations.fv_zero_point_frame(frame, self.groups)
+    ) -> typ.Tuple[
+            typ.Tuple,           # (D, U, L, R) -- the canonical orthonormal frame at the zero tensor
+            typ.Tuple,           # (Vc, Hc) -- the zero tensor's centers there: zeros
+    ]:
+        """The zero tensor as a base point with ``frame``'s ranks: the canonical frame there and zero centers --
+        where the default Newton reference ``‖g(0)‖`` is evaluated (``newton_cg(g0_reference='zero')``). One seeded
+        Haar Tucker factor per sharing group: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_zero_point_frame`."""
+        frame0 = fv_operations.fv_zero_point_frame(frame, self.groups)
+        return frame0, padded_frames.fv_padded_centers(None, frame0)
 
     # ---- the padded start (the optimizers' start_frame / padded_from / 'cone') ------------------------
     def with_frame(
@@ -381,7 +437,7 @@ class ManifoldGeometryOps(ValueHashedFields):
             self,
             x0:                  typ.Tuple,                 # (tucker_cores, tt_cores): the point at the target ranks
             x_old:               typ.Optional[typ.Tuple],   # the old point's cores at minimal ranks (rank 0 allowed); None = the zero tensor
-            project:             typ.Callable,              # project(frame, hint) -> variations
+            project:             typ.Callable,              # project(frame, centers, hint) -> variations
             hint:                typ.Any,                   # opaque
 
             oversampling:        int   = ALIGN_OVERSAMPLING,
@@ -400,10 +456,12 @@ class ManifoldGeometryOps(ValueHashedFields):
         typ.Optional[typ.Tuple[float, ...]],    # the seconds per pass (() when no pass runs); None unless timing
     ]:
         """The aligned padded frame of ``x0`` from ``x_old``
-        (:py:func:`~t3toolbox.backend.algebra.padded_frames.fv_aligned_padded_frame`), with its centers, as :py:meth:`frame`
-        returns them: the old point's centers zero-padded on every rank axis. Every frame of the alignment keeps the
+        (:py:func:`~t3toolbox.backend.algebra.padded_frames.fv_aligned_padded_frame`), with its centers, as
+        :py:meth:`base_point` returns them: the old point's centers zero-padded on every rank axis
+        (:py:func:`~t3toolbox.backend.algebra.padded_frames.fv_padded_centers`). Every frame of the alignment keeps the
         old frame bitwise in its leading slots and ``x0`` has zero coordinates on the new slots, so these are centers
-        of the aligned frame; from the zero tensor they are zeros.
+        of each pass's frame and of the aligned frame; from the zero tensor they are zeros. Each pass calls
+        ``project(frame, centers, hint)`` with its frame's centers.
 
         Four elements always: the fourth is ``None`` unless ``timing=True``, which gives the seconds per pass (``()``
         when no pass runs), each from a synchronized start to a synchronized end; the frame, centers and movements are
@@ -418,13 +476,14 @@ class ManifoldGeometryOps(ValueHashedFields):
             old = padded_frames.fv_empty_frame(shape, self.stack_shape(point), use_jax=tree_contains_jax(point))
             old_centers = None
         else:
-            old, old_centers = self.frame(x_old)
+            old, old_centers = self.base_point(x_old)
         options = dict(sharing=_sharing_labels(self.groups, len(tucker)), oversampling=oversampling,
                        oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate,
                        seed=seed, use_jit=use_jit)
-        frame, movements, seconds = padded_frames._fv_aligned_padded_frame(old, tucker, tt, hint, project, **options,
-                                                                           timing=timing)
-        centers = padded_frames._fv_padded_centers(old_centers, frame)
+        frame, movements, seconds = padded_frames._fv_aligned_padded_frame(
+            old, tucker, tt, (hint, old_centers), _AtPaddedCenters(project, padded_frames.fv_padded_centers),
+            **options, timing=timing)
+        centers = padded_frames.fv_padded_centers(old_centers, frame)
         return frame, centers, movements, seconds
 
     def require_frame_structure(
@@ -445,22 +504,24 @@ class ManifoldGeometryOps(ValueHashedFields):
             if got != tuple(shapes):
                 raise ValueError('start frame: the %s cores have shapes %r; the frame of this point (shape %r, Tucker '
                                  'ranks %r, TT ranks %r) has %r. Pass a frame of this point, e.g. the geometry\'s '
-                                 'frame(x) or its aligned padded frame' % (store, got, shape, tucker, tt, tuple(shapes)))
+                                 'base_point(x) or its aligned padded frame' % (store, got, shape, tucker, tt,
+                                                                                tuple(shapes)))
 
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
     def curvature_precompute(
             self,
             frame:              typ.Tuple,                   # (D, U, L, R)
+            centers:            typ.Tuple,                   # (Vc, Hc): the point's centers at the frame
             misfit_gradient:    typ.Tuple,                   # Pi J^T omega^2 r: the model's ONE misfit transpose
-            aux:                typ.Any,                     # self.precompute(frame)
+            aux:                typ.Any,                     # self.precompute(frame, centers)
             curvature_damping:  typ.Optional[float],         # RELATIVE to ||X||_HS; None -> DEFAULT_CURVATURE_DAMPING
     ) -> typ.Optional[ManifoldCurvatureData]:                # None iff the curvature term vanishes here (d = 1)
         """The per-frame curvature data of the exact Riemannian Hessian
-        ``H p = Pi J^T omega^2 J Pi p + Pi L^T (K_{A^T omega^2 r} - K_{grad f}) L Pi p``: the lift ``L``'s
-        damped factors at ``eps = curvature_damping * ||X||_HS``
-        (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`), the misfit gradient as a doubled-rank
-        T3 ``z`` and its inner-product sweep at the base point (the tangential term ``K_{grad f}``), and the
-        smallest lift singular value (a diagnostic).
+        ``H p = Pi J^T omega^2 J Pi p + Pi L^T (K_{A^T omega^2 r} - K_{grad f}) L Pi p`` at the point
+        ``(frame, centers)``: the lift ``L``'s damped factors at ``eps = curvature_damping * ||X||_HS``
+        (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`), the point's cores, the misfit gradient as
+        a doubled-rank T3 ``z`` and its inner-product sweep against the point (the tangential term ``K_{grad f}``),
+        and the smallest lift singular value (a diagnostic).
 
         ``None`` at ``d = 1``: there every slot is at maximal rank, the representable set is open in ``R^N``
         (flat), and the curvature term is exactly zero, so the work is skipped -- a cost shortcut; the formula
@@ -481,12 +542,12 @@ class ManifoldGeometryOps(ValueHashedFields):
         if len(frame[0]) == 1:
             return None
         if not self.groups:
-            return _manifold_curvature_data(frame, misfit_gradient, cd)
-        return _manifold_curvature_data(frame, misfit_gradient, cd,
-                                        shared_data=aux if aux is not None else self.precompute(frame))
+            return _manifold_curvature_data(frame, centers, misfit_gradient, cd)
+        return _manifold_curvature_data(frame, centers, misfit_gradient, cd,
+                                        shared_data=aux if aux is not None else self.precompute(frame, centers))
 
     def lift(self, frame, variations, curvature_data):
-        """Gauged (or not) coordinates -> raw core variations of the base point ``(D, G)``, ``theta_hat``, the lift
+        """Gauged (or not) coordinates -> raw core variations of the point's cores ``(D, G)``, ``theta_hat``, the lift
         of ``v`` (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift`; tied -- one factor direction per
         sharing group -- on a shared geometry); stack ``K + C``."""
         return tops.tv_corewise_lift(frame, variations, curvature_data.lift_factors)
@@ -497,10 +558,10 @@ class ManifoldGeometryOps(ValueHashedFields):
 
     def tangential_curvature(self, frame, core_directions, curvature_data):
         """``K_{grad f} theta_hat``: the core-coordinate Hessian of ``theta -> <grad f, Phi(theta)>`` along the
-        directions, at the base point -- the term that turns the ambient curvature into its normal part
-        (:py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_inner_product_corewise_hessian_from_sweep`)."""
+        directions, at the point the curvature data holds -- the term that turns the ambient curvature into its normal
+        part (:py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_inner_product_corewise_hessian_from_sweep`)."""
         return t3_linalg.t3_inner_product_corewise_hessian_from_sweep(
-            curvature_data.z, self.base_point(frame), core_directions, curvature_data.z_sweep)
+            curvature_data.z, curvature_data.point, core_directions, curvature_data.z_sweep)
 
 
 @dc.dataclass(frozen=True, eq=False)
@@ -525,14 +586,14 @@ class CorewiseGeometryOps(ValueHashedFields):
         """This geometry restricted to tied Tucker factors (``sharing=None`` gives it back unshared)."""
         return dc.replace(self, groups=canonical_groups(sharing, shape))
 
-    def frame(
+    def base_point(
             self,
             x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
     ) -> typ.Tuple[
             typ.Tuple,             # (B, G): the point itself, its cores as two tuples
             None,                  # centers: a corewise frame has none
     ]:
-        """The corewise frame: the point ``(B, G)`` itself, as two tuples of cores; no centers."""
+        """The point as a corewise frame: the point ``(B, G)`` itself, as two tuples of cores; no centers."""
         tucker_cores, tt_cores = x_cores
         return (tuple(tucker_cores), tuple(tt_cores)), None
 
@@ -541,18 +602,17 @@ class CorewiseGeometryOps(ValueHashedFields):
             x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
     ) -> typ.Tuple[int, ...]:      # C -- the frame/core stack (empty for a single tensor)
         """The point's frame stack ``C``. Which axes are the stack is a layout question, so it belongs
-        to the geometry rather than to the caller (as :py:meth:`base_point` does)."""
+        to the geometry rather than to the caller (as :py:meth:`point_cores` does)."""
         return tuple(x_cores[0][0].shape[:-2])
 
-    def base_point(self, frame):
-        """The point ``X = (B, G)`` the frame is attached to: the frame itself (see
-        :py:meth:`ManifoldGeometryOps.base_point`). Any other form raises (structural), the old four-store frame
-        ``(B, G, G, G)`` above all, which would give ``G`` three times. ``point_tangent`` and ``retract`` read the
-        frame through this member."""
-        _require_frame_form(frame, ('ragged', 'corewise'), 'CorewiseGeometryOps.base_point')
+    def point_cores(self, frame, centers):
+        """The point ``X = (B, G)``: the frame itself (see :py:meth:`ManifoldGeometryOps.point_cores`); ``centers``
+        is ``None`` here. Any other form raises (structural), the old four-store frame ``(B, G, G, G)`` above all,
+        which would give ``G`` three times. ``point_tangent`` and ``retract`` read the frame through this member."""
+        _require_frame_form(frame, ('ragged', 'corewise'), 'CorewiseGeometryOps.point_cores')
         return frame
 
-    def precompute(self, frame):
+    def precompute(self, frame, centers):
         """No per-frame companion on this geometry -- the tied mean needs only the static partition."""
         return None
 
@@ -562,10 +622,10 @@ class CorewiseGeometryOps(ValueHashedFields):
             return variations
         return sharing_module.fv_share_tucker_variations_corewise(variations, self.groups)
 
-    def retract(self, frame, variations, aux=None):
+    def retract(self, frame, centers, variations, aux=None):
         """The additive retraction ``(B, G) += variations`` (mean-tied first when shared, which keeps
         tied-in giving tied-out; the group's factors come back as one aliased array)."""
-        new = cw.corewise_add(self.base_point(frame), self.project(frame, variations))
+        new = cw.corewise_add(self.point_cores(frame, centers), self.project(frame, variations))
         if not self.groups:
             return new
         return (t3_alias_tied_tucker_factors(new[0], self.groups), new[1])
@@ -580,16 +640,16 @@ class CorewiseGeometryOps(ValueHashedFields):
         (shape = ``C``, a 0-d scalar unstacked)."""
         return cw.corewise_stack_dot(x_cores, x_cores, x_cores[0][0].ndim - 2)
 
-    def point_tangent(self, frame):
+    def point_tangent(self, frame, centers):
         """The cores ``(B, G)`` as a tangent (the projection is the identity here; ``X_ref = 0``)."""
-        return self.base_point(frame)
+        return self.point_cores(frame, centers)
 
     def point_data(
             self,
             x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
-    ) -> typ.Tuple:                # (B, G): the point as an oracle reads it, frame(x_cores)[0]
-        """The point as an oracle reads it, a corewise frame: the cores themselves, which is :py:meth:`frame`'s frame
-        here (see :py:meth:`ManifoldGeometryOps.point_data`)."""
+    ) -> typ.Tuple:                # (B, G): the point as an oracle reads it, base_point(x_cores)[0]
+        """The point as an oracle reads it, a corewise frame: the cores themselves, which is :py:meth:`base_point`'s
+        frame here (see :py:meth:`ManifoldGeometryOps.point_data`)."""
         return x_cores
 
     def zero_point_frame(self, frame) -> None:
@@ -599,7 +659,7 @@ class CorewiseGeometryOps(ValueHashedFields):
         return None
 
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
-    def curvature_precompute(self, frame, misfit_gradient, aux, curvature_damping):
+    def curvature_precompute(self, frame, centers, misfit_gradient, aux, curvature_damping):
         """``()``: the corewise exact Hessian is ``J^T omega^2 J + K_{A^T omega^2 r}`` (the full Hessian of
         ``f o Phi``), with no lift and no tangential term, so there is no per-frame data -- and nothing for a
         ``curvature_damping`` to damp (a non-``None`` value raises, rather than being silently ignored)."""
@@ -634,15 +694,6 @@ def _var_masks_for(
     if tuple(var_stack) == tuple(frame_stack):
         return var_masks
     return ufv_masking._masks_over_stack(var_masks, frame_stack, var_stack)
-
-
-def _uniform_point(
-        frame_data:  typ.Tuple,   # uniform frame .data = (D, U, L, R, shape, (down, up, left, right) masks)
-) -> typ.Tuple:                   # the base point (D, L) as plain-UT3 .data, with the FRAME's (down, left) masks
-    """The point a uniform frame is attached to, as plain-UT3 ``.data`` carrying the frame's own ``(down, left)``
-    masks -- the masks the exact Hessian's uniform kernels mask ``theta`` and ``theta_hat`` with (the frame's,
-    not the point's: at TT slack the frame's are a strict subset)."""
-    return (frame_data[0], frame_data[2], tuple(frame_data[4]), (frame_data[5][0], frame_data[5][2]))
 
 
 def _uniform_lift_sigma_min(
@@ -680,6 +731,7 @@ def _uniform_lift_sigma_min(
 
 def _uniform_manifold_curvature_data(
         frame_data:         typ.Tuple,   # uniform frame .data -- an orthogonal frame, stack C
+        centers:            typ.Tuple,   # (Vc_sc, Hc_sc): the point's centers at the frame
         misfit_gradient:    typ.Tuple,   # bare gauged variation supercore pair of grad f, stack C
         curvature_damping:  float,       # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
         shared_data:        typ.Optional[sharing_module.SharedFrameData] = None,   # shared: the UNIFORM companion
@@ -687,10 +739,10 @@ def _uniform_manifold_curvature_data(
     """:py:meth:`UniformManifoldGeometryOps.curvature_precompute`'s body (no ``d = 1`` shortcut): the uniform
     lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_lift_factors`; with ``shared_data`` the TIED ones,
     :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`, and ``misfit_gradient`` the tied gradient),
-    ``grad f`` as a doubled-rank uniform T3 ``z`` (masked once) and its inner-product sweep at the base point, and
-    the real-slot ``sigma_min``. The fields are the ragged :py:class:`ManifoldCurvatureData`'s, supercore-valued;
-    ``z`` is plain-UT3 ``.data`` (its masks ride as static structure under jax)."""
-    centers = ufv_operations.ufv_centers_from_carrier_frame(frame_data)   # temporary: the frame holds the point
+    the point's cores (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`, the layout of the lift's
+    output), ``grad f`` as a doubled-rank uniform T3 ``z`` (masked once) and its inner-product sweep against the point,
+    and the real-slot ``sigma_min``. The fields are the ragged :py:class:`ManifoldCurvatureData`'s, supercore-valued;
+    ``point`` and ``z`` are plain-UT3 ``.data`` (their masks ride as static structure under jax)."""
     if shared_data is None:
         lift_factors = ufv_operations.ufv_lift_factors(frame_data, centers, curvature_damping)
     else:
@@ -699,42 +751,10 @@ def _uniform_manifold_curvature_data(
                   ufv_masking.ufv_variation_masks(frame_data[5]))
     z = utv_ops.utv_to_ut3(frame_data, variations)
     z = tuple(ut3_masking.ut3_apply_masks(z)) + (z[2], z[3])
-    z_sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z, _uniform_point(frame_data))
-    return ManifoldCurvatureData(lift_factors, z, z_sweep, _uniform_lift_sigma_min(lift_factors, frame_data[5]))
-
-
-def _ufv_padded_centers(
-        old_variations:  typ.Optional[typ.Tuple],   # the old point's centers as variations .data (Vc_sc, Hc_sc, shape,
-                                                    #   variation masks), the second result of
-                                                    #   ut3_orthogonal_representations; None: the old point is zero
-        frame_data:      typ.Tuple,                 # uniform frame .data: a compacted (aligned) padded frame of the old one
-) -> typ.Tuple[
-    NDArray,                                        # Vc_sc, (d,)+C+(nU, N) at the frame's widths
-    NDArray,                                        # Hc_sc, (d,)+C+(rL, nD, rR) at the frame's widths
-]:
-    """The uniform twin of :py:func:`~t3toolbox.backend.algebra.padded_frames._fv_padded_centers`: the old centers in the
-    leading real slots, zeros elsewhere. The compaction
-    (:py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_compact_frame`) puts each store's real slots first, in
-    their order, and the old block's real slots come before the completion's; so the old centers are masked,
-    gathered real-first along each rank axis with their own variation masks, and padded
-    or truncated to the frame's widths (truncation drops masked zeros only: the frame's stores contain the old ones).
-    In the frame's array type and dtype."""
-    xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
-    dtype = frame_data[0].dtype
-    shapes = ufv_operations.ufv_variation_shapes(frame_data)
-    if old_variations is None:
-        return tuple(xnp.zeros(s, dtype=dtype) for s in shapes)
-    down, up, left, right = old_variations[3]
-    require_concrete_masks(down, up, left, right)
-    V, H = ufv_masking.ufv_apply_variations_masks(old_variations)
-    first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')     # real slots first
-    take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
-    V = take(V, first(up)[..., :, None], -2)
-    H = take(take(take(H, first(left)[..., :, None, None], -3), first(down)[..., None, :, None], -2),
-             first(right)[..., None, None, :], -1)
-    V = linalg.pad_or_truncate(V, [(0, 0)] * (V.ndim - 2) + [(0, t - a) for t, a in zip(shapes[0][-2:], V.shape[-2:])])
-    H = linalg.pad_or_truncate(H, [(0, 0)] * (H.ndim - 3) + [(0, t - a) for t, a in zip(shapes[1][-3:], H.shape[-3:])])
-    return xnp.asarray(V, dtype=dtype), xnp.asarray(H, dtype=dtype)
+    point = ufv_operations.ufv_point_cores(frame_data, centers)
+    z_sweep = ut3_linalg.ut3_precompute_inner_product_sweep(z, point)
+    return ManifoldCurvatureData(lift_factors, point, z, z_sweep,
+                                 _uniform_lift_sigma_min(lift_factors, frame_data[5]))
 
 
 @dc.dataclass(frozen=True, eq=False)
@@ -828,16 +848,19 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         broadcast over a tangent stack ``K`` when the pair carries one (``K + C`` at a ``C`` frame)."""
         return (var_sc[0], var_sc[1], self.shape, _var_masks_for(self.var_masks, var_sc))
 
-    def frame(
+    def base_point(
             self,
             x_sc:  typ.Tuple,   # bare (tucker_supercore, tt_supercore) at this geometry's rank
     ) -> typ.Tuple[
             typ.Tuple,          # uniform frame .data = (down, up, left, right, shape, masks)
             typ.Tuple,          # centers (Vc_sc, Hc_sc): the supercores of the centers (as the ragged)
     ]:
-        """The orthonormal frame at ``x_sc``, using this geometry's held shape and rank masks, and the centers: the
-        two supercores of the second result of ``ut3_orthogonal_representations`` (its shape and masks are the
-        frame's), the form :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_consistency_residual` takes."""
+        """The point ``x_sc`` as a frame and its centers (:py:meth:`ManifoldGeometryOps.base_point`): the orthonormal
+        frame, using this geometry's held shape and rank masks, and the two supercores of the second result of
+        ``ut3_orthogonal_representations`` (its shape and masks are the frame's), the form
+        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_consistency_residual` takes. A frame (or a full
+        uniform T3 ``.data``) in place of the bare pair raises (structural)."""
+        _require_point_cores(x_sc, 2, 'UniformManifoldGeometryOps.base_point')
         frame, variations = ufv_conversions.ut3_orthogonal_representations(
             (x_sc[0], x_sc[1], self.shape, self.masks))
         return frame, (variations[0], variations[1])
@@ -849,40 +872,41 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         """The point's frame stack ``C``. The uniform Tucker supercore is ``(d,) + C + (nD, N)``."""
         return tuple(x_sc[0].shape[1:-2])
 
-    def base_point(self, frame_data):
-        """The bare supercore pair ``(D, L)`` the frame is attached to. A frame of another form raises (structural)."""
-        _require_frame_form(frame_data, ('uniform', 'manifold'), 'UniformManifoldGeometryOps.base_point')
-        return (frame_data[0], frame_data[2])
+    def point_cores(self, frame_data, centers):
+        """The point's cores as a bare supercore pair (the first two of
+        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`). A frame of another form raises
+        (structural)."""
+        _require_frame_form(frame_data, ('uniform', 'manifold'), 'UniformManifoldGeometryOps.point_cores')
+        return ufv_operations.ufv_point_cores(frame_data, centers)[:2]
 
-    def precompute(self, frame_data):
+    def precompute(self, frame_data, centers):
         """The per-frame SF-T3 companion when tied, ``None`` otherwise (see
         :py:meth:`ManifoldGeometryOps.precompute`)."""
         if not self.groups:
             return None
-        return sharing_module.ufv_shared_frame_data(
-            frame_data, ufv_operations.ufv_centers_from_carrier_frame(frame_data), self.groups)
+        return sharing_module.ufv_shared_frame_data(frame_data, centers, self.groups)
 
     def project(self, frame_data, var_sc, aux=None):
-        """The gauge projection ``Pi`` (plus the tied post-pass when shared); bare pair in and out."""
+        """The gauge projection ``Pi`` (plus the tied post-pass when shared, which needs ``aux``, this frame's
+        :py:meth:`precompute` companion); bare pair in and out."""
         variations = self._variations(var_sc)
         if not self.groups:
             gauged = utv_ops.utv_orthogonal_gauge_projection(frame_data, variations)
         else:
             gauged = utv_ops.utv_orthogonal_gauge_projection(
-                frame_data, variations,
-                shared_data=aux if aux is not None else self.precompute(frame_data))
+                frame_data, variations, shared_data=_require_aux(aux, 'UniformManifoldGeometryOps.project'))
         return (gauged[0], gauged[1])
 
-    def retract(self, frame_data, var_sc, aux=None):
-        """The manifold retraction (the tied embedding + grouped SVD when shared); bare pair out."""
+    def retract(self, frame_data, centers, var_sc, aux=None):
+        """The manifold retraction of the point ``(frame_data, centers)`` (the tied embedding + grouped SVD when
+        shared); bare pair out."""
         variations = self._variations(var_sc)
-        centers = ufv_operations.ufv_centers_from_carrier_frame(frame_data)   # temporary: the frame holds the point
         if not self.groups:
             new_x = utv_ops.utv_retract(frame_data, centers, variations)
         else:
             new_x = utv_ops.utv_retract(
                 frame_data, centers, variations,
-                shared_data=aux if aux is not None else self.precompute(frame_data))
+                shared_data=aux if aux is not None else self.precompute(frame_data, centers))
         return (new_x[0], new_x[1])
 
     def inner(self, a_sc, b_sc):
@@ -892,14 +916,15 @@ class UniformManifoldGeometryOps(ValueHashedFields):
 
     def point_norm_sq(self, x_sc):
         """``‖X‖² = ‖v_X‖²`` in the masked coordinate metric."""
-        v_x = self.point_tangent(self.frame(x_sc)[0])
+        v_x = self.point_tangent(*self.base_point(x_sc))
         return self.inner(v_x, v_x)
 
-    def point_tangent(self, frame_data):
-        """The attachment point as a gauged tangent ``v_X`` (the direct construction). A frame of another form raises
+    def point_tangent(self, frame_data, centers):
+        """The point as a gauged tangent ``v_X`` at its frame
+        (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`). A frame of another form raises
         (structural)."""
         _require_frame_form(frame_data, ('uniform', 'manifold'), 'UniformManifoldGeometryOps.point_tangent')
-        return ufv_operations.ufv_point_coordinates(ufv_operations.ufv_centers_from_carrier_frame(frame_data))
+        return ufv_operations.ufv_point_coordinates(centers)
 
     def point_data(
             self,
@@ -914,11 +939,16 @@ class UniformManifoldGeometryOps(ValueHashedFields):
     def zero_point_frame(
             self,
             frame_data:  typ.Tuple,   # uniform frame .data of this geometry: the STRUCTURE to copy
-    ) -> typ.Tuple:                   # uniform frame .data at the zero tensor (the template's masks)
-        """The canonical frame at the zero tensor (see :py:meth:`ManifoldGeometryOps.zero_point_frame`).
-        Its real blocks are the ragged construction's, so the reference is layer-independent:
-        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_zero_point_frame`. Host-side and eager."""
-        return ufv_operations.ufv_zero_point_frame(frame_data, self.groups)
+    ) -> typ.Tuple[
+            typ.Tuple,                # uniform frame .data at the zero tensor (the template's masks)
+            typ.Tuple,                # (Vc_sc, Hc_sc): the zero tensor's centers there, zeros
+    ]:
+        """The zero tensor as a base point: the canonical frame there and zero centers (see
+        :py:meth:`ManifoldGeometryOps.zero_point_frame`). The frame's real blocks are the ragged construction's, so
+        the reference is layer-independent: :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_zero_point_frame`.
+        Host-side and eager."""
+        frame0 = ufv_operations.ufv_zero_point_frame(frame_data, self.groups)
+        return frame0, uniform_padded_frames.ufv_padded_centers(None, frame0)
 
     # ---- the padded start (the optimizers' start_frame / padded_from / 'cone') ------------------------
     def with_frame(
@@ -933,7 +963,7 @@ class UniformManifoldGeometryOps(ValueHashedFields):
             x0:                  typ.Tuple,                 # bare (tucker_supercore, tt_supercore) at this geometry's masks
             x_old:               typ.Optional[typ.Tuple],   # the old point's full .data at minimal ranks (rank 0 allowed); None = the zero tensor
 
-            project:             typ.Callable,              # project(frame_data, hint) -> variations (module-level under use_jit)
+            project:             typ.Callable,              # project(frame_data, centers, hint) -> variations (stable under use_jit)
             hint:                typ.Any,                   # opaque
 
             oversampling:        int   = ALIGN_OVERSAMPLING,
@@ -954,8 +984,10 @@ class UniformManifoldGeometryOps(ValueHashedFields):
     ]:
         """The aligned padded frame of ``x0`` from ``x_old``
         (:py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_aligned_padded_frame`), with its centers as the two
-        supercores :py:meth:`frame` returns: the old point's centers in the leading real slots, zeros elsewhere (zeros
-        from the zero tensor), as on the ragged layout (:py:meth:`ManifoldGeometryOps.aligned_padded_frame`).
+        supercores :py:meth:`base_point` returns: the old point's centers in the leading real slots, zeros elsewhere
+        (zeros from the zero tensor; :py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_padded_centers`), as
+        on the ragged layout (:py:meth:`ManifoldGeometryOps.aligned_padded_frame`), which also says what ``project``
+        receives.
 
         Four elements always: the fourth is ``None`` unless ``timing=True``, which gives the seconds per pass (``()``
         when no pass runs), each from a synchronized start to a synchronized end; under ``use_jit`` the whole loop is
@@ -979,9 +1011,10 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         options = dict(sharing=_sharing_labels(self.groups, len(self.shape)), oversampling=oversampling,
                        oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate,
                        seed=seed, use_jit=use_jit)
-        frame, movements, seconds = uniform_padded_frames._ufv_aligned_padded_frame(old, tucker, tt, hint, project,
-                                                                                    widths, **options, timing=timing)
-        centers = _ufv_padded_centers(old_centers, frame)
+        frame, movements, seconds = uniform_padded_frames._ufv_aligned_padded_frame(
+            old, tucker, tt, (hint, old_centers),
+            _AtPaddedCenters(project, uniform_padded_frames.ufv_padded_centers), widths, **options, timing=timing)
+        centers = uniform_padded_frames.ufv_padded_centers(old_centers, frame)
         return frame, centers, movements, seconds
 
     def require_frame_structure(
@@ -990,7 +1023,7 @@ class UniformManifoldGeometryOps(ValueHashedFields):
             frame:    typ.Tuple,   # a candidate frame .data of x_cores
     ) -> None:                     # raises ValueError unless `frame` has the structure of this geometry's frame at x_cores
         """Check ``frame`` against the held structure: its variation masks, boundary bonds, shape and widths (no orthogonalization)."""
-        fix = ('Pass a frame of this point at this geometry\'s level: its frame(x), or its aligned padded frame '
+        fix = ('Pass a frame of this point at this geometry\'s level: its base_point(x), or its aligned padded frame '
                '(compacted to the level widths)')
         if len(frame) != 6:
             raise ValueError('start frame: expected uniform frame data (down, up, left, right, shape, masks), got %d '
@@ -1021,13 +1054,14 @@ class UniformManifoldGeometryOps(ValueHashedFields):
     def curvature_precompute(
             self,
             frame_data:         typ.Tuple,                   # uniform frame .data = (D, U, L, R, shape, masks)
+            centers:            typ.Tuple,                   # (Vc_sc, Hc_sc): the point's centers at the frame
             misfit_gradient:    typ.Tuple,                   # bare pair Pi J^T omega^2 r: the ONE misfit transpose
-            aux:                typ.Any,                     # self.precompute(frame_data)
+            aux:                typ.Any,                     # self.precompute(frame_data, centers)
             curvature_damping:  typ.Optional[float],         # RELATIVE to ||X||_HS; None -> DEFAULT_CURVATURE_DAMPING
     ) -> typ.Optional[ManifoldCurvatureData]:                # None iff the curvature term vanishes here (d = 1)
         """The uniform twin of :py:meth:`ManifoldGeometryOps.curvature_precompute`: the same per-frame data on
-        the supercores -- the lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_lift_factors`),
-        ``grad f`` as a doubled-rank uniform T3 and its inner-product sweep at the base point
+        the supercores -- the lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_lift_factors`), the
+        point's cores, ``grad f`` as a doubled-rank uniform T3 and its inner-product sweep against the point
         (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_precompute_inner_product_sweep`), and the smallest REAL lift
         singular value (padded slots excluded through the frame's host masks). ``None`` at ``d = 1`` (the flat
         case, a cost shortcut). The masks every piece uses are the frame's own (``frame_data[5]``).
@@ -1045,12 +1079,13 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         if frame_data[0].shape[0] == 1:
             return None
         if not self.groups:
-            return _uniform_manifold_curvature_data(frame_data, misfit_gradient, cd)
-        return _uniform_manifold_curvature_data(frame_data, misfit_gradient, cd,
-                                                shared_data=aux if aux is not None else self.precompute(frame_data))
+            return _uniform_manifold_curvature_data(frame_data, centers, misfit_gradient, cd)
+        return _uniform_manifold_curvature_data(
+            frame_data, centers, misfit_gradient, cd,
+            shared_data=aux if aux is not None else self.precompute(frame_data, centers))
 
     def lift(self, frame_data, var_sc, curvature_data):
-        """Coordinates -> raw core variations of the base point ``(D, G)``, ``theta_hat``, the lift of ``v``, on bare
+        """Coordinates -> raw core variations of the point's cores ``(D, G)``, ``theta_hat``, the lift of ``v``, on bare
         supercore pairs (stack ``K + C``): :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift`, masked on
         entry with the frame's variation masks and re-masked on exit with the point's masks, in the layout of
         :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`."""
@@ -1064,16 +1099,16 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         """Raw core variations -> UNGAUGED coordinates, ``L^T y`` (the exact adjoint of :py:meth:`lift`), on bare
         supercore pairs: :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift_transpose`."""
         out = utv_ops.utv_corewise_lift_transpose(
-            frame_data, (core_var_sc[0], core_var_sc[1]) + _uniform_point(frame_data)[2:],
+            frame_data, (core_var_sc[0], core_var_sc[1]) + tuple(curvature_data.point[2:]),
             curvature_data.lift_factors)
         return (out[0], out[1])
 
     def tangential_curvature(self, frame_data, core_directions, curvature_data):
-        """``K_{grad f} theta_hat`` at the base point, on bare supercore pairs: the uniform T3-T3 two-hole
-        (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`), which masks
-        ``z``, ``theta`` and ``theta_hat`` with their masks and re-masks its output."""
+        """``K_{grad f} theta_hat`` at the point the curvature data holds, on bare supercore pairs: the uniform T3-T3
+        two-hole (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`), which
+        masks ``z``, the point and ``theta_hat`` with their masks and re-masks its output."""
         return ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep(
-            curvature_data.z, _uniform_point(frame_data), core_directions, curvature_data.z_sweep)
+            curvature_data.z, curvature_data.point, core_directions, curvature_data.z_sweep)
 
 
 def _uniform_additive_retraction(
@@ -1139,14 +1174,14 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
     def _variations(self, var_sc):
         return (var_sc[0], var_sc[1], self.shape, _var_masks_for(self.var_masks, var_sc))
 
-    def frame(
+    def base_point(
             self,
             x_sc:  typ.Tuple,   # bare (tucker_supercore, tt_supercore)
     ) -> typ.Tuple[
             typ.Tuple,          # the point's .data = (B_sc, G_sc, shape, masks)
             None,               # centers: a corewise frame has none
     ]:
-        """The corewise frame: the point itself, ``(B_sc, G_sc, shape, masks)`` with this geometry's shape and plain
+        """The point as a corewise frame: the point itself, ``(B_sc, G_sc, shape, masks)`` with this geometry's shape and plain
         masks (a ``UniformTuckerTensorTrain.data``); no centers."""
         return (x_sc[0], x_sc[1], self.shape, self.masks), None
 
@@ -1157,14 +1192,14 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
         """The point's frame stack ``C``. The uniform Tucker supercore is ``(d,) + C + (nD, N)``."""
         return tuple(x_sc[0].shape[1:-2])
 
-    def base_point(self, frame_data):
-        """The bare supercore pair ``(B, G)`` the frame is attached to: the frame's two supercores. Any other form
+    def point_cores(self, frame_data, centers):
+        """The bare supercore pair ``(B, G)``: the frame's two supercores; ``centers`` is ``None`` here. Any other form
         raises (structural): the old six-element frame ``(B, G, G, G, shape, masks)`` among them. ``point_tangent`` and
         ``retract`` read the frame through this member."""
-        _require_frame_form(frame_data, ('uniform', 'corewise'), 'UniformCorewiseGeometryOps.base_point')
+        _require_frame_form(frame_data, ('uniform', 'corewise'), 'UniformCorewiseGeometryOps.point_cores')
         return (frame_data[0], frame_data[1])
 
-    def precompute(self, frame_data):
+    def precompute(self, frame_data, centers):
         """No per-frame companion on this geometry."""
         return None
 
@@ -1175,9 +1210,9 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
             var_sc = sharing_module.ufv_share_tucker_variations_corewise(self._variations(var_sc), self.groups)[:2]
         return _select_real_slots(ufv_masking.ufv_apply_variations_masks, var_sc[:2], self._variations(var_sc)[2:])
 
-    def retract(self, frame_data, var_sc, aux=None):
+    def retract(self, frame_data, centers, var_sc, aux=None):
         """The additive retraction (mean-tied first when shared, which keeps tied-in giving tied-out)."""
-        return _uniform_additive_retraction(self.base_point(frame_data), self.project(frame_data, var_sc),
+        return _uniform_additive_retraction(self.point_cores(frame_data, centers), self.project(frame_data, var_sc),
                                             (self.shape, self.masks))
 
     def inner(self, a_sc, b_sc):
@@ -1188,16 +1223,16 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
         """``Σ‖core_i‖²`` in the masked coordinate metric -- weight decay."""
         return self.inner(x_sc, x_sc)
 
-    def point_tangent(self, frame_data):
+    def point_tangent(self, frame_data, centers):
         """The cores ``(B, G)`` as a tangent (the projection is the identity here)."""
-        return self.base_point(frame_data)
+        return self.point_cores(frame_data, centers)
 
     def point_data(
             self,
             x_sc:  typ.Tuple,   # bare (tucker_supercore, tt_supercore)
-    ) -> typ.Tuple:             # (B_sc, G_sc, shape, masks): frame(x_sc)[0]
+    ) -> typ.Tuple:             # (B_sc, G_sc, shape, masks): base_point(x_sc)[0]
         """The point as an oracle reads it: the bare pair with this geometry's shape and masks, which is
-        :py:meth:`frame`'s frame here (see :py:meth:`UniformManifoldGeometryOps.point_data`)."""
+        :py:meth:`base_point`'s frame here (see :py:meth:`UniformManifoldGeometryOps.point_data`)."""
         return (x_sc[0], x_sc[1], self.shape, self.masks)
 
     def zero_point_frame(self, frame_data) -> None:
@@ -1206,7 +1241,7 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
         return None
 
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
-    def curvature_precompute(self, frame_data, misfit_gradient, aux, curvature_damping):
+    def curvature_precompute(self, frame_data, centers, misfit_gradient, aux, curvature_damping):
         """``()``, as :py:meth:`CorewiseGeometryOps.curvature_precompute` (no lift, no tangential term; a
         non-``None`` ``curvature_damping`` raises). Shared (``groups``) as well: the exact Hessian is then the
         per-group mean of the plain one -- the model's outer :py:meth:`project` -- with nothing per frame."""
@@ -1230,12 +1265,12 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
 if jax_available:
     import jax
 
-    # The curvature data is a jax pytree whose arrays are all LEAVES (the lift factors, grad f's doubled-rank
-    # cores and its sweep, sigma_min); the aux is the value-hashed static skeleton of `partition_static`, which
+    # The curvature data is a jax pytree whose arrays are all LEAVES (the lift factors, the point's cores, grad f's
+    # doubled-rank cores and its sweep, sigma_min); the aux is the value-hashed static skeleton of `partition_static`, which
     # keeps any static structure static (a uniform twin's shape ints and host masks) -- so a new frame, gradient
     # or damping changes leaf values only, never the jit cache key.
     def _flatten_curvature_data(c):
-        return partition_static((c.lift_factors, c.z, c.z_sweep, c.sigma_min))
+        return partition_static((c.lift_factors, c.point, c.z, c.z_sweep, c.sigma_min))
 
     def _unflatten_curvature_data(skeleton, children):
         return ManifoldCurvatureData(*rebuild_static(children, skeleton))

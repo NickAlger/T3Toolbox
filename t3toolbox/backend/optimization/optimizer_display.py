@@ -561,7 +561,7 @@ def make_newton_display(
     **The errors are on the batch the display is given**: numerator and denominator both on ``batch`` (and on
     ``val_batch``). The denominators, the data's block sums ``y_block_sumsq``, are queried once, at the first row's
     frame (a packed probe ``y`` reads its mode sizes off the frame). Each row's numerator is the residual's block sums
-    ``r_block_sumsq`` at the row's model's frame (``info.lm``, with its centers' ``Vc``):
+    ``r_block_sumsq`` at the row's model's frame (``info.lm``, with its centers):
 
     - when ``batch`` is the run's batch (``info.lm.batch is batch``), with the model's ``held``: the residual the
       build computed, no sweep;
@@ -644,17 +644,17 @@ def make_newton_display(
             if val_batch is not None:
                 (y_bs,), _ = oracle.query(lm.frame, val_batch, ('y_block_sumsq',))
                 denominators['val'] = _host(y_bs)
-        Vc = None if lm.centers is None else lm.centers[0]
         own = lm.batch is batch                                         # the run's batch: its held r, no sweep
         if own:
-            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_sumsq',), Vc=Vc, held=lm.held)
+            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_sumsq',), centers=lm.centers, held=lm.held)
         else:                                                           # another batch: a forward on it, never held
-            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_sumsq',), Vc=Vc)
+            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_sumsq',), centers=lm.centers)
         r_bs = _host(r_bs)
         train_err = relative_errors(r_bs, denominators['train'])
         val_err = None
         if val_batch is not None:
-            (r_val,), _ = lm.oracle.query(lm.frame, val_batch, ('r_block_sumsq',), Vc=Vc)   # never the model's held
+            (r_val,), _ = lm.oracle.query(lm.frame, val_batch, ('r_block_sumsq',),     # never the model's held
+                                          centers=lm.centers)
             val_err = relative_errors(_host(r_val), denominators['val'])
         return train_err, val_err
 

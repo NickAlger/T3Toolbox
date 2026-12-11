@@ -133,7 +133,7 @@ tensor of each level's group ranks at the canonical zero-point frame, with one H
 ## The geometry's `precompute`
 
 Recomputing the companion in every projection is cheap for one full-batch call, but it would put `2d`
-small SVDs on every CG matvec. So a backend geometry has a `precompute(frame)` that returns the
+small SVDs on every CG matvec. So a backend geometry has a `precompute(frame, centers)` that returns the
 companion (`None` when unshared), and `optimizers.local_model` calls it once per Newton step, like the
 oracle's `held`, and passes it back to `project` and `retract` as `aux=`. It is a leaf of the backend
 `LocalModel` (`geom_aux`): it holds arrays, so it is traced data, never jit aux.

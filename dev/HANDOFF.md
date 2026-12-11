@@ -31,7 +31,9 @@ says where we are and what is next, and points to where the detail lives. Keep i
   `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
   the engine module and tested, with the docs page checked against them.
 - **The design is decided and merged into one specification (2026-12-12); the build is under way, slice by slice,
-  by the orchestrating session on its own (the maintainer's word, 2026-12-12); slice 3 is next.** The principle is the maintainer's: layouts are algebraic
+  by the orchestrating session on its own (the maintainer's word, 2026-12-12). Slices 1 to 3 are built. The order of the
+  rest was changed and is in `dev/simplification/design/build_notes.md` ("The order of the remaining slices"): next is
+  step 5a with 6, the frontend nouns and geometries, which deletes the bridge `fv_centers_from_carrier_frame`.** The principle is the maintainer's: layouts are algebraic
   (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,
   boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added; boundary
   vectors are keyword arguments of functions (`left_boundary=`, `right_boundary=`: default ones, `None` open).

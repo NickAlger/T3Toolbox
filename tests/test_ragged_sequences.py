@@ -640,7 +640,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
             for want in (('y_block_sumsq',), ('f',)):
                 with self.subTest(kind=kind, case=label, want=want[0]):
                     with self.assertRaises(exc) as caught:
-                        LeastSquaresOracle().query(fr.data, batch, want)
+                        LeastSquaresOracle().query(fr.data, batch, want, centers=_centers.of(fr.data))
                     self.assertEqual(str(caught.exception).split(';')[0], words)
                     messages.append(str(caught.exception))
             with self.subTest(kind=kind, case=label, want='both'):
@@ -731,7 +731,7 @@ class TestTheUniformLayer(unittest.TestCase):
             batch = LeastSquaresBatch('entries', (), index, np.zeros(7))
             with self.subTest(dtype=label, path='the oracle, a packed batch'):
                 with self.assertRaisesRegex(ValueError, words):
-                    LeastSquaresOracle().query(frame, batch, ('f',))
+                    LeastSquaresOracle().query(frame, batch, ('f',), centers=_centers.of(frame))
             with self.subTest(dtype=label, path='newton_cg, a packed batch (checked where it enters)'):
                 with self.assertRaisesRegex(ValueError, '^unpack_index: index must be an integer array; got dtype'):
                     topt.newton_cg(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(),
@@ -1302,7 +1302,7 @@ class TestTheUniformBackend(unittest.TestCase):
                 (False, 2): lambda: probing.t3_probe(frame, ww)}[uniform, len(frame)]
         return (('the engine', lambda: sv.sampling_variables('probe', frame, ww, ('z',))),
                 ('the twin', twin),
-                ('the oracle', lambda: LeastSquaresOracle().query(frame, batch, ('f',))),
+                ('the oracle', lambda: LeastSquaresOracle().query(frame, batch, ('f',), centers=_centers.of(frame))),
                 ('frame_stack_shape', lambda: sv.frame_stack_shape(frame)))
 
     def test_F1_to_F4_a_store_in_the_other_layout_s_form(self):

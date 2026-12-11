@@ -48,7 +48,7 @@ class TestGeometryStackSemantics(unittest.TestCase):
         shape, nn, rr = (5, 6, 7), (2, 3, 3), (1, 2, 3, 1)
         x3 = t3.TuckerTensorTrain.randn(shape, nn, rr, stack_shape=(3,))
         geom = bgeo.ManifoldGeometryOps()
-        fr3 = geom.frame(x3.data)[0]
+        fr3 = geom.base_point(x3.data)[0]
         v = t3m.MANIFOLD.randn(bvf.T3Frame(*fr3))
         got = geom.inner(v.variations.data, v.variations.data)
         self.assertEqual(np.shape(got), (3,))
@@ -232,7 +232,7 @@ class TestBasePointTangent(unittest.TestCase):
                 x = uniform_point(shape, tucker, tt, sharing)
                 frame_data, variation_data = ufv_conversions.ut3_orthogonal_representations(x.data)
                 geom = bgeo.UniformManifoldGeometryOps.from_point(x.data, sharing)
-                v_x = geom.point_tangent(frame_data)
+                v_x = geom.point_tangent(frame_data, variation_data[:2])
                 self.assertEqual(np.shape(v_x[0]), np.shape(variation_data[0]))
                 self.assertEqual(np.shape(v_x[1]), np.shape(variation_data[1]))
 
@@ -256,16 +256,15 @@ class TestBasePointTangent(unittest.TestCase):
                 dense, hs_norm = A.to_dense(), float(np.linalg.norm(A.to_dense()))
 
                 geom = bgeo.ManifoldGeometryOps()
-                frame = geom.frame(A.data)[0]
-                v_x = geom.point_tangent(frame)
+                frame, centers = geom.base_point(A.data)
+                v_x = geom.point_tangent(frame, centers)
                 tangent = t3m.T3Tangent(bvf.T3Frame(*frame), bvf.T3Variations(*v_x))
                 self.assertLess(float(np.linalg.norm(np.asarray(tangent.to_dense()) - dense)) / hs_norm, 1e-13)
                 self.assertLess(abs(float(geom.inner(v_x, v_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
 
                 x = uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(x.data)
-                uframe = ugeom.frame((x.tucker_supercore, x.tt_supercore))[0]
-                uv_x = ugeom.point_tangent(uframe)
+                uv_x = ugeom.point_tangent(*ugeom.base_point((x.tucker_supercore, x.tt_supercore)))
                 _fd, variation_data = ufv_conversions.ut3_orthogonal_representations(x.data)
                 self.assertEqual(np.shape(uv_x[0]), np.shape(variation_data[0]))
                 self.assertEqual(np.shape(uv_x[1]), np.shape(variation_data[1]))
@@ -278,15 +277,14 @@ class TestBasePointTangent(unittest.TestCase):
         hs_norm = float(np.linalg.norm(A.to_dense()))
 
         geom = bgeo.ManifoldGeometryOps()
-        frame = geom.frame(A.data)[0]
-        v_x = geom.point_tangent(frame)
+        frame, centers = geom.base_point(A.data)
+        v_x = geom.point_tangent(frame, centers)
         self.assertAlmostEqual(float(geom.inner(v_x, v_x)) ** 0.5, hs_norm, places=10)
-        self.assertAlmostEqual(float(geom.point_norm_sq(geom.base_point(frame))) ** 0.5, hs_norm, places=10)
+        self.assertAlmostEqual(float(geom.point_norm_sq(geom.point_cores(frame, centers))) ** 0.5, hs_norm, places=10)
 
         x = uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
         ugeom = bgeo.UniformManifoldGeometryOps.from_point(x.data)
-        uframe = ugeom.frame((x.tucker_supercore, x.tt_supercore))[0]
-        uv_x = ugeom.point_tangent(uframe)
+        uv_x = ugeom.point_tangent(*ugeom.base_point((x.tucker_supercore, x.tt_supercore)))
         self.assertAlmostEqual(float(ugeom.inner(uv_x, uv_x)) ** 0.5, hs_norm, places=10)
 
 
@@ -379,7 +377,7 @@ class TestAuxKeyHygiene(unittest.TestCase):
 
 
 class TestTheFrameReturnsTheCenters(unittest.TestCase):
-    """P15: the backend ``frame(x)`` returns ``(frame, centers)``. On the manifold geometries the centers are the
+    """P15: the backend ``base_point(x)`` returns ``(frame, centers)``. On the manifold geometries the centers are the
     second result of the orthogonal representation (the uniform: its two supercores), consistent with the frame to
     rounding; the corewise geometries return ``None`` (their frame is the point: P16, ``TestTheCorewiseFrameIsThePoint``);
     the manifold frame is bitwise what it was."""
@@ -401,7 +399,7 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
             if labels is not None:
                 geom = geom.with_sharing(labels, x.shape)
             with self.subTest(point=label):
-                frame, centers = geom.frame(x.data)
+                frame, centers = geom.base_point(x.data)
                 ref_frame, ref_centers = t3_orthogonal_representations(x.data)
                 for a, b in zip(_leaves(frame) + _leaves(centers), _leaves(ref_frame) + _leaves(ref_centers)):
                     self.assertTrue(np.array_equal(a, b))                          # bitwise
@@ -410,7 +408,7 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
                 cgeom = bgeo.CorewiseGeometryOps()
                 if labels is not None:
                     cgeom = cgeom.with_sharing(labels, x.shape)
-                cframe, ccenters = cgeom.frame(x.data)
+                cframe, ccenters = cgeom.base_point(x.data)
                 self.assertIsNone(ccenters)
                 self.assertEqual(len(cframe), 2)                                   # the point itself (P16)
                 for a, b in zip(cframe[0] + cframe[1], x.data[0] + x.data[1]):
@@ -425,7 +423,7 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
                 xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=10, n=max(4, max(x.tucker_ranks)),
                                                           r=max(4, max(x.tt_ranks)))
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(xu.data, labels)
-                frame, centers = ugeom.frame((xu.data[0], xu.data[1]))
+                frame, centers = ugeom.base_point((xu.data[0], xu.data[1]))
                 ref_frame, ref_variations = ufv_conversions.ut3_orthogonal_representations(xu.data)
                 self.assertEqual(len(centers), 2)
                 for a, b in zip(_leaves(frame[:4]) + list(centers), _leaves(ref_frame[:4]) + list(ref_variations[:2])):
@@ -434,7 +432,7 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
                 residual = np.asarray(ufv_centers_consistency_residual(frame, centers))
                 self.assertLess(float(residual.max()), 1e-12)
                 cgeom = bgeo.UniformCorewiseGeometryOps.from_point(xu.data)
-                cframe, ccenters = cgeom.frame((xu.data[0], xu.data[1]))
+                cframe, ccenters = cgeom.base_point((xu.data[0], xu.data[1]))
                 self.assertIsNone(ccenters)
                 self.assertEqual(len(cframe), 4)                                   # the point's .data (P16)
                 self.assertIs(cframe[0], xu.data[0])
@@ -478,7 +476,7 @@ class TestPointNormSq(unittest.TestCase):
 
 class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
     """P16, part 1: on the corewise geometries the frame is the point, as the engine reads a corewise call -- ragged
-    ``(B, G)``, uniform the point's ``.data`` ``(B_sc, G_sc, shape, masks)`` -- with no centers; ``base_point`` and
+    ``(B, G)``, uniform the point's ``.data`` ``(B_sc, G_sc, shape, masks)`` -- with no centers; ``point_cores`` and
     ``point_tangent`` give its cores back; ``retract`` adds a direction (a stack ``K`` sharing the one point); the
     shared post-pass keeps the tie. The uniform retraction is checked on real parts against the ragged one through
     dense tensors, with garbage in the padding of the point and of the direction."""
@@ -502,14 +500,14 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
             geom = bgeo.CorewiseGeometryOps() if labels is None else bgeo.CorewiseGeometryOps().with_sharing(labels,
                                                                                                                 x.shape)
             with self.subTest(point=label):
-                frame, centers = geom.frame(x.data)
+                frame, centers = geom.base_point(x.data)
                 self.assertIsNone(centers)
                 self.assertEqual(frame_form(frame), ('ragged', 'corewise'))
-                for got in (geom.base_point(frame), geom.point_tangent(frame)):
+                for got in (geom.point_cores(frame, centers), geom.point_tangent(frame, centers)):
                     self.assertTrue(all(a is b for a, b in zip(got[0] + got[1], x.data[0] + x.data[1])))
                 for K in [(), (3,)]:
                     v = self.direction(x, K)
-                    new = geom.retract(frame, v)
+                    new = geom.retract(frame, centers, v)
                     v_tied = geom.project(frame, v)
                     for k in np.ndindex(*K):
                         new_k = t3.TuckerTensorTrain(*(tuple(a[k] for a in part) for part in new))
@@ -532,14 +530,14 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
             rgeom = bgeo.CorewiseGeometryOps() if labels is None else bgeo.CorewiseGeometryOps().with_sharing(labels,
                                                                                                                  x.shape)
             with self.subTest(point=label):
-                frame, centers = geom.frame(dirty)
+                frame, centers = geom.base_point(dirty)
                 self.assertIsNone(centers)
                 self.assertEqual(frame_form(frame), ('uniform', 'corewise'))
                 self.assertIs(frame[0], dirty[0])
                 self.assertIs(frame[1], dirty[1])
                 self.assertEqual(frame[2], tuple(x.shape))
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(frame[3], xu.masks.data)))
-                for got in (geom.base_point(frame), geom.point_tangent(frame)):
+                for got in (geom.point_cores(frame, centers), geom.point_tangent(frame, centers)):
                     self.assertIs(got[0], dirty[0])
                     self.assertIs(got[1], dirty[1])
                 for K in [(), (3,)]:
@@ -549,8 +547,8 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
                     shape_pad = (pad[0].reshape(pad[0].shape[:1] + (1,) * len(K) + pad[0].shape[1:]),
                                  pad[1].reshape(pad[1].shape[:1] + (1,) * len(K) + pad[1].shape[1:]))
                     v_dirty = (v_u[0] - 7e2 * shape_pad[0], v_u[1] - 7e2 * shape_pad[1])
-                    new = geom.retract(frame, v_dirty)
-                    rnew = rgeom.retract(rgeom.frame(x.data)[0], v)
+                    new = geom.retract(frame, centers, v_dirty)
+                    rnew = rgeom.retract(*rgeom.base_point(x.data), v)
                     for k in np.ndindex(*K):
                         at_k = (slice(None),) + k
                         got = type(xu)(new[0][at_k], new[1][at_k], xu.shape, xu.masks)
@@ -560,8 +558,8 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
                             self.assertTrue(bool(np.all(got.has_shared_tucker_factors(labels))))
 
     def test_a_frame_of_another_form_raises(self):
-        """Structural: ``base_point`` and ``point_tangent`` (and so ``retract`` on the corewise geometries, which reads
-        the frame through ``base_point``) refuse a frame of another form. Above all the corewise geometries' old four-store frame ``(B, G, G, G)``, which read as the
+        """Structural: ``point_cores`` and ``point_tangent`` (and so ``retract`` on the corewise geometries, which reads
+        the frame through ``point_cores``) refuse a frame of another form. Above all the corewise geometries' old four-store frame ``(B, G, G, G)``, which read as the
         point would pass ``G`` three times (the regularizer's value counted ``G`` three times, silently: review r1,
         finding 3); and a corewise point handed to a manifold geometry."""
         import t3toolbox.backend.optimization.regularization as breg
@@ -580,18 +578,25 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
         ]
         for label, geom, frame in cases:
             with self.subTest(case=label):
-                with self.assertRaisesRegex(ValueError, 'base_point: expected'):
-                    geom.base_point(frame)
-                with self.assertRaisesRegex(ValueError, '(base_point|point_tangent): expected'):
-                    geom.point_tangent(frame)
-                with self.assertRaisesRegex(ValueError, '(base_point|point_tangent): expected'):
-                    breg.IdentityRegularizer(1.0).gradient(geom, frame)
+                with self.assertRaisesRegex(ValueError, 'point_cores: expected'):
+                    geom.point_cores(frame, None)
+                with self.assertRaisesRegex(ValueError, '(point_cores|point_tangent): expected'):
+                    geom.point_tangent(frame, None)
+                with self.assertRaisesRegex(ValueError, '(point_cores|point_tangent): expected'):
+                    breg.IdentityRegularizer(1.0).gradient(geom, frame, None)
         geom = bgeo.CorewiseGeometryOps()                                 # the right form still gives the cores back
-        frame = geom.frame(x.data)[0]
+        frame, centers = geom.base_point(x.data)
         reg = breg.IdentityRegularizer(2.0)
         decay = sum(float(np.sum(np.asarray(a) ** 2)) for part in x.data for a in part)
-        self.assertLess(abs(float(reg.value(geom, geom.base_point(frame))) - decay) / decay, 1e-13)
-        mframe = t3_orthogonal_representations(x.data)[0]                 # and a manifold frame its (D, L)
-        point = bgeo.ManifoldGeometryOps().base_point(mframe)
-        self.assertIs(point[0], mframe[0])
-        self.assertIs(point[1], mframe[2])
+        self.assertLess(abs(float(reg.value(geom, geom.point_cores(frame, centers))) - decay) / decay, 1e-13)
+        with self.assertRaisesRegex(ValueError, r'base_point: expected the point.s cores.*point_cores\(frame, centers\)'):
+            bgeo.ManifoldGeometryOps().base_point(t3_orthogonal_representations(x.data)[0])     # the old meaning
+        ugeom = bgeo.UniformManifoldGeometryOps.from_point(xu.data)
+        for wrong in (ugeom.base_point((xu.data[0], xu.data[1]))[0], xu.data):                   # a frame; full .data
+            with self.assertRaisesRegex(ValueError, 'UniformManifoldGeometryOps.base_point: expected'):
+                ugeom.base_point(wrong)
+        mframe, mcenters = t3_orthogonal_representations(x.data)          # and a manifold base point its point's cores
+        point = bgeo.ManifoldGeometryOps().point_cores(mframe, mcenters)
+        self.assertIs(point[0][0], mframe[0][0])
+        self.assertIs(point[1][0], mframe[2][0])
+        self.assertIs(point[1][-1], mcenters[1][-1])

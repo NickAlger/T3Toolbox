@@ -460,7 +460,7 @@ class TestBackendOptimizers(unittest.TestCase):
         # --- the default on the manifold: the zero reference, at the canonical zero-point frame ---
         zero = run()
         geom = pm.geom
-        F0 = geom.zero_point_frame(pm.local_model(x0).frame)
+        F0, _ = geom.zero_point_frame(pm.local_model(x0).frame)
         from t3toolbox.backend.algebra import tv_operations as tvo          # dense: the ambient gradient at 0 is
         A0 = -sum(np.einsum(','.join('w' + 'abc'[j] for j in range(3)) + '->' + 'abc',   # -sum_i sum_w y_i (x) ww_(j!=i)
                             *[data[i] if j == i else ww[j] for j in range(3)]) for i in range(3))
@@ -573,8 +573,8 @@ class TestBackendOptimizers(unittest.TestCase):
                 prob  = F.fit(geom, 'probe', ww, data, regularizer=reg)
                 prob0 = F.fit(geom, 'probe', ww, data)
                 lm, lm0 = prob.local_model(X0.data), prob0.local_model(X0.data)
-                frame = lm.frame
-                base = geom.base_point(frame)                                # the frame's point: (D, L) or (B, G)
+                frame, centers = lm.frame, lm.centers
+                base = geom.point_cores(frame, centers)                      # the point: (D, L.., Hc) or (B, G)
                 # value: manifold = ½λ‖X‖²_HS ; corewise = ½λ Σ‖core‖²
                 if gname == 'manifold':
                     rho_true = 0.5 * lam * float(np.linalg.norm(t3.TuckerTensorTrain(*base).to_dense())) ** 2
@@ -585,8 +585,8 @@ class TestBackendOptimizers(unittest.TestCase):
                 p = geom.project(frame, t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data)
                 slope = float(cw.corewise_dot(lm.gradient, geom.project(frame, p)))
                 eps = 1e-6
-                fd = (float(prob.objective(geom.retract(frame, cw.corewise_scale(p, eps))))
-                      - float(prob.objective(geom.retract(frame, cw.corewise_scale(p, -eps))))) / (2 * eps)
+                fd = (float(prob.objective(geom.retract(frame, centers, cw.corewise_scale(p, eps))))
+                      - float(prob.objective(geom.retract(frame, centers, cw.corewise_scale(p, -eps))))) / (2 * eps)
                 self.assertLess(abs(slope - fd) / abs(fd), 1e-5)
                 # reg contribution to gn_quadratic is exactly λ‖Πp‖²
                 Pp = geom.project(frame, p)
@@ -594,16 +594,17 @@ class TestBackendOptimizers(unittest.TestCase):
                                        lam * float(cw.corewise_dot(Pp, Pp)), places=5)
 
     def test_manifold_point_tangent_is_vX(self):
-        """ManifoldGeometryOps.point_tangent(frame) = the attachment point as a gauged tangent v_X: dense(v_X) = X,
+        """ManifoldGeometryOps.point_tangent(frame, centers) = the point as a gauged tangent v_X: dense(v_X) = X,
         and ‖X‖_HS = ‖L_last‖ = point_norm_sq**½, across structures (design §4)."""
         from t3toolbox.backend.algebra import tv_operations as tvo
         for shp, tk, tt in [((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)), ((4, 4, 4, 4), (2, 2, 2, 2), (1, 2, 3, 2, 1))]:
             with self.subTest(shape=shp):
                 X = t3.TuckerTensorTrain.randn(shp, tk, tt); Xd = X.to_dense()
-                frame = bgeo.ManifoldGeometryOps().frame(X.data)[0]
-                vX = bgeo.ManifoldGeometryOps().point_tangent(frame)
+                frame, centers = bgeo.ManifoldGeometryOps().base_point(X.data)
+                vX = bgeo.ManifoldGeometryOps().point_tangent(frame, centers)
                 self.assertTrue(np.allclose(tvo.tv_to_dense(frame, vX), Xd))                        # dense(v_X)=X
-                self.assertAlmostEqual(float(bgeo.ManifoldGeometryOps().point_norm_sq((frame[0], frame[2]))) ** 0.5,
+                self.assertAlmostEqual(float(bgeo.ManifoldGeometryOps().point_norm_sq(
+                                           bgeo.ManifoldGeometryOps().point_cores(frame, centers))) ** 0.5,
                                        float(np.linalg.norm(Xd)), places=5)                          # ‖X‖=‖L_last‖
 
     def test_newton_cg_line_search_exhaustion(self):
@@ -732,11 +733,11 @@ class TestBackendOptimizers(unittest.TestCase):
         lm, lm_plain = (opt.local_model(geom, prob.oracle, B, x, regularizer=reg) for B in (drawn, plain))
         lm_free = opt.local_model(geom, prob.oracle, plain, x)                    # no regularizer
         s = n / b
-        rho = float(reg.value(geom, geom.base_point(lm.frame)))
+        rho = float(reg.value(geom, geom.point_cores(lm.frame, lm.centers)))
         self.assertGreater(rho, 0.0)
         self.assertAlmostEqual(float(lm.objective), s * float(lm_free.objective) + rho, delta=1e-10 * float(lm.objective))
         g, g_free = lm.gradient, lm_free.gradient
-        g_reg = reg.gradient(geom, lm.frame)
+        g_reg = reg.gradient(geom, lm.frame, lm.centers)
         want = cw.corewise_add(cw.corewise_scale(g_free, s), g_reg)
         self.assertLess(float(cw.corewise_norm(cw.corewise_sub(g, want))) / float(cw.corewise_norm(want)), 1e-12)
         q_want = s * float(lm_free.gn_quadratic(g)) + float(reg.quadratic(geom, lm.frame, g))
@@ -1215,13 +1216,15 @@ class TestProblemContracts(unittest.TestCase):
         self.assertNotAlmostEqual(float(problem.objective(x.data)), truth, places=3)
 
     def test_centers_need_their_frame(self):
-        """D3: centers= without frame= raises (structural); with the frame they belong to, the model is the
-        geom.frame model."""
+        """A given start is a base point: centers= without frame=, or frame= without centers=, raises (structural);
+        with the frame they belong to, the model is the geom.base_point model."""
         problem, ww, b = self._problem()
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
-        frame, centers = problem.geom.frame(x.data)
+        frame, centers = problem.geom.base_point(x.data)
         with self.assertRaises(ValueError):
             problem.local_model(x.data, centers=centers)
+        with self.assertRaises(ValueError):
+            problem.local_model(x.data, frame=frame)
         self.assertEqual(float(problem.local_model(x.data, frame=frame, centers=centers).objective),
                          float(problem.local_model(x.data).objective))
 
@@ -1259,18 +1262,17 @@ class TestOracleSeam(unittest.TestCase):
         """The model's gradient, gn_quadratic of it and objective at x on batch, by DIRECT oracle queries with no
         held and no LocalModel (the reference the optimizer loops are compared with)."""
         geom, oracle, reg = fit.geom, fit.oracle, fit.regularizer
-        frame, centers = geom.frame(x)
-        Vc = None if centers is None else centers[0]
-        aux = geom.precompute(frame)
-        (f, g), _ = oracle.query(frame, batch, ('f', 'g'), Vc=Vc)
+        frame, centers = geom.base_point(x)
+        aux = geom.precompute(frame, centers)
+        (f, g), _ = oracle.query(frame, batch, ('f', 'g'), centers=centers)
         g = geom.project(frame, g, aux=aux)
         if reg is not None:
-            g = cw.corewise_add(g, reg.gradient(geom, frame, aux=aux))
-            f = f + reg.value(geom, geom.base_point(frame))
-        (q,), _ = oracle.query(frame, batch, ('Jp_norm_sq',), Vc=Vc, variations=geom.project(frame, g, aux=aux))
+            g = cw.corewise_add(g, reg.gradient(geom, frame, centers, aux=aux))
+            f = f + reg.value(geom, geom.point_cores(frame, centers))
+        (q,), _ = oracle.query(frame, batch, ('Jp_norm_sq',), centers=centers, variations=geom.project(frame, g, aux=aux))
         if reg is not None:
             q = q + reg.quadratic(geom, frame, g, aux=aux)
-        return frame, aux, g, q, f
+        return (frame, centers), aux, g, q, f
 
     def _probe_fit(self, geometry='manifold', n=60, regularizer=None):
         ww = unit_vecs(n, SHAPE, self.rng)
@@ -1343,9 +1345,9 @@ class TestOracleSeam(unittest.TestCase):
         xr = x0
         for _ in range(6):
             batch = fit.batch.take(rng.choice(n, size=20, replace=False))
-            frame, aux, g, q, _ = self._direct_gradient(fit, xr, batch)
+            (frame, centers), aux, g, q, _ = self._direct_gradient(fit, xr, batch)
             alpha = float(fit.geom.inner(g, g)) / max(float(q), 1e-30)
-            xr = fit.geom.retract(frame, cw.corewise_scale(g, -alpha), aux=aux)
+            xr = fit.geom.retract(frame, centers, cw.corewise_scale(g, -alpha), aux=aux)
         self.assertLess(np.linalg.norm(t3.TuckerTensorTrain(*x).to_dense() - t3.TuckerTensorTrain(*xr).to_dense())
                         / np.linalg.norm(t3.TuckerTensorTrain(*xr).to_dense()), 1e-12)
         self.assertEqual(stats['n_iter'], 6)
@@ -1473,8 +1475,7 @@ class TestOracleSeam(unittest.TestCase):
         """The review's structural test: at a frame with centers (every frame the library builds), a Gauss-Newton
         model's gradient, gn_quadratic and hvp, given its held, run no plain sweep (xi, mu, nu, eta, z, r and the
         frame's nu_L, eta_D): the build computed them and held them. Probe, apply and entries, ragged and uniform, on a
-        manifold frame and a corewise point. A frame given without centers too: the oracle reads them off the frame's
-        carriers, so the build holds the same sweeps."""
+        manifold frame and a corewise point; and at a given base point (frame and centers)."""
         import t3toolbox.backend.optimization.uniform_fitting as uf
         plain = {'xi', 'mu', 'nu', 'eta', 'z', 'r', 'nu_L', 'eta_D'}
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
@@ -1498,16 +1499,17 @@ class TestOracleSeam(unittest.TestCase):
                             ran = set(self._rules_run(call))
                             self.assertTrue(ran, name)
                             self.assertEqual(ran & plain, set(), name)
-        frame, _ = bgeo.ManifoldGeometryOps().frame(x.data)
-        lm = F.fit(bgeo.ManifoldGeometryOps(), 'probe', ww, data['probe'][1]).local_model(x.data, frame=frame)
+        frame, centers = bgeo.ManifoldGeometryOps().base_point(x.data)
+        lm = F.fit(bgeo.ManifoldGeometryOps(), 'probe', ww, data['probe'][1]).local_model(x.data, frame=frame,
+                                                                                          centers=centers)
         self.assertEqual(lm.held.keys(), ('xi', 'mu', 'nu', 'eta', 'r'))
         self.assertEqual(set(self._rules_run(lambda: lm.hvp(lm.gradient))) & plain, set())
 
     def test_the_models_f_is_point_objective_at_four_frames(self):
-        """The review's test: the model's f (read through the frame, its centers when it has them) equals
-        point_objective(x) (read through the point), at four kinds of frame: a corewise point; geom.frame(x) with its
-        centers; a given frame of x without centers; and a padded start's aligned frame with the zero-padded old
-        centers (D3). Each against the dense objective too."""
+        """The review's test: the model's f (read through the frame and its centers) equals point_objective(x) (read
+        through the point), at four kinds of frame: a corewise point; geom.base_point(x); a given frame of x with its
+        centers; and a padded start's aligned frame with the zero-padded old centers (D3). Each against the dense
+        objective too."""
         fit = self._probe_fit()
         dense = lambda xc: 0.5 * sum(float(np.sum((z - y) ** 2)) for z, y in
                                      zip(dense_probe(t3.TuckerTensorTrain(*xc).to_dense(), fit.batch.sample), fit.batch.y))
@@ -1516,13 +1518,14 @@ class TestOracleSeam(unittest.TestCase):
         x_pad = x_old.resize(SHAPE, TUCKER, TT).data
         frame, centers, _ = fit.padded_start(x_pad, x_old.data, max_passes=2)
         cases = [('corewise point', fit.with_(geom=bgeo.CorewiseGeometryOps()), x.data, {}),
-                 ('frame(x) with centers', fit, x.data, {}),
-                 ('a given frame, no centers', fit, x.data, dict(frame=bgeo.ManifoldGeometryOps().frame(x.data)[0])),
+                 ('base_point(x)', fit, x.data, {}),
+                 ('a given base point', fit, x.data, dict(zip(('frame', 'centers'),
+                                                             bgeo.ManifoldGeometryOps().base_point(x.data)))),
                  ('padded start, its centers', fit, x_pad, dict(frame=frame, centers=centers))]
         for name, f_, xc, kw in cases:
             with self.subTest(case=name):
                 lm = f_.local_model(xc, **kw)
-                self.assertEqual(lm.centers is None, name in ('corewise point', 'a given frame, no centers'))
+                self.assertEqual(lm.centers is None, name == 'corewise point')
                 self.assertAlmostEqual(float(lm.f), float(f_.objective(xc)), delta=1e-11 * float(lm.f))
                 self.assertAlmostEqual(float(lm.f), dense(xc), delta=1e-11 * float(lm.f))
 
@@ -1556,7 +1559,7 @@ class TestOracleSeam(unittest.TestCase):
                     self.assertAlmostEqual(float(fit.objective(dirty)), truth, delta=1e-11 * truth)
         self.assertIs(bgeo.ManifoldGeometryOps().point_data(x.data), x.data)
         self.assertIs(bgeo.CorewiseGeometryOps().point_data(x.data), x.data)
-        self.assertIs(bgeo.CorewiseGeometryOps().frame(x.data)[0][1][0], x.data[1][0])
+        self.assertIs(bgeo.CorewiseGeometryOps().base_point(x.data)[0][1][0], x.data[1][0])
 
     # ---- the floor -------------------------------------------------------------------------------------------------
     def test_the_floor_reads_eps_off_f(self):
@@ -1995,7 +1998,7 @@ class TestNewtonTiming(unittest.TestCase):
         (Two library-wide helpers are traced too, so the remainder's own work is pinned: ``‖x‖`` and ``-g`` before
         CG.)"""
         geom_cls = bgeo.ManifoldGeometryOps
-        traced = {'geom.frame': (geom_cls, 'frame'), 'oracle.query': (LeastSquaresOracle, 'query'),
+        traced = {'geom.base_point': (geom_cls, 'base_point'), 'oracle.query': (LeastSquaresOracle, 'query'),
                   'geom.precompute': (geom_cls, 'precompute'), 'point_objective': (opt, '_point_objective_parts'),
                   'geom.curvature_precompute': (geom_cls, 'curvature_precompute'),
                   '_objective_resolution': (opt, '_objective_resolution'),
@@ -2041,7 +2044,7 @@ class TestNewtonTiming(unittest.TestCase):
             return attribute(events), seen
 
         problem = _pd_problem(0)
-        common = {'geom.frame': {'frame'},
+        common = {'geom.base_point': {'frame'},
                   'oracle.query': {'oracle', 'gradient', 'reference', 'cg', 'forms', 'trial_objective'},
                   'geom.precompute': {'companion', 'reference'}, 'point_objective': {'reference', 'trial_objective'},
                   'geom.retract': {'trial_retraction'},
@@ -2661,7 +2664,7 @@ class TestSwitchNewton(unittest.TestCase):
                                         side_effect=bgeo.ManifoldGeometryOps.curvature_precompute) as build:
             problem.newton_cg(x0, max_newton=9, hessian='switch', curvature_damping=1e-3)
         self.assertGreater(build.call_count, 7)                                             # both phases' builds
-        self.assertTrue(all(call.args[4] == 1e-3 for call in build.call_args_list))
+        self.assertTrue(all(call.args[5] == 1e-3 for call in build.call_args_list))
         with self.assertRaisesRegex(ValueError, "local_model: hessian must be 'gauss_newton' or 'exact'"):
             problem.local_model(x0, hessian='switch')
         with self.assertRaisesRegex(ValueError, "_NoKpOracle does not supply 'Kp'"):

@@ -12,7 +12,7 @@ T14, the seam (both layers unless stated):
 
 - **(a)** ``require_frame_structure`` through ``local_model(frame=)``: one rejection per family with every
   other byte identical (each ragged store's shapes; each uniform variation-mask family; each boundary entry;
-  ``shape``; a padded width); it accepts ``geom.frame(x)`` and the aligned frame; a geometry without the member
+  ``shape``; a padded width); it accepts ``geom.base_point(x)`` and the aligned frame; a geometry without the member
   raises.
 - **(b)** ``newton_cg(padded_from=)`` is ``newton_cg(start_frame=padded_start(...)[0])``.
 - **(c)** The G-bit: without a new keyword the ``stats`` keys and history keys are unchanged; the new keys only with
@@ -285,10 +285,20 @@ def fit_case(layer, shape=SHAPE, old=OLD, target=TARGET, seed=0, kind='probe', s
     return Setup(*F.uniform(fit, ux0, sharing)), ut3.UniformTuckerTensorTrain.from_t3(x_old, N=ux0.N).data, x_old, x0
 
 
+def _project_fixed_hint(frame, centers, hint):
+    """A member's ``project`` for a fixed tensor ``hint``: its projection at the frame, which needs no point."""
+    return tvo.tv_project_t3_onto_tangent_space(frame, hint)
+
+
+def _uniform_project_fixed_hint(frame, centers, hint):
+    """The uniform twin of :func:`_project_fixed_hint`."""
+    return utvo.utv_project_ut3_onto_tangent_space(frame, hint)
+
+
 def _no_projection(message):
     """``_alignment_projector`` patched to a projector that raises ``AssertionError(message)`` when called: no alignment
     pass may project."""
-    def project(frame, hint):
+    def project(frame, centers, hint):
         raise AssertionError(message)
     return unittest.mock.patch.object(bopt, '_alignment_projector', lambda geom, oracle: project)
 
@@ -313,13 +323,15 @@ class TestFrameStructure(unittest.TestCase):
             with self.subTest(layer=layer):
                 setup, old, _, _ = fit_case(layer)
                 problem, x = setup.problem, setup.x0_cores
-                problem.local_model(x, frame=problem.geom.frame(x)[0])
-                problem.local_model(x, frame=problem.padded_start(x, old, max_passes=2)[0])
+                frame, centers = problem.geom.base_point(x)
+                problem.local_model(x, frame=frame, centers=centers)
+                frame, centers, _ = problem.padded_start(x, old, max_passes=2)
+                problem.local_model(x, frame=frame, centers=centers)
 
     def test_ragged_rejections(self):
         setup, _, _, _ = fit_case('ragged')
         problem, x = setup.problem, setup.x0_cores
-        F = problem.geom.frame(x)[0]
+        F, C = problem.geom.base_point(x)
         for k, store in enumerate(('down', 'up', 'left', 'right')):
             with self.subTest(store=store):
                 bad = list(F)
@@ -327,12 +339,12 @@ class TestFrameStructure(unittest.TestCase):
                 cores[1] = np.zeros(cores[1].shape[:-1] + (cores[1].shape[-1] + 1,))
                 bad[k] = tuple(cores)
                 with self.assertRaisesRegex(ValueError, 'the %s cores have shapes' % store):
-                    problem.local_model(x, frame=tuple(bad))
+                    problem.local_model(x, frame=tuple(bad), centers=C)
 
     def test_uniform_rejections(self):
         setup, old, _, _ = fit_case('uniform')
         problem, x = setup.problem, setup.x0_cores
-        F = problem.geom.frame(x)[0]
+        F, C = problem.geom.base_point(x)
         D, U, L, R, shape, masks = F
         for k, store in enumerate(('down', 'up', 'left', 'right')):
             with self.subTest(family=store):
@@ -340,24 +352,25 @@ class TestFrameStructure(unittest.TestCase):
                 i = 1                                                          # an interior mode / bond
                 m[k][i][..., -1] = ~m[k][i][..., -1]
                 with self.assertRaisesRegex(ValueError, 'its %s masks differ' % store):
-                    problem.local_model(x, frame=(D, U, L, R, shape, tuple(m)))
+                    problem.local_model(x, frame=(D, U, L, R, shape, tuple(m)), centers=C)
         for k, (store, bond) in enumerate((('left', -1), ('right', 0))):
             with self.subTest(boundary=store):
                 m = [np.array(a) for a in masks]
                 m[2 + k][bond][..., -1] = True                                 # a second real slot on the boundary
                 with self.assertRaisesRegex(ValueError, 'its %s boundary bond mask' % store):
-                    problem.local_model(x, frame=(D, U, L, R, shape, tuple(m)))
+                    problem.local_model(x, frame=(D, U, L, R, shape, tuple(m)), centers=C)
         with self.subTest(part='shape'), self.assertRaisesRegex(ValueError, 'shape'):
-            problem.local_model(x, frame=(D, U, L, R, tuple(shape[:-1]) + (shape[-1] - 1,), masks))
+            problem.local_model(x, frame=(D, U, L, R, tuple(shape[:-1]) + (shape[-1] - 1,), masks), centers=C)
         with self.subTest(part='a padded width'), self.assertRaisesRegex(ValueError, 'supercore widths'):
-            problem.local_model(x, frame=(D, np.concatenate([U, U[..., :1, :]], axis=-2), L, R, shape, masks))
+            problem.local_model(x, frame=(D, np.concatenate([U, U[..., :1, :]], axis=-2), L, R, shape, masks),
+                                centers=C)
 
     def test_a_geometry_without_the_member(self):
         fit = F.fit(bgeo.CorewiseGeometryOps(), 'probe', [np.ones((3, n)) for n in SHAPE],
                     [np.ones((3, n)) for n in SHAPE])
         x = t3.TuckerTensorTrain.randn(SHAPE, *TARGET).data
         with self.assertRaisesRegex(ValueError, 'require_frame_structure'):
-            fit.local_model(x, frame=bgeo.ManifoldGeometryOps().frame(x)[0])
+            fit.local_model(x, **dict(zip(('frame', 'centers'), bgeo.ManifoldGeometryOps().base_point(x))))
 
 
 class TestNewtonKeywords(unittest.TestCase):
@@ -369,9 +382,9 @@ class TestNewtonKeywords(unittest.TestCase):
                 setup, old, _, _ = fit_case(layer)
                 x_a, a = setup.problem.newton_cg(setup.x0_cores, max_newton=4, padded_from=old)
                 frame, centers, movements = setup.problem.padded_start(setup.x0_cores, old)
-                x_b, b = setup.problem.newton_cg(setup.x0_cores, max_newton=4, start_frame=frame)
-                # the same frame; padded_from also reads z through the padded centers (D3), a given start frame
-                # through the base point: equal to rounding, not bitwise
+                x_b, b = setup.problem.newton_cg(setup.x0_cores, max_newton=4, start_frame=frame,
+                                                 start_centers=centers)
+                # the same base point, the same centers
                 np.testing.assert_allclose(a['losses'], b['losses'], rtol=1e-12, atol=0.0)
                 self.assertEqual(len(a['losses']), len(b['losses']))
                 self.assertEqual((a['start_frame'], b['start_frame']), ('padded', 'given'))
@@ -405,8 +418,8 @@ class TestNewtonKeywords(unittest.TestCase):
                 cone = g0(x, g0_reference='cone')
                 self.assertEqual(cone, g0(x, g0_reference='cone'))
                 self.assertEqual(cone, g0(cw.corewise_scale(x, -2.0), g0_reference='cone'))
-                F0 = problem.padded_start(x, None, max_passes=0)[0]
-                g = bopt._alignment_projector(problem.geom, problem.oracle)(F0, problem.batch)
+                F0, C0, _ = problem.padded_start(x, None, max_passes=0)
+                g = bopt._alignment_projector(problem.geom, problem.oracle)(F0, C0, problem.batch)
                 hint_free = float(problem.geom.with_frame(F0).inner(g, g)) ** 0.5
                 self.assertLessEqual(abs(g0(x, g0_reference='cone', cone_max_passes=0) - hint_free), 1e-12 * hint_free)
                 self.assertGreater(cone, hint_free)                            # the aligned frame sees more gradient
@@ -454,8 +467,8 @@ class TestNewtonKeywords(unittest.TestCase):
     def test_structural_errors(self):
         setup, old, _, _ = fit_case('ragged')
         problem, x = setup.problem, setup.x0_cores
-        frame = problem.geom.frame(x)[0]
-        cases = ((dict(start_frame=frame, padded_from=old), 'not both'),
+        frame, centers = problem.geom.base_point(x)
+        cases = ((dict(start_frame=frame, start_centers=centers, padded_from=old), 'not both'),
                  (dict(padded_tol=0.1), 'without padded_from'),
                  (dict(cone_tol=0.1), "cone reference is not computed"),
                  (dict(g0_reference='zero', cone_seed=1), "cone reference is not computed"),
@@ -468,7 +481,7 @@ class TestNewtonKeywords(unittest.TestCase):
         corewise = Setup(problem.with_(geom=bgeo.CorewiseGeometryOps()), x)
         for kw, message in ((dict(g0_reference='cone'), 'aligned_padded_frame member'),
                             (dict(padded_from=old), 'aligned_padded_frame member'),
-                            (dict(start_frame=frame), 'require_frame_structure')):
+                            (dict(start_frame=frame, start_centers=centers), 'require_frame_structure')):
             with self.subTest(corewise=list(kw)), self.assertRaisesRegex(ValueError, message):
                 corewise.problem.newton_cg(corewise.x0_cores, max_newton=1, **kw)
         zero_data = Setup(problem.with_(batch=dc.replace(problem.batch, y=[np.zeros_like(y) for y in problem.batch.y])), x)
@@ -547,8 +560,9 @@ class TestSeamNumerics(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(shape, *rk).data
         Q = [np.linalg.qr(np.random.randn(n, n))[0] for n in rk[0]]
         x_rot = (tuple(q.T @ B for q, B in zip(Q, x[0])), tuple(np.einsum('anb,nm->amb', G, q) for G, q in zip(x[1], Q)))
-        F_rot = problem.geom.frame(x_rot)[0]
-        default, rotated = problem.local_model(x, hessian='exact'), problem.local_model(x, frame=F_rot, hessian='exact')
+        F_rot, C_rot = problem.geom.base_point(x_rot)
+        default = problem.local_model(x, hessian='exact')
+        rotated = problem.local_model(x, frame=F_rot, centers=C_rot, hessian='exact')
         import t3toolbox.backend.algebra.tv_operations as tvo
         S = np.random.randn(*shape)
         p, p_rot = tvo.tv_project_dense_onto_tangent_space(default.frame, S), tvo.tv_project_dense_onto_tangent_space(F_rot, S)
@@ -562,8 +576,9 @@ class TestSeamNumerics(unittest.TestCase):
     def test_exact_newton_from_a_padded_start(self):
         """(g2): finite, and the objective decreases."""
         setup, old, _, _ = fit_case('ragged', kind='probe_derivatives')
-        frame, _, _ = setup.problem.padded_start(setup.x0_cores, old)
-        _, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=6, hessian='exact', start_frame=frame)
+        frame, centers, _ = setup.problem.padded_start(setup.x0_cores, old)
+        _, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=6, hessian='exact', start_frame=frame,
+                                           start_centers=centers)
         self.assertTrue(all(np.isfinite(stats['losses'])))
         self.assertLess(stats['losses'][-1], stats['losses'][0])
 
@@ -800,10 +815,10 @@ class TestNewtonTimingAtTheSeam(unittest.TestCase):
     def test_a_given_start_frame_and_the_zero_reference(self):
         """start_frame (no alignment) and the 'zero' reference: no one-off but setup, no pass tuple."""
         setup, old, _, _ = fit_case('ragged')
-        frame = setup.problem.padded_start(setup.x0_cores, old)[0]
+        frame, centers, _ = setup.problem.padded_start(setup.x0_cores, old)
         seen = []
-        x, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=2, start_frame=frame, timing=True,
-                                  callback=seen.append)
+        x, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=2, start_frame=frame, start_centers=centers,
+                                           timing=True, callback=seen.append)
         optimizer_tests.check_timing(self, stats, seen)
         record = seen[0].timing
         self.assertEqual((record.alignment, record.alignment_passes, record.reference_passes), (None, None, None))
@@ -979,8 +994,8 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         x0 = x_old.resize(SHAPE, *TARGET)
         hint = t3.TuckerTensorTrain.randn(SHAPE, *TARGET, stack_shape=C)
         geom = bgeo.ManifoldGeometryOps()
-        frame, centers, _, _ = geom.aligned_padded_frame(x0.data, x_old.data, tvo.tv_project_t3_onto_tangent_space,
-                                                         hint.data, max_passes=3)
+        frame, centers, _, _ = geom.aligned_padded_frame(x0.data, x_old.data, _project_fixed_hint, hint.data,
+                                                         max_passes=3)
         self.assertEqual(self.residual('ragged', frame, centers).shape, C)
         self.assertLess(float(self.residual('ragged', frame, centers).max()), 1e-12)
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
@@ -993,8 +1008,7 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         ugeom = bgeo.UniformManifoldGeometryOps.from_point(ux0.data)
         for old in (ux_old.data, dirty):
             uframe, ucenters, _, _ = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), old,
-                                                                utvo.utv_project_ut3_onto_tangent_space, uhint.data,
-                                                                max_passes=3)
+                                                                _uniform_project_fixed_hint, uhint.data, max_passes=3)
             residual = self.residual('uniform', uframe, ucenters)
             self.assertEqual(residual.shape, C)
             self.assertLess(float(residual.max()), 1e-12)
@@ -1005,12 +1019,12 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
         variations = ufc.ut3_orthogonal_representations(ux_old.data)[1]
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
-        frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).frame((ux0.data[0], ux0.data[1]))[0]
+        frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).base_point((ux0.data[0], ux0.data[1]))[0]
         V, H = (np.asarray(a) for a in variations[:2])
         ones = umasking.ufv_apply_variations_masks((np.ones_like(V), np.ones_like(H)) + tuple(variations[2:]))
         dirty = (V + 1e3 * (1 - np.asarray(ones[0])), H - 1e3 * (1 - np.asarray(ones[1]))) + tuple(variations[2:])
-        clean = bgeo._ufv_padded_centers(variations, frame)
-        got = bgeo._ufv_padded_centers(dirty, frame)
+        clean = uniform_padded_frames.ufv_padded_centers(variations, frame)
+        got = uniform_padded_frames.ufv_padded_centers(dirty, frame)
         for a, b in zip(got, clean):
             self.assertTrue(np.array_equal(a, b))
         self.assertTrue(any(np.any(a) for a in clean))
@@ -1024,7 +1038,7 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
         V, H, shape, (down, up, left, right) = ufc.ut3_orthogonal_representations(ux_old.data)[1]
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
-        frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).frame((ux0.data[0], ux0.data[1]))[0]
+        frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).base_point((ux0.data[0], ux0.data[1]))[0]
         for m in (down, up, left, right):
             self.assertFalse(np.any(np.asarray(m)[..., -1]))                    # the last slot is padding everywhere
         pu, pl, pd, pr = (np.roll(np.arange(m.shape[-1]), 1) for m in (up, left, down, right))
@@ -1033,7 +1047,7 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         masks2 = (np.asarray(down)[..., pd], np.asarray(up)[..., pu], np.asarray(left)[..., pl],
                   np.asarray(right)[..., pr])
         self.assertFalse(all(np.array_equal(a, b) for a, b in zip(masks2, (down, up, left, right))))
-        want = bgeo._ufv_padded_centers((V, H, shape, (down, up, left, right)), frame)
-        got = bgeo._ufv_padded_centers((V2, H2, shape, masks2), frame)
+        want = uniform_padded_frames.ufv_padded_centers((V, H, shape, (down, up, left, right)), frame)
+        got = uniform_padded_frames.ufv_padded_centers((V2, H2, shape, masks2), frame)
         for a, b in zip(got, want):
             self.assertTrue(np.array_equal(a, b))

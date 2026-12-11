@@ -553,8 +553,8 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         back = inspect.signature(bopt.newton_cg).parameters
         self.assertFalse(any(p.kind is inspect.Parameter.VAR_KEYWORD for p in front.values()))
         for name, p in back.items():
-            if name in ('geom', 'oracle', 'batch', 'x0'):
-                continue
+            if name in ('geom', 'oracle', 'batch', 'x0', 'start_centers'):   # start_centers: the frontend's start_frame
+                continue                                                      #   carries its point (the bridge)
             with self.subTest(name=name):
                 self.assertIn(name, front)
                 self.assertEqual(front[name].default, p.default)

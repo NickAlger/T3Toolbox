@@ -77,7 +77,7 @@ batch = bfit.LeastSquaresBatch('probe', (order,), line, target.probe(line, (orde
 lm = bopt.local_model(geom, oracle, batch, xe.data, hessian='exact')
 assert type(lm.curvature) is bopt.CurvatureState and lm.is_exact
 assert type(lm.curvature.geometry_data) is bgeo.ManifoldCurvatureData
-cdata = geom.curvature_precompute(lm.frame, lm.curvature.misfit_gradient, lm.geom_aux, None)
+cdata = geom.curvature_precompute(lm.frame, lm.centers, lm.curvature.misfit_gradient, lm.geom_aux, None)
 assert type(cdata) is bgeo.ManifoldCurvatureData
 state = bopt.CurvatureState(lm.curvature.misfit_gradient, cdata)
 assert type(state) is bopt.CurvatureState

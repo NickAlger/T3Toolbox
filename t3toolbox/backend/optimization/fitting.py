@@ -22,8 +22,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-import t3toolbox.backend.algebra.fv_operations as fv_operations
-import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 import t3toolbox.backend.sampling.jets as jets
@@ -565,39 +563,6 @@ def _take_data_space(
     return _take_W(value, (1 + m) if kind == 'probe' else m, W, indices, what)
 
 
-def _centers(
-        frame:  typ.Tuple,                      # a manifold frame or a corewise point (frame_form)
-        Vc:     typ.Optional[typ.Any],          # the Tucker centers, or None
-) -> typ.Optional[typ.Tuple]:                   # (Vc, Hc) on a manifold frame; None on a corewise point
-    """The engine's ``centers`` at a carrier frame, whose last left core ``L[d-1]`` is the last TT center. Temporary:
-    the next step gives the oracle real centers.
-
-    With no ``Vc`` they are read through the carriers
-    (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_from_carrier_frame` and its uniform twin). With
-    ``Vc`` given, ``Hc[d-1]`` is the carrier itself (on the uniform layout moved from the left basis's slots at bond
-    ``d`` to the right basis's) and every other ``Hc[i]`` is zero. That adds no sweep over the sites to the oracle's
-    compiled program."""
-    # The zeros rely on what the engine reads of the centers: Hc[d-1] alone (the point's last TT core, in G) and Vc
-    # (the probe kind's z). No engine row reads another slice of Hc.
-    layout, call = sampling_variables.frame_form(frame)
-    if call == 'corewise':
-        return None
-    if Vc is None:
-        return (ufv_operations.ufv_centers_from_carrier_frame if layout == 'uniform'
-                else fv_operations.fv_centers_from_carrier_frame)(frame)
-    D, U, L = frame[0], frame[1], frame[2]
-    xnp, _, _ = get_backend(layout == 'uniform', tree_contains_jax((L,)))
-    if layout == 'ragged':
-        zeros = tuple(xnp.zeros(np.shape(A)[:-3] + (np.shape(A)[-3], np.shape(B)[-2], np.shape(A)[-1]),
-                                dtype=L[-1].dtype) for A, B in zip(U[:-1], D[:-1]))          # (rL_i, nD_i, rR_(i+1))
-        return Vc, zeros + (L[-1],)
-    left_mask, right_mask = frame[5][2], frame[5][3]
-    pairing = xnp.asarray(ufv_operations._pair_real_slots(left_mask[-1], right_mask[-1]), dtype=L.dtype)
-    last = contractions.contract('Caib,Cbc->Caic', L[-1], pairing)                    # C+(rL, nD, rR)
-    zeros = xnp.zeros((np.shape(L)[0] - 1,) + np.shape(last), dtype=L.dtype)
-    return Vc, xnp.concatenate([zeros, last[None]], axis=0)
-
-
 @dataclass(frozen=True, eq=False)
 class LeastSquaresOracle(ValueHashedFields):
     """The least-squares oracle: ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` and ``M`` the batch's data metric
@@ -609,10 +574,12 @@ class LeastSquaresOracle(ValueHashedFields):
     y)`` for a plain fit, ``LeastSquaresBatch('probe', (2,), jets, y)`` along a line).
 
     :py:meth:`query` answers ``want`` at a frame (a manifold frame, or a corewise point ``(B, G)``, told from its
-    structure by :py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_form`). On a corewise point a direction has one
+    structure by :py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_form`). At a manifold frame the point is
+    given by its ``centers`` ``(Vc, Hc)``, which every output that reads the point needs (the engine raises without
+    them); a corewise point is its own cores and takes none. On a corewise point a direction has one
     form, the raw one: the oracle passes ``core_directions`` when it is given, else the ``variations`` it is given, as
     ``core_directions``; given both, they must be the same direction (the same object, or the same arrays), else a
-    ``ValueError``. The **minibatch scale** of the batch (O-21) is part of ``M``: it multiplies ``f``, ``g``,
+    ``ValueError``. The **minibatch scale** of the batch is part of ``M``: it multiplies ``f``, ``g``,
     ``JtJp``, ``Jp_norm_sq``, ``Kp``, ``f_resolution`` and the two block sums, and nothing else: ``r`` and ``Jp`` are
     the plain vectors at the drawn samples. ``f_resolution`` is ``eps * (sqrt(<y, M y>) * sqrt(2 f) + |f|)``, ``eps``
     of ``f``'s dtype: a bound on the rounding of ``f``, per element of ``C`` like ``f``, with ``<y, M y>`` summed over
@@ -650,16 +617,16 @@ class LeastSquaresOracle(ValueHashedFields):
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.manifold as t3m
+    >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
     >>> from t3toolbox.backend.sampling.jets import affine_jet
     >>> np.random.seed(0)
     >>> x, target = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
-    >>> frame = t3m.MANIFOLD.frame(x).data
+    >>> frame, centers = t3_orthogonal_representations(x.data)
     >>> ww, pp = ([np.random.randn(7, N) for N in x.shape] for _ in range(2))          # W = (7,)
     >>> oracle = LeastSquaresOracle()
     >>> batch = LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), target.probe(affine_jet(ww, pp), (1,)))
-    >>> (f, g), held = oracle.query(frame, batch, ('f', 'g'))
+    >>> (f, g), held = oracle.query(frame, batch, ('f', 'g'), centers=centers)
     >>> print(f.shape, [b.shape for b in g[0]], held.keys())
     () [(2, 4), (3, 5), (2, 6)] ('xi', 'mu', 'nu', 'eta', 'r')
 
@@ -668,13 +635,13 @@ class LeastSquaresOracle(ValueHashedFields):
     line:
 
     >>> plain = LeastSquaresBatch('probe', (), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
-    >>> (f_wrong,), _ = oracle.query(frame, plain, ('f',))
+    >>> (f_wrong,), _ = oracle.query(frame, plain, ('f',), centers=centers)
     >>> (f_right,), _ = oracle.query(frame, LeastSquaresBatch('probe', (1,), affine_jet(ww, pp),
-    ...                                                       x.probe(affine_jet(ww, pp), (1,))), ('f',))
+    ...                                                       x.probe(affine_jet(ww, pp), (1,))), ('f',), centers=centers)
     >>> print(float(f_wrong) < 1e-20, float(f_right) < 1e-20)                 # each fits its own data exactly
     True True
     >>> mixed = LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), x.probe(affine_jet(ww, pp)))
-    >>> (f_mixed,), _ = oracle.query(frame, mixed, ('f',))
+    >>> (f_mixed,), _ = oracle.query(frame, mixed, ('f',), centers=centers)
     >>> print(float(f_mixed) > 1.0)                    # the slots of the line are not the probes at ww and pp
     True
     """
@@ -687,7 +654,7 @@ class LeastSquaresOracle(ValueHashedFields):
             frame:            typ.Tuple,                      # a manifold frame or a corewise point (frame_form)
             batch:            LeastSquaresBatch,              # its data
             want:             typ.Sequence[str],              # f, g, JtJp, Jp_norm_sq; optional: optional_outputs
-            Vc:               typ.Optional[typ.Sequence[NDArray]] = None,
+            centers:          typ.Optional[typ.Tuple] = None, # (Vc, Hc): the point at a manifold frame; None on a point
             variations:       typ.Optional[typ.Tuple] = None, # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
             core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, G_dot): Kp
             held:             typ.Any = None,                 # a HeldVariables from an earlier query here, or None
@@ -718,7 +685,7 @@ class LeastSquaresOracle(ValueHashedFields):
             # one set of arguments for the query and the call: the hold-list names the call computes anyway are
             # added to want and split off (none is computed only to be held; TARGET_DECISIONS, the hold list)
             args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
-                        variations=variations, core_directions=core_directions, centers=_centers(frame, Vc),
+                        variations=variations, core_directions=core_directions, centers=centers,
                         held=held)
             free = sampling_variables.computed_names(batch.kind, frame, batch.sample, engine_want, **args)
             extras = tuple(name for name in _HOLD_LIST if name in free and name not in engine_want)

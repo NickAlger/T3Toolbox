@@ -84,13 +84,14 @@ class Geometry(typ.Protocol):
     a geometry rides as jax ``aux_data``, so identity semantics recompile on every rebuild. See
     :py:class:`~t3toolbox.backend.base.common.ValueHashedFields`.
 
-    ``frame(x_cores)`` returns the pair ``(frame, centers)`` (graded messages, P15): the linearization frame, and its
-    centers ``(Vc, Hc)`` (on the uniform layout the two supercores), from the same sweep: at every site the center in
-    the frame's hole is the point. They are not the point as a tangent (read so, ``(frame, centers)`` is ``2d`` times
-    the point; the point as a tangent is ``point_tangent(frame)``). A corewise geometry's frame is the point itself,
-    as the engine reads a corewise call (ragged ``(B, G)``, uniform ``(B_sc, G_sc, shape, masks)``), and its centers
-    are ``None``. An oracle may read the probe ``z`` through the centers (``Vc``) instead of
-    the base point's sweep.
+    ``base_point(x_cores)`` returns the point as the pair ``(frame, centers)``: the linearization frame, and the
+    point's centers ``(Vc, Hc)`` there (on the uniform layout the two supercores), from the same sweep: at every site
+    the center in the frame's hole is the point. A frame alone does not determine the point, so every member that
+    needs the point takes the centers beside the frame, and the optimizers carry the two together. The centers are not
+    the point as a tangent (read so, ``(frame, centers)`` is ``2d`` times the point; the point as a tangent is
+    ``point_tangent(frame, centers)``). A corewise geometry's frame is the point itself, as the engine reads a corewise
+    call (ragged ``(B, G)``, uniform ``(B_sc, G_sc, shape, masks)``), and its centers are ``None``. The oracle reads the
+    point through the centers.
 
     ``point_data(x_cores)`` returns the point as an oracle reads it, a corewise frame: on the ragged layout the cores
     themselves, on the uniform layout ``(B_sc, G_sc, shape, masks)`` with the geometry's own shape and point masks (the
@@ -101,8 +102,9 @@ class Geometry(typ.Protocol):
     **Optional member** (looked up duck-typed, ``getattr(geom, 'zero_point_frame', None)``; a geometry
     without it keeps working):
 
-    * ``zero_point_frame(frame)`` -- the canonical frame at the zero tensor with ``frame``'s structure, or
-      ``None`` if this geometry has none. It is where ``newton_cg`` / ``gradient_descent`` evaluate the
+    * ``zero_point_frame(frame)`` -- the zero tensor as a base point ``(frame0, centers0)`` (the canonical frame
+      there, with ``frame``'s structure, and zero centers), or ``None`` if this geometry has none. It is where
+      ``newton_cg`` / ``gradient_descent`` evaluate the
       default Newton reference ``‖g(0)‖`` (``g0_reference``). The manifold geometries define one; the
       corewise geometries return ``None`` (the zero cores are a critical point there); a geometry without
       the member, or one returning ``None``, gets the warm-start reference by default.
@@ -118,8 +120,9 @@ class Geometry(typ.Protocol):
     * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
       alternate, seed, use_jit, timing)`` -- a tuple of four elements always, ``(frame, centers, movements,
       seconds)``: the padded frame of ``x0`` from ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through
-      ``project(frame, hint)``, its centers as ``frame(x)`` returns them (the old point's zero-padded; zeros from the
-      zero tensor; ``None`` if the geometry has none), the movements, and the seconds per pass: ``None`` unless
+      ``project(frame, centers, hint)``, called at each pass's frame with the point's centers there, the aligned
+      frame's centers as ``base_point(x)`` returns them (the old point's zero-padded; zeros from the zero tensor), the
+      movements, and the seconds per pass: ``None`` unless
       ``timing=True`` (and ``None`` then too when the member cannot read them, as under the uniform whole-loop jit);
       needed by ``padded_start``, ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. The optimizers always pass
       the keyword ``timing``, ``True`` only from ``newton_cg(timing=True)``, which reports a member's ``None`` as
@@ -131,35 +134,36 @@ class Geometry(typ.Protocol):
     ``local_model(hessian='exact')`` checks that all four exist (a structural ``ValueError`` naming
     the missing ones), so a Gauss-Newton-only custom geometry keeps working:
 
-    * ``curvature_precompute(frame, misfit_gradient, aux, curvature_damping)`` -- the per-frame curvature
-      data, built once per local model from the model's one misfit gradient ``Pi J^T omega^2 r``, this frame's
-      ``aux`` and the solver's ``curvature_damping`` (a relative float, or ``None`` for the geometry's own
-      default; passed through opaquely); returns ``None`` iff the curvature term vanishes at this frame.
+    * ``curvature_precompute(frame, centers, misfit_gradient, aux, curvature_damping)`` -- the per-frame curvature
+      data at the point ``(frame, centers)``, built once per local model from the model's one misfit gradient
+      ``Pi J^T omega^2 r``, this frame's ``aux`` and the solver's ``curvature_damping`` (a relative float, or ``None``
+      for the geometry's own default; passed through opaquely); returns ``None`` iff the curvature term vanishes at
+      this frame.
       The returned data may carry two read-only diagnostics, ``sigma_min`` (the smallest lift singular
       value) and ``eps`` (the absolute damping used), which ``newton_cg`` reports as ``lift_sigma_min`` /
       ``lift_eps`` (looked up duck-typed; absent means ``None``).
     * ``lift(frame, variations, curvature_data)`` -- tangent coordinates -> raw core variations of
-      ``base_point(frame)`` (stack ``K + C``).
+      ``point_cores(frame, centers)`` (stack ``K + C``).
     * ``lift_transpose(frame, core_variations, curvature_data)`` -- its adjoint, raw -> UNGAUGED coordinates.
     * ``tangential_curvature(frame, core_directions, curvature_data)`` -- the raw ``K_{grad f} theta_hat`` term
       subtracted from the sampling curvature, or ``None`` when there is none (a corewise geometry)."""
 
-    def frame(self, x_cores):                          # x_cores -> (the linearization frame, its centers or None)
+    def base_point(self, x_cores):                     # x_cores -> (the linearization frame, its centers or None)
         ...
 
-    def base_point(self, frame):                       # frame -> the point X the frame is attached to
+    def point_cores(self, frame, centers):             # (frame, centers) -> the point's cores X
         ...
 
     def stack_shape(self, x_cores):                    # x_cores -> the frame stack C
         ...
 
-    def precompute(self, frame):                       # frame -> per-frame companion (None if none)
+    def precompute(self, frame, centers):              # per-frame companion (None if none)
         ...
 
     def project(self, frame, variations, aux=None):    # gauge Pi (identity for corewise)
         ...
 
-    def retract(self, frame, variations, aux=None):    # chart step -> new x_cores
+    def retract(self, frame, centers, variations, aux=None):   # chart step -> new x_cores
         ...
 
     def inner(self, a, b):                             # coordinate <.,.> on tangents; PER-ELEMENT over
@@ -168,7 +172,7 @@ class Geometry(typ.Protocol):
     def point_norm_sq(self, x_cores):                  # ‖X‖² in the coordinate metric (regularizer);
         ...                                            #   per-element over the stack C
 
-    def point_tangent(self, frame):                    # X as a gauged tangent v_X (regularizer)
+    def point_tangent(self, frame, centers):           # X as a gauged tangent v_X (regularizer)
         ...
 
     def point_data(self, x_cores):                     # x_cores -> the point as an oracle reads it (a corewise frame)
@@ -179,18 +183,19 @@ class Geometry(typ.Protocol):
 # The oracle
 # --------------------------------------------------------------------------------------------------
 class Oracle(typ.Protocol):
-    """What an optimizer asks of a fit (graded messages, Part 1; the fitting layer's extension point): one
-    operation, ``query``, at a frame. Declared here, by the consumer, as documentation. The built-in implementation is
+    """What an optimizer asks of a fit (the fitting layer's extension point): one
+    operation, ``query``, at a frame: a manifold frame with the point's ``centers``, or a corewise point (its own
+    cores, no centers). Declared here, by the consumer, as documentation. The built-in implementation is
     :py:class:`~t3toolbox.backend.optimization.fitting.LeastSquaresOracle`.
 
     An oracle is a frozen description with no arrays (it rides as jax ``aux_data``; value-hashed); its data are its
     ``batch``, which the optimizers pass through unread (``None`` for an oracle with no data), with one exception, the
     default draw below. ``query`` returns the
-    values of ``want``, aligned with it, and ``held``: anything the oracle wants back at the same frame and batch
-    (O-8), passed back unread by the optimizers; in a compiled program it must be something jax can carry (arrays,
-    tuples, ``None`` or a registered record, O-30). The required outputs are ``f``, ``g``, ``JtJp`` and
+    values of ``want``, aligned with it, and ``held``: anything the oracle wants back at the same frame and batch,
+    passed back unread by the optimizers; in a compiled program it must be something jax can carry (arrays,
+    tuples, ``None`` or a registered record). The required outputs are ``f``, ``g``, ``JtJp`` and
     ``Jp_norm_sq``; ``optional_outputs`` names which of ``Kp``, ``Jp``, ``r``, ``r_block_sumsq``, ``y_block_sumsq``
-    and ``f_resolution`` it supplies (O-7). The blocks are returned before the geometry's projection. The two block
+    and ``f_resolution`` it supplies. The blocks are returned before the geometry's projection. The two block
     sums are what the display divides, per block (:py:func:`~t3toolbox.backend.optimization.optimizer_display.relative_errors`):
     the least-squares oracle's are ``<r, M r>`` and ``<y, M y>``, weighted and scaled like ``f``, so a user oracle
     that returns plain sums of squares gets plain ratios.
@@ -199,12 +204,12 @@ class Oracle(typ.Protocol):
     ``held`` back only to queries at that model's frame on that model's batch, and never across a draw, a trial point,
     a new model, a validation batch or an alignment pass (nothing in the record says which frame or batch it is
     for). ``f`` and the blocks are per element of the frame stack ``C``. A drawn batch's ``f`` and its blocks
-    estimate the full batch's (the least-squares oracle's ``minibatch_scale``, O-21); the optimizers add the
+    estimate the full batch's (the least-squares oracle's ``minibatch_scale``); the optimizers add the
     regularizer unscaled. ``Kp`` is needed by ``hessian='exact'`` and ``'switch'``, ``Jp`` by
     :py:meth:`LocalModel.jacobian` and ``r`` by :py:attr:`LocalModel.residual` (each checked structurally where it
     is needed). Without ``f_resolution`` the trust region's floor is ``eps |f|``, ``eps`` read off ``f``'s dtype.
 
-    **What a batch may have** (O-29; the least-squares batch has all three): ``check(shape, stack_shape=()) -> None``,
+    **What a batch may have** (the least-squares batch has all three): ``check(shape, stack_shape=()) -> None``,
     the structural checker of the batch against the mode sizes ``shape`` and the model's stack of base points
     ``stack_shape`` (``C``; ``()`` for an unstacked model), which the frontend calls, always with the model's
     ``stack_shape``, where a batch enters; and the property ``n_measurements`` with ``take(indices)``, which the
@@ -221,9 +226,9 @@ class Oracle(typ.Protocol):
             batch:            typ.Any,                        # opaque to the optimizers; None if it has no data
             want:             typ.Tuple[str, ...],            # required: f, g, JtJp, Jp_norm_sq; optional: Kp, Jp, r,
                                                               #   r_block_sumsq, y_block_sumsq, f_resolution
-            Vc:               typ.Optional[typ.Sequence[NDArray]] = None,
+            centers:          typ.Optional[typ.Tuple] = None, # (Vc, Hc): the point at a manifold frame; None on a point
             variations:       typ.Optional[typ.Tuple] = None, # X, (V, H): JtJp, Jp_norm_sq, Jp
-            core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, L_dot): Kp
+            core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, G_dot): Kp
             held:             typ.Any = None,                 # what an earlier query at this frame and batch returned
     ) -> typ.Tuple[
             typ.Tuple[typ.Any, ...],                          # values, aligned with want: r, Jp Y*; g, JtJp, Kp X*
@@ -325,17 +330,13 @@ class LocalModel:
     oracle:   typ.Any        # an Oracle (backend.optimization.fitting.LeastSquaresOracle); aux_data, value-hashed
     batch:    typ.Any        # the oracle's data (a LeastSquaresBatch); leaves; held belongs to it
     frame:    typ.Tuple      # the frame: (D, U, L, R), a corewise point (B, G), or their uniform .data
-    centers:  typ.Any        # (Vc, Hc) when the geometry returned them (or the caller gave them), else None
+    centers:  typ.Any        # (Vc, Hc): the point at the frame (uniform: two supercores); None on a corewise point
     held:     typ.Any        # what the build's query returned to hand back here (a HeldVariables): this frame, this batch
     f:        typ.Any        # the misfit at the build, shape C (the oracle's f; scaled on a drawn batch)
 
     regularizer: typ.Any = None   # optional backend.optimization.regularization.Regularizer; ρ folded into obj/grad/gn_quadratic/hvp
-    geom_aux:    typ.Any = None   # = geom.precompute(frame) (per-frame companion, e.g. SF-T3); a leaf
+    geom_aux:    typ.Any = None   # = geom.precompute(frame, centers) (per-frame companion, e.g. SF-T3); a leaf
     curvature:   typ.Any = None   # CurvatureState in exact mode, else None; a leaf
-
-    @property
-    def _Vc(self):                                       # the centers' Vc, what the oracle may read z through
-        return None if self.centers is None else self.centers[0]
 
     @property
     def is_exact(self) -> bool:                          # exact mode (hessian='exact'): derived, never stored
@@ -355,10 +356,10 @@ class LocalModel:
         return self.f
 
     @property
-    def regularization(self):                            # ρ(X) at X = geom.base_point(frame); 0 if unregularized
+    def regularization(self):                            # ρ(X) at X = geom.point_cores(frame, centers); 0 if none
         if self.regularizer is None:
             return 0.0
-        return self.regularizer.value(self.geom, self.geom.base_point(self.frame))
+        return self.regularizer.value(self.geom, self.geom.point_cores(self.frame, self.centers))
 
     @property
     def objective(self):                                 # ½<r, M r>  (+ ρ(X) if regularized)
@@ -367,7 +368,7 @@ class LocalModel:
     @property
     def residual(self):                                  # r = z(X) - y: Y*, of the type of z (the oracle's optional r)
         _require_output(self.oracle, 'r', 'LocalModel.residual')
-        (r,), _ = self.oracle.query(self.frame, self.batch, ('r',), Vc=self._Vc, held=self.held)
+        (r,), _ = self.oracle.query(self.frame, self.batch, ('r',), centers=self.centers, held=self.held)
         return r
 
     @property
@@ -375,21 +376,22 @@ class LocalModel:
         if self.curvature is not None:                   # exact: the build's g, projected once already
             g = self.curvature.misfit_gradient
         else:
-            (g,), _ = self.oracle.query(self.frame, self.batch, ('g',), Vc=self._Vc, held=self.held)
+            (g,), _ = self.oracle.query(self.frame, self.batch, ('g',), centers=self.centers, held=self.held)
             g = self.geom.project(self.frame, g, aux=self.geom_aux)
         if self.regularizer is not None:
-            g = cw.corewise_add(g, self.regularizer.gradient(self.geom, self.frame, aux=self.geom_aux))
+            g = cw.corewise_add(g, self.regularizer.gradient(self.geom, self.frame, self.centers, aux=self.geom_aux))
         return g
 
     def jacobian(self, p: Tangent):                      # J Π p: Y*, of the type of z with K (the oracle's optional Jp)
         _require_output(self.oracle, 'Jp', 'LocalModel.jacobian')
         pp = self.geom.project(self.frame, p, aux=self.geom_aux)
-        (Jp,), _ = self.oracle.query(self.frame, self.batch, ('Jp',), Vc=self._Vc, variations=pp, held=self.held)
+        (Jp,), _ = self.oracle.query(self.frame, self.batch, ('Jp',), centers=self.centers, variations=pp,
+                                     held=self.held)
         return Jp
 
     def gn_quadratic(self, p: Tangent):                  # <M JΠp, JΠp>  (+ ⟨p, H_R p⟩) -- the Cauchy denominator; K+C
         pp = self.geom.project(self.frame, p, aux=self.geom_aux)
-        (q,), _ = self.oracle.query(self.frame, self.batch, ('Jp_norm_sq',), Vc=self._Vc, variations=pp,
+        (q,), _ = self.oracle.query(self.frame, self.batch, ('Jp_norm_sq',), centers=self.centers, variations=pp,
                                     held=self.held)
         if self.regularizer is not None:
             q = q + self.regularizer.quadratic(self.geom, self.frame, p, aux=self.geom_aux)
@@ -398,13 +400,13 @@ class LocalModel:
     def hvp(self, p: Tangent) -> Tangent:                # GN: H p = Π Jᵀ M J Π p  (+ H_R p)
         pp = self.geom.project(self.frame, p, aux=self.geom_aux)
         if not self._has_curvature_term:                 # exact: Π [Jᵀ M J Πp + Lᵀ K_N L Πp]  (+ H_R p)
-            (JtJp,), _ = self.oracle.query(self.frame, self.batch, ('JtJp',), Vc=self._Vc, variations=pp,
+            (JtJp,), _ = self.oracle.query(self.frame, self.batch, ('JtJp',), centers=self.centers, variations=pp,
                                            held=self.held)
             Hp = self.geom.project(self.frame, JtJp, aux=self.geom_aux)
         else:
             theta_hat = self.geom.lift(self.frame, pp, self.curvature.geometry_data)   # raw core directions
-            (JtJp, Kp), _ = self.oracle.query(self.frame, self.batch, ('JtJp', 'Kp'), Vc=self._Vc, variations=pp,
-                                              core_directions=theta_hat, held=self.held)
+            (JtJp, Kp), _ = self.oracle.query(self.frame, self.batch, ('JtJp', 'Kp'), centers=self.centers,
+                                              variations=pp, core_directions=theta_hat, held=self.held)
             Hp = self.geom.project(self.frame, cw.corewise_add(JtJp, self._curvature_from(theta_hat, Kp)),
                                    aux=self.geom_aux)
         if self.regularizer is not None:
@@ -423,7 +425,7 @@ class LocalModel:
 
     def _curvature_block(self, pp: Tangent) -> Tangent:  # Lᵀ (K_{Aᵀ M r} − K_{grad f}) L pp -- UNGAUGED, K+C
         theta_hat = self.geom.lift(self.frame, pp, self.curvature.geometry_data)
-        (Kp,), _ = self.oracle.query(self.frame, self.batch, ('Kp',), Vc=self._Vc, core_directions=theta_hat,
+        (Kp,), _ = self.oracle.query(self.frame, self.batch, ('Kp',), centers=self.centers, core_directions=theta_hat,
                                      held=self.held)
         return self._curvature_from(theta_hat, Kp)
 
@@ -447,8 +449,8 @@ class LocalModel:
             return self.geom.inner(pp, cw.corewise_zeros_like(pp))
         return self.geom.inner(pp, self._curvature_block(pp))
 
-    def retract(self, p: Tangent) -> Cores:              # chart step from this frame -> new x_cores
-        return self.geom.retract(self.frame, p, aux=self.geom_aux)
+    def retract(self, p: Tangent) -> Cores:              # chart step from this point -> new x_cores
+        return self.geom.retract(self.frame, self.centers, p, aux=self.geom_aux)
 
 
 def local_model(
@@ -459,29 +461,28 @@ def local_model(
         regularizer:        typ.Any = None,                # optional backend.optimization.regularization.Regularizer
         hessian:            str = 'gauss_newton',          # or 'exact' (case-insensitive): the model's Hessian
         curvature_damping:  typ.Optional[float] = None,    # exact only: the lift damping; None -> the geometry's
-        frame:              typ.Any = None,                # a frame of x_cores to linearize at; None -> geom.frame(x_cores)
-        centers:            typ.Any = None,                # the centers of `frame` (only with frame=); None: none
+        frame:              typ.Any = None,                # a frame of x_cores to linearize at; None -> geom.base_point(x_cores)
+        centers:            typ.Any = None,                # x_cores's centers at `frame` (required with frame=)
 ) -> LocalModel:
-    """The local model at ``x_cores``: the frame (and its centers) from ``geom.frame``, then **one** oracle query
-    wanting ``f`` (and ``g`` in exact mode), with the centers' ``Vc``. The model keeps the build's ``f`` and the
-    ``held`` the query returned, and every later method of the model is one query at this frame on this batch with that
-    ``held`` (:py:class:`LocalModel`). On a corewise geometry the model's ``objective`` and ``gradient`` (the partial
+    """The local model at ``x_cores``: the frame and the point's centers from ``geom.base_point``, then **one** oracle
+    query wanting ``f`` (and ``g`` in exact mode), at the point the centers give. The model keeps the build's ``f``
+    and the ``held`` the query returned, and every later method of the model is one query at this frame on this batch
+    with that ``held`` (:py:class:`LocalModel`). On a corewise geometry the model's ``objective`` and ``gradient`` (the partial
     derivatives with respect to the cores; on a shared one, each group's mean) are what an external optimizer needs.
 
     It checks only what is structural, before any work: the ``hessian`` mode; ``hessian='exact'`` needs an oracle that
     supplies ``Kp`` (``'Kp'`` in ``oracle.optional_outputs``) and a geometry with the four exact-mode members (see
     :py:class:`Geometry`); ``curvature_damping`` with Gauss-Newton raises, where nothing would read it; a regularizer
     on a stacked point raises (:py:func:`~t3toolbox.backend.optimization.regularization.require_unstacked_for_regularizer`);
-    ``centers`` without ``frame`` raises; a given frame's structure is checked by the geometry's
-    ``require_frame_structure`` (integers and held masks only; a geometry without that member raises). Nothing
-    numerical (O-6): **a given frame and its centers are the caller's to vouch for**. A frame of another point gives
-    the model of that other point, and wrong centers give a wrong ``f`` and wrong values read off the probe ``z``, with
-    no error: check them with :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_frame_consistency_residual` and
+    a given start is a base point: ``frame`` and ``centers`` together, or neither (one without the other raises); a
+    given frame's structure is checked by the geometry's ``require_frame_structure`` (integers and held masks only; a
+    geometry without that member raises). Nothing numerical: **a given frame and its centers are the caller's to
+    vouch for**. The model is the model at the point of ``(frame, centers)``; ``x_cores`` gives only its structure and
+    stack. A frame not orthonormal, or centers of another point, give wrong values with no error: check them with
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual` and
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_consistency_residual` (uniform:
-    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_consistency_residual`,
-    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_consistency_residual`). A frame given without centers is
-    right, read through the base point (the probe kind then holds less: each Hessian product recomputes its right
-    sweep).
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual`,
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_consistency_residual`).
 
     Examples
     --------
@@ -531,8 +532,8 @@ def _local_model_phases(
         regularizer:        typ.Any,
         hessian:            str,                           # 'gauss_newton' | 'exact' (case-insensitive)
         curvature_damping:  typ.Optional[float],
-        frame:              typ.Any,                       # a frame of x_cores, or None -> geom.frame(x_cores)
-        centers:            typ.Any,                       # its centers (with frame only), or None
+        frame:              typ.Any,                       # a frame of x_cores, or None -> geom.base_point(x_cores)
+        centers:            typ.Any,                       # x_cores's centers at frame (with frame only), or None
         clock:              typ.Optional['_PhaseClock'],   # None: no synchronization, no clock reading
 ) -> LocalModel:
     """:py:func:`local_model`'s body (the build phase), its parts lapped on ``clock`` in run order: ``frame``,
@@ -544,13 +545,14 @@ def _local_model_phases(
         raise ValueError("local_model: curvature_damping is only meaningful with hessian='exact'")
     if exact:
         _require_exact_capable(oracle, geom)
-    if centers is not None and frame is None:
-        raise ValueError('local_model: centers= needs the frame= they belong to (geom.frame(x) returns its own)')
+    if (frame is None) != (centers is None):
+        raise ValueError('local_model: a given start is a base point: pass frame= and centers= together (the point at '
+                         'a frame is its centers; geom.base_point(x) returns both)')
     if regularizer is not None:
         require_unstacked_for_regularizer(geom.stack_shape(x_cores), 'local_model')
     _mark(clock)
     if frame is None:
-        frame, centers = geom.frame(x_cores)
+        frame, centers = geom.base_point(x_cores)
     else:
         require = getattr(geom, 'require_frame_structure', None)
         if require is None:
@@ -558,20 +560,19 @@ def _local_model_phases(
                              '%s has none' % type(geom).__name__)
         require(x_cores, frame)
     _lap(clock, 'frame', (frame, centers))
-    Vc = None if centers is None else centers[0]
     if exact:
-        (f, g), held = oracle.query(frame, batch, ('f', 'g'), Vc=Vc)
+        (f, g), held = oracle.query(frame, batch, ('f', 'g'), centers=centers)
     else:
-        (f,), held = oracle.query(frame, batch, ('f',), Vc=Vc)
+        (f,), held = oracle.query(frame, batch, ('f',), centers=centers)
     _lap(clock, 'oracle', (f, held))
-    geom_aux = geom.precompute(frame)             # None when the geometry has no companion
+    geom_aux = geom.precompute(frame, centers)    # None when the geometry has no companion
     _lap(clock, 'companion', geom_aux)
     curvature = None
     if exact:                                     # the build's g, projected once (LocalModel.gradient reads it)
         misfit_gradient = geom.project(frame, g, aux=geom_aux)
         _lap(clock, 'gradient', misfit_gradient)
         curvature = CurvatureState(misfit_gradient, geom.curvature_precompute(
-            frame, misfit_gradient, geom_aux, curvature_damping))
+            frame, centers, misfit_gradient, geom_aux, curvature_damping))
         _lap(clock, 'curvature', curvature)
     return LocalModel(geom, oracle, batch, frame, centers, held, f, regularizer, geom_aux, curvature)
 
@@ -861,19 +862,20 @@ def _check_positive_reference(
 
 
 def _zero_reference_gnorm(
-        geom:     typ.Any,     # the fit's geometry
-        oracle:   typ.Any,     # the fit's oracle
-        batch:    typ.Any,     # the full batch
-        frame0:   typ.Any,     # geom.zero_point_frame(frame): the canonical frame at the zero tensor
+        geom:      typ.Any,    # the fit's geometry
+        oracle:    typ.Any,    # the fit's oracle
+        batch:     typ.Any,    # the full batch
+        frame0:    typ.Any,    # the canonical frame at the zero tensor (geom.zero_point_frame(frame)[0])
+        centers0:  typ.Any,    # the zero tensor's centers there: zeros (geom.zero_point_frame(frame)[1])
 ) -> float:                    # ‖Π 𝒥ᵀ ω² r(0)‖ at frame0 -- the zero reference
     """The gradient norm at the zero tensor of the frame's ranks, evaluated at the canonical zero-point frame.
 
-    One query wanting ``g`` at ``frame0``, then the projection: the cost of one Newton gradient. The zero-point frame's
-    base point is the zero tensor exactly (its last left core is zero), so the oracle's residual there is ``z(0) - y``
-    (``-y`` for the least-squares oracle). A regularizer is not included: its gradient vanishes at the zero tensor, so
-    the reference is the data-gradient scale alone."""
-    (g,), _ = oracle.query(frame0, batch, ('g',))
-    g = geom.project(frame0, g, aux=geom.precompute(frame0))
+    One query wanting ``g`` at ``(frame0, centers0)``, then the projection: the cost of one Newton gradient. The
+    centers are zero, so the point is the zero tensor exactly and the oracle's residual there is ``z(0) - y`` (``-y``
+    for the least-squares oracle). A regularizer is not included: its gradient vanishes at the zero tensor, so the
+    reference is the data-gradient scale alone."""
+    (g,), _ = oracle.query(frame0, batch, ('g',), centers=centers0)
+    g = geom.project(frame0, g, aux=geom.precompute(frame0, centers0))
     return float(geom.inner(g, g)) ** 0.5
 
 
@@ -909,8 +911,8 @@ def _resolve_g0_reference(
                              "has none (pass g0_reference='warm_start', or give the geometry a "
                              "zero_point_frame)" % (who, type(geom).__name__))
         return 'warm_start', None
-    frame0 = zpf(frame)
-    if frame0 is None:
+    base0 = zpf(frame)
+    if base0 is None:
         if explicit:
             raise ValueError("%s: g0_reference='zero' has no meaning on %s, which defines no zero-point frame "
                              "(on a corewise geometry the zero cores are a critical point, so the reference "
@@ -919,7 +921,7 @@ def _resolve_g0_reference(
         return 'warm_start', None
     if not compute:
         return 'zero', None
-    zero_ref = _zero_reference_gnorm(geom, oracle, batch, frame0)
+    zero_ref = _zero_reference_gnorm(geom, oracle, batch, *base0)
     if zero_ref > 0.0:
         return 'zero', zero_ref
     if explicit:
@@ -942,20 +944,21 @@ _ALIGNMENT_OPTIONS = ('oversampling', 'oversampled_passes', 'max_passes', 'tol',
 def _alignment_projector(
         geom:    typ.Any,     # the fit's geometry (value-hashed)
         oracle:  typ.Any,     # the fit's oracle (value-hashed)
-) -> typ.Callable:            # project(frame, batch) -> Π 𝒥ᵀ ω² r at frame (ragged variations / uniform bare pair)
+) -> typ.Callable:            # project(frame, centers, batch) -> Π 𝒥ᵀ ω² r there (ragged variations / uniform bare pair)
     """The alignment loops' projector of the misfit gradient: at each pass's ``frame``, one query wanting ``g`` on the
-    batch (the loop's ``hint``), projected by the geometry **at that frame's structure** (``geom.with_frame(frame)``:
-    the loop's frames change width, and on the uniform layout the projection's masks are the frame's own). Nothing is
-    held across passes: each pass has its own frame. Every frame of the loop has the loop's base point (``x0``, or the
-    zero tensor at the cone), so the residual each pass reads is the one the alignment is for.
+    batch (the loop's ``hint``) at the point the ``centers`` give, projected by the geometry **at that frame's
+    structure** (``geom.with_frame(frame)``: the loop's frames change width, and on the uniform layout the projection's
+    masks are the frame's own). Nothing is held across passes: each pass has its own frame. The geometry's member
+    hands each pass the centers of the loop's point (``x0``, or the zero tensor at the cone) at its frame, so the
+    residual each pass reads is the one the alignment is for.
 
     A factory memoized on its two value-hashed statics (``scan_body_principles.md``, rule 4): the projector is a stable
     function object per ``(geom, oracle)``, a static argument of the uniform whole-loop jit, and the batch rides as
     the loop's pytree hint."""
-    def project(frame, batch):
+    def project(frame, centers, batch):
         frame_geom = geom.with_frame(frame)
-        (g,), _ = oracle.query(frame, batch, ('g',))
-        return frame_geom.project(frame, g, aux=frame_geom.precompute(frame))
+        (g,), _ = oracle.query(frame, batch, ('g',), centers=centers)
+        return frame_geom.project(frame, g, aux=frame_geom.precompute(frame, centers))
     return project
 
 
@@ -1000,8 +1003,9 @@ def padded_start(
     ``'cone'`` reference's frame). The alignment runs on the geometry's ``aligned_padded_frame`` member; each pass
     projects the oracle's ``g`` on ``batch`` at its own frame (every frame of the loop has ``x0`` as its base point, the
     zero tensor at the cone). Unset options take the member's defaults; ``max_passes=0`` returns the hint-free padded
-    start, and an option it would not read then raises. The centers are the old point's zero-padded, so
-    ``local_model(..., frame=frame, centers=centers)`` reads the probe ``z`` through them as at ``geom.frame(x)``.
+    start, and an option it would not read then raises. The centers are the old point's zero-padded: ``(frame,
+    centers)`` is ``x0`` as a base point, which ``local_model(..., frame=frame, centers=centers)`` and
+    ``newton_cg(start_frame=frame, start_centers=centers)`` take.
 
     Examples
     --------
@@ -1132,9 +1136,9 @@ def _cone_reference(
         raise ValueError("%s: g0_reference='cone' needs a geometry with an aligned_padded_frame member; %s has none "
                          "(pass %s)" % (who, type(geom).__name__, hint))
     project = _alignment_projector(geom, oracle)
-    frame, _centers, movements, pass_seconds = _aligned_padded_frame(geom, member, x0, None, project, batch,
-                                                                     options, use_jit, timing)
-    g = project(frame, batch)                       # the frames of the cone's loop are at the zero tensor
+    frame, centers, movements, pass_seconds = _aligned_padded_frame(geom, member, x0, None, project, batch,
+                                                                    options, use_jit, timing)
+    g = project(frame, centers, batch)              # the centers of the cone's frames are zero: the zero tensor
     value = float(geom.with_frame(frame).inner(g, g)) ** 0.5
     if not value > 0.0:
         raise ValueError("%s: the cone reference is 0 at these ranks; pass %s" % (who, hint))
@@ -1461,7 +1465,7 @@ class PhaseSeconds:
     * ``previous_callback`` -- the previous row's records, its ``callback`` and its history append (so a heavy
       display appears on the next row); ``None`` on row 0.
     * ``frame``, ``oracle``, ``companion``, ``curvature`` -- the local model's build (:py:func:`local_model`):
-      ``geom.frame`` (or the start frame's structure check), the build's one oracle query (wanting ``f``, and ``g`` in
+      ``geom.base_point`` (or the start frame's structure check), the build's one oracle query (wanting ``f``, and ``g`` in
       exact mode), ``geom.precompute``, and in exact mode ``geom.curvature_precompute`` (with ``hessian='switch'``
       every build is exact-mode, the Gauss-Newton phase's included). ``None`` on a row that reuses the model (after a
       rejected trust-region trial); ``curvature`` also in Gauss-Newton mode.
@@ -1876,7 +1880,7 @@ def _objective_resolution(
     eps = _resolution_eps(lm.f)
     rho = 0.0 if regularization is None else abs(float(regularization))
     if 'f_resolution' in tuple(getattr(lm.oracle, 'optional_outputs', ())):
-        (f_resolution,), _ = lm.oracle.query(lm.frame, lm.batch, ('f_resolution',), Vc=lm._Vc, held=lm.held)
+        (f_resolution,), _ = lm.oracle.query(lm.frame, lm.batch, ('f_resolution',), centers=lm.centers, held=lm.held)
         return float(f_resolution) + eps * rho
     return eps * (abs(float(lm.f)) + rho)
 
@@ -2000,9 +2004,8 @@ def _gauss_newton_view(
     (frame, centers, held, f, companion, regularizer), so its ``hvp`` / ``quadratic`` / ``gn_quadratic`` / ``retract``
     are a Gauss-Newton model's bit for bit, gauge and regularizer included. Its ``gradient`` redoes the misfit
     gradient's query; ``newton_cg`` reads the exact model's, which is the same value. Its pytree structure is a
-    Gauss-Newton build's when the two builds hold the same slots, as at every frame the library builds (which carries
-    its centers): there under ``use_jit`` CG reuses the Gauss-Newton program. At a user's start frame without centers
-    the exact build of the probe kind holds more (its ``g`` computed the right sweeps), so one more program compiles."""
+    Gauss-Newton build's when the two builds hold the same slots, as at every point (which carries its centers): there
+    under ``use_jit`` CG reuses the Gauss-Newton program."""
     return dc.replace(local_model, curvature=None)
 
 
@@ -2034,7 +2037,8 @@ def newton_cg(
         callback:               typ.Optional[typ.Callable] = None,  # callback(NewtonInfo) each iteration (host-side; e.g. a display)
         *,
         start_frame:                typ.Any = None,             # a frame of x0 for iteration 0 (structurally checked)
-        padded_from:                typ.Any = None,             # the old point: start_frame = padded_start(geom, oracle, batch, x0, padded_from, padded_*)
+        start_centers:              typ.Any = None,             # x0's centers at start_frame (required with it)
+        padded_from:                typ.Any = None,             # the old point: start_frame, start_centers = padded_start(geom, oracle, batch, x0, padded_from, padded_*)[:2]
 
         padded_oversampling:        typ.Optional[int]   = None, # None = 5    (padded_from only, else a structural error)
         padded_oversampled_passes:  typ.Optional[int]   = None, # None = 2
@@ -2146,9 +2150,10 @@ def newton_cg(
       ``cone_max_passes=0`` evaluates it at the zero tensor's hint-free start (random orthonormal cores, a
       different frame from ``'zero'``'s). ``stats['cone_movements']`` records the passes.
 
-    **The start frame** (``start_frame`` / ``padded_from``). Iteration 0 linearizes at ``geom.frame(x0)`` by
-    default. ``start_frame`` gives a frame of ``x0`` instead (structurally checked by the geometry's
-    ``require_frame_structure``); ``padded_from=x_old`` builds it: ``x0`` is ``x_old`` zero-padded to the target
+    **The start frame** (``start_frame`` / ``padded_from``). Iteration 0 linearizes at ``geom.base_point(x0)`` by
+    default. ``start_frame`` with ``start_centers`` gives ``x0`` at another frame instead (a base point: one without
+    the other raises; the frame structurally checked by the geometry's ``require_frame_structure``, the two vouched for
+    by the caller); ``padded_from=x_old`` builds it: ``x0`` is ``x_old`` zero-padded to the target
     ranks, whose own frame is arbitrary on the new slots, and :py:func:`padded_start` aligns the new slots with the
     misfit gradient (the ``padded_*`` options; ``padded_max_passes=0`` is the hint-free padded frame). Both
     need a manifold geometry. ``use_jit`` governs the alignment as well as CG. With either keyword,
@@ -2274,6 +2279,8 @@ def newton_cg(
     _check_positive_reference('g0norm_cg', g0norm_cg)
     if start_frame is not None and padded_from is not None:
         raise ValueError('newton_cg: pass start_frame or padded_from, not both (padded_from builds the start frame)')
+    if (start_frame is None) != (start_centers is None):
+        raise ValueError('newton_cg: a given start is a base point: pass start_frame= and start_centers= together')
     padded = dict(oversampling=padded_oversampling, oversampled_passes=padded_oversampled_passes,
                   max_passes=padded_max_passes, tol=padded_tol, alternate=padded_alternate, seed=padded_seed)
     unread = sorted('padded_' + k for k, v in padded.items() if v is not None)
@@ -2292,7 +2299,6 @@ def newton_cg(
     try:
         extra = {}                                                      # stats keys of the new keywords only
         one_offs = dict(alignment_passes=None, reference_passes=None)   # timing: row 0's run-level fields
-        start_centers = None                                            # a given start frame has none (D3)
         if padded_from is not None:
             _mark(clock)
             start_frame, start_centers, movements, one_offs['alignment_passes'] = _padded_start(

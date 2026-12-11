@@ -158,9 +158,11 @@ through their `groups` field:
   plus `C` and `N`) and from held masks (the uniform variation masks), and never orthogonalizes `x`. Reading the
   structure from an orthogonalization would cost a sweep and could decide ranks from content.
 - `aligned_padded_frame(x0, x_old, project, hint, ...)`: the empty frame when `x_old` is `None` or structurally zero
-  (any Tucker or interior TT rank 0), else `self.frame(x_old)`; then the layer's loop. The optimizers pass
-  `_alignment_projector(geom, oracle)` as `project` and the batch as the hint: each pass makes one oracle query
-  wanting `g` at its frame, projected by `geom.with_frame(frame)`.
+  (any Tucker or interior TT rank 0), else `self.base_point(x_old)`; then the layer's loop. The optimizers pass
+  `_alignment_projector(geom, oracle)` as `project` and the batch as the hint. The member hands the loop the old
+  centers inside its hint, and each pass's `project(frame, centers, hint)` the centers of the old point at that
+  frame (`fv_padded_centers`, `ufv_padded_centers`): each pass makes one oracle query wanting `g` at that point,
+  projected by `geom.with_frame(frame)`.
 
 `_cone_reference` runs the alignment at the zero tensor (`x_old=None`) with the batch. It then
 evaluates the frame-gradient norm with `with_frame(frame).inner`.

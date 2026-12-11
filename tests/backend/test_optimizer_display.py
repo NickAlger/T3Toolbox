@@ -520,7 +520,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         real = LeastSquaresOracle.query
 
         def recording(self_, frame, b, want, **kw):
-            calls.append((frame, b, tuple(want), kw.get('held'), kw.get('Vc')))
+            calls.append((frame, b, tuple(want), kw.get('held'), kw.get('centers')))
             return real(self_, frame, b, want, **kw)
         display, records = bdisp.make_newton_display(oracle, batch, val_batch, print_fn=None)
         infos = []
@@ -537,7 +537,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         for info, t, v in zip(infos, train, val):
             self.assertIs(t[0], info.lm.frame)
             self.assertIs(t[3], info.lm.held)
-            self.assertIs(t[4], info.lm.centers[0])
+            self.assertIs(t[4], info.lm.centers)
             self.assertIs(v[0], info.lm.frame)
             self.assertIsNone(v[3])                                     # never the training held
 

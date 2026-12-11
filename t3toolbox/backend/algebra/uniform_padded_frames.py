@@ -29,6 +29,7 @@ import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
@@ -39,6 +40,7 @@ from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_O
 __all__ = [
     'ufv_empty_frame',
     'ufv_padded_frame',
+    'ufv_padded_centers',
     'utv_align_padded_frame',
     'ufv_compact_frame',
     'ufv_aligned_padded_frame',
@@ -260,6 +262,64 @@ def ufv_padded_frame(
     new_U = _store_completion(P_U, mU0, seeds_U, real_U, kU)
     U = xnp.moveaxis(xnp.concatenate([P_U, new_U], axis=-1).reshape((d,) + C + (rT, rT, nT)), -1, -2)
     return (D, U, L, R, tuple(int(n) for n in shape), (mD, mU, mL, mR)), (Na, Rb)
+
+
+def ufv_padded_centers(
+        old_variations:  typ.Optional[UVariationsData],   # the old point's centers as variations .data (Vc_sc, Hc_sc,
+                                                          #   shape, variation masks), the second result of
+                                                          #   ut3_orthogonal_representations; None: the zero tensor
+        frame_data:      UFrameData,                      # a padded frame of the old one: block layout, or compacted
+) -> typ.Tuple[
+    NDArray,                                              # Vc_sc, (d,)+C+(nU, N) at the frame's widths
+    NDArray,                                              # Hc_sc, (d,)+C+(rL, nD, rR) at the frame's widths
+]:
+    """The centers of the old point at a padded frame: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.padded_frames.fv_padded_centers`.
+
+    On every rank axis the old centers' real slots, in their order, go to the frame's first real slots, and every
+    other slot is zero. That is where a padded frame keeps the old frame, in both layouts: the block layout of
+    :py:func:`ufv_padded_frame` and of each alignment pass (the old block, then the completion), and the compacted
+    result of :py:func:`ufv_aligned_padded_frame` (real slots first). The masks of both arguments are host arrays.
+    In the frame's array type and dtype.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
+    >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
+    >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
+    >>> import t3toolbox.backend.algebra.uniform_padded_frames as upf
+    >>> np.random.seed(0)
+    >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
+    >>> old_frame, old_centers = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x_old).data)
+    >>> frame, _split = upf.ufv_padded_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
+    >>> centers = upf.ufv_padded_centers(old_centers, frame)
+    >>> bool(np.allclose(ut3c.ut3_to_dense(ufvo.ufv_point_cores(frame, centers)), x_old.to_dense()))
+    True
+    """
+    xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
+    dtype = frame_data[0].dtype
+    shapes = ufv_operations.ufv_variation_shapes(frame_data)
+    if old_variations is None:
+        return tuple(xnp.zeros(s, dtype=dtype) for s in shapes)
+    require_concrete_masks(*old_variations[3])
+    require_concrete_masks(*frame_data[5])
+    first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')    # real slots first
+    place = lambda m: np.argsort(first(m), axis=-1, kind='stable')                     # and back, at m's real slots
+    take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
+    a3, b3, c3 = (lambda i: i[..., :, None, None]), (lambda i: i[..., None, :, None]), (lambda i: i[..., None, None, :])
+    down, up, left, right = old_variations[3]
+    V, H = ufv_masking.ufv_apply_variations_masks(old_variations)
+    V = take(V, first(up)[..., :, None], -2)
+    H = take(take(take(H, a3(first(left)), -3), b3(first(down)), -2), c3(first(right)), -1)
+    V = linalg.pad_or_truncate(V, [(0, 0)] * (V.ndim - 2) + [(0, t - a) for t, a in zip(shapes[0][-2:], V.shape[-2:])])
+    H = linalg.pad_or_truncate(H, [(0, 0)] * (H.ndim - 3) + [(0, t - a) for t, a in zip(shapes[1][-3:], H.shape[-3:])])
+    down, up, left, right = ufv_masking.ufv_variation_masks(frame_data[5])
+    V = take(V, place(up)[..., :, None], -2)
+    H = take(take(take(H, a3(place(left)), -3), b3(place(down)), -2), c3(place(right)), -1)
+    return xnp.asarray(V, dtype=dtype), xnp.asarray(H, dtype=dtype)
 
 
 # --------------------------------------------------------------------------------------------------

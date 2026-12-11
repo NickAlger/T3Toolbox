@@ -59,11 +59,13 @@ doing. Creating a new channel for a gain under a percent usually is not.
    field, value-hashed aux, or a leaf beside `held`. If there is none, adding one is a design
    decision worth raising rather than a refactor.
 2. **Keep a recompute fallback** (`aux=None`) so that a standalone call stays correct, as the
-   geometries' `project(..., aux=None)` does.
+   geometries' `retract(frame, centers, ..., aux=None)` does. Where the inputs cannot rebuild the object, the
+   call raises instead: a shared geometry's `project(frame, ..., aux=None)` has no centers to build its
+   companion from.
 3. **Arrays travel as pytree leaves**; only hashable statics go in aux.
-4. **Check every place that consumes it.** A caller that omits the aux still gets the right answer,
-   but recomputes the object every time: a regularizer's `hessian` called without `aux` would rebuild
-   the companion once per matvec.
+4. **Check every place that consumes it.** A caller that omits the aux either recomputes the object
+   every time or, where it cannot, raises: a shared geometry's `retract` called without `aux` rebuilds
+   the companion on every call, and its `project` refuses.
 
 ## The one seeded cache
 
@@ -88,12 +90,9 @@ whether or not the result is ever checked. Measured on numpy, a safe-mode add of
 tangents cost about 4–6 times the bare add, and nothing extra under `unsafe()`. The optimizers' inner
 loops work on backend `.data` and do not pay it; frontend tangent arithmetic does.
 
-## Not built: fusing the retraction with the next frame
+## Not built: fusing the retraction with the next base point
 
-The manifold retraction returns a left-orthogonal point, and the outer loop then calls `frame(x)`,
-whose centers the SF-T3 companion recomputes by a bit-identical sweep. A fused
-`retract → (point, frame, companion)` would save about one sweep and a third of frame construction
-per outer step: a few percent of a Newton step, a real fraction of a first-order manifold step. The
-cost is a new seam, and the companion would no longer derive from any frame however obtained. It is
-worth building if first-order manifold fitting becomes a hot path. Keeping the centers on the frame
-instead would be a hidden cache on a data object.
+The manifold retraction returns a left-orthogonal point, and the outer loop then calls
+`base_point(x)`, which orthogonalizes it again to get the frame and the centers. A fused
+`retract → (point, frame, centers)` would save part of that sweep per outer step. The cost is a new
+seam. It is worth building if first-order manifold fitting becomes a hot path.

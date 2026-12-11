@@ -1269,15 +1269,19 @@ class TestExactLocalModel(unittest.TestCase):
                     y = m.retract(p)
                 self.assertEqual(spy.call_count, 0)                                   # the stored companion
                 self.assertIsInstance(y, t3.TuckerTensorTrain)
-                self.assertTrue(_bitwise(y.data, geom.retract(p).data))
-                self.assertTrue(_bitwise(y.data, blm.retract(p.variations.data)))
+                # the backend model reads the point through its centers (and builds a shared companion from them),
+                # the frontend geometry through the frame's carriers (the bridge, until the frontend has a base
+                # point): equal to rounding
+                dense = lambda cores: np.asarray(t3.TuckerTensorTrain(*cores).to_dense())
+                self.assertLess(_relerr_trees(dense(y.data), dense(geom.retract(p).data)), 1e-12)
+                self.assertLess(_relerr_trees(dense(y.data), dense(blm.retract(p.variations.data))), 1e-12)
                 ex = _model(geom, x, 'probe_derivatives', sample, data, 1, hessian='exact')
                 with mock.patch.object(sg.SharedGeometry, 'shared_frame_data',
                                        wraps=sg.SharedGeometry.shared_frame_data, autospec=True) as spy:
                     y_ex = ex.retract(p)
                 self.assertEqual(spy.call_count, 0)
                 self.assertTrue(_bitwise(y_ex.data, y.data))
-                self.assertTrue(_bitwise(y_ex.data, ex.backend.retract(p.variations.data)))
+                self.assertLess(_relerr_trees(dense(y_ex.data), dense(ex.backend.retract(p.variations.data))), 1e-12)
         other = t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(t3.TuckerTensorTrain.randn(*_EX_SHAREABLE)))
         with self.assertRaises(ValueError):
             m.retract(other)
@@ -1304,7 +1308,7 @@ class TestExactLocalModel(unittest.TestCase):
                 m = _model(t3m.MANIFOLD, x, 'probe_derivatives', sample, data, 1, hessian='exact',
                            curvature_damping=cd)
                 lf = m.backend.curvature.geometry_data.lift_factors
-                direct = fvo.fv_lift_factors(m.backend.frame, fvo.fv_centers_from_carrier_frame(m.backend.frame), ref)
+                direct = fvo.fv_lift_factors(m.backend.frame, m.backend.centers, ref)
                 self.assertTrue(_bitwise(lf.tucker_pinvs + lf.bond_pinvs + (lf.eps,),
                                          direct.tucker_pinvs + direct.bond_pinvs + (direct.eps,)))
         for geom in (t3m.MANIFOLD, t3m.COREWISE):

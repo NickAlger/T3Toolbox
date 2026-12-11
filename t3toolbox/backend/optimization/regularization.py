@@ -58,12 +58,13 @@ class Regularizer:
     """Protocol for a quadratic regularizer ``ρ(X)`` added to the fitting objective.
 
     A concrete subclass supplies the four contributions the local GN model needs. ``geom`` is a
-    :py:mod:`t3toolbox.backend.optimization.geometry`'s geometry classes; ``frame`` = ``(D,U,L,R)``; ``p`` a tangent
+    :py:mod:`t3toolbox.backend.optimization.geometry`'s geometry classes; ``frame`` = ``(D,U,L,R)`` and ``centers`` =
+    ``(Vc, Hc)``, the point at that frame (a corewise frame is the point, with ``centers=None``); ``p`` a tangent
     ``(tucker_var, tt_var)``; ``x_cores`` = ``(tucker_cores, tt_cores)``. Tangent-valued methods return a
     gauged/projected tangent."""
     def value(self, geom, x_cores):        # ρ(X)          -- for point_objective / line search (any point)
         raise NotImplementedError
-    def gradient(self, geom, frame, aux=None):     # g_R = Π∇ρ  -- a tangent at frame
+    def gradient(self, geom, frame, centers, aux=None):   # g_R = Π∇ρ  -- a tangent at frame
         raise NotImplementedError
     def hessian(self, geom, frame, p, aux=None):   # H_R p      -- a tangent at frame
         raise NotImplementedError
@@ -87,8 +88,8 @@ class IdentityRegularizer(Regularizer):
     def value(self, geom, x_cores):
         return 0.5 * self.strength * geom.point_norm_sq(x_cores)
 
-    def gradient(self, geom, frame, aux=None):     # λ·Π(X) = λ·v_X  (point_tangent is already gauged; aux unused)
-        return cw.corewise_scale(geom.point_tangent(frame), self.strength)
+    def gradient(self, geom, frame, centers, aux=None):   # λ·Π(X) = λ·v_X  (point_tangent is gauged; aux unused)
+        return cw.corewise_scale(geom.point_tangent(frame, centers), self.strength)
 
     def hessian(self, geom, frame, p, aux=None):   # λ·Π p  (aux = the per-frame geometry companion, e.g. SF-T3)
         return cw.corewise_scale(geom.project(frame, p, aux=aux), self.strength)

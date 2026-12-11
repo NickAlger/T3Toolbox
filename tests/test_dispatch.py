@@ -1137,27 +1137,29 @@ class TestDispatch(unittest.TestCase):
         layouts = {'ragged': (self.frame.data, batch, self.var.data),
                    'uniform': (uframe.data, pack_batch(batch, uframe.data[0].shape[-1]),
                                ubv.UT3Variations.from_t3variations(self.var).data[:2])}
+        import _centers                                 # the centers of the frame, read through its carriers
         for name, (frame, b, v) in layouts.items():
             with self.subTest(layout=name):
                 cores, statics = frame[:4], frame[4:]
-                f_and_held = jax.jit(lambda c, bb: oracle.query(tuple(c) + statics, bb, ('f',)))
-                (f,), held = f_and_held(cores, b)
+                cen = _centers.of(frame)
+                f_and_held = jax.jit(lambda c, cc, bb: oracle.query(tuple(c) + statics, bb, ('f',), centers=cc))
+                (f,), held = f_and_held(cores, cen, b)
                 self._leaves_all_jax((f, held))
                 self.assertTrue(set(held.keys()) <= {'xi', 'mu', 'nu', 'eta', 'r'} and 'r' in held)
-                g_from_held = jax.jit(lambda c, bb, h, vv: oracle.query(tuple(c) + statics, bb, ('g', 'JtJp'),
-                                                                        variations=vv, held=h))
-                (g, JtJp), held2 = g_from_held(cores, b, held, v)
+                g_from_held = jax.jit(lambda c, cc, bb, h, vv: oracle.query(tuple(c) + statics, bb, ('g', 'JtJp'),
+                                                                            variations=vv, held=h, centers=cc))
+                (g, JtJp), held2 = g_from_held(cores, cen, b, held, v)
                 self._leaves_all_jax((g, JtJp, held2))
-                (g_eager, _), _ = oracle.query(frame, b, ('g', 'JtJp'), variations=v)
+                (g_eager, _), _ = oracle.query(frame, b, ('g', 'JtJp'), variations=v, centers=cen)
                 for p, q in zip(jax.tree_util.tree_leaves(g), jax.tree_util.tree_leaves(g_eager)):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * max(norm(np.asarray(q)), 1.0))
-                self.assertEqual(held.keys(), oracle.query(frame, b, ('f',))[1].keys())
+                self.assertEqual(held.keys(), oracle.query(frame, b, ('f',), centers=cen)[1].keys())
                 # the two block sums (M3; y_block_sumsq is the oracle's own, its C read off the frame's shapes)
-                sums = jax.jit(lambda c, bb: oracle.query(tuple(c) + statics, bb,
-                                                          ('r_block_sumsq', 'y_block_sumsq'))[0])
-                traced = sums(cores, b)
+                sums = jax.jit(lambda c, cc, bb: oracle.query(tuple(c) + statics, bb,
+                                                              ('r_block_sumsq', 'y_block_sumsq'), centers=cc)[0])
+                traced = sums(cores, cen, b)
                 self._leaves_all_jax(traced)
-                eager, _ = oracle.query(frame, b, ('r_block_sumsq', 'y_block_sumsq'))
+                eager, _ = oracle.query(frame, b, ('r_block_sumsq', 'y_block_sumsq'), centers=cen)
                 for p, q in zip(traced, eager):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * norm(np.asarray(q)))
 
@@ -2113,8 +2115,8 @@ class TestDispatch(unittest.TestCase):
         geom = bgeo.ManifoldGeometryOps().with_sharing(labels, SH)
         problem = F.Fit(geom, *F.old_vocabulary('probe_derivatives', (ww, pp), data, SH, order))
         x0 = tied_point()
-        fd = geom.frame(x0.data)[0]
-        sfd = geom.precompute(fd)
+        fd, fc = geom.base_point(x0.data)
+        sfd = geom.precompute(fd, fc)
         self.assert_jit_jax(lambda f, s: bsharing.fv_tied_lift_factors(f, fv_operations.fv_centers_from_carrier_frame(f), 1e-6, s), fd, sfd)
         lf = bsharing.fv_tied_lift_factors(fd, fv_operations.fv_centers_from_carrier_frame(fd), 1e-6, sfd)
         leaves, treedef = jax.tree_util.tree_flatten(lf)
@@ -2193,7 +2195,7 @@ class TestDispatch(unittest.TestCase):
         order, W = 1, 7
         prob, sc, (ww, pp), _data, _w, _ux = self._uniform_pd_problem_jax('manifold', seed=5, W=W, order=order,
                                                                            chunk_size=2)
-        frame = prob.geom.frame(sc)[0]
+        frame, cen = prob.geom.base_point(sc)
         sc4, shape, fmasks = tuple(frame[:4]), tuple(frame[4]), frame[5]
         tmasks = (fmasks[0], fmasks[2])
         F = lambda s4: tuple(s4) + (shape, fmasks)
@@ -2220,8 +2222,9 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda z0, z1, u, l, a, b: ut3la.ut3_inner_product_corewise_hessian(
             Z(z0, z1), TH(u, l), (a, b)), z[0], z[1], frame[0], frame[2], *D)
         geom = prob.geom
-        self.assert_jit_jax(lambda s4, g0, g1: geom.curvature_precompute(F(s4), (g0, g1), None, 1e-6), sc4, *g)
-        cd = geom.curvature_precompute(frame, g, None, 1e-6)
+        self.assert_jit_jax(lambda s4, c0, c1, g0, g1: geom.curvature_precompute(F(s4), (c0, c1), (g0, g1), None,
+                                                                                  1e-6), sc4, *cen, *g)
+        cd = geom.curvature_precompute(frame, cen, g, None, 1e-6)
         self.assert_jit_jax(lambda s4, a, b, c: geom.lift(F(s4), (a, b), c), sc4, *v, cd)
         self.assert_jit_jax(lambda s4, a, b, c: geom.lift_transpose(F(s4), (a, b), c), sc4, *D, cd)
         self.assert_jit_jax(lambda s4, a, b, c: geom.tangential_curvature(F(s4), (a, b), c), sc4, *D, cd)
@@ -2326,8 +2329,8 @@ class TestDispatch(unittest.TestCase):
         ux0 = tied_point()
         oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), data, SH, order)
         prob = F.uniform(F.Fit(bgeo.ManifoldGeometryOps(), oracle, batch), ux0, labels)[0]
-        frame = prob.geom.frame((ux0.data[0], ux0.data[1]))[0]
-        sfd = prob.geom.precompute(frame)
+        frame, cen = prob.geom.base_point((ux0.data[0], ux0.data[1]))
+        sfd = prob.geom.precompute(frame, cen)
         sc4, shape, fmasks = tuple(frame[:4]), tuple(frame[4]), frame[5]
         F4 = lambda s4: tuple(s4) + (shape, fmasks)
         self.assert_jit_jax(lambda s4, s: ufo.ufv_tied_lift_factors(F4(s4), ufo.ufv_centers_from_carrier_frame(F4(s4)), 1e-6, s), sc4, sfd)
@@ -2343,8 +2346,9 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift_transpose(
             F4(s4), (a, b, shape, (fmasks[0], fmasks[2])), l)[:2], sc4, *D, lf)
         g = prob.local_model((ux0.data[0], ux0.data[1])).gradient
-        self.assert_jit_jax(lambda s4, g0, g1, s: prob.geom.curvature_precompute(F4(s4), (g0, g1), s, 1e-6),
-                            sc4, *g, sfd)
+        self.assert_jit_jax(lambda s4, c0, c1, g0, g1, s: prob.geom.curvature_precompute(F4(s4), (c0, c1), (g0, g1),
+                                                                                         s, 1e-6),
+                            sc4, *cen, *g, sfd)
 
         for geometry, dampings in (('manifold', (None, 1e-3, 0.0)), ('corewise', (None, None, None))):
             with self.subTest(geometry=geometry):
@@ -3055,11 +3059,11 @@ class TestDispatch(unittest.TestCase):
         self.assert_eager_jax(fv_operations.fv_zero_point_frame, self.frame.data)
         self.assert_eager_jax(geom.zero_point_frame, self.frame.data)
         ugeom = bgeo.UniformManifoldGeometryOps.from_point(self.ux.data)
-        uframe = ugeom.frame((self.ux.data[0], self.ux.data[1]))[0]
+        uframe = ugeom.base_point((self.ux.data[0], self.ux.data[1]))[0]
         uzero = ufv_operations.ufv_zero_point_frame(uframe)
         self._leaves_all_jax(uzero[:4])
         self.assertTrue(all(common.is_numpy_ndarray(m) for m in uzero[5]))
-        self._leaves_all_jax(ugeom.zero_point_frame(uframe)[:4])
+        self._leaves_all_jax(ugeom.zero_point_frame(uframe)[0][:4])
         ww = [np.random.randn(30, N) for N in STRUCT[0]]
         data = np.asarray(self.x_np.apply(ww))
         x0 = t3.TuckerTensorTrain.zeros(*STRUCT).data
@@ -4550,11 +4554,11 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
         frame, V, H, sample, y, block, full, order = self.setting(d, kind)
         statics = frame[4:]                                 # shape and masks: closed over, host constants
         import _centers                                 # the centers of the frame, read through its carriers
-        if extra == 'oracle':                           # given Vc, as the optimizers give it
-            def f(D, U, L, R, w, yy, bw, fw, Vc):
+        if extra == 'oracle':                           # given centers, as the optimizers give them
+            def f(D, U, L, R, w, yy, bw, fw, Vc, Hc):
                 batch = bfit.LeastSquaresBatch(kind, order, w, yy, block_weight=bw, full_weight=fw)
-                return bfit.LeastSquaresOracle().query((D, U, L, R) + statics, batch, want, Vc=Vc)[0]
-            extras = (_centers.of(frame)[0],)
+                return bfit.LeastSquaresOracle().query((D, U, L, R) + statics, batch, want, centers=(Vc, Hc))[0]
+            extras = tuple(_centers.of(frame))
         else:
             def f(D, U, L, R, w, yy, bw, fw, VV, HH, Vc, Hc):
                 given = dict(order=order, y=yy, block_weight=bw, full_weight=fw, centers=(Vc, Hc))

@@ -57,7 +57,7 @@ class TestUniformGeometryOps(unittest.TestCase):
     def _compare_ops(self, geom_front, ops, x):
         """Backend ops (on bare supercore pairs) vs the frontend geometry (on typed objects), at point x."""
         x_sc = (x.data[0], x.data[1])
-        frame_front, frame_back = geom_front.frame(x), ops.frame(x_sc)[0]
+        frame_front, (frame_back, centers_back) = geom_front.frame(x), ops.base_point(x_sc)
         if len(frame_back) == 4:                    # a corewise geometry: its frame is the point (P16); the frontend's
             fd = frame_front.data                   #   is still (B, G, G, G, shape, (tk, tk, tt, tt) masks) until part 4
             self.assertTrue(_sc_close((fd[0], fd[2]), frame_back[:2]) and np.array_equal(fd[2], fd[1])
@@ -75,7 +75,7 @@ class TestUniformGeometryOps(unittest.TestCase):
 
         retr_front = geom_front.retract(ut3m.UT3Tangent(frame_front, v1))   # UniformTuckerTensorTrain
         self.assertTrue(_sc_close((retr_front.data[0], retr_front.data[1]),
-                                  ops.retract(frame_back, v1.supercores)), 'retract')
+                                  ops.retract(frame_back, centers_back, v1.supercores)), 'retract')
 
         # GeometryOps.inner is the check-free COORDINATE dot == UT3Tangent.corewise_inner (not HS)
         inner_front = float(ut3m.UT3Tangent(frame_front, v1).corewise_inner(ut3m.UT3Tangent(frame_front, v2)))

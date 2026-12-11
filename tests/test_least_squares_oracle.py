@@ -49,8 +49,9 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
+from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
+from t3toolbox.backend.algebra.ufv_conversions import ut3_orthogonal_representations
 
-import _centers                                 # the centers of a carrier frame
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
 import oracle as dense_oracle                    # noqa: E402  the dense oracle (expand: np.repeat, no broadcasting)
@@ -116,6 +117,7 @@ class Fixture(unittest.TestCase):
         np.random.seed(41)
         self.x, self.target = (t3.TuckerTensorTrain.randn(SHAPE, *RANKS) for _ in range(2))
         self.frame = t3m.MANIFOLD.frame(self.x)
+        self.centers = t3_orthogonal_representations(self.x.data)[1]           # the point at self.frame
         self.v = t3m.COREWISE.randn(self.frame).variations.data
         self.dirs = t3.TuckerTensorTrain.randn(SHAPE, *RANKS).data          # raw directions at (D, L) or (B, G)
 
@@ -142,6 +144,7 @@ class TestTheEngineAdditions(Fixture):
     def test_computed_names_is_what_the_engine_runs(self):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         uf = ut3m.UNIFORM_MANIFOLD.frame(xu)
+        ucenters = tuple(ut3_orthogonal_representations(xu.data)[1][:2])     # the point at uf
         uv = ut3m.UNIFORM_COREWISE.randn(uf).variations.data[:2]
         ud = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*self.dirs), N=6, n=4, r=4).data[:2]
         layouts = {
@@ -162,7 +165,7 @@ class TestTheEngineAdditions(Fixture):
                     args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
                                 **dirs)                                    # the oracle's form (K1 part 4)
                     if call == 'manifold':                                 # the base point's centers
-                        args['centers'] = _centers.of(frame)
+                        args['centers'] = self.centers if layout == 'ragged' else ucenters
                     variants = [('plain', args)]
                     if 'JtJp' in want:                                               # JtJp from a held Jp
                         (Jp,) = sv.sampling_variables(kind, frame, b.sample, ('Jp',), **args)
@@ -194,9 +197,10 @@ class TestTheEngineAdditions(Fixture):
         for kind, frame, want, args in cases:
             with self.subTest(kind=kind, want=want, args=sorted(args)):
                 with self.assertRaises(Exception) as engine:
-                    sv.sampling_variables(kind, frame, b.sample, want, **args, centers=_centers.of(frame))
+                    sv.sampling_variables(kind, frame, b.sample, want, **args,
+                                          centers=self.centers if frame is fr else None)
                 with self.assertRaises(type(engine.exception)) as query:
-                    sv.computed_names(kind, frame, None, want, **args, centers=_centers.of(frame))
+                    sv.computed_names(kind, frame, None, want, **args, centers=self.centers if frame is fr else None)
                 self.assertEqual(str(query.exception), str(engine.exception))
 
     def test_the_oracle_holds_what_is_free(self):
@@ -213,27 +217,27 @@ class TestTheEngineAdditions(Fixture):
                         ran.append(rule.name)
                         return original(rule, *a, **k)
                     with unittest.mock.patch.object(sv, '_run', side_effect=counting):
-                        _, held = oracle.query(self.frame.data, b, want, **d)
+                        _, held = oracle.query(self.frame.data, b, want, **d, centers=self.centers)
                     args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
                                 **d)                                       # the oracle's form (K1 part 4)
                     free = sv.computed_names(kind, self.frame.data, b.sample, want, **args,
-                                             centers=_centers.of(self.frame.data))
+                                             centers=self.centers)
                     # holding adds no work: the oracle runs exactly what want alone runs (nothing computed to be held)
                     self.assertEqual(frozenset(n for n in ran if not n.startswith('_')), free)
                     self.assertEqual(set(held.keys()), set(HOLD) & free)
                     fresh = sv.sampling_variables(kind, self.frame.data, b.sample, held.keys(), **args,
-                                                  centers=_centers.of(self.frame.data))
+                                                  centers=self.centers)
                     for name, value in zip(held.keys(), fresh):
                         self.assertEqual(relerr(held[name], value), 0.0, name)
                     # a later query at the same frame and batch: the held passed in comes back, plus what is new
-                    _, held2 = oracle.query(self.frame.data, b, ('g',), held=held)
+                    _, held2 = oracle.query(self.frame.data, b, ('g',), held=held, centers=self.centers)
                     for name in held.keys():
                         self.assertIs(held2[name], held[name])
                     self.assertEqual(set(held2.keys()) - set(held.keys()),
                                      set(HOLD) & sv.computed_names(kind, self.frame.data, b.sample, ('g',),
                                                                    order=order, y=b.y, block_weight=b.block_weight,
                                                                    full_weight=b.full_weight, held=held,
-                                                                   centers=_centers.of(self.frame.data)))
+                                                                   centers=self.centers))
 
     def test_frame_shape(self):
         """The mode sizes for the four forms: from the Tucker cores on ragged, from the static shape on uniform (not
@@ -277,22 +281,23 @@ class TestQuery(Fixture):
             for order in ORDERS[kind]:
                 oracle = LeastSquaresOracle()
                 b = self.batch(kind, order)
-                for call, frame in (('manifold', self.frame.data), ('corewise', point)):
+                for call, frame, centers in (('manifold', self.frame.data, self.centers), ('corewise', point, None)):
                     with self.subTest(kind=kind, order=order, call=call):
                         # a manifold frame takes both forms; a point the raw one only
                         d = dict(core_directions=self.dirs, **({'variations': self.v} if call == 'manifold' else {}))
-                        got, held = oracle.query(frame, b, WANT, **d)
+                        got, held = oracle.query(frame, b, WANT, **d, centers=centers)
                         ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y,
                                                     block_weight=b.block_weight, full_weight=b.full_weight, **d,
-                                                    centers=_centers.of(frame))
+                                                    centers=centers)
                         for name, a, c in zip(WANT, got, ref):
                             self.assertEqual(relerr(a, c), 0.0, name)
                         self.assertTrue(set(held.keys()) <= set(HOLD))
                         free = sv.computed_names(kind, frame, b.sample, WANT, order=order, y=b.y,
                                                  block_weight=b.block_weight, full_weight=b.full_weight, **d,
-                                                 centers=_centers.of(frame))
+                                                 centers=centers)
                         self.assertEqual(set(held.keys()), free & set(HOLD))
-                        (ybs, fres, f), _ = oracle.query(frame, b, ('y_block_sumsq', 'f_resolution', 'f'))
+                        (ybs, fres, f), _ = oracle.query(frame, b, ('y_block_sumsq', 'f_resolution', 'f'),
+                                                         centers=centers)
                         ybs_ref = y_block_metric_y(kind, order, b.y, b.block_weight, b.full_weight,
                                                    dict(zip(WANT, got))['r'])
                         self.assertLess(relerr(ybs, ybs_ref), 1e-13)
@@ -342,7 +347,8 @@ class TestTheResolutionDtype(Fixture):
         f32 = lambda t: tuple(f32(a) for a in t) if isinstance(t, (tuple, list)) else np.asarray(t, np.float32)
         frame = f32(self.frame.data)
         b32 = LeastSquaresBatch('apply', (2,), f32(b.sample), f32(b.y), block_weight=f32(b.block_weight))
-        (f, fres, ybs), _ = LeastSquaresOracle().query(frame, b32, ('f', 'f_resolution', 'y_block_sumsq'))
+        (f, fres, ybs), _ = LeastSquaresOracle().query(frame, b32, ('f', 'f_resolution', 'y_block_sumsq'),
+                                                       centers=f32(self.centers))
         self.assertEqual(np.asarray(f).dtype, np.float32)
         self.assertEqual(np.asarray(ybs).dtype, np.float32)                  # the block sums in the result dtype too
         wy = math.sqrt(y_metric_y('apply', np.asarray(b32.y, float), np.asarray(b32.block_weight, float), None,
@@ -369,10 +375,11 @@ class TestTheCorewiseDirection(Fixture):
         with self.assertRaisesRegex(ValueError, 'one form of a direction'):
             oracle.query(point, b, ('JtJp',), variations=other, core_directions=self.dirs)
         # on a manifold frame both forms go through as given
-        (JtJp, Kp), _ = oracle.query(self.frame.data, b, ('JtJp', 'Kp'), variations=self.v, core_directions=self.dirs)
+        (JtJp, Kp), _ = oracle.query(self.frame.data, b, ('JtJp', 'Kp'), variations=self.v, core_directions=self.dirs,
+                                     centers=self.centers)
         ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y,
                                     block_weight=b.block_weight, full_weight=b.full_weight, variations=self.v,
-                                    core_directions=self.dirs, centers=_centers.of(self.frame.data))
+                                    core_directions=self.dirs, centers=self.centers)
         self.assertEqual(relerr((JtJp, Kp), ref), 0.0)
 
 
@@ -383,11 +390,11 @@ class TestTheMinibatchScale(Fixture):
             order = ORDERS[kind][-1]
             oracle = LeastSquaresOracle()
             full = self.batch(kind, order)
-            (f, g), _ = oracle.query(self.frame.data, full, ('f', 'g'))
+            (f, g), _ = oracle.query(self.frame.data, full, ('f', 'g'), centers=self.centers)
             n, b = full.n_measurements, 2
             fs, gs = [], []
             for subset in itertools.combinations(range(n), b):
-                (fb, gb), _ = oracle.query(self.frame.data, full.take(np.array(subset)), ('f', 'g'))
+                (fb, gb), _ = oracle.query(self.frame.data, full.take(np.array(subset)), ('f', 'g'), centers=self.centers)
                 fs.append(float(fb))
                 gs.append(leaves(gb))
             with self.subTest(kind=kind):
@@ -404,8 +411,9 @@ class TestTheMinibatchScale(Fixture):
                 s = sub.minibatch_scale
                 want = ('f', 'g', 'r', 'Jp', 'Jp_norm_sq', 'JtJp', 'Kp', 'r_block_sumsq', 'y_block_sumsq',
                         'f_resolution')
-                got, _ = oracle.query(self.frame.data, sub, want, variations=self.v, core_directions=self.dirs)
-                plain, _ = oracle.query(self.frame.data, dc.replace(sub, minibatch_scale=None), want,
+                got, _ = oracle.query(self.frame.data, sub, want, variations=self.v, core_directions=self.dirs,
+                                      centers=self.centers)
+                plain, _ = oracle.query(self.frame.data, dc.replace(sub, minibatch_scale=None), want, centers=self.centers,
                                         variations=self.v, core_directions=self.dirs)
                 values, unscaled = dict(zip(want, got)), dict(zip(want, plain))
                 with self.subTest(kind=kind, order=order):

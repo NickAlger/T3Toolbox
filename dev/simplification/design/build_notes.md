@@ -231,3 +231,60 @@ through the end core and not used (the specification: the drivers do not skip).
 - Aim G pulled uniform width mechanics into the engine's conceptual introduction (reviewer, step 3c).
 - The self-contained-example aim repeats the same three setup lines in about 15 reference doctests; acceptable
   (reviewer, step 3c).
+
+## Step 3b: the backend optimization code holds the point as centers (2026-12-12)
+
+**For the changelog (users of the backend):**
+
+- `*GeometryOps.frame(x)` is now `base_point(x)` and returns `(frame, centers)` (centers `None` on the corewise
+  geometries). The old `base_point(frame)` is `point_cores(frame, centers)`. Calling `base_point` with a frame raises.
+- `precompute`, `retract`, `point_tangent`, `curvature_precompute` take the centers. `zero_point_frame` returns
+  `(frame, zero centers)`. The `aligned_padded_frame` member's `project` is `project(frame, centers, hint)`.
+- `ManifoldCurvatureData` has a field `point` (the point's cores; uniform: in the layout of `ufv_point_cores`).
+- On a shared manifold geometry `project` raises without `aux`: the companion depends on the point, not only on
+  the frame.
+- `LeastSquaresOracle.query(centers=)` replaces `Vc=`. `local_model(frame=, centers=)` requires both.
+  `newton_cg(start_frame=, start_centers=)` requires both. `Regularizer.gradient(geom, frame, centers, aux)`.
+- `fv_padded_centers`, `ufv_padded_centers` are public.
+- A custom geometry whose `zero_point_frame` returns a bare frame now fails with an unhelpful arity error
+  (worth a line in the changelog).
+
+**Checks:** junk in the carriers after every `base_point` leaves every fit bitwise identical: Gauss-Newton, exact and
+switch `newton_cg`; warm-start, zero and cone references; gradient descent; minibatched `mc_sgd` and `adam`; padded
+starts with 0, 2, 3 passes; a given start; both layers; probe, apply, entries; shared and unshared; with the
+regularizer (reviewer). Against the code before: iterates agree to rounding (padded, aligned, cone paths at most
+3e-12; `adam` on shared problems 1.7e-6 and exact Newton on entries 1.3e-10, each equal to that path's own
+sensitivity to a 1e-15 perturbation). The exact Hessian product agrees with a finite difference of the gradient to
+the difference's own accuracy (4e-9), the tangential curvature with jax's exact second derivative to 7e-15.
+
+**After this step no backend code calls the bridge.** It remains in the frontend: `fitting.py` (`_given_frame_centers`,
+reached from `local_model(frame=)` and `newton_cg(start_frame=)`), `shared_geometry.py`, `manifold.py`,
+`uniform_manifold.py`. Tests that still take centers through the bridge or `tests/_centers.py`: `test_block_sums`,
+`test_sampling_typed`, `test_uniform_curvature`, `test_dispatch`, about 30 algebra-level lift tests. They compare two
+computations at the same centers, so with unit carriers they would pass at `x/‖x‖`; deleting the bridge in step 5a
+makes them fail loudly, which is the safeguard.
+
+**For step 4 (genuine end cores), found here:**
+
+- `local_model`'s `require_frame_structure` rejects a frame with `rL[d] ≠ rR[d]` ("the up cores have shapes…").
+- `t3_orthogonal_representations(squash_tails=False)` gives `rL[d] = rR[d]`: the rule `min(rL[d−1]·nD[d−1], rR[d])`
+  is not implemented yet.
+- The padded frames copy the old end cores; with unit end cores an old unit core zero-padded is still a unit core at
+  boundary size 1, and the start from the zero tensor needs the completion.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| The backend `newton_cg` gains `start_centers=` beside `start_frame=` | a pair passed as `start_frame` |
+| The shared `project` without `aux` raises | recompute the companion: impossible from the frame alone |
+| The alignment loop stays unaware of the point: the pass's padded centers come from a small frozen object passed as its `project` | the loop functions take `old_centers`, changing two public functions and their frontend twins |
+| `zero_point_frame` keeps its name though it returns a pair | rename in the naming slice |
+
+**Docstring guidelines, observations:**
+
+- Planning codes ("O-5") survived in rewritten docstrings; a docstring said "every member below", which depends on
+  position in the file (reviewer, step 3b).
+- `fv_padded_centers` and `ufv_padded_centers` follow the guidelines well: what is computed first, what must hold,
+  a doctest of the defining identity. The uniform doctest needs seven imports for a near-internal function;
+  tolerable, and writing it caught a layout question (reviewer, step 3b).

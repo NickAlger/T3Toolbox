@@ -277,12 +277,14 @@ def _padded_start_keywords(
     uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
     sharing = _fitting._sharing_of(geometry)
     if start_frame is not None:
-        _fitting.check_given_frame(geometry, start_frame, s.x0, 'newton_cg: start_frame')
+        centers = _fitting._given_frame_centers(start_frame, s.x0, 'newton_cg: start_frame')
+        _fitting.check_given_frame(geometry, start_frame, centers, s.x0, 'newton_cg: start_frame')
         data = start_frame.data
         if to_jax:
             data = (tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:]) if uniform
                     else common.tree_to_jax(data))
-        out['start_frame'] = data
+            centers = common.tree_to_jax(centers)
+        out['start_frame'], out['start_centers'] = data, centers
     if padded_from is not None:
         out['padded_from'] = _old_point_data(padded_from, x0, sharing)
     return out

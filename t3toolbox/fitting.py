@@ -85,6 +85,8 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.jets as backend_jets
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
@@ -1098,29 +1100,45 @@ def prepare_batch(
     return batch.data
 
 
-def check_given_frame(
-        geometry,                    # a manifold geometry (a corewise one has no frame of its own: the point)
+def _given_frame_centers(
         frame,                       # a T3Frame / UT3Frame the caller supplied
         x,                           # the point it must be a frame of
         who:  str,
-) -> None:
-    '''Safe mode (O-5): a frame the caller supplies is checked once, numerically: that it is orthonormal and
-    consistent (``orthogonality_residual`` and ``consistency_residual`` within ``safety.effective_rtol``, so a
-    float32 frame passes), that it represents ``x``, and on a shared geometry that its down cores are tied under the
-    geometry's sharing. Skipped in unsafe mode and under a jax trace. Its type is checked always (structural).'''
+) -> typ.Tuple:                      # the centers (Vc, Hc) of the frame's point (uniform: two supercores)
+    '''The point of a frame the caller gives, as centers, read through the frame's carriers (temporary: the frontend
+    frames still carry the point; :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_from_carrier_frame`).
+    Its type is checked first (structural).'''
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     frame_type = ubv.UT3Frame if uniform else bvf.T3Frame
     if not isinstance(frame, frame_type):
         raise TypeError('%s: the frame must be a %s for a %s, got %s'
                         % (who, frame_type.__name__, type(x).__name__, type(frame).__name__))
+    if uniform:
+        return ufv_operations.ufv_centers_from_carrier_frame(frame.data)
+    return fv_operations.fv_centers_from_carrier_frame(frame.data)
+
+
+def check_given_frame(
+        geometry,                    # a manifold geometry (a corewise one has no frame of its own: the point)
+        frame,                       # a T3Frame / UT3Frame the caller supplied
+        centers:   typ.Tuple,        # its point's centers (Vc, Hc) (uniform: two supercores)
+        x,                           # the point (frame, centers) must be
+        who:       str,
+) -> None:
+    '''Safe mode: a base point the caller supplies is checked once, numerically: that the frame is orthonormal
+    and consistent (``orthogonality_residual`` and ``consistency_residual`` within ``safety.effective_rtol``, so a
+    float32 frame passes), that the point's cores (``fv_point_cores``) represent ``x``, and on a shared geometry that
+    the frame's down cores are tied under the geometry's sharing. Skipped in unsafe mode and under a jax trace.'''
+    uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     data = frame.data
     arrays = data[:4] if uniform else data[0]
     if not safety.checks_active(*arrays):
         return
     if uniform:
-        base = ut3.UniformTuckerTensorTrain(data[0], data[2], tuple(data[4]), ut3.UT3Masks(data[5][0], data[5][2]))
+        D, G, shape, (tucker_mask, tt_mask) = ufv_operations.ufv_point_cores(data, centers)
+        base = ut3.UniformTuckerTensorTrain(D, G, tuple(shape), ut3.UT3Masks(tucker_mask, tt_mask))
     else:
-        base = t3.TuckerTensorTrain(data[0], data[2])
+        base = t3.TuckerTensorTrain(*fv_operations.fv_point_cores(data, centers))
     rtol = safety.effective_rtol(*arrays)
     safety.require(bool(np.all(frame.is_orthogonal(atol=rtol))), '%s: the frame is not orthonormal' % who)
     safety.require(bool(np.all(np.asarray(frame.consistency_residual) <= rtol)),
@@ -1187,15 +1205,15 @@ def local_model(
     if frame is not None and not manifold:
         raise ValueError('local_model: frame= needs a manifold geometry (MANIFOLD / UNIFORM_MANIFOLD, or a shared '
                          'wrapper over one); on a corewise geometry the frame is the point itself: pass frame=None')
-    if frame is not None:
-        check_given_frame(geometry, frame, x, 'local_model')
+    frame_data = centers = None
+    if frame is not None:                                                # the caller's frame, its centers by the bridge
+        centers = _given_frame_centers(frame, x, 'local_model')
+        check_given_frame(geometry, frame, centers, x, 'local_model')
+        frame_data = frame.data
     else:
         x = _tied(geometry, x)
     bbatch = prepare_batch(batch, x, 'local_model')
-    frame_data = centers = None
-    if frame is not None:                                                # the caller's frame, without centers
-        frame_data = frame.data
-    elif uniform and manifold:                                           # D5's path: the geometry from the frame
+    if frame is None and uniform and manifold:                           # the geometry from the frame
         frame_data, variations = ufv_conversions.ut3_orthogonal_representations(x.data)
         centers = (variations[0], variations[1])
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)

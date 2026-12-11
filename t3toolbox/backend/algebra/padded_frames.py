@@ -36,6 +36,7 @@ __all__ = [
     'ALIGN_ALTERNATE',
     'fv_empty_frame',
     'fv_padded_frame',
+    'fv_padded_centers',
     'tv_align_padded_frame',
     'fv_aligned_padded_frame',
 ]
@@ -259,19 +260,36 @@ def fv_empty_frame(
                  for core_shapes in _frame_core_shapes(shape, *stores, stack_shape))
 
 
-def _fv_padded_centers(
-        old_centers:  typ.Optional[typ.Tuple],   # (Vc, Hc) of the old frame, stack C; None: the old point is zero
-        frame:        FrameData,                  # a padded frame of the old one (its old frame in the leading slots)
+def fv_padded_centers(
+        old_centers:  typ.Optional[VariationsData],   # (Vc, Hc) of the old point at the old frame, stack C; None: zero
+        frame:        FrameData,                      # a padded frame of the old one: the old frame in its leading slots
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],                      # Vc. len=d, elm_shape=C+(nUi, Ni) at frame's widths
-    typ.Tuple[NDArray, ...],                      # Hc. len=d, elm_shape=C+(rLi, nDi, rR(i+1)) at frame's widths
+    typ.Tuple[NDArray, ...],                          # Vc. len=d, elm_shape=C+(nUi, Ni) at frame's widths
+    typ.Tuple[NDArray, ...],                          # Hc. len=d, elm_shape=C+(rLi, nDi, rR(i+1)) at frame's widths
 ]:
-    """The centers of a padded (or aligned padded) frame: the old frame's centers, zero-padded on every rank axis.
+    """The centers of the old point at a padded frame: the old centers in the leading slots, zeros elsewhere.
 
-    Every frame the alignment makes keeps the old frame bitwise in its leading slots, and the old point has zero
-    coordinates on the new slots, so the old centers in the leading slots, zeros elsewhere, are centers of the new
-    frame (``fv_centers_consistency_residual`` at rounding). At the zero tensor (``None``) the centers are zeros. In
-    the frame's array type and dtype."""
+    ``frame`` is any frame with the old frame in the leading slots of every store and the old point's coordinates
+    zero on the new slots: :py:func:`fv_padded_frame`, each pass of :py:func:`fv_aligned_padded_frame`, and its
+    result. The old point is then the point of ``(frame, fv_padded_centers(old_centers, frame))``. With
+    ``old_centers=None`` the point is the zero tensor and the centers are zeros. In the frame's array type and dtype.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.fv_conversions as fvc
+    >>> import t3toolbox.backend.algebra.fv_operations as fvo
+    >>> import t3toolbox.backend.algebra.padded_frames as padded_frames
+    >>> import t3toolbox.backend.algebra.t3_conversions as t3c
+    >>> np.random.seed(0)
+    >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
+    >>> old_frame, old_centers = fvc.t3_orthogonal_representations(x_old.data)
+    >>> frame = padded_frames.fv_padded_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
+    >>> centers = padded_frames.fv_padded_centers(old_centers, frame)
+    >>> bool(np.allclose(t3c.t3_to_dense(fvo.fv_point_cores(frame, centers)), x_old.to_dense()))
+    True
+    """
     xnp, _, _ = get_backend(False, tree_contains_jax(frame))
     dtype = frame[0][0].dtype
     stack = tuple(frame[0][0].shape[:-2])

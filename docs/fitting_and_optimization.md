@@ -287,17 +287,17 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   Deriving a variant by copying an existing kind and swapping a function is prevented outright: a
   variant is a subclass, hence a distinct type.
 - **`Geometry`** (`manifold.py` `MANIFOLD`/`COREWISE`; `backend/optimization/geometry.py`) — the nine members the
-  `Geometry` protocol in `backend/optimization/optimizers.py` declares: `frame(x)`, `base_point(frame)`,
-  `stack_shape(x)`, `project` (the gauge `Π`), `retract`, the coordinate `inner`, `point_norm_sq` /
-  `point_tangent` (the regularizer's hooks), and `precompute(frame)` returning a per-frame **geometry
-  aux** that `project`/`retract` then receive. The
+  `Geometry` protocol in `backend/optimization/optimizers.py` declares: `base_point(x)` (the frame and the
+  point's centers at it), `point_cores(frame, centers)`, `stack_shape(x)`, `project` (the gauge `Π`), `retract`, the
+  coordinate `inner`, `point_norm_sq` / `point_tangent` (the regularizer's hooks), and `precompute(frame, centers)`
+  returning a per-frame **geometry aux** that `project`/`retract` then receive. The
   aux exists so a geometry with per-frame setup pays for it once per local model rather than once per
   matvec (the shared-factor wrapper's SVD companion is the motivating case); it is `None` for
   `MANIFOLD`/`COREWISE`, and a custom geometry need only accept and ignore `aux=None`. It is
   carried as a leaf on `backend.optimization.optimizers.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
   (`geometry_aux`) — [`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md). One more member is
-  **optional** (looked up duck-typed): `zero_point_frame(frame)`, the canonical frame at the zero tensor
-  where the default Newton reference is evaluated (§5). The manifold geometries define it, the corewise
+  **optional** (looked up duck-typed): `zero_point_frame(frame)`, the canonical frame at the zero tensor with zero
+  centers, where the default Newton reference is evaluated (§5). The manifold geometries define it, the corewise
   ones return `None`, and a custom geometry without it gets the warm-start reference. Three more optional members
   serve a start frame after a rank increase ([`aligned_padded_frame.md`](aligned_padded_frame.md)), defined on the
   manifold geometries only: `with_frame(frame)`, the geometry at a frame's structure;
@@ -718,7 +718,7 @@ last callback tile the run (the fourth); the window is the same float as the row
 | phase | what it covers | `None` when |
 |---|---|---|
 | `previous_callback` | the previous row's record, its `callback` (a display) and its history append | row 0 |
-| `frame` | the orthonormal frame of the point (`geom.frame`), or the start frame's structure check | the row reuses the model (after a rejected trust-region trial) |
+| `frame` | the orthonormal frame of the point and its centers (`geom.base_point`), or the start frame's structure check | the row reuses the model (after a rejected trust-region trial) |
 | `sweep` | the sampling kind's sweep at the frame (`kind.precompute`) | as `frame` |
 | `companion` | the geometry's per-frame data (`geom.precompute`) | as `frame` |
 | `residual` | the residual `S(x) − y` | as `frame` |
@@ -847,7 +847,7 @@ the same structure (rows 0 and 1 of the cold run, row 0 of the second):
 - **`use_jit=True`**: CG is one program, compiled on its first call, so row 0's `cg` carries it (3.0 s here) and a
   second run at the same structure compiles nothing (`compile 0` on every row). The phases around CG stay eager and
   compile their operations the first time they run: mostly on row 0, but also later (above, row 1's first
-  `geom.frame`, since row 0 started from the aligned frame, and the display's first error table in `cb`). The ragged
+  `geom.base_point`, since row 0 started from the aligned frame, and the display's first error table in `cb`). The ragged
   alignment is a host loop around jitted steps, so its passes are timed (`×5`) and its compile is in `alignment`;
   the uniform alignment is one whole-loop program, compiled inside `alignment` (9.0 s of 9.4 s in the example) with
   `alignment_passes` `None`, and so is the `'cone'` loop inside row 0's `reference`.

@@ -976,7 +976,7 @@ def _pd_fit(struct, order, W, rng, C=(), block_weight=None, geom=_MANIFOLD, regu
 
 def _K_r(lm, theta_hat):
     """``K_{A^T omega^2 r} theta_hat``: the oracle's ``Kp`` along raw core directions at the model's frame (its held)."""
-    (Kp,), _ = lm.oracle.query(lm.frame, lm.batch, ('Kp',), Vc=lm._Vc, core_directions=theta_hat, held=lm.held)
+    (Kp,), _ = lm.oracle.query(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
     return Kp
 
 
@@ -996,13 +996,13 @@ def _w2r(lm):
     return one(r, b, f)
 
 
-def _unit_tangent(geom, frame, K=(), C=()):
+def _unit_tangent(geom, frame, K=(), C=(), aux=None):
     """A random tangent at ``frame`` (projected), scaled to unit coordinate norm when unstacked."""
     if frame_form(frame)[1] == 'corewise':                     # the corewise frame is the point (B, G): core directions
         shapes = (tuple(b.shape[-2:] for b in frame[0]), tuple(g.shape[-3:] for g in frame[1]))
     else:
         shapes = fvo.fv_variation_shapes(frame)
-    v = geom.project(frame, fvo.fv_variations_randn(shapes, K + C))
+    v = geom.project(frame, fvo.fv_variations_randn(shapes, K + C), aux)
     if K + C:
         return v
     return cw.corewise_scale(v, 1.0 / float(geom.inner(v, v)) ** 0.5)
@@ -1036,8 +1036,9 @@ class _BlockSumApplyOracle(LeastSquaresOracle):
     def query(self, frame, batch, want, **kwargs):
         if 'Kp' not in want:
             return super().query(frame, batch, want, **kwargs)
-        base = (frame[0], frame[1]) if frame_form(frame)[1] == 'corewise' else (frame[0], frame[2])
-        (r,), held = super().query(frame, batch, ('r',), Vc=kwargs.get('Vc'), held=kwargs.get('held'))
+        base = (frame[0], frame[1]) if frame_form(frame)[1] == 'corewise' else fvo.fv_point_cores(frame,
+                                                                                                    kwargs['centers'])
+        (r,), held = super().query(frame, batch, ('r',), centers=kwargs.get('centers'), held=kwargs.get('held'))
         Y = oracles.doubled(base, kwargs['core_directions'])
         Kp = oracles.blocksum(bapply.t3_apply_corewise_transpose(Y, batch.sample, r), base)
         rest = tuple(name for name in want if name != 'Kp')
@@ -1105,7 +1106,7 @@ class TestExactLocalModel(unittest.TestCase):
         q = float(prob.geom.inner(v, lm.hvp(v)))
         q_gn = float(lm.gn_quadratic(v))
         self.assertLess(abs(float(lm.quadratic(v)) - q), 1e-12 * abs(q))
-        fd = _second_derivative(lambda t: float(prob.objective(tv.tv_retract(lm.frame, fvo.fv_centers_from_carrier_frame(lm.frame), cw.corewise_scale(v, t)))),
+        fd = _second_derivative(lambda t: float(prob.objective(tv.tv_retract(lm.frame, lm.centers, cw.corewise_scale(v, t)))),
                                 _fd_step(lm))
         scale = max(abs(q), abs(q_gn))
         self.assertLess(abs(fd - q), 1e-5 * scale)
@@ -1202,7 +1203,7 @@ class TestExactLocalModel(unittest.TestCase):
                 self._check_retraction_fd(prob, x, None)
                 plain = prob.with_(regularizer=None)
                 lm, lm0 = prob.local_model(x, hessian='exact'), plain.local_model(x, hessian='exact')
-                g_R = prob.regularizer.gradient(prob.geom, lm.frame)
+                g_R = prob.regularizer.gradient(prob.geom, lm.frame, lm.centers)
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(sum(lm.curvature.misfit_gradient, ()),
                                                                          sum(lm0.curvature.misfit_gradient, ()))))
                 self.assertLess(_relerr_tree(lm.gradient, cw.corewise_add(lm0.gradient, g_R)), 1e-15)
@@ -1347,7 +1348,7 @@ class TestExactLocalModel(unittest.TestCase):
                     G1[..., -1] *= 1e-2
                     x = (x[0], (x[1][0], G1) + x[1][2:])
                 lm = prob.local_model(x, hessian='exact')
-                STs, Ts = fvo.fv_center_factors(lm.frame, fvo.fv_centers_from_carrier_frame(lm.frame))
+                STs, Ts = fvo.fv_center_factors(lm.frame, lm.centers)
                 s_tucker = np.min([np.linalg.svd(S, compute_uv=False).min(axis=-1) for S in STs], axis=0)
                 s_bond = np.min([np.linalg.svd(T, compute_uv=False).min(axis=-1) for T in Ts], axis=0)
                 sigma_min = np.asarray(lm.curvature.geometry_data.sigma_min)
@@ -1364,11 +1365,11 @@ class TestExactLocalModel(unittest.TestCase):
         value with ``hessian='gauss_newton'`` or on a corewise geometry raises, as does a negative one."""
         rng = np.random.default_rng(38)
         prob, x = _pd_fit(_MINIMAL, 1, (8,), rng)
-        frame = prob.local_model(x).frame
+        frame, centers = prob.geom.base_point(x)
         for cd, ref in ((0.0, 0.0), (1e-3, 1e-3), (None, bgeo.DEFAULT_CURVATURE_DAMPING)):
             with self.subTest(curvature_damping=cd):
                 lf = prob.local_model(x, hessian='exact', curvature_damping=cd).curvature.geometry_data.lift_factors
-                direct = fvo.fv_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), ref)
+                direct = fvo.fv_lift_factors(frame, centers, ref)
                 for a, b in zip(lf.tucker_pinvs + lf.bond_pinvs + (lf.eps,),
                                 direct.tucker_pinvs + direct.bond_pinvs + (direct.eps,)):
                     self.assertTrue(np.array_equal(a, b))
@@ -1392,7 +1393,7 @@ class TestExactLocalModel(unittest.TestCase):
                 slm = sprob.local_model(sx, hessian='exact', curvature_damping=cd)
                 lf = slm.curvature.geometry_data.lift_factors
                 self.assertIs(lf.shared_data, slm.geom_aux)                      # the model's companion, reused
-                direct = sharing.fv_tied_lift_factors(slm.frame, fvo.fv_centers_from_carrier_frame(slm.frame), ref, slm.geom_aux)
+                direct = sharing.fv_tied_lift_factors(slm.frame, slm.centers, ref, slm.geom_aux)
                 for a, b in zip(lf.tucker_pinvs + lf.bond_pinvs + lf.tied_filters + (lf.eps,),
                                 direct.tucker_pinvs + direct.bond_pinvs + direct.tied_filters + (direct.eps,)):
                     self.assertTrue(np.array_equal(a, b))
@@ -1410,7 +1411,7 @@ class TestExactLocalModel(unittest.TestCase):
         prob, x = _pd_fit(_MINIMAL, 2, (8,), rng, block_weight=w)
         lm = prob.local_model(x, hessian='exact')
         th = _raw_like_frame_cores(lm.frame, (), rng)              # unstacked: the doubled point's transpose has no K
-        base = _MANIFOLD.base_point(lm.frame)
+        base = _MANIFOLD.point_cores(lm.frame, lm.centers)
         got = _K_r(lm, th)
         ref = oracles.blocksum(probing.t3_probe_corewise_transpose(oracles.doubled(base, th), prob.batch.sample,
                                                                    _w2r(lm), (2,)), base)
@@ -1583,7 +1584,7 @@ class TestPlainKindsExactLocalModel(unittest.TestCase):
                                      block_weight=[0.3, 1.0, 2.0] if kind == 'probe' else None)
                 lm = prob.local_model(x, hessian='exact')
                 th = _raw_like_frame_cores(lm.frame, (2,), rng)
-                base = _MANIFOLD.base_point(lm.frame)
+                base = _MANIFOLD.point_cores(lm.frame, lm.centers)
                 got = _K_r(lm, th)
                 ref = _plain_ops(kind)[0](_w2r(lm), prob.batch.sample, base, th)
                 self.assertLess(_relerr_tree(got, ref), 1e-12)
@@ -1738,7 +1739,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
                 prob, x = _deriv_fit(kind, _MINIMAL, 2, (8,), rng, block_weight=[1.0, 0.3, 2.0])
                 lm = prob.local_model(x, hessian='exact')
                 th = _raw_like_frame_cores(lm.frame, (2,), rng)
-                base = _MANIFOLD.base_point(lm.frame)
+                base = _MANIFOLD.point_cores(lm.frame, lm.centers)
                 got = _K_r(lm, th)
                 ref = bapply.t3_apply_corewise_hessian(base, prob.batch.sample, _w2r(lm), th, (2,))
                 self.assertLess(_relerr_tree(got, ref), 1e-12)
@@ -1766,7 +1767,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
                                      labels=labels)
                 lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                 frame, aux = lm.frame, lm.geom_aux
-                v = _unit_tangent(geom, frame)
+                v = _unit_tangent(geom, frame, aux=aux)
 
                 def grad_at(t):                    # P_x grad_sh f(R(t v)): the ambient gradient, projected at x
                     lm_y = prob.local_model(lm.retract(cw.corewise_scale(v, t)))
@@ -1831,7 +1832,7 @@ class TestCorewiseExact(unittest.TestCase):
                 Hp = lm.hvp(p)
                 self.assertTrue(np.array_equal(Hp[0][0], Hp[0][1]))              # the output is tied
                 self.assertLess(_relerr_tree(Hp, geom.project(lm.frame, lm_untied.hvp(p))), 1e-13)
-                grad = lambda t: prob.local_model(geom.retract(lm.frame, cw.corewise_scale(p, t))).gradient
+                grad = lambda t: prob.local_model(geom.retract(lm.frame, lm.centers, cw.corewise_scale(p, t))).gradient
                 d1 = lambda h: cw.corewise_scale(cw.corewise_sub(grad(h), grad(-h)), 0.5 / h)
                 h = 1e-3
                 fd = cw.corewise_sub(cw.corewise_scale(d1(0.5 * h), 4.0 / 3.0), cw.corewise_scale(d1(h), 1.0 / 3.0))
@@ -1874,7 +1875,7 @@ class TestFlatSlotsModel(unittest.TestCase):
                     geom, frame = prob.geom, lm.frame
                     data = lm.curvature.geometry_data
                     if data is None:                                             # d = 1: bypass the shortcut
-                        data = bgeo._manifold_curvature_data(frame, lm.curvature.misfit_gradient,
+                        data = bgeo._manifold_curvature_data(frame, lm.centers, lm.curvature.misfit_gradient,
                                                              bgeo.DEFAULT_CURVATURE_DAMPING if cd is None else cd)
                     p = _unit_tangent(geom, frame)
                     theta_hat = geom.lift(frame, p, data)
@@ -2197,7 +2198,7 @@ def _per_mode_twin(lm):
     """The same exact model with the UNTIED (per-mode) lift factors: what the shared Hessian would be without the
     tied lift -- the mutation every T12 check must catch on the discriminating structures."""
     data = lm.curvature.geometry_data
-    untied = dc.replace(data, lift_factors=fvo.fv_lift_factors(lm.frame, fvo.fv_centers_from_carrier_frame(lm.frame), 0.0))
+    untied = dc.replace(data, lift_factors=fvo.fv_lift_factors(lm.frame, lm.centers, 0.0))
     return dc.replace(lm, curvature=bopt.CurvatureState(lm.curvature.misfit_gradient, untied))
 
 
@@ -2313,7 +2314,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 with self.subTest(case=name, curvature_damping=cd):
                     prob, x = _shared_fit(struct, labels, order, (12,), rng, block_weight=weight)
                     lm = prob.local_model(x, hessian='exact', curvature_damping=cd)
-                    v = _unit_tangent(prob.geom, lm.frame)
+                    v = _unit_tangent(prob.geom, lm.frame, aux=lm.geom_aux)
                     q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
                     self.assertLess(abs(float(prob.geom.inner(v, lm.hvp(v))) - q), 1e-12 * abs(q))
                     fd = _second_derivative(lambda t: float(prob.objective(lm.retract(cw.corewise_scale(v, t)))),
@@ -2337,8 +2338,8 @@ class TestSharedExactLocalModel(unittest.TestCase):
         x = x.share(labels, max_tucker_ranks=(2, 2, 2), max_tt_ranks=(1, 2, 2, 1))
         x = x.rank_adjustment_sweep('right_to_left', sharing=labels)
         geom = _MANIFOLD.with_sharing(labels, shape)
-        frame = geom.frame(x.data)[0]
-        aux = geom.precompute(frame)
+        frame, centers = geom.base_point(x.data)
+        aux = geom.precompute(frame, centers)
         ww = [rng.standard_normal((60, N)) for N in shape]
         pp = [rng.standard_normal((60, N)) for N in shape]
         data = [z + 0.3 * rng.standard_normal(z.shape) for z in dd.forward(x, 'probe', ww, pp, 2)]
@@ -2370,7 +2371,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 prob, x = _shared_fit(struct, labels, 2, (12,), rng, block_weight=[1.0, 0.5, 0.25])
                 lm = prob.local_model(x, hessian='exact', curvature_damping=0.0)
                 geom, frame, aux = prob.geom, lm.frame, lm.geom_aux
-                v = _unit_tangent(geom, frame)
+                v = _unit_tangent(geom, frame, aux=aux)
 
                 def grad_at(t):                    # P_x grad_sh f(R(t v)): the ambient gradient, projected at x
                     y = lm.retract(cw.corewise_scale(v, t))
@@ -2416,7 +2417,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 A = np.stack(cols, axis=1)
                 y = A @ np.asarray(t3c.t3_to_dense(x)).ravel() - np.concatenate(
                     [(r * omega[i].reshape(-1, 1, 1)).ravel() for i, r in enumerate(lm.residual)])
-                theta = (tuple(frame[0]), tuple(frame[2]))
+                theta = fvo.fv_point_cores(frame, lm.centers)
                 G = tv.tv_to_dense(frame, lm.curvature.misfit_gradient)          # grad_sh f, dense
                 groups = sharing.validate_sharing(labels, shape)
                 for _ in range(2):
@@ -2445,7 +2446,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 self.assertLess(float(sharing.fv_tied_variations_residual(Hp, aux)), 1e-12)
                 self.assertLess(float(sharing.fv_tied_variations_residual(lm.curvature_hvp(p), aux)), 1e-12)
                 n_dir = 4
-                P = _unit_tangent(geom, frame, K=(n_dir,))
+                P = _unit_tangent(geom, frame, K=(n_dir,), aux=aux)
                 HP = lm.hvp(P)
                 gram = sum(a.reshape(n_dir, -1) @ b.reshape(n_dir, -1).T for a, b in zip(P[0] + P[1], HP[0] + HP[1]))
                 self.assertLess(np.abs(gram - gram.T).max(), 1e-12 * np.abs(gram).max())
@@ -2454,7 +2455,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
         struct, labels = _SH_CEILING
         prob, x = _shared_fit(struct, labels, 1, (6,), rng, C=C)
         lm = prob.local_model(x, hessian='exact')
-        p = _unit_tangent(prob.geom, lm.frame, K=K, C=C)
+        p = _unit_tangent(prob.geom, lm.frame, K=K, C=C, aux=lm.geom_aux)
         Hp, q = lm.hvp(p), np.asarray(lm.quadratic(p))
         self.assertEqual(q.shape, K + C)
         for cc in np.ndindex(*C):                                              # the data shared by C (size-1 C axes)
@@ -2479,10 +2480,10 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 G1 = np.array(tt[1])
                 G1[..., 2, :] *= 1e-3
                 x = (tk, (tt[0], G1) + tuple(tt[2:]))
-                frame = geom.frame(x)[0]
-                aux = geom.precompute(frame)
+                frame, centers = geom.base_point(x)
+                aux = geom.precompute(frame, centers)
                 g = fvo.fv_variations_zeros(fvo.fv_variation_shapes(frame), C, False)
-                data = geom.curvature_precompute(frame, g, aux, 0.0)
+                data = geom.curvature_precompute(frame, centers, g, aux, 0.0)
                 lf = data.lift_factors
                 spectra = list(lf.bond_svals) + [lf.tucker_svals[0], lf.tucker_svals[3]] + list(aux.svd_s)
                 ref = np.min([np.min(s, axis=-1) for s in spectra], axis=0)
@@ -2492,8 +2493,8 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 self.assertTrue(np.all(own < 1e-1 * ref))                    # a per-mode reading would be caught
 
     def test_curvature_precompute_without_the_companion_builds_it(self):
-        """``curvature_precompute(frame, g, aux=None, cd)`` on a shared geometry builds the companion itself
-        (``self.precompute(frame)``) and returns the same data, leaf for leaf and bitwise, as with the companion
+        """``curvature_precompute(frame, centers, g, aux=None, cd)`` on a shared geometry builds the companion itself
+        (``self.precompute(frame, centers)``) and returns the same data, leaf for leaf and bitwise, as with the companion
         passed in -- the fallback a caller without a stored ``aux`` takes."""
         labels, shape = (0, 1, 1, 2), (4, 5, 5, 4)
         geom = _MANIFOLD.with_sharing(labels, shape)
@@ -2509,12 +2510,12 @@ class TestSharedExactLocalModel(unittest.TestCase):
             with self.subTest(C=C):
                 np.random.seed(7)
                 x = t3.TuckerTensorTrain.randn(shape, (2, 3, 3, 2), (1, 2, 3, 2, 1), stack_shape=C)
-                frame = geom.frame(sharing.t3_tie_tucker_factors(x.data, labels))[0]
-                aux = geom.precompute(frame)
+                frame, centers = geom.base_point(sharing.t3_tie_tucker_factors(x.data, labels))
+                aux = geom.precompute(frame, centers)
                 g = geom.project(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), C), aux)
                 for cd in (0.0, 1e-3):
-                    a = leaves(geom.curvature_precompute(frame, g, aux, cd))
-                    b = leaves(geom.curvature_precompute(frame, g, None, cd))
+                    a = leaves(geom.curvature_precompute(frame, centers, g, aux, cd))
+                    b = leaves(geom.curvature_precompute(frame, centers, g, None, cd))
                     self.assertGreater(len(a), 0)
                     self.assertEqual(len(a), len(b))
                     self.assertTrue(all(np.array_equal(u, v) for u, v in zip(a, b)))
@@ -2532,15 +2533,15 @@ class TestSharedExactLocalModel(unittest.TestCase):
         level1 = t3.TuckerTensorTrain(*_shared_unit_point((shape, (2, 2, 2), (1, 2, 2, 1)), labels))
         restart = level1.t3svd(sharing=labels)[0].resize(shape, (3, 3, 3), (1, 3, 3, 1), sharing=labels)
         self.assertTrue(bool(np.all(restart.has_shared_tucker_factors(labels))))
-        frame = geom.frame(restart.data)[0]
-        aux = geom.precompute(frame)
-        STs, _ = fvo.fv_center_factors(frame, fvo.fv_centers_from_carrier_frame(frame))
+        frame, centers = geom.base_point(restart.data)
+        aux = geom.precompute(frame, centers)
+        STs, _ = fvo.fv_center_factors(frame, centers)
         _, s_M, Vt_M = np.linalg.svd(np.concatenate([STs[0], STs[1]], axis=0))
         null = Vt_M[s_M <= 1e-12 * s_M[0]]                                 # M_g's null space: the gated levels
         self.assertEqual(null.shape[0], 1)
         for cd in (0.0, 1e-6):
             with self.subTest(curvature_damping=cd):
-                lf = sharing.fv_tied_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), cd, aux)
+                lf = sharing.fv_tied_lift_factors(frame, centers, cd, aux)
                 f = lf.tied_filters[0]
                 self.assertEqual(int(np.sum(f == 0.0)), 1)                     # the new level: exactly 0
                 self.assertTrue(np.all(f[:-1] > 0.0))
@@ -2548,7 +2549,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 th = tv.tv_corewise_lift(frame, v, lf)
                 self.assertLess(np.abs(np.einsum('ju,kun->kjn', null, th[0][0])).max(),
                                 1e-14 * np.abs(th[0][0]).max())
-                plain = tv.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), cd))
+                plain = tv.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, cd))
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(th[1] + (th[0][2],), plain[1] + (plain[0][2],))))
                 y = _raw_like_frame_cores(frame, (3,), rng)
                 y_gated = ((y[0][0] + np.einsum('ju,kjn->kun', null, rng.standard_normal((3, 1, 6))),) + y[0][1:], y[1])
@@ -2563,7 +2564,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
         cdata = lm.curvature.geometry_data
         self.assertEqual(float(cdata.sigma_min), float(np.min(aux.svd_s[0])))
         self.assertLess(float(cdata.sigma_min), 1e-12)
-        P = _unit_tangent(geom, lm.frame, K=(3,))
+        P = _unit_tangent(geom, lm.frame, K=(3,), aux=lm.geom_aux)
         HP = lm.hvp(P)
         self.assertTrue(all(np.all(np.isfinite(a)) for a in HP[0] + HP[1]))
         gram = sum(a.reshape(3, -1) @ b.reshape(3, -1).T for a, b in zip(P[0] + P[1], HP[0] + HP[1]))

@@ -159,8 +159,9 @@ mode is derived from `curvature`, so is its pytree structure.
 
 On a uniform supercore, a direction's padding multiplies into real slots in the second derivative, so
 the masks decide the answer: an unmasked `θ̂` corrupts the real block by 2.6e3, against 5.5e-17 masked.
-The uniform base point carries the **frame's** `(down, left)` masks, not the point's own, which are a
-strict superset at TT slack (`geometry._uniform_point`), and `θ` and `θ̂` are masked with them. The
+The point in the uniform curvature data, `ufv_point_cores(frame, centers)`, carries the **frame's** down and left
+masks (the right mask at bond `d`), not the point's own, which are a strict superset at TT slack, and `θ` and `θ̂`
+are masked with them. The
 uniform lift factors clip each block at its real dimensions; padded singular values are exactly 0.
 
 ### Flat slots

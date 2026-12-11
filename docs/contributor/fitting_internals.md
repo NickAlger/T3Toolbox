@@ -51,15 +51,15 @@ What each kind keeps between queries:
 ```python
 >>> import numpy as np
 >>> import t3toolbox.tucker_tensor_train as t3
->>> import t3toolbox.manifold as t3m
+>>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
 >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 >>> np.random.seed(0)
 >>> x, target = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
->>> frame = t3m.MANIFOLD.frame(x).data
+>>> frame, centers = t3_orthogonal_representations(x.data)
 >>> ww = [np.random.randn(7, N) for N in x.shape]
 >>> for kind in ('apply', 'probe'):
 ...     y = target.apply(ww) if kind == 'apply' else target.probe(ww)
-...     _, held = LeastSquaresOracle().query(frame, LeastSquaresBatch(kind, (), ww, y), ('f', 'g'))
+...     _, held = LeastSquaresOracle().query(frame, LeastSquaresBatch(kind, (), ww, y), ('f', 'g'), centers=centers)
 ...     print(kind, held.keys())
 apply ('xi', 'mu', 'r')
 probe ('xi', 'mu', 'nu', 'eta', 'r')
@@ -107,8 +107,8 @@ vanishes.
 
 **`‖X‖²_HS` for any point.** `ManifoldGeometryOps.point_norm_sq` left-orthogonalizes first and then
 reads `‖last TT core‖²`, so it is exact for any point. `t3_left_orthogonal_norm_sq` skips the
-orthogonalization, and is right only for a point already left-orthogonal (a frame's `(D, L)`, a `t3svd`
-output); on a raw point it is simply wrong.
+orthogonalization, and is right only for a point already left-orthogonal (the point's cores at a frame,
+`fv_point_cores`, a `t3svd` output); on a raw point it is simply wrong.
 
 ### Uniform padding
 

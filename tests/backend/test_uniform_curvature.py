@@ -214,7 +214,7 @@ def _hvp_term_scale(m, p, K, curvature_only=False):
     geom, data = m.geom, m.curvature.geometry_data
     pp = geom.project(m.frame, p, aux=m.geom_aux)
     terms = [] if curvature_only else [
-        m.oracle.query(m.frame, m.batch, ('JtJp',), Vc=m._Vc, variations=pp, held=m.held)[0][0]]
+        m.oracle.query(m.frame, m.batch, ('JtJp',), centers=m.centers, variations=pp, held=m.held)[0][0]]
     if data is not None:
         th = geom.lift(m.frame, pp, data)
         k_g = geom.tangential_curvature(m.frame, th, data)
@@ -563,21 +563,22 @@ _DERIV_KINDS = ('apply_derivatives', 'entries_derivatives')
 # ---------------------------------------------------------------------------------------------------
 def _K_r(lm, theta_hat):
     """``K_{A^T omega^2 r} theta_hat``: the oracle's ``Kp`` along raw core directions at the model's frame (its held)."""
-    (Kp,), _ = lm.oracle.query(lm.frame, lm.batch, ('Kp',), Vc=lm._Vc, core_directions=theta_hat, held=lm.held)
+    (Kp,), _ = lm.oracle.query(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
     return Kp
 
 
 def _uniform_exact_model(uframe, plain_masks, oracle, batch, curvature_damping=None, geom=None):
-    """A backend exact LocalModel AT A GIVEN uniform frame (``local_model(frame=)``: ``geom.frame`` would build its own,
-    only gauge-equivalent to the ragged one), so the coordinates match the ragged model's slot for slot; the residual
-    is the oracle's at the frame's base point. On a corewise geometry the frame is the point: a six-element
+    """A backend exact LocalModel AT A GIVEN uniform frame (``local_model(frame=, centers=)``: ``geom.base_point`` would
+    build its own, only gauge-equivalent to the ragged one), so the coordinates match the ragged model's slot for slot;
+    the centers are read through the frame's carriers (the bridge: the test packs frames, not centers). On a corewise geometry the frame is the point: a six-element
     ``(B, G, G, G, shape, masks)`` is read as the point ``(B, G)``."""
     geom = geom or bgeo.UniformManifoldGeometryOps.from_frame(uframe, plain_masks)
     if isinstance(geom, bgeo.UniformCorewiseGeometryOps):
         return bopt.local_model(geom, oracle, batch, (uframe[0], uframe[1]), hessian='exact',
                                 curvature_damping=curvature_damping)
     return bopt.local_model(geom, oracle, batch, (uframe[0], uframe[2]), hessian='exact',
-                            curvature_damping=curvature_damping, frame=uframe)
+                            curvature_damping=curvature_damping, frame=uframe,
+                            centers=ufo.ufv_centers_from_carrier_frame(uframe))
 
 
 def _ragged_exact_model(rframe, oracle, batch, curvature_damping=None, geom=_MANIFOLD):
@@ -586,7 +587,8 @@ def _ragged_exact_model(rframe, oracle, batch, curvature_damping=None, geom=_MAN
         return bopt.local_model(geom, oracle, batch, (tuple(rframe[0]), tuple(rframe[1])), hessian='exact',
                                 curvature_damping=curvature_damping)
     return bopt.local_model(geom, oracle, batch, (rframe[0], rframe[2]), hessian='exact',
-                            curvature_damping=curvature_damping, frame=rframe)
+                            curvature_damping=curvature_damping, frame=rframe,
+                            centers=fvo.fv_centers_from_carrier_frame(rframe))
 
 
 def _pd(geom, ww, pp, data, order, block_weight=None):
@@ -628,8 +630,10 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
                     mg_sc = geom.project(uframe, _random_variation_sc(uframe, (), rng))
                     mg_r = [tuple(_ragged_slices(mg_sc[j], (), n, lambda c, j=j: _var_shapes(rframes[c])[j])[c]
                                   for j in range(2)) for c in range(n)]
-                    cd_u = geom.curvature_precompute(uframe, mg_sc, None, 1e-3)
-                    cd_r = [_MANIFOLD.curvature_precompute(rframes[c], mg_r[c], None, 1e-3) for c in range(n)]
+                    cd_u = geom.curvature_precompute(uframe, ufo.ufv_centers_from_carrier_frame(uframe), mg_sc, None,
+                                                     1e-3)
+                    cd_r = [_MANIFOLD.curvature_precompute(rframes[c], fvo.fv_centers_from_carrier_frame(rframes[c]),
+                                                           mg_r[c], None, 1e-3) for c in range(n)]
                     Zd = np.asarray(ut3c.ut3_to_dense(cd_u.z))
                     for c in range(n):
                         Zr = np.asarray(t3.TuckerTensorTrain(*cd_r[c].z).to_dense())
@@ -696,9 +700,10 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
         _points, rframes, uframe, _dims, _n = _case('d1 varying', 22)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, (uframe[5][0], uframe[5][2]))
         mg = geom.project(uframe, _random_variation_sc(uframe, (), rng))
-        self.assertIsNone(geom.curvature_precompute(uframe, mg, None, None))           # flat: d = 1
+        ucenters = ufo.ufv_centers_from_carrier_frame(uframe)
+        self.assertIsNone(geom.curvature_precompute(uframe, ucenters, mg, None, None))           # flat: d = 1
         with self.assertRaisesRegex(ValueError, 'curvature_damping must be >= 0'):
-            geom.curvature_precompute(uframe, mg, None, -1.0)
+            geom.curvature_precompute(uframe, ucenters, mg, None, -1.0)
         np.random.seed(23)
         x = t3.TuckerTensorTrain.randn((5, 5, 6), (2, 2, 2), (1, 2, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -706,24 +711,24 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
                      bgeo.UniformCorewiseGeometryOps.from_point(ux.data)):
             with self.subTest(shared=type(base).__name__):
                 shared = base.with_sharing((0, 0, 1))
-                f = shared.frame((ux.data[0], ux.data[1]))[0]
-                aux = shared.precompute(f)
+                f, c = shared.base_point((ux.data[0], ux.data[1]))
+                aux = shared.precompute(f, c)
                 v = (_random_variation_sc(f, (), rng) if len(f) == 6                   # corewise: the frame is the
                      else (rng.standard_normal(f[0].shape), rng.standard_normal(f[1].shape)))   # point: core directions
                 mg = shared.project(f, v, aux)
-                data = shared.curvature_precompute(f, mg, aux, None)
+                data = shared.curvature_precompute(f, c, mg, aux, None)
                 if isinstance(base, bgeo.UniformCorewiseGeometryOps):
                     self.assertEqual(data, ())
                     continue
                 self.assertIs(data.lift_factors.shared_data, aux)                     # the TIED lift, on the companion
                 self.assertEqual(len(data.lift_factors.tied_filters), 1)
-                again = shared.curvature_precompute(f, mg, None, None)                # aux=None: recomputed, equal
+                again = shared.curvature_precompute(f, c, mg, None, None)             # aux=None: recomputed, equal
                 self.assertTrue(np.array_equal(again.lift_factors.tied_filters[0], data.lift_factors.tied_filters[0]))
         cgeo = bgeo.UniformCorewiseGeometryOps.from_point(ux.data)
-        f = cgeo.frame((ux.data[0], ux.data[1]))[0]
-        self.assertEqual(cgeo.curvature_precompute(f, None, None, None), ())
+        f = cgeo.base_point((ux.data[0], ux.data[1]))[0]
+        self.assertEqual(cgeo.curvature_precompute(f, None, None, None, None), ())
         with self.assertRaisesRegex(ValueError, 'no effect on a corewise geometry'):
-            cgeo.curvature_precompute(f, None, None, 1e-6)
+            cgeo.curvature_precompute(f, None, None, None, 1e-6)
         v = (ux.data[0], ux.data[1])
         self.assertIs(cgeo.lift(f, v, ()), v)
         self.assertIs(cgeo.lift_transpose(f, v, ()), v)
@@ -1342,7 +1347,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                     _pts, rframes, uframe, groups, n = _shared_case(name, 68)
                     geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, (uframe[5][0], uframe[5][2]),
                                                                       _SH_CASES[name][1])
-                    aux = geom.precompute(uframe)
+                    aux = geom.precompute(uframe, ufo.ufv_centers_from_carrier_frame(uframe))
                     v = geom.project(uframe, _random_variation_sc(uframe, K, rng), aux)
                     shape = tuple(uframe[4])
                     vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
@@ -1464,7 +1469,7 @@ def _uniform_per_mode_twin(lm, cd):
     """The same uniform exact model with the UNTIED (per-mode) lift factors -- the mutation the tied lift exists to
     prevent (the uniform twin of test_curvature's ``_per_mode_twin``)."""
     data = lm.curvature.geometry_data
-    untied = dc.replace(data, lift_factors=ufo.ufv_lift_factors(lm.frame, ufo.ufv_centers_from_carrier_frame(lm.frame), cd))
+    untied = dc.replace(data, lift_factors=ufo.ufv_lift_factors(lm.frame, lm.centers, cd))
     return dc.replace(lm, curvature=bopt.CurvatureState(lm.curvature.misfit_gradient, untied))
 
 

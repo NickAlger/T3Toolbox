@@ -227,7 +227,8 @@ class TestAgainstDenseSums(unittest.TestCase):
                             self.assertEqual(np.shape(engine), np.shape(r_ref))
                             self.assertLess(relerr(engine, r_ref), 1e-12, 'engine')
                             for label, fr, b in calls:
-                                (rbs, ybs, f), _ = oracle.query(fr, b, ('r_block_sumsq', 'y_block_sumsq', 'f'))
+                                (rbs, ybs, f), _ = oracle.query(fr, b, ('r_block_sumsq', 'y_block_sumsq', 'f'),
+                                                                 centers=_centers.of(fr))
                                 self.assertEqual(np.shape(rbs), np.shape(r_ref), label)
                                 self.assertEqual(np.shape(ybs), np.shape(y_ref), label)
                                 self.assertLess(relerr(rbs, r_ref), 1e-12, label)
@@ -348,7 +349,7 @@ class TestTheScale(unittest.TestCase):
             scale = 6 / 2
             with self.subTest(kind=kind):
                 self.assertEqual(float(drawn.minibatch_scale), scale)
-                (rbs, ybs), _ = oracle.query(frame, drawn, ('r_block_sumsq', 'y_block_sumsq'))
+                (rbs, ybs), _ = oracle.query(frame, drawn, ('r_block_sumsq', 'y_block_sumsq'), centers=_centers.of(frame))
                 self.assertLess(relerr(rbs, scale * r_ref), 1e-12)
                 self.assertLess(relerr(ybs, scale * y_ref), 1e-12)
                 np.testing.assert_allclose(np.sqrt(np.asarray(rbs) / np.asarray(ybs)), np.sqrt(r_ref / y_ref),
