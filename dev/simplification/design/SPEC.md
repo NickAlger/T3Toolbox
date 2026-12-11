@@ -3,8 +3,9 @@
 _Revision 5, 2026-12-12: one document. It merges revision 4 (the typed design, decided 2026-12-09 to 2026-12-11) with
 the redesign (layouts, boundary arguments, segments; twelve decisions of 2026-12-12). Of this design only slice 1 is
 built (a guard and anchor tests). The plan and the build order are in `PLAN.html`. Everything here is decided or
-accepted by the maintainer except the lines marked **(M)**: calls made while merging, where the two documents did not
-say or did not agree. They are listed in `PLAN.html` for his confirmation._
+accepted by the maintainer, including the calls made while merging the two (the first table of `PLAN.html`,
+confirmed 2026-12-12), with one exception marked **(open)** in section 4.2: what `squash_tails` means on a frame and
+on a tangent._
 
 _Where things came from: revision 4 is this file at commit `522c7002`. The redesign proposal and its twelve decisions
 are `../redesign/REDESIGN.md` and `../redesign/REPORT.html`. How each decision was reached is in
@@ -133,7 +134,7 @@ A function whose result depends on how a boundary leg is treated takes `left_bou
 
 | Value | Meaning |
 |---|---|
-| `'ones'`, the default **(M: the spelling)** | the leg is closed with the ones vector, as everywhere today |
+| `'ones'`, the default | the leg is closed with the ones vector, as everywhere today |
 | an array of the leg's size | the leg is closed with that vector |
 | `None` | the leg is open: a leg of the tensor |
 
@@ -151,7 +152,7 @@ argument is `None`.
 |---|---|
 | closing a T3: `to_dense`, entries, apply, probe, the norm and inner product, about 85 public functions | the given vector takes the place of the ones. Today the ones are written by hand on 17 lines; the rest goes through `tt_squash_tails` (24 call sites), which takes the two vectors. `to_dense(squash_tails=False)` becomes `to_dense(left_boundary=None, right_boundary=None)` |
 | `+`, `−`, scaling, elementwise product, `sum_stack` | no arguments: they are operations on chains. A sum is a direct sum of chains. Closed, the sum needs the operands' closing vectors joined end to end, and a product their Kronecker product; with ones for all, that is ones. Open, a sum's legs are a direct sum |
-| a function that returns or compares chains: `to_t3` of a tangent or a base point, `retract`, `pushforward`, `consistency_residual`, `is_orthogonal`, the bare `coordinate_dot`, stacking, `reverse`, cut and join **(M)** | no arguments: the result keeps its legs, and the caller closes it |
+| a function that returns or compares chains: `to_t3` of a tangent or a base point, `retract`, `pushforward`, `consistency_residual`, `is_orthogonal`, the bare `coordinate_dot`, stacking, `reverse`, cut and join | no arguments: the result keeps its legs, and the caller closes it |
 | rank arithmetic (`compute_minimal_ranks` and 16 others; `minimal_ranks`, `tangent_space_dimension` of a frame) | only whether an end is open matters: the same two arguments, read for `None` |
 | truncation and orthogonalization (20 functions; the orthogonal representations) | a closed leg is squashed with its vector first, so the result has boundary size 1; an open leg is kept as a free leg |
 | a tangent's `to_dense`, and the sampling maps on a tangent | as for a T3, on the legs `rL[0]` and `rR[d]` |
@@ -171,9 +172,9 @@ Closing a wide leg with a vector is algebraic, and the coordinate metric cannot 
 |---|---|---|
 | `'ones'` (default) | right | raises; the message names `squash_tails` and `None` |
 | `None` | right | right: the metric of the open tensor |
-| an array **(M)** | raises: close the point first | raises: close the point first |
+| an array | raises: close the point first | raises: close the point first |
 
-With two operands (`project_ambient(frame, z)`, `transport(v, frame)`, `inner(u, v)`) **(M)**: with `'ones'` the
+With two operands (`project_ambient(frame, z)`, `transport(v, frame)`, `inner(u, v)`): with `'ones'` the
 frame's leg must have size 1, and a T3 operand's leg of any size is closed with ones, as it is everywhere; with
 `None` the leg is open on every operand and the sizes must agree.
 
@@ -181,8 +182,9 @@ frame's leg must have size 1, and a T3 operand's leg of any size is closed with 
 `randn`, `project_tied`; `pair`; `gauged`, `gauge_residual`, `is_gauged`; `allclose` on tangents and cotangents;
 `minimal_ranks`, `has_minimal_ranks`, `tangent_space_dimension` of a frame; the lift and the curvature.
 
-**The optimizers and the local model (M)** take no boundary arguments and require boundary legs of size 1 at their
-start, as today, where the first step of making a base point closes the legs.
+**The optimizers and the local model** take no boundary arguments and require boundary legs of size 1 at their
+start, as today, where the first step of making a base point closes the legs. Optimization may ask a lot of its
+input.
 
 ### 4.2 Closing is a tool
 
@@ -193,7 +195,7 @@ Contracting a closing vector into the end core of a frame keeps the tensor but b
 |---|---|
 | a T3 | `x.squash_tails(left_boundary=, right_boundary=)`: the contraction into the end cores, as today with ones |
 | a base point | `x.squash_tails(left_boundary=, right_boundary=)`: the base point of the closed T3 |
-| a tangent | `v.squash_tails(frame, left_boundary=, right_boundary=)`: the closed vector expressed at `frame`, the closed point's frame. A tangent does not carry its point, and the closed frame depends on the point, so the frame is an argument **(M)**. Exact: the closed vector lies in the tangent space at the closed point |
+| a tangent | `v.squash_tails(frame, left_boundary=, right_boundary=)`: the closed vector expressed at `frame`, the closed point's frame. A tangent does not carry its point, and the closed frame depends on the point, so the frame is an argument **(open: under discussion with the maintainer, with the row for a bare frame)**. Exact: the closed vector lies in the tangent space at the closed point |
 | a bare frame, a cotangent | not offered until needed |
 
 ## 5. Segments
@@ -232,7 +234,7 @@ for no more than its mathematics needs. In the tables, `(b)` marks a member that
 |---|---|
 | `d`, `shape`, `down_ranks`, `up_ranks`, `left_ranks`, `right_ranks`, `stack_shape`, `structure`, `coordinate_shapes`, `size`, `data_size` | `coordinate_shapes` is today's `variation_shapes` |
 | `data`, `to_jax`, `to_numpy`, `copy`, `contains_jax`, `__repr__`, `validate`, `save`, `load` | |
-| `orthogonality_residual`, `is_orthogonal` | every core of every store, each as section 2 defines; no boundary arguments. This is what the code checks today, minus the exemption of the end slots **(M: revision 4 said "as closed with ones")** |
+| `orthogonality_residual`, `is_orthogonal` | every core of every store, each as section 2 defines; no boundary arguments. This is what the code checks today, minus the exemption of the end slots. Decided 2026-12-12, replacing the ruling of 2026-12-10 that it answers for the network closed with ones |
 | `minimal_ranks`, `has_minimal_ranks`, `has_numerically_minimal_ranks`, `tangent_space_dimension` `(b)` | a frame determines its tangent space, for open legs or legs of size 1 |
 | `stack`, `unstack`, `reverse`, `segment`, `concatenate` | |
 | `allclose(other)` | the same cores. Today it asks "the same point in any gauge", which becomes `x.to_t3().allclose(y.to_t3())` on base points |
@@ -409,12 +411,14 @@ rank-continuation members (return `(frame, centers, …)`).
 
 `gradient` returns the covector `g`; `hessian(p)` takes a vector and returns the covector `H p`; the exact mode's
 operator has the same type. The model applies no projection: `J p` does not depend on the representative of `p`.
-The solver is conjugate gradients with the geometry's Riesz map in the preconditioner slot:
+The solver is preconditioned conjugate gradients, and the preconditioner is `Π`, applied as the geometry's Riesz map.
+Today's CG has no preconditioner argument and gains one:
 
     r = −g − H p   (covector);    z = riesz(r)   (vector);    α = ⟨r, z⟩ / ⟨H p, p⟩;    p ← z + β p
 
-One Riesz map per iteration. It computes the iterates of today's vanilla CG on the sandwiched system
-`Π H Π p = −Π g`, which is this system split-preconditioned by `Π = Q Qᵀ` (`Q` an orthonormal basis of the gauged
+One `Π` per iteration, where today's CG applies two. Today's CG is unpreconditioned and runs on the sandwiched system
+`Π H Π p = −Π g`; the preconditioned form computes the same iterates, so the trust-region test on `‖p‖` is unchanged.
+The sandwiched system is this system split-preconditioned by `Π = Q Qᵀ` (`Q` an orthonormal basis of the gauged
 subspace) and lifted back to arrays; checked on a dense model to 7e-16 at every iterate
 (`lanes/orch/check_cg_typing.py`). CG with no `Π` anywhere converges to the same tangent vector by another path: it
 is CG in another metric. The other optimizers apply `riesz` to the gradient where they need a direction.
