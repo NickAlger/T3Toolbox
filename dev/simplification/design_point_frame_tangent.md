@@ -605,3 +605,14 @@ four classes; `to_dense(squash_tails=False)` and the same keyword on the orthogo
 spellings of an open leg and are replaced by the two arguments; the frame's own consistency residual goes, as
 revision 4 said (the scout's suggestion to keep it with a new meaning serves no function of the design). The earlier
 wrong answers of the README are assigned to the slices that fix them (the specification's section 14).
+
+The maintainer confirmed merge calls 1, 2, 3, 4 and 6 the same day (on 3, overruling his ruling of 2026-12-10; on 6:
+"optimization is allowed to make quite strong requirements"). On 5 he raised that the two bases may differ in size at
+a boundary bond, so closing a frame seems to need four vectors, and asked what squashing a frame most naturally
+means. The answer proposed (`design/PLAN.html`, "Open: what squashing means on a frame"): the product of the block
+cores is `[[Lc, T], [0, Rc]]`; a tangent has only the legs `rL[0]` and `rR[d]`; so `squash_tails(a, b)` is the
+contraction of two vectors into the cores carrying those legs, the same algebraic meaning on a T3, a frame, a base
+point and a tangent, with the far legs untouched and the return to an orthonormal frame left to existing tools. That
+would change decision 5. Awaiting his ruling. He also asked that the plan say plainly that the Newton system is
+solved by CG preconditioned by `Π`; it did, and the wording was made unmistakable (today's CG has no preconditioner
+argument and gains one).
