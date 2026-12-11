@@ -28,61 +28,72 @@ nav a { margin-right: 1rem; }
 <main>
 
 <h1>Frame, base point, tangent, cotangent, geometry: the design and the plan</h1>
-<p class="meta">For Nick. 2026-12-09. The complete design you asked for, where every class, method and function
-lives, and the order to build it in. Nothing in the library has been changed.</p>
+<p class="meta">For Nick. 2026-12-11, final form. The design as decided over 2026-12-09 to 2026-12-11, where every
+class, method and function lives, and the order to build it in. Nothing in the library has been changed.</p>
 
-<p class="ask"><strong>What I need from you:</strong> the eight open decisions in the <a href="#decisions">last table</a> (decision 4 is settled).
-Decision 1 is a place where the code contradicted something we expected in the session. Decision 2 was revised on
-2026-12-09 after your question about the engine: see <a href="#engine">the engine section</a>. The rest of the page
-is for reading. No code is built until you have reviewed it.</p>
+<p class="ask"><strong>What I need from you:</strong> nothing: this page is for reading. No decision is open, and you
+accepted the calls in the table <a href="#calls">"Calls I made on your behalf"</a> on 2026-12-11. Building starts
+with slice 1 when you say so.</p>
 
 <nav>
 <a href="#nouns">The nouns</a>
 <a href="#user">What a user sees</a>
 <a href="#homes">Where things live</a>
-<a href="#found">What the code said</a>
+<a href="#types">The types</a>
+<a href="#boundary">The boundary</a>
 <a href="#engine">The engine</a>
 <a href="#build">Build order</a>
-<a href="#docstrings">Docstrings</a>
 <a href="#risks">Risks</a>
 <a href="#decisions">Decisions</a>
+<a href="#calls">My calls</a>
 </nav>
 
 <h2>Summary</h2>
-<p>I wrote the design as a specification, then had six agents apply it to the code member by member, one area each,
-with the instruction to report where it does not fit. They mapped over 700 members and reported about 90 gaps. I ruled
-on each; the specification is now at revision 2 (<a href="SPEC.md">SPEC.md</a>, 245 lines, the precise version of
-this page). Their reports are in <a href="lanes/">lanes/</a>.</p>
-<p>The session's decisions survived contact with the code. Three things changed: a shared geometry needs the point
-where we had given it only a frame; the rank tuples should keep the library's bond numbering; and the sampling engine, which
-leans on the carriers in three places today, is restated on the frame's own stores. Both
-uniform wrong answers we recorded earlier become correct under the boundary rule with no other change.</p>
+<p>The design separates four things the library holds together today: a frame (orthonormal cores, no part of the
+point), the point's centers, vectors, and covectors. A frame's left and right stores hold <code>d − 1</code> cores,
+paired by edge. Everything attached to a site's left or right leg is indexed by that site: ranks, masks, and the
+sampling engine's environments. Preconditions belong to functions, not to data: a frame need not be orthonormal, a
+tangent or cotangent may hold any coordinates, and boundary legs may have any size.</p>
+<p>The precise version is <a href="SPEC.md">SPEC.md</a> (revision 4). The record of how each decision was reached is
+<a href="../design_point_frame_tangent.md">design_point_frame_tangent.md</a>. Six agents applied an earlier revision
+to the code member by member; their reports, with every site that indexes a left or right store, are in
+<a href="lanes/">lanes/</a>. Several decisions were made after those reports, so the reports are a map of the code,
+not of the final design.</p>
 
 <h2 id="nouns">The nouns and their data</h2>
 <pre><code>site        0          1          2      ...     d-1
-bond    0       1          2          3      ...  d-1      d        (sizes 1 at bonds 0 and d)
 edge            e=0        e=1        e=2    ...  e=d-2
 
         L[0] | R[0]   L[1] | R[1]   L[2] | R[2]            L[e]: left core at site e
                                                            R[e]: right core at site e+1
-D[i], U[i], and the coordinate slots V[i], H[i]: one per site, i = 0 .. d-1</code></pre>
+D[i], U[i], and the coordinate slots V[i], H[i]: one per site, i = 0 .. d-1
+
+ranks, indexed by site:
+    left_ranks[i]  = size of the left  leg of the hole at site i        i = 0 .. d-1
+    right_ranks[i] = size of the right leg of the hole at site i
+
+    H[i], U[i] : (left_ranks[i],  n[i],      right_ranks[i])
+    L[e]       : (left_ranks[e],  nD[e],     left_ranks[e+1])
+    R[e]       : (right_ranks[e], nD[e+1],   right_ranks[e+1])
+
+    left_ranks[0] and right_ranks[d-1] are the boundary legs: any size, closed with ones as in a T3</code></pre>
 <table>
 <thead><tr><th>Noun</th><th>Class</th><th>Data</th><th>What it is</th></tr></thead>
 <tbody>
-<tr><td>frame</td><td><code>T3Frame</code></td><td><code>(D, U, L, R)</code>; <code>L</code>, <code>R</code> hold <code>d − 1</code> cores, paired by edge</td><td>orthonormal cores only; no part of the point</td></tr>
+<tr><td>frame</td><td><code>T3Frame</code></td><td><code>(D, U, L, R)</code>; <code>L</code>, <code>R</code> hold <code>d − 1</code> cores</td><td>cores only; no part of the point</td></tr>
 <tr><td>centers</td><td>none, plain arrays</td><td><code>(Vc, Hc)</code>, <code>2d</code> arrays</td><td>each, alone in its slot, is the point</td></tr>
 <tr><td>base point</td><td><code>T3BasePoint</code></td><td><code>(frame, centers)</code></td><td>the point together with its frame</td></tr>
 <tr><td>coordinates</td><td>none, plain arrays</td><td><code>(V, H)</code>, leading axes <code>K + C</code></td><td>arrays in a frame's slots; today "variations"</td></tr>
-<tr><td>tangent</td><td><code>T3Tangent</code></td><td><code>(frame, coordinates)</code></td><td>a vector; any coordinates; no base point</td></tr>
-<tr><td>cotangent</td><td><code>T3Cotangent</code></td><td><code>(frame, coordinates)</code></td><td>a covector</td></tr>
+<tr><td>tangent</td><td><code>T3Tangent</code></td><td><code>(frame, coordinates)</code></td><td>a vector. Any coordinates; equal up to a gauge direction. No base point.</td></tr>
+<tr><td>cotangent</td><td><code>T3Cotangent</code></td><td><code>(frame, coordinates)</code></td><td>a covector. Any coordinates; they act on the gauged coordinates of a vector.</td></tr>
 <tr><td>corewise vector, covector</td><td><code>T3CorewiseTangent</code>, <code>T3CorewiseCotangent</code></td><td><code>(dB, dG)</code>, core-shaped</td><td>no frame, no base point</td></tr>
-<tr><td>geometry</td><td><code>ManifoldGeometry</code>, <code>CorewiseGeometry</code></td><td>one field: <code>sharing</code></td><td><code>MANIFOLD</code>, <code>COREWISE</code> serve ragged and uniform data, one layer per call</td></tr>
+<tr><td>geometry</td><td><code>ManifoldGeometry</code>, <code>SharedManifoldGeometry</code>, <code>CorewiseGeometry</code></td><td>the shared one holds the partition of the modes</td><td><code>MANIFOLD</code>, <code>shared(MANIFOLD, s)</code>, <code>COREWISE</code>; each serves ragged and uniform data, one layer per call</td></tr>
 </tbody>
 </table>
-<p>Against today's frame exactly one index moves: <strong>the new <code>R[e]</code> is the old
-<code>R[e+1]</code></strong>. The old <code>L[d−1]</code> and <code>R[0]</code> were <code>Hc[d−1]</code> and
-<code>Hc[0]</code>, bitwise (checked in both layers), so nothing is lost: they are in the centers. The uniform layer
-has the same nouns with a <code>U</code> prefix; its coordinates are bare supercores whose masks are the frame's.</p>
+<p>Against today's frame: the old <code>L[d−1]</code> and <code>R[0]</code> were <code>Hc[d−1]</code> and
+<code>Hc[0]</code>, bitwise (checked in both layers), and are now only in the centers; the new <code>R[e]</code> is
+the old <code>R[e+1]</code>. The uniform layer has the same nouns with a <code>U</code> prefix; its coordinates are
+bare supercores whose masks are the frame's, as stored.</p>
 
 <h2 id="user">What a user sees</h2>
 <table>
@@ -101,7 +112,7 @@ shared_manifold(s).project(g)</code></pre></td>
 <td><pre><code>p = MANIFOLD.base_point(x)       # T3BasePoint
 g = p.frame.probe_transpose(ww, c)
                                  # T3Cotangent
-v = MANIFOLD.riesz(p, g)         # T3Tangent
+v = MANIFOLD.riesz(g)            # T3Tangent
 s = MANIFOLD.inner(v, w)         # gauges; no precondition
 y = MANIFOLD.retract(p, v)
 t = (p.as_tangent() + v).to_t3()
@@ -111,62 +122,97 @@ shared(MANIFOLD, s).riesz(p, g)</code></pre></td></tr>
 </tbody>
 </table>
 <p>A covector cannot be converted to a tensor, added to a vector, or retracted along: the class has no such members.
-<code>g.pair(v)</code> is the pairing. Code that only switches the geometry runs for both:
-<code>p = geom.base_point(x); v = geom.randn(p); y = geom.retract(p, v)</code>, since
-<code>COREWISE.base_point(x)</code> is <code>x</code>.</p>
+<code>g.pair(v)</code> applies it to a vector. "Projecting" a tangent has no spelling: a vector is re-expressed with
+<code>gauged()</code>, and only a covector goes through <code>riesz</code>.</p>
 
 <h2 id="homes">Where each operation lives</h2>
-<p>The principle from the session: what the data determines is on the data; a choice of structure is on the geometry.
-One refinement from the code: a geometry method takes the base point wherever the answer depends on the point.</p>
+<p>What the data determines is on the data; a choice of structure is on the geometry. A function asks for no more
+than its mathematics needs: on the unshared manifold a frame determines the tangent space, so only the retraction
+asks for the point. The manifold with tied Tucker factors is a different manifold, whose tangent space depends on the
+point, and it has a class of its own.</p>
 <table>
 <thead><tr><th>Home</th><th>Operations</th></tr></thead>
 <tbody>
-<tr><td><code>T3Frame</code></td><td>sizes and ranks; <code>is_orthogonal</code>; <code>minimal_ranks</code>, <code>tangent_space_dimension</code>; stack, unstack, reverse; <code>allclose</code> (same cores); the three transposes <code>Jᵀ: Y → T*</code>, returning a cotangent</td></tr>
-<tr><td><code>T3BasePoint</code></td><td><code>to_t3</code>; <code>as_tangent</code>; <code>consistency_residual</code>; <code>padded</code>; stack, unstack, reverse</td></tr>
-<tr><td><code>T3Tangent</code></td><td>sum, multiple; <code>to_t3</code>, <code>to_dense</code>; <code>gauged</code>, <code>is_gauged</code>; <code>coordinate_dot</code>, <code>coordinate_norm</code>; <code>allclose</code> (compares vectors); <code>probe</code>, <code>apply</code>, <code>entries</code> (<code>J: T → Y*</code>); <code>zeros</code>, <code>unit</code>, <code>randn</code>, vectors, stacks</td></tr>
-<tr><td><code>T3Cotangent</code></td><td>sum, multiple; <code>pair(v)</code>; <code>allclose</code> (coordinates); the same constructors and stacks</td></tr>
-<tr><td>geometry</td><td><code>base_point(x)</code>; <code>riesz(x, g)</code>; <code>inner(u, v)</code>, <code>norm(v)</code>; <code>retract(x, v)</code>; <code>project_ambient(x, z)</code>; <code>transport(v, x_new)</code>; <code>randn(x, K)</code>; the shared companion</td></tr>
+<tr><td><code>T3Frame</code></td><td>sizes and ranks; <code>is_orthogonal</code>; <code>minimal_ranks</code>, <code>tangent_space_dimension</code>; stack, unstack, reverse; <code>squash_tails</code>; <code>allclose</code> (same cores); the three transposes <code>Jᵀ: Y → T*</code>, returning a cotangent; <code>random_orthogonal</code></td></tr>
+<tr><td><code>T3BasePoint</code></td><td><code>to_t3</code>; <code>as_tangent</code>; <code>consistency_residual</code>; <code>padded</code>; <code>squash_tails</code>; stack, unstack, reverse</td></tr>
+<tr><td><code>T3Tangent</code></td><td>sum, multiple; <code>to_t3</code>, <code>to_dense</code>; <code>gauged</code>, <code>is_gauged</code>; <code>squash_tails</code>; <code>coordinate_dot</code>, <code>coordinate_norm</code>; <code>allclose</code> (compares vectors); <code>probe</code>, <code>apply</code>, <code>entries</code> (<code>J: T → Y*</code>); <code>zeros</code>, <code>unit</code>, vectors, stacks</td></tr>
+<tr><td><code>T3Cotangent</code></td><td>sum, multiple; <code>pair(v)</code> (gauges <code>v</code>); <code>coordinate_dot</code>; <code>allclose</code> (compares covectors); <code>squash_tails</code>; the same constructors and stacks</td></tr>
+<tr><td><code>MANIFOLD</code></td><td><code>base_point(x)</code>; <code>riesz(g)</code>; <code>inner(u, v)</code>, <code>norm(v)</code>; <code>retract(x, v)</code>; <code>project_ambient(frame, z)</code>; <code>transport(v, frame)</code>; <code>randn(frame, K, entrywise=False)</code></td></tr>
+<tr><td><code>shared(MANIFOLD, s)</code></td><td>the same operations on the tied manifold, taking the base point where the unshared ones take a frame: <code>riesz(x, g)</code>, <code>project_ambient(x, z)</code>, <code>transport(v, x_new)</code>, <code>randn(x, K)</code>; and <code>project_tied(x, v)</code>, the orthogonal projection of a tangent onto the tied tangent space; the shared companion</td></tr>
+<tr><td><code>COREWISE</code></td><td><code>base_point(x)</code> (the point itself); <code>riesz(g)</code> (the identity; the group mean when shared); <code>inner</code>, <code>norm</code>; <code>retract(x, v)</code>; <code>randn(x, K)</code></td></tr>
 <tr><td><code>TuckerTensorTrain</code></td><td>the nine corewise sampling methods, typed with the corewise classes; new <code>x.pushforward(v)</code>: the sum of the <code>2d</code> one-core-switched T3s</td></tr>
 <tr><td>backend algebra</td><td>plain data, as now: <code>fv_*</code> on a frame or a frame and centers; <code>tv_*</code> on a frame and coordinates. The point is passed as <code>centers</code> wherever it is needed.</td></tr>
-<tr><td>backend geometry</td><td>four classes as now (the optimizer's state is raw arrays). Members renamed to match (<code>base_point</code>, <code>riesz</code>, new <code>gauged</code>); those that dug the point out of the frame take <code>centers</code>.</td></tr>
+<tr><td>backend geometry</td><td>four classes as now (the optimizer's state is raw arrays). Members renamed to match (<code>base_point</code>, <code>riesz</code>); those that dug the point out of the frame take <code>centers</code>.</td></tr>
 </tbody>
 </table>
-<p>Leaves: <code>T3Variations</code> and its uniform twins; <code>SharedGeometry</code>, <code>UNIFORM_MANIFOLD</code>,
-<code>UNIFORM_COREWISE</code>; <code>include_shift=</code>; <code>squash_tails=</code> on the orthogonal
-representations; the recorded gauge scale; the <code>(B, G, G, G)</code> corewise frame; the identity lookups joining
-the frontend and backend geometries in <code>fitting.py</code>. The full table with each replacement is
-<a href="SPEC.md">SPEC.md</a> section 9.</p>
+<p>What leaves, with each replacement, is <a href="SPEC.md">SPEC.md</a> section 9: <code>T3Variations</code> and its
+uniform twins; <code>SharedGeometry</code>, <code>UNIFORM_MANIFOLD</code>, <code>UNIFORM_COREWISE</code>;
+<code>include_shift=</code>; the recorded gauge scale; the <code>(B, G, G, G)</code> corewise frame; the lookups
+joining the frontend and backend geometries in <code>fitting.py</code>; the aliases you struck.</p>
 
-<h2 id="found">What the code said</h2>
+<h2 id="types">The types</h2>
+<h3>One array operation, several typed roles</h3>
+<p>Coordinate arrays have two projections onto the gauged ones: <code>Π</code>, orthogonal, and <code>P</code>,
+oblique along the gauge directions. Vectors are arrays up to a gauge direction, and <code>P</code> is the identity
+map on them. Covectors are arrays up to something orthogonal to the gauged subspace, and <code>Π</code> is the Riesz
+map on them.</p>
 <table>
-<thead><tr><th>Finding</th><th>What it means</th><th>What I did</th></tr></thead>
+<thead><tr><th>Typed operation</th><th>Domain → range</th><th>Array operation</th><th>Home</th></tr></thead>
 <tbody>
-<tr><td><strong>A shared geometry needs the point.</strong> With tied Tucker factors the tangent space is <code>{V_i = S_iᵀ Ḋ}</code> with <code>S_iᵀ = ⟨U_i, Hc_i⟩</code>: two points with one frame have different tied subspaces. Found independently by two lanes; today it is hidden because the frame carries the point.</td><td><code>riesz(g)</code>, <code>randn(frame)</code>, <code>project_ambient(frame, z)</code>, <code>transport(v, frame)</code> cannot be computed from a frame when sharing is set.</td><td>These take the base point, as <code>retract</code> does. Decision 1.</td></tr>
-<tr><td><strong>The engine leans on the carriers in three places.</strong> <code>mu</code> and <code>nu</code> each have an end entry computed through a carrier; the dot sweeps multiply a carrier by zero; and about 20 rows read the store <code>L</code> meaning the point's cores.</td><td>None of the three is a need for a left or right core the frame lacks. Two are junk, one is the point under the wrong name.</td><td>The engine is restated on the frame's own stores, with the point's cores as a store of their own. <a href="#engine">Next section</a>; decision 2.</td></tr>
-<tr><td><strong>Two bond numberings.</strong> I had written rank tuples of length <code>d − 1</code>. Everything else in the library takes TT ranks of length <code>d + 1</code>.</td><td>The off-by-one would move from the stores into every rank index (about 60 extra sites in the padded frames alone).</td><td><code>left_ranks</code>, <code>right_ranks</code> and the uniform masks stay bond-indexed, length <code>d + 1</code>, with 1 (one real slot) at both ends. Every shape formula is then today's.</td></tr>
-<tr><td><strong>The local model applies the orthogonal projection to its input vector</strong> (in <code>hvp</code>, <code>jacobian</code>, the quadratics, the regularizer).</td><td>That is the Riesz map applied to a vector: right on gauged input, a different vector otherwise.</td><td>Inputs go through the gauge map that keeps the vector. Same cost; same numbers on gauged input. Decision 6.</td></tr>
-<tr><td><strong>Simpler than today, confirmed numerically:</strong> the center and lift factors are one local contraction each (<code>S_iᵀ = ⟨U_i, Hc_i⟩</code>, <code>T_e = ⟨L_e, Hc_e⟩</code>), no zipper; the lift depends on the point only through <code>Hc[d−1]</code>; today's frame consistency residual is one term of the centers residual; slot shapes are read off <code>U</code> with no boundary case.</td><td colspan="2">Agreement with today's values to 5e-12 or better on a random T3 with all sizes different (<code>lanes/m3/check_m3.py</code>, re-run by me).</td></tr>
-<tr><td><strong>Both recorded uniform wrong answers become correct</strong> under the boundary rule with no further change (the shifted tensor with tails; the lift's pass-through).</td><td colspan="2">No test in the suite would have caught either: every such test uses boundary rank 1.</td></tr>
-<tr><td><strong>Wrong indices on a <code>d − 1</code> store fail silently</strong> in four ways: at <code>d = 2</code> a one-slice store broadcasts against a <code>d</code>-slice array (numpy, jax and <code>contract</code>); the ragged scan and map take their length from the first operand and drop the rest; <code>zip</code> truncates; jax raises where numpy does not.</td><td>Your stated main worry, made concrete. The lanes list 202 sites in the library and 186 test lines that index a left or right store.</td><td>The first slice adds a length check to the ragged scan and map, and tests at <code>d = 1</code>, <code>d = 2</code> and <code>d ≥ 3</code> with neighbouring ranks different. The carriers are removed in two steps (below).</td></tr>
-<tr><td><strong>The equality audit you asked for.</strong> 585 comparisons read. About 135 are already gauge-independent, 75 compare vectors, 150 compare stored arrays.</td><td>Three pass for a reason the test does not state: <code>test_dispatch.py:3385</code> (numpy and jax happen to choose the same signs), <code>test_uniform_manifold.py:278</code> and <code>:283</code>.</td><td>In the slice that changes <code>allclose</code>. About 50 sites build a "tangent" from the centers; 45 mean "any tangent".</td></tr>
+<tr><td>Riesz map</td><td><code>T* → T</code></td><td><code>Π</code> on a covector's coordinates</td><td><code>riesz</code></td></tr>
+<tr><td>ambient projection</td><td><code>E → T</code></td><td>restrict to a covector, then <code>Π</code></td><td><code>project_ambient</code></td></tr>
+<tr><td>standard normal tangent</td><td><code>→ T</code></td><td><code>Π</code> of white noise</td><td><code>randn</code></td></tr>
+<tr><td>the same vector, gauged</td><td><code>T → T</code>, the identity</td><td><code>P</code>, not <code>Π</code></td><td><code>T3Tangent.gauged()</code></td></tr>
+<tr><td>nearest tied vector</td><td><code>T → T_tied</code></td><td>gauge, then the existing tied least-squares pass</td><td><code>project_tied</code></td></tr>
+<tr><td>"project a tangent" with <code>Π</code></td><td><code>T → T</code></td><td><code>Π</code> on a vector's coordinates</td><td>not offered: another vector unless already gauged</td></tr>
+<tr><td>nearest gauged coordinates</td><td>arrays → arrays</td><td><code>Π</code></td><td>backend <code>tv_orthogonal_gauge_projection</code></td></tr>
 </tbody>
 </table>
+<p>Entrywise random coordinates are the standard Gaussian covector, and <code>MANIFOLD.randn</code> is its Riesz
+image. Read as a vector the same arrays are a tangent with a non-standard distribution, which is what
+<code>entrywise=True</code> returns.</p>
 
-<h2 id="engine">The sampling engine on the frame's own stores</h2>
-<p>The lane that mapped the engine recommended keeping chains of <code>d</code> cores inside it, assembled at entry,
-and I first passed that on. It kept the variables' types, and with them three things that have no mathematical
-meaning. This is what each is, and what replaces it.</p>
+<h3>The Newton system and its solver</h3>
+<pre><code>H p = -g,     H = Jᵀ M J : T -> T*  (symmetric),     g = Jᵀ M r  in T*
+
+CG, with the Riesz map in the preconditioner slot:
+    r = -g - H p        covector
+    z = riesz(r)        vector: the one use of the metric per iteration
+    α = &lt;r, z&gt; / &lt;H p, p&gt;,     p &lt;- z + β p</code></pre>
+<p>The local model returns covectors (<code>gradient</code>, <code>hessian(p)</code>) and needs no metric. This
+computes the iterates of today's vanilla CG on the sandwiched system <code>Π H Π p = −Π g</code>, which is the same
+system split-preconditioned by <code>Π = Q Qᵀ</code> and lifted back to arrays. Checked on a dense model to 7e-16 at
+every iterate (<code>lanes/orch/check_cg_typing.py</code>). One projection per iteration in place of two.</p>
+
+<h2 id="boundary">The boundary</h2>
+<p>Boundary legs may have any size. Needing size 1 is a structural precondition of the functions below: it raises in
+every mode, and the message names <code>squash_tails()</code>. The table is by reasoning so far; the first slice
+tests every entry on frames with tails, in both layers.</p>
 <table>
-<thead><tr><th>Today</th><th>What it is</th><th>Under the design</th></tr></thead>
+<thead><tr><th>Works at any boundary size</th><th>Needs boundary size 1</th></tr></thead>
 <tbody>
-<tr><td><code>nu</code> at bond 0</td><td>the whole point contracted from the right, through <code>R[0]</code>. No row of any kind reads it.</td><td>gone</td></tr>
-<tr><td><code>mu</code> at bond <code>d</code></td><td>the whole point contracted, through <code>L[d−1]</code>. Read only as the apply and entries kinds' <code>z</code>.</td><td><code>z = mu[d−1] · Hc[d−1] · xi[d−1]</code>: the last center in its slot</td></tr>
-<tr><td>the dot sweeps read <code>R</code> at site 0 and <code>L</code> at site <code>d−1</code></td><td>each sweep is written as one uniform step from a zero start, so its first step multiplies the carrier by zero</td><td>the first step is the source term alone; the sweep then runs over the <code>d − 1</code> cores of its store</td></tr>
-<tr><td>about 20 rows read <code>L</code> meaning the point (<code>nu_L</code>, <code>eta_D</code>, the raw and curvature rows)</td><td>the point's left-canonical TT cores <code>L[0], …, L[d−2], Hc[d−1]</code>: a real chain of <code>d</code> cores, but not the frame's left store</td><td>a store of its own, formed from the frame and the centers; those rows then visibly need the point</td></tr>
+<tr><td><code>+</code>, <code>−</code>, scaling; <code>to_t3</code>, <code>to_dense</code>; <code>probe</code>, <code>apply</code>, <code>entries</code> and their transposes; <code>coordinate_dot</code>; stacking, <code>reverse</code>, persistence; <code>squash_tails</code>; <code>is_orthogonal</code> (it answers for the network as closed with ones)</td><td><code>inner</code>, <code>norm</code>, <code>riesz</code>, <code>project_ambient</code>, <code>transport</code>, <code>randn</code>, <code>project_tied</code>; <code>pair</code>; <code>gauged</code>, <code>is_gauged</code>; <code>allclose</code> on tangents and cotangents; the lift and the curvature</td></tr>
 </tbody>
 </table>
-<p>With the junk entries gone, every environment variable has <code>d</code> entries and can be indexed by the site it
-is the environment of:</p>
+<p>The orthogonal representations always return boundary size 1, since squashing is the first step of the sweep. A
+vector's squash sums over the tail and a covector's averages, so that the pairing is kept.</p>
+
+<h2 id="engine">The sampling engine</h2>
+<p>Today the engine leans on the carriers in three places: <code>mu</code> and <code>nu</code> each have an end
+entry computed through one; the dot sweeps multiply one by zero; and the frame's left store doubles as the base
+point's TT cores. Under the design every environment is indexed by the site it is the environment of, on a T3 and on
+a frame alike, with <code>d</code> entries, and no variable means two things.</p>
+<table>
+<thead><tr><th>Call</th><th>Left sweep</th><th>Right sweep</th><th>Site rows</th></tr></thead>
+<tbody>
+<tr><td>a T3 with TT cores <code>G</code></td><td><code>G-G-G-()</code></td><td><code>()-G-G-G</code></td><td><code>G</code> at every site</td></tr>
+<tr><td>a tangent at a frame</td><td><code>L-L-L-()</code></td><td><code>()-R-R-R</code></td><td><code>U</code>, <code>D</code> and the coordinates</td></tr>
+<tr><td>the base point treated as a T3</td><td><code>L-L-L-()</code>, the frame's own</td><td><code>()-L-L-H</code></td><td><code>L-L-L-H</code></td></tr>
+</tbody>
+</table>
+<p>The last row is not a new store. The base point as a T3, <code>x.to_t3()</code>, has TT cores
+<code>L-L-L-H</code> (the left cores, then the last center), and the engine slices it as it slices any T3. Those rows
+serve the exact Hessian. Whether that query should become a T3 call of its own is left for later.</p>
 <pre><code>mu[0] = 1          mu[i+1] = mu[i] · L[i] · xi[i]            # over the d-1 left cores
 nu[d-1] = 1        nu[i-1] = R[i-1] · xi[i] · nu[i]          # over the d-1 right cores
 eta[i] = mu[i] · U[i] · nu[i]                                # today: mu[i] · U[i] · nu[i+1]
@@ -175,114 +221,134 @@ s[i] = mu[i] · (H[i] · xi[i] + U[i] · xi_U_dot[i])           # the slot's own
 mu_R_dot[0] = 0    mu_R_dot[1] = s[0]                        # site 0 has no right core
                    mu_R_dot[i+1] = mu_R_dot[i] · R[i-1] · xi[i] + s[i]
 
-z  (apply, entries) = mu[d-1] · Hc[d-1] · xi[d-1]
+z  (probe)          = eta[i] · Vc[i]
+z  (apply, entries) = mu[d-1] · Hc[d-1] · xi[d-1]            # a center in its slot
 Jp (apply, entries) = mu_R_dot[d-1] · R[d-2] · xi[d-1] + s[d-1]</code></pre>
-<p>I checked these against dense computations on a random T3 with all sizes different
-(<code>lanes/orch/check_engine_restated.py</code>): <code>Jp</code> both ways to 4e-15; <code>z</code> to 3e-12 on a
-tensor of norm 1,400, and the same for every one of the <code>2d</code> centers in its slot; the new <code>mu</code>
-is today's <code>mu[:d]</code> bitwise. A corewise call has the same shape: left store <code>G[:d−1]</code>, right
-store <code>G[1:]</code>, closing core <code>G[d−1]</code>, with the point's tails as the sweeps' start values. I had
-written on this page that <code>mu</code> would have two lengths by call type; that was wrong.</p>
-<p>The cost, by the lane's estimate, is 250 to 350 lines in the engine beyond the plumbing of <code>centers=</code>,
-and it is where the off-by-one risk concentrates. Four public variables change type (<code>mu</code>,
-<code>nu</code>, <code>mu_tilde</code>, <code>nu_tilde</code>). Because the engine is a declared language, its new
-graph table is written out for you to read before the engine is changed.</p>
+<p>A <code>1</code> at an end is the ones vector of that boundary leg, on every kind of call. Checked against dense
+computations on a random T3 with all sizes different (<code>lanes/orch/check_engine_restated.py</code>):
+<code>Jp</code> to 4e-15; <code>z</code> to 3e-12 on a tensor of norm 1,400, for every one of the <code>2d</code>
+centers; the new <code>mu</code> is today's <code>mu[:d]</code> bitwise. The engine is a declared language and
+public variables change type, so its new graph table is written out for you before the engine is changed.</p>
+
+<h2>What the mapping found</h2>
+<table>
+<thead><tr><th>Finding</th><th>What it led to</th></tr></thead>
+<tbody>
+<tr><td>With tied Tucker factors the tangent space is <code>{V_i = S_iᵀ Ḋ}</code>, <code>S_iᵀ = ⟨U_i, Hc_i⟩</code>: two points with one frame have different tied subspaces. Today that is hidden because the frame carries the point.</td><td>the shared manifold geometry as a class of its own</td></tr>
+<tr><td>The center and lift factors are one local contraction each (<code>S_iᵀ = ⟨U_i, Hc_i⟩</code>, <code>T_e = ⟨L_e, Hc_e⟩</code>), no zipper. The lift depends on the point only through <code>Hc[d−1]</code>. Today's frame consistency residual is one term of the centers residual. Slot shapes are read off <code>U</code> with no boundary case. Agreement with today's values to 5e-12 or better (<code>lanes/m3/check_m3.py</code>).</td><td>simpler backend algebra than today</td></tr>
+<tr><td>A wrong index on a <code>d − 1</code> store fails silently in four ways: at <code>d = 2</code> a one-slice store broadcasts against a <code>d</code>-slice array (numpy, jax and <code>contract</code>); the ragged scan and map take their length from the first operand and drop the rest; <code>zip</code> truncates; jax raises where numpy does not. The lanes list 202 library sites and 186 test lines that index a left or right store.</td><td>a length check in the ragged scan and map; tests at <code>d = 1, 2</code> and <code>≥ 3</code> with neighbouring ranks different; the carriers removed in steps</td></tr>
+<tr><td>Both uniform wrong answers recorded earlier are code that assumed one real slot on the boundary. No test in the suite would have caught either.</td><td>slice 1's tests on tails; real fixes, since tails stay allowed</td></tr>
+<tr><td>The equality audit: 585 comparisons read. About 135 are already gauge-independent, 75 compare vectors, 150 compare stored arrays. Three pass for a reason the test does not state (<code>test_dispatch.py:3385</code>, <code>test_uniform_manifold.py:278</code> and <code>:283</code>). About 50 sites build a "tangent" from the centers; 45 mean "any tangent".</td><td>rewritten for what each means, in the slice that changes <code>allclose</code></td></tr>
+</tbody>
+</table>
 
 <h2 id="build">Build order</h2>
-<p>Each slice ends with the affected tests and the how-do-I programs passing. The carriers are removed in two steps so
+<p>Each slice ends with the affected tests and the how-do-I programs passing. The carriers are removed in steps, so
 that the change of meaning and the change of index are never in one commit.</p>
 <table>
 <thead><tr><th>#</th><th>Slice</th><th>What changes</th><th>The independent check</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Guards and anchors</td><td>A length check in the ragged scan and map. New dense-ground-truth tests of frames, tangents, the retraction and the lift at <code>d = 1, 2, 4</code>, all sizes different, on points with tails.</td><td>The tests that are right today pass; the recorded wrong answers fail and are marked as such.</td></tr>
-<tr><td>2</td><td>The engine on the frame's own stores</td><td>The graph table first, for your review. Then the engine: <code>centers=</code> replaces <code>Vc=</code>; the point's cores as their own store; environments indexed by site; no entry through a carrier. The dense reference is rewritten to the same definitions. The frame's layout is still today's: the engine takes <code>L[:d−1]</code> and <code>R[1:]</code> of it.</td><td>Every output against <strong>today's engine</strong> on the same frames (the new <code>mu</code> is the old <code>mu[:d]</code>, the new <code>nu</code> the old <code>nu[1:]</code>, everything else equal), and against the dense reference. Junk in the two carriers changes nothing.</td></tr>
+<tr><td>1</td><td>Guards and anchors</td><td>A length check in the ragged scan and map. Dense-ground-truth tests of frames, tangents, the retraction and the lift at <code>d = 1, 2, 4</code>, all sizes different, on points with tails and on frames with tails, both layers.</td><td>The tests that are right today pass; the recorded wrong answers fail and are marked as such. Each function is shown to work with tails or to need boundary size 1.</td></tr>
+<tr><td>2</td><td>The engine on the frame's own stores</td><td>The graph table first, for your review. Then the engine: <code>centers=</code> replaces <code>Vc=</code>; environments indexed by site on a T3 and on a frame; no entry through a carrier; the base point's T3 rows read <code>L-L-L-H</code>. The dense reference is rewritten to the same definitions. The frame's layout is still today's: the engine takes <code>L[:d−1]</code> and <code>R[1:]</code> of it.</td><td>Every output against <strong>today's engine</strong> on the same frames (the new <code>mu</code> is the old <code>mu[:d]</code>, the new <code>nu</code> the old <code>nu[1:]</code>, everything else equal), and against the dense reference. Junk in the two carriers changes nothing.</td></tr>
 <tr><td>3</td><td>The point comes from the centers</td><td>Every other backend function that needs the point takes <code>centers</code> and stops reading <code>L[d−1]</code>, <code>R[0]</code>: retraction, center and lift factors, sharing, curvature, the backend geometries, the local model, the padded frames. The frame's layout is unchanged.</td><td><strong>Fill the two carriers with junk: no result changes anywhere.</strong> After this slice they are dead data.</td></tr>
-<tr><td>4</td><td>Drop the carriers</td><td>The stores go to <code>d − 1</code>; <code>R[e]</code> is the old <code>R[e+1]</code>; the boundary rule; <code>squash_tails=</code> and <code>include_shift=</code> go. Ragged and uniform. The engine loses two slices at its entry and nothing else.</td><td>Slice 1's tests, now all passing; the suite. The marked wrong answers turn green.</td></tr>
-<tr><td>5</td><td>The frontend nouns</td><td><code>T3BasePoint</code>, <code>T3Cotangent</code>; coordinates plain, <code>T3Variations</code> goes; the transposes move to the frame; <code>gauged</code>, <code>coordinate_dot</code>, vector <code>allclose</code>; the gauge scale goes. Uniform twins; uniform coordinates lose their masks.</td><td>The equality audit's sites, each rewritten for what it means. A covector cannot reach <code>to_dense</code>.</td></tr>
-<tr><td>6</td><td>The geometries</td><td>One class per geometry with a <code>sharing</code> field, both layers; <code>riesz</code>, <code>inner</code> that gauges, <code>retract(x, v)</code>; <code>SharedGeometry</code> and the uniform singletons go; the lookups in <code>fitting.py</code> go; the local model gauges its inputs.</td><td>Fits before and after agree on gauge-invariant quantities; shared against unshared on a point with no ties.</td></tr>
-<tr><td>7</td><td>Corewise</td><td>The two thin classes; the tensor's corewise methods typed; <code>pushforward</code>; no <code>(B, G, G, G)</code>.</td><td><code>pushforward</code> against a finite difference of the dense tensor, on a point with tails, both layers.</td></tr>
-<tr><td>8</td><td>Names</td><td>"variations" becomes "coordinates" in the backend's arguments and function names; module names; keyword names such as <code>start_frame</code>; the collision with <code>rescale_coordinates</code> (decision 9).</td><td>Mechanical; the suite and the docs check.</td></tr>
+<tr><td>4</td><td>Drop the carriers</td><td>The stores go to <code>d − 1</code>; <code>R[e]</code> is the old <code>R[e+1]</code>; ranks and masks indexed by site; <code>include_shift=</code> goes, and <code>squash_tails=</code> on the orthogonal representations; the boundary precondition on the functions that need it, and the squash functions. Ragged and uniform.</td><td>Slice 1's tests, now all passing; the suite. The marked wrong answers turn green.</td></tr>
+<tr><td>5</td><td>The frontend nouns</td><td><code>T3BasePoint</code>, <code>T3Cotangent</code>; coordinates plain, <code>T3Variations</code> goes; the transposes move to the frame; <code>gauged</code>, <code>coordinate_dot</code>, <code>pair</code>, vector and covector <code>allclose</code>; <code>squash_tails</code>; the gauge scale goes. Uniform twins; uniform coordinates lose their masks.</td><td>The equality audit's sites, each rewritten for what it means. <code>pair</code> against the dense pairing with ungauged vectors. A covector cannot reach <code>to_dense</code>.</td></tr>
+<tr><td>6</td><td>The geometries</td><td><code>MANIFOLD</code> with frame signatures, for both layers with the overload pairs; <code>SharedManifoldGeometry</code>; <code>riesz</code>, <code>inner</code> that gauges, <code>retract(x, v)</code>, <code>project_tied</code>, <code>randn</code> with <code>entrywise</code>; <code>SharedGeometry</code> and the uniform singletons go; the lookups in <code>fitting.py</code> go.</td><td>Each operation against dense. Shared against unshared on a point with no ties. Mixed-layer calls raise.</td></tr>
+<tr><td>7</td><td>The Newton system and the solver</td><td>The local model returns covectors and applies no projection; CG takes the Riesz map as its preconditioner; the other optimizers apply <code>riesz</code> to the gradient.</td><td>The same iterates as today's optimizers on a fit, within rounding, shared and unshared, both layers.</td></tr>
+<tr><td>8</td><td>Corewise</td><td>The two thin classes; the tensor's corewise methods typed; <code>pushforward</code>; no <code>(B, G, G, G)</code>.</td><td><code>pushforward</code> against a finite difference of the dense tensor, on a point with tails, both layers.</td></tr>
+<tr><td>9</td><td>Names</td><td>"variations" becomes "coordinates" in the backend's arguments and function names; <code>rescale_modes</code>, <code>unscale_modes</code>; module names; keyword names such as <code>start_frame</code>.</td><td>Mechanical; the suite and the docs check.</td></tr>
 </tbody>
 </table>
-<h3>Size</h3>
-<table>
-<thead><tr><th>Area</th><th>Lines touched</th><th>Needs thought</th></tr></thead>
-<tbody>
-<tr><td>Ragged frontend</td><td>about 1,500 (60% docstrings)</td><td>sharing as a field; <code>validate</code>; <code>d = 1</code></td></tr>
-<tr><td>Uniform frontend</td><td>about 2,000 of 2,962 (1,000 deleted or moved)</td><td>masks of each leg; same-frame check under <code>jit</code></td></tr>
-<tr><td>Backend algebra</td><td>about 480 code, 350 docstrings and doctests</td><td>the centers residual; the uniform oblique scan (restated, not re-indexed)</td></tr>
-<tr><td>Geometry, local model, fitting, padded frames</td><td>about 600</td><td>about 200: the alignment projector, the given start, the curvature data</td></tr>
-<tr><td>Engine, reference, tensor class</td><td>about 800, some 450 of it the engine's graph and drivers</td><td>the sweeps whose first step has no core; forming the point's cores on the uniform layout</td></tr>
-<tr><td>Tests</td><td>72 of 87 files; about 2,270 lines, 1,700 mechanical</td><td>frame <code>allclose</code> (13 sites); <code>project</code> on a vector (79 lines); engine tests on frames with tails (10 files)</td></tr>
-<tr><td>Docs</td><td>79 of 145 how-do-I programs, 20 of 21 pages; 9 of 14 examples</td><td><code>docs/frame_variations.md</code> argues for the carriers and needs rewriting</td></tr>
-</tbody>
-</table>
-<p>This is several days of implementer-and-reviewer work, slices 2 to 6 being the bulk. It is the size you said you
-would pay for; I flag it because it is larger than the session suggested.</p>
 
-<h2 id="docstrings">Docstrings in this arc</h2>
-<p>Much of what the slices touch is documentation (about 60% of the ragged frontend's lines), and the API
-documentation is due an overhaul in a later arc. So this arc is the trial of new docstring guidelines:
-<a href="DOCSTRING_GUIDELINES.md">DOCSTRING_GUIDELINES.md</a> (draft 7: draft 6 plus the idea of a network diagram), written as aims and ideas to draw on. They
-apply to docstrings written or rewritten in this arc only. Afterwards you adjust them or move them to the contributor
-docs.</p>
+<h3>Docstrings in this arc</h3>
+<p>Docstrings written or rewritten in this arc follow <a href="DOCSTRING_GUIDELINES.md">DOCSTRING_GUIDELINES.md</a>,
+as you edited it. The arc is its trial; afterwards you adjust it or move it to the contributor docs.</p>
 <table>
 <thead><tr><th>In each slice</th><th>Why</th></tr></thead>
 <tbody>
-<tr><td>The brief points the implementer at the guidelines, and at the signature and doctest style pages.</td><td>The guidelines place the types in the signature and the examples under doctest.</td></tr>
-<tr><td>The signature comments of a function whose docstring is written are part of the work: where one is missing or unclear, the writer works out what it should say and fixes it.</td><td>Your ruling. In two trial runs writers noted such comments and left them, so the brief asks for it.</td></tr>
-<tr><td>No numpydoc section headings: plain paragraphs and short lists.</td><td>Your ruling, as a trial.</td></tr>
-<tr><td>The class docstrings of <code>T3Frame</code>, <code>T3BasePoint</code>, <code>T3Tangent</code> and their uniform twins carry an annotated tensor network diagram, on the model of the one in <code>TuckerTensorTrain</code>.</td><td>Your point: a reader who knows tensors takes in the topology, the names and the index conventions at a glance. Here the convention that most needs showing is the one a paragraph conveys worst: <code>L[e]</code> at site <code>e</code>, <code>R[e]</code> at site <code>e + 1</code>, paired by edge. Agents undervalue diagrams, so the brief asks for these by name.</td></tr>
-<tr><td>The reviewer of a slice reads its docstrings for four things the trial runs got wrong: a paragraph packed with several facts; a recommended function that is not a link; a sentence that became false when an older one was shortened; an argument the signature does not explain and the docstring does not mention.</td><td>These survived both drafts of the guidelines that were tried. See <a href="../docstring_trial/trial_report_run2.html">the second run</a>.</td></tr>
+<tr><td>The implementer's brief points at the guidelines, and at the signature and doctest style pages.</td><td>the guidelines rest on both</td></tr>
+<tr><td>The signature comments of a function whose docstring is written are part of the work: where one is missing or unclear, the writer works out what it should say and fixes it.</td><td>your ruling; in two trial runs writers noticed such comments and left them, so the brief asks</td></tr>
+<tr><td>The class docstrings of <code>T3Frame</code>, <code>T3BasePoint</code>, <code>T3Tangent</code>, <code>T3Cotangent</code> and their uniform twins carry an annotated tensor network diagram.</td><td>the convention that most needs showing is <code>L[e]</code> at site <code>e</code>, <code>R[e]</code> at site <code>e + 1</code>, with ranks by site; agents undervalue diagrams, so the brief asks by name</td></tr>
+<tr><td>The reviewer reads the docstrings for what both trial runs got wrong: a paragraph packed with several facts; a recommended function that is not a link; a sentence made false by shortening an older one; an argument the signature does not explain and the docstring does not mention.</td><td><a href="../docstring_trial/trial_report_run2.html">the second trial run</a></td></tr>
 </tbody>
 </table>
-<p>Four questions from the second run are still open with you (worked examples beside the guidelines; where the
-example goes; the base draft; signature fixes in the brief, which this section assumes).</p>
+
+<h3>Size</h3>
+<p>The lanes estimated, before the decisions of 2026-12-10 and 2026-12-11: about 5,000 lines of library code
+touched, 72 of 87 test files (about 2,270 lines, 1,700 of them mechanical), 79 of 145 how-do-I programs and 9 of 14
+examples. Those decisions add the squash functions, the tests on tails, site-indexed ranks and masks in the padded
+frames (about 60 more index sites), the restated engine (about 300 more lines) and the restructured solver. I have
+not re-estimated. It is several days of implementer-and-reviewer work, with slices 2 to 7 the bulk.</p>
 
 <h2 id="risks">Risks and what is not yet known</h2>
 <table>
 <thead><tr><th>Risk</th><th>State</th><th>How it is handled</th></tr></thead>
 <tbody>
-<tr><td>Off-by-one on the right store</td><td>202 library sites listed with <code>file:line</code>; the likeliest slip is <code>R[i] → R[i−1]</code> in the padded frames (11 places)</td><td>removal in steps; slice 1's tests; the length check</td></tr>
-<tr><td>The restated engine</td><td>formulas checked on dense; the graph and the sweep drivers not yet designed in the engine's own language. On the uniform layout the point's cores need <code>Hc[d−1]</code> re-padded from the <code>R</code> width to the <code>L</code> width on its boundary leg: not run.</td><td>the graph table reviewed first; built before any layout change, so today's engine is its oracle</td></tr>
-<tr><td><code>d = 1</code></td><td>works on the ragged layer today; empty stores break several reads; uniform retraction at <code>d = 1</code> is not implemented today</td><td>ragged <code>d = 1</code> kept and tested; uniform as today unless you rule otherwise (your open question T3)</td></tr>
-<tr><td>Shared geometry: is "gauge, then tie" the metric projection onto the tied subspace?</td><td>not checked</td><td>a numerical check before slice 6; if not, the tied pass is restated</td></tr>
-<tr><td>The padded seed convention</td><td>the right store's random stream is keyed by site; keying by <code>e</code> would silently change every padded frame</td><td>key stays <code>e + 1</code>; a test pins it</td></tr>
-<tr><td>Edge weights (<code>T3FrameWeights</code>)</td><td>experimental, built on the classes that go</td><td>adapted in place to plain coordinates; moving them stays its own item</td></tr>
+<tr><td>Off-by-one on the right store and on the site-indexed ranks</td><td>202 library sites listed with <code>file:line</code>; the likeliest slip is <code>R[i] → R[i−1]</code> in the padded frames</td><td>removal in steps; slice 1's tests; the length check</td></tr>
+<tr><td>The restated engine</td><td>formulas checked on dense; the graph and the sweep drivers not yet written in the engine's own language. On the uniform layout the base point's T3 cores need <code>Hc[d−1]</code> re-padded from the <code>R</code> width to the <code>L</code> width on its boundary leg: not run.</td><td>the graph table reviewed first; built before any layout change, so today's engine is its oracle</td></tr>
+<tr><td>Tails in frames</td><td>which functions work with tails is by reasoning. The uniform functions must read the boundary mask and may not assume one real slot at index 0. <code>retract</code> on a tailed frame is not placed.</td><td>slice 1's tests settle each function; one named helper for the precondition; the two squashes tested against the pairing</td></tr>
+<tr><td>The typed Newton system</td><td>the equivalence with today's CG is checked on a dense model, not in the library. Whether the exact-Hessian path needs gauged input is unchecked.</td><td>slice 7 requires the same iterates as today on a fit</td></tr>
+<tr><td><code>d = 1</code></td><td>works on the ragged layer today; empty stores break several reads; the uniform retraction at <code>d = 1</code> is not implemented today</td><td>ragged <code>d = 1</code> kept and tested; uniform as today</td></tr>
+<tr><td>The padded seed convention</td><td>the right store's random stream is keyed by site; keying by <code>e</code> would silently change every padded frame</td><td>the key stays the site, <code>e + 1</code>; a test pins it</td></tr>
+<tr><td>Edge weights and the regularizer</td><td>experimental. The weights are built on classes that go. The regularizer's terms become covectors; with a cotangent's coordinates acting on gauged coordinates, its Hessian term on a gauged <code>p</code> is <code>λ p</code> as arrays.</td><td>both adapted in place; moving them stays its own item</td></tr>
 </tbody>
 </table>
 
-<h2 id="decisions">Decisions for you</h2>
+<h2 id="decisions">The decisions</h2>
 <table>
-<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<thead><tr><th>Decision</th><th>Firmness</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>A shared geometry's Riesz map, random tangent, ambient projection and transport depend on the point. What do these methods take?</td><td>The base point, on both geometries, shared or not: <code>riesz(x, g)</code>, <code>randn(x)</code>, <code>project_ambient(x, z)</code>, <code>transport(v, x_new)</code>. This is Manopt's form. <code>inner</code>, <code>norm</code>, <code>gauged</code> need no point and take none.</td><td>Frame signatures, plus a companion keyword that is required when sharing is set and meaningless otherwise. A user with only a frame can then call <code>riesz</code> unshared.</td><td>Low: signatures of four methods.</td></tr>
-<tr><td>2</td><td>The restated engine has two conventions that are yours: how the environment variables are indexed, and what the store of the point's TT cores is called.</td><td>Index by site: <code>mu[i]</code>, <code>nu[i]</code> are the left and right environments of site <code>i</code>, <code>d</code> entries each, so <code>eta[i] = mu[i] · U[i] · nu[i]</code> with no offset. Call the store <code>G</code>, the library's letter for a point's TT cores.</td><td>Index by bond as today, each variable defined on its own range (<code>mu</code> on bonds <code>0 … d−1</code>, <code>nu</code> on <code>1 … d</code>): the docs' rule "<code>mu[i]</code>, <code>nu[i]</code> sit on bond <code>i</code>" survives, and <code>nu</code>'s list then starts at bond 1. Other store names the lane offered: <code>Lc</code>. Or keep chains of <code>d</code> cores assembled at entry (what this page first recommended): no type change, and the three leftovers stay.</td><td>Index convention: a public type change, so settle it before slice 2. Store name: a rename.</td></tr>
-<tr><td>3</td><td>The names. <code>T3BasePoint</code>; <code>riesz</code>; <code>gauged()</code>; <code>coordinate_dot</code>, <code>coordinate_norm</code>; <code>pair</code>; <code>pushforward</code>; <code>T3CorewiseTangent</code>, <code>T3CorewiseCotangent</code>.</td><td>These. "Base point" is the library's existing phrase; <code>riesz</code> is your word for the map.</td><td>Yours. Candidates I passed over: <code>T3PointAtFrame</code>, <code>T3FramedPoint</code>; <code>sharp</code>; <code>to_gauged</code>; <code>dot</code>.</td><td>A rename, before release.</td></tr>
-<tr><td>4</td><td><strong>Decided 2026-12-09.</strong> One <code>MANIFOLD</code> for ragged and uniform data, or four singletons as today?</td><td colspan="3">One: it is the same mathematical operation on the represented tensors. Every argument of a call is of one layer and the result is of that layer; a mixed call raises with a message naming the conversion. No promotion for now. Each method states the rule with a <code>typ.overload</code> pair (available on every supported Python), and a test exercises the refusal. <code>inner</code> takes two tangents only. The two arguments that exist on one layer (<code>zero_padding=</code>, <code>method=</code>) raise on the other.</td></tr>
-<tr><td>5</td><td><code>T3Frame.allclose</code> today asks "the same point, in any gauge". A frame now holds no point.</td><td>It compares the cores. "The same point" is <code>x.to_t3().allclose(y.to_t3())</code> on base points. 13 test sites change.</td><td>Remove <code>allclose</code> from the frame, so that no call silently changes meaning.</td><td>Low.</td></tr>
-<tr><td>6</td><td>The local model applies the orthogonal projection <code>Π</code> to its input coordinates before <code>J</code>, as in <code>Π Jᵀ M J Π p = −Π Jᵀ M r</code>. On a vector that is a type error: <code>Π p</code> is another vector unless <code>p</code> is gauged. (Revised 2026-12-09 after your question; the reasoning is in the session record.)</td><td>No input map on the Gauss-Newton path: the operator is <code>Π Jᵀ M J</code>, the Riesz map after <code>Jᵀ M J</code>. <code>J p</code> does not depend on the representative, so it is right in any gauge, and it saves one projection per CG matrix-vector product. On CG's own iterates nothing changes: they are gauged, and there <code>Π</code> is the identity. Where a formula does need a gauge (the exact-Hessian path, to be checked) or a tied input (sharing), the input goes through the gauge map that keeps the vector.</td><td>Gauge every input with the vector-preserving map (what this page first recommended): same numbers, one projection more per product. Or keep <code>Π</code> on the input and document that the model acts on <code>Π p</code>.</td><td>Low: one call in five methods.</td></tr>
-<tr><td>7</td><td>Raw Gaussian coordinates at a frame are drawn today with <code>COREWISE.randn(frame)</code> (69 uses), which the design retypes.</td><td><code>T3Tangent.randn(frame)</code> and <code>T3Cotangent.randn(frame)</code>: standard normal coordinates, beside <code>zeros</code> and <code>unit</code>. <code>MANIFOLD.randn(x)</code> remains the Gaussian vector in the metric.</td><td>No constructor; <code>from_vector</code> with a normal vector. Avoids two things called <code>randn</code>.</td><td>Low.</td></tr>
-<tr><td>8</td><td>Members that are one-line aliases of another public member: the tangent's copies of frame members (<code>is_orthogonal</code>, <code>minimal_ranks</code>, <code>has_minimal_ranks</code>, <code>has_numerically_minimal_ranks</code>, <code>tangent_space_dimension</code>, <code>structure</code>); <code>zeros_like</code>, <code>randn_like</code>; <code>T3Frame.random_orthogonal_like</code>; <code>MANIFOLD.random_orthogonal</code>, <code>.randn_like</code>.</td><td>Remove the tangent's copies (one home: the frame). Keep the rest; they are constructors, not duplicates of a fact.</td><td>Keep all, or strike more. This is yours: removing is not my call alone.</td><td>Low either way.</td></tr>
-<tr><td>9</td><td>"Coordinates" will name the arrays in a frame's slots. <code>rescale_coordinates</code>, <code>unscale_coordinates</code> use the word for the tensor's input coordinates (about 75 uses).</td><td>Rename those two to <code>rescale_modes</code>, <code>unscale_modes</code> in the last slice.</td><td>Keep them, and say "frame coordinates" where it matters. Or choose another word for the slot arrays.</td><td>A rename.</td></tr>
+<tr><td>The point's stored datum is the centers; a frame holds no part of the point; a tangent does not carry its base point.</td><td>session, 2026-12-09</td></tr>
+<tr><td>The frame's left and right stores hold <code>d − 1</code> cores, paired by edge.</td><td>session ("call A"), 2026-12-09</td></tr>
+<tr><td>Coordinates are plain arrays; cotangents are a class of their own; corewise objects are different classes.</td><td>session; the two corewise classes a weak lean</td></tr>
+<tr><td>Tangents may hold any coordinates; <code>inner</code> and <code>norm</code> gauge their operands and have no gauge precondition; a tangent's <code>allclose</code> compares vectors.</td><td>session</td></tr>
+<tr><td>One geometry object serves ragged and uniform data; mixed-layer calls raise; the rule is stated with overload pairs.</td><td>2026-12-09</td></tr>
+<tr><td>The engine is restated on the frame's own stores; environments are indexed by site on a T3 and on a frame alike.</td><td>2026-12-09, 2026-12-11</td></tr>
+<tr><td>Ranks and masks are indexed by site.</td><td>2026-12-10</td></tr>
+<tr><td>Boundary size 1 is a precondition of functions, not a rule on the data. On a tailed frame <code>is_orthogonal</code> answers for the closed network and <code>is_gauged</code> raises.</td><td>2026-12-10; the predicates firm</td></tr>
+<tr><td>The unshared manifold geometry takes a frame; the shared one is a class of its own and takes the base point.</td><td>2026-12-10, a lean; may be revisited</td></tr>
+<tr><td>The Riesz map takes a covector only. <code>project_tied</code> is added.</td><td>2026-12-10; the name a lean</td></tr>
+<tr><td>The local model states the Newton system and returns covectors; CG takes the Riesz map as preconditioner.</td><td>2026-12-11</td></tr>
+<tr><td>A cotangent's coordinates act on the gauged coordinates of a vector; <code>pair</code> gauges the vector.</td><td>2026-12-11, firm</td></tr>
+<tr><td><code>MANIFOLD.randn</code> is the standard Gaussian tangent, with an option for entrywise coordinates; five random constructors remain; the <code>randn_like</code> forms and <code>MANIFOLD.random_orthogonal</code> are struck.</td><td>2026-12-11; the strikes firm</td></tr>
+<tr><td>The tangent's delegating copies of frame members are struck; the other one-line constructors stay.</td><td>2026-12-11, firm</td></tr>
+<tr><td><code>rescale_coordinates</code>, <code>unscale_coordinates</code> become <code>rescale_modes</code>, <code>unscale_modes</code>.</td><td>2026-12-11, firm</td></tr>
+<tr><td>The names: <code>T3BasePoint</code>, <code>riesz</code>, <code>gauged()</code>, <code>coordinate_dot</code>, <code>coordinate_norm</code>, <code>pair</code>, <code>pushforward</code>, the corewise class names.</td><td>2026-12-10, a lean</td></tr>
+<tr><td><code>T3Frame.allclose</code> compares the cores.</td><td>my call, with your agreement</td></tr>
+<tr><td>Docstrings in this arc follow the guidelines on trial; no numpydoc headings; signature comments fixed where found wanting.</td><td>2026-12-10</td></tr>
 </tbody>
 </table>
-<p>Decisions I made that I do not expect you to differ on are marked (O) and (L) in <a href="SPEC.md">SPEC.md</a>:
-the point as a tangent is returned in gauged form; a given start for a fit is a base point, not a frame; the sharing
-field holds the partition of the modes; the four nouns at a frame live in one module and the geometries in another;
-the cotangent uses the tangent's names for its <code>K</code> stack.</p>
+
+<h2 id="calls">Calls I made on your behalf</h2>
+<p>You accepted all of these on 2026-12-11.</p>
+<table>
+<thead><tr><th>Call</th><th>The alternative</th></tr></thead>
+<tbody>
+<tr><td>The option on <code>MANIFOLD.randn</code> is named <code>entrywise</code>.</td><td>another name; you left it to me</td></tr>
+<tr><td><code>CorewiseGeometry</code> is one class with an optional <code>sharing</code> field, since tied corewise vectors do not depend on the point. The manifold has two classes.</td><td>a <code>SharedCorewiseGeometry</code> too, for symmetry</td></tr>
+<tr><td><code>T3BasePoint.as_tangent()</code> returns the point in gauged form: zero except the last TT center in the last slot.</td><td><code>centers / 2d</code>, the form the session first named; the same vector, not gauged</td></tr>
+<tr><td>A cotangent's <code>allclose</code> compares the covectors through their Riesz images.</td><td>compare coordinates, which would call equal covectors different</td></tr>
+<tr><td>A cotangent uses the tangent's names for its <code>K</code> stack (<code>tangent_stack_shape</code>, <code>stack_tangents</code>, <code>sum_tangents</code>).</td><td>names without "tangent", which would be a new word for one stack</td></tr>
+<tr><td>A given start for a fit is a base point (frame and centers), not a frame.</td><td>compute the centers of the point at a given frame, a new function</td></tr>
+<tr><td><code>zero_padding=</code> (uniform <code>randn</code>) and <code>method=</code> (ragged <code>project_ambient</code>) raise when passed on the other layer.</td><td>ignore them there</td></tr>
+<tr><td>The <code>K</code> stack stays as it is.</td><td>the first report's question; typing argues for keeping it</td></tr>
+<tr><td>Modules: the four nouns at a frame in one module per layer; the geometries and <code>shared</code> in <code>manifold.py</code>; the corewise classes in a small module of their own.</td><td>keep today's split, with imports inside methods</td></tr>
+<tr><td>The uniform <code>d = 1</code> retraction stays unimplemented, as today.</td><td>implement it in this arc; it is one of your open questions from the first report</td></tr>
+<tr><td>The experimental edge weights and regularizer are adapted in place; moving them is their own item.</td><td>move them first</td></tr>
+</tbody>
+</table>
 
 <h2>Noticed and left alone</h2>
 <table>
 <thead><tr><th>What</th><th>Where</th></tr></thead>
 <tbody>
 <tr><td>The shared corewise retraction differs between the layers on an untied point: the frontend ties the sum, the backend keeps the first mode's factor.</td><td><code>shared_geometry.py:318</code>, <code>backend/optimization/geometry.py:603</code></td></tr>
-<tr><td>No test would have caught the wrong answers in the README's table.</td><td>slice 1 adds them</td></tr>
 <tr><td><code>UNIFORM_COREWISE.project</code> zeroes the padding; its ragged twin is the identity.</td><td><code>uniform_manifold.py</code></td></tr>
 <tr><td><code>_DIRECTION_MASKS</code> is defined and never read; the uniform transposes re-mask outputs the engine has already masked.</td><td><code>sampling_variables.py:772</code>; <code>utv_sampling.py</code></td></tr>
-<tr><td>Two docs pages show a stale argument order for the transposes.</td><td>lane M1, section 3.1</td></tr>
-<tr><td>A docs page describes a flag <code>sum_over_probes</code> with default <code>False</code>; the library's flag is <code>sum_over_samples</code>, default <code>True</code>, and the other name occurs nowhere in the code.</td><td><code>docs/batching_and_stacking.md</code> lines 86, 158, section 11</td></tr>
-<tr><td>The frontend geometry's pytree rebuilds <code>ManifoldGeometry()</code>, so today's <code>geometry is MANIFOLD</code> lookups fail after a jit round trip.</td><td><code>manifold.py:1566</code>; removed by slice 6</td></tr>
+<tr><td>A docs page describes a flag <code>sum_over_probes</code> with default <code>False</code>; the library's flag is <code>sum_over_samples</code>, default <code>True</code>, and the other name occurs nowhere in the code. Two docs pages also show a stale argument order for the transposes.</td><td><code>docs/batching_and_stacking.md</code> lines 86, 158, section 11; lane M1, section 3.1</td></tr>
+<tr><td>The exact Hessian's curvature query could be a T3 call on the base point's T3, leaving the manifold graph with frame rows only.</td><td>left for later, by your ruling</td></tr>
+<tr><td>About 700 names in the library's docstrings are in single backticks, which render as italics and link nothing.</td><td>for the documentation arc</td></tr>
+<tr><td>Whether <code>allclose</code> is used consistently across the library: elsewhere it may compare arrays where it should compare what the arrays represent. This arc settles it for frames, tangents and cotangents only.</td><td>an audit after this arc, at your request (2026-12-11)</td></tr>
 </tbody>
 </table>
 
@@ -290,12 +356,12 @@ the cotangent uses the tangent's names for its <code>K</code> stack.</p>
 <table>
 <thead><tr><th>File</th><th>What</th></tr></thead>
 <tbody>
-<tr><td><a href="SPEC.md">SPEC.md</a></td><td>the specification, revision 2: shapes, every member, every signature that changes</td></tr>
-<tr><td><a href="lanes/">lanes/M1 … M6</a></td><td>the six mapping reports: one row per member, the gaps, the indexing sites with <code>file:line</code></td></tr>
-<tr><td><code>lanes/m3/</code>, <code>lanes/m5/</code></td><td>the numerical checks behind this page</td></tr>
-<tr><td><a href="../design_point_frame_tangent.md">design_point_frame_tangent.md</a></td><td>the record of the session's decisions</td></tr>
+<tr><td><a href="SPEC.md">SPEC.md</a></td><td>the specification, revision 4: shapes, every member, every signature that changes</td></tr>
+<tr><td><a href="../design_point_frame_tangent.md">design_point_frame_tangent.md</a></td><td>the record: each decision, its reason, and the checks behind it</td></tr>
 <tr><td><a href="DOCSTRING_GUIDELINES.md">DOCSTRING_GUIDELINES.md</a></td><td>the docstring guidelines on trial in this arc</td></tr>
-<tr><td><a href="../docstring_trial/">../docstring_trial/</a></td><td>the two trial runs on three functions, with a page for each</td></tr>
+<tr><td><a href="lanes/">lanes/M1 … M6</a></td><td>six mapping reports on an earlier revision: one row per member, the indexing sites with <code>file:line</code></td></tr>
+<tr><td><code>lanes/m3/</code>, <code>lanes/m5/</code>, <code>lanes/orch/</code></td><td>the numerical checks behind this page</td></tr>
+<tr><td><a href="../docstring_trial/">../docstring_trial/</a></td><td>the two docstring trial runs</td></tr>
 </tbody>
 </table>
 

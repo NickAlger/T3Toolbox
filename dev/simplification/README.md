@@ -12,7 +12,7 @@ The maintainer's plan for the arc (his opening message, 2026-12-08), with its st
 |---|---|---|
 | 1 | Survey the library with agents | done, twice (`survey/`, `survey2/`) |
 | 2 | Categorize what is overcomplicated; write a briefing | done, twice: `v1/briefing.html` (superseded), `briefing.html` |
-| 3 | Talk the candidates through, one at a time | **in progress**: the maintainer has read both reports and corrected their aim; the first topic is the design of point, frame and tangent (`design_point_frame_tangent.md`). On 2026-12-09 he delegated the complete design: `design/PLAN.html` awaits his review (nine decisions) |
+| 3 | Talk the candidates through, one at a time | **in progress**: the maintainer has read both reports and corrected their aim; the first topic is the design of point, frame and tangent (`design_point_frame_tangent.md`). On 2026-12-09 he delegated the complete design; it was decided with him by 2026-12-11: `design/PLAN.html` (final form), `design/SPEC.md` (revision 4) |
 | 4 | Validate the agent's judgement on a few unforeseen examples | not done. The briefing proposes T10, T11 and T7 as the first examples |
 | 5 | A detailed plan document | not started |
 | 6 | Implementation with implementer and reviewer agents | not started |
@@ -94,7 +94,7 @@ From `briefing.html` section 6. None removes a capability, an option or generali
 
 | Id | Candidate | Kind | State |
 |---|---|---|---|
-| T1 | Point, frame, tangent, geometry | design | designed, awaiting review: `design/PLAN.html`, `design/SPEC.md` (rev 2), mapping reports in `design/lanes/` |
+| T1 | Point, frame, tangent, geometry | design | decided 2026-12-11, not built: `design/PLAN.html`, `design/SPEC.md` (rev 4); the record in `design_point_frame_tangent.md`; mapping reports in `design/lanes/` |
 | T2 | A specification for the boundary ranks of every operation's result | design | not discussed |
 | T3 | Rank 0, `d = 1`, the empty chain through the general formulas | design | not discussed; the maintainer's goal implies yes |
 | T4 | The experimental folder: edge weights, regularizers; which optimizer features are unsettled | design | a lean recorded; the folder's rules and the optimizer features not discussed |
@@ -192,10 +192,13 @@ More, of the same kind but smaller, are at the end of `readability_by_area.html`
 | `survey/` | the first round: `BRIEF_COMMON.md`, fifteen lane reports, the per-function measurements and the usage census |
 | `v1/` | the first report and its second page, superseded |
 
+Added 2026-12-11, for after the design of T1 is built: an audit of whether `allclose` is used consistently across the
+library (arrays against what the arrays represent). The design settles it for frames, tangents and cotangents only.
+
 ## To resume
 
 1. Read this file, then `survey2/BRIEF_ROUND2.md` for the standard, then `briefing.html`.
-2. The design of point, frame and tangent comes first: `design/PLAN.html` awaits the maintainer's review. The session's
+2. The design of point, frame and tangent comes first: it is decided (`design/PLAN.html`, `design/SPEC.md` revision 4) and waits for the maintainer's word to build, slice by slice. The session's
    record is `design_point_frame_tangent.md`; the facts are in `survey2/R11_frames_tangents_geometry_inventory.md`
    and `design/lanes/`. Nothing of it is built.
 3. Then the unanswered questions above, one at a time.

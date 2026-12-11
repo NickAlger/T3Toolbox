@@ -413,3 +413,106 @@ than an agent, so agents undervalue them. The guidelines gained the idea "A pict
 the plan asks by name for diagrams in the class docstrings of the frame, the base point and the tangent, where the
 edge pairing of the left and right stores is the convention that most needs showing.
 
+### 2026-12-10: four rulings after the maintainer read the plan
+
+He read the plan up to its decisions and raised four points. The discussion is in the conversation; what was decided:
+
+- **The projection's types.** The orthogonal projection `Π` onto gauged coordinates is one array operation with
+  several typed roles: the Riesz map `T* → T` (`riesz`), the ambient projection (`project_ambient`), a standard
+  normal tangent (`randn`). The frontend offers each only where it is sound; "projecting" a tangent with `Π` has no
+  frontend spelling, and the array operation stays a backend function under its array-level name. He asked for the
+  orthogonal projection of a vector onto the tied tangent space, `T → T_tied`, if cheap. It is: on gauged coordinates
+  it is the existing `sharing.fv_share_tucker_variations`.
+- **Boundary ranks.** He withdrew the rule that a frame's boundary bonds have rank 1. Reason: it made a property that
+  only metric and gauge operations need into a rule on the data, the opposite of how orthogonality and gauge are
+  treated, and it mixed vector-space structure with metric structure. Boundary size 1 is now a structural
+  precondition of the functions that need it; `squash_tails()` is the tool. Noted in the discussion: the rule had
+  been my proposal, which the lanes inherited as given; it had cost two exceptions (the corewise four-store tuple
+  "not a frame"; two start rules in the engine) and a tested capability (the engine on frames with tails). With tails
+  the gauge also stops picking one representative, so the functions that need boundary 1 are the metric ones and the
+  gauge ones. A covector's squash averages where a vector's sums.
+- **Ranks indexed by site.** `left_ranks[i]`, `right_ranks[i]` are the legs of the hole at site `i`; length `d`. The
+  bond-indexed tuples of length `d + 1` had an entry each that referred to nothing in the frame, the pattern of the
+  carriers and of `mu`, `nu`. I had kept `d + 1` because existing consumers take it.
+- **Sharing (a lean; may be revisited).** Functions are split where their required input differs: the unshared
+  manifold geometry takes a frame; the shared manifold geometry is a class of its own and takes the point's
+  information. The nouns are common to both. I had made every geometry take the base point, partly because "every
+  caller has it", an argument from usage. Open: whether the shared functions take the base point or the companion.
+
+`design/SPEC.md` is at revision 3 and `design/PLAN.html` is revised with these; three small decisions (10 to 12) were
+added to the plan.
+
+### 2026-12-11: the Gauss-Newton system typed, and `mu` on a T3 and on a frame
+
+**The Newton system.** The maintainer was not content with the one-sided `Π Jᵀ M J p = −Π g`: a Newton method should
+read `H p = −g` with `H: X → X*` symmetric and `g ∈ X*`, and he derived the sandwich `Π Jᵀ M J Π p = −Π g` from the
+reduced problem in an orthonormal basis `Q` of the gauged subspace. Both are right, and they are one algorithm:
+
+- The typed system is `H p = −g` with `H = Jᵀ M J: T → T*` and `g = Jᵀ M r ∈ T*`. No `Π`.
+- CG adds a residual (a covector) to a direction (a vector), so it needs a map `T* → T`: its preconditioner slot. With
+  the Riesz map `Π = Q Qᵀ` there, preconditioned CG on `H p = −g` is CG on the split-preconditioned system
+  `Qᵀ H Q ξ = −Qᵀ g`, which lifted to arrays is the sandwich. The right-hand `Π` of the sandwich is `Q Q⁻¹`, the
+  identity on gauged arrays; `Qᵀ` is a Banach transpose on the left of `H` and a Hilbert adjoint on the right.
+- A correction to his derivation: `J` on arrays is faithful for every array. What holds only on the gauged subspace
+  is that the Euclidean dot is the tangent-space inner product.
+- CG with no `Π` anywhere converges to the same tangent vector by another path (another metric), which is why it
+  "did not work" when he tried it.
+- Checked on a dense model (`design/lanes/orch/check_cg_typing.py`): sandwich and preconditioned CG agree to 7e-16 at
+  every iterate; the no-`Π` iterates differ until convergence.
+
+**Decided:** the local model returns covectors (`gradient`, `hessian(p)`) and needs no metric; the solver is CG with
+the geometry's `riesz` as preconditioner. (His words: "Go with your one-sided form (first option)"; read as the
+first row of the table offered, the typed Newton system with preconditioned CG.)
+
+**`mu`.** Today the manifold call's `mu` sweeps `L-L-…-L-H`, the frame's left cores with the last center in the last
+place: the frame's `mu` is silently the point's. A chain of `d` cores has `d + 1` partial products (by bond; the last
+is the full contraction) and `d` left environments of its sites; the first `d` partial products are the
+environments. **Decided:** `mu` is the environment of a site, `d` entries, on a T3 and on a frame alike; the full
+contraction is a site contraction and is never called `mu`; the other chain variables of both graphs follow. His
+reason: consistent indexing allows more unified sweeping code and fewer special cases in the engine. A T3's ranks
+stay bond-indexed (`d + 1` bonds); that difference from the frame's site-indexed ranks is a stated convention.
+
+Also settled on 2026-12-10/11: the names of decision 3 (a lean); `T3Frame.allclose` compares the cores (decision 5).
+
+Settled on 2026-12-11 after the above: decision 6 confirmed as the typed Newton system with preconditioned CG;
+decision 8 (aliases) and 9 (`rescale_modes`, `unscale_modes`) firm; decision 10 the shared functions take the base
+point (a lean); decision 11 the name `project_tied` (a lean); decision 12 the predicates on a tailed frame (firm).
+Open: decision 7 (the random constructors) and the name of the engine's store for the point's TT cores.
+
+### 2026-12-11: random constructors, and which covector an array represents
+
+Asked what entrywise random coordinates are. On corewise nothing differs (Euclidean metric, no gauge). At a manifold
+frame they are naturally covectors: on the dense model, white noise `x` read as a covector has Riesz image `Π x`
+with identity covariance, and read as a vector has gauged form `P x` with covariance eigenvalues from 1 to 13.6.
+
+That reading needs a definition the specification did not have. **Decided (firm):** a cotangent's coordinates `γ`
+act on the gauged coordinates of a vector. Then any array is a cotangent (covectors are arrays up to the orthogonal
+complement of the gauged subspace, as vectors are arrays up to the gauge directions), `Π` is the Riesz map on every
+array, and `pair(v)` gauges `v`, with `coordinate_dot` as the bare fast path. Before, a cotangent's coordinates had
+to annihilate the gauge directions: a requirement on the data, of the kind he has moved to functions elsewhere.
+
+**Decided:** `MANIFOLD.randn(frame, K)` returns the standard Gaussian tangent; `entrywise=True` (the name is my
+call) returns a tangent with entrywise N(0, 1) coordinates, kept because it is so commonly asked for. Not named
+`gauged=False`: gauging the entrywise draw does not give the default draw. Of today's 22 frontend random
+constructors five remain (a random point, a random frame, `randn` on each of three geometries); struck (firm): the
+three `randn_like` forms and `MANIFOLD.random_orthogonal`. This reopened part of decision 8, where I had kept them.
+
+### 2026-12-11: the base point as a T3 in the engine; the documents in final form
+
+The maintainer asked whether the engine's "store for the point's left-canonical TT cores" is not just `L`, expecting
+`G-G-G-()` for a T3 and `L-L-L-()` for a tangent and a base point. For the sweeps of a frame he is right: left
+`L-L-L-()`, right `()-R-R-R`, no center. The last center is needed only by the rows that treat the base point as a
+T3: its cores are `L-L-L-H`, sliced as any T3's (left `L-L-L-()`, the frame's own; right `()-L-L-H`, today's
+`nu_L`). Checked in the engine's tables: the T3 graph is derived from the manifold graph by dropping the rows that
+read `U`, `R`, the coordinates or `Vc` and renaming the rest (`nu_L` to `nu`, `eta_D` to `eta`), so the manifold
+graph's rows with an `L` or `D` basis are the T3 graph on the base point. They serve the exact Hessian. So there is
+no new store and no name to choose: decision 2 is closed. A further simplification, making the curvature query a T3
+call of its own, he left for later as beyond this arc.
+
+`design/SPEC.md` (revision 4) and `design/PLAN.html` were rewritten in one piece as the final form: no decision is
+open, and the plan lists the calls made on his behalf that he has not ruled on.
+
+The maintainer read the final plan and accepted the calls made on his behalf (2026-12-11). One item for after this
+arc, at his request: an audit of whether `allclose` is used consistently across the library, since elsewhere it may
+compare arrays where it should compare what they represent.
+
