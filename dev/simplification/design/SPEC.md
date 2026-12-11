@@ -219,10 +219,16 @@ picks one representative); each entry is confirmed by a dense test in the first 
 
 | Works at any boundary size | Needs boundary size 1 |
 |---|---|
-| `+`, `−`, scaling; `to_t3`, `to_dense`; `probe`, `apply`, `entries` and their transposes; `coordinate_dot`; stacking, `reverse`, persistence; `squash_tails`; `orthogonality_residual`, `is_orthogonal` | `inner`, `norm`, `riesz`, `project_ambient`, `transport` (at the new frame), `randn`, `project_tied`; `pair`; `gauged`, `gauge_residual`, `is_gauged`; `allclose` on tangents and cotangents; the lift and the curvature |
+| `+`, `−`, scaling; `to_t3`, `to_dense`; `retract`; `probe`, `apply`, `entries` and their transposes; `coordinate_dot`; stacking, `reverse`, persistence; `squash_tails`; `orthogonality_residual`, `is_orthogonal` | `inner`, `norm`, `riesz`, `project_ambient`, `transport` (at the new frame), `randn`, `project_tied`; `pair`; `gauged`, `gauge_residual`, `is_gauged`; `allclose` on tangents and cotangents; the lift and the curvature |
 
-Not yet placed: `retract` (the unshared retraction is defined on tensors and should work at any boundary size; to be
-tested).
+Confirmed by the anchor tests of slice 1 (`tests/test_anchor_tangent_geometry.py`), on today's library, both layers,
+`d = 1, 2, 4`. On a tailed frame: `to_dense`, `to_t3`, the retraction and the sampling maps with their transposes are
+dense-correct on the ragged layer; `inner` and the lift are wrong; the oblique projection still keeps the tensor but
+its result is not gauged; the orthogonal projection is still idempotent but its result is not gauged. In the uniform
+layer the shifted tangent, the retraction and the orthogonal representation are wrong on a tailed frame: these are
+the wrong answers recorded in the README, to be fixed, not properties of tails. A frame from
+`squash_tails=False` is orthonormal core by core and not as the network sees it; slice 4 builds its tailed frames
+another way.
 
 ## 4. The backend
 
