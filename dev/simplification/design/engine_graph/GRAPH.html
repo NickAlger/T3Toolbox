@@ -41,7 +41,7 @@ the library is changed. The working document for the implementer is <a href="GRA
 check is <a href="check_graph.py">check_graph.py</a>.</p>
 
 <p class="ask"><strong>What I need from you:</strong> a reading of the graph table, and an answer to the four
-questions at the end (<a href="#questions">Q1–Q4</a>). The one with most weight is Q1: how the language states that no
+questions at the end (<a href="#questions">Q1–Q4</a>), and Q5, added after the audit of unused entries. The one with most weight is Q1: how the language states that no
 entry is computed through a core the frame does not have. The rest are small.</p>
 
 <nav>
@@ -53,6 +53,7 @@ entry is computed through a core the frame does not have. The rest are small.</p
 <a href="#language">Language</a>
 <a href="#check">Check</a>
 <a href="#fit">Did not fit</a>
+<a href="#junk">Unused entries</a>
 <a href="#questions">Questions</a>
 </nav>
 
@@ -299,6 +300,24 @@ size 1; tails on a frame were checked against today's engine only.</p>
 </tbody>
 </table>
 
+<h2 id="junk">Unused entries</h2>
+<p>Your question: is any entry of any internal variable computed and never used by an output on the exterior
+(<code>z</code>, <code>g</code>, <code>Jp</code>, <code>JtJp</code>, <code>Kp</code> and what is made from them)?
+<a href="audit_junk.py">audit_junk.py</a> answers it mechanically. It perturbs each entry right after it is computed,
+recomputes everything downstream, and records which outputs change. It covers probe, apply and entries; frame calls
+with <code>variations</code>, with <code>core_directions</code> and with both, and T3 calls; <code>d = 4, 2, 1</code>,
+boundary legs 2 and 3. Full tables: <a href="GRAPH.md">GRAPH.md §9</a>.</p>
+<table>
+<thead><tr><th>Graph</th><th>Unused entries (computed by the closure, changing no output)</th><th>What follows</th></tr></thead>
+<tbody>
+<tr><td>today's (cross-check, today's engine)</td><td><code>mu[d]</code> on probe; <code>nu[0]</code> wherever computed (on apply and entries through <code>nu_tilde[0]</code>); and the same ends of every grade: <code>mu_tilde[d]</code>, <code>mu_dot[d]</code>, <code>mu_R_dot[d]</code>, <code>nu_L[0]</code>, <code>nu_L_tilde[0]</code>, <code>nu_L_tilde_dot[0]</code>, …</td><td>The method finds the known junk. All of it is gone in the restated graph.</td></tr>
+<tr><td>restated, every <code>d</code></td><td><code>mu_R_dot[0]</code> (every kind, frame calls with <code>variations</code>); the frame form of <code>nu_L_dot[d−1]</code> (probe)</td><td>The two empty sums: nothing reads them once the missing-core terms are omitted. The same under any rule. Q5.</td></tr>
+<tr><td>both, <code>d = 1</code>, probe only</td><td><code>xi[0]</code> and the direction's leaf <code>xi_U_dot[0]</code> or <code>xi_dot[0]</code></td><td>With one mode, probe contracts no input; these leaves meet only zero starts. Degenerate, present today; left alone.</td></tr>
+</tbody>
+</table>
+<p>Every other start (<code>mu[0]</code>, <code>nu[d−1]</code>, the zero starts of the tilde, tilde-dot and raw dot
+chains, the twins) is read through cores that exist, in every call that computes it: not junk.</p>
+
 <h2 id="questions">Questions for you</h2>
 <table>
 <thead><tr><th></th><th>Question</th><th>What I would do</th><th>The alternatives</th><th>Cost to reverse</th></tr></thead>
@@ -310,6 +329,7 @@ size 1; tails on a frame were checked against today's engine only.</p>
 <tr><td>Q2</td><td>Apply's <code>z</code> and <code>Jp</code> are a sweep's step at site <code>d − 1</code>, summed over the boundary leg. How is that written?</td><td>A driver <code>close</code>: the row names the sweep's own step (<code>mu_step</code>, <code>mu_dot_step</code>) and reads the chain first. Three rows use it.</td><td><code>whole</code> rows with two new steps (<code>close_mu_step</code>, <code>close_mu_dot_step</code>) that do the step and the sum; no new driver, two steps that repeat the sweep steps' terms.</td><td>Low: three rows and one driver.</td></tr>
 <tr><td>Q3</td><td>The probe <code>z</code> route through <code>eta_D</code> and <code>D</code> now needs <code>centers</code> too, so on a frame call the <code>Vc</code> route always wins. Keep it as a route of the frame graph?</td><td>Mark it <code>_corewise</code>: it is the T3 graph's <code>z</code>, and a frame call has one route.</td><td>Leave it needing <code>centers</code>: a route never taken on a frame call, kept for the derivation.</td><td>Trivial: one row's needs.</td></tr>
 <tr><td>Q4</td><td>Uniform: <code>mu_R_dot[0]</code> (size <code>left_ranks[0]</code>) is stored in the <code>R</code> width, <code>nu_L[d−1]</code> and its family (size <code>right_ranks[d−1]</code>) in the <code>L</code> width, and the base point's <code>G</code> has <code>Hc[d−1]</code> in the <code>L</code> width. With tails, a boundary leg may be wider than the other basis's width.</td><td>A uniform frame's <code>L</code> width holds the right boundary leg and its <code>R</code> width the left one: the packer takes the boundary legs into both maxima (today it does so through the carriers), and the engine checks it on the host masks, in every mode.</td><td>One bond width for <code>L</code> and <code>R</code> in uniform frames (simplest rule, a little more padding); or the engine re-pads per call (a copy of the frame per call, in the CG loop).</td><td>Low: the packer and one check.</td></tr>
+<tr><td>Q5</td><td>Nothing reads <code>mu_R_dot[0]</code> or the frame form of <code>nu_L_dot[d−1]</code>: each is the empty sum, a zero on the boundary leg. Keep them as entries?</td><td>Keep <code>d</code> entries, the end one a constant zero, documented as the empty sum and never read. Every chain then has <code>d</code> entries indexed by site, and <code>nu_L_dot</code> has one type on both its routes. Q1's recommendation, (A), stands.</td><td><code>d − 1</code> entries (sites <code>1…d−1</code> and <code>0…d−2</code>: naturally by edge, like <code>R</code> and <code>L</code>). No unread entry, and it matches "a dot sweep's first step is its source alone". But the public <code>nu_L_dot</code> would have <code>d</code> entries on the raw route and <code>d − 1</code> on the frame route, unless the frame form gets a name of its own; and the site rows read <code>mu_R_dot</code> with an offset again. Q1 (B) would make this the natural choice.</td><td>Low before the build; after it, a public type change of two variables.</td></tr>
 </tbody>
 </table>
 

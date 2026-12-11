@@ -3,7 +3,7 @@
 _2026-12-11. The working document for whoever builds it. The maintainer's page is `GRAPH.html`; the check is
 `check_graph.py` (section 8). Nothing in the library is changed. Governing decisions: `../SPEC.md` §1, §2, §5, §6 and
 the session entries of 2026-12-09 and 2026-12-11 in `../../design_point_frame_tangent.md`. Where this document had to
-choose something those leave open, it says so and the choice is in the questions of `GRAPH.html` (Q1 to Q4).
+choose something those leave open, it says so and the choice is in the questions of `GRAPH.html` (Q1 to Q5).
 Revision 2, the same day: omission narrowed to missing cores (a zero start through an existing core is ordinary, as
 today); the store name `G` settled by the maintainer._
 
@@ -515,3 +515,81 @@ than ones; held variables; `r_block_sumsq`; the entries kind's tilde-dots and `K
 Today's `JtJp` on a T3 call was not compared (it was on a frame). The frame dense anchor uses boundary size 1 (the
 orthogonal representations squash); the tailed cases are the random frame against today's engine and the T3 dense
 anchors.
+
+## 9. Unused entries ("junk indices")
+
+The question: does any entry of any internal variable feed none of the engine's exterior outputs? Those outputs are
+`z` (and with it `r`, `f`, `w_tilde`, `r_block_sumsq`), `g` and its blocks, `Jp` (and `Jp_norm_sq`), `JtJp` and its
+seed, and `Kp` and its blocks. Today's `mu[d]` and `nu[0]` are the examples the redesign removes.
+
+**Method** (`audit_junk.py`, run mechanically). The restated graph is written in plain numpy under Q1 option (A):
+ordinary zero starts, and a term omitted only where its store has no core. Every entry `(variable, i)` of every chain
+and site variable is tapped right after it is computed. For one entry at a time the tap adds random noise, everything
+downstream is recomputed (inside a sweep the noise reaches the later entries), and the exterior outputs are compared
+with the unperturbed run. Whether the closure computes the variable at all in that call is read off the engine's
+closure for the call's outputs. The runs cover:
+- kinds: probe, apply, entries;
+- calls: a frame with `variations`, with `core_directions`, with both, and a T3 call with `core_directions`;
+- `d = 4, 2, 1`, boundary legs 2 and 3.
+
+The cross-check on today's graph uses today's engine. For each public chain and site variable the closure computes,
+the variable is held through `HeldVariables` with one entry perturbed. A held variable is a leaf, so its own sweep is
+not rerun. An entry therefore counts as unused only if it and every later entry of its chain change no output. The
+route names `nu_L_dot` and `eta_D_dot` are skipped: the rows read the private nodes behind them.
+
+### 9.1 The restated graph: entries the closure computes that change no output
+
+| Kind | Call | `d = 4` | `d = 2` | `d = 1` |
+|---|---|---|---|---|
+| probe | frame, `variations` | `mu_R_dot[0]`, `nu_L_dot[3]` (frame form) | `mu_R_dot[0]`, `nu_L_dot[1]` | `mu_R_dot[0]`, `nu_L_dot[0]`; `xi[0]`, `xi_U_dot[0]` |
+| probe | frame, `core_directions` | none | none | `xi[0]`, `xi_dot[0]` |
+| probe | frame, both | `mu_R_dot[0]`, `nu_L_dot[3]` (frame form) | the same two | the same two; `xi[0]`, `xi_U_dot[0]`, `xi_dot[0]` |
+| probe | T3 | none | none | `xi[0]`, `xi_dot[0]` |
+| apply, entries | frame, `variations` or both | `mu_R_dot[0]` | `mu_R_dot[0]` | `mu_R_dot[0]` |
+| apply, entries | frame, `core_directions` | none | none | none |
+| apply, entries | T3 | none | none | none |
+
+Sorted into the three cases asked for:
+
+| Case | Entries | What it is |
+|---|---|---|
+| (i) unused wherever it is computed | `mu_R_dot[0]` (every kind, every frame call with `variations`); the frame form of `nu_L_dot[d−1]` (probe; apply and entries never compute the frame form) | the empty sums of section 3.1. Under (A) the only terms that would read them are the omitted missing-core terms |
+| (ii) unused in some kinds or calls only | `xi[0]`, `xi_U_dot[0]`, `xi_dot[0]` at `d = 1`, probe kind only | with one mode, probe's `z` contracts no input. These leaves enter only terms whose other factor is a zero start (`mu_tilde[0]`, `nu_tilde[0]`, …), so they change nothing. The closure computes them (`H_tilde` reads `xi`; the dot sweeps read the leaves). Apply and entries use them (`z` closes through `xi[0]`). Today's graph has the same three (9.2): degenerate, not made by the restatement |
+| (iii) a start that is read | `mu[0]`, `nu[d−1]`, `nu_L[d−1]` (ones); `mu_tilde[0]`, `nu_tilde[d−1]`, `nu_L_tilde[d−1]`, `mu_dot[0]`, the raw `nu_L_dot[d−1]`, `mu_tilde_dot[0]`, `nu_L_tilde_dot[d−1]`, `_Jp.mu_tilde[0]`, `_Jp.nu_tilde[d−1]`, and their T3 names (zeros, or the seed times ones) | read through existing cores in every call that computes them: not junk |
+
+No other entry of any chain or site variable is unused, in any kind or call.
+
+### 9.2 Cross-check: today's graph
+
+| Kind | Call | Unused at `d = 4` (the same pattern at `d = 2`, `d = 1`) |
+|---|---|---|
+| probe | frame, `variations` | `mu[4]`, `mu_tilde[4]`, `mu_R_dot[4]`, `nu[0]`, `nu_tilde[0]` |
+| probe | frame, `core_directions` | `mu[4]`, `mu_tilde[4]`, `mu_dot[4]`, `mu_tilde_dot[4]`, `nu[0]`, `nu_tilde[0]`, `nu_L[0]`, `nu_L_tilde[0]`, `nu_L_tilde_dot[0]` |
+| probe | frame, both | the union of the two rows above |
+| probe | T3 | `mu[4]`, `mu_tilde[4]`, `mu_dot[4]`, `mu_tilde_dot[4]`, `nu[0]`, `nu_tilde[0]`, `nu_tilde_dot[0]` |
+| apply, entries | frame, `variations` | `nu_tilde[0]` |
+| apply, entries | frame, `core_directions` | `nu_tilde[0]`, `nu_L_tilde[0]`, `nu_L_tilde_dot[0]` |
+| apply, entries | frame, both | those three and `mu_dot[4]` (the `Jp` route is the frame's, so the raw closing entry is unread) |
+| apply, entries | T3 | `nu_tilde[0]`, `nu_tilde_dot[0]` |
+| probe, `d = 1` | every call | also `xi[0]` and the direction's leaf, as in 9.1 |
+
+The method finds the known junk. `nu[0]` is unused wherever it is computed: every probe call, and on apply and entries
+through its tilde, `nu_tilde[0]`; apply does not compute `nu`. `mu[d]` is unused on the probe kind, while apply reads
+it as `z`. The same holds for every grade of both chains. Every one of these is an entry that the restatement removes.
+`mu_R_dot[0]` is used today, but only because the carrier `R_old[0]` multiplies it.
+
+### 9.3 What follows for `mu_R_dot[0]` and the frame's `nu_L_dot[d−1]`
+
+Under (A) nothing reads them. The same is true under (B), and under (C), where they are "absent". They are unread
+under any rule that computes nothing through a missing core. The choice is about the public type, and it is
+independent of Q1:
+
+| Option | `mu_R_dot`, frame `nu_L_dot` | For | Against |
+|---|---|---|---|
+| (a) keep `d` entries; the end entry is the empty sum, a zero vector on the boundary leg, never read | `d` entries, site-indexed like every chain | one rule for every chain (`d` entries, index = site); `nu_L_dot` has one type on both routes; no offset anywhere; the zero is a constant, computed through nothing | an entry no output depends on, kept for uniformity |
+| (b) `d − 1` entries, the sites their store's sweep produces | `mu_R_dot`: sites `1…d−1`; frame `nu_L_dot`: sites `0…d−2`. Naturally indexed by edge, like `R` and `L` | no unread entry; matches the decided phrase "a dot sweep's first step is its source term alone" (the sweep has no start entry) | the public `nu_L_dot` has `d` entries on the raw route and `d − 1` on the frame route: one name, two types, unless the frame form gets a public name of its own (a new name, for the maintainer); site rows read `mu_R_dot` with an offset again; `HeldVariables` slots by route; empty at `d = 1` |
+
+**Recommendation: (a).** The entry is a constant, so nothing is computed through a missing core. Keeping it costs one
+zero vector and buys "every chain has `d` entries, indexed by site, on every route". Q1's recommendation, (A), stands.
+With (b), (A) still works: the omitted carry term is the only reader of the start, so the start would not be stored.
+(B) would make (b) the more natural choice, since its sweep starts from `s[0]` at entry 1.
