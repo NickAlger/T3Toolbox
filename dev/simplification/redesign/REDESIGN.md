@@ -8,6 +8,31 @@ replaced by sections 2 to 4 below. The principle is in `PRINCIPLES.md`. The evid
 **(D)** marks the maintainer's decisions, **(O)** calls of the orchestrating session's for him to confirm, **(K)**,
 **(S1)**, **(S2)**, **(S3)** findings of the scouts._
 
+## 0. Decided by the maintainer on 2026-12-12
+
+He answered the twelve decisions of `REPORT.html`: the recommendation in every case but one.
+
+| # | Decision |
+|---|---|
+| 1 | Stores of `d` cores by site; each basis's sizes at `d + 1` bonds; environments at `d + 1` bonds. Reverses call A and the two site-indexing rulings. |
+| 2 | A frame holds no centers. Its two end cores are genuine; the same-frame check compares every core. |
+| 3 | The base point's datum stays the centers. |
+| 4 | Metric and gauge functions take the two boundary arguments: with the default a wide leg raises; `None` is right at any size. |
+| 5 | **Not the recommendation:** `squash_tails` is offered on all of them now: T3, base point, tangent, bare frame and cotangent. |
+| 6 | `+`, `−` and products take no boundary arguments; they are operations on chains. |
+| 7 | Rank functions take the same two arguments, read for `None` (left to the orchestrating session). |
+| 8 | An output's shape may depend on whether a boundary argument is `None`. (Considered and set aside: having the user pass a vector of shape `()`.) |
+| 9 | An open leg's axis goes around the value's own axes: left leg before, right leg after. |
+| 10 | Cut is `segment(start, stop)`; join is `concatenate`. |
+| 11 | The uniform layer stops squashing boundaries inside `+` and `from_t3`. |
+| 12 | Sampling a piece with incoming data comes last, or after this arc. |
+
+Where the sections below say **(O)** on these points, read **(D)**. Section 5's sentence on `squash_tails` is
+replaced by decision 5: on a bare frame it returns the closed frame (the end cores contracted with the vectors and
+re-orthogonalized) together with what is needed to re-express coordinates; on a cotangent, the covector at the closed
+frame that keeps the pairing with every squashed tangent. Both are to be worked out and checked numerically when the
+slice is built.
+
 ## 1. The principle and the three kinds of function
 
 **(D)** Layouts are algebraic and general: a data structure asks for nothing beyond self-consistent shapes. A
@@ -202,6 +227,24 @@ any function still reading the point through a carrier would keep running and si
 | 8 | Corewise (revision 4's slice) | as revision 4 |
 | 9 | The engine's boundary: vectors as start values; open legs; sampling a piece | dense; two pieces sampled in turn equal the whole |
 | 10 | Names (revision 4's slice) | mechanical |
+
+**The backend folders (asked by the maintainer on 2026-12-12; proposed, pending his choice).** Scouted in
+`scout/S4_folder_split.md`. Splitting `backend/algebra/` by the two levels is feasible, and it does not make the
+folder lighter: the distinction cuts cleanly between functions but not between modules. No module is wholly analytic.
+The analytic code is about 35 functions and 1,500 of 14,712 lines, in five modules that would each be split
+(`tv_operations`, `utv_operations`, `fv_operations`, `ufv_operations`, `sharing`): the gauge and tangent-space
+projections, the lift and its factors, the retraction, the shared frame data. The other 22 modules, the tools among
+them, are algebraic: algebraic functions call the tools (the T3 norm orthogonalizes first), so the tools cannot sit
+above them.
+
+What the split would buy is a pinned rule, in `tests/test_import_graph.py`: algebraic code never imports analytic
+code. The folder order would be `base`, `algebra`, `sampling`, `analytic`, `optimization`, `reference`, with five
+wrong-way imports to resolve first (each by moving or reclassifying one function). Proposed: keep the name
+`algebra/` and add `analytic/` (55 files and about 560 lines change; renaming the folder to `algebraic/` as well
+would touch 190 files), as one commit that only moves code, with slice 10. Not earlier: the retraction, the lift
+factors and the projections change level or signature in slices 3 and 5. Until then each slice records the level of
+the functions it touches. If the aim is two lighter folders, the cut that does that is by object: the T3 modules
+(about 7,000 lines) against the frame and tangent modules (about 7,700), splitting only `sharing`.
 
 **Size (S2, S3).** Keeping `d` cores per store removes 300 to 450 lines of planned index work and about ten open
 decisions, and makes the engine change smaller than the earlier plan. About as much is added: the extra sweep step

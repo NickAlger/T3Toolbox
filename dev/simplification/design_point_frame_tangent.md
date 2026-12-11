@@ -559,3 +559,11 @@ working design of `redesign/PRINCIPLES.md`:
   normalized (46 functions), so the carriers are removed in two steps, as in the earlier plan.
 - Properties (gauge, consistent centers) do not survive a join; the functions that need them say so.
 
+### 2026-12-12: the redesign's twelve decisions
+
+The maintainer read `redesign/REPORT.html` and took the recommendation on every decision but one (recorded in
+`redesign/REDESIGN.md` section 0): `squash_tails` is offered on all five objects now (T3, base point, tangent, bare
+frame, cotangent), not only the first three. He also asked whether `backend/algebra/` should be split into
+`algebraic/` and `analytic/` on the same distinction, with the sampling code staying in `sampling/`; an agent was
+sent to find out what that takes.
+
