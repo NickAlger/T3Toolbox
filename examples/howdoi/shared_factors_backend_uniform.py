@@ -26,12 +26,13 @@ uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
 print(uz[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uz), ut3_to_dense(ux)))
 
 frame, v = ufv_conversions.ut3_orthogonal_representations(ux)
-sd = sharing.ufv_shared_frame_data(frame, groups)
+centers = v[:2]  # the point's centers (Vc, Hc)
+sd = sharing.ufv_shared_frame_data(frame, centers, groups)
 g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]  # untied, not gauged
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
 print(sharing.ufv_tied_variations_residual(u, sd) < 1e-12)
 
-ux_new = utv_operations.utv_retract(frame, (0.1 * u[0], 0.1 * u[1]) + u[2:], shared_data=sd)
+ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]) + u[2:], shared_data=sd)
 print(sharing.ut3_tucker_factors_shared(ux_new, labels))
 
 corewise_frame = ufv_conversions.ut3_corewise_frame(ux)

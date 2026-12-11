@@ -29,6 +29,8 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as um
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.sharing as backend_sharing
+import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 from t3toolbox.backend.base.common import *
@@ -208,9 +210,11 @@ class SharedGeometry:
         if not self.is_uniform and not isinstance(frame, bvf.T3Frame):
             raise TypeError('this SharedGeometry wraps the RAGGED base %s: expected a T3Frame, got %s'
                             % (self.base_name, type(frame).__name__))
-        if self.is_uniform:
-            return backend_sharing.ufv_shared_frame_data(frame.data, self.groups(frame.shape))
-        return backend_sharing.fv_shared_frame_data(frame.data, self.groups(frame.shape))
+        if self.is_uniform:   # the centers from the frame's carriers (temporary)
+            centers = ufv_operations.ufv_centers_from_carrier_frame(frame.data)
+            return backend_sharing.ufv_shared_frame_data(frame.data, centers, self.groups(frame.shape))
+        centers = fv_operations.fv_centers_from_carrier_frame(frame.data)
+        return backend_sharing.fv_shared_frame_data(frame.data, centers, self.groups(frame.shape))
 
     def precompute(self, frame):
         """The fitting models' once-per-frame hook: the companion (manifold bases) or ``None``
@@ -310,7 +314,8 @@ class SharedGeometry:
                     'with this geometry first); an untied tangent would be silently '
                     'tied-projected. Run in unsafe mode (safety.unsafe()) to skip.')
             return um._ut3_from_data(utv_operations.utv_retract(
-                p.frame.data, p.variations.data, shared_data=shared_data))
+                p.frame.data, ufv_operations.ufv_centers_from_carrier_frame(p.frame.data), p.variations.data,
+                shared_data=shared_data))
         if self.base is t3m.COREWISE:
             new_variations = backend_sharing.fv_share_tucker_variations_corewise(p.variations.data, groups)
             x_data = (p.frame.down_tucker_cores, p.frame.left_tt_cores)
@@ -336,7 +341,8 @@ class SharedGeometry:
                 'SharedGeometry.retract requires TIED tangent coordinates (project '
                 'with this geometry first); an untied tangent would be silently '
                 'tied-projected. Run in unsafe mode (safety.unsafe()) to skip.')
-        cores = tv_operations.tv_retract(p.frame.data, p.variations.data, shared_data=shared_data)
+        cores = tv_operations.tv_retract(p.frame.data, fv_operations.fv_centers_from_carrier_frame(p.frame.data),
+                                         p.variations.data, shared_data=shared_data)
         return t3.TuckerTensorTrain(*cores)
 
     def project_ambient(self, frame, grad, method: str = 'contraction',

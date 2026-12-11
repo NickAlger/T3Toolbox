@@ -19,8 +19,8 @@ labels = (0, 0, 1)
 x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(labels, max_tucker_ranks=3).data
 groups = sharing.validate_sharing(labels, (10, 10, 12))
 
-frame, _ = t3_orthogonal_representations(x)
-sd = sharing.fv_shared_frame_data(frame, groups)
+frame, centers = t3_orthogonal_representations(x)
+sd = sharing.fv_shared_frame_data(frame, centers, groups)
 print([s.shape for s in sd.svd_s])
 
 g = fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(frame))  # untied, not gauged
@@ -29,10 +29,11 @@ print(sharing.fv_tied_variations_residual(g, sd) > 0.1, sharing.fv_tied_variatio
 print(tv_operations.tv_gauge_residual(frame, u) < 1e-12)
 
 step = (tuple(0.1 * V for V in u[0]), tuple(0.1 * H for H in u[1]))
-x_new = tv_operations.tv_retract(frame, step, shared_data=sd)
+x_new = tv_operations.tv_retract(frame, centers, step, shared_data=sd)
 print(x_new[0][0] is x_new[0][1], bool(sharing.t3_tucker_factors_shared(x_new, labels)))
 
-shifted = tv_operations.tv_to_t3(frame, u, include_shift=True, shared_data=sd)  # x + u, tied
+x_plus_u = (u[0], u[1][:-1] + (u[1][-1] + centers[1][-1],))  # add Hc[d-1] to the last TT slot
+shifted = tv_operations.tv_to_t3(frame, x_plus_u, shared_data=sd)  # x + u, tied
 print(shifted[0][0] is shifted[0][1], np.allclose(t3_to_dense(shifted), t3_to_dense(x) + tv_operations.tv_to_dense(frame, u)))
 
 y = t3t.TuckerTensorTrain.randn((10, 10, 12), (2, 2, 2), (1, 2, 2, 1)).data

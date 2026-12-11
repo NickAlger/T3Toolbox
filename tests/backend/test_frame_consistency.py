@@ -70,19 +70,23 @@ def dense_frame_residual(frame, n_stack):
 
 def dense_centers_residuals(frame, centers, n_stack):
     """The centers' mismatch site by site and family by family, from dense tensors: a list of ``(family, site,
-    residual)``, the residual of shape ``C``."""
+    residual)``, the residual of shape ``C``. The point is ``D`` under ``L[0], ..., L[d-2], Hc[d-1]``; the last
+    TT center is the point itself, so it has no term."""
     D, U, L, R = (tuple(family) for family in frame)
     Vc, Hc = centers
-    base_point = _dense(D, L)
+    d = len(D)
+    base_point = _dense(D, L[:-1] + (Hc[-1],))
     den = np.maximum(1.0, _norm_over_modes(base_point, n_stack))
     out = []
-    for ii in range(len(D)):
+    for ii in range(d):
         if Vc is not None:    # Vc[i] under U[i]; L over D to the left, R over D to the right
             with_Vc = _dense(D[:ii] + (Vc[ii],) + D[ii + 1:], L[:ii] + (U[ii],) + R[ii + 1:])
             out.append(('V', ii, _norm_over_modes(with_Vc - base_point, n_stack) / den))
-        if Hc is not None:    # Hc[i] over D[i]; L over D to the left, R over D to the right
+        if ii < d - 1:        # Hc[i] over D[i]; L over D to the left, R over D to the right
             with_Hc = _dense(D, L[:ii] + (Hc[ii],) + R[ii + 1:])
             out.append(('H', ii, _norm_over_modes(with_Hc - base_point, n_stack) / den))
+    if not out:               # d = 1 and no Vc: nothing to compare
+        out.append(('H', 0, np.zeros_like(den)))
     return out
 
 
@@ -250,21 +254,24 @@ class TestRaggedCentersResidual(unittest.TestCase):
         self.rng = np.random.default_rng(1)
 
     def test_it_is_the_definition_on_hand_made_frames_and_centers(self):
-        """Random frame, random centers; and the library's frame with random centers; each family alone. The
+        """Random frame, random centers; and the library's frame with random centers; ``Hc`` alone. The
         residual is the largest of the dense mismatches over the sites and the families given."""
         for struct in _STRUCTS:
             for C in _STACKS:
                 for squash_tails in (True, False):
                     frame, centers = library_frame(struct, C, squash_tails)
                     hand_frame, hand_centers = random_like(frame, self.rng), random_like(centers, self.rng)
+                    d = len(struct[0])
                     for name, args in (('both', (hand_frame, hand_centers)),
-                                       ('Vc alone', (hand_frame, (hand_centers[0], None))),
                                        ('Hc alone', (hand_frame, (None, hand_centers[1]))),
                                        ('library frame', (frame, hand_centers))):
                         with self.subTest(struct=struct, C=C, squash_tails=squash_tails, case=name):
                             residual = fvo.fv_centers_consistency_residual(*args)
                             self.assertEqual(residual.shape, C)
                             expected = dense_centers_residual(*args, len(C))
+                            if d == 1 and name == 'Hc alone':     # the one center is the point: nothing to compare
+                                self.assertTrue(np.all(residual == 0.0))
+                                continue
                             self.assertGreater(float(np.min(expected)), 1e-3)
                             self.assertLess(relative_difference(residual, expected), 1e-12)
 
@@ -310,8 +317,8 @@ class TestRaggedCentersResidual(unittest.TestCase):
         self.assertLess(float(np.max(residual)), 1e-5)
 
     def test_a_wrong_center_fails_at_every_site_in_either_family(self):
-        """One center of one site replaced by that of another point: caught with both families given and with
-        the wrong one's family alone; the other family alone still passes."""
+        """One center of one site replaced by that of another point: caught with both families given, and with
+        ``Hc`` alone when the wrong one is in ``Hc``; with ``Hc`` alone a wrong ``Vc`` is not read."""
         struct = _STRUCTS[0]
         frame, centers = library_frame(struct)
         _, other_centers = library_frame(struct)                     # the centers of another point, same shapes
@@ -319,13 +326,14 @@ class TestRaggedCentersResidual(unittest.TestCase):
             for site in range(len(struct[0])):
                 with self.subTest(family=name, site=site):
                     wrong = replace_core(centers, family, site, other_centers[family][site])
-                    alone = tuple(wrong[ff] if ff == family else None for ff in (0, 1))
-                    other_alone = tuple(None if ff == family else wrong[ff] for ff in (0, 1))
                     residual = float(fvo.fv_centers_consistency_residual(frame, wrong))
                     self.assertGreater(residual, 1e-2)
                     self.assertLess(relative_difference(residual, dense_centers_residual(frame, wrong, 0)), 1e-10)
-                    self.assertGreater(float(fvo.fv_centers_consistency_residual(frame, alone)), 1e-2)
-                    self.assertLess(float(fvo.fv_centers_consistency_residual(frame, other_alone)), 1e-12)
+                    Hc_alone = float(fvo.fv_centers_consistency_residual(frame, (None, wrong[1])))
+                    if family == 1:
+                        self.assertGreater(Hc_alone, 1e-2)
+                    else:
+                        self.assertLess(Hc_alone, 1e-12)
 
     def test_a_slightly_wrong_center_is_seen_at_its_size(self):
         frame, centers = library_frame(_STRUCTS[0])
@@ -354,10 +362,11 @@ class TestRaggedCentersResidual(unittest.TestCase):
         self.assertTrue(np.array_equal(residual > 1e-2, wrong))
         self.assertLess(float(np.max(residual[~wrong])), 1e-12)
 
-    def test_no_centers_at_all_is_a_structural_error(self):
-        frame, _ = library_frame(_STRUCTS[0])
-        with self.assertRaises(ValueError):
-            fvo.fv_centers_consistency_residual(frame, (None, None))
+    def test_no_tt_centers_is_a_structural_error(self):
+        frame, centers = library_frame(_STRUCTS[0])
+        for given in ((None, None), (centers[0], None)):
+            with self.assertRaisesRegex(ValueError, 'Hc are required'):
+                fvo.fv_centers_consistency_residual(frame, given)
 
 
 class TestNormsThatDoNotOverflow(unittest.TestCase):
@@ -542,9 +551,8 @@ class TestUniformTwins(unittest.TestCase):
                     data, centers, ranks = hand_made_uniform(self.rng, C, tails)
                     frame_residual = ufvo.ufv_frame_consistency_residual(data)
                     centers_residual = ufvo.ufv_centers_consistency_residual(data, centers)
-                    Vc_residual = ufvo.ufv_centers_consistency_residual(data, (centers[0], None))
                     Hc_residual = ufvo.ufv_centers_consistency_residual(data, (None, centers[1]))
-                    for residual in (frame_residual, centers_residual, Vc_residual, Hc_residual):
+                    for residual in (frame_residual, centers_residual, Hc_residual):
                         self.assertEqual(residual.shape, C)
                     for c in np.ndindex(*C):
                         frame, ragged_centers = ragged_element(data, centers, ranks, c)
@@ -554,7 +562,6 @@ class TestUniformTwins(unittest.TestCase):
                                 (frame_residual[c], dense_frame_residual(frame, 0)),
                                 (centers_residual[c], fvo.fv_centers_consistency_residual(frame, ragged_centers)),
                                 (centers_residual[c], dense_centers_residual(frame, ragged_centers, 0)),
-                                (Vc_residual[c], fvo.fv_centers_consistency_residual(frame, (Vc, None))),
                                 (Hc_residual[c], fvo.fv_centers_consistency_residual(frame, (None, Hc)))):
                             self.assertGreater(float(expected), 1e-3)
                             self.assertLess(relative_difference(got, expected), 1e-11)
@@ -569,7 +576,7 @@ class TestUniformTwins(unittest.TestCase):
                     dirty_data, dirty_centers = add_garbage(data, centers, self.rng)
                     self.assertTrue(np.array_equal(ufvo.ufv_frame_consistency_residual(dirty_data),
                                                    ufvo.ufv_frame_consistency_residual(data)))
-                    for pick in ((0, 1), (0, None), (None, 1)):
+                    for pick in ((0, 1), (None, 1)):
                         choose = lambda both: tuple(None if ii is None else both[ii] for ii in pick)
                         self.assertTrue(np.array_equal(
                             ufvo.ufv_centers_consistency_residual(dirty_data, choose(dirty_centers)),
@@ -622,15 +629,16 @@ class TestUniformTwins(unittest.TestCase):
         bad_Vc, bad_Hc = Vc_sc.copy(), Hc_sc.copy()
         bad_Vc[2, 1, 0, 0] += 0.5
         bad_Hc[0, 1, 0, 0, 0] += 0.5
-        for bad_centers in ((bad_Vc, Hc_sc), (Vc_sc, bad_Hc), (bad_Vc, None), (None, bad_Hc)):
+        for bad_centers in ((bad_Vc, Hc_sc), (Vc_sc, bad_Hc), (None, bad_Hc)):
             residual = ufvo.ufv_centers_consistency_residual(frame_data, bad_centers)
             self.assertTrue(np.array_equal(residual > 1e-3, wrong))
             self.assertLess(float(np.max(residual[~wrong])), 1e-12)
 
-    def test_no_centers_at_all_is_a_structural_error(self):
-        data, _, _ = hand_made_uniform(self.rng, (), False)
-        with self.assertRaises(ValueError):
-            ufvo.ufv_centers_consistency_residual(data, (None, None))
+    def test_no_tt_centers_is_a_structural_error(self):
+        data, centers, _ = hand_made_uniform(self.rng, (), False)
+        for given in ((None, None), (centers[0], None)):
+            with self.assertRaisesRegex(ValueError, 'Hc are required'):
+                ufvo.ufv_centers_consistency_residual(data, given)
 
 
 class TestCheckersNotGuarantees(unittest.TestCase):

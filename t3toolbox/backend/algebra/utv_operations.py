@@ -188,7 +188,6 @@ def utv_sum_tangent_stack(
 def utv_to_ut3(
         frame_data,       # UT3Frame .data:      (down, up, left, right, shape, (4 masks)),  supercore stack = C
         variations_data,  # UT3Variations .data: (tkv, ttv, shape, (4 masks)),               supercore stack = K + C
-        include_shift: bool = False,  # False: tangent vector v. True: base point + v.
         shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied embedding (SF-T3)
 ):  # -> doubled-rank UniformTuckerTensorTrain .data: (tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))
     """Doubled-rank uniform Tucker tensor train representing a uniform frame-variations tangent vector.
@@ -204,9 +203,9 @@ def utv_to_ut3(
 
     Stack-aware: the variation supercores carry ``K + C``; the frame supercores (stack ``C``) are broadcast
     up to ``K + C`` (mirror ragged ``bcast``), and the masks (host numpy, carrying ``K + C`` already from
-    the variations) are concatenated on the host. With ``include_shift=True`` the base point is folded into
-    the last core (``base point + v``). The result is a new tensor, masked with the
-    doubled masks.
+    the variations) are concatenated on the host. The result is a new tensor, masked with the doubled masks.
+    For the point plus the tangent, add ``Hc[d-1]`` to the last TT slice of the variations first, slice by slice:
+    ``ttv[-1] + Hc[-1]`` broadcasts over the tangent stack ``K``, where adding whole supercores would not.
 
     With ``shared_data`` (the frame's uniform SF-T3 companion), the embedding is built TIED, mirroring
     the ragged branch: per nontrivial group the common gauged ambient direction ``Ddot``
@@ -294,10 +293,6 @@ def utv_to_ut3(
 
     def last_core():      # right bond is the boundary (the R-block); pad the L-block (rL cols) with zeros
         H = ttv[-1:]
-        if include_shift:  # fold the base point's last core in: add its rank-1 right boundary (col 0) to H
-            Lf_boundary = xnp.concatenate(
-                [L[-1:][..., :1], Z(1, rL, nD, rR - 1)], axis=-1)              # (rL, nD, rR), boundary in col 0
-            H = H + Lf_boundary
         Gtop = xnp.concatenate([R[-1:], H], axis=-3)                           # [R, H] -> (rR+rL, nD, rR)
         Gbot = xnp.concatenate([Z(1, rR, nU, rR), U[-1:]], axis=-3)            # (rR+rL, nU, rR)
         G = xnp.concatenate([Gtop, Gbot], axis=-2)                             # (rR+rL, nD+nU, rR)
@@ -332,17 +327,22 @@ def utv_to_ut3(
 
 def utv_retract(
         frame_data,       # UT3Frame .data:      supercore stack = C
+        centers:          typ.Tuple[
+            NDArray,      # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+            NDArray,      # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        ],
         variations_data,  # UT3Variations .data: supercore stack = K + C
         shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied retraction (SF-T3)
-):  # -> retracted UniformTuckerTensorTrain .data (at the BASE point's ranks; stack = K + C)
-    """Retract a uniform frame-variations tangent vector onto the fixed-rank manifold.
+):  # -> retracted UniformTuckerTensorTrain .data (at the point's ranks; stack = K + C)
+    """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_retract`: ``x + v`` truncated back
+    to the point's ranks.
 
-    Forms the shifted doubled-rank embedding ``base point + v`` (:py:func:`utv_to_ut3` with
-    ``include_shift=True``) and truncates it back to the **base point's own ranks** -- the Tucker ``down``
-    ranks and ``left`` TT ranks read off the frame masks -- via the mask-truncated uniform T3-SVD. The output
-    is a UT3 at the frame padded dims (``ut3svd`` truncates by max rank to a fixed shape, so no extra slice
-    is needed), one retracted point per stack element. The uniform mirror of
-    :py:func:`tv_operations.tv_retract` (the implicit T3-SVD).
+    ``x + v`` is the tangent whose coordinates are ``v``'s with ``Hc[d-1]`` added to the last TT slice (the point's
+    coordinates, :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`), as a doubled-rank UT3
+    (:py:func:`utv_to_ut3`). It is truncated by the mask-truncated uniform T3-SVD to the point's ranks, read off the
+    frame masks: the Tucker ``down`` ranks and the interior ``left`` ranks. The boundary legs are kept open, so the
+    result has the point's legs. The output is a UT3 at the frame's padded widths, one retracted point per stack
+    element.
 
     **Varying ranks across ``C``** work for free: the per-``C`` frame ranks are the per-element truncation
     targets. **The ``K`` (tangent) stack:** the frame ranks have stack ``C`` while the shifted UT3 has stack
@@ -352,15 +352,16 @@ def utv_retract(
     With ``shared_data``, the SF-T3 tied retraction (mirroring ragged ``tv_retract``): the TIED
     doubled-rank embedding (:py:func:`utv_to_ut3` with ``shared_data``) followed by the GROUPED
     mask-truncated SVD (``ut3svd(sharing=...)``), so the retracted point's factors stay exactly tied."""
-    doubled = utv_to_ut3(frame_data, variations_data, include_shift=True,
-                         shared_data=shared_data)                          # .data, stack K + C
+    doubled = utv_to_ut3(frame_data, _add_point_coordinates(centers, variations_data),
+                         shared_data=shared_data)    # .data, stack K + C
     ss = doubled[0].shape[1:-2]                       # K + C (the shifted UT3 stack)
     C = frame_data[0].shape[1:-2]                     # C (the frame stack)
     n_K = len(ss) - len(C)
 
-    down_mask, _up_mask, frame_left_mask, _frame_right_mask = frame_data[5]
+    down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_data[5]
     down_ranks = down_mask.sum(axis=-1)               # (d,)   + C, HOST int
-    left_ranks = frame_left_mask.sum(axis=-1)         # (d+1,) + C, HOST int
+    tt_ranks = np.concatenate([frame_left_mask[:-1].sum(axis=-1),        # bonds 0 .. d-1: the left basis
+                               frame_right_mask[-1:].sum(axis=-1)])      # bond d: the right basis (Hc[d-1]'s leg)
 
     def bcast_over_K(ranks):  # (L,)+C -> (L,)+K+C: the K tangents share the base point's truncation targets
         return np.broadcast_to(ranks.reshape(ranks.shape[:1] + (1,) * n_K + ranks.shape[1:]),
@@ -369,12 +370,28 @@ def utv_retract(
     sharing_labels = (None if shared_data is None
                       else sharing_module.groups_to_labels(shared_data.groups))
     new_data, _ss_tucker, _ss_tt = ut3_svd.ut3svd(
-        doubled, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(left_ranks),
-        sharing=sharing_labels)
+        doubled, max_tucker_ranks=bcast_over_K(down_ranks), max_tt_ranks=bcast_over_K(tt_ranks),
+        sharing=sharing_labels, left_boundary=None, right_boundary=None)
     # ut3svd slices its output to the max rank it kept; the retracted point must live at the FRAME's padded
     # dims (the docstring's promise, and what the optimizers' loop-invariant masks need) -- a slack-padded
     # x0 (from_t3(x, n=, r=) above the real ranks) used to crash every uniform manifold optimizer at step 2.
     return ut3_operations.ut3_pad_ranks(new_data, frame_data[0].shape[-2], frame_data[2].shape[-1])
+
+
+def _add_point_coordinates(
+        centers:          typ.Tuple[
+            NDArray,      # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+            NDArray,      # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        ],
+        variations_data,  # (tkv, ttv) or (tkv, ttv, shape, masks): supercore stack = K + C
+):  # -> variations_data with Hc[d-1] added to the last TT slice; the rest as given
+    """The coordinates of ``v + x``: ``Hc[d-1]`` added to the last TT slice, over any tangent stack ``K``. The
+    centers have no ``K`` axes, so they are added slice by slice: adding whole supercores would line the leading
+    ``d`` axis of the centers up with ``K``."""
+    tkv, ttv = variations_data[0], variations_data[1]
+    xnp, _, _ = get_backend(True, tree_contains_jax((ttv, centers[1])))
+    last = ttv[-1] + centers[1][-1]                   # K+C + C: C innermost, so the center broadcasts over K
+    return (tkv, xnp.concatenate([ttv[:-1], last[None]], axis=0)) + tuple(variations_data[2:])
 
 
 def utv_corewise_retract(
@@ -707,12 +724,13 @@ def utv_corewise_lift(
     >>> import t3toolbox.backend.algebra.utv_operations as utvo
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, _ = fvc.t3_orthogonal_representations(x.data)
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
     >>> v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), ())
     >>> uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=4, nU=4, rL=3, rR=3)
+    >>> ucenters = ufc.t3variations_to_ut3variations(centers, N=8, nD=4, nU=4, rL=3, rR=3)[:2]
     >>> uv = ufc.t3variations_to_ut3variations(v, N=8, nD=4, nU=4, rL=3, rR=3)
-    >>> theta_hat = utvo.utv_corewise_lift(uframe, uv, ufo.ufv_lift_factors(uframe, 0.0))
-    >>> ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, 0.0))
+    >>> theta_hat = utvo.utv_corewise_lift(uframe, uv, ufo.ufv_lift_factors(uframe, ucenters, 0.0))
+    >>> ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
     >>> theta_hat[0].shape, theta_hat[1].shape                       # (d,)+(nD, N), (d,)+(rL, nD, rL)
     ((3, 4, 8), (3, 3, 4, 3))
     >>> all(np.allclose(theta_hat[1][i][:G.shape[0], :G.shape[1], :G.shape[2]], G) for i, G in enumerate(ragged[1]))

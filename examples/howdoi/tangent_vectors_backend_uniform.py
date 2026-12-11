@@ -39,7 +39,7 @@ print(np.allclose(dense(g_oblique), G))
 p = utv_operations.utv_project_ut3_onto_tangent_space(frame, y)
 print(np.isclose(np.sum((Y - dense(p)) * U), 0.0))
 
-x_new = utv_operations.utv_retract(frame, (0.1 * u[0], 0.1 * u[1]) + u[2:])
+x_new = utv_operations.utv_retract(frame, v[:2], (0.1 * u[0], 0.1 * u[1]) + u[2:])  # v[:2]: the centers
 print(x_new[0].shape, x_new[1].shape)
 
 new_frame, _ = ufv_conversions.ut3_orthogonal_representations(x_new)

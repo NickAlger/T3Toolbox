@@ -165,7 +165,7 @@ def _tied_lift_matrices(frame, groups):
     pseudo-inverse of the stacked ``M_g = [S_i1^T; ...]`` with its row splits, per other mode ``(S_i^T)^+``, per
     bond ``T_i^+``. The center factors are ``fv_center_factors``'s (pinned to the dense spectra in T1)."""
     import t3toolbox.backend.algebra.fv_operations as fvo
-    _, STs, Ts = fvo.fv_center_factors(frame)
+    STs, Ts = fvo.fv_center_factors(frame, fvo.fv_centers_from_carrier_frame(frame))
     tied = [g for g in groups if len(g) > 1]
     group_pinvs = []
     for g in tied:

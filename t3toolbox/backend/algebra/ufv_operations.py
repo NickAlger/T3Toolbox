@@ -45,6 +45,9 @@ __all__ = [
     'ufv_frame_orthogonality_residual',
     'ufv_frame_consistency_residual',
     'ufv_centers_consistency_residual',
+    'ufv_point_cores',
+    'ufv_point_coordinates',
+    'ufv_centers_from_carrier_frame',
     'ufv_zero_point_frame',
     'ufv_lift_factors',
     'ufv_tied_lift_factors',
@@ -387,16 +390,16 @@ def ufv_centers_consistency_residual(
         ],
         centers: typ.Tuple[
             typ.Optional[NDArray],   # Vc_sc, the Tucker centers' supercore. (d,)+C+(nU, N);      or None
-            typ.Optional[NDArray],   # Hc_sc, the TT centers' supercore.     (d,)+C+(rL, nD, rR); or None
+            NDArray,                 # Hc_sc, the TT centers' supercore.     (d,)+C+(rL, nD, rR)
         ],
 ) -> NDArray:  # shape = stack_shape (per stack element; scalar/0-d when unstacked)
-    """How far the center cores ``(Vc, Hc)`` are from the base point ``(D, L)`` of the frame.
+    """How far the centers ``(Vc, Hc)`` are from being coordinate vectors of one point at the frame.
 
     **Per stack element**; the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_consistency_residual` (which states what consistency
     of the centers means), equal to it on each stack element's real part. A checker: it returns the residual
-    and never raises on its value. No dense tensor is formed. Either family may be ``None``, and is then not
-    checked.
+    and never raises on its value. No dense tensor is formed. ``Hc`` is required; ``Vc`` may be ``None``, and is
+    then not checked.
 
     The centers are two bare supercores of the shapes of the variation supercores
     (:py:func:`ufv_variation_shapes`): the first two members of the variations ``.data`` that
@@ -417,23 +420,152 @@ def ufv_centers_consistency_residual(
     >>> frame_data, (Vc_sc, Hc_sc, _, _) = ufvc.ut3_orthogonal_representations(x.data)
     >>> bool(ufvo.ufv_centers_consistency_residual(frame_data, (Vc_sc, Hc_sc)) < 1e-12)
     True
-    >>> bool(np.isclose(ufvo.ufv_centers_consistency_residual(frame_data, (Vc_sc, 1.5 * Hc_sc)), 0.5))
+    >>> bool(np.isclose(ufvo.ufv_centers_consistency_residual(frame_data, (1.5 * Vc_sc, Hc_sc)), 0.5))
     True
     """
     Vc_sc, Hc_sc = centers
-    if Vc_sc is None and Hc_sc is None:
-        raise ValueError('centers = (None, None): there is nothing to check')
+    if Hc_sc is None:
+        raise ValueError('centers = (Vc, None): the TT centers Hc are required (the point is read through Hc[d-1])')
     xnp, _, _ = get_backend(True, tree_contains_jax((data[:4], centers)))
     Vc_shape, Hc_shape = ufv_variation_shapes(data)
     d, shape, frame_masks = Vc_shape[0], data[4], data[5]
     masked_Vc_sc, masked_Hc_sc = _zero_the_padding(
         ufv_masking.ufv_apply_variations_masks,
-        (xnp.zeros(Vc_shape) if Vc_sc is None else Vc_sc,      # a family that is not given: a placeholder,
-         xnp.zeros(Hc_shape) if Hc_sc is None else Hc_sc),     # masked with the other and then dropped
+        (xnp.zeros(Vc_shape) if Vc_sc is None else Vc_sc, Hc_sc),   # no Vc: a placeholder, masked and dropped
         (shape, ufv_masking.ufv_variation_masks(frame_masks)))
     Vc = None if Vc_sc is None else tuple(masked_Vc_sc[ii] for ii in range(d))
-    Hc = None if Hc_sc is None else tuple(masked_Hc_sc[ii] for ii in range(d))
+    Hc = tuple(masked_Hc_sc[ii] for ii in range(d))
     return fv_operations.fv_centers_consistency_residual(_masked_frame_as_ragged(data), (Vc, Hc))
+
+
+def ufv_point_cores(
+        frame_data:  typ.Tuple[
+            NDArray,                                        # down_tucker_supercore,  (d,)+C+(nD, N)
+            NDArray,                                        # up_tt_supercore,        (d,)+C+(rL, nU, rR)
+            NDArray,                                        # left_tt_supercore,      (d,)+C+(rL, nD, rL)
+            NDArray,                                        # right_tt_supercore,     (d,)+C+(rR, nD, rR)
+            typ.Tuple[int, ...],                            # shape
+            typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (down, up, frame_left, frame_right) masks; HOST bool
+        ],
+        centers:     typ.Tuple[
+            NDArray,                                        # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+            NDArray,                                        # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        ],
+) -> typ.Tuple[
+    NDArray,                                                # tucker_supercore: D.  (d,)+C+(nD, N)
+    NDArray,                                                # tt_supercore.         (d,)+C+(r, nD, r), r = max(rL, rR)
+    typ.Tuple[int, ...],                                    # shape
+    typ.Tuple[NDArray, NDArray],                            # (tucker_mask, tt_mask); HOST bool, (d,)+C+(nD,), (d+1,)+C+(r,)
+]:
+    '''The point's cores in left-canonical form, as uniform T3 ``.data``: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`, the TT cores ``L[0], ..., L[d-2], Hc[d-1]``
+    over the Tucker cores ``D``.
+
+    The TT supercore is padded to one width ``r = max(rL, rR)``: the last core's right leg is in the right basis
+    and the others in the left. Its mask has the frame's left masks at bonds ``0 .. d-1`` and the right mask at
+    bond ``d``. The padding is not cleaned.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
+    >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
+    >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> frame_data, (Vc_sc, Hc_sc, _, _) = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
+    >>> bool(np.allclose(ut3c.ut3_to_dense(ufvo.ufv_point_cores(frame_data, (Vc_sc, Hc_sc))), x.to_dense()))
+    True
+    '''
+    down_sc, _up_sc, left_sc, _right_sc, shape, (down_mask, _up_mask, left_mask, right_mask) = frame_data
+    _Vc_sc, Hc_sc = centers
+    xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, left_sc, Hc_sc)))
+    r = max(left_sc.shape[-1], Hc_sc.shape[-1])
+
+    def pad_bonds(G):   # (k,)+C+(a, n, b) -> (k,)+C+(r, n, r), zeros in the new slots
+        return xnp.pad(G, [(0, 0)] * (G.ndim - 3) + [(0, r - G.shape[-3]), (0, 0), (0, r - G.shape[-1])])
+
+    def pad_mask(m):    # (k,)+C+(a,) -> (k,)+C+(r,), False in the new slots
+        return np.pad(m, [(0, 0)] * (m.ndim - 1) + [(0, r - m.shape[-1])])
+
+    tt_sc = xnp.concatenate([pad_bonds(left_sc[:-1]), pad_bonds(Hc_sc[-1:])], axis=0)
+    tt_mask = np.concatenate([pad_mask(left_mask[:-1]), pad_mask(right_mask[-1:])], axis=0)
+    return down_sc, tt_sc, tuple(shape), (down_mask, tt_mask)
+
+
+def ufv_point_coordinates(
+        centers:  typ.Tuple[
+            NDArray,   # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+            NDArray,   # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        ],
+) -> typ.Tuple[
+    NDArray,           # tucker coordinates: zero.                    (d,)+C+(nU, N)
+    NDArray,           # tt coordinates: zero except slice d-1 = Hc.   (d,)+C+(rL, nD, rR)
+]:
+    '''The point as coordinates at its own frame, bare supercores: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_coordinates`, zero except the last TT slice, which is
+    ``Hc[d-1]``.'''
+    Vc_sc, Hc_sc = centers
+    xnp, _, _ = get_backend(True, tree_contains_jax(centers))
+    return xnp.zeros_like(Vc_sc), xnp.concatenate([xnp.zeros_like(Hc_sc[:-1]), Hc_sc[-1:]], axis=0)
+
+
+def _pair_real_slots(
+        rows:  NDArray,   # HOST bool, C+(m,): the real slots of one leg
+        cols:  NDArray,   # HOST bool, C+(n,): the real slots of another leg, as many per stack element
+) -> NDArray:             # HOST float, C+(m, n): 1 where the k-th real row meets the k-th real column, else 0
+    """The identity between two padded legs of one real size: the k-th real slot of one to the k-th of the other,
+    whatever their positions."""
+    k_rows = np.cumsum(rows, axis=-1) - 1
+    k_cols = np.cumsum(cols, axis=-1) - 1
+    same = k_rows[..., :, None] == k_cols[..., None, :]
+    return (same & rows[..., :, None] & cols[..., None, :]).astype(float)
+
+
+def ufv_centers_from_carrier_frame(
+        frame_data:  typ.Tuple[
+            NDArray,                                        # down_tucker_supercore,  (d,)+C+(nD, N)
+            NDArray,                                        # up_tt_supercore,        (d,)+C+(rL, nU, rR)
+            NDArray,                                        # left_tt_supercore,      (d,)+C+(rL, nD, rL); slice d-1 a carrier
+            NDArray,                                        # right_tt_supercore,     (d,)+C+(rR, nD, rR); slice 0 a carrier
+            typ.Tuple[int, ...],                            # shape
+            typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (down, up, frame_left, frame_right) masks; HOST bool
+        ],
+) -> typ.Tuple[
+    NDArray,                                                # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+    NDArray,                                                # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+]:
+    '''The centers of the point a uniform carrier frame holds, as bare supercores. Temporary, as its ragged twin
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_from_carrier_frame`: it reads the point through the
+    carrier ``L[d-1]``, and goes when frames stop holding the point.
+
+    The padding of the result is zero.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.backend.algebra.ufv_conversions as ufvc
+    >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> frame_data, (Vc_sc, Hc_sc, _, _) = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
+    >>> Vc2, Hc2 = ufvo.ufv_centers_from_carrier_frame(frame_data)
+    >>> bool(np.allclose(Vc2, Vc_sc) and np.allclose(Hc2, Hc_sc))
+    True
+    '''
+    # The frame is masked, the carrier's right leg is moved from the left basis's padded slots at bond d to the
+    # right basis's (the k-th real slot to the k-th), and the ragged twin runs on the padded cores.
+    xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
+    down, up, left, right = _masked_frame_as_ragged(frame_data)
+    _down_mask, _up_mask, left_mask, right_mask = frame_data[5]
+    pairing = xnp.asarray(_pair_real_slots(left_mask[-1], right_mask[-1]), dtype=left[-1].dtype)   # C+(rL, rR)
+    left = left[:-1] + (contractions.contract('Caib,Cbc->Caic', left[-1], pairing),)
+    Vc, Hc = fv_operations.fv_centers_from_carrier_frame((down, up, left, right))
+    return xnp.stack(Vc, axis=0), xnp.stack(Hc, axis=0)
 
 
 def ufv_zero_point_frame(
@@ -523,24 +655,28 @@ def ufv_lift_factors(
             typ.Tuple[int, ...],                        # shape
             typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (down, up, frame_left, frame_right) masks; HOST bool
         ],
+        centers:            typ.Tuple[
+            NDArray,                                    # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+            NDArray,                                    # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        ],
         curvature_damping:  typ.Union[float, NDArray],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
         rcond:              typ.Optional[float] = None, # relative clip; None -> the ragged default per REAL block
 ) -> fv_operations.LiftFactors:                         # SUPERCORE-valued, stack C (the field shapes below)
     '''The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`: the damped
-    pseudo-inverses that lift a uniform frame's coordinates to raw core variations of its base point.
+    pseudo-inverses that lift a uniform frame's coordinates to raw core variations of its point.
 
-    The frame is masked once (its padded slots hold the construction's orthonormal completions, which must
-    not pair up), then the same derivation runs on the supercores: the right-to-left zipper of the left chain
-    against the right chain (:py:func:`~t3toolbox.backend.algebra.tt_operations.tt_zipper_right_to_left`, a scan over
-    the mode axis), the centers ``H_i = L_i T_i`` and the Tucker factors ``S_i^T = <U_i, H_i>`` as ``d``-prefixed
-    grouped contractions, and ONE batched damped pseudo-inverse per family
-    (:py:func:`~t3toolbox.backend.base.linalg.damped_pseudo_inverse`). The returned
-    :py:class:`~t3toolbox.backend.algebra.fv_operations.LiftFactors` holds supercores where the ragged one holds tuples:
+    The frame and the centers are masked once (padded slots must not pair up), then the same local contractions
+    run on the supercores, ``d``-prefixed: the Tucker factors ``S_i^T = <U_i, Hc_i>`` and the bond factors
+    ``T_i = <L_i, Hc_i>`` (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_center_factors`), and ONE batched
+    damped pseudo-inverse per family (:py:func:`~t3toolbox.backend.base.linalg.damped_pseudo_inverse`). The
+    returned :py:class:`~t3toolbox.backend.algebra.fv_operations.LiftFactors` holds supercores where the ragged one
+    holds tuples:
 
     - ``tucker_pinvs`` ``(d,)+C+(nD, nU)`` and ``tucker_svals`` ``(d,)+C+(min(nU, nD),)``;
     - ``bond_pinvs`` ``(d,)+C+(rR, rL)``: the ``d - 1`` bond factors ``T_i^{+eps}`` and, in the last slot, the
-      boundary pass-through (``1`` at the real ``(0, 0)`` entry), so the undamped last TT slot
-      ``Gdot_{d-1} = H_{d-1}`` is one more slice of the same contraction;
+      boundary pass-through (the identity from the right basis's real slots at bond ``d`` to the left basis's,
+      the k-th to the k-th), so the undamped last TT slot ``Gdot_{d-1} = H_{d-1}`` is one more slice of the same
+      contraction;
     - ``bond_svals`` ``(d-1,)+C+(min(rL, rR),)`` and ``eps`` ``C``, as the ragged twin.
 
     **Padding.** A masked factor is the real block bordered by exact zeros, so its padded singular values are
@@ -555,6 +691,11 @@ def ufv_lift_factors(
     Requires an orthogonal frame (check-free, like all backend functions). Dispatch is inferred; the masks
     stay host numpy.
 
+    What must hold: the left and the right basis have the same number of real slots at bond ``d``
+    (``rL[d] == rR[d]``, true of every frame the library builds today). The lift stores its last TT slot in the
+    left basis there, the point's last core is in the right basis, and the pass-through pairs them slot by slot;
+    other frames raise ``ValueError``.
+
     Examples
     --------
     On a frame packed from a ragged one -- with padding forced on every family -- the real blocks are the
@@ -568,9 +709,10 @@ def ufv_lift_factors(
     >>> import t3toolbox.backend.algebra.ufv_operations as ufo
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, _ = fvc.t3_orthogonal_representations(x.data)
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
     >>> uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=4, nU=4, rL=3, rR=3)
-    >>> lf, ulf = fvo.fv_lift_factors(frame, 1e-3), ufo.ufv_lift_factors(uframe, 1e-3)
+    >>> ucenters = ufc.t3variations_to_ut3variations(centers, N=8, nD=4, nU=4, rL=3, rR=3)[:2]
+    >>> lf, ulf = fvo.fv_lift_factors(frame, centers, 1e-3), ufo.ufv_lift_factors(uframe, ucenters, 1e-3)
     >>> ulf.tucker_pinvs.shape, ulf.bond_pinvs.shape
     ((3, 4, 4), (3, 3, 3))
     >>> all(np.allclose(ulf.tucker_pinvs[i][:P.shape[0], :P.shape[1]], P) for i, P in enumerate(lf.tucker_pinvs))
@@ -586,16 +728,20 @@ def ufv_lift_factors(
         raise ValueError('ufv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
                          'got %r' % (curvature_damping,))
     down_mask, up_mask, left_mask, right_mask = frame_data[5]
+    if np.any(np.sum(left_mask[-1], axis=-1) != np.sum(right_mask[-1], axis=-1)):
+        raise ValueError('ufv_lift_factors: the left and the right basis have different real sizes at bond d '
+                         '(left %s, right %s); the uniform lift does not support this layout yet'
+                         % (np.sum(left_mask[-1], axis=-1).tolist(), np.sum(right_mask[-1], axis=-1).tolist()))
+    shape = frame_data[4]
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)   # guards: host masks
-    xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, curvature_damping)))
+    _Vc_sc, Hc_sc = ufv_masking.ufv_apply_variations_masks(
+        tuple(centers) + (shape, ufv_masking.ufv_variation_masks(frame_data[5])))
+    xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, Hc_sc, curvature_damping)))
     d, C = down_sc.shape[0], tuple(down_sc.shape[1:-2])
     rL, rR = left_sc.shape[-1], right_sc.shape[-1]
 
-    # the center factors (fv_center_factors, on the supercores): T_i = Z_(i+1), H_i = L_i T_i, S_i^T = <U_i, H_i>
-    ZZ = tt_operations.tt_zipper_right_to_left(left_sc, right_sc)          # len=d+1, elm_shape=C+(rL, rR)
-    Z_sc = xnp.stack(ZZ[1:], axis=0)                                       # (d,)+C+(rL, rR); the last: boundary ones
-    centers = contractions.contract('dCaib,dCbc->dCaic', left_sc, Z_sc)
-    tucker_factors_T = contractions.contract('dCaxb,dCaub->dCxu', up_sc, centers)   # (d,)+C+(nU, nD)
+    # the center factors (fv_center_factors, on the supercores): S_i^T = <U_i, Hc_i>, T_i = <L_i, Hc_i>
+    tucker_factors_T = contractions.contract('dCaxb,dCaub->dCxu', up_sc, Hc_sc)     # (d,)+C+(nU, nD)
 
     S0T = tucker_factors_T[0]
     norm_X = xnp.sqrt(xnp.sum(S0T * S0T, axis=(-2, -1)))                  # ||X||_HS = ||S_0^T||_F, shape=C
@@ -607,13 +753,12 @@ def ufv_lift_factors(
     tucker_pinvs = tucker_pinvs * (down_mask[..., :, None] & up_mask[..., None, :])   # (d,)+C+(nD, nU)
     tucker_svals = tucker_svals * _real_values(up_mask, down_mask, tucker_svals.shape[-1])
 
-    boundary = np.zeros((1,) + C + (rR, rL))
-    boundary[..., 0, 0] = 1.0                                             # Gdot_{d-1} = H_{d-1}: the real (0, 0)
+    boundary = _pair_real_slots(right_mask[-1], left_mask[-1])[None]     # (1,)+C+(rR, rL): Gdot_{d-1} = H_{d-1}
     if d == 1:
         bond_pinvs = xnp.asarray(boundary, dtype=dtype)
         bond_svals = xnp.zeros((0,) + C + (min(rL, rR),), dtype=dtype)
     else:
-        bonds = Z_sc[:-1]                                                 # (d-1,)+C+(rL, rR): T_i at bond i+1
+        bonds = contractions.contract('dCaib,dCaic->dCbc', left_sc[:-1], Hc_sc[:-1])   # (d-1,)+C+(rL, rR): T_i, bond i+1
         rows, cols = left_mask[1:-1], right_mask[1:-1]
         bd_rcond = _real_rcond(rows, cols, dtype) if rcond is None else rcond
         bond_pinvs, bond_svals = linalg.damped_pseudo_inverse(bonds, eps, bd_rcond)
@@ -653,6 +798,10 @@ def ufv_tied_lift_factors(
             typ.Tuple[int, ...],                        # shape
             typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (down, up, frame_left, frame_right) masks; HOST bool
         ],
+        centers:            typ.Tuple[
+            NDArray,                                    # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+            NDArray,                                    # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        ],
         curvature_damping:  typ.Union[float, NDArray],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
         shared_data:        sharing_module.SharedFrameData,  # the frame's UNIFORM companion (ufv_shared_frame_data)
         rcond:              typ.Optional[float] = None, # relative clip; None -> the ragged default per REAL block
@@ -675,7 +824,8 @@ def ufv_tied_lift_factors(
     one, and stays a real level (the smallest lift singular value reports it).
 
     The per-mode fields are :py:func:`ufv_lift_factors`'s, bit for bit (a group mode's entries go unused). Requires
-    an orthogonal frame and its own uniform companion (check-free; the lift checks the companion's layout).
+    an orthogonal frame and its own uniform companion (check-free; the lift checks the companion's layout), and
+    raises as :py:func:`ufv_lift_factors` does when the two bases differ in real size at bond ``d``.
     Dispatch is inferred; the masks stay host numpy.
 
     Examples
@@ -686,6 +836,7 @@ def ufv_tied_lift_factors(
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.backend.algebra.fv_conversions as fvc
+    >>> import t3toolbox.backend.algebra.fv_operations as fvo
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> import t3toolbox.backend.algebra.ufv_conversions as ufc
     >>> import t3toolbox.backend.algebra.ufv_operations as ufo
@@ -693,20 +844,23 @@ def ufv_tied_lift_factors(
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 4), (4, 4, 2), (1, 2, 2, 1))
     >>> x = sharing.t3_tie_tucker_factors(x.data, (0, 0, 1))                      # a tied point
-    >>> frame, v = fvc.t3_orthogonal_representations(x)
+    >>> frame, centers = fvc.t3_orthogonal_representations(x)
     >>> groups = sharing.validate_sharing((0, 0, 1), (6, 6, 4))
-    >>> lf = sharing.fv_tied_lift_factors(frame, 1e-3, sharing.fv_shared_frame_data(frame, groups))
+    >>> lf = sharing.fv_tied_lift_factors(frame, centers, 1e-3, sharing.fv_shared_frame_data(frame, centers, groups))
     >>> uframe = ufc.t3frame_to_ut3frame(frame, N=7, nD=5, nU=5, rL=3, rR=3)       # padding on every edge
-    >>> ulf = ufo.ufv_tied_lift_factors(uframe, 1e-3, sharing.ufv_shared_frame_data(uframe, groups))
+    >>> ucenters = ufc.t3variations_to_ut3variations(centers, N=7, nD=5, nU=5, rL=3, rR=3)[:2]
+    >>> usfd = sharing.ufv_shared_frame_data(uframe, ucenters, groups)
+    >>> ulf = ufo.ufv_tied_lift_factors(uframe, ucenters, 1e-3, usfd)
     >>> f, uf = lf.tied_filters[0], ulf.tied_filters[0]
     >>> f.shape, uf.shape, bool(np.allclose(uf[:4], f)), uf[4:].tolist()
     ((4,), (5,), True, [0.0])
+    >>> v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
     >>> uv = ufc.t3variations_to_ut3variations(v, N=7, nD=5, nU=5, rL=3, rR=3)
     >>> theta_hat = utvo.utv_corewise_lift(uframe, uv, ulf)
     >>> bool(np.array_equal(theta_hat[0][0], theta_hat[0][1]))                   # one factor direction per group
     True
     '''
-    lift_factors = ufv_lift_factors(frame_data, curvature_damping, rcond)
+    lift_factors = ufv_lift_factors(frame_data, centers, curvature_damping, rcond)
     frame_masks = frame_data[5]
     tied_filters = []
     for gi, group in enumerate(sharing_module.nontrivial_groups(shared_data.groups)):

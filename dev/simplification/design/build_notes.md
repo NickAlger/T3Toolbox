@@ -122,3 +122,51 @@ frontend has nowhere else to keep it. So the frontend nouns that carry the cente
 that reads the carriers (the zipper behind today's center factors). It is the single reader of a carrier, it has a
 name that can be searched for, and it is deleted in step 5a. The check of slice 3 is on the functions that take
 centers: with junk in the two carriers and the true centers, no result changes.
+
+## Step 3a: the backend algebra takes the point as centers (2026-12-12)
+
+**For the changelog** (backend signatures; the frontend is unchanged in this step):
+
+- New `fv_point_cores(frame, centers)`, `ufv_point_cores`, `fv_point_coordinates(centers)`, `ufv_point_coordinates`.
+- `tv_retract(frame, centers, variations, …)`, `utv_retract` likewise; `fv_center_factors(frame, centers)` returns
+  `(Sᵀ, T)`, local contractions; `fv_lift_factors`, `ufv_lift_factors`, `fv_tied_lift_factors`,
+  `ufv_tied_lift_factors`, `fv_shared_frame_data`, `ufv_shared_frame_data` take `centers` after the frame.
+- `include_shift` is gone from `tv_to_t3`, `tv_to_dense`, `utv_to_ut3`.
+- The centers residual requires `Hc`; `Vc` is optional.
+- `fv_base_point_tangent`, `ufv_base_point_tangent` are gone (`fv_point_coordinates`).
+- The retraction keeps the point's boundary legs (it closed them with ones before; no change at boundary size 1).
+- Fixed: the uniform shifted tangent on wide legs and the retraction through it (README row 1); the uniform lift's
+  pass-through for the last slot (README row 3).
+
+**Temporary, to be deleted in step 5a:** the bridge `fv_centers_from_carrier_frame`, `ufv_centers_from_carrier_frame`
+(search for `centers_from_carrier_frame`). Used by `manifold.py`, `uniform_manifold.py`, `shared_geometry.py`,
+`backend/optimization/geometry.py` and about ten test files. Kept only because the frontend still calls them:
+`fv_frame_consistency_residual`, `ufv_frame_consistency_residual`.
+
+**For step 3c (the engine), found in review:** the uniform layer has two layouts for the point's last core.
+`ufv_point_cores` stores it in the right basis at bond `d`, padded to `max(rL, rR)`; the lift stores its last TT slot
+in the left basis and pairs real slots. With genuine end cores and `rL[d] < rR[d]` the uniform lift then drops slots
+(off by 7.9e-2 on a test case). For now `ufv_lift_factors` raises when the two real counts at bond `d` differ. The
+repair is to give the lift's last slot the layout of `ufv_point_cores`, which is also the layout of the engine's `G`
+store and of `G_dot`: one layout, settled where the engine reads it.
+
+**Still reading a carrier, for step 3b:** `backend/optimization/geometry.py` lines about 195 (`z_sweep` over
+`(frame[0], frame[2])`), 302, 645, 855; `ManifoldGeometryOps.base_point`; `fitting.check_given_frame`. For 5a:
+`T3Frame.to_t3` and its kin.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| The retraction calls the T3-SVD with both legs open, so it returns the point's legs, as the specification says | close with ones inside, as before |
+| The lift's damping scale stays `‖S_0ᵀ‖` | `‖Hc[d−1]‖` |
+| The centers residual at `d = 1` without `Vc` returns 0: nothing to compare | raise |
+
+**Docstring guidelines, observations:**
+
+- Aim G ("what must hold") seems to have prompted lists of arrays that are *not* read, which mean nothing to a user
+  who does not know the history. G is about what the inputs' values must satisfy (reviewer, step 3a).
+- New docstrings keep the `Examples` heading although the trial says to drop numpydoc headings; it is harmless and
+  matches the rest of the library, which suggests that guideline line is the one to revisit (reviewer, step 3a).
+- A documented recipe (`u + point coordinates` on uniform data) was silently wrong for stacked tangents when
+  `K == d`: a docstring example that runs on one case is not a check of the recipe it states.

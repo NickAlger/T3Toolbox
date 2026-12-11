@@ -33,7 +33,6 @@ import t3toolbox.backend.algebra.utv_operations as utvo
 
 
 SLICE4 = 'slice 4: on a frame with boundary legs above 1 this gives a wrong number today; the design makes it raise'
-ROW_SHIFT = 'README wrong answers, row 1: the uniform shifted tangent adds only column 0 of the last left core'
 ROW_ORTHREP = 'README wrong answers, row 2: ut3_orthogonal_representations(squash_tails=False) with tails'
 ROW_D1 = 'README wrong answers, row 5: the uniform doubled-rank tangent (to_dense, retract) raises at d = 1'
 ROW_SAME_SPACE = 'README wrong answers, row 13: tangents at x and 2x are refused although the tangent space is one'
@@ -252,9 +251,12 @@ class _Anchors:
     def lift(self, v):
         """``(dB, dG)``, ragged: the lift of ``v`` to a direction of the frame's own cores ``(D, L)``."""
         if not self.uniform:
-            return tvo.tv_corewise_lift(v.frame.data, v.variations.data, fvo.fv_lift_factors(v.frame.data, 0.0))
+            centers = fvo.fv_centers_from_carrier_frame(v.frame.data)
+            return tvo.tv_corewise_lift(v.frame.data, v.variations.data,
+                                        fvo.fv_lift_factors(v.frame.data, centers, 0.0))
+        centers = ufo.ufv_centers_from_carrier_frame(v.frame.data)
         dB, dG, _, _ = utvo.utv_corewise_lift(v.frame.data, v.variations.data,
-                                              ufo.ufv_lift_factors(v.frame.data, 0.0))
+                                              ufo.ufv_lift_factors(v.frame.data, centers, 0.0))
         D, _, L, _ = self.to_ragged(v).frame.data
         return (tuple(dB[i][:D[i].shape[0], :D[i].shape[1]] for i in range(len(D))),
                 tuple(dG[i][:L[i].shape[0], :L[i].shape[1], :L[i].shape[2]] for i in range(len(L))))
@@ -393,14 +395,6 @@ class TestUniformTailedFrame(_TailedFrame, unittest.TestCase):
     @unittest.expectedFailure  # README row 2
     def test_orthogonal_representation(self):
         super().test_orthogonal_representation()
-
-    @unittest.expectedFailure  # README row 1
-    def test_shifted_tangent_dense(self):
-        super().test_shifted_tangent_dense()
-
-    @unittest.expectedFailure  # README row 1: the retraction goes through the shifted tangent
-    def test_retraction(self):
-        super().test_retraction()
 
 
 # ------------------------------------------------------------------------------------------------ other known wrong answers

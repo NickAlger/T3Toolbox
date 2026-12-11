@@ -59,15 +59,13 @@ def tv_to_dense(
             typ.Sequence[NDArray],  # tucker_variations
             typ.Sequence[NDArray],  # tt_variations
         ],
-        include_shift:  bool = False,  # False: tangent vector v. True: base point + v.
 ) -> NDArray:  # dense tangent vector. shape=stack_shape+(N0,...,N(d-1))
     """Form the dense tensor represented by a frame-variations tangent vector.
 
     The tangent vector is the sum of the 2d single-core-replacement terms (one per Tucker hole
     and one per TT hole). This is stack-aware: leading stack axes ride along through ``fv_to_t3``
-    and ``to_dense``.
+    and ``to_dense``. For the point plus the tangent, add ``Hc[d-1]`` to the last TT variation first.
     """
-    down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     tucker_variations, tt_variations = variations
 
     num_cores = len(tucker_variations)
@@ -78,11 +76,6 @@ def tv_to_dense(
     V = t3_conversions.t3_to_dense(terms[0])
     for term in terms[1:]:
         V = V + t3_conversions.t3_to_dense(term)
-
-    if include_shift:
-        P = t3_conversions.t3_to_dense((down_tucker_cores, left_tt_cores))
-        V = P + V
-
     return V
 
 
@@ -209,7 +202,6 @@ def tv_to_t3(
             typ.Sequence[NDArray],  # tucker_variations
             typ.Sequence[NDArray],  # tt_variations
         ],
-        include_shift:  bool = False,  # False: tangent vector v. True: base point + v.
         shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied embedding (SF-T3)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_cores (doubled Tucker ranks)
@@ -218,8 +210,8 @@ def tv_to_t3(
     """Doubled-rank Tucker tensor train representing a frame-variations tangent vector.
 
     The Tucker cores become ``[D_i; V_i]`` (stacked along the Tucker-rank axis); the TT cores form
-    the standard block-bidiagonal embedding. With ``include_shift=True`` the base point is folded
-    into the last TT core so the result represents ``base point + v``. Stack-aware.
+    the standard block-bidiagonal embedding. Stack-aware. For the point plus the tangent, add ``Hc[d-1]`` to the
+    last TT variation first.
 
     With ``shared_data`` (the frame's SF-T3 companion), the embedding is built TIED: per
     nontrivial group, the common gauged ambient direction ``Ddot`` is recovered from the (tied)
@@ -274,8 +266,6 @@ def tv_to_t3(
     if num_cores == 1:
         H = tt_variations[0]
         U = up_tt_cores[0]
-        if include_shift:
-            H = left_tt_cores[0] + H
         G = xnp.concatenate([H, U], axis=-2)
         return (x_tucker_cores[0],), (G,)
 
@@ -317,11 +307,7 @@ def tv_to_t3(
     R = right_tt_cores[-1]
     U = up_tt_cores[-1]
     Z = xnp.zeros(ss + (R.shape[-3], U.shape[-2], R.shape[-1]))
-    if include_shift:
-        Lf = left_tt_cores[-1]
-        G_top = xnp.concatenate([R, Lf + H], axis=-3)
-    else:
-        G_top = xnp.concatenate([R, H], axis=-3)
+    G_top = xnp.concatenate([R, H], axis=-3)
     G_bot = xnp.concatenate([Z, U], axis=-3)
     G = xnp.concatenate([G_top, G_bot], axis=-2)
     x_tt_cores.append(G)
@@ -493,10 +479,11 @@ def tv_corewise_lift(
     ``Bdot_i = (S_i^T)^{+eps} V_i``,   ``Gdot_i = H_i x_3 T_i^{+eps}`` (``i <= d-2``),   ``Gdot_{d-1} = H_{d-1}``,
 
     with the frame's damped pseudo-inverses ``lift_factors``
-    (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`). The output is a variation of the frame's
-    own raw cores ``theta = (D, L)`` (the base point in its left-canonical gauge): at ``eps = 0``,
+    (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`). The output is a variation of the point's
+    cores in left-canonical form, ``theta = (D, (L[0], ..., L[d-2], Hc[d-1]))``
+    (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`): at ``eps = 0``,
 
-    ``tv_to_dense(t3_corewise_frame((D, L)), theta_hat) == tv_to_dense(frame, v)``
+    ``tv_to_dense(t3_corewise_frame(theta), theta_hat) == tv_to_dense(frame, v)``
 
     for **any** coordinates ``v`` -- gauged or not -- on every numerically full-rank frame
     ``t3_orthogonal_representations`` builds, minimal or not (the pseudo-inverses are exact one-sided inverses
@@ -504,9 +491,8 @@ def tv_corewise_lift(
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`). This is how a tangent
     direction reaches the core parametrization ``Phi``: the second derivative of ``Phi`` along
     ``theta_hat`` is what carries the curvature (Weingarten) term of the Riemannian Hessian (Absil, Mahony &
-    Trumpf (2013), "An extrinsic look at the Riemannian Hessian"). ``theta = (D, L)`` is written by the
-    frame's stores it is built from (down, left); its corewise direction ``theta_hat = (Bdot, Gdot)`` moves
-    the point's own raw cores, so it takes ``B``.
+    Trumpf (2013), "An extrinsic look at the Riemannian Hessian"). Its corewise direction
+    ``theta_hat = (Bdot, Gdot)`` moves the point's own raw cores, so it takes ``B``.
 
     The last TT slot passes through **undamped**: ``H_{d-1}`` multiplies no inverse. A damping ``eps > 0``
     bounds every other slot by ``1/(2 eps)`` near a rank drop; the identity then holds to
@@ -536,12 +522,12 @@ def tv_corewise_lift(
     >>> import t3toolbox.backend.algebra.tv_operations as tvo
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, _ = fvc.t3_orthogonal_representations(x.data)
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
     >>> v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), (3,))     # K = (3,), ungauged
-    >>> theta_hat = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, 0.0))
+    >>> theta_hat = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
     >>> print([b.shape for b in theta_hat[0]], [G.shape for G in theta_hat[1]])
     [(3, 2, 5), (3, 3, 6), (3, 2, 7)] [(3, 1, 2, 2), (3, 2, 3, 2), (3, 2, 2, 1)]
-    >>> corewise_frame = fvc.t3_corewise_frame((frame[0], frame[2]))           # theta = (D, L)
+    >>> corewise_frame = fvc.t3_corewise_frame(fvo.fv_point_cores(frame, centers))   # at theta
     >>> print(np.allclose(tvo.tv_to_dense(corewise_frame, theta_hat), tvo.tv_to_dense(frame, v)))
     True
     '''
@@ -609,11 +595,11 @@ def tv_corewise_lift_transpose(
     >>> import t3toolbox.backend.algebra.tv_operations as tvo
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, _ = fvc.t3_orthogonal_representations(x.data)
-    >>> lf = fvo.fv_lift_factors(frame, 1e-2)
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
+    >>> lf = fvo.fv_lift_factors(frame, centers, 1e-2)
     >>> v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), ())
-    >>> y = (tuple(np.random.randn(*D.shape) for D in frame[0]),                 # raw, shaped like (D, L)
-    ...      tuple(np.random.randn(*G.shape) for G in frame[2]))
+    >>> y = tuple(tuple(np.random.randn(*G.shape) for G in cores)                # raw, shaped like the point's cores
+    ...           for cores in fvo.fv_point_cores(frame, centers))
     >>> Lv, LTy = tvo.tv_corewise_lift(frame, v, lf), tvo.tv_corewise_lift_transpose(frame, y, lf)
     >>> print(bool(np.isclose(cw.corewise_dot(Lv, y), cw.corewise_dot(v, LTy))))
     True
@@ -846,41 +832,85 @@ def _check_gauge_scale_shape(
 
 
 def tv_retract(
-        frame: typ.Tuple[
-            typ.Sequence[NDArray],  # down_tucker_cores
-            typ.Sequence[NDArray],  # up_tt_cores
-            typ.Sequence[NDArray],  # left_tt_cores
-            typ.Sequence[NDArray],  # right_tt_cores
+        frame:        typ.Tuple[
+            typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
+            typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
+            typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
+            typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
         ],
-        variations: typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_variations
-            typ.Sequence[NDArray],  # tt_variations
+        centers:      typ.Tuple[
+            typ.Sequence[NDArray],  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+            typ.Sequence[NDArray],  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
         ],
-        shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied retraction (SF-T3)
+        variations:   typ.Tuple[
+            typ.Sequence[NDArray],  # tucker_variations. len=d, elm_shape=K+C+(nUi, Ni)
+            typ.Sequence[NDArray],  # tt_variations.     len=d, elm_shape=K+C+(rLi, nDi, rR(i+1))
+        ],
+        shared_data:  typ.Optional['sharing_module.SharedFrameData'] = None,  # tied retraction (SF-T3)
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores (retracted T3, base-point ranks)
-    typ.Tuple[NDArray, ...],  # tt_cores
+    typ.Tuple[NDArray, ...],  # tucker_cores (retracted T3, the point's ranks). len=d, stack K+C
+    typ.Tuple[NDArray, ...],  # tt_cores. len=d, stack K+C
 ]:
-    '''Retract a frame-variations tangent vector onto the fixed-rank manifold.
+    '''The metric-projection retraction: ``x + v`` truncated back to the point's ranks by the T3-SVD.
 
-    Forms the shifted doubled-rank embedding (base point + v) via :py:func:`tv_to_t3`
-    (``include_shift=True``) and truncates it back to the **base point's own ranks** -- the Tucker
-    ``down`` ranks and ``left`` TT ranks read off the frame cores -- with the implicit T3-SVD, yielding
-    a point on the manifold of the base point's ranks.
+    ``x + v`` is the tangent whose coordinates are ``v``'s with ``Hc[d-1]`` added to the last TT slot (the point's
+    coordinates, :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_coordinates`), as a doubled-rank T3
+    (:py:func:`tv_to_t3`). The implicit T3-SVD truncates it to the Tucker ranks of ``D`` and the interior TT ranks
+    of the point's cores (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`). The boundary legs
+    are kept open: the result has the point's legs, and a leg wider than one is neither closed nor truncated.
 
     With ``shared_data`` (the frame's SF-T3 companion), the embedding is built TIED
     (:py:func:`tv_to_t3` with ``shared_data``) and truncated by the GROUPED T3-SVD, so the
     retracted point's group factors are exactly one shared array per group -- the shared
     manifold's retraction.
 
-    The truncation is the implicit T3-SVD.
+    Examples
+    --------
+    ``retract(0)`` is the point, and ``retract(t v) = x + t v + O(t^2)``:
+
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.fv_conversions as fvc
+    >>> import t3toolbox.backend.algebra.fv_operations as fvo
+    >>> import t3toolbox.backend.algebra.tv_operations as tvo
+    >>> import t3toolbox.backend.algebra.t3_conversions as t3c
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
+    >>> v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
+    >>> zero = fvo.fv_variations_zeros(fvo.fv_variation_shapes(frame))
+    >>> bool(np.allclose(t3c.t3_to_dense(tvo.tv_retract(frame, centers, zero)), x.to_dense()))
+    True
+    >>> t = 1e-4
+    >>> y = t3c.t3_to_dense(tvo.tv_retract(frame, centers, (tuple(t * a for a in v[0]), tuple(t * a for a in v[1]))))
+    >>> V = tvo.tv_to_dense(frame, v)
+    >>> bool(np.linalg.norm(y - x.to_dense() - t * V) < 1e-3 * t * np.linalg.norm(V))
+    True
     '''
-    down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
-    shifted = tv_to_t3(frame, variations, include_shift=True, shared_data=shared_data)
+    down_tucker_cores, point_tt_cores = fv_operations.fv_point_cores(frame, centers)
+    doubled = tv_to_t3(frame, _add_point_coordinates(centers, variations), shared_data=shared_data)
     down_ranks = tuple(D.shape[-2] for D in down_tucker_cores)
-    left_ranks = tuple(L.shape[-3] for L in left_tt_cores) + (left_tt_cores[-1].shape[-1],)
+    tt_ranks = tuple(G.shape[-3] for G in point_tt_cores) + (point_tt_cores[-1].shape[-1],)
     sharing_labels = (None if shared_data is None
                       else sharing_module.groups_to_labels(shared_data.groups))
-    retracted, _, _ = ragged_t3svd.t3svd(shifted, max_tucker_ranks=down_ranks, max_tt_ranks=left_ranks,
-                                         sharing=sharing_labels)
+    retracted, _, _ = ragged_t3svd.t3svd(doubled, max_tucker_ranks=down_ranks, max_tt_ranks=tt_ranks,
+                                         sharing=sharing_labels, left_boundary=None, right_boundary=None)
     return retracted
+
+
+def _add_point_coordinates(
+        centers:     typ.Tuple[
+            typ.Sequence[NDArray],  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+            typ.Sequence[NDArray],  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+        ],
+        variations:  typ.Tuple[
+            typ.Sequence[NDArray],  # tucker_variations. len=d, elm_shape=K+C+(nUi, Ni)
+            typ.Sequence[NDArray],  # tt_variations.     len=d, elm_shape=K+C+(rLi, nDi, rR(i+1))
+        ],
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],        # tucker_variations, unchanged
+    typ.Tuple[NDArray, ...],        # tt_variations, with Hc[d-1] added to the last
+]:
+    """The coordinates of ``v + x``: ``Hc[d-1]`` added to the last TT slot, over any tangent stack ``K``."""
+    tucker_variations, tt_variations = variations
+    return tuple(tucker_variations), tuple(tt_variations[:-1]) + (tt_variations[-1] + centers[1][-1],)

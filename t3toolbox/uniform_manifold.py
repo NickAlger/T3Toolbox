@@ -491,8 +491,11 @@ class UT3Tangent(common.ExplicitEquality):
         ``include_shift=True`` the result represents ``base point + v`` (used by retraction). The uniform
         mirror of :py:meth:`T3Tangent.to_t3`; see
         :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`."""
-        tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(
-            self.frame.data, self.variations.data, include_shift=include_shift)
+        variations = self.variations.data
+        if include_shift:   # x + v; the centers from the frame's carriers (temporary)
+            centers = ufv_operations.ufv_centers_from_carrier_frame(self.frame.data)
+            variations = utv_operations._add_point_coordinates(centers, variations)
+        tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(self.frame.data, variations)
         return ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(tucker_mask, tt_mask))
 
     def to_dense(
@@ -1096,7 +1099,8 @@ class UniformManifoldGeometry:
         **Safe mode** requires ``p``'s frame orthogonal (raises otherwise; skipped under ``safety.unsafe()`` /
         a jax trace). ORTH only -- retract is gauge-invariant; minimal rank is a documented caveat."""
         _require_orthogonal_frame(p.frame, 'UniformManifoldGeometry.retract')
-        return _ut3_from_data(utv_operations.utv_retract(p.frame.data, p.variations.data))
+        centers = ufv_operations.ufv_centers_from_carrier_frame(p.frame.data)
+        return _ut3_from_data(utv_operations.utv_retract(p.frame.data, centers, p.variations.data))
 
     def project_ambient(
             self,

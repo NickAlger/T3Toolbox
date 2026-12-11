@@ -280,8 +280,8 @@ class TestUniformLiftFactors(unittest.TestCase):
             for cd in (0.0, 1e-3):
                 with self.subTest(case=name, curvature_damping=cd):
                     _points, rframes, uframe, _dims, n = _case(name, 1)
-                    lf = [fvo.fv_lift_factors(f, cd) for f in rframes]
-                    ulf = ufo.ufv_lift_factors(uframe, cd)
+                    lf = [fvo.fv_lift_factors(f, fvo.fv_centers_from_carrier_frame(f), cd) for f in rframes]
+                    ulf = ufo.ufv_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), cd)
                     _compare(self, ulf.tucker_pinvs, lambda c: lf[c].tucker_pinvs, (), n, 'tucker_pinvs')
                     _compare(self, ulf.bond_pinvs, lambda c: lf[c].bond_pinvs + (np.ones((1, 1)),), (), n,
                              'bond_pinvs + the boundary slot')
@@ -291,7 +291,7 @@ class TestUniformLiftFactors(unittest.TestCase):
                     self.assertEqual(ulf.bond_svals.shape[0], len(rframes[0][0]) - 1)
                     eps = np.asarray(ulf.eps).reshape(-1)
                     self.assertTrue(np.allclose(eps, [float(l.eps) for l in lf], rtol=1e-13, atol=0.0))
-                    dirty = ufo.ufv_lift_factors(_dirty_frame(uframe), cd)
+                    dirty = ufo.ufv_lift_factors(_dirty_frame(uframe), ufo.ufv_centers_from_carrier_frame(_dirty_frame(uframe)), cd)
                     for a, b in zip((ulf.tucker_pinvs, ulf.bond_pinvs, ulf.tucker_svals, ulf.bond_svals, ulf.eps),
                                     (dirty.tucker_pinvs, dirty.bond_pinvs, dirty.tucker_svals, dirty.bond_svals,
                                      dirty.eps)):
@@ -307,7 +307,7 @@ class TestUniformLiftFactors(unittest.TestCase):
         uframe = _pack_frames([frame], _frame_dims([frame]))
         for cd in (0.0, 1e-6):
             with self.subTest(curvature_damping=cd):
-                lf, ulf = fvo.fv_lift_factors(frame, cd), ufo.ufv_lift_factors(uframe, cd)
+                lf, ulf = fvo.fv_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), cd), ufo.ufv_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), cd)
                 _compare(self, ulf.tucker_pinvs, lambda c: lf.tucker_pinvs, (), 1, 'tucker_pinvs', tol=1e-12)
                 _compare(self, ulf.bond_pinvs, lambda c: lf.bond_pinvs + (np.ones((1, 1)),), (), 1, 'bond_pinvs',
                          tol=1e-12)
@@ -325,8 +325,8 @@ class TestUniformLiftFactors(unittest.TestCase):
         x1, x2 = (t3.TuckerTensorTrain.randn(shape, (1, 1, 1), (1, 1, 1, 1)) for _ in range(2))
         x = x1 * (1.0 / float(np.linalg.norm(x1.to_dense()))) + x2 * (1e-15 / float(np.linalg.norm(x2.to_dense())))
         frame = fvc.t3_orthogonal_representations(x.data)[0]
-        lf = fvo.fv_lift_factors(frame, 0.0)
-        ulf = ufo.ufv_lift_factors(ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8), 0.0)
+        lf = fvo.fv_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), 0.0)
+        ulf = ufo.ufv_lift_factors(ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8), ufo.ufv_centers_from_carrier_frame(ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8)), 0.0)
         for ragged, uniform in ((lf.tucker_pinvs, ulf.tucker_pinvs), (lf.bond_pinvs, ulf.bond_pinvs[:-1])):
             for P, U in zip(ragged, uniform):
                 self.assertGreater(np.linalg.norm(P), 1e14)                     # kept by the ragged clip
@@ -344,8 +344,8 @@ class TestUniformLift(unittest.TestCase):
             for K in _KS:
                 with self.subTest(case=name, K=K):
                     _points, rframes, uframe, _dims, n = _case(name, 6)
-                    lf = [fvo.fv_lift_factors(f, 1e-3) for f in rframes]
-                    ulf = ufo.ufv_lift_factors(uframe, 1e-3)
+                    lf = [fvo.fv_lift_factors(f, fvo.fv_centers_from_carrier_frame(f), 1e-3) for f in rframes]
+                    ulf = ufo.ufv_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), 1e-3)
                     shape = tuple(uframe[4])
                     vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 tuple(K) + uframe[0].shape[1:-2])
@@ -375,7 +375,7 @@ class TestUniformLift(unittest.TestCase):
                 for cd in (0.0, 1e-2):
                     with self.subTest(case=name, K=K, curvature_damping=cd):
                         _points, rframes, uframe, _dims, n = _case(name, 8)
-                        ulf = ufo.ufv_lift_factors(uframe, cd)
+                        ulf = ufo.ufv_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), cd)
                         shape = tuple(uframe[4])
                         KC = tuple(K) + uframe[0].shape[1:-2]
                         vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2], KC)
@@ -1210,7 +1210,7 @@ def _compare_levels(test, u, refs, n, label, tol=_TOL):
 
 
 def _ragged_tied_factors(rframes, groups, cd):
-    return [sharing.fv_tied_lift_factors(f, cd, sharing.fv_shared_frame_data(f, groups)) for f in rframes]
+    return [sharing.fv_tied_lift_factors(f, fvo.fv_centers_from_carrier_frame(f), cd, sharing.fv_shared_frame_data(f, fvo.fv_centers_from_carrier_frame(f), groups)) for f in rframes]
 
 
 def _dirty_companion(sfd, rframes, nU_pad, seed=0, scale=1e3):
@@ -1255,9 +1255,9 @@ class TestUniformSharedTiedLift(unittest.TestCase):
             for cd in (0.0, 1e-3):
                 with self.subTest(case=name, curvature_damping=cd):
                     _pts, rframes, uframe, groups, n = _shared_case(name, 61)
-                    usfd = sharing.ufv_shared_frame_data(uframe, groups)
-                    ulf = ufo.ufv_tied_lift_factors(uframe, cd, usfd)
-                    plain = ufo.ufv_lift_factors(uframe, cd)
+                    usfd = sharing.ufv_shared_frame_data(uframe, ufo.ufv_centers_from_carrier_frame(uframe), groups)
+                    ulf = ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), cd, usfd)
+                    plain = ufo.ufv_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), cd)
                     for a, b in zip((ulf.tucker_pinvs, ulf.bond_pinvs, ulf.tucker_svals, ulf.bond_svals, ulf.eps),
                                     (plain.tucker_pinvs, plain.bond_pinvs, plain.tucker_svals, plain.bond_svals,
                                      plain.eps)):
@@ -1273,7 +1273,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                                                 atol=0.0), sig)
                     self.assertTrue(np.all(sig > 0.0))                            # never a padded level's 0
                     dirty = _dirty_frame(uframe, seed=62)
-                    dlf = ufo.ufv_tied_lift_factors(dirty, cd, sharing.ufv_shared_frame_data(dirty, groups))
+                    dlf = ufo.ufv_tied_lift_factors(dirty, ufo.ufv_centers_from_carrier_frame(dirty), cd, sharing.ufv_shared_frame_data(dirty, ufo.ufv_centers_from_carrier_frame(dirty), groups))
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(dlf.tied_filters, ulf.tied_filters)))
 
     def test_lift_and_transpose_per_element(self):
@@ -1282,7 +1282,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
             for K in _KS:
                 with self.subTest(case=name, K=K):
                     _pts, rframes, uframe, groups, n = _shared_case(name, 64)
-                    ulf = ufo.ufv_tied_lift_factors(uframe, 1e-3, sharing.ufv_shared_frame_data(uframe, groups))
+                    ulf = ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), 1e-3, sharing.ufv_shared_frame_data(uframe, ufo.ufv_centers_from_carrier_frame(uframe), groups))
                     rlf = _ragged_tied_factors(rframes, groups, 1e-3)
                     shape = tuple(uframe[4])
                     vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
@@ -1314,7 +1314,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                 for cd in (0.0, 1e-2, 10.0):
                     with self.subTest(case=name, K=K, curvature_damping=cd):
                         _pts, _rf, uframe, groups, _n = _shared_case(name, 66)
-                        ulf = ufo.ufv_tied_lift_factors(uframe, cd, sharing.ufv_shared_frame_data(uframe, groups))
+                        ulf = ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), cd, sharing.ufv_shared_frame_data(uframe, ufo.ufv_centers_from_carrier_frame(uframe), groups))
                         shape = tuple(uframe[4])
                         KC = tuple(K) + uframe[0].shape[1:-2]
                         vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2], KC)
@@ -1348,7 +1348,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                     vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 tuple(K) + uframe[0].shape[1:-2])
                     th = utvo.utv_corewise_lift(uframe, v + (shape, vmasks),
-                                                ufo.ufv_tied_lift_factors(uframe, 0.0, aux))
+                                                ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), 0.0, aux))
                     for c in range(n):
                         v_r = tuple(_ragged_slices(v[j], K, n, lambda cc, j=j: _var_shapes(rframes[cc])[j])[c]
                                     for j in range(2))
@@ -1367,12 +1367,12 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         for name in _SH_DISCRIMINATING:
             with self.subTest(case=name):
                 _pts, rframes, uframe, groups, n = _shared_case(name, 70)
-                usfd = sharing.ufv_shared_frame_data(uframe, groups)
+                usfd = sharing.ufv_shared_frame_data(uframe, ufo.ufv_centers_from_carrier_frame(uframe), groups)
                 dirty = _dirty_companion(usfd, rframes, uframe[1].shape[-2], seed=71)
                 self.assertGreater(max(float(np.abs(np.asarray(a) - np.asarray(b)).max())
                                        for a, b in zip(dirty.svd_s, usfd.svd_s)), 1e3)
-                clean_lf = ufo.ufv_tied_lift_factors(uframe, 1e-3, usfd)
-                dirty_lf = ufo.ufv_tied_lift_factors(uframe, 1e-3, dirty)
+                clean_lf = ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), 1e-3, usfd)
+                dirty_lf = ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), 1e-3, dirty)
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(clean_lf.tied_filters, dirty_lf.tied_filters)))
                 self.assertTrue(np.array_equal(bgeo._uniform_lift_sigma_min(clean_lf, uframe[5]),
                                                bgeo._uniform_lift_sigma_min(dirty_lf, uframe[5])))
@@ -1403,13 +1403,13 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         x = x1 * (1.0 / float(np.linalg.norm(x1.to_dense()))) + x2 * (2.5e-15 / float(np.linalg.norm(x2.to_dense())))
         frame = fvc.t3_orthogonal_representations(sharing.t3_tie_tucker_factors(x.data, labels))[0]
         groups = sharing.validate_sharing(labels, shape)
-        sfd = sharing.fv_shared_frame_data(frame, groups)
+        sfd = sharing.fv_shared_frame_data(frame, fvo.fv_centers_from_carrier_frame(frame), groups)
         eps = np.finfo(float).eps
         ratio = float(sfd.svd_s[0][1] / sfd.svd_s[0][0])
         self.assertTrue(4 * eps < ratio < 16 * eps, ratio)                      # between the two clips
-        f = sharing.fv_tied_lift_factors(frame, 0.0, sfd).tied_filters[0]
+        f = sharing.fv_tied_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), 0.0, sfd).tied_filters[0]
         uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8)
-        uf_ = np.asarray(ufo.ufv_tied_lift_factors(uframe, 0.0, sharing.ufv_shared_frame_data(uframe, groups))
+        uf_ = np.asarray(ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), 0.0, sharing.ufv_shared_frame_data(uframe, ufo.ufv_centers_from_carrier_frame(uframe), groups))
                          .tied_filters[0])
         self.assertGreater(float(f[1]), 1e14)                                   # kept by the ragged clip
         self.assertLess(abs(float(uf_[1]) / float(f[1]) - 1.0), 1e-2)           # ... and by the uniform one
@@ -1418,8 +1418,8 @@ class TestUniformSharedTiedLift(unittest.TestCase):
     def test_a_companion_of_another_layout_is_a_structural_error(self):
         _pts, rframes, uframe, groups, _n = _shared_case('one group', 72)
         rng = np.random.default_rng(72)
-        ragged = sharing.fv_tied_lift_factors(rframes[0], 0.0, sharing.fv_shared_frame_data(rframes[0], groups))
-        tied = ufo.ufv_tied_lift_factors(uframe, 0.0, sharing.ufv_shared_frame_data(uframe, groups))
+        ragged = sharing.fv_tied_lift_factors(rframes[0], fvo.fv_centers_from_carrier_frame(rframes[0]), 0.0, sharing.fv_shared_frame_data(rframes[0], fvo.fv_centers_from_carrier_frame(rframes[0]), groups))
+        tied = ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), 0.0, sharing.ufv_shared_frame_data(uframe, ufo.ufv_centers_from_carrier_frame(uframe), groups))
         wrong = dc.replace(tied, shared_data=ragged.shared_data, tied_filters=ragged.tied_filters)
         v = _random_variation_sc(uframe, (), rng) + (tuple(uframe[4]), ufm.ufv_variation_masks(uframe[5]))
         y = _random_theta_sc(uframe, (), rng) + _theta_data(uframe)[2:]
@@ -1464,7 +1464,7 @@ def _uniform_per_mode_twin(lm, cd):
     """The same uniform exact model with the UNTIED (per-mode) lift factors -- the mutation the tied lift exists to
     prevent (the uniform twin of test_curvature's ``_per_mode_twin``)."""
     data = lm.curvature.geometry_data
-    untied = dc.replace(data, lift_factors=ufo.ufv_lift_factors(lm.frame, cd))
+    untied = dc.replace(data, lift_factors=ufo.ufv_lift_factors(lm.frame, ufo.ufv_centers_from_carrier_frame(lm.frame), cd))
     return dc.replace(lm, curvature=bopt.CurvatureState(lm.curvature.misfit_gradient, untied))
 
 
@@ -1595,13 +1595,13 @@ class TestUniformSharedExactModel(unittest.TestCase):
         rframe = fvc.t3_orthogonal_representations(restart.data)[0]
         dims = _frame_dims([rframe])
         uframe = _pack_frames([rframe], dims)
-        rsfd, usfd = sharing.fv_shared_frame_data(rframe, groups), sharing.ufv_shared_frame_data(uframe, groups)
+        rsfd, usfd = sharing.fv_shared_frame_data(rframe, fvo.fv_centers_from_carrier_frame(rframe), groups), sharing.ufv_shared_frame_data(uframe, ufo.ufv_centers_from_carrier_frame(uframe), groups)
         q = rsfd.svd_s[0].shape[-1]                                              # the real level count (ragged)
         self.assertLess(float(rsfd.svd_s[0][-1]), 1e-12 * float(rsfd.svd_s[0][0]))   # the new level: zero
         for cd in (0.0, 1e-6):
             with self.subTest(curvature_damping=cd):
-                ulf = ufo.ufv_tied_lift_factors(uframe, cd, usfd)
-                rlf = sharing.fv_tied_lift_factors(rframe, cd, rsfd)
+                ulf = ufo.ufv_tied_lift_factors(uframe, ufo.ufv_centers_from_carrier_frame(uframe), cd, usfd)
+                rlf = sharing.fv_tied_lift_factors(rframe, fvo.fv_centers_from_carrier_frame(rframe), cd, rsfd)
                 _compare_levels(self, ulf.tied_filters[0], [rlf.tied_filters[0]], 1, 'restart filter', tol=1e-12)
                 f = np.asarray(ulf.tied_filters[0])
                 self.assertEqual(int(np.sum(f[:q] == 0.0)), 1)                   # the new real level: exactly 0
@@ -1611,8 +1611,8 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 self.assertLess(sig_u, 1e-12)
         ux = ut3.UniformTuckerTensorTrain.from_t3(restart, N=dims[0], n=dims[1], r=dims[3])
         uframe2 = ufc.ut3_orthogonal_representations(ux.data)[0]                 # built on the uniform layer
-        usfd2 = sharing.ufv_shared_frame_data(uframe2, groups)
-        lf2 = ufo.ufv_tied_lift_factors(uframe2, 0.0, usfd2)
+        usfd2 = sharing.ufv_shared_frame_data(uframe2, ufo.ufv_centers_from_carrier_frame(uframe2), groups)
+        lf2 = ufo.ufv_tied_lift_factors(uframe2, ufo.ufv_centers_from_carrier_frame(uframe2), 0.0, usfd2)
         s2 = np.asarray(usfd2.svd_s[0])
         self.assertGreater(s2.shape[-1], q)                                      # padded levels exist
         # the smallest lift singular value is the new REAL level (observed 2.4e-31 here, the padded ones 0.0), never

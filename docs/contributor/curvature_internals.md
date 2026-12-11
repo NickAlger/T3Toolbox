@@ -43,8 +43,8 @@ retraction.
 
 | Math | Code | Notes |
 |---|---|---|
-| frame factors `T_i = ⟨L_i, H_i⟩`, `S_iᵀ = ⟨U_i, H_i⟩`, centers `H_i = L_i T_i` | `fv_operations.fv_center_factors` | `T_i` by zipper when needed, never stored on the frame; `σ(S_i)` is the mode-`i` Tucker spectrum, `σ(T_i)` the bond spectrum; `‖X‖² = Σσ(S_0)² = Σσ(T_i)²` (≤ 1.4e-15) |
-| the lift `L`: `Ḃ_i = (S_iᵀ)^{+ε} V_i`, `Ġ_i = H_i ×₃ T_i^{+ε}` (`i ≤ d−2`), `Ġ_{d−1} = H_{d−1}` | `tv_operations.tv_corewise_lift`, `tv_corewise_lift_transpose`; factors `fv_lift_factors` | raw core directions of the base point `θ = (D, L)` |
+| frame factors `T_i = ⟨L_i, H_i⟩`, `S_iᵀ = ⟨U_i, H_i⟩`, from the centers `H_i` (so `H_i = L_i T_i`) | `fv_operations.fv_center_factors(frame, centers)` | one local contraction each, never stored on the frame; `σ(S_i)` is the mode-`i` Tucker spectrum, `σ(T_i)` the bond spectrum; `‖X‖² = Σσ(S_0)² = Σσ(T_i)²` (≤ 1.4e-15) |
+| the lift `L`: `Ḃ_i = (S_iᵀ)^{+ε} V_i`, `Ġ_i = H_i ×₃ T_i^{+ε}` (`i ≤ d−2`), `Ġ_{d−1} = H_{d−1}` | `tv_operations.tv_corewise_lift`, `tv_corewise_lift_transpose`; factors `fv_lift_factors` | raw core directions of the point's cores `θ = (D, (L_0, …, L_{d−2}, H_{d−1}))` (`fv_point_cores`) |
 | the filter `f(σ) = σ/(σ²+ε²)`, clipped, `f(0) = 0` | `linalg.filtered_reciprocal`, `damped_pseudo_inverse` | `ε = curvature_damping·‖X‖_HS`; `eps=None` is the tied solve's filter, bit for bit |
 | `K_c θ̂ = d/ds ∇_θ⟨c, S(Φ(θ + sθ̂))⟩` | `t3_{probe,apply,entries}_corewise_hessian` and the `ut3_*` twins (`backend/sampling/`), each one engine call wanting `Kp`; in a fit, the oracle's `Kp` | the two-hole sweep; raw `K + C` |
 | `Z = grad f` as a doubled-rank T3; `K_Z θ̂` | `tv_to_t3(frame, g)`; `t3_linalg.t3_inner_product_corewise_hessian[_from_sweep]` | the geometry's `tangential_curvature` |
@@ -78,12 +78,11 @@ serve both directions, so `Lᵀ_ε K L_ε` is symmetric for every `ε`.
 >>> import t3toolbox.backend.algebra.tv_operations as tvo
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
->>> frame, _ = fvc.t3_orthogonal_representations(x.data)
+>>> frame, centers = fvc.t3_orthogonal_representations(x.data)
 >>> v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), ()))
->>> lift = fvo.fv_lift_factors(frame, 0.0)                 # undamped
->>> theta_hat = tvo.tv_corewise_lift(frame, v, lift)       # raw directions of the base point (D, L)
->>> D, _, L, _ = frame
->>> a = tvo.tv_to_dense(fvc.t3_corewise_frame((D, L)), theta_hat)
+>>> lift = fvo.fv_lift_factors(frame, centers, 0.0)        # undamped
+>>> theta_hat = tvo.tv_corewise_lift(frame, v, lift)       # raw directions of the point's cores
+>>> a = tvo.tv_to_dense(fvc.t3_corewise_frame(fvo.fv_point_cores(frame, centers)), theta_hat)
 >>> b = tvo.tv_to_dense(frame, v)
 >>> bool(np.linalg.norm(a - b) < 1e-12 * np.linalg.norm(b))     # the lift represents the tangent
 True

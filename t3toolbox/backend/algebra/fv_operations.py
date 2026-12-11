@@ -35,6 +35,9 @@ __all__ = [
     'fv_variations_unit',
     'fv_frame_reverse',
     'fv_frame_orthogonality_residual',
+    'fv_point_cores',
+    'fv_point_coordinates',
+    'fv_centers_from_carrier_frame',
     'fv_frame_consistency_residual',
     'fv_centers_consistency_residual',
     'fv_zero_point_frame',
@@ -229,6 +232,130 @@ def fv_frame_orthogonality_residual(
     return xnp.max(xnp.stack(devs), axis=0)   # max over the checks, keep stack_shape
 
 
+# ---- the point, from the frame and its centers ---------------------------------------------------------------
+def fv_point_cores(
+        frame:    typ.Tuple[
+            typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
+            typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
+            typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
+            typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
+        ],
+        centers:  typ.Tuple[
+            typ.Sequence[NDArray],  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+            typ.Sequence[NDArray],  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+        ],
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],        # tucker_cores: D.                          len=d, elm_shape=C+(nDi, Ni)
+    typ.Tuple[NDArray, ...],        # tt_cores: L[0], ..., L[d-2], Hc[d-1].     len=d
+]:
+    '''The point's cores in left-canonical form: Tucker cores ``D``, TT cores ``L[0], ..., L[d-2], Hc[d-1]``.
+
+    The last TT center in its slot, with the left cores before it, is the point itself::
+
+            rL0        rL1              rL(d-1)          rRd
+         ------ L0 ------ L1 -- ... -- ------- Hc(d-1) ------
+                |         |                    |
+                D0        D1                   D(d-1)
+
+    The boundary legs ``rL0`` and ``rRd`` are kept. What must hold: the centers belong to the frame
+    (:py:func:`fv_centers_consistency_residual`); this function checks nothing.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.fv_conversions as fvc
+    >>> import t3toolbox.backend.algebra.fv_operations as fvo
+    >>> import t3toolbox.backend.algebra.t3_conversions as t3c
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
+    >>> bool(np.allclose(t3c.t3_to_dense(fvo.fv_point_cores(frame, centers)), x.to_dense()))
+    True
+    '''
+    down_tucker_cores, _up_tt_cores, left_tt_cores, _right_tt_cores = frame
+    _Vc, Hc = centers
+    return tuple(down_tucker_cores), tuple(left_tt_cores[:-1]) + (Hc[-1],)
+
+
+def fv_point_coordinates(
+        centers:  typ.Tuple[
+            typ.Sequence[NDArray],  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+            typ.Sequence[NDArray],  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+        ],
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],        # tucker coordinates: zero.               len=d, elm_shape=C+(nUi, Ni)
+    typ.Tuple[NDArray, ...],        # tt coordinates: zero except Hc[d-1].    len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+]:
+    '''The point as coordinates at its own frame: zero in every slot except the last TT slot, which holds
+    ``Hc[d-1]``.
+
+    These coordinates are gauged (the last TT slot has no gauge condition), and their tangent's tensor is the
+    point. So ``v + x`` is the tangent whose coordinates are those of ``v`` plus these, and the coordinate norm
+    is ``||x||`` at an orthogonal frame.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.fv_conversions as fvc
+    >>> import t3toolbox.backend.algebra.fv_operations as fvo
+    >>> import t3toolbox.backend.algebra.tv_operations as tvo
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
+    >>> bool(np.allclose(tvo.tv_to_dense(frame, fvo.fv_point_coordinates(centers)), x.to_dense()))
+    True
+    '''
+    Vc, Hc = centers
+    xnp, _, _ = get_backend(False, tree_contains_jax(centers))
+    return (tuple(xnp.zeros_like(V) for V in Vc),
+            tuple(xnp.zeros_like(H) for H in Hc[:-1]) + (Hc[-1],))
+
+
+def fv_centers_from_carrier_frame(
+        frame:  typ.Tuple[
+            typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
+            typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
+            typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1)); L[d-1] a carrier
+            typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1)); R[0] a carrier
+        ],
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],        # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+    typ.Tuple[NDArray, ...],        # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+]:
+    '''The centers ``(Vc, Hc)`` of the point a carrier frame holds. Temporary: for code that has only a frame
+    whose last left core ``L[d-1]`` is the last TT center (a carrier, as
+    :py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations` builds it today). It reads
+    the point through that carrier, and goes when frames stop holding the point.
+
+    ``Hc[i] = L[i] Z[i+1]`` with ``Z`` the right-to-left zipper of the left store against the right store,
+    started from the identity on the right boundary leg, so ``Hc[d-1] = L[d-1]``; and ``Vc[i] = <U_i, Hc_i> D_i``
+    (:py:func:`fv_center_factors`). On an orthogonal carrier frame these are the centers
+    ``t3_orthogonal_representations`` returns beside it, to rounding. On a frame whose end cores are not
+    carriers the result is not the point's centers.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.fv_conversions as fvc
+    >>> import t3toolbox.backend.algebra.fv_operations as fvo
+    >>> np.random.seed(0)
+    >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    >>> frame, (Vc, Hc) = fvc.t3_orthogonal_representations(x.data)
+    >>> Vc2, Hc2 = fvo.fv_centers_from_carrier_frame(frame)
+    >>> all(np.allclose(a, b) for a, b in zip(Vc + Hc, Vc2 + Hc2))
+    True
+    '''
+    down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
+    ZZ = tt_operations.tt_zipper_right_to_left(left_tt_cores, right_tt_cores, right_boundary=None)
+    Hc = tuple(contractions.contract('Caib,Cbc->Caic', L_aib, Z_bc) for L_aib, Z_bc in zip(left_tt_cores, ZZ[1:]))
+    tucker_factors_T, _ = fv_center_factors(frame, (None, Hc))
+    Vc = tuple(contractions.contract('Cxu,Cun->Cxn', S_xu, D_un) for S_xu, D_un in zip(tucker_factors_T, down_tucker_cores))
+    return Vc, Hc
+
+
 # ---- the consistency residuals: norms of differences of T3s, through the cores ---------------------------------
 # Four of the helpers below repeat a few lines that live in modules this one cannot import without an import
 # cycle (t3_linalg and geometry reach fv_operations through ranks and sharing; tests/test_import_graph.py). Each
@@ -403,16 +530,17 @@ def _frame_residual_of(
 
 
 def _centers_residual_of(
-        families:  typ.Tuple,   # (D, L, R, U or (), Vc or (), Hc or ()), every core finite; () = family not given
+        families:  typ.Tuple,   # (D, L[:d-1], R[1:], U or (), Vc or (), Hc), every core finite; () = not given
 ) -> NDArray:                   # shape=C
     """The centers' residual on finite cores (:py:func:`fv_centers_consistency_residual`)."""
     DD, LL, RR, UU, Vc, Hc = families
     d = len(DD)
     xnp, _, _ = get_backend(False, tree_contains_jax(families))
     factors = _tucker_down_factors(DD)
-    L_absorbed = _tt_absorb_down_factors(LL, factors)
-    R_absorbed = _tt_absorb_down_factors(RR, factors)
-    base_point = _tt_left_orthogonal_form(L_absorbed)
+    point_tt = tuple(LL) + (Hc[-1],)                                    # the point's TT cores (fv_point_cores)
+    P_absorbed = _tt_absorb_down_factors(point_tt, factors)
+    R_absorbed = (None,) + _tt_absorb_down_factors(RR, factors[1:])    # R_absorbed[j] stands over site j >= 1
+    base_point = _tt_left_orthogonal_form(P_absorbed)
     nums = []
     for ii in range(d):
         if len(Vc) > 0:   # Vc[i] under U[i]; L over D to the left, R over D to the right
@@ -423,15 +551,18 @@ def _centers_residual_of(
             scale_V, scale_D = _largest_magnitude(Vc[ii], 2), _largest_magnitude(DD[ii], 2)   # C+(1, 1)
             R_xk = _tucker_down_factors((xnp.concatenate([Vc[ii] / scale_V, DD[ii] / scale_D], axis=-2),))[0]
             U_axb = xnp.einsum('...aub,...xu->...axb', UU[ii], R_xk[..., :nU]) * scale_V[..., None]
-            L_axb = xnp.einsum('...aib,...xi->...axb', LL[ii], R_xk[..., nU:]) * scale_D[..., None]
-            with_Vc = _tt_left_orthogonal_form(L_absorbed[:ii] + (U_axb,) + R_absorbed[ii + 1:])
-            base_at_site = _tt_left_orthogonal_form(L_absorbed[:ii] + (L_axb,) + L_absorbed[ii + 1:])
+            P_axb = xnp.einsum('...aib,...xi->...axb', point_tt[ii], R_xk[..., nU:]) * scale_D[..., None]
+            with_Vc = _tt_left_orthogonal_form(P_absorbed[:ii] + (U_axb,) + R_absorbed[ii + 1:])
+            base_at_site = _tt_left_orthogonal_form(P_absorbed[:ii] + (P_axb,) + P_absorbed[ii + 1:])
             nums.append(_tt_difference_norm(with_Vc, base_at_site))
-        if len(Hc) > 0:   # Hc[i] over D[i]; L over D to the left, R over D to the right
+        if ii < d - 1:    # Hc[i] over D[i]; L over D to the left, R over D to the right (the last is the point)
             Hc_axb = _tt_absorb_down_factors((Hc[ii],), (factors[ii],))[0]
-            with_Hc = _tt_left_orthogonal_form(L_absorbed[:ii] + (Hc_axb,) + R_absorbed[ii + 1:])
+            with_Hc = _tt_left_orthogonal_form(P_absorbed[:ii] + (Hc_axb,) + R_absorbed[ii + 1:])
             nums.append(_tt_difference_norm(with_Hc, base_point))
-    return _relative_residual(xnp.max(xnp.stack(nums), axis=0), _tt_left_orthogonal_norm(base_point))
+    norm = _tt_left_orthogonal_norm(base_point)
+    if not nums:          # d = 1 and no Vc: the one center is the point, and there is nothing to compare
+        return _relative_residual(xnp.zeros_like(norm), norm)
+    return _relative_residual(xnp.max(xnp.stack(nums), axis=0), norm)
 
 
 def fv_frame_consistency_residual(
@@ -515,46 +646,41 @@ def fv_centers_consistency_residual(
         ],
         centers: typ.Tuple[
             typ.Optional[typ.Sequence[NDArray]],  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni); or None
-            typ.Optional[typ.Sequence[NDArray]],  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1)); or None
+            typ.Sequence[NDArray],                # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
         ],
 ) -> NDArray:  # shape = stack_shape (per stack element; scalar/0-d when unstacked)
-    '''How far the center cores ``(Vc, Hc)`` are from the base point ``(D, L)`` of the frame.
+    '''How far the centers ``(Vc, Hc)`` are from being coordinate vectors of one point at the frame: the largest
+    relative mismatch, per stack element.
 
-    **Per stack element**: the largest relative Frobenius mismatch over the sites and the two families.
+    The point is ``P``, the T3 of the point's cores (:py:func:`fv_point_cores`: ``L[0], ..., L[d-2]`` over
+    ``D``, then ``Hc[d-1]`` over ``D[d-1]``). Each center alone in its slot must give ``P``: for every site ``i``,
 
-    **What consistency of the centers means.** The center cores are the base point written into the frame's
-    hole: for every site ``i``,
+    - ``T_V[i]``: ``Vc[i]`` under ``U[i]`` at site ``i``, ``L[j]`` over ``D[j]`` at the sites ``j < i`` and
+      ``R[j]`` over ``D[j]`` at the sites ``j > i``;
+    - ``T_H[i]``: ``Hc[i]`` over ``D[i]`` at site ``i``, the same cores at the other sites.
 
-    - the tensor with ``Vc[i]`` under ``U[i]`` at site ``i``, ``L[j]`` over ``D[j]`` at the sites ``j < i`` and
-      ``R[j]`` over ``D[j]`` at the sites ``j > i``, call it ``T_V[i]``, and
-    - the tensor with ``Hc[i]`` over ``D[i]`` at site ``i`` and the same cores at the other sites, ``T_H[i]``,
+    The residual is::
 
-    are both the base point ``T(D, L)``, every ``L[j]`` over its ``D[j]``. These are the tensors a direction
-    ``(V, H)`` at the frame stands for, with the center in place of ``V[i]`` or ``H[i]``. The residual is::
+        max over i of  ||T_V[i] - P|| / max(1, ||P||)  and, for i < d-1,  ||T_H[i] - P|| / max(1, ||P||)
 
-        max over i of  ||T_V[i] - T(D, L)|| / max(1, ||T(D, L)||)  and  ||T_H[i] - T(D, L)|| / max(1, ||T(D, L)||)
+    ``T_H[d-1]`` is ``P`` itself. ``Hc`` is required and ``Vc`` may be ``None``, and is then not checked. The
+    sampling engine reads the point's probe values through ``Vc`` (``z[i] = eta[i] Vc[i]``); consistent Tucker
+    centers make that the value of the point itself. The centers
+    :py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations` returns beside its frame are
+    consistent by construction. A checker: it returns the residual and never raises on its value; a caller
+    thresholds it (``<= rtol``).
 
-    With consistent Tucker centers the value read off the frame, ``z[i]`` as ``eta[i]`` through ``Vc[i]``, is
-    the value through ``D`` (``eta_D[i]`` through ``D[i]``). The orthogonalization that builds a frame returns
-    its centers (the second result of
-    :py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations`), and those are consistent by
-    construction. A checker: it returns the residual and never raises on its value. A caller thresholds it
-    (``<= rtol``).
+    **No dense tensor is formed.** Each ``T_V[i]`` and ``T_H[i]`` is a T3, and its distance to ``P`` is taken
+    through the cores as in :py:func:`fv_frame_consistency_residual`, to the same accuracy (at site ``i`` the two
+    Tucker cores ``Vc[i]`` and ``D[i]`` are factored together, so both terms stand on one basis there).
 
-    Either family may be ``None``, and is then not checked (the sampling engine takes ``Vc`` alone).
-
-    **No dense tensor is formed.** Each ``T_V[i]`` and ``T_H[i]`` is a T3, and its distance to ``T(D, L)`` is
-    taken through the cores as in :py:func:`fv_frame_consistency_residual`, to the same accuracy (at site ``i``
-    the two Tucker cores ``Vc[i]`` and ``D[i]`` are factored together, so both terms stand on one basis there).
-
-    **Cost.** There are up to ``2 d`` differences, each two or three left orthogonalizations of a TT of ``d``
-    cores (one of them at doubled ranks), so the work grows like ``d**2``: far more than building the frame,
-    and far more than :py:func:`fv_frame_consistency_residual`. In the mode sizes it is linear (SVDs of the
+    **Cost.** Up to ``2 d - 1`` differences, each two or three left orthogonalizations of a TT of ``d`` cores
+    (one of them at doubled ranks), so the work grows like ``d**2``. In the mode sizes it is linear (SVDs of the
     Tucker cores).
 
-    Any cores are accepted: nothing here assumes the frame is orthogonal or consistent (centers can agree with
-    ``(D, L)`` only on a frame whose ``R`` and ``U`` stores do). Tails are supported. Where the residual cannot
-    be had it is ``nan``, never 0, as in :py:func:`fv_frame_consistency_residual`.
+    Any cores are accepted: nothing here assumes the frame is orthogonal. A boundary leg wider than one is closed
+    with ones on every term. Where the residual cannot be had it is ``nan``, never 0, as in
+    :py:func:`fv_frame_consistency_residual`.
 
     Examples
     --------
@@ -573,20 +699,19 @@ def fv_centers_consistency_residual(
     >>> wrong_Vc = (Vc[0], 1.5 * Vc[1], Vc[2])
     >>> bool(np.isclose(fvo.fv_centers_consistency_residual(frame, (wrong_Vc, Hc)), 0.5))
     True
-    >>> bool(np.isclose(fvo.fv_centers_consistency_residual(frame, (wrong_Vc, None)), 0.5))
-    True
-    >>> bool(fvo.fv_centers_consistency_residual(frame, (None, Hc)) < 1e-12)
+    >>> wrong_Hc = (1.5 * Hc[0], Hc[1], Hc[2])
+    >>> bool(np.isclose(fvo.fv_centers_consistency_residual(frame, (None, wrong_Hc)), 0.5))
     True
     '''
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     Vc, Hc = centers
-    if Vc is None and Hc is None:
-        raise ValueError('centers = (None, None): there is nothing to check')
+    if Hc is None:
+        raise ValueError('centers = (Vc, None): the TT centers Hc are required (the point is read through Hc[d-1])')
     xnp, _, _ = get_backend(False, tree_contains_jax((frame, centers)))
     n_stack = down_tucker_cores[0].ndim - 2
-    # the families that are read; a family that is not given (or, with no Vc, the up store) is ()
-    read = (down_tucker_cores, left_tt_cores, right_tt_cores,
-            () if Vc is None else up_tt_cores, () if Vc is None else Vc, () if Hc is None else Hc)
+    # the families that are read; with no Vc, Vc and the up store are ()
+    read = (down_tucker_cores, tuple(left_tt_cores[:-1]), tuple(right_tt_cores[1:]),
+            () if Vc is None else up_tt_cores, () if Vc is None else Vc, Hc)
     finite_C, families = _zero_stack_elements_that_are_not_finite(read, n_stack)
     residual = _per_stack_element_if_the_svd_fails(_centers_residual_of, families, n_stack)
     return xnp.where(finite_C, residual, xnp.full_like(residual, xnp.nan))
@@ -773,59 +898,49 @@ def fv_zero_point_frame(
 # The frame's center factors, and the lift factors of the exact Riemannian Hessian
 # --------------------------------------------------------------------------------------------------
 def fv_center_factors(
-        frame:  typ.Tuple[
+        frame:    typ.Tuple[
             typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
             typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
             typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
             typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
         ],
+        centers:  typ.Tuple[
+            typ.Sequence[NDArray],  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+            typ.Sequence[NDArray],  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+        ],
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # centers H_i = L_i T_i.  len=d,   elm_shape=C+(rLi, nDi, rR(i+1))
-    typ.Tuple[NDArray, ...],        # tucker factors S_i^T.   len=d,   elm_shape=C+(nUi, nDi)
-    typ.Tuple[NDArray, ...],        # bond factors T_i.       len=d-1, elm_shape=C+(rL(i+1), rR(i+1))
+    typ.Tuple[NDArray, ...],        # tucker factors S_i^T. len=d,   elm_shape=C+(nUi, nDi)
+    typ.Tuple[NDArray, ...],        # bond factors T_i.     len=d-1, elm_shape=C+(rL(i+1), rR(i+1))
 ]:
-    '''The small per-mode factors that an orthogonal frame's construction produces and discards.
+    '''The Tucker factors ``S_i^T = <U_i, Hc_i>`` and the bond factors ``T_i = <L_i, Hc_i>`` of a point at its
+    frame: each one contraction of a frame core with the TT center at its own site.
 
-    Recomputed from the STORED cores, by contraction only (no SVD):
+    - ``S_i^T`` contracts the two bond legs, a ``nUi x nDi`` matrix. The point's Tucker center is
+      ``Vc_i = S_i^T D_i``, and the singular values of ``S_i`` are the mode-``i`` Tucker singular values of the
+      point ``X``; so ``||X|| = ||S_0^T||_F``.
+    - ``T_i`` (``i <= d-2``) contracts the left and mode legs, a ``rL(i+1) x rR(i+1)`` matrix at bond ``i+1``:
+      ``Hc_i = L_i T_i``, and its singular values are the TT singular values of ``X`` at that bond.
 
-    - the **bond factors** ``T_i`` (``i <= d-2``): the right-to-left zipper of the left chain against the
-      right chain at bond ``i+1`` (:py:func:`~t3toolbox.backend.algebra.tt_operations.tt_zipper_right_to_left`).
-      Because the base point is ``X = L_{<i} L_i T_i R_{>i}``, ``T_i = <L_i, H_i>`` and its singular values
-      are the TT singular values of ``X`` at bond ``i+1``;
-    - the **centers** ``H_i = L_i T_i`` (at the last mode the zipper is the boundary ones matrix -- ``[[1]]``
-      on the usual squashed frame -- so ``H_{d-1} = L_{d-1}``): the base point's core when the orthogonality
-      center sits at mode ``i`` -- the construction's own TT variations of the point;
-    - the **Tucker factors** ``S_i^T = <U_i, H_i>`` (shape ``nUi x nDi``): the base point's Tucker variation
-      is ``V_i = S_i^T D_i``, and the singular values of ``S_i`` are the mode-``i`` Tucker singular values of
-      ``X``. In particular ``||X||^2 = sum(sigma(S_0)^2) = ||S_0^T||_F^2``.
-
-    The zipper recompute is GEMM-only, exact to roundoff, and consistent with the stored ``U``/``R``
-    whatever built the frame; nothing is re-SVD'd, so no sign or degenerate-block choice is made here
-    (the measurements are in the sharing design record, ``docs/contributor/sharing_internals.md``). The
-    identities above presume an **orthogonal** frame (as from ``t3_orthogonal_representations``); like
-    every backend function this one is check-free.
-
-    Polymorphic: ``frame`` may also be the four uniform supercores (``(d,)+C+(...)``), indexed per mode --
-    the uniform shared-frame companion relies on this. Two consumers: the shared geometry's companion
-    (:py:func:`~t3toolbox.backend.algebra.sharing.fv_shared_frame_data`, the centers and ``S_i^T``) and the
-    exact Hessian's lift (:py:func:`fv_lift_factors`, ``S_i^T`` and ``T_i``).
+    What must hold: the identities need an orthogonal frame and its own centers (as
+    :py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations` returns them); the function
+    checks neither. Of the centers only ``Hc`` is read. The boundary legs may be of any size. Polymorphic: the frame
+    and centers may also be uniform supercores (``(d,)+C+(...)``), indexed per mode, as the uniform shared companion
+    passes them. The consumers are the shared companion
+    (:py:func:`~t3toolbox.backend.algebra.sharing.fv_shared_frame_data`) and the exact Hessian's lift
+    (:py:func:`fv_lift_factors`).
 
     Examples
     --------
-    The centers are the construction's own, and the factors carry the dense tensor's spectra:
-
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.backend.algebra.fv_conversions as fvc
     >>> import t3toolbox.backend.algebra.fv_operations as fvo
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = fvc.t3_orthogonal_representations(x.data)
-    >>> centers, tucker_factors_T, bond_factors = fvo.fv_center_factors(frame)
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
+    >>> tucker_factors_T, bond_factors = fvo.fv_center_factors(frame, centers)
     >>> print([S.shape for S in tucker_factors_T], [T.shape for T in bond_factors])
     [(2, 2), (3, 3), (2, 2)] [(2, 2), (2, 2)]
-    >>> print(all(np.allclose(H, H0) for H, H0 in zip(centers, variations[1])))
-    True
     >>> X = x.to_dense()
     >>> X1 = np.moveaxis(X, 1, 0).reshape(6, -1)                        # the mode-1 matricization
     >>> s_tucker = np.linalg.svd(tucker_factors_T[1], compute_uv=False)
@@ -835,16 +950,12 @@ def fv_center_factors(
     >>> print(np.allclose(s_bond, np.linalg.svd(X.reshape(30, 7), compute_uv=False)[:2]))
     True
     '''
-    down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
-    d = len(down_tucker_cores)
-
-    ZZ = tt_operations.tt_zipper_right_to_left(left_tt_cores, right_tt_cores)   # len=d+1, C+(rLi, rRi)
-    centers = tuple(contractions.contract('Caib,Cbc->Caic', left_tt_cores[ii], ZZ[ii + 1])
-                    for ii in range(d))
-    tucker_factors_T = tuple(contractions.contract('Caxb,Caub->Cxu', up_tt_cores[ii], centers[ii])
-                             for ii in range(d))
-    bond_factors = tuple(ZZ[ii + 1] for ii in range(d - 1))
-    return centers, tucker_factors_T, bond_factors
+    _down_tucker_cores, up_tt_cores, left_tt_cores, _right_tt_cores = frame
+    _Vc, Hc = centers
+    d = len(Hc)
+    tucker_factors_T = tuple(contractions.contract('Caxb,Caub->Cxu', up_tt_cores[ii], Hc[ii]) for ii in range(d))
+    bond_factors = tuple(contractions.contract('Caib,Caic->Cbc', left_tt_cores[ii], Hc[ii]) for ii in range(d - 1))
+    return tucker_factors_T, bond_factors
 
 
 @dc.dataclass(frozen=True, eq=False)   # eq=False -> identity hash/eq: array fields (the SharedFrameData precedent)
@@ -888,14 +999,18 @@ def fv_lift_factors(
             typ.Sequence[NDArray],                  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
             typ.Sequence[NDArray],                  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
         ],
+        centers:            typ.Tuple[
+            typ.Sequence[NDArray],                  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+            typ.Sequence[NDArray],                  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+        ],
         curvature_damping:  typ.Union[float, NDArray],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
         rcond:              typ.Optional[float] = None, # relative clip (linalg.damped_pseudo_inverse)
 ) -> LiftFactors:
     '''The damped pseudo-inverses that lift frame coordinates to raw core variations.
 
-    At an orthogonal frame of ``X = Phi(theta)``, with ``theta = (D, L)`` the frame's own raw cores (the
-    left-canonical gauge of the base point), a gauged-or-not coordinate ``v = (V_i, H_i)`` and a raw
-    variation ``theta_hat = (Bdot_i, Gdot_i)`` represent the same tangent vector,
+    At an orthogonal frame of ``X = Phi(theta)``, with ``theta`` the point's cores in left-canonical form
+    (:py:func:`fv_point_cores`, ``(D, (L[0], ..., L[d-2], Hc[d-1]))``), a gauged-or-not coordinate
+    ``v = (V_i, H_i)`` and a raw variation ``theta_hat = (Bdot_i, Gdot_i)`` represent the same tangent vector,
     ``dPhi(theta)[theta_hat] = E v``, when
 
     ``Bdot_i = (S_i^T)^+ V_i``,   ``Gdot_i = H_i x_3 T_i^+`` (``i <= d-2``),   ``Gdot_{d-1} = H_{d-1}``,
@@ -925,9 +1040,9 @@ def fv_lift_factors(
       Hessian"; the TT analogue of Psenka & Boumal (2020), arXiv:2011.13395, ``R_k^{-1}``). The damping
       bounds it by ``1/(2 eps)`` near a rank drop.
 
-    Requires an orthogonal frame (the identities presume it; check-free, like all backend functions).
-    Stack-aware: the factors and ``eps`` carry the frame stack ``C``; they broadcast over a tangent stack
-    ``K`` in the lift. Dispatch is inferred.
+    Requires an orthogonal frame and its own centers (the identities presume them; check-free, like all
+    backend functions). Stack-aware: the factors and ``eps`` carry the frame stack ``C``; they broadcast over a
+    tangent stack ``K`` in the lift. Dispatch is inferred.
 
     Examples
     --------
@@ -940,12 +1055,12 @@ def fv_lift_factors(
     >>> import t3toolbox.backend.algebra.fv_operations as fvo
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, _ = fvc.t3_orthogonal_representations(x.data)
-    >>> lf = fvo.fv_lift_factors(frame, 1e-6)
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
+    >>> lf = fvo.fv_lift_factors(frame, centers, 1e-6)
     >>> print(bool(np.isclose(lf.eps, 1e-6 * np.linalg.norm(x.to_dense()))))
     True
-    >>> lf0 = fvo.fv_lift_factors(frame, 0.0)
-    >>> _, tucker_factors_T, bond_factors = fvo.fv_center_factors(frame)
+    >>> lf0 = fvo.fv_lift_factors(frame, centers, 0.0)
+    >>> tucker_factors_T, bond_factors = fvo.fv_center_factors(frame, centers)
     >>> print(np.allclose(lf0.tucker_pinvs[1], np.linalg.pinv(tucker_factors_T[1])),
     ...       np.allclose(lf0.bond_pinvs[0], np.linalg.pinv(bond_factors[0])))
     True True
@@ -953,7 +1068,7 @@ def fv_lift_factors(
     if isinstance(curvature_damping, (int, float)) and curvature_damping < 0:
         raise ValueError('fv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
                          'got %r' % (curvature_damping,))
-    _, tucker_factors_T, bond_factors = fv_center_factors(frame)
+    tucker_factors_T, bond_factors = fv_center_factors(frame, centers)
 
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_factors_T, curvature_damping)))
     S0T = tucker_factors_T[0]

@@ -18,7 +18,7 @@ x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # 
 y = t3_constructors.t3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 X, Y = t3_to_dense(x), t3_to_dense(y)
 
-frame, _ = fv_conversions.t3_orthogonal_representations(x)  # (down, up, left, right)
+frame, centers = fv_conversions.t3_orthogonal_representations(x)  # (down, up, left, right), (Vc, Hc)
 print(fv_operations.fv_frame_orthogonality_residual(frame) < 1e-12)
 print(np.allclose(t3_to_dense((frame[0], frame[3])), X))  # the point: down and right cores
 print(ranks.compute_manifold_dim((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
@@ -42,7 +42,7 @@ P = tv_operations.tv_to_dense(frame, p)
 print(np.allclose(tv_operations.tv_to_dense(frame, tv_operations.tv_project_dense_onto_tangent_space(frame, Y)), P))
 print(np.isclose(np.sum((Y - P) * U), 0.0))
 
-x_new = tv_operations.tv_retract(frame, cw.corewise_scale(u, 0.1))
+x_new = tv_operations.tv_retract(frame, centers, cw.corewise_scale(u, 0.1))
 print([core.shape for core in x_new[1]])  # the TT cores keep the ranks of x
 
 new_frame, _ = fv_conversions.t3_orthogonal_representations(x_new)

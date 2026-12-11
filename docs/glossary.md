@@ -232,8 +232,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **base point** (also: point). The T3 at which a tangent space is attached; the frame encodes it. In the
   derivative examples, "base points X" are sample locations instead.
   [A tangent is a sum of terms](frame_variations.md#a-tangent-is-a-sum-of-2d-terms)
-- **base-point tangent** (`v_X`; `fv_base_point_tangent`). The point written as a gauged tangent at its own frame: all
-  variations zero except the last TT variation, so `‖X‖² = ‖L_last‖²`.
+- **base-point tangent** (`v_X`; `fv_point_coordinates`). The point written as a gauged tangent at its own frame: all
+  variations zero except the last TT variation, the last TT center `Hc[d-1]`, so `‖X‖² = ‖Hc[d-1]‖²`.
   [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds--and-the-carriers-ld-1-r0)
 - **block layout** (split `(Na, Rb)`). The uniform alignment's internal layout: every rank slot is `[old block | new
   block]`, each padded to one width with its own mask; `(Na, Rb)` are the old block's Tucker and bond widths.
@@ -260,7 +260,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   raw core perturbation. `COREWISE` uses it.
   [Corewise transpose](transposes.md#corewise--xapply_corewise_transposec-ww-sum_over_probes--instance)
 - **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; `include_shift`). The tangent as one T3 of about
-  twice the frame's ranks; `include_shift=True` adds the base point. [Frame-variations](frame_variations.md)
+  twice the frame's ranks; `include_shift=True` on the tangent adds the base point (in the backend: add
+  `fv_point_coordinates` to the variations first). [Frame-variations](frame_variations.md)
 - **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the boundary bonds,
   so every slot of a padded frame built from it is a completion. [The zero point](aligned_padded_frame.md#the-zero-point)
 - **fixed point** (of the alignment). Every store's completion spans the leading new directions of its own content,

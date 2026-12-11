@@ -35,7 +35,7 @@ the sections its heading links to.
 | Gauge, keeping the vector | [`MANIFOLD.project_oblique(g)`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
 | Gauge, keeping coordinate inner products | [`MANIFOLD.project(g)`](#t3toolbox.manifold.ManifoldGeometry.project) | [`tv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
 | Convert to a T3, or dense | [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3), [`u.to_dense()`](#t3toolbox.manifold.T3Tangent.to_dense); uniform: [`u.to_ut3()`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3), [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3), `ut3_to_dense(utv_to_ut3(frame, u))` |
-| Step to a new point (retract) | [`MANIFOLD.retract(u)`](#t3toolbox.manifold.ManifoldGeometry.retract) | [`tv_retract(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
+| Step to a new point (retract) | [`MANIFOLD.retract(u)`](#t3toolbox.manifold.ManifoldGeometry.retract) | [`tv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
 | Move a vector to another tangent space | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u))` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u))` |
 | Scale each vector to unit norm | [`u.normalized()`](#t3toolbox.manifold.T3Tangent.normalized) | [`corewise_stack_scale(u, 1 / corewise_stack_norm(u, len(K + C)))`](#t3toolbox.backend.base.corewise.corewise_stack_scale) | `(u[0] / s[..., None, None], u[1] / s[..., None, None, None]) + u[2:]`, `s = utv_corewise_inner(u, u, len(K + C)) ** 0.5` |
 
@@ -672,7 +672,7 @@ x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # 
 y = t3_constructors.t3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 X, Y = t3_to_dense(x), t3_to_dense(y)
 
-frame, _ = fv_conversions.t3_orthogonal_representations(x)  # (down, up, left, right)
+frame, centers = fv_conversions.t3_orthogonal_representations(x)  # (down, up, left, right), (Vc, Hc)
 print(fv_operations.fv_frame_orthogonality_residual(frame) < 1e-12)
 print(np.allclose(t3_to_dense((frame[0], frame[3])), X))  # the point: down and right cores
 print(ranks.compute_manifold_dim((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
@@ -719,7 +719,7 @@ P = tv_operations.tv_to_dense(frame, p)
 print(np.allclose(tv_operations.tv_to_dense(frame, tv_operations.tv_project_dense_onto_tangent_space(frame, Y)), P))
 print(np.isclose(np.sum((Y - P) * U), 0.0))
 
-x_new = tv_operations.tv_retract(frame, cw.corewise_scale(u, 0.1))
+x_new = tv_operations.tv_retract(frame, centers, cw.corewise_scale(u, 0.1))
 print([core.shape for core in x_new[1]])  # the TT cores keep the ranks of x
 
 new_frame, _ = fv_conversions.t3_orthogonal_representations(x_new)
@@ -812,7 +812,7 @@ Project, retract, transport and normalize:
 p = utv_operations.utv_project_ut3_onto_tangent_space(frame, y)
 print(np.isclose(np.sum((Y - dense(p)) * U), 0.0))
 
-x_new = utv_operations.utv_retract(frame, (0.1 * u[0], 0.1 * u[1]) + u[2:])
+x_new = utv_operations.utv_retract(frame, v[:2], (0.1 * u[0], 0.1 * u[1]) + u[2:])  # v[:2]: the centers
 print(x_new[0].shape, x_new[1].shape)
 
 new_frame, _ = ufv_conversions.ut3_orthogonal_representations(x_new)

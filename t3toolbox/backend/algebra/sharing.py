@@ -489,30 +489,25 @@ def fv_shared_frame_data(
             typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
             typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
         ],
+        centers:    typ.Tuple[
+            typ.Sequence[NDArray],  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+            typ.Sequence[NDArray],  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+        ],
         groups:     typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
 ) -> SharedFrameData:
-    '''Derive the shared-geometry companion from an **orthogonal** frame.
+    '''Derive the shared-geometry companion from an **orthogonal** frame and the point's centers.
 
-    Three steps, all exact by construction rather than by tolerance:
-
-    1. The centers ``H_i = L_i Z_{i+1}`` from the STORED cores, with ``Z_{i+1}`` the right-to-left
-       zipper of the left chain against the right chain (``tt_zipper_right_to_left``): GEMM-only, no
-       SVD, and gauge-consistent with the stored ``R`` by construction -- the identities below need the
-       ``H_i`` that pair with the frame's ``U_i``/``R_i``, which these are, whatever built the frame.
-       (Until 2026-08-22 the centers came from RE-SWEEPING the left chain with fresh SVDs, which
-       reproduces the construction's ``H_i`` only when the same SVD ran on the same arrays; on a
-       ``UT3Frame.to_t3frame()`` leaf -- padded batched SVD vs sliced per-core SVD -- the signs differed
-       and the tied projection was silently 30% off.)
-    2. Per mode of each nontrivial group, ``S_i^T = <U_i, H_i>`` against the frame's STORED
-       up core (``S_i S_i^T = Gamma_i`` and ``W2_i = S_i U2_i`` hold by the construction's
-       own factorization; no re-SVD, so no sign/degenerate-block hazards).
-    3. Per nontrivial group, one thin (batched) SVD of the stacked
+    1. Per mode of each nontrivial group, ``S_i^T = <U_i, Hc_i>`` against the frame's up core
+       (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_center_factors`), and the group's TT centers
+       ``Hc_i`` kept in ``centers``. These need the ``Hc_i`` that pair with the frame's ``U_i``: the centers the
+       construction returns beside its frame (no re-SVD, so no sign or degenerate-block hazard).
+    2. Per nontrivial group, one thin (batched) SVD of the stacked
        ``M_g = concat_i(S_i^T)``, shape ``C + (sum_i nU_i, n_g)``.
 
-    Requires an orthogonal frame (the identities above presume the frame's gauges); the
+    Requires an orthogonal frame and its own centers (the identities above presume them); the
     shared geometry enforces that in safe mode at its check sites -- this backend function is
-    check-free. ``svd_s`` is the group spectrum: the singular values of the concatenated
-    matricizations ``[X_(i1) | ... | X_(ik)]`` of the represented tensor. Stack-aware (frame
+    check-free. Of the centers only ``Hc`` is read. ``svd_s`` is the group spectrum: the singular values of the
+    concatenated matricizations ``[X_(i1) | ... | X_(ik)]`` of the represented tensor. Stack-aware (frame
     stack ``C`` rides every array). The uniform twin is
     :py:func:`ufv_shared_frame_data`. Design + measurements: ``docs/contributor/sharing_internals.md``
     (the tilted subspace and the SVD-not-normal-equations measurement).
@@ -530,13 +525,13 @@ def fv_shared_frame_data(
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 6), (3, 3, 3), (1, 2, 2, 1))
     >>> tk, tt = x.data
     >>> x = t3.TuckerTensorTrain((tk[0],) * 3, tt)                # tie all three modes
-    >>> frame, variations = bvf.t3_orthogonal_representations(x)
+    >>> frame, centers = bvf.t3_orthogonal_representations(x)
     >>> groups = sharing.validate_sharing((0, 0, 0), x.shape)
-    >>> sfd = sharing.fv_shared_frame_data(frame.data, groups)
+    >>> sfd = sharing.fv_shared_frame_data(frame.data, centers.data, groups)
     >>> print(len(sfd.centers[0]), sfd.svd_s[0].shape, sfd.row_splits[0])
     3 (3,) (0, 2, 5, 7)
     >>> print(all(np.allclose(np.asarray(H), np.asarray(V))
-    ...           for H, V in zip(sfd.centers[0], variations.tt_variations)))
+    ...           for H, V in zip(sfd.centers[0], centers.tt_variations)))
     True
     >>> Xd = np.asarray(x.to_dense())
     >>> mats = [np.moveaxis(Xd, ii, 0).reshape(6, -1) for ii in range(3)]
@@ -547,10 +542,8 @@ def fv_shared_frame_data(
     use_jax = tree_contains_jax(frame_data)
     xnp, _, _ = get_backend(False, use_jax)
 
-    # Steps 1-2, the centers H_i = L_i Z_{i+1} and S_i^T = <U_i, H_i> from the stored cores (Z the
-    # right-to-left zipper of the left chain against the right chain): exact, GEMM-only, and consistent
-    # with the stored U/R whatever built the frame (no fresh SVD, so no sign/degenerate-block hazard).
-    HH, SS_T, _ = fv_operations.fv_center_factors(frame_data)
+    HH = centers[1]
+    SS_T, _ = fv_operations.fv_center_factors(frame_data, centers)   # S_i^T = <U_i, Hc_i>
 
     centers, row_splits, svd_U, svd_s, svd_Vt = [], [], [], [], []
     for group in nontrivial_groups(groups):
@@ -613,9 +606,9 @@ def fv_share_tucker_variations(
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6), (3, 3), (1, 2, 1))
     >>> tk, tt = x.data
-    >>> frame_d, _ = fvc.t3_orthogonal_representations(((tk[0], tk[0]), tt))
+    >>> frame_d, centers = fvc.t3_orthogonal_representations(((tk[0], tk[0]), tt))
     >>> groups = sharing.validate_sharing((0, 0), (6, 6))
-    >>> sfd = sharing.fv_shared_frame_data(frame_d, groups)
+    >>> sfd = sharing.fv_shared_frame_data(frame_d, centers, groups)
     >>> raw = (tuple(np.random.randn(U.shape[-2], D.shape[-1])
     ...              for U, D in zip(frame_d[1], frame_d[0])),
     ...        tuple(np.random.randn(*H.shape[-3:]) for H in frame_d[2]))
@@ -732,6 +725,10 @@ def fv_tied_lift_factors(
             typ.Sequence[NDArray],                  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
             typ.Sequence[NDArray],                  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
         ],
+        centers:            typ.Tuple[
+            typ.Sequence[NDArray],                  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
+            typ.Sequence[NDArray],                  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+        ],
         curvature_damping:  typ.Union[float, NDArray],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
         shared_data:        SharedFrameData,            # the frame's companion (fv_shared_frame_data)
         rcond:              typ.Optional[float] = None, # relative clip, per mode and per group
@@ -780,15 +777,15 @@ def fv_tied_lift_factors(
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 4), (4, 4, 2), (1, 2, 2, 1))
     >>> x = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(x.data, (0, 0, 1)))      # a tied point
-    >>> frame, _ = fvc.t3_orthogonal_representations(x.data)
-    >>> sfd = sharing.fv_shared_frame_data(frame, sharing.validate_sharing((0, 0, 1), x.shape))
+    >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
+    >>> sfd = sharing.fv_shared_frame_data(frame, centers, sharing.validate_sharing((0, 0, 1), x.shape))
     >>> v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame)),
     ...                                        shared_data=sfd)                 # a tied, gauged tangent
-    >>> lf = sharing.fv_tied_lift_factors(frame, 0.0, sfd)
+    >>> lf = sharing.fv_tied_lift_factors(frame, centers, 0.0, sfd)
     >>> Bdot, Gdot = tvo.tv_corewise_lift(frame, v, lf)
     >>> print(Bdot[0] is Bdot[1], [b.shape for b in Bdot])
     True [(4, 6), (4, 6), (2, 4)]
-    >>> corewise_frame = fvc.t3_corewise_frame((frame[0], frame[2]))
+    >>> corewise_frame = fvc.t3_corewise_frame(fvo.fv_point_cores(frame, centers))
     >>> print(np.allclose(tvo.tv_to_dense(corewise_frame, (Bdot, Gdot)), tvo.tv_to_dense(frame, v)))
     True
 
@@ -797,12 +794,12 @@ def fv_tied_lift_factors(
     direction of the shared parametrization, and its second derivative (the curvature) is not the shared
     manifold's:
 
-    >>> Bdot_pm, Gdot_pm = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, 0.0))
+    >>> Bdot_pm, Gdot_pm = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
     >>> print(frame[1][0].shape[-2], np.allclose(tvo.tv_to_dense(corewise_frame, (Bdot_pm, Gdot_pm)),
     ...                                          tvo.tv_to_dense(frame, v)), np.allclose(Bdot_pm[0], Bdot_pm[1]))
     2 True False
     '''
-    lift_factors = fv_operations.fv_lift_factors(frame, curvature_damping, rcond)
+    lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping, rcond)
     tied_filters = tuple(_tied_filter(shared_data, gi, lift_factors.eps, rcond)
                          for gi in range(len(nontrivial_groups(shared_data.groups))))
     return dc.replace(lift_factors, shared_data=shared_data, tied_filters=tied_filters)
@@ -996,33 +993,29 @@ def ut3_tucker_factors_shared(
 
 def ufv_shared_frame_data(
         frame_data,  # UT3Frame .data: (down_sc, up_sc, left_sc, right_sc, shape, (4 masks)); stack = C
+        centers:    typ.Tuple[
+            NDArray,                                      # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+            NDArray,                                      # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        ],
         groups:     typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
 ) -> 'SharedFrameData':
     '''The uniform twin of :py:func:`fv_shared_frame_data`: the IDENTICAL polymorphic derivation
-    (the centers ``H_i = L_i Z_{i+1}`` from the zipper of the stored chains, ``S_i^T = <U_i, H_i>``
-    batched over the mode axis, one batched thin SVD per group of the statically-gathered
-    concatenation) on the frame's MASKED supercores.
+    (``S_i^T = <U_i, Hc_i>`` per mode, one batched thin SVD per group of the statically-gathered
+    concatenation) on the frame's and the centers' MASKED supercores.
 
-    Masked first: the zipper contracts the left chain against the right chain over bonds and modes, and
-    the padded slots hold the construction's arbitrary orthonormal completions, which must not pair up.
-    (Until 2026-08-22 the centers came from RE-SWEEPING the stored left supercore with fresh SVDs, which
-    had to see the arrays AS STORED to reproduce the construction's sign choices; the constraint, and
-    the 'frames packed from ragged are not guaranteed' caveat, went with it.) The padded
-    rows and columns of each ``S_i^T`` are then exact zeros. The SVD of the zero-bordered stacked ``M_g`` is
-    not exact there: ``svd_U``'s padded rows and the padded levels of ``svd_s`` come back at roundoff, so
-    its consumers re-mask (:py:func:`ufv_share_tucker_variations`) or zero by the masks (the uniform tied
-    lift, :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`, which also clips at the
+    Masked first: ``S_i^T`` contracts the up core against the center over both bond legs, and the padded slots must
+    not pair up. The padded rows and columns of each ``S_i^T`` are then exact zeros. The SVD of the zero-bordered
+    stacked ``M_g`` is not exact there: ``svd_U``'s padded rows and the padded levels of ``svd_s`` come back at
+    roundoff, so its consumers re-mask (:py:func:`ufv_share_tucker_variations`) or zero by the masks (the uniform
+    tied lift, :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`, which also clips at the
     group's REAL dimensions).
 
     Container reuse: the returned :py:class:`SharedFrameData` holds SUPERCORE SLICES at the padded
     dims (frame stack ``C`` leading; ``row_splits`` are multiples of the padded ``nU``).
     '''
-    down_sc, up_sc, left_sc, right_sc = frame_data[0], frame_data[1], frame_data[2], frame_data[3]
-    # Mask first: the centers are a zipper of the stored chains (no SVD), so the padded slots -- which hold
-    # the construction's orthonormal completions -- must not contract against each other. (The former
-    # RE-SWEEP had to see the arrays AS STORED to reproduce the construction's SVD signs; that constraint
-    # went with it.)
-    return fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), groups)
+    masked_centers = ufv_masking.ufv_apply_variations_masks(
+        tuple(centers) + (frame_data[4], ufv_masking.ufv_variation_masks(frame_data[5])))
+    return fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), masked_centers, groups)
 
 
 def ufv_share_tucker_variations(

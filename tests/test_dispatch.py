@@ -26,6 +26,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.ufv_operations as ufvo_
 import t3toolbox.backend.algebra.padded_frames as padded_frames
 import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -1545,13 +1546,17 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda b: fv_operations.fv_frame_orthogonality_residual(b), self.frame.data)
         self.assert_jit_jax(lambda b: fv_operations.fv_frame_consistency_residual(b), self.frame.data)
         # graded messages P4: the frame checkers go through the cores (two more orthogonalizations, no dense
-        # tensor); the centers' residual beside them, with either family alone; the frontend's cached residual
+        # tensor); the centers' residual beside them, also with Hc alone; the frontend's cached residual
         self.assert_jit_jax(lambda b, c: fv_operations.fv_centers_consistency_residual(b, c),
                             self.frame.data, self.var.data)
-        self.assert_jit_jax(lambda b, vc: fv_operations.fv_centers_consistency_residual(b, (vc, None)),
-                            self.frame.data, self.var.data[0])
         self.assert_jit_jax(lambda b, hc: fv_operations.fv_centers_consistency_residual(b, (None, hc)),
                             self.frame.data, self.var.data[1])
+        # the point from the frame and its centers; the bridge from a carrier frame
+        self.assert_jit_jax(lambda b, c: fv_operations.fv_point_cores(b, c), self.frame.data, self.var.data)
+        self.assert_jit_jax(lambda c: fv_operations.fv_point_coordinates(c), self.var.data)
+        self.assert_jit_jax(lambda b: fv_operations.fv_centers_from_carrier_frame(b), self.frame.data)
+        self.assert_jit_jax(lambda b, c, v: tops.tv_retract(b, c, v), self.frame.data, self.var.data,
+                            self.var.data)
         self.assert_jit_jax(lambda b: b.consistency_residual, self.frame)
         self.assert_jit_jax(lambda b: b.is_consistent(), self.frame)
         for fn, args in ((fv_operations.fv_frame_consistency_residual, (self.frame.data,)),
@@ -1596,12 +1601,12 @@ class TestDispatch(unittest.TestCase):
         # the shared-frame companion (re-sweep + batched thin SVD); groups static, arrays leaves
         def _shared_frame_data(a, g0, g1):
             frame, _ = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain((a, a), (g0, g1)))
-            return bsharing.fv_shared_frame_data(frame.data, ((0, 1),))
+            return bsharing.fv_shared_frame_data(frame.data, fv_operations.fv_centers_from_carrier_frame(frame.data), ((0, 1),))
         self.assert_jit_jax(_shared_frame_data, stk[0], stt[0], stt[1])
         # the tied post-pass through the threaded gauge projection (clip-pinv solve, all einsums)
         def _tied_projection(a, g0, g1, z):
             frame, _ = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain((a, a), (g0, g1)))
-            sfd = bsharing.fv_shared_frame_data(frame.data, ((0, 1),))
+            sfd = bsharing.fv_shared_frame_data(frame.data, fv_operations.fv_centers_from_carrier_frame(frame.data), ((0, 1),))
             return tops.tv_project_dense_onto_tangent_space(frame.data, z, shared_data=sfd)
         self.assert_jit_jax(_tied_projection, stk[0], stt[0], stt[1],
                             jnp.asarray(np.random.randn(6, 6)))
@@ -1617,17 +1622,17 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda s, e: linalg.filtered_reciprocal(s, e), spectrum, jnp.array(0.1))
         self.assert_jit_jax(lambda m, e: linalg.damped_pseudo_inverse(m, e),
                             jnp.asarray(np.random.randn(2, 4, 3)), jnp.array([0.0, 0.5]))
-        self.assert_jit_jax(lambda f: fv_operations.fv_center_factors(f), fd)
-        self.assert_jit_jax(lambda f: fv_operations.fv_lift_factors(f, 1e-6), fd)
+        self.assert_jit_jax(lambda f, c: fv_operations.fv_center_factors(f, c), fd, self.var.data)
+        self.assert_jit_jax(lambda f: fv_operations.fv_lift_factors(f, fv_operations.fv_centers_from_carrier_frame(f), 1e-6), fd)
         vk = self.v_vstack.variations.data                                       # K = (3,)
-        self.assert_jit_jax(lambda f, v: tops.tv_corewise_lift(f, v, fv_operations.fv_lift_factors(f, 1e-6)),
+        self.assert_jit_jax(lambda f, v: tops.tv_corewise_lift(f, v, fv_operations.fv_lift_factors(f, fv_operations.fv_centers_from_carrier_frame(f), 1e-6)),
                             fd, vk)
         y = (tuple(jnp.asarray(np.random.randn(3, *D.shape)) for D in fd[0]),
              tuple(jnp.asarray(np.random.randn(3, *L.shape)) for L in fd[2]))
         self.assert_jit_jax(lambda f, yy: tops.tv_corewise_lift_transpose(
-            f, yy, fv_operations.fv_lift_factors(f, 1e-6)), fd, y)
+            f, yy, fv_operations.fv_lift_factors(f, fv_operations.fv_centers_from_carrier_frame(f), 1e-6)), fd, y)
 
-        lf = fv_operations.fv_lift_factors(fd, 1e-6)
+        lf = fv_operations.fv_lift_factors(fd, fv_operations.fv_centers_from_carrier_frame(fd), 1e-6)
         leaves, treedef = jax.tree_util.tree_flatten(lf)
         self.assertEqual(len(leaves), 4 * len(fd[0]) - 1)                       # every array a leaf
         self.assertIsInstance(jax.tree_util.tree_unflatten(treedef, leaves), fv_operations.LiftFactors)
@@ -1637,7 +1642,7 @@ class TestDispatch(unittest.TestCase):
         @jax.jit
         def factors_and_lift(f, cd, v):
             traces[0] += 1                                                       # +1 per TRACE
-            factors = fv_operations.fv_lift_factors(f, cd)
+            factors = fv_operations.fv_lift_factors(f, fv_operations.fv_centers_from_carrier_frame(f), cd)
             return factors, tops.tv_corewise_lift(f, v, factors)
 
         other = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*STRUCT).to_jax())[0].data
@@ -2090,19 +2095,19 @@ class TestDispatch(unittest.TestCase):
         x0 = tied_point()
         fd = geom.frame(x0.data)[0]
         sfd = geom.precompute(fd)
-        self.assert_jit_jax(lambda f, s: bsharing.fv_tied_lift_factors(f, 1e-6, s), fd, sfd)
-        lf = bsharing.fv_tied_lift_factors(fd, 1e-6, sfd)
+        self.assert_jit_jax(lambda f, s: bsharing.fv_tied_lift_factors(f, fv_operations.fv_centers_from_carrier_frame(f), 1e-6, s), fd, sfd)
+        lf = bsharing.fv_tied_lift_factors(fd, fv_operations.fv_centers_from_carrier_frame(fd), 1e-6, sfd)
         leaves, treedef = jax.tree_util.tree_flatten(lf)
         self.assertTrue(all(hasattr(l, 'dtype') for l in leaves))                    # partition: aux, not a leaf
         self.assertIsInstance(jax.tree_util.tree_unflatten(treedef, leaves), fv_operations.LiftFactors)
         vk = geom.project(fd, fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(fd), (3,)), sfd)
         vk = jax.tree_util.tree_map(jnp.asarray, vk)
-        self.assert_jit_jax(lambda f, v, s: tops.tv_corewise_lift(f, v, bsharing.fv_tied_lift_factors(f, 1e-6, s)),
+        self.assert_jit_jax(lambda f, v, s: tops.tv_corewise_lift(f, v, bsharing.fv_tied_lift_factors(f, fv_operations.fv_centers_from_carrier_frame(f), 1e-6, s)),
                             fd, vk, sfd)
         y = (tuple(jnp.asarray(np.random.randn(3, *D.shape)) for D in fd[0]),
              tuple(jnp.asarray(np.random.randn(3, *L.shape)) for L in fd[2]))
         self.assert_jit_jax(lambda f, yy, s: tops.tv_corewise_lift_transpose(
-            f, yy, bsharing.fv_tied_lift_factors(f, 1e-6, s)), fd, y, sfd)
+            f, yy, bsharing.fv_tied_lift_factors(f, fv_operations.fv_centers_from_carrier_frame(f), 1e-6, s)), fd, y, sfd)
 
         traces = [0]
 
@@ -2173,8 +2178,8 @@ class TestDispatch(unittest.TestCase):
         tmasks = (fmasks[0], fmasks[2])
         F = lambda s4: tuple(s4) + (shape, fmasks)
         rng = np.random.default_rng(6)
-        self.assert_jit_jax(lambda s4: ufo.ufv_lift_factors(F(s4), 1e-6), sc4)
-        lf = ufo.ufv_lift_factors(frame, 1e-6)
+        self.assert_jit_jax(lambda s4: ufo.ufv_lift_factors(F(s4), ufo.ufv_centers_from_carrier_frame(F(s4)), 1e-6), sc4)
+        lf = ufo.ufv_lift_factors(frame, ufo.ufv_centers_from_carrier_frame(frame), 1e-6)
         tk_shape, tt_shape = ufo.ufv_variation_shapes(frame)
         v = (jnp.asarray(rng.standard_normal(tk_shape[:1] + (2,) + tk_shape[1:])),
              jnp.asarray(rng.standard_normal(tt_shape[:1] + (2,) + tt_shape[1:])))
@@ -2305,8 +2310,8 @@ class TestDispatch(unittest.TestCase):
         sfd = prob.geom.precompute(frame)
         sc4, shape, fmasks = tuple(frame[:4]), tuple(frame[4]), frame[5]
         F4 = lambda s4: tuple(s4) + (shape, fmasks)
-        self.assert_jit_jax(lambda s4, s: ufo.ufv_tied_lift_factors(F4(s4), 1e-6, s), sc4, sfd)
-        lf = ufo.ufv_tied_lift_factors(frame, 1e-6, sfd)
+        self.assert_jit_jax(lambda s4, s: ufo.ufv_tied_lift_factors(F4(s4), ufo.ufv_centers_from_carrier_frame(F4(s4)), 1e-6, s), sc4, sfd)
+        lf = ufo.ufv_tied_lift_factors(frame, ufo.ufv_centers_from_carrier_frame(frame), 1e-6, sfd)
         self.assertTrue(all(hasattr(l, 'dtype') and np.asarray(l).dtype != bool for l in jax.tree_util.tree_leaves(lf)))
         tk_shape, tt_shape = ufo.ufv_variation_shapes(frame)
         v = (jnp.asarray(rng.standard_normal(tk_shape[:1] + (2,) + tk_shape[1:])),
@@ -2733,9 +2738,9 @@ class TestDispatch(unittest.TestCase):
         def tied_step(down, up, lf, rt, tkv, ttv):
             frame_d = (down, up, lf, rt, f_shape, f_masks)
             var_d = (tkv, ttv, v_shape, v_masks)
-            sfd = bsharing.ufv_shared_frame_data(frame_d, groups)
+            sfd = bsharing.ufv_shared_frame_data(frame_d, ufvo_.ufv_centers_from_carrier_frame(frame_d), groups)
             tied = utvo.utv_orthogonal_gauge_projection(frame_d, var_d, shared_data=sfd)
-            out = utvo.utv_retract(frame_d, tied, shared_data=sfd)
+            out = utvo.utv_retract(frame_d, ufvo_.ufv_centers_from_carrier_frame(frame_d), tied, shared_data=sfd)
             return out[0], out[1]
 
         tkv0 = jnp.asarray(np.random.randn(*np.shape(var_u[0])))
@@ -4348,7 +4353,9 @@ class TestJitUniformWeighted(unittest.TestCase):
         self.assert_jit_jax(lambda b: ubvo.ufv_frame_consistency_residual(b.data), self.frame)
         self.assert_jit_jax(lambda b, vc, hc: ubvo.ufv_centers_consistency_residual(b.data, (vc, hc)),
                             self.frame, Vc_sc, Hc_sc)
-        self.assert_jit_jax(lambda b, vc: ubvo.ufv_centers_consistency_residual(b.data, (vc, None)), self.frame, Vc_sc)
+        self.assert_jit_jax(lambda b, vc, hc: ubvo.ufv_point_cores(b.data, (vc, hc))[:2], self.frame, Vc_sc, Hc_sc)
+        self.assert_jit_jax(lambda vc, hc: ubvo.ufv_point_coordinates((vc, hc)), Vc_sc, Hc_sc)
+        self.assert_jit_jax(lambda b: ubvo.ufv_centers_from_carrier_frame(b.data), self.frame)
         self.assert_jit_jax(lambda b, hc: ubvo.ufv_centers_consistency_residual(b.data, (None, hc)), self.frame, Hc_sc)
         self.assert_jit_jax(lambda b: b.consistency_residual, self.frame)
         tol = 1e-4 if self.frame.supercores[0].dtype == np.float32 else 1e-11

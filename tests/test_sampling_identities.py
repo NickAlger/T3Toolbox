@@ -210,7 +210,8 @@ class TestTheTwoFormsOfADirection(unittest.TestCase):
         frame, _ = tsv.consistent_frame(seed=21)
         np.random.seed(22)
         v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), ()))
-        lift = tuple(tuple(c) for c in tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, 0.0)))
+        centers = fvo.fv_centers_from_carrier_frame(frame)
+        lift = tuple(tuple(c) for c in tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0)))
         variations = tuple(tuple(c) for c in v)
         rng = np.random.default_rng(23)
         ww = [rng.standard_normal((3, D.shape[-1])) for D in frame[0]]

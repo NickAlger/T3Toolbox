@@ -1159,7 +1159,8 @@ class TestExactLocalModel(unittest.TestCase):
                         gd = blm.curvature.geometry_data
                         untied = dataclasses.replace(blm, curvature=bopt.CurvatureState(
                             blm.curvature.misfit_gradient,
-                            dataclasses.replace(gd, lift_factors=ufo.ufv_lift_factors(blm.frame, 1e-6))))
+                            dataclasses.replace(gd, lift_factors=ufo.ufv_lift_factors(
+                                blm.frame, ufo.ufv_centers_from_carrier_frame(blm.frame), 1e-6))))
                         p = geom.randn(m.frame)
                         self.assertGreater(_relerr_trees(m.curvature_hessian(p).variations.supercores,
                                                          untied.curvature_hvp(p.variations.supercores)), 1e-3)
@@ -1303,7 +1304,7 @@ class TestExactLocalModel(unittest.TestCase):
                 m = _model(t3m.MANIFOLD, x, 'probe_derivatives', sample, data, 1, hessian='exact',
                            curvature_damping=cd)
                 lf = m.backend.curvature.geometry_data.lift_factors
-                direct = fvo.fv_lift_factors(m.backend.frame, ref)
+                direct = fvo.fv_lift_factors(m.backend.frame, fvo.fv_centers_from_carrier_frame(m.backend.frame), ref)
                 self.assertTrue(_bitwise(lf.tucker_pinvs + lf.bond_pinvs + (lf.eps,),
                                          direct.tucker_pinvs + direct.bond_pinvs + (direct.eps,)))
         for geom in (t3m.MANIFOLD, t3m.COREWISE):
@@ -1465,7 +1466,8 @@ class TestExactLocalModel(unittest.TestCase):
                 if name == 'ceiling':                                                   # the tied lift matters
                     gd = blm.curvature.geometry_data
                     untied = dataclasses.replace(blm, curvature=bopt.CurvatureState(blm.curvature.misfit_gradient,
-                        dataclasses.replace(gd, lift_factors=fvo.fv_lift_factors(blm.frame, 0.0))))
+                        dataclasses.replace(gd, lift_factors=fvo.fv_lift_factors(
+                            blm.frame, fvo.fv_centers_from_carrier_frame(blm.frame), 0.0))))
                     p = geom.randn(m.frame)
                     self.assertGreater(_relerr_trees(m.curvature_hessian(p).variations.data,
                                                      untied.curvature_hvp(p.variations.data)), 1e-3)

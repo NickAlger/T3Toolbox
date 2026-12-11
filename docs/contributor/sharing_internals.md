@@ -29,15 +29,15 @@ gauged ambient `Ḋ`, where `S_i = W2_i U2_iᵀ` is the small factor the frame c
 (`backend/algebra/t3_orthogonalization.py`, the local `Cxi`; `S_i S_iᵀ = Γ_i` and `W2_i = S_i U2_i`
 exactly). Three choices follow.
 
-1. **Derived when needed, never stored.** The companion `SharedFrameData` is computed from a frame
-   (`fv_shared_frame_data`), so frames stay minimal dataclasses.
-2. **Recomputed by the zipper of the stored chains**, not by a re-sweep or a re-SVD. The centers are
-   `H_i = L_i Z_{i+1}`, with `Z_{i+1}` the right-to-left zipper of the left chain against the right chain
-   (`tt_zipper_right_to_left`): matrix products only, exact to roundoff, and gauge-consistent with the
-   stored `U_i` and `R_i` whatever built the frame. Its accuracy is flat in `d` and `κ_TT` because the
-   operands are orthogonal. A re-SVD would face sign and degenerate-block hazards (symmetric tensors
-   have repeated `Γ` eigenvalues), and a re-sweep reproduces the construction's signs only on the same
-   arrays, not on a frame converted between layers.
+1. **Derived when needed, never stored.** The companion `SharedFrameData` is computed from a frame and
+   the point's centers (`fv_shared_frame_data(frame, centers, groups)`), so frames stay minimal dataclasses.
+2. **One contraction with the centers**, not a re-sweep or a re-SVD: `S_iᵀ = ⟨U_i, H_i⟩` with `H_i` the
+   TT center the construction returns beside its frame, which pairs with the stored `U_i` exactly. Matrix
+   products only, exact to roundoff. A re-SVD would face sign and degenerate-block hazards (symmetric
+   tensors have repeated `Γ` eigenvalues), and a re-sweep reproduces the construction's signs only on the
+   same arrays, not on a frame converted between layers. (Code that has only a frame whose end cores
+   hold the point recovers the centers by the right-to-left zipper of the left chain against the right
+   chain, `H_i = L_i Z_{i+1}`: `fv_centers_from_carrier_frame`, temporary.)
 3. **The companion holds a thin SVD of the stacked `M_g = concat_i(S_iᵀ)`, not a Cholesky or Gram
    factorization.** Squaring destroys the trailing spectrum in float32 (measured below). The SVD also
    solves the projection with sensitivity `κ_g` rather than the normal equations' `κ_g²`, and gives a

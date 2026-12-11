@@ -37,13 +37,13 @@ for ragged and uniform objects except where marked. Backend: they are the raw da
 
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frames-and-variations) | [Uniform backend](#uniform-supercores-and-frames) |
 |---|---|---|---|
-| Frame at `x` | [`geom.frame(x)`](#t3toolbox.shared_geometry.SharedGeometry.frame) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations), then `sd =` [`fv_shared_frame_data(frame, groups)`](#t3toolbox.backend.algebra.sharing.fv_shared_frame_data) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations), then `sd =` [`ufv_shared_frame_data(frame, groups)`](#t3toolbox.backend.algebra.sharing.ufv_shared_frame_data) |
+| Frame at `x` | [`geom.frame(x)`](#t3toolbox.shared_geometry.SharedGeometry.frame) | `frame, centers =` [`t3_orthogonal_representations(x)`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations), then `sd =` [`fv_shared_frame_data(frame, centers, groups)`](#t3toolbox.backend.algebra.sharing.fv_shared_frame_data) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) (frame, and centers `[:2]` of the second result), then `sd =` [`ufv_shared_frame_data(frame, centers, groups)`](#t3toolbox.backend.algebra.sharing.ufv_shared_frame_data) |
 | Random tied vector | [`geom.randn(frame)`](#t3toolbox.shared_geometry.SharedGeometry.randn) | random variations, then the next row | random supercores, then the next row |
 | Tie a vector (orthogonal projection) | [`geom.project(g)`](#t3toolbox.shared_geometry.SharedGeometry.project) | [`tv_orthogonal_gauge_projection(frame, g, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
 | Is a vector tied? | `geom.project(u)` equals `u` | [`fv_tied_variations_residual(u, sd)`](#t3toolbox.backend.algebra.sharing.fv_tied_variations_residual) | [`ufv_tied_variations_residual(u, sd)`](#t3toolbox.backend.algebra.sharing.ufv_tied_variations_residual) |
 | Project a T3 or a dense tensor | [`geom.project_ambient(frame, y)`](#t3toolbox.shared_geometry.SharedGeometry.project_ambient) (dense: ragged only) | [`tv_project_t3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space), [`tv_project_dense_onto_tangent_space`](#t3toolbox.backend.algebra.tv_operations.tv_project_dense_onto_tangent_space) | [`utv_project_ut3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space) |
 | Inner product, norm | [`geom.inner(u, v)`](#t3toolbox.shared_geometry.SharedGeometry.inner), [`geom.norm(u)`](#t3toolbox.shared_geometry.SharedGeometry.norm): unchanged by sharing | as without sharing ([Arithmetic](arithmetic.md#tangent-vectors)) | as without sharing |
-| Step to a new point, keeping the ties | [`geom.retract(u)`](#t3toolbox.shared_geometry.SharedGeometry.retract) | [`tv_retract(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
+| Step to a new point, keeping the ties | [`geom.retract(u)`](#t3toolbox.shared_geometry.SharedGeometry.retract) | [`tv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
 | A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.variations.data, shared_data=`[`geom.shared_frame_data(frame)`](#t3toolbox.shared_geometry.SharedGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 | Move a vector to another tangent space | [`geom.transport(u, new_frame)`](#t3toolbox.shared_geometry.SharedGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u), shared_data=new_sd)` |
 | Corewise geometry: tie a vector | [`shared_corewise(sharing).project(g)`](#t3toolbox.shared_geometry.shared_corewise) | [`fv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.fv_share_tucker_variations_corewise) | [`ufv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.ufv_share_tucker_variations_corewise) |
@@ -512,7 +512,7 @@ True
 
 `u.to_t3()` gives the T3 of a tied vector with untied factors: its group ranks even differ. The
 backend [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) with the frame's companion data
-builds it tied (with `include_shift=True`, the point `x + u`):
+builds it tied:
 
 ```python
 print(u.to_t3().tucker_ranks)
@@ -682,8 +682,9 @@ print([B.shape for B in grown[0]], grown[0][0] is grown[0][1], np.allclose(t3_to
 
 Complete program: [shared_factors_backend_tangent.py](../../examples/howdoi/shared_factors_backend_tangent.py)
 
-The shared geometry needs, besides the frame, a companion computed from it once:
-[`fv_shared_frame_data(frame, groups)`](#t3toolbox.backend.algebra.sharing.fv_shared_frame_data). Pass it
+The shared geometry needs, besides the frame, a companion computed once from it and the point's centers
+(the second result of the orthogonalization):
+[`fv_shared_frame_data(frame, centers, groups)`](#t3toolbox.backend.algebra.sharing.fv_shared_frame_data). Pass it
 as `shared_data=` to the gauge projection, which then ties, and to the retraction, which then
 keeps the tie. Its `svd_s` holds the group spectrum of each group of two or more modes:
 
@@ -700,8 +701,8 @@ labels = (0, 0, 1)
 x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(labels, max_tucker_ranks=3).data
 groups = sharing.validate_sharing(labels, (10, 10, 12))
 
-frame, _ = t3_orthogonal_representations(x)
-sd = sharing.fv_shared_frame_data(frame, groups)
+frame, centers = t3_orthogonal_representations(x)
+sd = sharing.fv_shared_frame_data(frame, centers, groups)
 print([s.shape for s in sd.svd_s])
 
 g = fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(frame))  # untied, not gauged
@@ -710,10 +711,11 @@ print(sharing.fv_tied_variations_residual(g, sd) > 0.1, sharing.fv_tied_variatio
 print(tv_operations.tv_gauge_residual(frame, u) < 1e-12)
 
 step = (tuple(0.1 * V for V in u[0]), tuple(0.1 * H for H in u[1]))
-x_new = tv_operations.tv_retract(frame, step, shared_data=sd)
+x_new = tv_operations.tv_retract(frame, centers, step, shared_data=sd)
 print(x_new[0][0] is x_new[0][1], bool(sharing.t3_tucker_factors_shared(x_new, labels)))
 
-shifted = tv_operations.tv_to_t3(frame, u, include_shift=True, shared_data=sd)  # x + u, tied
+x_plus_u = (u[0], u[1][:-1] + (u[1][-1] + centers[1][-1],))  # add Hc[d-1] to the last TT slot
+shifted = tv_operations.tv_to_t3(frame, x_plus_u, shared_data=sd)  # x + u, tied
 print(shifted[0][0] is shifted[0][1], np.allclose(t3_to_dense(shifted), t3_to_dense(x) + tv_operations.tv_to_dense(frame, u)))
 ```
 
@@ -785,12 +787,13 @@ uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
 print(uz[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uz), ut3_to_dense(ux)))
 
 frame, v = ufv_conversions.ut3_orthogonal_representations(ux)
-sd = sharing.ufv_shared_frame_data(frame, groups)
+centers = v[:2]  # the point's centers (Vc, Hc)
+sd = sharing.ufv_shared_frame_data(frame, centers, groups)
 g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]  # untied, not gauged
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
 print(sharing.ufv_tied_variations_residual(u, sd) < 1e-12)
 
-ux_new = utv_operations.utv_retract(frame, (0.1 * u[0], 0.1 * u[1]) + u[2:], shared_data=sd)
+ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]) + u[2:], shared_data=sd)
 print(sharing.ut3_tucker_factors_shared(ux_new, labels))
 ```
 

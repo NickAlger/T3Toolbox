@@ -23,6 +23,8 @@ import t3toolbox.manifold as t3m
 import t3toolbox.shared_geometry as sg
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 
@@ -702,7 +704,8 @@ class TestExactMasks(unittest.TestCase):
         # Here we only assert the masks are canonical (prefix), which a garbage/non-prefix mask would fail.
         for ss, K, fp in _CONFIGS:
             v = _make_tangent(ss, K, fp)
-            ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, v.variations.data))
+            ru = _wrap_ut3(self.utv_operations.utv_retract(
+                v.frame.data, ufv_operations.ufv_centers_from_carrier_frame(v.frame.data), v.variations.data))
             with self.subTest(ss=ss, K=K, fp=fp):
                 self.assertTrue(_is_prefix(ru.masks.tucker_edge_mask))
                 self.assertTrue(_is_prefix(ru.masks.tt_edge_mask))
@@ -772,8 +775,11 @@ class TestGarbageInputRobustness(unittest.TestCase):
     def test_retract(self):
         for ss, K, fp in _CONFIGS:
             B, V = self._bv(ss, K, fp)
-            clean = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(B.data, V.data)).to_dense())
-            dirty = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(_corrupt(B).data, _corrupt(V).data)).to_dense())
+            clean = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(
+                B.data, ufv_operations.ufv_centers_from_carrier_frame(B.data), V.data)).to_dense())
+            Bc = _corrupt(B)
+            dirty = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(
+                Bc.data, ufv_operations.ufv_centers_from_carrier_frame(Bc.data), _corrupt(V).data)).to_dense())
             with self.subTest(ss=ss, K=K, fp=fp):
                 self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
 
@@ -816,7 +822,8 @@ class TestRetract(unittest.TestCase):
         self.utv_operations, self.tops = utv_operations, tops
 
     def _check(self, v):
-        ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, v.variations.data))
+        ru = _wrap_ut3(self.utv_operations.utv_retract(
+                v.frame.data, ufv_operations.ufv_centers_from_carrier_frame(v.frame.data), v.variations.data))
         # retracted padded dims = max actual rank across the stack, never exceeding the frame padding
         self.assertLessEqual(ru.n, v.frame.nD)
         self.assertLessEqual(ru.r, v.frame.rL)
@@ -828,7 +835,8 @@ class TestRetract(unittest.TestCase):
         utk = np.asarray(ru.tucker_ranks).reshape(ru.d, -1)
         utt = np.asarray(ru.tt_ranks).reshape(ru.d + 1, -1)
         for i, leaf in enumerate(flat):
-            rT = t3.TuckerTensorTrain(*self.tops.tv_retract(leaf.frame.to_t3frame().data,
+            rframe = leaf.frame.to_t3frame().data
+            rT = t3.TuckerTensorTrain(*self.tops.tv_retract(rframe, fv_operations.fv_centers_from_carrier_frame(rframe),
                                                          leaf.variations.to_t3variations().data))
             rd = rT.to_dense()
             self.assertLess(float(np.linalg.norm(dflat[i] - rd)) / (float(np.linalg.norm(rd)) + 1e-30), 1e-9)
@@ -855,11 +863,13 @@ class TestRetract(unittest.TestCase):
         vsh, vmk = Vj.data[2], Vj.data[3]
 
         def f(u, dn, lt, rt, tk, tt):
-            rd = self.utv_operations.utv_retract((u, dn, lt, rt, bsh, bmk), (tk, tt, vsh, vmk))
+            fd = (u, dn, lt, rt, bsh, bmk)
+            rd = self.utv_operations.utv_retract(fd, ufv_operations.ufv_centers_from_carrier_frame(fd), (tk, tt, vsh, vmk))
             return _wrap_ut3(rd).to_dense()
 
         dense = np.asarray(jax.jit(f)(Bj.data[0], Bj.data[1], Bj.data[2], Bj.data[3], Vj.data[0], Vj.data[1]))
-        ref = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(B.data, V.data)).to_dense())   # float64 ground truth
+        ref = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(
+            B.data, ufv_operations.ufv_centers_from_carrier_frame(B.data), V.data)).to_dense())   # float64 ground truth
         self.assertTrue(np.allclose(dense, ref, rtol=1e-3, atol=1e-3))              # jit is float32
 
 

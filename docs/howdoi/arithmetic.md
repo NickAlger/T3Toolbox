@@ -701,7 +701,7 @@ from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.MANIFOLD.frame(x)
+point, centers = t3t.t3_orthogonal_representations(x)  # the frame, and the point's centers
 frame = point.data                             # (down, up, left, right) cores
 u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations), gauged
 v = t3t.MANIFOLD.randn(point).variations.data
@@ -737,10 +737,11 @@ True
 ```
 
 [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) converts a tangent vector to the cores of
-a T3:
+a T3. For `x + u`, add the last TT center `Hc[d-1]` to the last TT slot of `u` first:
 
 ```python
-s = tv_operations.tv_to_t3(frame, u, include_shift=True)
+Vc, Hc = centers.data
+s = tv_operations.tv_to_t3(frame, (u[0], u[1][:-1] + (u[1][-1] + Hc[-1],)))
 print(np.allclose(t3_to_dense(s), X + U))
 ```
 
@@ -770,7 +771,7 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-point = t3t.UNIFORM_MANIFOLD.frame(x)
+point, centers = t3t.ut3_orthogonal_representations(x)  # the frame, and the point's centers
 frame = point.data                                     # (down, up, left, right, shape, masks)
 u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
 v = t3t.UNIFORM_MANIFOLD.randn(point).variations.data
@@ -787,7 +788,8 @@ print(np.isclose(utv_operations.utv_corewise_inner(u, g, 0), np.sum(U * G)))  # 
 g_gauged = utv_operations.utv_oblique_gauge_projection(frame, g)
 print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, 0), np.sum(U * G)))
 
-s = utv_operations.utv_to_ut3(frame, u, include_shift=True)
+Vc, Hc = centers.data[:2]  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)
+s = utv_operations.utv_to_ut3(frame, (u[0], np.concatenate([u[1][:-1], (u[1][-1] + Hc[-1])[None]])) + u[2:])
 print(np.allclose(ut3_to_dense(s), X + U))
 ```
 

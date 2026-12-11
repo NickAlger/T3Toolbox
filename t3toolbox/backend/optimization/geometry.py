@@ -24,8 +24,7 @@ rank* is a different manifold from one at another rank, so the rank belongs in t
 role -- every line of actual math is also a standalone function, either in the operation modules
 (:py:mod:`~t3toolbox.backend.algebra.tv_operations`, :py:mod:`~t3toolbox.backend.algebra.utv_operations`,
 :py:mod:`~t3toolbox.backend.algebra.sharing`) or named in this module
-(:py:func:`fv_base_point_tangent`, :py:func:`ufv_base_point_tangent`,
-:py:func:`t3_left_orthogonal_norm_sq`, :py:func:`t3_alias_tied_tucker_factors`).
+(:py:func:`t3_left_orthogonal_norm_sq`, :py:func:`t3_alias_tied_tucker_factors`).
 
 **Sharing is a field, not a wrapper.** ``groups=()`` is the ordinary geometry; a non-empty partition
 restricts every projection to the TIED tangent subspace and keeps the retraction on the shared set
@@ -88,8 +87,6 @@ __all__ = [
     'ManifoldCurvatureData',
     'DEFAULT_CURVATURE_DAMPING',
     'canonical_groups',
-    'fv_base_point_tangent',
-    'ufv_base_point_tangent',
     't3_left_orthogonal_norm_sq',
     't3_alias_tied_tucker_factors',
 ]
@@ -116,44 +113,6 @@ def t3_left_orthogonal_norm_sq(
     last = x_cores[1][-1]                                    # stack + (rL, n, rR)
     xnp, _, _ = get_backend(False, tree_contains_jax(x_cores))
     return xnp.sum(last * last, axis=(-3, -2, -1))           # per stack element
-
-
-def fv_base_point_tangent(
-        frame:  typ.Tuple,    # (D, U, L, R) -- an orthogonal frame
-) -> typ.Tuple:               # v_X: the attachment point X as a gauged tangent (tucker_var, tt_var)
-    """The attachment point ``X = (D, L)`` as a gauged tangent ``v_X`` -- **the DIRECT construction**: all
-    variations zero except the last TT variation, set to the frame's last left core ``L_last``. This is
-    already gauged (the last TT variation is the one slot with no gauge condition), so it needs neither an
-    ambient projection nor a gauge projection: ``dense(v_X) = X`` and ``‖v_X‖_coord = ‖X‖_HS`` exactly.
-    (It equals ``tv_project_t3_onto_tangent_space(frame, (D, L))`` -- verified -- but avoids that roundabout
-    computation, whose environment contractions all collapse since the projected T3 IS the frame's own
-    cores. See ``docs/contributor/fitting_internals.md`` §Regularization.)"""
-    down, _up, left, _right = frame
-    stack = down[0].shape[:-2]                                       # the frame stack C
-    tucker_var, tt_var = fv_operations.fv_variations_zeros(
-        fv_operations.fv_variation_shapes(frame), stack, tree_contains_jax(frame))
-    return (tucker_var, tt_var[:-1] + (left[-1],))                   # last TT variation = L_last
-
-
-def ufv_base_point_tangent(
-        frame_data:  typ.Tuple,   # uniform frame .data = (down_sc, up_sc, left_sc, right_sc, shape, masks)
-) -> typ.Tuple:                   # v_X as a bare variation supercore pair (tucker_var_sc, tt_var_sc)
-    """The uniform twin of :py:func:`fv_base_point_tangent`: the attachment point as a gauged tangent,
-    all variation slots zero except the last TT slice, set to the frame's last left core ``L_last``.
-
-    The variation supercore shapes come from
-    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_variation_shapes`, which is where the frame axis
-    convention is written down. Do not re-derive them here: the tempting shortcut ("the Tucker
-    variation has the ``down`` supercore's shape") holds only when ``nU == nD``, which is true of most
-    unshared ranks and false as soon as a sharing group's rank differs from the up rank."""
-    left_sc = frame_data[2]
-    xnp, _, _ = get_backend(True, tree_contains_jax(frame_data))
-    tucker_var_shape, tt_var_shape = ufv_operations.ufv_variation_shapes(frame_data)
-    d = tucker_var_shape[0]
-    tucker_var_sc = xnp.zeros(tucker_var_shape)                        # all zero
-    tt_var_sc = xnp.concatenate([xnp.zeros((d - 1,) + tt_var_shape[1:]),
-                                 left_sc[-1:]], axis=0)                # zero except last = L_last
-    return (tucker_var_sc, tt_var_sc)
 
 
 def t3_alias_tied_tucker_factors(
@@ -227,10 +186,11 @@ def _manifold_curvature_data(
     the lift is the TIED one (:py:func:`~t3toolbox.backend.algebra.sharing.fv_tied_lift_factors`) and
     ``misfit_gradient`` is the shared (tied) gradient, so ``z`` is the shared ``grad f`` and the normal part
     ``A^T r - grad f`` is the shared manifold's."""
+    centers = fv_operations.fv_centers_from_carrier_frame(frame)      # temporary: the frame holds the point
     if shared_data is None:
-        lift_factors = fv_operations.fv_lift_factors(frame, curvature_damping)
+        lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping)
     else:
-        lift_factors = sharing_module.fv_tied_lift_factors(frame, curvature_damping, shared_data)
+        lift_factors = sharing_module.fv_tied_lift_factors(frame, centers, curvature_damping, shared_data)
     z = tops.tv_to_t3(frame, misfit_gradient)
     z_sweep = t3_linalg.t3_precompute_inner_product_sweep(z, (frame[0], frame[2]))
     return ManifoldCurvatureData(lift_factors, z, z_sweep, _lift_sigma_min(lift_factors))
@@ -350,7 +310,8 @@ class ManifoldGeometryOps(ValueHashedFields):
         per matvec; see ``docs/contributor/precompute_and_caching.md``."""
         if not self.groups:
             return None
-        return sharing_module.fv_shared_frame_data(frame, self.groups)
+        return sharing_module.fv_shared_frame_data(frame, fv_operations.fv_centers_from_carrier_frame(frame),
+                                                   self.groups)
 
     def project(self, frame, variations, aux=None):
         """The gauge projection ``Pi`` (plus the tied post-pass when shared). ``aux`` is this frame's
@@ -363,10 +324,11 @@ class ManifoldGeometryOps(ValueHashedFields):
     def retract(self, frame, variations, aux=None):
         """The manifold retraction: shift the doubled-rank embedding and truncate back to the frame
         ranks (the grouped ``t3svd`` when shared)."""
+        centers = fv_operations.fv_centers_from_carrier_frame(frame)   # temporary: the frame holds the point
         if not self.groups:
-            return tops.tv_retract(frame, variations)
+            return tops.tv_retract(frame, centers, variations)
         return tops.tv_retract(
-            frame, variations, shared_data=aux if aux is not None else self.precompute(frame))
+            frame, centers, variations, shared_data=aux if aux is not None else self.precompute(frame))
 
     def inner(self, a, b):
         """The coordinate ``<.,.>`` on tangents (Hilbert-Schmidt on an orthonormal, gauged frame),
@@ -388,7 +350,7 @@ class ManifoldGeometryOps(ValueHashedFields):
         """The attachment point as a gauged tangent ``v_X`` -- the regularizer's gradient direction. A frame of
         another form raises (structural)."""
         _require_frame_form(frame, ('ragged', 'manifold'), 'ManifoldGeometryOps.point_tangent')
-        return fv_base_point_tangent(frame)
+        return fv_operations.fv_point_coordinates(fv_operations.fv_centers_from_carrier_frame(frame))
 
     def point_data(
             self,
@@ -728,10 +690,11 @@ def _uniform_manifold_curvature_data(
     ``grad f`` as a doubled-rank uniform T3 ``z`` (masked once) and its inner-product sweep at the base point, and
     the real-slot ``sigma_min``. The fields are the ragged :py:class:`ManifoldCurvatureData`'s, supercore-valued;
     ``z`` is plain-UT3 ``.data`` (its masks ride as static structure under jax)."""
+    centers = ufv_operations.ufv_centers_from_carrier_frame(frame_data)   # temporary: the frame holds the point
     if shared_data is None:
-        lift_factors = ufv_operations.ufv_lift_factors(frame_data, curvature_damping)
+        lift_factors = ufv_operations.ufv_lift_factors(frame_data, centers, curvature_damping)
     else:
-        lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, curvature_damping, shared_data)
+        lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, centers, curvature_damping, shared_data)
     variations = (misfit_gradient[0], misfit_gradient[1], tuple(frame_data[4]),
                   ufv_masking.ufv_variation_masks(frame_data[5]))
     z = utv_ops.utv_to_ut3(frame_data, variations)
@@ -896,7 +859,8 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         :py:meth:`ManifoldGeometryOps.precompute`)."""
         if not self.groups:
             return None
-        return sharing_module.ufv_shared_frame_data(frame_data, self.groups)
+        return sharing_module.ufv_shared_frame_data(
+            frame_data, ufv_operations.ufv_centers_from_carrier_frame(frame_data), self.groups)
 
     def project(self, frame_data, var_sc, aux=None):
         """The gauge projection ``Pi`` (plus the tied post-pass when shared); bare pair in and out."""
@@ -912,11 +876,12 @@ class UniformManifoldGeometryOps(ValueHashedFields):
     def retract(self, frame_data, var_sc, aux=None):
         """The manifold retraction (the tied embedding + grouped SVD when shared); bare pair out."""
         variations = self._variations(var_sc)
+        centers = ufv_operations.ufv_centers_from_carrier_frame(frame_data)   # temporary: the frame holds the point
         if not self.groups:
-            new_x = utv_ops.utv_retract(frame_data, variations)
+            new_x = utv_ops.utv_retract(frame_data, centers, variations)
         else:
             new_x = utv_ops.utv_retract(
-                frame_data, variations,
+                frame_data, centers, variations,
                 shared_data=aux if aux is not None else self.precompute(frame_data))
         return (new_x[0], new_x[1])
 
@@ -934,7 +899,7 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         """The attachment point as a gauged tangent ``v_X`` (the direct construction). A frame of another form raises
         (structural)."""
         _require_frame_form(frame_data, ('uniform', 'manifold'), 'UniformManifoldGeometryOps.point_tangent')
-        return ufv_base_point_tangent(frame_data)
+        return ufv_operations.ufv_point_coordinates(ufv_operations.ufv_centers_from_carrier_frame(frame_data))
 
     def point_data(
             self,

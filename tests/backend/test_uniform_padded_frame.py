@@ -661,7 +661,8 @@ class TestCompaction(unittest.TestCase):
         d = len(shape)
         zero = (np.zeros((d, widths[1], Fc[0].shape[-1])), np.zeros((d, widths[2], widths[0], widths[3])), Fc[4],
                 ufv_masking.ufv_variation_masks(Fc[5]))
-        X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, zero))
+        import t3toolbox.backend.algebra.ufv_operations as ufvo
+        X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, ufvo.ufv_centers_from_carrier_frame(Fc), zero))
         X_old = x_old.to_dense()
         self.assertLessEqual(np.linalg.norm(X - X_old), 1e-12 * np.linalg.norm(X_old))
         from_frame = geometry.UniformManifoldGeometryOps.from_frame(Fc, upoint.masks.data)

@@ -91,10 +91,10 @@ Working in each geometry's own metric is also what keeps the uniform layer right
 ### The base point as a tangent
 
 The regularizer's gradient needs `x` in tangent coordinates. The base point `X` is a single gauged
-tangent term: every variation is zero except the last TT variation, which is the frame's last left
-core `L_last` (`fv_base_point_tangent`, `ufv_base_point_tangent` in `backend/optimization/geometry.py`).
+tangent term: every variation is zero except the last TT variation, which is the last TT center
+`Hc[d−1]` (`fv_point_coordinates`, `ufv_point_coordinates` in `backend/algebra/`).
 That slot has no gauge condition, so the term is already gauged, `dense(v_X) = X`, and
-`‖X‖²_HS = ‖L_last‖²`.
+`‖X‖²_HS = ‖Hc[d−1]‖²`.
 
 The tempting shortcut, the sum of the frame cores' squared norms, is wrong: an orthogonal frame core
 has norm `√rank` whatever the tensor (measured 42291.8 against the true `‖X‖² = 42280.8`). The tangent
@@ -135,7 +135,7 @@ Each of these is reachable from what exists. The wider ledger is
 | Order-slicing minibatches; continuation in order or polynomial degree | Research, probably outer loops. Order is an output-only axis (the forward computes the whole jet at once), so subsetting orders masks the output rather than slicing the input, and is not a `draw`. | |
 | Per-sample gradients, multi-source fits (SVRG; applies and entries together) | Packaged support. | Reachable in the backend: `sum_over_samples=False`, and a user `Oracle` for a multi-source fit. |
 | Grasedyck–Kramer regularization | A `SingularValueRegularizer` with a frame-dependent SPD `M` built from the matricization and unfolding singular values, penalizing the poorly determined, small-σ directions more. The sharper tool for denoising a good fit, where identity `λ` is a modest knob (user doc §5). | The same four `Regularizer` methods, with no change to `local_model`, `LocalModel`, the optimizers or the oracle; `point_tangent` and `project` composed with an `M`-apply on tangents, which is absorb ([`weighted_internals.md`](weighted_internals.md#not-built-yet)). |
-| The base point as a tangent, in the frontend | A `T3Tangent` / `UT3Tangent` factory for `v_X`, which is useful beyond the regularizer. | The backend functions `fv_base_point_tangent`, `ufv_base_point_tangent`. |
+| The base point as a tangent, in the frontend | A `T3Tangent` / `UT3Tangent` factory for `v_X`, which is useful beyond the regularizer. | The backend functions `fv_point_coordinates`, `ufv_point_coordinates`. |
 | Reusing the retraction's orthogonality | `MANIFOLD.retract` (`t3svd`) returns left-orthogonal cores, and the next step's `t3_orthogonal_representations` orthogonalizes again from scratch; `already_left_orthogonal=True` skips that sweep, on every Newton step. | The optimizer would carry a "came from a retraction" flag. |
 
 The studies behind the user doc's §5 advice (MC-SGD minibatches, the symmetric-fit "halo") are in a

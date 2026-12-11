@@ -288,9 +288,7 @@ class T3Tangent(common.ExplicitEquality):
         The tangent vector is the sum of the 2d single-core-replacement terms (one per Tucker hole
         and one per TT hole). With ``include_shift=True``, the base point is added (base point + v).
         """
-        return tv_operations.tv_to_dense(
-            self.frame.data, self.variations.data, include_shift=include_shift,
-        )
+        return tv_operations.tv_to_dense(self.frame.data, self._variations_shifted(include_shift))
 
     def to_t3(
             self,
@@ -301,10 +299,16 @@ class T3Tangent(common.ExplicitEquality):
         The Tucker and TT ranks are (roughly) doubled. With ``include_shift=True`` the result
         represents ``base point + v`` (the standard shifted embedding used by :py:meth:`retract`).
         """
-        cores = tv_operations.tv_to_t3(
-            self.frame.data, self.variations.data, include_shift=include_shift,
-        )
+        cores = tv_operations.tv_to_t3(self.frame.data, self._variations_shifted(include_shift))
         return t3.TuckerTensorTrain(*cores)
+
+    def _variations_shifted(self, include_shift: bool) -> typ.Tuple:   # (tucker_variations, tt_variations)
+        """The variations, plus the point's coordinates when ``include_shift``. The centers come from the
+        frame's carriers (``fv_centers_from_carrier_frame``, temporary)."""
+        if not include_shift:
+            return self.variations.data
+        centers = fv_operations.fv_centers_from_carrier_frame(self.frame.data)
+        return tv_operations._add_point_coordinates(centers, self.variations.data)
 
     def to_vector(self) -> NDArray:
         """Flatten this tangent's variation degrees of freedom to a 1D vector (the frame is the fixed
@@ -1299,7 +1303,8 @@ class ManifoldGeometry:
         strictly (``docs/numerical_contracts.md``).
         """
         _require_orthogonal_frame(p.frame, 'ManifoldGeometry.retract')
-        cores = tv_operations.tv_retract(p.frame.data, p.variations.data)
+        centers = fv_operations.fv_centers_from_carrier_frame(p.frame.data)
+        cores = tv_operations.tv_retract(p.frame.data, centers, p.variations.data)
         return t3.TuckerTensorTrain(*cores)
 
     def project_ambient(

@@ -252,7 +252,7 @@ class TestBackendOptimizers(unittest.TestCase):
                     frame_f = geom_f.frame(self.X)
                     p = geom_b.project(lm.frame, geom_f.randn(frame_f).variations.data)
                     if gname == 'manifold':                            # the tangent's dense tensor at the frame
-                        dX = tvo.tv_to_dense(lm.frame, p, include_shift=False)
+                        dX = tvo.tv_to_dense(lm.frame, p)
                     else:                                              # d/dt T(cores + t p) at 0: T is of degree 2d = 6
                         T = lambda t: t3.TuckerTensorTrain(*cw.corewise_add(self.X.data, cw.corewise_scale(p, t))
                                                            ).to_dense()                     # in t, so its odd part is
@@ -602,7 +602,7 @@ class TestBackendOptimizers(unittest.TestCase):
                 X = t3.TuckerTensorTrain.randn(shp, tk, tt); Xd = X.to_dense()
                 frame = bgeo.ManifoldGeometryOps().frame(X.data)[0]
                 vX = bgeo.ManifoldGeometryOps().point_tangent(frame)
-                self.assertTrue(np.allclose(tvo.tv_to_dense(frame, vX, include_shift=False), Xd))   # dense(v_X)=X
+                self.assertTrue(np.allclose(tvo.tv_to_dense(frame, vX), Xd))                        # dense(v_X)=X
                 self.assertAlmostEqual(float(bgeo.ManifoldGeometryOps().point_norm_sq((frame[0], frame[2]))) ** 0.5,
                                        float(np.linalg.norm(Xd)), places=5)                          # ‖X‖=‖L_last‖
 

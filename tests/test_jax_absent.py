@@ -67,8 +67,8 @@ ppe = [rng.standard_normal((8, n)) for n in shape]
 import t3toolbox.backend.sampling.jets as jets_
 derivatives = lambda y: jets_.probe_taylor_to_derivatives((order,), y.probe(jets_.affine_jet(wwe, ppe), (order,)))
 data = derivatives(target)
-frame, _ = bvf.t3_orthogonal_representations(xe)
-lift = fvo.fv_lift_factors(frame.data, 1e-6)
+frame, centers = bvf.t3_orthogonal_representations(xe)
+lift = fvo.fv_lift_factors(frame.data, centers.data, 1e-6)
 assert type(lift) is fvo.LiftFactors
 geom = bgeo.ManifoldGeometryOps()
 line = jets_.affine_jet(wwe, ppe)

@@ -10,7 +10,7 @@ What is tested HERE is the property the value-typed design exists for, and which
     each rebuilt model. Granularity matters in both directions: same rank must hit, different rank must
     miss (the shapes differ, so a shared compiled program would be wrong).
   * the **variation supercore shapes** of the uniform base-point tangent when ``nU != nD`` -- the case a
-    shortcut derivation gets wrong (see :py:func:`~t3toolbox.backend.optimization.geometry.ufv_base_point_tangent`).
+    shortcut derivation gets wrong (see :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`).
 
 numpy-only (jit dispatch is covered in test_dispatch)."""
 import unittest
@@ -219,7 +219,7 @@ class TestParametersMustBeFields(unittest.TestCase):
 
 class TestBasePointTangent(unittest.TestCase):
     def test_uniform_variation_shapes_match_the_orthogonal_representation(self):
-        """``ufv_base_point_tangent`` must produce the variation supercore shapes that
+        """``point_tangent`` (``ufv_point_coordinates``) must produce the variation supercore shapes that
         ``ut3_orthogonal_representations`` does -- including when the up rank differs from the down rank,
         where reading the shapes off the ``down`` supercore silently gives the wrong answer."""
         cases = [(SHAPE, TUCKER, TT, None),
