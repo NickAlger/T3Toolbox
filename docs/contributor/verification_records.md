@@ -1,15 +1,17 @@
 # Verification records
 
-Recorded numerical evidence behind claims the user docs state qualitatively. These are lab-notebook
-entries: the numbers are from the referenced verification runs, and the corresponding automated
-tests are the living guarantee.
+The numbers behind claims the user docs and the internals pages state qualitatively, for someone who
+wants the evidence for a claim, or who is about to change a default or a kernel and wants to know
+what was measured before. Each entry is a record of a run, dated by the release it measured; some
+kernels have since been replaced, as noted where it matters. What guards the behaviour today is the
+automated tests each section names. The run records are archived in the repository's `dev/archive/`.
 
 ## The three sampling transposes are Riemannian-compatible
 
 (Stated qualitatively in `../entries_apply_probe.md` §4.) For the least-squares objective
 `f(X) = ½‖S(X) − b‖²` on the fixed-rank manifold, with `S` each of the three sampling operations,
 the matrix-free Riemannian gradient
-`g = MANIFOLD.project(op_transpose(r, …, sum_over_probes=True))` and the Gauss-Newton
+`g = MANIFOLD.project(op_transpose(r, …, sum_over_samples=True))` and the Gauss-Newton
 Hessian `H V = (𝒥ᵀ 𝒥 V)` gauged were checked end-to-end at an orthogonal, minimal-rank frame:
 
 | operator | adjoint `⟨r, 𝒥V⟩ = ⟨𝒥ᵀr, V⟩` | gradient vs finite-diff *along the retraction* | Gauss-Newton Hessian   |
@@ -23,10 +25,9 @@ suites (`tests/test_fitting.py`, `tests/test_manifold.py`).
 
 ## The exact Riemannian Hessian (2026.3.0)
 
-(Stated qualitatively in `../fitting_and_optimization.md` §4.12; the design and the facts table are
-[`curvature_internals.md`](curvature_internals.md).) The measurements below come from the writer/critic
-verification scripts of the implementation plan and from each implementation slice's handoff and
-independent review (the slice records, archived under `dev/archive/`). The automated guarantees are
+(Stated qualitatively in `../fitting_and_optimization.md` §4.12; the design and the testing notes are
+[`curvature_internals.md`](curvature_internals.md).) The measurements below come from the implementation's
+verification runs, on the 2026.3.0 kernels; the sampling engine has since replaced those kernels. The automated guarantees are
 `tests/backend/test_curvature.py`, `tests/backend/test_uniform_curvature.py`, the exact oracle sweep
 (`tests/oracle_sweeps/sweep_exact.py`) and the dispatch tests.
 
@@ -34,7 +35,7 @@ independent review (the slice records, archived under `dev/archive/`). The autom
 
 | check | result |
 |---|---|
-| probe-derivative two-hole vs the block-sum oracle, orders 0–3, `K ∈ {(2,), (2,3)}`, `C ∈ {(), (2,)}`, d ∈ {4, 3, 1}, slack frames | ≤ 4.4e-16 (plan bar 1.0e-15) |
+| probe-derivative two-hole vs the block-sum oracle, orders 0–3, `K ∈ {(2,), (2,3)}`, `C ∈ {(), (2,)}`, d ∈ {4, 3, 1}, slack frames | ≤ 4.4e-16 (bar 1.0e-15) |
 | the recurrence kernels vs the dense `_trs` twins (orders 0–4) | ≤ 5.8e-16 (bar 1e-14) |
 | apply / entries derivative two-holes vs an independent dense oracle (the review's own einsum, no FD, no library kernel), orders 0–3 | 9.7e-16 |
 | plain probe / apply / entries two-holes: entries == apply at the one-hot vectors | bitwise |
@@ -47,16 +48,12 @@ independent review (the slice records, archived under `dev/archive/`). The autom
 
 ### Convergence
 
-- **The critic's first restart experiment was ONE unseeded draw.** `check_restart_tr.py` seeded only a
-  `default_rng(7)` stream, never the legacy `np.random` stream `TuckerTensorTrain.randn` draws from, so its
-  "exact + TR 13 / 69, 0 rejected, vs GN + Armijo 54 and GN + TR 52 / 352" is irreproducible at any commit. Cite
-  the seeded rows instead.
 - **Seeded: probe derivatives, order 2, ω = `[1, .5, .25]`, restart rank 2 → 3, target 4, 5 % noise:**
   Gauss-Newton + Armijo 39 steps / 130 Hessian-applies; exact + TR 8 / 23 at forcing power 1.0, 10 / 28 at
   0.5, 0 rejected. **Its reference interplay:** zero 7.01e4 vs warm start 2.07e4 (ratio 0.30); GN 36 vs 39
   steps at `gtol_rel` 1e-8, 13 vs 15 at 1e-3; exact + TR 9/27 vs 10/28 (power 0.5), 7/24 vs 8/23 (1.0).
 - **The three apply restarts above, seeded:** warm/zero reference ratios 1.9e-2, 1.6e-14, 3.1e-1. The library's
-  exact `newton_cg` reproduces the critic harness row for row (outer / rejected / CG): A 18/1/117 at `gtol_rel`
+  exact `newton_cg` reproduces the verification harness row for row (outer / rejected / CG): A 18/1/117 at `gtol_rel`
   1e-8, 17/1/92 at 1e-3; B 4/1/12 (`objective_floor`, noise-free: the zero reference declares the start
   converged); C 11/1/53 and 10/1/33.
 - **No minimal reduction:** Tucker slack 20 outer / 4 rejected / 78 CG iterations → 2.6e-9; TT slack
@@ -80,11 +77,10 @@ independent review (the slice records, archived under `dev/archive/`). The autom
 
 | measurement | result |
 |---|---|
-| exact / GN Hessian-apply, probe derivatives (numpy CPU; d5 r8 o2 W300 and d4 r16 o3 W2000) | first build 2.2–2.7×; after the recurrence conversion 2.8–3.5× — Gauss-Newton got 2.3× faster, the two-hole's dominant pieces were recurrences already (plan gate ≤ 3.5×) |
+| exact / GN Hessian-apply, probe derivatives (numpy CPU; d5 r8 o2 W300 and d4 r16 o3 W2000) | first build 2.2–2.7×; after the recurrence conversion 2.8–3.5× — Gauss-Newton got 2.3× faster, the two-hole's dominant pieces were recurrences already (bar ≤ 3.5×) |
 | the same for the other kinds | probe 2.8–2.9×, apply 3.1–3.2×, entries 3.1–3.3×; apply derivatives 3.0–3.1× (d5) / 3.5–3.9× (d4) |
 | downstream (T3Polynomial, W = 208, dof 153 / 425 / 1001) | exact hvp 3.0 / 1.9 / 3.5× a GN hvp; an exact model build 2.5–2.7× |
 | two-hole per-row scratch vs the GN transpose (uniform, jax f32) | the TT-assembly kernel alone (unchunked `memory_analysis`): 2.2–2.8× after the recurrence conversion (was 2.5–3.5×); the running chunked program (the estimator's slope, current jax): ~1.3–2.2× (~1× on jaxlib 0.4.30); unchunked peak 1.85–2.1× |
-| the chunked probe-derivative two-hole at `estimate_chunk_size(hessian='exact')` | 1.25–1.61× the GN assembly at its own default chunk, each held at its own jet floor (near, not strictly under, the plan's 1.5× gate; recorded, not changed) |
 | compile (fresh process, CPU x64, small problems) | the exact uniform CG compiles once per run, ~14.5–14.8 s vs ~9.2–9.7 s for Gauss-Newton |
 | uniform-transpose re-mask overhead | 0.08–0.61 % of the transpose; re-measured ~1.1 % eager on a small transpose including the host mask build, ~0.13 % large, 0 under jit |
 
@@ -113,7 +109,7 @@ independent review (the slice records, archived under `dev/archive/`). The autom
   radius-limited for ~13 early steps (Δ0 = the Cauchy length, doubling per boundary step). On the small-residual
   b01 toy exact took 27/26/15 steps vs GN's 20/17/10 at 2.4× the wall.
 
-### The Newton-schedule experiments (the records are archived under `dev/archive/`)
+### The Newton-schedule experiments
 
 - **Shared vs unshared** (probe derivatives order 2, d = 4, shape `(6,6,6,6)`, W = 60, 9 seeds (+3 at W = 120), a
   heavily misspecified high-residual target): Gauss-Newton's rate constant `ρ(H_GN⁻¹K)` at the minimizer is ≈ 0.7
@@ -135,8 +131,8 @@ independent review (the slice records, archived under `dev/archive/`). The autom
 
 (The user doc is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the internals are
 [`padded_frame_internals.md`](padded_frame_internals.md).) The measurements below come from the implementation plan's
-prototype scripts (a separate research repo, maintainer-local) and from each implementation slice's handoff and
-independent review. The automated guarantees are `tests/backend/test_padded_frame.py`,
+prototype scripts (a separate research repo, maintainer-local) and from the implementation's verification runs.
+The automated guarantees are `tests/backend/test_padded_frame.py`,
 `tests/backend/test_uniform_padded_frame.py`, `tests/backend/test_padded_start.py`,
 `tests/test_aligned_padded_frame_frontend.py` and the dispatch tests.
 
@@ -154,7 +150,7 @@ independent review. The automated guarantees are `tests/backend/test_padded_fram
 | cost per pass (ragged numpy) | ≤ 10 % of a gradient: 15 / 105 ms at Darcy level 1, 24–55 / 500–800 ms at level 2, 45 ms / 1.1 s at 11 → 16 |
 | d = 24 with a near-tied hint spectrum | the defaults do not converge in 10 passes in either layer |
 
-### The implementation (slice records)
+### The implementation
 
 | check | result |
 |---|---|
@@ -166,9 +162,9 @@ independent review. The automated guarantees are `tests/backend/test_padded_fram
 | eager vs jitted loops (ragged and uniform) | the same pass counts and frames to rounding; the ragged jitted loop compiles at most four step programs, the uniform whole loop one program per structure, and a second eager-jax run at the same structure none |
 | first-call times | ragged eager step at d = 4: 932 compilations, ~22 s (0.16 s after); jitted, one ~2 s compile. Uniform whole loop: 8.8 s at d = 6, 9.0 s at d = 24 (second call 0.02–0.08 s); eager jax 41.5 / 42.6 s (0.57 / 0.64 s after); numpy 0.2 / 0.6 s |
 | memory mappings | 8,000–9,500 per eager-jax alignment at a new structure (`vm.max_map_count` 65,530); `jax.clear_caches()` returns to ~900 |
-| mutation testing | every slice's mutants killed or shown equivalent (the pinned-mask mutant of the uniform step is equivalent) |
+| mutation testing | every mutant killed or shown equivalent (the pinned-mask mutant of the uniform step is equivalent) |
 
-### Acceptance (slice N10 and the GPU runs, 2026-11-10)
+### Acceptance (with the GPU runs)
 
 The shipped `padded_start` on the Darcy o01 checkpoints (ragged numpy, seeds 0 / 1). The capture fraction is
 `‖P_F ∇f‖ / ‖∇f‖`:
@@ -201,7 +197,7 @@ level, each run in its own process). The library start is the ladder's default; 
 previous level's point as `padded_from`. CG is Gauss-Newton + exact iterations. AE (apply-equivalents) adds the
 exact iterations and the tracking products to the Gauss-Newton ones, each weighted by its measured cost in
 Gauss-Newton applies; it leaves out the builds, trials and objectives, and compares runs within one table only. Net
-wall leaves out compile and the display. The benchmark's record (W3) is archived under `dev/archive/`. The
+wall leaves out compile and the display. The
 automated guarantees are the switch tests in `tests/backend/test_optimizers.py`,
 `tests/test_optimizers_frontend.py`, `tests/backend/test_optimizer_display.py` and the dispatch tests.
 

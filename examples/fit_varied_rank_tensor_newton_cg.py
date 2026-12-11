@@ -1,5 +1,5 @@
 """Fit a Tucker tensor train to "apply" probes of a tensor with **deliberately varied ranks**, using
-Riemannian Newton-CG with the **condition-number rank continuation of Section 5.4.1** (T4S, arXiv:2603.21141).
+Riemannian Newton-CG with **condition-number rank continuation**.
 
 What this example adds over ``fit_hilbert_tensor_newton_cg.py``
 --------------------------------------------------------------
@@ -42,7 +42,7 @@ next model would become underdetermined (data divided by manifold dimension fall
 and **select** the rank level with the smallest held-out (validation) error.
 
 ``tau``: this smooth target's conditioning spread across edges is only moderate (~5-8x at the levels
-that matter), so we differentiate edges with ``tau = 3``; the paper's default ``tau = 10`` is more
+that matter), so we differentiate edges with ``tau = 3``; the default ``tau = 10`` is more
 conservative and suited to the wider spreads of random tensors. (Try ``TAU = 10`` below: continuation
 then grows uniformly and matches the uniform sweep.)
 
@@ -129,7 +129,9 @@ def rms(x):
 # --------------------------------------------------------------------------------------------------
 def apply_operator(ww):
     forward       = lambda Z: Z.apply(ww)   # works for a TuckerTensorTrain (point) or a T3Tangent (Jacobian)
-    model_builder = lambda X, r: fitting.apply_model(t3m.MANIFOLD, X, ww, r)
+    oracle        = fitting.LeastSquaresOracle()                       # the objective 1/2 ||X.apply(ww) - b||^2
+    model_builder = lambda X, b: fitting.local_model(t3m.MANIFOLD, oracle,
+                                                     fitting.LeastSquaresBatch('apply', (), ww, b), X)
     meas_dot      = lambda a, b: float(np.dot(np.asarray(a), np.asarray(b)))
     return forward, model_builder, meas_dot
 
@@ -177,8 +179,7 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
     g0norm = None
     newton_iters = 0
     for it in range(max_newton):
-        r = forward(X) - b
-        model = model_builder(X, r)            # frame + frame sweep, precomputed once and reused below
+        model = model_builder(X, b)            # frame + residual r = forward(X) - b, one sweep held for reuse below
         frame = model.frame
         f = float(model.objective_value)       # = 1/2 ||r||^2
 

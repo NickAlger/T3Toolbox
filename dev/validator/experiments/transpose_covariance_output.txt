@@ -1,0 +1,23 @@
+cond(A_i): [2.5, 4.5, 5.1]  ||A^T A - I||: [28.0, 51.9, 38.9]
+
+=== order = (), jet rescaling ell = 1.0
+J p  moves as P (x) V_i* (covector, slot k * ell^k):   4.9e-16
+<c, J p> = <J^T c, p>  (plain pairings):                7.1e-15
+J^T c, c moved as P* (x) V_i:   V blocks as X*: 4.7e-16   H blocks unmoved: 6.4e-16
+   control, c moved as a COVECTOR of V_i:        9.3e-01   9.1e-01   (must fail)
+corewise J^T c:   Tucker blocks as X*: 4.9e-16   TT blocks unmoved: 4.8e-16
+apply J^T c:      V blocks as X*: 3.1e-16   H blocks unmoved: 4.4e-16
+
+=== order = (2,), jet rescaling ell = 1.7
+J p  moves as P (x) V_i* (covector, slot k * ell^k):   4.4e-16
+<c, J p> = <J^T c, p>  (plain pairings):                0.0e+00
+J^T c, c moved as P* (x) V_i:   V blocks as X*: 4.3e-16   H blocks unmoved: 3.8e-16
+   control, c moved as a COVECTOR of V_i:        9.5e-01   9.1e-01   (must fail)
+   control, c moved as a JET (P, not P*):        3.2e+00   2.9e+00   (must fail)
+corewise J^T c:   Tucker blocks as X*: 6.0e-16   TT blocks unmoved: 4.3e-16
+apply J^T c:      V blocks as X*: 5.8e-16   H blocks unmoved: 8.2e-16
+
+=== the ambient transpose (no jets)
+the tensor T moves with inv(A) on every mode (check):        6.0e-16
+ambient J^T c moves as (x) V_i, the DUAL of where T lives:   5.0e-16
+ambient J^T c moves as T does:                               9.9e+02   (fails: to read it as a tensor like T needs a metric)

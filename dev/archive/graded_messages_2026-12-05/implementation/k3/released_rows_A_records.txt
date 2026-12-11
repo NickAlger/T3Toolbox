@@ -1,0 +1,57 @@
+== v265
+x.entries((True, 0, 1))                                        ACCEPT -5.516850451659e+00 (T[1, 0, 1] = -5.516850451659e+00)
+x.entries((np.True_, 0, 1))                                    ACCEPT -5.516850451659e+00
+old form TuckerT, entries, array (d,)+W                        ACCEPT |x| = 5.439480524623e+01
+old form TuckerT, entries, nested list                         AttributeError: 'list' object has no attribute 'shape'
+old form TuckerT, entries, tuple of arrays                     AttributeError: 'tuple' object has no attribute 'shape'
+old form TuckerT, entries, array (d,), W=()                    ACCEPT |x| = 5.440447168571e+01
+old form TuckerT, entries, list of d ints                      AttributeError: 'list' object has no attribute 'shape'
+old form TuckerT, entries_derivatives, array (d,)+W            ACCEPT |x| = 5.181585144263e+01
+old form TuckerT, entries_derivatives, nested list             AttributeError: 'list' object has no attribute 'shape'
+old form TuckerT, entries_derivatives, tuple of arrays         AttributeError: 'tuple' object has no attribute 'shape'
+old form Uniform, entries, array (d,)+W                        ACCEPT |x| = 5.439480524623e+01
+old form Uniform, entries, nested list                         AttributeError: 'list' object has no attribute 'shape'
+old form Uniform, entries, tuple of arrays                     AttributeError: 'tuple' object has no attribute 'shape'
+old form Uniform, entries, array (d,), W=()                    ACCEPT |x| = 5.440447168571e+01
+old form Uniform, entries, list of d ints                      AttributeError: 'list' object has no attribute 'shape'
+old form Uniform, entries_derivatives, array (d,)+W            ACCEPT |x| = 5.181585144263e+01
+old form Uniform, entries_derivatives, nested list             AttributeError: 'list' object has no attribute 'shape'
+old form Uniform, entries_derivatives, tuple of arrays         AttributeError: 'tuple' object has no attribute 'shape'
+== base
+x.entries((True, 0, 1))                                        ACCEPT -5.516850451659e+00 (T[1, 0, 1] = -5.516850451659e+00)
+x.entries((np.True_, 0, 1))                                    ACCEPT -5.516850451659e+00
+old form TuckerT, entries, array (d,)+W                        ACCEPT |x| = 5.439480524623e+01
+old form TuckerT, entries, nested list                         ValueError: index must be one integer array of shape (d,)+W with d=3; got a list
+old form TuckerT, entries, tuple of arrays                     ValueError: index must be one integer array of shape (d,)+W with d=3; got a tuple
+old form TuckerT, entries, array (d,), W=()                    ACCEPT |x| = 5.440447168571e+01
+old form TuckerT, entries, list of d ints                      ValueError: index must be one integer array of shape (d,)+W with d=3; got a list
+old form TuckerT, entries_derivatives, array (d,)+W            ACCEPT |x| = 5.181585144263e+01
+old form TuckerT, entries_derivatives, nested list             ACCEPT |x| = 5.181585144263e+01
+old form TuckerT, entries_derivatives, tuple of arrays         ACCEPT |x| = 5.181585144263e+01
+old form Uniform, entries, array (d,)+W                        ACCEPT |x| = 5.439480524623e+01
+old form Uniform, entries, nested list                         ValueError: index must be one integer array of shape (d,)+W with d=3; got a list
+old form Uniform, entries, tuple of arrays                     ValueError: index must be one integer array of shape (d,)+W with d=3; got a tuple
+old form Uniform, entries, array (d,), W=()                    ACCEPT |x| = 5.440447168571e+01
+old form Uniform, entries, list of d ints                      ValueError: index must be one integer array of shape (d,)+W with d=3; got a list
+old form Uniform, entries_derivatives, array (d,)+W            ACCEPT |x| = 5.181585144263e+01
+old form Uniform, entries_derivatives, nested list             ACCEPT |x| = 5.181585144263e+01
+old form Uniform, entries_derivatives, tuple of arrays         ACCEPT |x| = 5.181585144263e+01
+== protoA
+x.entries((True, 0, 1))                                        ValueError: index[0] must be an integer array; got dtype bool
+x.entries((np.True_, 0, 1))                                    ValueError: index[0] must be an integer array; got dtype bool
+old form TuckerT, entries, array (d,)+W                        ACCEPT |x| = 5.439480524623e+01
+old form TuckerT, entries, nested list                         ACCEPT |x| = 5.439480524623e+01
+old form TuckerT, entries, tuple of arrays                     ACCEPT |x| = 5.439480524623e+01
+old form TuckerT, entries, array (d,), W=()                    ACCEPT |x| = 5.440447168571e+01
+old form TuckerT, entries, list of d ints                      ACCEPT |x| = 5.440447168571e+01
+old form TuckerT, entries_derivatives, array (d,)+W            ACCEPT |x| = 5.181585144263e+01
+old form TuckerT, entries_derivatives, nested list             ACCEPT |x| = 5.181585144263e+01
+old form TuckerT, entries_derivatives, tuple of arrays         ACCEPT |x| = 5.181585144263e+01
+old form Uniform, entries, array (d,)+W                        ACCEPT |x| = 5.439480524623e+01
+old form Uniform, entries, nested list                         ACCEPT |x| = 5.439480524623e+01
+old form Uniform, entries, tuple of arrays                     ACCEPT |x| = 5.439480524623e+01
+old form Uniform, entries, array (d,), W=()                    ACCEPT |x| = 5.440447168571e+01
+old form Uniform, entries, list of d ints                      ACCEPT |x| = 5.440447168571e+01
+old form Uniform, entries_derivatives, array (d,)+W            ACCEPT |x| = 5.181585144263e+01
+old form Uniform, entries_derivatives, nested list             ACCEPT |x| = 5.181585144263e+01
+old form Uniform, entries_derivatives, tuple of arrays         ACCEPT |x| = 5.181585144263e+01

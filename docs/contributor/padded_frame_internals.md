@@ -1,8 +1,18 @@
 # Padded and aligned frames: internals
 
-The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md); the mathematics is the math
-note [`../padded_frame_cone.tex`](../padded_frame_cone.tex) (+pdf). This page is for whoever changes
-`backend/padded_frames.py`, `backend/uniform_padded_frames.py` or the optimizer seam that uses them.
+For someone changing `backend/algebra/padded_frames.py`, `backend/algebra/uniform_padded_frames.py` or the
+optimizer seam that uses them. The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md);
+the mathematics, with proofs and measurements, is the note [`../padded_frame_cone.tex`](../padded_frame_cone.tex)
+(+pdf).
+
+| If you are changing | Read |
+|---|---|
+| the alignment step, ragged | [The step as message passing](#the-step-as-message-passing) |
+| the uniform step or the compaction | [The uniform layer: block layout](#the-uniform-layer-block-layout) |
+| the hint-free start | [The start](#the-start-the-pad-safe-pinned-completion-and-why-a-qr) |
+| what is jitted, or compile counts | [Jit](#jit-kernels-getters-and-compile-accounting) |
+| how the optimizers call it | [The optimizer seam](#the-optimizer-seam-t3-free) |
+| anything: which tests guard it | [Where the guarantees live](#where-the-guarantees-live) |
 
 ## The step as message passing
 
@@ -70,8 +80,8 @@ best value does not depend on which side. The math note (§5) has the matrix pro
 
 Every rank slot of a uniform padded frame is `[old block | new block]`, each padded to one width with its own mask. The
 only positional fact is the static split `(Na, Rb)`, the old block's Tucker and bond widths. The old block is the old
-frame's supercores AS GIVEN, with whatever gappy mask pattern they have; junk is zeroed once, at entry. Nothing
-assumes junk-last on input.
+frame's supercores as given, with whatever gappy mask pattern they have; junk is zeroed once, at entry, and nothing
+assumes the junk comes last on input.
 
 - **The empty frame** (`fv_empty_frame` / `ufv_empty_frame`, `Na = 0`, `Rb = 1`) is the orthogonal representation
   of the rank-0 T3: zero-width rank axes except the boundary bonds. The zero point then needs no special case: every
@@ -87,25 +97,24 @@ assumes junk-last on input.
 ## The start: the pad-safe pinned completion, and why a QR
 
 The hint-free start completes each store's old block with Gaussian seeds: slot `s` gets row `s` of the keyed legacy
-`RandomState([seed, store tag, key])` stream (`_seed_rows`; tags down 0, up 1, left 2, right 3, the integers of
-2026.4.0's same physical stores, so seeded streams are unchanged; the key is the mode, or a sharing group's first
+`RandomState([seed, store tag, key])` stream (`_seed_rows`; tags down 0, up 1, left 2, right 3; the key is the mode, or a sharing group's first
 mode). The rows are drawn on the host at the length of the store's ragged matricization or unfolding. The ragged
 layer completes them with `linalg.pinned_completion`, the sign-fixed Householder QR of `[pins | seeds]`. The uniform
 layer places the same rows at the real rows (the flat slot order is the ragged row-major order) and calls
 `linalg.pad_safe_pinned_completion`.
 
-A QR, not an SVD, because the convention is defined by the seeds' ORDER (Gram–Schmidt: column `j` is seed `j` made
+A QR, not an SVD, because the convention is defined by the seeds' order (Gram–Schmidt: column `j` is seed `j` made
 orthonormal against the pins and the earlier seeds), and an SVD orders by singular value. The padded form gets the
 ragged order from static host permutations built from the masks: real rows first; columns ordered as real pins, the
 selected seeds in order, then the rest. The junk rows are zero and trail, so no reflector of a selected column
-touches them, and the result is bitwise zero there.
+touches them, so no reflector mixes junk into the real rows.
 
 The start is a function of the old frame's **representation**, slot signs included. A seed row is read in the
 neighbours' slot coordinates, and a Gaussian row does not flip when a slot's sign does. The two layers'
 orthogonalizations pick different signs and different bases at ties, so their starts differ (generically by about
-1.0 in span). This was accepted: the aligned output is representation-independent to `tol`.
-Representation-level canonical bases are a separate audit item. The tests compare the layers' starts per layer, each
-against its own old frame (`tests/backend/test_padded_frame.py`; `TestStartChains`).
+1.0 in span). The aligned output is representation-independent to `tol`, so this does not matter downstream. The
+tests compare the layers' starts per layer, each against its own old frame
+(`tests/backend/test_uniform_padded_frame.py`, `TestStartChains`).
 
 ## Jit: kernels, getters, and compile accounting
 
@@ -120,15 +129,15 @@ Nothing jits unless asked.
     (2, …, 7))`, with the old ranks, output ranks, `sharing` and `update` as statics. A level compiles at most four
     step programs: the oversampled `('D', 'U', 'L', 'R')`, the truncating `('D', 'U', 'L', 'R')`, `('D', 'L')` and
     `('U', 'R')`. The projection runs eagerly between steps.
-  - **Uniform** (`ufv_aligned_padded_frame(use_jit=True)`): the WHOLE loop is
+  - **Uniform** (`ufv_aligned_padded_frame(use_jit=True)`): the whole loop is
     `_jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))`. The statics are the skeleton (structure and masks), `project`,
     the hashable `schedule` (working and target ranks, sharing, seed, `n_over`, `max_passes`, `alternate`, level
     widths) and `use_jit`. The traced part is the old frame's and the hint's arrays, and `tol`. Inside: a `fori_loop`
     of oversampled passes, the truncating pass, a `while_loop` of `(('D', 'L'), ('U', 'R'))` pairs, a `cond` for the
     final `('D', 'L')`, and the compaction. One compile per structure; new values of `tol` or of the arrays do not
     recompile.
-  - The loop bodies are bound with `functools.partial` inside that one jit. This is accepted in this instance only
-    and sets no precedent ([`scan_body_principles.md`](scan_body_principles.md)).
+  - The loop bodies are bound with `functools.partial`; inside the one jit this is harmless (a body inside a jit is
+    traced once per compile; [`scan_body_principles.md`](scan_body_principles.md)).
 - **The record.** The jitted loop needs a static output shape, so the uniform movements are `(max_passes,)+C`, NaN
   after the last pass, in both modes. The stop uses `np.max` / `xnp.max`, so a NaN never stops the loop.
 - **Eager jax.** Each op compiles on first use. The first eager ragged step at d = 4 issued 932 compilations. Each
@@ -138,7 +147,7 @@ Nothing jits unless asked.
 
 ## The optimizer seam (T3-free)
 
-`backend/optimizers.py` imports no T3 module for this feature. Three optional geometry members carry the
+`backend/optimization/optimizers.py` imports no T3 module for this feature. Three optional geometry members carry the
 layer-specific work. They are defined on `ManifoldGeometryOps` and `UniformManifoldGeometryOps`, with sharing
 through their `groups` field:
 
@@ -150,16 +159,16 @@ through their `groups` field:
   structure from an orthogonalization would cost a sweep and could decide ranks from content.
 - `aligned_padded_frame(x0, x_old, project, hint, ...)`: the empty frame when `x_old` is `None` or structurally zero
   (any Tucker or interior TT rank 0), else `self.frame(x_old)`; then the layer's loop. The optimizers pass
-  `_misfit_gradient_at` as `project` and `(problem, residual)` as the hint, so the misfit gradient at each frame is
-  the hint's projection.
+  `_alignment_projector(geom, oracle)` as `project` and the batch as the hint: each pass makes one oracle query
+  wanting `g` at its frame, projected by `geom.with_frame(frame)`.
 
-`_cone_reference` calls the member at the zero tensor (`x_old=None`) with the zero point's residual. It then
+`_cone_reference` runs the alignment at the zero tensor (`x_old=None`) with the batch. It then
 evaluates the frame-gradient norm with `with_frame(frame).inner`.
 
-**A problem's aligned frame without Newton.** Build the problem (`least_squares_problem`, the public constructor)
-and call `backend.optimizers.padded_start(problem, x0, x_old, ...)`. It returns the member's frame and movements;
-`Problem.local_model(x0, frame=F)` linearizes there. That is the route for a custom optimizer, and the one
-`newton_cg(padded_from=)` takes internally.
+**An aligned frame without Newton.** `backend.optimization.optimizers.padded_start(geom, oracle, batch, x0, x_old,
+...)` returns `(frame, centers, movements)`; `local_model(geom, oracle, batch, x0, frame=frame, centers=centers)`
+linearizes there. That is the route for a custom optimizer, and the one `newton_cg(padded_from=)` takes
+internally.
 
 ## Where the guarantees live
 

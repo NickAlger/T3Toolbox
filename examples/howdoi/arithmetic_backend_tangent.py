@@ -1,0 +1,36 @@
+"""How do I do arithmetic with Tucker tensor trains?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/arithmetic.html
+(source: docs/howdoi/arithmetic.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Ragged variations ---
+
+import numpy as np
+import t3toolbox as t3t
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+point = t3t.MANIFOLD.frame(x)
+frame = point.data                             # (down, up, left, right) cores
+u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations), gauged
+v = t3t.MANIFOLD.randn(point).variations.data
+g = t3t.COREWISE.randn(point).variations.data  # not gauged
+X = x.to_dense()
+U, V, G = (tv_operations.tv_to_dense(frame, t) for t in (u, v, g))
+
+w = cw.corewise_add(u, cw.corewise_scale(v, 2.0))
+print(np.allclose(tv_operations.tv_to_dense(frame, w), U + 2 * V))
+print(np.isclose(cw.corewise_dot(u, v), np.sum(U * V)))
+print(np.isclose(cw.corewise_norm(u), np.linalg.norm(U)))
+
+print(np.isclose(cw.corewise_dot(u, g), np.sum(U * G)))  # not gauged: wrong
+g_gauged = tv_operations.tv_oblique_gauge_projection(frame, g)
+print(np.isclose(cw.corewise_dot(u, g_gauged), np.sum(U * G)))
+
+s = tv_operations.tv_to_t3(frame, u, include_shift=True)
+print(np.allclose(t3_to_dense(s), X + U))

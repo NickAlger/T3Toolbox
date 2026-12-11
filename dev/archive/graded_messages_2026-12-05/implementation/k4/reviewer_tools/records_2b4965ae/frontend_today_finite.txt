@@ -1,0 +1,23 @@
+mode today, junk finite (1000.0) in the data padding, finite junk (1e3) in the cores' padding; N = 7
+ok    UT3.probe                          vs ragged 0.0e+00  vs dense 4.8e-16  padding zero/finite True
+ok    UT3.apply                          vs ragged 9.8e-19  vs dense 1.9e-16  padding zero/finite True
+ok    UT3.entries                        vs ragged 9.2e-17  vs dense 3.7e-16  padding zero/finite True
+ok    UT3.probe_corewise_tangent         vs ragged 0.0e+00  vs dense 0.0e+00  padding zero/finite True
+ok    UT3.apply_corewise_tangent         vs ragged 1.3e-16  vs dense 1.3e-16  padding zero/finite True
+ok    UT3.entries_corewise_tangent       vs ragged 1.5e-16  vs dense 1.5e-16  padding zero/finite True
+ok    UT3.probe_corewise_transpose       vs ragged 0.0e+00  vs dense n/a  padding zero/finite True
+ok    UT3.apply_corewise_transpose       vs ragged 7.8e-17  vs dense n/a  padding zero/finite True
+ok    UT3.entries_corewise_transpose     vs ragged 1.3e-16  vs dense n/a  padding zero/finite True
+ok    UT3.probe_corewise_hessian         vs ragged 0.0e+00  vs dense n/a  padding zero/finite True
+ok    UT3.apply_corewise_hessian         vs ragged 1.3e-16  vs dense n/a  padding zero/finite True
+ok    UT3.entries_corewise_hessian       vs ragged 6.8e-17  vs dense n/a  padding zero/finite True
+ok    UT3.probe C=(2,)                   vs ragged 0.0e+00  vs dense 3.8e-16  padding zero/finite True
+ok    UT3.apply C=(2,)                   vs ragged 1.8e-17  vs dense 1.4e-16  padding zero/finite True
+ok    UT3Tangent.probe                   vs ragged 0.0e+00  vs dense 3.7e-16  padding zero/finite True
+ok    UT3Tangent.apply                   vs ragged 0.0e+00  vs dense 2.6e-16  padding zero/finite True
+ok    UT3Tangent.entries                 vs ragged 2.2e-16  vs dense 2.2e-16  padding zero/finite True
+ok    UT3Tangent.probe_transpose         vs ragged 1.3e-16  vs dense n/a  padding zero/finite True
+ok    UT3Tangent.apply_transpose         vs ragged 1.5e-16  vs dense n/a  padding zero/finite True
+ok    UT3Tangent.entries_transpose       vs ragged 5.6e-17  vs dense n/a  padding zero/finite True
+RAISE UT3.unscale_coordinates            ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got a ndarray
+rows 21, failing 1

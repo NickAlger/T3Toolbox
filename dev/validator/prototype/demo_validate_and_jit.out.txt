@@ -1,0 +1,41 @@
+=== 1. TuckerTensorTrain.validate (43 lines) against one contract
+good
+    validate():   ok
+    match_shapes: ok
+unequal counts
+    validate():   ValueError: Inconsistent TuckerTensorTrain. | 3 = len(tucker_cores) != len(tt_cores) = 2
+    match_shapes: ValueError: TuckerTensorTrain: x.tt_cores has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+bond chain
+    validate():   ValueError: Inconsistent TuckerTensorTrain. | (1, 2, 2, 1) = left_tt_ranks != right_tt_ranks = (1, 2, 1, 1)
+    match_shapes: ValueError: TuckerTensorTrain: x.tt_cores[2] and x.tt_cores[1] disagree on r[2]. |     x.tt_cores[2]  has shape (2, 2, 1)  so r[2] = 2   [len=d, elm_shape=C+(r_i,n_i,r_(i+1))] |     x.tt_cores[1]  has shape (2, 3, 1)  so r[2] = 1   [len=d, el
+tucker/tt rank
+    validate():   ValueError: Inconsistent TuckerTensorTrain. | 2 = tucker_cores[1].shape[-2] != tt_cores[1].shape[-2] = 3
+    match_shapes: ValueError: TuckerTensorTrain: x.tt_cores[1] and x.tucker_cores[1] disagree on n[1]. |     x.tt_cores[1]      has shape (2, 3, 2)  so n[1] = 3   [len=d, elm_shape=C+(r_i,n_i,r_(i+1))] |     x.tucker_cores[1]  has shape (2, 5)     so n[1] = 2 
+stack
+    validate():   ValueError: Inconsistent TuckerTensorTrain. | ((), (), ()) = tt_stack_shapes | ((1,), (), ()) = tucker_stack_shapes
+    match_shapes: ValueError: TuckerTensorTrain: x.tucker_cores[1] has shape (3, 5), 2 axes: the wrong number for its contract, where C has 1 (from the arguments before it)  [contract: len=d, elm_shape=C+(n_i,N_i)]
+a 2-axis tt core
+    validate():   ValueError: Inconsistent TuckerTensorTrain. | tt_cores[1] has less than 3 indices. shape=(3, 2)
+    match_shapes: ValueError: TuckerTensorTrain: x.tt_cores[1] has shape (3, 2): too few axes  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+empty
+    validate():   ValueError: Empty TuckerTensorTrain not supported. | 0 = len(tucker_cores)
+    match_shapes: ok
+=== 2. under jax.jit and jax.vmap (shapes are static: the match runs at trace time)
+jit: traced 1 time(s) for 2 calls; bindings at trace time: (3, (), (4, 5, 6))
+jit, bad bond: ValueError: f: x.tt_cores[2] and x.tt_cores[1] disagree on r[2].
+    x.tt_cores[2]  has shape (2, 2, 1)  so r[2] = 2   [len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+    
+vmap over a stack C=(7,): inside, the contract sees C = () (a group of zero axes: the same contract)
+=== 3. cost
+match_shapes(T3), shapes seen before:           6.2 us
+match_shapes(T3), new sizes, same ndims:      117.2 us
+match_shapes(T3), new ndims (solves lengths): 154.1 us
+TuckerTensorTrain(B, G) with validate():       13.1 us
+np.einsum on tiny arrays:                       4.6 us
+contract on the same:                          14.1 us
+t3_inner_product(x, x), tiny:                1619.6 us
+=== 4. the silent wrong answers of today (zip truncation)
+t3_inner_product(d=3, d=2) today returns: -0.0008830737399894706
+with the contract x: T3, y: T3 -> t3_inner_product: y.tucker_cores has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=C+(n_i,N_i)]
+t3_to_dense(2 tucker cores, 3 tt cores) today returns shape: (4, 5)
+with the contract x: T3 -> t3_to_dense: x.tt_cores has len = 3, but d = 2 (from x.tucker_cores)  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]

@@ -103,7 +103,7 @@ avoid it):
 
 - Frontend: `TuckerTensorTrain.t3m(other, method=..., max_tucker_ranks=..., max_tt_ranks=...,
   rtol=..., atol=..., oversample=...)`; plain `*` is the exact product.
-- Backend: `backend/t3_linalg.py` -- `t3_mult` (the exact product) and `t3m_form_then_round` /
+- Backend: `backend/algebra/t3_linalg.py` -- `t3_mult` (the exact product) and `t3m_form_then_round` /
   `t3m_inplace_fused` / `t3m_swap`.
 - Tests: `tests/test_t3m.py` (dense-oracle harness, cross-method agreement, the joint-quality
   guard, oversample and stacking cases).

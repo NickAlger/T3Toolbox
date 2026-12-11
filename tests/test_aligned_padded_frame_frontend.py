@@ -30,16 +30,18 @@ import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.shared_geometry as sgm
 import t3toolbox.optimizers as topt
 import t3toolbox.safety as safety
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.tv_operations as tvo
-import t3toolbox.backend.utv_operations as utvo
-import t3toolbox.backend.uniform_fitting as uniform_fitting
-import t3toolbox.backend.ranks as ranks
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.tv_operations as tvo
+import t3toolbox.backend.algebra.utv_operations as utvo
+import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
+import t3toolbox.backend.optimization.geometry as bgeo
+from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+import t3toolbox.backend.algebra.ranks as ranks
 
 SHAPE, OLD, TARGET = (5, 6, 5), ((2, 2, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
 ZERO = ((0, 0, 0), (1, 0, 0, 1))
@@ -147,14 +149,20 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                 geometry = t3m.MANIFOLD if layer == 'ragged' else ut3m.UNIFORM_MANIFOLD
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N)
-                _, front = topt.newton_cg(geometry, 'probe', ww, data, start, max_newton=3, padded_from=old,
+                oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, data)
+                fbatch = batch if layer == 'ragged' else batch.pack(N=start.N)      # a uniform start: packed
+                _, front = topt.newton_cg(geometry, oracle, fbatch, start, max_newton=3, padded_from=old,
                                           padded_max_passes=4)
-                setup = topt.least_squares_problem(geometry, 'probe', ww, data, start)
-                _, back = bopt.newton_cg(setup.problem, setup.x0_cores, max_newton=3, padded_from=old.data,
+                if layer == 'ragged':                       # the backend twin, built here (start and old minimal)
+                    geom, cores, bbatch = bgeo.ManifoldGeometryOps(), start.data, batch.data
+                else:
+                    geom = bgeo.UniformManifoldGeometryOps.from_point(start.data)
+                    cores, bbatch = start.data[:2], uniform_fitting.pack_batch(batch.data, start.N)
+                _, back = bopt.newton_cg(geom, oracle, bbatch, cores, max_newton=3, padded_from=old.data,
                                          padded_max_passes=4)
                 self.assertEqual(front['losses'], back['losses'])
                 self.assertEqual(front['start_movements'], back['start_movements'])
-                _, plain = topt.newton_cg(geometry, 'probe', ww, data, start, max_newton=2)
+                _, plain = topt.newton_cg(geometry, oracle, fbatch, start, max_newton=2)
                 self.assertNotIn('start_frame', plain)
 
 
@@ -221,12 +229,14 @@ class TestZeroOldPoint(unittest.TestCase):
             with self.subTest(layer=layer):
                 geometry = t3m.MANIFOLD if layer == 'ragged' else ut3m.UNIFORM_MANIFOLD
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
+                batch = LeastSquaresBatch('probe', (), ww, data)
+                batch = batch if layer == 'ragged' else batch.pack(N=start.N)
                 frames = []
                 for old_ranks in (ZERO, PARTIAL):
                     old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
                     old = old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(old, N=start.N)
                     seen = []
-                    topt.newton_cg(geometry, 'probe', ww, data, start, max_newton=1, padded_from=old,
+                    topt.newton_cg(geometry, LeastSquaresOracle(), batch, start, max_newton=1, padded_from=old,
                                    callback=lambda info: seen.append(info.lm.frame))
                     frames.append(seen[0])
                 self.assertTrue(equal_trees(frames[0], frames[1]))
@@ -243,7 +253,10 @@ class TestNewtonValidation(unittest.TestCase):
         self.x0 = self.x_old.resize(SHAPE, *TARGET)
 
     def run_newton(self, x0=None, geometry=t3m.MANIFOLD, **kw):
-        return topt.newton_cg(geometry, 'probe', self.ww, self.data, self.x0 if x0 is None else x0, max_newton=1, **kw)
+        x0 = self.x0 if x0 is None else x0
+        batch = LeastSquaresBatch('probe', (), self.ww, self.data)
+        batch = batch.pack(N=x0.N) if isinstance(x0, ut3.UniformTuckerTensorTrain) else batch
+        return topt.newton_cg(geometry, LeastSquaresOracle(), batch, x0, max_newton=1, **kw)
 
     def test_structural_messages(self):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(self.x0)
@@ -277,7 +290,7 @@ class TestNewtonValidation(unittest.TestCase):
         untied = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
         cases = ((dict(padded_from=other), 'different tensors'), (dict(start_frame=scaled), 'not orthonormal'),
                  (dict(start_frame=bvf.t3_orthogonal_representations(other.resize(SHAPE, *TARGET))[0]),
-                  'does not represent x0'),
+                  'does not represent the point'),
                  (dict(geometry=sgm.shared(t3m.MANIFOLD, shared), padded_from=untied,
                        x0=untied.resize(SHAPE, *TARGET).share(shared, max_tucker_ranks=TARGET[0],
                                                                max_tt_ranks=TARGET[1])), 'tied'))

@@ -14,26 +14,27 @@ from __future__ import annotations
 
 import math
 import numpy as np
+import numbers
 import typing as typ
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 import functools as ft
 from dataclasses import dataclass
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.frame_variations_format as bvf
-import t3toolbox.corewise as cw
-import t3toolbox.backend.fv_operations as fv_operations
-import t3toolbox.backend.fv_conversions as fv_conversions
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.safety as safety
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.tv_operations as tv_operations
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.entries as entries
-import t3toolbox.backend.sampling_derivatives as sampling_derivatives
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.padded_frames as padded_frames
-from t3toolbox.backend.common import *
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.tv_operations as tv_operations
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.entries as entries
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+from t3toolbox.backend.base.common import *
 
 __all__ = [
     'T3Tangent',
@@ -51,13 +52,12 @@ def manifold_dim(
 ) -> int:  # dimension of the fixed-rank (shared-factor) T3 manifold
     """Get the dimension of the fixed rank T3 manifold with a given structure.
 
-    The fixed-rank Tucker tensor train manifold M_{n,r} is described in Appendix A.3 of Alger et al.
-    (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141). With ``sharing`` (one hashable
+    With ``sharing`` (one hashable
     group label per mode), the dimension of the shared-factor submanifold -- Tucker factors tied
     within each group (cf. Molozhavenko & Rakhuba (2026); arbitrary partitions are our extension):
     the minimal-rank reduction is the shared one, and each group contributes ONE Stiefel term
     ``n_g*(N_g - n_g)`` instead of one per mode. See
-    :py:func:`~t3toolbox.backend.ranks.compute_manifold_dim`.
+    :py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`.
 
     Examples
     --------
@@ -123,8 +123,7 @@ class T3Tangent(common.ExplicitEquality):
     orthonormal, gauged frame -- see :py:meth:`is_orthogonal` / :py:meth:`is_gauged` and the contract
     catalog; minimal rank is *not* required), with no HS claim.
 
-    A tangent vector is the sum of 2d single-core variation terms -- equation (46), Appendix A.3, of
-    Alger, Christierson, Chen & Ghattas (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
+    A tangent vector is the sum of 2d single-core variation terms (:doc:`/frame_variations`).
 
     Examples
     --------
@@ -301,9 +300,6 @@ class T3Tangent(common.ExplicitEquality):
 
         The Tucker and TT ranks are (roughly) doubled. With ``include_shift=True`` the result
         represents ``base point + v`` (the standard shifted embedding used by :py:meth:`retract`).
-
-        This is the doubled-rank representation of Appendix A.3.1 (equations (49)-(52) and Figure 22)
-        in Alger et al. (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
         """
         cores = tv_operations.tv_to_t3(
             self.frame.data, self.variations.data, include_shift=include_shift,
@@ -476,8 +472,7 @@ class T3Tangent(common.ExplicitEquality):
         This is the *coordinate* inner product; it equals Hilbert-Schmidt on an orthonormal, gauged frame
         (minimal rank is not required). For that semantic -- with the orthogonal/gauge preconditions checked -- use
         :py:meth:`ManifoldGeometry.inner` (or :py:meth:`CorewiseGeometry.inner` for the Euclidean metric).
-        The gauged identity ``<v, v'>_HS = sum_i <V_i, V_i'> + sum_i <H_i, H_i'>`` is Appendix A.3 of
-        Alger et al. (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
+        The gauged identity is ``<v, v'>_HS = sum_i <V_i, V_i'> + sum_i <H_i, H_i'>``.
         """
         self._check_same_tangent_space(other)
         return cw.corewise_stack_dot(
@@ -535,7 +530,7 @@ class T3Tangent(common.ExplicitEquality):
         :py:meth:`corewise_norm`, this is the coordinate metric (= HS on an orthonormal, gauged frame).
         ``weights`` is frame-like: its stack must equal the frame's ``C`` (checked --
         :py:func:`~t3toolbox.frame_variations_format.check_fw_pair`), and it broadcasts over ``K``.
-        Backend twin: :py:func:`~t3toolbox.backend.fv_operations.fv_weighted_norm`.
+        Backend twin: :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_weighted_norm`.
         """
         bvf.check_fw_pair(self.frame, weights)
         return fv_operations.fv_weighted_norm(self.variations.data, weights.data, len(self.stack_shape))
@@ -546,7 +541,7 @@ class T3Tangent(common.ExplicitEquality):
         precondition is checked, as is the frame-like stack of ``weights``
         (:py:func:`~t3toolbox.frame_variations_format.check_fw_pair`); vectorized over the stack (returns
         shape ``K + C``). Backend twin:
-        :py:func:`~t3toolbox.backend.fv_operations.fv_weighted_inner`."""
+        :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_weighted_inner`."""
         self._check_same_tangent_space(other)
         bvf.check_fw_pair(self.frame, weights)
         return fv_operations.fv_weighted_inner(self.variations.data, other.variations.data,
@@ -653,7 +648,7 @@ class T3Tangent(common.ExplicitEquality):
         when the arithmetic runs with checks active (safe mode, eager) and it is not part of the jax pytree: a tangent
         built under ``safety.unsafe()``/a trace, or rebuilt by ``jax.tree_util`` (a jit round-trip), is
         measured self-relative -- the conservative default. Backend twin:
-        :py:func:`~t3toolbox.backend.tv_operations.tv_gauge_residual` (its ``scale=``).
+        :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_gauge_residual` (its ``scale=``).
 
         Examples
         --------
@@ -686,8 +681,7 @@ class T3Tangent(common.ExplicitEquality):
         - ``einsum('...ia,...ja->...ij', D_i, V_i) = 0`` for all i (Tucker variations ⟂ D).
         - ``einsum('...abi,...abj->...ij', L_i, H_i) = 0`` for i = 0..d-2 (TT variations ⟂ L).
 
-        These are the gauge conditions (47)-(48), Appendix A.3, of Alger et al. (2026),
-        "Tucker Tensor Train Taylor Series" (arXiv:2603.21141). **Per-stack-element bool array** (shape =
+        These are the gauge conditions (:doc:`/frame_variations`). **Per-stack-element bool array** (shape =
         variation stack ``K+C``; scalar when unstacked); reduce with ``.all()`` for a single verdict.
         """
         return self.gauge_residual <= atol
@@ -698,8 +692,9 @@ class T3Tangent(common.ExplicitEquality):
 
     def probe(
             self,
-            ww:         typ.Sequence[NDArray],  # probing vectors, len=d, elm_shape=W+(Ni,)
-    ) -> typ.Sequence[NDArray]:                 # probes, len=d, elm_shape=W+K+C+(Ni,)
+            ww:     typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            order:  typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+    ) -> typ.Tuple[NDArray, ...]:               # Jp: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
         """Probe this tangent vector: apply the single-sample least-squares Jacobian J^(s).
 
         Contracts the tangent vector with the probing vectors ``ww`` in all-but-one index, for each
@@ -711,8 +706,14 @@ class T3Tangent(common.ExplicitEquality):
         This is the bare ``J^(s)`` (no gauge projector ``Pi``); for the Riemannian ``J = J^(s) o Pi``
         compose a gauge projection (e.g. :py:meth:`ManifoldGeometry.project`) yourself.
 
-        See Section 6.2.2 (Algorithms 6-7) of Alger et al. (2026), "Tucker Tensor Train Taylor
-        Series" (arXiv:2603.21141).
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
+        ValueError
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
+            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
 
         See Also
         --------
@@ -724,7 +725,7 @@ class T3Tangent(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.frame_variations_format as bvf
         >>> import t3toolbox.manifold as t3m
-        >>> import t3toolbox.backend.probing as t3p
+        >>> import t3toolbox.backend.sampling.probing as t3p
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
         >>> frame, variations = bvf.t3_orthogonal_representations(x)
         >>> v = t3m.T3Tangent(frame, variations)
@@ -732,7 +733,7 @@ class T3Tangent(common.ExplicitEquality):
         >>> zz = v.probe(ww)
         >>> print(zz[0].shape)             # W + C + (N0,) = (2,) + () + (10,)
         (2, 10)
-        >>> zz2 = t3p.dense_probe(ww, v.to_dense())   # dense reference
+        >>> zz2 = t3p.dense_probe(v.to_dense(), ww)   # dense reference
         >>> print(bool(max(float(np.linalg.norm(a - b)) for a, b in zip(zz, zz2)) < 1e-9))
         True
 
@@ -743,35 +744,41 @@ class T3Tangent(common.ExplicitEquality):
         >>> print(zzb[0].shape)            # W + K + C + (N0,) = (2,) + (3,) + () + (10,)
         (2, 3, 10)
         """
+        packing.check_vectors(ww, order, self.shape)
         # probing's frame order is exactly T3Frame.data = (down, up, left, right) -- no reorder.
-        # numpy/jax dispatch is inferred from the input array types inside probing.
-        return probing.tv_probe(ww, self.variations.data, self.frame.data)
+        return probing.tv_probe(self.frame.data, self.variations.data, ww, order=order)
 
     @staticmethod
     def probe_transpose(
-            ztildes:            typ.Sequence[NDArray],  # probe residuals, len=d, elm_shape=W+K+C+(Ni,)
-            ww:                 typ.Sequence[NDArray],  # probing vectors, len=d, elm_shape=W+(Ni,)
-            frame:              bvf.T3Frame,
-            sum_over_probes:    bool = False,           # True: sum the probe stack W (Gauss-Newton J^T r)
-    ) -> 'T3Tangent':
-        """Apply the transpose ``(J^(s))^T`` of the probe map to residuals; returns a T3Tangent at ``frame``.
+            frame:             bvf.T3Frame,
+            ww:                typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            c:                 typ.Sequence[NDArray],      # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: keep the sample stack W (W+K tangents)
+    ) -> 'T3Tangent':                                      # X*, in a T3Tangent at frame (before the projection);
+                                                           #   tangent stack [W]+[K], frame stack C
+        """Apply the transpose ``(J^(s))^T`` of the probe map to ``c``; returns a T3Tangent at ``frame``.
 
-        The adjoint of :py:meth:`probe`. The residuals ``ztildes`` live in the forward probe space,
-        ``elm_shape = W + K + C + (Ni,)`` (probe stack ``W`` outer, optional tangent batch ``K``, frame
-        stack ``C`` inner -- the output space of a ``K``-stacked :py:meth:`probe`; ``K`` is empty in
-        the common case). The tangent batch ``K`` is always carried to the result's tangent stack; the
-        probe stack ``W`` is summed or kept per ``sum_over_probes``:
+        The adjoint of :py:meth:`probe`. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s
+        output slot by slot, and has its shape, ``elm_shape = W + K + C + (Ni,)`` (probe stack ``W`` outer, optional
+        tangent batch ``K``, frame stack ``C`` inner -- the output space of a ``K``-stacked :py:meth:`probe`; ``K`` is
+        empty in the common case). It carries no metric, and none is applied here: for the gradient of a weighted
+        least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
+        itself with no weight and no scale. The tangent batch ``K`` is always carried to the result's tangent stack; the
+        probe stack ``W`` is summed or kept per ``sum_over_samples``:
 
-        - ``sum_over_probes=False`` (default): each probe residual becomes one tangent -- the result's
-          tangent stack is ``W + K`` (frame stack ``C``).
-        - ``sum_over_probes=True``: the probe stack is summed -- the result's tangent stack is ``K``
-          (frame stack ``C``) -- the usual Gauss-Newton ``J^T r`` (a single tangent when ``K = ()``).
+        - ``sum_over_samples=True`` (default): the probe stack is summed -- the result's tangent stack is
+          ``K`` (frame stack ``C``) -- ``J^T c`` (a single tangent when ``K = ()``); the Gauss-Newton gradient
+          ``J^T(M r)`` when ``c = batch.data_metric(r)``.
+        - ``sum_over_samples=False``: each sample's ``c`` becomes one tangent -- the result's tangent stack
+          is ``W + K`` (frame stack ``C``).
 
-        ``False`` is the **primary** transpose (``W`` a passthrough stack); ``True`` is the derived
-        contraction ``sum_over_probes=True == Σ_W sum_over_probes=False``. See *Batching & stacking* §11
-        (``docs/batching_and_stacking.md``) for which mode to use and why.
+        ``sum_over_samples=True == Σ_W sum_over_samples=False``. With ``order``, ``c`` has the shape of
+        ``probe(ww, order)``, a vector per jet slot, and the jet axes are summed (the slot-by-slot pairing of ``Y`` with
+        ``Y*``). See *Batching & stacking* §11 (``docs/batching_and_stacking.md``) for which mode to use and why.
 
-        Bare ``(J^(s))^T`` (no gauge projector). See Section 6.2.3 (Algorithm 8) of Alger et al. (2026).
+        Bare ``(J^(s))^T`` (no gauge projector): the result is an element of ``X*``, carried in a ``T3Tangent`` at
+        ``frame`` before the projection (the geometry's ``project`` maps it into ``X``).
 
         See Also
         --------
@@ -779,7 +786,7 @@ class T3Tangent(common.ExplicitEquality):
 
         Examples
         --------
-        Adjoint identity ``<z, J v> = <J^T z, v>`` (sum over probes):
+        Adjoint identity ``<c, J v> = <J^T c, v>`` (sum over probes):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
@@ -789,48 +796,48 @@ class T3Tangent(common.ExplicitEquality):
         >>> frame, _ = bvf.t3_orthogonal_representations(x)
         >>> v = t3m.MANIFOLD.randn(frame)
         >>> ww = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))
-        >>> z = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))
+        >>> c = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))
         >>> Jv = v.probe(ww)
-        >>> JTz = t3m.T3Tangent.probe_transpose(z, ww, frame, sum_over_probes=True)
-        >>> lhs = float(np.sum([np.sum(a * b) for a, b in zip(z, Jv)]))
-        >>> print(bool(abs(lhs - float(JTz.corewise_inner(v))) < 1e-9))
+        >>> JTc = t3m.T3Tangent.probe_transpose(frame, ww, c=c)
+        >>> lhs = float(np.sum([np.sum(a * b) for a, b in zip(c, Jv)]))
+        >>> print(bool(abs(lhs - float(JTc.corewise_inner(v))) < 1e-9))
         True
 
         Without summing, the result is a tangent-stacked T3Tangent (the tangent stack = the probe stack ``W``):
 
-        >>> JTz_batch = t3m.T3Tangent.probe_transpose(z, ww, frame)  # sum_over_probes=False
-        >>> print(JTz_batch.tangent_stack_shape, JTz_batch.frame_stack_shape)
+        >>> JTc_batch = t3m.T3Tangent.probe_transpose(frame, ww, c=c, sum_over_samples=False)
+        >>> print(JTc_batch.tangent_stack_shape, JTc_batch.frame_stack_shape)
         (2,) ()
 
-        With ``K``-stacked residuals (``W + K + C``), the tangent batch ``K`` is carried through:
+        With a ``K``-stacked ``c`` (``W + K + C``), the tangent batch ``K`` is carried through:
 
-        >>> zb = tuple(np.random.randn(2, 3, N) for N in (10, 11, 12))  # W=(2,), K=(3,), C=()
-        >>> print(t3m.T3Tangent.probe_transpose(zb, ww, frame, sum_over_probes=True).tangent_stack_shape)
+        >>> cb = tuple(np.random.randn(2, 3, N) for N in (10, 11, 12))  # W=(2,), K=(3,), C=()
+        >>> print(t3m.T3Tangent.probe_transpose(frame, ww, c=cb).tangent_stack_shape)
         (3,)
-        >>> print(t3m.T3Tangent.probe_transpose(zb, ww, frame).tangent_stack_shape)  # sum=False -> W + K
+        >>> print(t3m.T3Tangent.probe_transpose(frame, ww, c=cb,
+        ...                                     sum_over_samples=False).tangent_stack_shape)  # W + K
         (2, 3)
 
-        ``sum_over_probes=True`` is exactly the probe-stack (``W``) sum of the ``False`` result:
+        ``sum_over_samples=True`` is exactly the probe-stack (``W``) sum of the ``False`` result:
 
-        >>> kept   = t3m.T3Tangent.probe_transpose(z, ww, frame)                          # W stays a stack
-        >>> summed = t3m.T3Tangent.probe_transpose(z, ww, frame, sum_over_probes=True)    # W summed
-        >>> V_sum  = tuple(np.sum(c, axis=0) for c in kept.variations.tucker_variations)  # sum the W axis
+        >>> kept   = t3m.T3Tangent.probe_transpose(frame, ww, c=c, sum_over_samples=False)   # W stays
+        >>> summed = t3m.T3Tangent.probe_transpose(frame, ww, c=c)                          # W summed
+        >>> V_sum  = tuple(np.sum(a, axis=0) for a in kept.variations.tucker_variations)  # sum the W axis
         >>> err = max(float(np.linalg.norm(a - b))
         ...           for a, b in zip(V_sum, summed.variations.tucker_variations))
         >>> print(bool(err < 1e-9))
         True
         """
-        # probing's frame order is exactly T3Frame.data = (down, up, left, right) -- no reorder.
-        # numpy/jax dispatch is inferred from the input array types inside probing.
-        V_tildes, H_tildes = probing.tv_probe_transpose(
-            ztildes, ww, frame.data, sum_over_probes=sum_over_probes,
-        )
+        packing.check_vectors(ww, order, frame.shape)
+        V_tildes, H_tildes = probing.tv_probe_transpose(frame.data, ww, c, order=order,
+                                                        sum_over_samples=sum_over_samples)
         return T3Tangent(frame, bvf.T3Variations(V_tildes, H_tildes))
 
     def apply(
             self,
-            ww:         typ.Sequence[NDArray],  # apply vectors, len=d, elm_shape=W+(Ni,)
-    ) -> NDArray:                               # apply(v, ww), one scalar per stack element; shape=W+K+C
+            ww:     typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            order:  typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+    ) -> NDArray:                               # Jp: P, shape=F+W+K+C
         """Apply this tangent vector in all modes: contract the dense tangent with ``ww`` everywhere.
 
         The all-modes special case of :py:meth:`probe` (probing leaves one index free; this contracts
@@ -839,8 +846,14 @@ class T3Tangent(common.ExplicitEquality):
         The result is stacked ``W + K + C`` (apply-vector stack ``W`` outer, tangent stack ``K``, frame
         stack ``C`` inner); a plain scalar when there are no stacks.
 
-        See Section 6.2.2 (Algorithms 6-7) of Alger et al. (2026), "Tucker Tensor Train Taylor
-        Series" (arXiv:2603.21141).
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
+        ValueError
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
+            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
 
         See Also
         --------
@@ -862,21 +875,32 @@ class T3Tangent(common.ExplicitEquality):
         >>> print(bool(abs(float(a) - float(a_dense)) < 1e-9))
         True
         """
-        # frame order is exactly T3Frame.data = (down, up, left, right) -- no reorder.
-        # numpy/jax dispatch is inferred from the input array types inside probing.
-        return apply.tv_apply(ww, self.variations.data, self.frame.data)
+        packing.check_vectors(ww, order, self.shape)
+        return apply.tv_apply(self.frame.data, self.variations.data, ww, order=order)
 
     def entries(
             self,
-            index:      NDArray,  # int, shape=(d,)+W (a stack W of multi-indices)
-    ) -> NDArray:                 # entries of the dense tangent at ``index``; shape=W+K+C
+            index:  typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                        NDArray,                #   exactly (not broadcast); a member is an array, an integer or a
+                        numbers.Integral,       #   (nested) list of integers
+                        typ.Sequence]],
+    ) -> NDArray:                               # Jp: ℝ, shape=W+K+C
         """Extract entries of the dense tangent at ``index`` (without forming the dense tangent).
 
         The tangent analogue of :py:meth:`.TuckerTensorTrain.entries`, and the all-modes special case
         of :py:meth:`probe` with unit vectors -- computed by **slicing** Tucker-core fibers (no
-        contraction, no ``N`` factor), then the same left-to-right sweep as :py:meth:`apply`. ``index``
-        is ``(d,) + W``: ``index[m]`` holds the (stack ``W`` of) indices into mode ``m``. Result
-        stacked ``W + K + C``.
+        contraction, no ``N`` factor), then the same left-to-right sweep as :py:meth:`apply`. ``index`` is numpy's
+        multi-index, a tuple or a list of ``d`` integer arrays of one shape ``W`` (``index[m]`` the indices into mode
+        ``m``; a member may be an int or a list), as for :py:meth:`.TuckerTensorTrain.entries`. Result stacked ``W + K +
+        C``.
+
+        Raises
+        ------
+        TypeError
+            If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
+        ValueError
+            If ``index`` has not ``d`` members, a member is not of an integer dtype (a bool included), or the members'
+            shapes differ (:py:func:`~t3toolbox.backend.sampling.packing.check_index`).
 
         See Also
         --------
@@ -896,24 +920,31 @@ class T3Tangent(common.ExplicitEquality):
         >>> print(bool(abs(float(v.entries(idx)) - float(v.to_dense()[idx])) < 1e-9))
         True
         """
-        return entries.tv_entries(index, self.variations.data, self.frame.data)
+        packing.check_index(index, self.shape)
+        return entries.tv_entries(self.frame.data, self.variations.data, index)
 
     @staticmethod
     def apply_transpose(
-            c:                  NDArray,                # residual, shape=W+C
-            ww:                 typ.Sequence[NDArray],  # apply vectors, len=d, elm_shape=W+(Ni,)
-            frame:              bvf.T3Frame,
-            sum_over_probes:    bool = False,           # True: sum the apply stack W (Gauss-Newton apply^T c)
-    ) -> 'T3Tangent':
-        """Apply the transpose ``apply^T`` of :py:meth:`apply`: back-project a residual ``c`` into a tangent.
+            frame:             bvf.T3Frame,
+            ww:                typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            c:                 NDArray,                    # P*, shape=F+W+[K]+C
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: keep the sample stack W (W+K tangents)
+    ) -> 'T3Tangent':                                      # X*, in a T3Tangent at frame (before the projection);
+                                                           #   tangent stack [W]+[K], frame stack C
+        """Apply the transpose ``apply^T`` of :py:meth:`apply`: back-project ``c`` into a tangent.
 
-        The adjoint of the (linear-in-the-variation) all-modes :py:meth:`apply`. With
-        ``sum_over_probes=False`` (default) the apply-vector stack ``W`` becomes the result's tangent
-        stack (one tangent per apply-set); with ``sum_over_probes=True`` ``W`` is summed -- the usual
-        Gauss-Newton ``apply^T c`` back-projection (a single tangent when ``W = ()``). Needs only the
-        frame sweep + a single-term scatter assembly (cheaper than a general :py:meth:`probe_transpose`).
+        The adjoint of the (linear-in-the-variation) all-modes :py:meth:`apply`. ``c`` is an element of ``Y`` (``P*``
+        per sample), paired with ``apply``'s output slot by slot. It carries no metric, and none is applied here: for
+        the gradient of a weighted least-squares fit pass ``batch.data_metric(r)`` (or
+        ``apply_data_metric``), which is ``r`` itself with no weight and no scale. With ``sum_over_samples=True``
+        (default) the sample stack ``W`` is summed -- ``J^T c``, the Gauss-Newton gradient ``J^T(M r)`` when
+        ``c = batch.data_metric(r)``; with ``sum_over_samples=False`` it becomes the result's tangent
+        stack (one tangent per sample). Needs only the frame sweep + a single-term scatter assembly (cheaper than a
+        general :py:meth:`probe_transpose`). The result is ``X*`` in a ``T3Tangent``, before the projection, as
+        there.
 
-        ``False`` is the primary transpose; ``sum_over_probes=True == Σ_W sum_over_probes=False``. See
+        ``sum_over_samples=True == Σ_W sum_over_samples=False``. See
         *Batching & stacking* §11 (``docs/batching_and_stacking.md``) for which mode to use and why.
 
         Examples
@@ -924,264 +955,45 @@ class T3Tangent(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.frame_variations_format as bvf
         >>> import t3toolbox.manifold as t3m
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
         >>> frame, _ = bvf.t3_orthogonal_representations(x)
         >>> v = t3m.COREWISE.randn(frame)
         >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> ATc = t3m.T3Tangent.apply_transpose(np.asarray(1.7), ww, frame, sum_over_probes=True)
+        >>> ATc = t3m.T3Tangent.apply_transpose(frame, ww, c=np.asarray(1.7))
         >>> lhs = float(cw.corewise_dot(ATc.variations.data, v.variations.data))
         >>> print(bool(abs(lhs - 1.7 * float(v.apply(ww))) < 1e-9))
         True
         """
-        # frame order is exactly T3Frame.data = (down, up, left, right) -- no reorder.
-        V, H = apply.tv_apply_transpose(c, ww, frame.data, sum_over_probes=sum_over_probes)
+        packing.check_vectors(ww, order, frame.shape)
+        V, H = apply.tv_apply_transpose(frame.data, ww, c, order=order, sum_over_samples=sum_over_samples)
         return T3Tangent(frame, bvf.T3Variations(V, H))
 
     @staticmethod
     def entries_transpose(
-            c:                  NDArray,                # residual, shape=W+C
-            index:              NDArray,                # int, shape=(d,)+W
-            frame:              bvf.T3Frame,
-            sum_over_probes:    bool = False,           # True: sum the apply stack W (Gauss-Newton entries^T c)
-    ) -> 'T3Tangent':
+            frame:             bvf.T3Frame,
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            c:                 NDArray,                    # ℝ, shape=W+[K]+C
+            sum_over_samples:  bool = True,                # False: keep the sample stack W (W+K tangents)
+    ) -> 'T3Tangent':                                      # X*, in a T3Tangent at frame (before the projection);
+                                                           #   tangent stack [W]+[K], frame stack C
         """Apply the transpose ``entries^T`` of :py:meth:`entries`: scatter ``c`` at ``index`` into a tangent.
 
-        The adjoint of :py:meth:`entries` -- identical to :py:meth:`apply_transpose` with the upward
-        ``ξ̂`` from fiber slicing and unit apply-vectors ``e_{index}``. ``sum_over_probes`` as in
-        :py:meth:`apply_transpose` (see *Batching & stacking* §11).
+        The adjoint of :py:meth:`entries` -- identical to :py:meth:`apply_transpose` with the upward ``ξ̂`` from fiber
+        slicing and unit apply-vectors ``e_{index}``; ``c`` is an element of ``Y`` (``ℝ`` per sample), with no metric,
+        as there. ``sum_over_samples`` as in :py:meth:`apply_transpose` (see *Batching & stacking* §11). The result
+        is ``X*`` in a ``T3Tangent``, before the projection, as there.
 
         See Also
         --------
         entries
         apply_transpose
         """
-        V, H = entries.tv_entries_transpose(c, index, frame.data, sum_over_probes=sum_over_probes)
-        return T3Tangent(frame, bvf.T3Variations(V, H))
-
-    ###############################################
-    ##########    Symmetric derivatives    ########
-    ###############################################
-
-    def probe_derivatives(
-            self,
-            ww:     typ.Sequence[NDArray],  # probe vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     typ.Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                    # highest derivative order
-    ) -> typ.Sequence[NDArray]:             # len=d, elm_shape=(order+1,)+W+K+C+(Ni,)
-        """Symmetric directional derivatives of probing this tangent vector, in one repeated direction.
-
-        Returns, for each mode ``i``, the stack ``y_i^(t) = d^t/ds^t [probe(X + s P)]_i|_0`` for
-        ``t=0..order`` -- the derivative analogue of :py:meth:`probe`, obtained by perturbing every probe
-        vector in the same direction ``P``. Index ``0`` is the ordinary :py:meth:`probe`. Stacks ``order
-        + W + K + C`` (order outermost; probe stack ``W``, tangent stack ``K``, frame stack ``C``). The
-        points ``X`` (``ww``) and the perturbations ``P`` (``pp``) must share the probe stack ``W``.
-
-        See ``docs/symmetric_probe_derivatives.tex``.
-
-        See Also
-        --------
-        probe
-        apply_derivatives
-        probe_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.manifold as t3m
-        >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
-        >>> frame, variations = bvf.t3_orthogonal_representations(x)
-        >>> v = t3m.T3Tangent(frame, variations)
-        >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> zj = v.probe_derivatives(ww, pp, 3)
-        >>> print([z.shape for z in zj])           # (order+1,) + (Ni,)
-        [(4, 10), (4, 11), (4, 12)]
-        >>> print([bool(np.allclose(z[0], z0)) for z, z0 in zip(zj, v.probe(ww))])  # order 0 == probe
-        [True, True, True]
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return sampling_derivatives.tv_probe_derivatives(ww, pp, self.variations.data, self.frame.data, order)
-
-    def apply_derivatives(
-            self,
-            ww:     typ.Sequence[NDArray],  # apply vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     typ.Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                    # highest derivative order
-    ) -> NDArray:                           # shape=(order+1,)+W+K+C
-        """Symmetric directional derivatives of applying this tangent vector in all modes.
-
-        The all-modes analogue of :py:meth:`probe_derivatives` (and the derivative analogue of
-        :py:meth:`apply`): ``y^(t) = d^t/ds^t apply(X + s P)|_0`` for ``t=0..order`` (a scalar per
-        stack element). Stacks ``order + W + K + C``. ``X`` and ``P`` must share the probe stack ``W``.
-
-        See Also
-        --------
-        apply
-        probe_derivatives
-        apply_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.manifold as t3m
-        >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
-        >>> frame, variations = bvf.t3_orthogonal_representations(x)
-        >>> v = t3m.T3Tangent(frame, variations)
-        >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> yj = v.apply_derivatives(ww, pp, 3)
-        >>> print(yj.shape)                        # (order+1,) -- one scalar per order
-        (4,)
-        >>> print(bool(np.allclose(yj[0], v.apply(ww))))     # order 0 == apply
-        True
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return sampling_derivatives.tv_apply_derivatives(ww, pp, self.variations.data, self.frame.data, order)
-
-    def entries_derivatives(
-            self,
-            index:  NDArray,                # int, shape=(d,)+W -- grid points
-            pp:     typ.Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                    # highest derivative order
-    ) -> NDArray:                           # shape=(order+1,)+W+K+C
-        """Symmetric directional derivatives of this tangent's entries at ``index``, in direction ``P``.
-
-        The Taylor data of the tangent's multilinear extension at grid corner ``index``, in direction
-        ``P``: ``y^(t) = d^t/ds^t apply(e_{index} + s P)|_0`` for ``t=0..order``. Index ``0`` is the
-        ordinary :py:meth:`entries`. Stacks ``order + W + K + C``. ``index`` and ``P`` share ``W``.
-
-        See Also
-        --------
-        entries
-        apply_derivatives
-        entries_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.manifold as t3m
-        >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
-        >>> frame, variations = bvf.t3_orthogonal_representations(x)
-        >>> v = t3m.T3Tangent(frame, variations)
-        >>> index = np.array([3, 5, 7])
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> yj = v.entries_derivatives(index, pp, 3)
-        >>> print(yj.shape)
-        (4,)
-        >>> print(bool(np.allclose(yj[0], v.entries(index))))   # order 0 == entries
-        True
-        """
-        sampling_derivatives.check_perturbation_index(index, pp, self.shape)
-        return sampling_derivatives.tv_entries_derivatives(index, pp, self.variations.data, self.frame.data, order)
-
-    @staticmethod
-    def probe_derivatives_transpose(
-            ztildes:            typ.Sequence[NDArray],    # residual jets, len=d, elm_shape=(order+1,)+W+K+C+(Ni,)
-            ww:                 typ.Sequence[NDArray],    # probe vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:                 typ.Sequence[NDArray],    # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            frame:              bvf.T3Frame,
-            order:              int,                      # highest derivative order
-            sum_over_probes:    bool = False,             # True: sum the probe stack W (Gauss-Newton J^T r)
-            chunk_size:         typ.Optional[int] = 100,  # W-chunk size for the gradient assembly; None -> dense
-    ) -> 'T3Tangent':
-        """Transpose ``(J^(s))^T`` of :py:meth:`probe_derivatives`; returns a :py:class:`T3Tangent` at ``frame``.
-
-        The adjoint of :py:meth:`probe_derivatives`. Residual jets ``ztildes`` live in its output space
-        (``(order+1)+W+K+C+(Ni,)``); the tangent batch ``K`` rides through, the probe stack ``W`` is
-        summed (``sum_over_probes=True``, the Gauss-Newton ``J^T r``) or kept (``False``, ``W`` becomes
-        the tangent stack). Bare ``(J^(s))^T`` (no gauge projector).
-
-        ``chunk_size`` bounds the peak memory of the (uniform+jax) gradient assembly by processing the
-        probe stack in slices; ``None`` runs the dense assembly. See :doc:`/chunking`.
-
-        See Also
-        --------
-        probe_derivatives
-        probe_transpose
-
-        Examples
-        --------
-        Adjoint identity ``<r, J v> = <J^T r, v>`` (sum over probes):
-
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.manifold as t3m
-        >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
-        >>> frame, _ = bvf.t3_orthogonal_representations(x)
-        >>> v = t3m.COREWISE.randn(frame)
-        >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> Jv = v.probe_derivatives(ww, pp, 2)
-        >>> r = [np.random.randn(*z.shape) for z in Jv]
-        >>> JTr = t3m.T3Tangent.probe_derivatives_transpose(r, ww, pp, frame, 2, sum_over_probes=True)
-        >>> lhs = sum(float(np.sum(ri * zi)) for ri, zi in zip(r, Jv))
-        >>> print(bool(abs(lhs - float(JTr.corewise_inner(v))) < 1e-9))
-        True
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        V, H = sampling_derivatives.tv_probe_derivatives_transpose(
-            ztildes, ww, pp, frame.data, order, sum_over_probes=sum_over_probes, chunk_size=chunk_size)
-        return T3Tangent(frame, bvf.T3Variations(V, H))
-
-    @staticmethod
-    def apply_derivatives_transpose(
-            c:                  NDArray,                # residual jet (scalar), shape=(order+1,)+W+K+C
-            ww:                 typ.Sequence[NDArray],  # apply vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:                 typ.Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            frame:              bvf.T3Frame,
-            order:              int,                    # highest derivative order
-            sum_over_probes:    bool = False,
-    ) -> 'T3Tangent':
-        """Transpose of :py:meth:`apply_derivatives`: back-project residual jets ``c`` into a tangent.
-
-        The adjoint-state apply-derivative transpose (the scalar residual jet seeds one sweep; about half
-        a :py:meth:`probe_derivatives_transpose`). ``sum_over_probes`` as in :py:meth:`probe_derivatives_transpose`.
-
-        See Also
-        --------
-        apply_derivatives
-        apply_transpose
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        V, H = sampling_derivatives.tv_apply_derivatives_transpose(
-            c, ww, pp, frame.data, order, sum_over_probes=sum_over_probes)
-        return T3Tangent(frame, bvf.T3Variations(V, H))
-
-    @staticmethod
-    def entries_derivatives_transpose(
-            c:                  NDArray,                # residual jet (scalar), shape=(order+1,)+W+K+C
-            index:              NDArray,                # int, shape=(d,)+W
-            pp:                 typ.Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            frame:              bvf.T3Frame,
-            order:              int,                    # highest derivative order
-            sum_over_probes:    bool = False,
-    ) -> 'T3Tangent':
-        """Transpose of :py:meth:`entries_derivatives`: scatter residual jets ``c`` at ``index`` into a tangent.
-
-        Identical to :py:meth:`apply_derivatives_transpose` with the frame's upward edge variables from fiber slicing
-        and the ambient ``w_jet`` from the unit vectors ``e_{index}`` (so the Tucker-variation gradient
-        scatters onto the indexed rows).
-
-        See Also
-        --------
-        entries_derivatives
-        apply_derivatives_transpose
-        """
-        sampling_derivatives.check_perturbation_index(index, pp, frame.shape)
-        V, H = sampling_derivatives.tv_entries_derivatives_transpose(
-            c, index, pp, frame.data, order, sum_over_probes=sum_over_probes)
+        packing.check_index(index, frame.shape)
+        V, H = entries.tv_entries_transpose(frame.data, index, c, sum_over_samples=sum_over_samples)
         return T3Tangent(frame, bvf.T3Variations(V, H))
 
     ############################################
@@ -1315,8 +1127,7 @@ class ManifoldGeometry:
     (:py:meth:`retract`) -- plus the manifold-only ambient projection and transport. The point lives
     in the caller (or the fitting model), not the geometry; use the module singleton :py:data:`MANIFOLD`.
 
-    See Section 6 and Appendix A.3 of Alger et al. (2026), "Tucker Tensor Train Taylor Series"
-    (arXiv:2603.21141). The corewise counterpart is :py:class:`CorewiseGeometry`.
+    The corewise counterpart is :py:class:`CorewiseGeometry`.
 
     Examples
     --------
@@ -1394,10 +1205,10 @@ class ManifoldGeometry:
     ) -> T3Tangent:  # gauged tangent at v's frame (a DIFFERENT vector)
         """The gauge projection ``Pi``: raw cotangent -> Riemannian gradient (orthogonal gauge).
 
-        Orthogonally projects ``v``'s variations onto the gauged tangent space (the gauge conditions
-        (47)-(48), Appendix A.3). Represents a DIFFERENT tangent vector than ``v``. This is the map
-        that turns a bare adjoint ``J^T r`` into the Riemannian gradient. For the vector-preserving
-        gauge fix see :py:meth:`project_oblique`.
+        Orthogonally projects ``v``'s variations onto the gauged tangent space.
+        Represents a DIFFERENT tangent vector than ``v``. This is the map that turns a bare adjoint ``J^T c``
+        (with ``c = M r``: the misfit's raw gradient) into the Riemannian gradient. For the vector-preserving gauge fix
+        see :py:meth:`project_oblique`.
 
         **Safe mode** requires ``v``'s frame to be **orthogonal** (the precondition for this to be the
         orthogonal-gauge projection ``Pi``); it raises otherwise. Skipped under ``safety.unsafe()`` / a
@@ -1474,8 +1285,8 @@ class ManifoldGeometry:
     ) -> t3.TuckerTensorTrain:  # retracted point on M, at p's frame ranks
         """Retract the step ``p`` to the manifold: shifted doubled-rank embedding, truncated to frame ranks.
 
-        Forms ``base point + p`` and truncates back to ``p``'s frame ranks via the implicit T3-SVD
-        (Algorithm 10). The current point is carried by ``p.frame`` (its orthonormal frame), so no
+        Forms ``base point + p`` and truncates back to ``p``'s frame ranks via the implicit T3-SVD.
+        The current point is carried by ``p.frame`` (its orthonormal frame), so no
         separate point argument is needed. It is **second order** on a minimal, numerically full-rank
         frame (it agrees with the exponential map to second order), which is what makes the exact Hessian's
         quadratic model (``fitting.LocalModel`` with ``hessian='exact'``) the objective's second derivative
@@ -1504,8 +1315,8 @@ class ManifoldGeometry:
         ``P_T(grad)``; the residual ``grad - P_T(grad)`` is orthogonal to the tangent space. Requires
         an **orthogonal** ``frame`` (minimal rank is *not* required). For a dense ``grad``, ``method``
         selects the algorithm (same projection): ``'contraction'`` (default, contract against the
-        frames, no SVD) or ``'t3svd'`` (exact T3-SVD then project; expensive). This is the
-        tangent-space projection of Section 6 / Appendix A.3. **Safe mode** enforces the orthogonal
+        frames, no SVD) or ``'t3svd'`` (exact T3-SVD then project; expensive).
+        **Safe mode** enforces the orthogonal
         requirement (raises otherwise); skipped under ``safety.unsafe()`` / a jax trace.
         """
         _require_orthogonal_frame(frame, 'ManifoldGeometry.project_ambient')
@@ -1550,7 +1361,7 @@ class CorewiseGeometry:
     retraction is vector addition in the cores. The corewise gradient is a genuine
     :py:class:`T3Tangent` at this frame -- not a raw tuple. Gauge directions lie in the kernel of the
     pushforward, so the Gauss-Newton Hessian is gauge-singular (fine for Adam / L-BFGS, needs
-    regularization for Newton). Use the module singleton :py:data:`COREWISE`. The §6.3 substitution
+    regularization for Newton). Use the module singleton :py:data:`COREWISE`. The substitution
     ``(U, L, R) -> G`` is exactly this change of frame; the manifold counterpart is
     :py:class:`ManifoldGeometry`.
 

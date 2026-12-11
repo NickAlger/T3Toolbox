@@ -15,10 +15,10 @@ Core design
    batching_and_stacking
    grouped_contractions
    entries_apply_probe
+   sampling_variables
    transposes
    t3m_methods
    fitting_and_optimization
-   chunking
    weighting
    sharing
    numerical_contracts

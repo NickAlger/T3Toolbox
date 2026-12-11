@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What kind of thing is a residual? · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 5 of 9</span></nav>
+  <p class="kicker">Chapter 5 · 2026-11-21 to 2026-11-23</p>
+  <h1>What kind of thing is a residual?</h1>
+  <p class="lede">After slice P16 the maintainer stopped the work over a question of mathematics, not of code: the
+  sampling functions were quietly treating a covector of the data space as a vector. This chapter tells the
+  question, the audit and the plan it led to, the six slices M0 to M5 that answered it within a day, and how much of
+  their design was replaced in the week that followed.</p>
+</header>
+<main>
+
+  <h2>A question asked during a review</h2>
+
+  <p>On 2026-11-21 Part 1 of the refactor was finishing its slice P16. (A slice is one reviewed unit of work: an implementer
+  agent builds it, a reviewer agent checks it in rounds until it signs off, and the orchestrator, the Claude
+  session running the work, commits it.) P16 moved the fitting layer onto the engine, the one function built in
+  Part 1 that computes every sampling quantity: probes, applies and entries (the three sampling operations, called
+  the <em>kinds</em>), their derivatives and their transposes.</p>
+
+  <p>While a fresh reviewer was reading P16's frontend, the maintainer asked a small question: why does
+  <code>t3_probe_corewise_hessian</code> take no weights? The orchestrator answered that it did not need them. By
+  an earlier ruling the transposes, and these "Hessians", take a covector of the data space under the plain
+  pairing; in a weighted fit the fitting layer forms that covector itself, as <code>ω²r</code>, and hands it over.
+  He did not let it rest there.</p>
+
+  <blockquote class="nick"><p>almost all fits will involve data-space weights of some kind, so weighting should be
+  first-class in all these functions. Let's work in a pause after P16 to discuss this more.</p>
+  <cite>Nick, 2026-11-21</cite></blockquote>
+
+  <p>P16 went on to its end, and the work stopped before P17. Through the rest of the day, between reviews, he
+  sharpened the question. First a principle:</p>
+
+  <blockquote class="nick"><p>any place where there is a silent conversion of a data space co-vector to vector
+  without the option to use weights should be viewed as a kind of type error.</p>
+  <cite>Nick, 2026-11-21</cite></blockquote>
+
+  <p>Then the typing he had in mind:</p>
+
+  <blockquote class="nick"><p>the transpose should take a vector. J: X -&gt; Y', J^T: Y'' -&gt; X' or Y -&gt; X'.
+  The (Gauss-Newton) Hessian: Hgn = J^T W J, where W: Y' -&gt; Y is the Riesz map. We need to get this all settled
+  and typed consistently. I think we may be mixing and matching Banach space transposes with Hilbert space
+  transposes.</p>
+  <cite>Nick, 2026-11-21</cite></blockquote>
+
+  <p>He also put forward, as "a proposal, not a decision", reorganizing where the sampling functions live, by the
+  object they act on and by whether they need a metric: "This refactor is the easiest time to reorganize sampling
+  functions. Let's get it right now instead of having to break things again if we do it later." Later that day he
+  moved the dividing line: since the ambient tensor space is implicitly Hilbert–Schmidt almost everywhere in the
+  library, what separates the functions is whether they depend on the objective function. He asked for the inventory
+  to be made by a separate agent, to preserve the orchestrator's context.</p>
+
+  <h2>Vectors and covectors of the data</h2>
+
+  <p>The question is worth stating as he would. Let <code>X</code> be the model space: the coordinates of a point
+  or of a tangent direction (the cores, or a frame's variations). Sampling the tensor at <code>x</code> gives
+  measurements <code>z(x)</code>; with data <code>y</code> the residual is <code>r = z − y</code>. In his typing
+  the measurements live in a dual space <code>Y′</code>. For the probe kind this is literally so: probing mode
+  <code>i</code> returns a linear functional on that mode's input space, and the library already rescaled probe
+  data as covectors. The derivative is a linear map <code>J = dz: X → Y′</code>.</p>
+
+  <p>Every linear map has a transpose that needs no metric at all, the Banach-space transpose
+  <code>J′: Y″ → X′</code>, defined by <code>⟨J′c, ẋ⟩ = ⟨c, Jẋ⟩</code>. In finite dimensions
+  <code>Y″ = Y</code>, so the transpose is <code>Jᵀ: Y → X′</code>. Its argument lives in <code>Y</code>, not in
+  <code>Y′</code> where the residual is. A weighted least-squares objective supplies the bridge:
+  <code>f(x) = ½⟨W r, r⟩</code> with <code>W: Y′ → Y</code>, here the diagonal of squared weights
+  <code>ω²</code>. Then the gradient is the covector <code>g = Jᵀ W r ∈ X′</code>, the Gauss–Newton Hessian is
+  <code>Jᵀ W J: X → X′</code>, and the parameter space's own Riesz map <code>R<sub>X</sub><sup>−1</sup></code>
+  turns <code>g</code> into a direction. In the library that last map is the geometry's projection: the identity
+  for the flat "corewise" geometry, which treats the cores as plain Euclidean coordinates, and the
+  Hilbert–Schmidt metric with a gauge projection on the manifold.</p>
+
+  <figure>
+    <svg viewBox="0 0 640 160" role="img" aria-label="The maps of a weighted fit: X to Y-prime by J, Y-prime to Y by W, Y to X-prime by J-transpose, X-prime to X by the inverse Riesz map of X; the old transposes skipped W silently.">
+      <style>
+        .node { font: 600 17px Georgia, "Iowan Old Style", serif; fill: currentColor; }
+        .map { font: italic 14px Georgia, "Iowan Old Style", serif; fill: currentColor; }
+        .note { font: 11px -apple-system, "Segoe UI", Arial, sans-serif; fill: currentColor; opacity: 0.75; }
+        .arr { stroke: currentColor; stroke-width: 1.4; fill: none; }
+        .dash { stroke: currentColor; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; opacity: 0.7; }
+        .head { fill: currentColor; }
+      </style>
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path class="head" d="M0,0 L10,5 L0,10 z"/>
+        </marker>
+      </defs>
+      <text class="node" x="40" y="66" text-anchor="middle">X</text>
+      <text class="node" x="180" y="66" text-anchor="middle">Y′</text>
+      <text class="node" x="320" y="66" text-anchor="middle">Y</text>
+      <text class="node" x="460" y="66" text-anchor="middle">X′</text>
+      <text class="node" x="600" y="66" text-anchor="middle">X</text>
+      <line class="arr" x1="58" y1="60" x2="160" y2="60" marker-end="url(#ah)"/>
+      <line class="arr" x1="200" y1="60" x2="302" y2="60" marker-end="url(#ah)"/>
+      <line class="arr" x1="338" y1="60" x2="440" y2="60" marker-end="url(#ah)"/>
+      <line class="arr" x1="480" y1="60" x2="582" y2="60" marker-end="url(#ah)"/>
+      <text class="map" x="109" y="48" text-anchor="middle">J</text>
+      <text class="map" x="251" y="48" text-anchor="middle">W</text>
+      <text class="map" x="389" y="48" text-anchor="middle">Jᵀ</text>
+      <text class="map" x="531" y="48" text-anchor="middle">Rₓ⁻¹</text>
+      <text class="note" x="109" y="24" text-anchor="middle">sampling</text>
+      <text class="note" x="251" y="24" text-anchor="middle">the objective's weight</text>
+      <text class="note" x="389" y="24" text-anchor="middle">transpose, no metric</text>
+      <text class="note" x="531" y="24" text-anchor="middle">the geometry</text>
+      <text class="note" x="40" y="86" text-anchor="middle">ẋ</text>
+      <text class="note" x="180" y="86" text-anchor="middle">z, y, r</text>
+      <text class="note" x="320" y="86" text-anchor="middle">c = W r</text>
+      <text class="note" x="460" y="86" text-anchor="middle">g</text>
+      <text class="note" x="600" y="86" text-anchor="middle">a direction</text>
+      <path class="dash" d="M186,98 C200,138 300,138 314,100" marker-end="url(#ah)"/>
+      <text class="note" x="250" y="150" text-anchor="middle">the old transposes: W = I, unstated</text>
+    </svg>
+    <figcaption>The maps of a weighted fit, in the maintainer's notation. The plan later wrote <code>*</code> for
+    <code>′</code> and <code>M</code> for <code>W</code>.</figcaption>
+  </figure>
+
+  <p>The released transposes took an argument named <code>residual</code>, documented as being "of the type of
+  <code>z</code>", and their docstrings called the output "the usual Gauss-Newton <code>J^T r</code>". Read that
+  way, they took an element of <code>Y′</code> and returned one of <code>X′</code>, so somewhere they had crossed
+  from <code>Y′</code> to <code>Y</code>, with <code>W = I</code> and no way to say otherwise. That is a Hilbert
+  adjoint with an unstated Euclidean metric on the data, written as if it were a Banach transpose: the mixing he
+  suspected. Even the orchestrator's first answer had called the argument a covector; in his typing the
+  measurements are the covectors and the transposes' argument is the vector, which is why the plan later refused
+  <code>covector</code> as its name.</p>
+
+  <p>With all weights equal to one, the two readings give the same numbers, which is why no test had noticed.
+  With any real weights (<code>1/σ</code> for noisy measurements, or weights that equalize blocks of data of very
+  different size) <code>W ≠ I</code>, and a user who followed the docstring and passed <code>r</code> would get the
+  gradient of the unweighted objective, with no error. There was a second trap of the same kind. The library
+  converts data between Taylor and derivative coordinates of the jets (a jet here is the stack of Taylor
+  coefficients of a derivative, carried along extra array axes). If a measurement converts as
+  <code>r<sub>d</sub>[k] = k! r<sub>t</sub>[k]</code>, then preserving the pairing forces an element of
+  <code>Y</code> to convert the other way, <code>c<sub>t</sub>[k] = k! c<sub>d</sub>[k]</code>. Both natural
+  calls a user might write were wrong; only the typing says which way to go.</p>
+
+  <aside class="note"><span class="tag">In plain words</span>
+  <p>A residual is the same kind of object as a measurement. What a transpose consumes is the other kind. Turning
+  one into the other is a choice of metric on the data, and that choice belongs to the objective. With all weights
+  equal to one the choice is invisible; with any other weights it changes the answer.</p></aside>
+
+  <p>One piece of the engine looked at first like half of that metric: it stores a dual element "turned", jet axes
+  reversed, so that a pairing <code>Σ<sub>k</sub> c<sub>k</sub>a<sub>k</sub></code> becomes the corner coefficient
+  of a product of jets. The maintainer suggested the reversal and the weighting were two parts of one Riesz map, and
+  the orchestrator at first agreed. Reading the code, it corrected itself the same day: the flip is a change of
+  representation, needed with or without a weight; the only metric is the weight.</p>
+
+  <h2>The audit</h2>
+
+  <p>The audit, <code>SAMPLING_AUDIT.md</code>, was committed at 23:16 on 2026-11-21 by one read-only agent. It
+  ran one small script: the transposes satisfied the adjoint identity under the plain slot-by-slot pairing to
+  <code>1e-16</code>; the engine with a weight gave exactly <code>Jᵀ(ω²c)</code>; the corewise "Hessian" matched a
+  difference quotient of the transpose to <code>5e-9</code>. Its central finding was short: "The numbers are the
+  same either way. What has to change is the declared type of one argument." It counted 18 backend functions and
+  15 frontend methods; the plan's reviewer later found 21 of each.</p>
+
+  <p>It found more. The weight could only be block-scalar, one number per mode and jet order; for the entries kind
+  it was a single scalar for the whole objective, so per-measurement noise could not be weighted at all.
+  <code>T3Tangent</code> held both tangents and cotangents. The line "acts on a point or on a tangent" could not
+  decide where the corewise operations belong, because on the flat corewise geometry the frame is the point. And the
+  corewise "Hessian" depends on no objective: it is the second derivative of
+  <code>φ<sub>c</sub>(x) = ⟨c, z(x)⟩</code>, named like the released
+  <code>t3_inner_product_corewise_hessian</code>, so a rename should cover both or neither.</p>
+
+  <p>It put four decisions to him. First, the type of the transposes' data argument, <code>Y</code> or
+  <code>Y′</code>, with the deciding question "should an objective-free map such as <code>J^T</code> carry the
+  objective's metric?" Under his own refinement, it argued, <code>Y</code> is the consistent answer, and
+  "first-class" then means "a first-class <code>W</code> function beside the transposes, not a parameter in them".
+  Second, how much <code>W</code> may express. Third, whether the corewise operations stay methods on a point or
+  become tangent operations of the corewise geometry. Fourth, the names, the "Hessian" among them.</p>
+
+  <p>He took the first two at 23:48: the transposes take an element of <code>Y</code>, with no weight inside, and
+  a first-class public function applies <code>W</code> in the fitting layer; <code>W</code> is an elementwise
+  diagonal weight broadcastable to the data, a covariance out of scope. The third and fourth he kept pending. On
+  2026-12-05 they are still open.</p>
+
+  <h2>A plan in seven rounds</h2>
+
+  <p>The orchestrator drafted <code>DATA_METRIC_PLAN.md</code> that night. A writer agent revised it and a reviewer
+  agent criticized it, back and forth, for seven rounds; the plan was declared complete at 12:55 on 2026-11-22,
+  about thirteen hours after the audit.</p>
+
+  <table>
+    <tr><th>Round</th><th>Verdict</th><th>What mattered</th></tr>
+    <tr><td>1</td><td>not yet</td><td>15 findings, 3 blocking, among them three silent wrong answers; one reading
+    rule needed for a weight</td></tr>
+    <tr><td>2</td><td>sign off</td><td>the reading rule checked by brute force</td></tr>
+    <tr><td>3</td><td>not yet</td><td>two false claims in the orchestrator's own section on typing</td></tr>
+    <tr><td>4</td><td>sign off</td><td>minor points for the first slices</td></tr>
+    <tr><td>5</td><td>not yet</td><td>the proposed rename had missed most of its scope; it became its own slice</td></tr>
+    <tr><td>6</td><td>sign off</td><td>letter collisions settled</td></tr>
+    <tr><td>7</td><td>sign off</td><td>the maintainer's answers folded in; items the writer had settled flagged for him</td></tr>
+  </table>
+
+  <p>The maintainer's part came in two sittings that morning. He settled the notation: <code>P</code> for the
+  group of jet axes, which had been <code>J</code> and collided with the Jacobian; <code>M</code> for the data
+  metric, since <code>W</code> already named the stack of samples. He accepted the collision of <code>M</code>
+  with the manifold and declined <code>Ω</code>, which names physical domains in applications. On the dual symbol
+  he chose <code>*</code> over <code>′</code>: "these are algebraic duals". So the plan wrote
+  <code>J: X → Y*</code>, <code>Jᵀ: Y → X*</code>, <code>M: Y* → Y</code>.</p>
+
+  <p>Then he answered the plan's twelve questions, between 12:04 and 12:55. The transposes' argument would be
+  <code>c</code>; the weight would enter as <code>ω</code> and be squared inside; data would stay in Taylor
+  coordinates everywhere, with one conversion at the boundary, decided after an agent studied how T3Polynomial uses
+  jetted probe fitting. Algebraic types would go into the signature comments, "arguably more important in the
+  backend, since we have less guardrails there". The public metric would be <code>data_metric</code> ("equally
+  good"), after he had first picked <code>data_riesz_map</code> and the orchestrator pointed out that a Riesz map
+  overclaims where a weight is zero. He gave a general principle:</p>
+
+  <blockquote class="nick"><p>"unweighted" or "default" means weights of 1.0 in the natural coordinates of the
+  object in question.</p><cite>Nick, 2026-11-22</cite></blockquote>
+
+  <p>He ruled that the block sums used by the fitting display become weighted, since in his view a plain sum of
+  squares of a data-space element does not type without a metric. And the weights' form, questions 5 and 8, became
+  one rule, which he leaned to and the orchestrator recommended: every data-space object (the data
+  <code>y</code>, the weight, residuals) has "the type of <code>z</code>", the same rank, each axis either 1 or
+  <code>z</code>'s size; no separate block form; a helper, <code>blocks_to_weight</code>, places per-block values.
+  At 12:55 the plan's status line read "The plan is complete: no question is open."</p>
+
+  <h2>Six slices, mostly overnight</h2>
+
+  <p>M0 and M1 were built that afternoon by a fresh implementer, with a reviewer meant to stay for the whole arc. After M1
+  the maintainer let the rest run:</p>
+
+  <blockquote class="nick"><p>Go ahead with M2 and continue through the rest of the M slices, unless a major issue
+  arises. Please track decisions you make and we will discuss them after the M slice arc is complete.</p>
+  <cite>Nick, 2026-11-22</cite></blockquote>
+
+  <ol class="timeline">
+    <li><time>2026-11-22 15:50 · M0</time><p>The jet letter <code>J</code> renamed <code>P</code> throughout, by one
+    logged script of 1,579 edits, so that <code>J</code> means only the Jacobian. The evidence was strict for a
+    rename: the inverse script restored the tree exactly, 23,577 outputs were bitwise equal, and the hashes of
+    154,550 <code>einsum</code> calls were identical.</p></li>
+    <li><time>2026-11-22 17:24 · M1</time><p>The new functions, added beside the old: <code>data_metric(r, weight,
+    minibatch_scale)</code>, returning <code>γ·ω²·r</code>, the first-class map <code>Y* → Y</code>;
+    <code>blocks_to_weight</code>; and tests of transformation laws, which check that each function's output
+    scales as its type says when the jet variables or the inputs are rescaled.</p></li>
+    <li><time>2026-11-23 00:34 · M2</time><p>The data-space rule, switched on everywhere at once. Built in five
+    reviewed parts on a side branch (a local branch whose parts are reviewed one at a time, then squashed into one
+    commit), by three implementers in turn as their context filled, and two reviewers.</p></li>
+    <li><time>2026-11-23 03:05 · M3</time><p>The block sums weighted, <code>⟨·, M·⟩</code> per block; the
+    display's ratio becomes <code>‖ω⊙r<sub>b</sub>‖/‖ω⊙y<sub>b</sub>‖</code>.</p></li>
+    <li><time>2026-11-23 04:25 · M4</time><p><code>residual</code> renamed <code>c</code> in the 42 transposes and
+    second-order transposes, by 275 scripted edits, each <code>c</code> typed as an element of
+    <code>Y</code>.</p></li>
+    <li><time>2026-11-23 05:57 · M5</time><p>Algebraic types written into the signature comments: 313 edits in 99
+    signatures, the code identical by a syntax-tree comparison; the engine's table of variables gains a column of
+    types, read and checked by a test.</p></li>
+    <li><time>2026-11-23 06:27</time><p>CI green on the whole arc.</p></li>
+  </ol>
+
+  <p>M2 was the substantial one. Its implementer found, while designing, three silent wrong answers the plan itself
+  would have allowed. The plan said a mismatched <code>y</code> "fails in broadcasting": true of sizes, not of rank,
+  so data without the stack axis of a stacked model would have lined up against the wrong axis with no error. The
+  engine gained a structural check of the data against <code>z</code>. Between parts the branch was red on purpose,
+  the failing tests recorded by a run, never predicted: 194, then 123, 23, none. A battery of 25,476 recorded arrays
+  came back 24,427 bitwise and the rest within <code>3.6e-16</code>.</p>
+
+  <p>Then CI failed: the leg on the oldest supported numpy and jax counted 17 Newton steps in one test against a
+  bound of 16. An agent found it was not M2. The histories before and after were bitwise identical locally, and the
+  step count followed which OpenBLAS kernel the runner's CPU picked. The fix changed the tests' runs, not their
+  tolerances; one bound moved from 9 to 17 at a new seed without being logged, and was disclosed to the maintainer
+  the next day.</p>
+
+  <p>M3 also fixed a released bug: with data shared across a stack of models or across samples, the display's
+  relative error had been off by <code>√|C|</code> or <code>√|W|</code>. M4 and M5 were built without a separate
+  design review, the orchestrator's call. About eight agents worked on M2 to M5.</p>
+
+  <h2>The discussion afterwards</h2>
+
+  <p>The orchestrator logged 25 decisions in <code>M_ARC_DECISIONS.md</code>, and the maintainer went through them on
+  2026-11-24. Most he accepted without objection; a few were overtaken by the packing design he was by then working
+  out (next chapter). On a side branch left knowingly wrong between two parts: "it is acceptable for a side branch to
+  be temporarily wrong during wip, as long as it is correct at the end." On re-seeding a battery's optimizer runs
+  rather than loosening a comparison:</p>
+
+  <blockquote class="nick"><p>Trying to keep all optimization steps bitwise is an admirable goal but not strictly
+  necessary.</p><cite>Nick, 2026-11-24</cite></blockquote>
+
+  <p>On building M4 and M5 without a design review: acceptable here, judgement in future.</p>
+
+  <blockquote class="nick"><p>Comments are important. Scripted changes of comments have caused problems before
+  (e.g., breaking ascii diagrams, vertically misaligning carefully handcrafted signature type comments, etc). When in
+  doubt, do the review.</p><cite>Nick, 2026-11-24</cite></blockquote>
+
+  <p>He left the cotangent in a tangent's container "as it is for now", a known pun, and kept decisions 3 and 4 of
+  the audit, the corewise placement and the name "Hessian", pending.</p>
+
+  <h2>How it turned out</h2>
+
+  <p>Part of the arc lasted. The typing <code>J: X → Y*</code>, <code>Jᵀ: Y → X*</code>,
+  <code>M: Y* → Y</code> stands; so do the transposes taking <code>c</code> with no weight inside, Taylor coordinates
+  with one conversion at the boundary, the weighted block sums, the engine's structural check of the data, and the
+  law tests. A user can no longer compute an unweighted gradient by following a docstring.</p>
+
+  <p>Much did not. The weight's format went through four forms: exact shape only, as Part 1's
+  ledger had it; block or full form, told apart by rank, after the first plan review; full form only, each axis 1 or
+  full, decided on 11-22 and built in M2; then, ruled on 11-24 and 25 and built on 12-01, two weights that multiply,
+  <code>M = γ · block_weight² · full_weight²</code>, with a size of 1 allowed only on the stack axes. The public
+  metric had five names: <code>weigh</code> in the audit, <code>data_riesz_map</code>,
+  <code>apply_data_metric</code>, <code>data_metric</code>, and finally one per kind,
+  <code>probe_data_metric</code>, <code>apply_data_metric</code> and <code>entries_data_metric</code>. The
+  kind-prefixed name rejected in round 5, because it "parses as the apply kind's data metric", came back when that
+  reading became true. In the packing arc's slice K1, about a week after M2, <code>data_metric</code>,
+  <code>blocks_to_weight</code> and most of M2's new public names were removed.</p>
+
+  <p>The maintainer's first request was for weights to be "first-class in all these functions". The arc ended with no
+  weight in any of them: the weight sits beside them, in a first-class metric. The route there was his own refinement,
+  that the line falls at dependence on the objective. The audit put exactly that reading to him ("a first-class
+  <code>W</code> function beside the transposes, not a parameter in them") and he accepted it. It is still the
+  opposite of where he started.</p>
+
+  <aside class="lesson"><span class="tag">What was learned</span>
+  <p>On 2026-11-24 the maintainer called the weights "a constant sticking point; it keeps coming up as an edge case
+  in open decisions, here and in previous sessions. This suggests that perhaps the design of the weights is not
+  right." The planning notes traced the trouble to the one rule M2 had built: a single weight array in which any
+  axis may be 1 or full met every later seam differently (packing, masking, drawing a minibatch, the mode axis).
+  The twelve answers of 11-22 had been given in about an hour, and none carries a word about how firm it was beyond
+  "a general principle" and "equally good"; the plan's status line nonetheless said no question was open. On
+  2026-12-05 he named the pattern himself: "sometimes I don't fully understand a question, and tentatively agree to
+  a recommendation. Then that becomes a 'maintainer's decision' which becomes a hard constraint."</p></aside>
+
+  <h2>Where the records are</h2>
+
+  <p>The full account of what M0 to M5 built is in <a href="../05_BUILT_part1.md"><code>05_BUILT_part1.md</code></a>;
+  the data space and its metric as they stand now are in <a href="../04_DESIGN_data_space_and_packing.md"><code>04_DESIGN_data_space_and_packing.md</code></a>;
+  the audit's open decisions 3 and 4 are in <a href="../09_DECISIONS.md"><code>09_DECISIONS.md</code></a>. The original
+  notes are archived under <code>dev/archive/graded_messages_2026-12-05/</code>: the audit
+  <code>SAMPLING_AUDIT.md</code>, the plan <code>DATA_METRIC_PLAN.md</code> with its review rounds, the decision
+  ledger <code>TARGET_DECISIONS.md</code> (entries of 2026-11-21 and 22), and, in <code>implementation/</code>,
+  <code>LOG.md</code> (the entries after "P16 started"), <code>M_ARC_DECISIONS.md</code>, and each slice's design
+  note, handover and reviews.</p>
+
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="04_the_engine.html"><span>Previous</span>Building the engine and switching over</a>
+    <a href="06_packing.html"><span>Next</span>Ragged and packed</a>
+  </nav>
+</footer>
+</body>
+</html>

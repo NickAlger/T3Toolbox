@@ -1,0 +1,160 @@
+def probe_data_block_norms(
+        order:  typ.Tuple[int, ...],       # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        y:      typ.Sequence[NDArray],     # Y*, the data: len=d, elm_shape=F+X+(Ni,)
+) -> NDArray:                              # ℝ per block, shape=(d,)+F: the norm of each mode at each slot
+    """The norm of each block of probe data: one block per mode and slot of the box ``F``, so the result has the
+    shape ``(d,) + F`` of a probe block weight.
+
+    The norm of a block is the root of the sum of squares over every axis after the jet axes: the samples, any stack,
+    and the mode's coordinates. With no jets the result has shape ``(d,)``, one norm per mode. The norms feed
+    :py:func:`equalizing_weight`, and they are the diagnostic of the length of the directions (see the module's
+    docstring).
+
+    ``y`` is one array per mode, a tuple or a list of ``d`` arrays, each leading with the jet axes ``F`` exactly and
+    ending with the mode axis. A single array (data packed for the uniform layout) raises a ``TypeError`` naming
+    :py:func:`~t3toolbox.backend.packing.unpack_vectors`, and the frontend's ``PackedVectors`` is told its
+    ``.unpack()``: prepare the data ragged, then pack. The result is on jax if any array of ``y`` is.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. ``()`` for no jets.
+    y: tuple or list of NDArray
+        The data: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C``
+        for the data of a fit).
+
+    Returns
+    -------
+    NDArray
+        The block norms, ``shape=(d,)+F``.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or ``y`` is not a tuple or a list.
+    ValueError
+        If a jet shape entry is negative, ``y`` has no mode, or an array of it does not lead with ``F`` exactly and
+        then have a mode axis.
+
+    See Also
+    --------
+    apply_data_block_norms
+    entries_data_block_norms
+    equalizing_weight
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.data_preparation as prep
+    >>> np.random.seed(0)
+    >>> y = [np.random.randn(3, 7, N) for N in (4, 5)]              # d = 2, F = (3,), W = (7,)
+    >>> norms = prep.probe_data_block_norms((2,), y)
+    >>> print(norms.shape)
+    (2, 3)
+    >>> print(bool(np.isclose(norms[1, 2], np.linalg.norm(y[1][2]))))
+    True
+    >>> print(prep.probe_data_block_norms((), [y_i[0] for y_i in y]).shape)     # no jets: (d,)
+    (2,)
+    """
+    order = contractions._read_order(order, 'probe_data_block_norms')
+    _require_probe_data(y, tuple(n + 1 for n in order), 'probe_data_block_norms', 'y')
+    xnp, _, _ = get_backend(False, tree_contains_jax(y))                    # once, over all the inputs
+    return xnp.stack([_block_norms_F(y_FXo, len(order), xnp) for y_FXo in y])
+
+
+def apply_data_block_norms(
+        order:  typ.Tuple[int, ...],       # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        y:      NDArray,                   # Y*, the data: shape=F+X
+) -> NDArray:                              # ℝ per block, shape=F: the norm of each slot
+    """The norm of each block of apply data: one block per slot of the box ``F``, so the result has the shape ``F`` of
+    an apply block weight.
+
+    The norm of a block is the root of the sum of squares over every axis after the jet axes (the samples and any
+    stack). With no jets the result is a 0-dimensional array, the norm of all the data. ``y`` is one array, leading with
+    the jet axes ``F`` exactly; a tuple, a list or the frontend's ``PackedVectors`` (one array per mode: probe data)
+    raises a ``TypeError`` naming :py:func:`probe_data_block_norms`. The result is on jax if ``y`` is.
+
+    Parameters
+    ----------
+    order: tuple of int
+        The jet shape. ``()`` for no jets.
+    y: NDArray
+        The data: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
+
+    Returns
+    -------
+    NDArray
+        The block norms, ``shape=F``.
+
+    Raises
+    ------
+    TypeError
+        If ``order`` is not a tuple of integers, or ``y`` is a tuple, a list or a ``PackedVectors``.
+    ValueError
+        If a jet shape entry is negative, or ``y`` does not lead with ``F`` exactly.
+
+    See Also
+    --------
+    probe_data_block_norms
+    entries_data_block_norms
+    equalizing_weight
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.data_preparation as prep
+    >>> y = np.array([[3.0, 4.0], [0.3, 0.4], [0.0, 0.0]])          # F + W = (3, 2)
+    >>> print(bool(np.allclose(prep.apply_data_block_norms((2,), y), [5.0, 0.5, 0.0])))
+    True
+    >>> print(prep.apply_data_block_norms((1, 2), np.ones((2, 3, 4))).shape)    # two jet variables: F
+    (2, 3)
+    """
+    order = contractions._read_order(order, 'apply_data_block_norms')
+    _require_one_array(y, 'apply', 'apply_data_block_norms', 'y')
+    _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, 'apply_data_block_norms', 'y')
+    xnp, _, _ = get_backend(False, tree_contains_jax(y))                    # once, over all the inputs
+    return _block_norms_F(y, len(order), xnp)
+
+
+def entries_data_block_norms(
+        y:  NDArray,                       # Y*, the data: shape=W+C
+) -> NDArray:                              # ℝ, shape=(): the norm of all the data, the entries kind's one block
+    """The norm of the entries kind's one block, all of its data: a 0-dimensional array, the shape ``()`` of an
+    entries block weight.
+
+    The entries kind has data and no jets: this is :py:func:`apply_data_block_norms` at ``order = ()``, with its own
+    name in its messages. ``y`` is one array, one number per grid point; a tuple, a list or the frontend's
+    ``PackedVectors`` raises a ``TypeError`` naming :py:func:`probe_data_block_norms`. The result is on jax if ``y``
+    is.
+
+    Parameters
+    ----------
+    y: NDArray
+        The data: ``shape=W+C``.
+
+    Returns
+    -------
+    NDArray
+        The norm, ``shape=()``.
+
+    Raises
+    ------
+    TypeError
+        If ``y`` is a tuple, a list or a ``PackedVectors``.
+
+    See Also
+    --------
+    apply_data_block_norms
+    equalizing_weight
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.data_preparation as prep
+    >>> norm = prep.entries_data_block_norms(np.array([3.0, 4.0]))
+    >>> print(type(norm).__name__, norm.shape, float(norm))
+    ndarray () 5.0
+    """
+    _require_one_array(y, 'entries', 'entries_data_block_norms', 'y')
+    xnp, _, _ = get_backend(False, tree_contains_jax(y))                    # once, over all the inputs
+    return _block_norms_F(y, 0, xnp)

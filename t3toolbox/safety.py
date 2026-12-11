@@ -67,7 +67,7 @@ import typing as typ
 
 import numpy as np
 
-from t3toolbox.backend.common import jax_available, tree_contains_jax
+from t3toolbox.backend.base.common import jax_available, tree_contains_jax
 
 __all__ = [
     'SafetyTolerances',

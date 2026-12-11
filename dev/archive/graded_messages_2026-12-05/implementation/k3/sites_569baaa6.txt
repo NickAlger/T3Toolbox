@@ -1,0 +1,573 @@
+K3 sites in /home/nick/repos/T3Toolbox
+  ENGINE t3toolbox  code                 98
+  INDEX  docs       doctest  ARRAY        1
+  INDEX  examples   code     NAME         4
+  INDEX  t3toolbox  code     NAME        41
+  INDEX  t3toolbox  doctest  ARRAY        4
+  INDEX  t3toolbox  doctest  NAME        26
+  INDEX  t3toolbox  doctest  RAGGED       9
+  INDEX  tests      code     ARRAY       16
+  INDEX  tests      code     CALL         1
+  INDEX  tests      code     NAME       179
+  INDEX  tests      code     RAGGED      15
+  INDEX  tests      code     SUBSCRIPT    3
+  OLD    t3toolbox  code                 60
+  OLD    t3toolbox  doctest              15
+  OLD    tests      code                 16
+
+per file:
+  ENGINE t3toolbox/backend/fitting.py                                     14
+  ENGINE t3toolbox/backend/jets.py                                        19
+  ENGINE t3toolbox/backend/sampling_definitions.py                         4
+  ENGINE t3toolbox/backend/sampling_steps.py                               8
+  ENGINE t3toolbox/backend/sampling_variables.py                          33
+  ENGINE t3toolbox/backend/uniform_fitting.py                              4
+  ENGINE t3toolbox/fitting.py                                              4
+  ENGINE t3toolbox/optimizers.py                                           2
+  ENGINE t3toolbox/tucker_tensor_train.py                                 10
+  INDEX  docs/getting_started.rst                                          1
+  INDEX  examples/fit_hilbert_from_entries_lbfgs.py                        4
+  INDEX  t3toolbox/backend/entries.py                                     20
+  INDEX  t3toolbox/backend/jets.py                                         3
+  INDEX  t3toolbox/backend/packing.py                                     12
+  INDEX  t3toolbox/backend/sampling_definitions.py                         1
+  INDEX  t3toolbox/backend/sampling_steps.py                               1
+  INDEX  t3toolbox/backend/sampling_variables.py                           2
+  INDEX  t3toolbox/backend/ut3_sampling.py                                 4
+  INDEX  t3toolbox/backend/utv_sampling.py                                 2
+  INDEX  t3toolbox/manifold.py                                             5
+  INDEX  t3toolbox/optimizers.py                                           1
+  INDEX  t3toolbox/tucker_tensor_train.py                                 15
+  INDEX  t3toolbox/uniform_manifold.py                                     5
+  INDEX  t3toolbox/uniform_tucker_tensor_train.py                          9
+  INDEX  tests/_derivative_data.py                                         1
+  INDEX  tests/_fits.py                                                    2
+  INDEX  tests/backend/test_curvature.py                                   3
+  INDEX  tests/backend/test_optimizer_display.py                           1
+  INDEX  tests/oracle_sweeps/o1_ragged.py                                  9
+  INDEX  tests/oracle_sweeps/o1_uniform.py                                12
+  INDEX  tests/oracle_sweeps/sweep_models.py                               1
+  INDEX  tests/test_data_metric.py                                         1
+  INDEX  tests/test_data_preparation.py                                    1
+  INDEX  tests/test_dispatch.py                                           20
+  INDEX  tests/test_fitting.py                                             3
+  INDEX  tests/test_frontend_sampling.py                                  26
+  INDEX  tests/test_jets.py                                                1
+  INDEX  tests/test_least_squares_oracle.py                                3
+  INDEX  tests/test_manifold.py                                            7
+  INDEX  tests/test_optimizers_frontend.py                                 2
+  INDEX  tests/test_oracle_data_space.py                                   1
+  INDEX  tests/test_packing.py                                            29
+  INDEX  tests/test_sampling_definitions.py                               21
+  INDEX  tests/test_sampling_entries.py                                   13
+  INDEX  tests/test_sampling_functions.py                                  3
+  INDEX  tests/test_sampling_graph.py                                      1
+  INDEX  tests/test_sampling_stacks.py                                     2
+  INDEX  tests/test_sampling_typed.py                                      3
+  INDEX  tests/test_sampling_uniform.py                                    5
+  INDEX  tests/test_transposes_typed.py                                    3
+  INDEX  tests/test_tucker_tensor_train.py                                17
+  INDEX  tests/test_type_laws.py                                           2
+  INDEX  tests/test_uniform_probing.py                                    17
+  INDEX  tests/test_uniform_tucker_tensor_train.py                         4
+  OLD    t3toolbox/backend/fitting.py                                      3
+  OLD    t3toolbox/backend/jets.py                                        17
+  OLD    t3toolbox/backend/packing.py                                      2
+  OLD    t3toolbox/manifold.py                                             8
+  OLD    t3toolbox/tucker_tensor_train.py                                 20
+  OLD    t3toolbox/uniform_manifold.py                                     8
+  OLD    t3toolbox/uniform_tucker_tensor_train.py                         17
+  OLD    tests/test_jets.py                                               16
+
+not parsed (1):
+  tests/test_sampling_definitions.py:1590 (doctest statement not parsed)
+
+sites:
+  t3toolbox/backend/fitting.py:242 [code] ENGINE ndim-of-sample   np.ndim(self.sample) - 1
+  t3toolbox/backend/fitting.py:243 [code] ENGINE isinstance-seq   isinstance(self.sample, (tuple, list)):
+  t3toolbox/backend/fitting.py:244 [code] ENGINE shape-of-member   np.ndim(self.sample[0]) - m - 1
+  t3toolbox/backend/fitting.py:245 [code] ENGINE ndim-of-sample   np.ndim(self.sample) - m - 2
+  t3toolbox/backend/fitting.py:250 [code] ENGINE isinstance-seq   isinstance(self.sample, (tuple, list)) \
+  t3toolbox/backend/fitting.py:303 [code] ENGINE isinstance-seq   isinstance(self.sample, (tuple, list)):
+  t3toolbox/backend/fitting.py:333 [code] ENGINE isinstance-seq   isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+  t3toolbox/backend/fitting.py:333 [code] ENGINE isinstance-seq   isinstance(b, (tuple, list)):
+  t3toolbox/backend/fitting.py:342 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/fitting.py:405 [code] ENGINE shape-of-member   np.shape(frame[0])[-1])
+  t3toolbox/backend/fitting.py:408 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)) # check, then pack: a ragged object a
+  t3toolbox/backend/fitting.py:411 [code] ENGINE pack_if_ragged   ut3_operations.pack_if_ragged(y, N), mode_sizes, xnp) # then mask,
+  t3toolbox/backend/fitting.py:412 [code] ENGINE pack_if_ragged   ut3_operations.pack_if_ragged(full, N), mode_sizes, xnp)
+  t3toolbox/backend/fitting.py:485 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/jets.py:347 [code] ENGINE isinstance-seq   isinstance(block_weight, (tuple, list)):
+  t3toolbox/backend/jets.py:419 [code] ENGINE isinstance-seq   isinstance(r, (tuple, list)):
+  t3toolbox/backend/jets.py:427 [code] ENGINE isinstance-seq   isinstance(full_weight, (tuple, list)):
+  t3toolbox/backend/jets.py:442 [code] ENGINE isinstance-seq   isinstance(full_weight, (tuple, list)):
+  t3toolbox/backend/jets.py:464 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/jets.py:519 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/jets.py:528 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/jets.py:1290 [code] ENGINE isinstance-seq   isinstance(block_weight, (tuple, list)):
+  t3toolbox/backend/jets.py:1566 [code] ENGINE is_ndarray   is_ndarray(ww) else tuple(ww)
+  t3toolbox/backend/jets.py:1568 [code] ENGINE is_ndarray   is_ndarray(ww):
+  t3toolbox/backend/jets.py:1570 [code] ENGINE is_ndarray   is_ndarray(p):
+  t3toolbox/backend/jets.py:1579 [code] ENGINE is_ndarray   is_ndarray(p):
+  t3toolbox/backend/jets.py:1592 [code] ENGINE is_ndarray   is_ndarray(a) else np.asarray(a) # a number: a 0-d array
+  t3toolbox/backend/jets.py:1658 [code] ENGINE is_ndarray   is_ndarray(index):
+  t3toolbox/backend/jets.py:1692 [code] ENGINE isinstance-seq   isinstance(ww, (tuple, list)):
+  t3toolbox/backend/jets.py:1698 [code] ENGINE isinstance-seq   isinstance(w, (tuple, list)):
+  t3toolbox/backend/jets.py:1706 [code] ENGINE shape-of-member   np.shape(ww[0])[m:-1])
+  t3toolbox/backend/jets.py:1807 [code] ENGINE isinstance-seq   isinstance(sample, (tuple, list)):
+  t3toolbox/backend/jets.py:1836 [code] ENGINE shape-of-member   np.shape(sample[0])[m:-1])
+  t3toolbox/backend/sampling_definitions.py:219 [code] ENGINE isinstance-seq   isinstance(order, tuple):
+  t3toolbox/backend/sampling_definitions.py:681 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/sampling_definitions.py:684 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)) else (np.shape(value)[0] if np.ndim(value) else
+  t3toolbox/backend/sampling_definitions.py:715 [code] ENGINE isinstance-seq   isinstance(block_weight, (tuple, list)):
+  t3toolbox/backend/sampling_steps.py:817 [code] ENGINE ndim-of-sample   np.ndim(index_W)
+  t3toolbox/backend/sampling_steps.py:842 [code] ENGINE ndim-of-sample   np.ndim(index_W)
+  t3toolbox/backend/sampling_steps.py:862 [code] ENGINE is_ndarray   is_ndarray(D): # the uniform layout: the padde
+  t3toolbox/backend/sampling_steps.py:883 [code] ENGINE ndim-of-sample   np.ndim(index_W), np.shape(B_Cio)[-1]
+  t3toolbox/backend/sampling_steps.py:958 [code] ENGINE isinstance-seq   isinstance(full_weight, (tuple, list)):
+  t3toolbox/backend/sampling_steps.py:1049 [code] ENGINE is_ndarray   is_ndarray(r): # the uniform layout: packed in
+  t3toolbox/backend/sampling_steps.py:1065 [code] ENGINE is_ndarray   is_ndarray(V_tilde):
+  t3toolbox/backend/sampling_steps.py:1083 [code] ENGINE is_ndarray   is_ndarray(z):
+  t3toolbox/backend/sampling_variables.py:1028 [code] ENGINE shape-of-member   np.shape(tt[-1])[-1],)
+  t3toolbox/backend/sampling_variables.py:1049 [code] ENGINE shape-of-member   np.shape(cores0[0])[:max(np.ndim(cores0[0]) - core_ndim0 - len(C), 0)])
+  t3toolbox/backend/sampling_variables.py:1049 [code] ENGINE shape-of-member   np.ndim(cores0[0]) - core_ndim0 - len(C), 0)])
+  t3toolbox/backend/sampling_variables.py:1076 [code] ENGINE shape-of-member   np.shape(D[0])[:-2])
+  t3toolbox/backend/sampling_variables.py:1080 [code] ENGINE shape-of-member   np.shape(sample[0])[m:-1])
+  t3toolbox/backend/sampling_variables.py:1163 [code] ENGINE shape-of-member   np.shape(stores['D'][i])[-1]: # ragged: N_i read off D[i]
+  t3toolbox/backend/sampling_variables.py:1165 [code] ENGINE shape-of-member   np.shape(stores['D'][i])[-1]))
+  t3toolbox/backend/sampling_variables.py:1172 [code] ENGINE shape-of-member   np.shape(stores['D'])[-1]
+  t3toolbox/backend/sampling_variables.py:1191 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/sampling_variables.py:1195 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)) else (np.shape(value)[0] if np.ndim(value) else
+  t3toolbox/backend/sampling_variables.py:1271 [code] ENGINE isinstance-seq   isinstance(block_weight, (tuple, list)):
+  t3toolbox/backend/sampling_variables.py:1348 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)) or tuple(np.shape(value)) != expected:
+  t3toolbox/backend/sampling_variables.py:1350 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)) else
+  t3toolbox/backend/sampling_variables.py:1353 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)) or len(value) != len(expected):
+  t3toolbox/backend/sampling_variables.py:1355 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list))
+  t3toolbox/backend/sampling_variables.py:1434 [code] ENGINE shape-of-member   np.shape(store[0])[-3] if at_start else np.shape(store[-1])[-1]
+  t3toolbox/backend/sampling_variables.py:1434 [code] ENGINE shape-of-member   np.shape(store[-1])[-1]
+  t3toolbox/backend/sampling_variables.py:1438 [code] ENGINE shape-of-member   np.shape(store[0])[:-3]) # [K] + C
+  t3toolbox/backend/sampling_variables.py:1457 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/sampling_variables.py:1466 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list)):
+  t3toolbox/backend/sampling_variables.py:1513 [code] ENGINE shape-of-member   np.shape(frame[0])[-1]))
+  t3toolbox/backend/sampling_variables.py:1565 [code] ENGINE ndim-of-sample   np.ndim(index) - 1))
+  t3toolbox/backend/sampling_variables.py:1675 [code] ENGINE shape-of-member   np.shape(frame[0])[1:-2])
+  t3toolbox/backend/sampling_variables.py:1676 [code] ENGINE shape-of-member   np.shape(frame[0][0])[:-2])
+  t3toolbox/backend/sampling_variables.py:1766 [code] ENGINE isinstance-seq   isinstance(frame, (tuple, list)) or not frame:
+  t3toolbox/backend/sampling_variables.py:1768 [code] ENGINE is_ndarray   is_ndarray(frame[0]) # the layout first, then the count
+  t3toolbox/backend/sampling_variables.py:1971 [code] ENGINE ndim-of-sample   np.ndim(sample) < 1 or np.shape(sample)[0] != d:
+  t3toolbox/backend/sampling_variables.py:1978 [code] ENGINE shape-of-member   np.shape(frame[0])[-1]
+  t3toolbox/backend/sampling_variables.py:1982 [code] ENGINE pack_if_ragged   ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
+  t3toolbox/backend/sampling_variables.py:1992 [code] ENGINE isinstance-seq   isinstance(given, (tuple, list)):
+  t3toolbox/backend/sampling_variables.py:1995 [code] ENGINE shape-of-member   np.shape(frame[0])[-1],) * setting.d
+  t3toolbox/backend/sampling_variables.py:2000 [code] ENGINE pack_if_ragged   ut3_operations.pack_if_ragged(y, N)
+  t3toolbox/backend/sampling_variables.py:2001 [code] ENGINE pack_if_ragged   ut3_operations.pack_if_ragged(full_weight, N)
+  t3toolbox/backend/uniform_fitting.py:59 [code] ENGINE pack_if_ragged   ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
+  t3toolbox/backend/uniform_fitting.py:106 [code] ENGINE isinstance-seq   isinstance(value, (tuple, list))
+  t3toolbox/backend/uniform_fitting.py:136 [code] ENGINE pack_if_ragged   ut3_operations.pack_if_ragged(batch.y, N)
+  t3toolbox/backend/uniform_fitting.py:137 [code] ENGINE pack_if_ragged   ut3_operations.pack_if_ragged(batch.full_weight, N)
+  t3toolbox/fitting.py:216 [code] ENGINE isinstance-seq   isinstance(fam, (list, tuple)) else tuple(fam.shape) for fam in a)
+  t3toolbox/fitting.py:217 [code] ENGINE isinstance-seq   isinstance(fam, (list, tuple)) else tuple(fam.shape) for fam in b)
+  t3toolbox/fitting.py:510 [code] ENGINE isinstance-seq   isinstance(frame_data[0], (tuple, list))
+  t3toolbox/fitting.py:589 [code] ENGINE isinstance-seq   isinstance(batch.sample, (tuple, list)))
+  t3toolbox/optimizers.py:221 [code] ENGINE isinstance-seq   isinstance(data, (tuple, list)):
+  t3toolbox/optimizers.py:242 [code] ENGINE isinstance-seq   isinstance(data, (tuple, list)):
+  t3toolbox/tucker_tensor_train.py:68 [code] ENGINE is_ndarray   common.is_ndarray(index) else np.asarray(index)
+  t3toolbox/tucker_tensor_train.py:75 [code] ENGINE isinstance-seq   isinstance(ww, (tuple, list)) else ()
+  t3toolbox/tucker_tensor_train.py:85 [code] ENGINE isinstance-seq   isinstance(core_directions, (tuple, list)) and len(core_directions) == 2
+  t3toolbox/tucker_tensor_train.py:87 [code] ENGINE is_ndarray   common.is_ndarray(part) for part in core_directions)
+  t3toolbox/tucker_tensor_train.py:91 [code] ENGINE isinstance-seq   isinstance(part, (tuple, list)) for part in core_directions)
+  t3toolbox/tucker_tensor_train.py:1408 [code] ENGINE is_ndarray   common.is_ndarray(xx[0][0]):
+  t3toolbox/tucker_tensor_train.py:2051 [code] ENGINE is_ndarray   common.is_ndarray(other):
+  t3toolbox/tucker_tensor_train.py:2150 [code] ENGINE is_ndarray   common.is_ndarray(other):
+  t3toolbox/tucker_tensor_train.py:2530 [code] ENGINE is_ndarray   common.is_ndarray(other):
+  t3toolbox/tucker_tensor_train.py:4983 [code] ENGINE shape-of-member   np.ndim(self.tucker_weights[0]) - 1
+  docs/getting_started.rst:57 [doctest] INDEX entries ARRAY  np.array([3, 1, 2])
+  examples/fit_hilbert_from_entries_lbfgs.py:130 [code] INDEX entries NAME  index
+  examples/fit_hilbert_from_entries_lbfgs.py:145 [code] INDEX LeastSquaresBatch NAME  index
+  examples/fit_hilbert_from_entries_lbfgs.py:217 [code] INDEX entries NAME  idx_tr
+  examples/fit_hilbert_from_entries_lbfgs.py:218 [code] INDEX entries NAME  idx_va
+  t3toolbox/backend/entries.py:55 [doctest] INDEX t3_entries NAME  index
+  t3toolbox/backend/entries.py:59 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/entries.py:107 [doctest] INDEX tv_entries NAME  index
+  t3toolbox/backend/entries.py:111 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/entries.py:145 [doctest] INDEX tv_entries NAME  index
+  t3toolbox/backend/entries.py:146 [doctest] INDEX tv_entries_transpose NAME  Jp
+  t3toolbox/backend/entries.py:152 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/entries.py:184 [doctest] INDEX t3_entries NAME  index
+  t3toolbox/backend/entries.py:185 [doctest] INDEX t3_entries_corewise_tangent NAME  index
+  t3toolbox/backend/entries.py:191 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/entries.py:227 [doctest] INDEX t3_entries NAME  index
+  t3toolbox/backend/entries.py:228 [doctest] INDEX t3_entries_corewise_transpose NAME  index
+  t3toolbox/backend/entries.py:233 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/entries.py:271 [doctest] INDEX t3_entries NAME  index
+  t3toolbox/backend/entries.py:272 [doctest] INDEX t3_entries_corewise_hessian NAME  index
+  t3toolbox/backend/entries.py:277 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/entries.py:335 [doctest] INDEX dense_entries NAME  index
+  t3toolbox/backend/entries.py:348 [doctest] INDEX dense_entries NAME  index
+  t3toolbox/backend/entries.py:366 [doctest] INDEX index_to_one_hot NAME  index
+  t3toolbox/backend/entries.py:369 [doctest] INDEX dense_entries NAME  index
+  t3toolbox/backend/jets.py:1643 [doctest] INDEX index_to_one_hot NAME  index
+  t3toolbox/backend/jets.py:1651 [doctest] INDEX index_to_one_hot ARRAY  np.array([[0, 3], [1, 0]])
+  t3toolbox/backend/jets.py:1784 [doctest] INDEX check_sample ARRAY  np.zeros((3, 7), dtype=int)
+  t3toolbox/backend/packing.py:404 [doctest] INDEX pack_index RAGGED  [9, 4, 7]
+  t3toolbox/backend/packing.py:409 [doctest] INDEX pack_index NAME  index
+  t3toolbox/backend/packing.py:410 [doctest] INDEX unpack_index NAME  packed
+  t3toolbox/backend/packing.py:435 [doctest] INDEX unpack_index ARRAY  np.array([[0, 3], [1, 1], [2, 0]])
+  t3toolbox/backend/packing.py:551 [doctest] INDEX check_index RAGGED  [9, 4, 7]
+  t3toolbox/backend/packing.py:552 [doctest] INDEX check_index RAGGED  np.nonzero(np.ones((2, 3, 4)))
+  t3toolbox/backend/packing.py:553 [doctest] INDEX check_index ARRAY  np.array([[9], [4], [7]])
+  t3toolbox/backend/packing.py:734 [doctest] INDEX check_entries_data NAME  index
+  t3toolbox/backend/packing.py:735 [doctest] INDEX check_entries_data NAME  index
+  t3toolbox/backend/packing.py:736 [doctest] INDEX check_entries_data RAGGED  [1, 2, 3]
+  t3toolbox/backend/packing.py:805 [doctest] INDEX check_entries_full_weight NAME  index
+  t3toolbox/backend/packing.py:806 [doctest] INDEX check_entries_full_weight NAME  index
+  t3toolbox/backend/sampling_definitions.py:645 [code] INDEX dense_entries NAME  sample)
+  t3toolbox/backend/sampling_steps.py:861 [code] INDEX index_to_one_hot NAME  index, [np.shape(B)[-1] for B in D])
+  t3toolbox/backend/sampling_variables.py:1958 [doctest] INDEX sampling_variables NAME  index
+  t3toolbox/backend/sampling_variables.py:1961 [doctest] INDEX index_to_one_hot NAME  index
+  t3toolbox/backend/ut3_sampling.py:50 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/ut3_sampling.py:151 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/ut3_sampling.py:170 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/ut3_sampling.py:308 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/utv_sampling.py:81 [code] INDEX sampling_variables NAME  index
+  t3toolbox/backend/utv_sampling.py:165 [code] INDEX sampling_variables NAME  index
+  t3toolbox/manifold.py:903 [doctest] INDEX entries NAME  idx
+  t3toolbox/manifold.py:907 [code] INDEX check_sample NAME  index, self.shape)
+  t3toolbox/manifold.py:908 [code] INDEX tv_entries NAME  index)
+  t3toolbox/manifold.py:977 [code] INDEX check_sample NAME  index, frame.shape)
+  t3toolbox/manifold.py:978 [code] INDEX tv_entries_transpose NAME  c, sum_over_samples=sum_over_samples)
+  t3toolbox/optimizers.py:241 [code] INDEX index_to_one_hot NAME  main, shape)
+  t3toolbox/tucker_tensor_train.py:3503 [doctest] INDEX entries NAME  index
+  t3toolbox/tucker_tensor_train.py:3518 [doctest] INDEX entries NAME  index
+  t3toolbox/tucker_tensor_train.py:3536 [doctest] INDEX entries RAGGED  (1,2,3)
+  t3toolbox/tucker_tensor_train.py:3551 [doctest] INDEX entries RAGGED  (1,2,3)
+  t3toolbox/tucker_tensor_train.py:3565 [code] INDEX check_sample NAME  index, self.shape)
+  t3toolbox/tucker_tensor_train.py:3566 [code] INDEX t3_entries NAME  index)
+  t3toolbox/tucker_tensor_train.py:3968 [doctest] INDEX entries_ambient_transpose RAGGED  (3, 5, 7)
+  t3toolbox/tucker_tensor_train.py:3977 [code] INDEX check_sample NAME  index, shape)
+  t3toolbox/tucker_tensor_train.py:3978 [code] INDEX t3_entries_ambient_transpose NAME  index, shape, c, sum_over_samples=sum_over_samples)
+  t3toolbox/tucker_tensor_train.py:4066 [code] INDEX check_sample NAME  index, self.shape)
+  t3toolbox/tucker_tensor_train.py:4067 [code] INDEX t3_entries_corewise_transpose NAME  index, c, sum_over_samples=sum_over_samples)
+  t3toolbox/tucker_tensor_train.py:4129 [code] INDEX check_sample NAME  index, self.shape)
+  t3toolbox/tucker_tensor_train.py:4131 [code] INDEX t3_entries_corewise_tangent NAME  index, core_directions)
+  t3toolbox/tucker_tensor_train.py:4209 [code] INDEX check_sample NAME  index, self.shape)
+  t3toolbox/tucker_tensor_train.py:4211 [code] INDEX t3_entries_corewise_hessian NAME  index, c, core_directions,
+  t3toolbox/uniform_manifold.py:626 [doctest] INDEX entries RAGGED  (3, 5, 7)
+  t3toolbox/uniform_manifold.py:630 [code] INDEX _check_sample NAME  index, self.shape)
+  t3toolbox/uniform_manifold.py:631 [code] INDEX utv_entries NAME  index)
+  t3toolbox/uniform_manifold.py:712 [code] INDEX _check_sample NAME  index, frame.shape)
+  t3toolbox/uniform_manifold.py:713 [code] INDEX utv_entries_transpose NAME  c, sum_over_samples=sum_over_samples)
+  t3toolbox/uniform_tucker_tensor_train.py:417 [doctest] INDEX entries RAGGED  (3, 5, 7)
+  t3toolbox/uniform_tucker_tensor_train.py:421 [code] INDEX _check_sample NAME  index, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:422 [code] INDEX ut3_entries NAME  index)
+  t3toolbox/uniform_tucker_tensor_train.py:542 [code] INDEX _check_sample NAME  index, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:543 [code] INDEX ut3_entries_corewise_transpose NAME  index, c,
+  t3toolbox/uniform_tucker_tensor_train.py:644 [code] INDEX _check_sample NAME  index, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:646 [code] INDEX ut3_entries_corewise_tangent NAME  index, core_directions)
+  t3toolbox/uniform_tucker_tensor_train.py:661 [code] INDEX _check_sample NAME  index, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:663 [code] INDEX ut3_entries_corewise_hessian NAME  index, c, core_directions,
+  tests/_derivative_data.py:42 [code] INDEX index_to_one_hot NAME  sample
+  tests/_fits.py:107 [code] INDEX index_to_one_hot NAME  sample
+  tests/_fits.py:227 [code] INDEX entries NAME  sample
+  tests/backend/test_curvature.py:634 [code] INDEX t3_entries_corewise_hessian NAME  s, z, dd),
+  tests/backend/test_curvature.py:635 [code] INDEX t3_entries_corewise_transpose NAME  s, z))
+  tests/backend/test_curvature.py:1932 [code] INDEX entries NAME  index))}
+  tests/backend/test_optimizer_display.py:317 [code] INDEX entries NAME  index)
+  tests/oracle_sweeps/o1_ragged.py:86 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_ragged.py:86 [code] INDEX dense_entries NAME  index
+  tests/oracle_sweeps/o1_ragged.py:115 [code] INDEX entries_ambient_transpose NAME  index
+  tests/oracle_sweeps/o1_ragged.py:147 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_ragged.py:147 [code] INDEX entries_corewise_transpose NAME  index
+  tests/oracle_sweeps/o1_ragged.py:181 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_ragged.py:181 [code] INDEX dense_entries NAME  index
+  tests/oracle_sweeps/o1_ragged.py:200 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_ragged.py:200 [code] INDEX entries_transpose NAME  index
+  tests/oracle_sweeps/o1_uniform.py:68 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_uniform.py:68 [code] INDEX dense_entries NAME  index
+  tests/oracle_sweeps/o1_uniform.py:84 [code] INDEX entries_corewise_transpose NAME  index
+  tests/oracle_sweeps/o1_uniform.py:84 [code] INDEX entries_corewise_transpose NAME  index
+  tests/oracle_sweeps/o1_uniform.py:109 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_uniform.py:109 [code] INDEX dense_entries NAME  index
+  tests/oracle_sweeps/o1_uniform.py:124 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_uniform.py:124 [code] INDEX entries_transpose NAME  index
+  tests/oracle_sweeps/o1_uniform.py:204 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_uniform.py:204 [code] INDEX dense_entries NAME  index
+  tests/oracle_sweeps/o1_uniform.py:221 [code] INDEX entries NAME  index
+  tests/oracle_sweeps/o1_uniform.py:221 [code] INDEX dense_entries NAME  index
+  tests/oracle_sweeps/sweep_models.py:100 [code] INDEX entries NAME  sample
+  tests/test_data_metric.py:262 [code] INDEX LeastSquaresBatch NAME  None, y_apply[0],
+  tests/test_data_preparation.py:68 [code] INDEX dense_entries NAME  sample)
+  tests/test_dispatch.py:209 [code] INDEX entries NAME  i), self.x, idx)
+  tests/test_dispatch.py:254 [code] INDEX entries_ambient_transpose NAME  i, N, c=cc), jnp.ones(()), idx)
+  tests/test_dispatch.py:256 [code] INDEX entries_ambient_transpose NAME  i, N, c=cc, sum_over_samples=True),
+  tests/test_dispatch.py:265 [code] INDEX entries_corewise_transpose NAME  i, c=cc, sum_over_samples=False), self.x, jnp.ones(()), idx)
+  tests/test_dispatch.py:267 [code] INDEX entries_corewise_transpose NAME  i, c=cc),
+  tests/test_dispatch.py:319 [code] INDEX entries NAME  i), self.v_vstack, jnp.array([1, 2, 3])) # tangent entries
+  tests/test_dispatch.py:326 [code] INDEX entries_transpose NAME  i, c=cc),
+  tests/test_dispatch.py:882 [code] INDEX pack_index RAGGED  list(i)))(*index)
+  tests/test_dispatch.py:891 [code] INDEX check_index NAME  index, shape)
+  tests/test_dispatch.py:1145 [code] INDEX sampling_variables NAME  index, want, y=y, block_weight=weight, variations=var, core_directions=core_dire
+  tests/test_dispatch.py:1299 [code] INDEX index_to_one_hot NAME  index, shape)
+  tests/test_dispatch.py:1301 [code] INDEX index_to_one_hot NAME  index, shape)
+  tests/test_dispatch.py:2459 [code] INDEX entries NAME  i), ux, self.uidx)
+  tests/test_dispatch.py:2596 [code] INDEX entries NAME  i), v, idx)
+  tests/test_dispatch.py:2609 [code] INDEX entries_transpose NAME  i, c=c).to_dense(), cc, idx)
+  tests/test_dispatch.py:2620 [code] INDEX entries_corewise_transpose NAME  i, c=c), xu, cc, idx)
+  tests/test_dispatch.py:3916 [code] INDEX tv_entries_transpose SUBSCRIPT  X['ce']),
+  tests/test_dispatch.py:4140 [code] INDEX index_to_one_hot NAME  index, STRUCT[0])], pp)
+  tests/test_dispatch.py:4147 [code] INDEX t3_entries_corewise_transpose NAME  index, c),
+  tests/test_dispatch.py:4148 [code] INDEX t3_entries_corewise_hessian NAME  index, c, dd)),
+  tests/test_fitting.py:649 [code] INDEX entries NAME  idx)) # index rows
+  tests/test_fitting.py:1105 [code] INDEX entries NAME  sample) + 0.1 * rng.standard_normal(9)
+  tests/test_fitting.py:1167 [code] INDEX entries NAME  idx), None),
+  tests/test_frontend_sampling.py:205 [code] INDEX entries NAME  as_list
+  tests/test_frontend_sampling.py:205 [code] INDEX entries NAME  idx
+  tests/test_frontend_sampling.py:206 [code] INDEX entries NAME  as_list
+  tests/test_frontend_sampling.py:206 [code] INDEX entries NAME  idx
+  tests/test_frontend_sampling.py:207 [code] INDEX entries NAME  as_list
+  tests/test_frontend_sampling.py:207 [code] INDEX entries NAME  idx
+  tests/test_frontend_sampling.py:208 [code] INDEX entries NAME  as_list
+  tests/test_frontend_sampling.py:208 [code] INDEX entries NAME  idx
+  tests/test_frontend_sampling.py:209 [code] INDEX entries_corewise_transpose NAME  as_list
+  tests/test_frontend_sampling.py:209 [code] INDEX entries_corewise_transpose NAME  idx
+  tests/test_frontend_sampling.py:210 [code] INDEX entries_corewise_tangent NAME  as_list
+  tests/test_frontend_sampling.py:210 [code] INDEX entries_corewise_tangent NAME  idx
+  tests/test_frontend_sampling.py:211 [code] INDEX entries_ambient_transpose NAME  as_list
+  tests/test_frontend_sampling.py:212 [code] INDEX entries_ambient_transpose NAME  idx
+  tests/test_frontend_sampling.py:213 [code] INDEX entries_transpose NAME  as_list
+  tests/test_frontend_sampling.py:214 [code] INDEX entries_transpose NAME  idx
+  tests/test_frontend_sampling.py:215 [code] INDEX entries_corewise_hessian NAME  as_list
+  tests/test_frontend_sampling.py:216 [code] INDEX entries_corewise_hessian NAME  idx
+  tests/test_frontend_sampling.py:217 [code] INDEX entries_transpose NAME  as_list
+  tests/test_frontend_sampling.py:218 [code] INDEX entries_transpose NAME  idx
+  tests/test_frontend_sampling.py:219 [code] INDEX entries_corewise_transpose NAME  as_list
+  tests/test_frontend_sampling.py:219 [code] INDEX entries_corewise_transpose NAME  idx
+  tests/test_frontend_sampling.py:220 [code] INDEX entries_corewise_tangent NAME  as_list
+  tests/test_frontend_sampling.py:221 [code] INDEX entries_corewise_tangent NAME  idx
+  tests/test_frontend_sampling.py:222 [code] INDEX entries_corewise_hessian NAME  as_list
+  tests/test_frontend_sampling.py:223 [code] INDEX entries_corewise_hessian NAME  idx
+  tests/test_jets.py:615 [code] INDEX check_sample ARRAY  self.index.astype(np.int32), SHAPE))
+  tests/test_least_squares_oracle.py:91 [code] INDEX entries NAME  sample)
+  tests/test_least_squares_oracle.py:546 [code] INDEX LeastSquaresBatch ARRAY  np.zeros((3, 4), dtype=int))
+  tests/test_least_squares_oracle.py:548 [code] INDEX LeastSquaresBatch ARRAY  np.zeros((3, 4), dtype=int))
+  tests/test_manifold.py:612 [code] INDEX entries NAME  idx))
+  tests/test_manifold.py:662 [code] INDEX entries_transpose NAME  idx, c=c)
+  tests/test_manifold.py:664 [code] INDEX entries NAME  idx)), axis=tuple(range(len(W))))
+  tests/test_manifold.py:666 [code] INDEX entries_transpose NAME  idx, c=c, sum_over_samples=False).tangent_stack_shape)
+  tests/test_manifold.py:681 [code] INDEX tv_entries NAME  idx),
+  tests/test_manifold.py:682 [code] INDEX tv_entries_transpose NAME  c))]:
+  tests/test_manifold.py:940 [code] INDEX entries NAME  index)), np.asarray(dd.forward(v, 'entries', index, pp, ORDER))[0])
+  tests/test_optimizers_frontend.py:890 [code] INDEX entries NAME  sample))
+  tests/test_optimizers_frontend.py:1544 [code] INDEX index_to_one_hot SUBSCRIPT  s[0], shape), s[1])):
+  tests/test_oracle_data_space.py:143 [code] INDEX entries NAME  sample)
+  tests/test_packing.py:93 [code] INDEX pack_index NAME  v),
+  tests/test_packing.py:94 [code] INDEX unpack_index NAME  v),
+  tests/test_packing.py:96 [code] INDEX check_index NAME  v, SHAPE),
+  tests/test_packing.py:100 [code] INDEX check_entries_data NAME  v),
+  tests/test_packing.py:103 [code] INDEX check_entries_full_weight NAME  v),
+  tests/test_packing.py:267 [code] INDEX pack_index NAME  index)
+  tests/test_packing.py:270 [code] INDEX unpack_index NAME  got)
+  tests/test_packing.py:276 [code] INDEX pack_index RAGGED  [member])[...] = 99
+  tests/test_packing.py:281 [code] INDEX pack_index RAGGED  [jnp.arange(3), [0, 1, 2]])))
+  tests/test_packing.py:282 [code] INDEX pack_index RAGGED  [a, b]))(jnp.arange(3), jnp.arange(3))
+  tests/test_packing.py:288 [code] INDEX pack_index ARRAY  ('an array', TypeError, 'pack_index: index is the ragged form', lambda: packing.
+  tests/test_packing.py:290 [code] INDEX pack_index RAGGED  [])),
+  tests/test_packing.py:292 [code] INDEX pack_index RAGGED  [np.arange(2), np.arange(1)])),
+  tests/test_packing.py:294 [code] INDEX pack_index RAGGED  [np.arange(2.0), np.arange(2)])),
+  tests/test_packing.py:295 [code] INDEX pack_index RAGGED  [np.array([True]), [1]])),
+  tests/test_packing.py:297 [code] INDEX pack_index RAGGED  [[[1, 2], [3]], [[1, 2], [3, 4]]])),
+  tests/test_packing.py:299 [code] INDEX unpack_index RAGGED  (np.arange(2),))),
+  tests/test_packing.py:300 [code] INDEX unpack_index ARRAY  np.array(3))),
+  tests/test_packing.py:301 [code] INDEX unpack_index ARRAY  np.zeros((0, 2), int))),
+  tests/test_packing.py:302 [code] INDEX unpack_index ARRAY  np.zeros((3, 2)))),
+  tests/test_packing.py:387 [code] INDEX check_index NAME  value, SHAPE))
+  tests/test_packing.py:403 [code] INDEX check_index NAME  value, SHAPE)
+  tests/test_packing.py:405 [code] INDEX check_index RAGGED  [], ())
+  tests/test_packing.py:413 [code] INDEX check_entries_data NAME  sample, C)
+  tests/test_packing.py:421 [code] INDEX check_entries_full_weight NAME  sample, C)
+  tests/test_packing.py:500 [code] INDEX entries ARRAY  np.array([1, 2, 3])), x.apply(ww), x.probe(ww)
+  tests/test_packing.py:502 [code] INDEX check_entries_data RAGGED  (1, 2, 3)))
+  tests/test_packing.py:505 [code] INDEX check_entries_full_weight RAGGED  (1, 2, 3)))
+  tests/test_packing.py:510 [code] INDEX check_entries_data RAGGED  (1, 2, 3)) # not a number
+  tests/test_sampling_definitions.py:1814 [code] INDEX index_to_one_hot NAME  P.index, P.shape))
+  tests/test_sampling_definitions.py:1955 [code] INDEX dense_entries NAME  self.index)
+  tests/test_sampling_definitions.py:1958 [code] INDEX dense_entries NAME  self.index)
+  tests/test_sampling_definitions.py:1962 [code] INDEX dense_entries ARRAY  self.index - np.array(self.shape)[:, None, None]),
+  tests/test_sampling_definitions.py:1964 [code] INDEX dense_entries CALL  self.index.tolist()), self.T[i0, i1, i2]) # a nested list
+  tests/test_sampling_definitions.py:1972 [code] INDEX dense_entries NAME  self.index), expected, equal_nan=True))
+  tests/test_sampling_definitions.py:1973 [code] INDEX dense_entries SUBSCRIPT  self.index[:, 0, 0]), # W = ()
+  tests/test_sampling_definitions.py:2070 [code] INDEX index_to_one_hot NAME  self.index, self.shape), self.pp), (n,))
+  tests/test_sampling_definitions.py:2072 [code] INDEX dense_entries NAME  self.index)))
+  tests/test_sampling_definitions.py:2112 [code] INDEX dense_entries NAME  self.index) # more index rows than axes
+  tests/test_sampling_definitions.py:2131 [code] INDEX dense_entries NAME  self.index)):
+  tests/test_sampling_definitions.py:2143 [code] INDEX dense_entries ARRAY  jnp.asarray(self.index)), entries.dense_entries(self.T, self.index)),
+  tests/test_sampling_definitions.py:2143 [code] INDEX dense_entries NAME  self.index)),
+  tests/test_sampling_definitions.py:2213 [code] INDEX index_to_one_hot NAME  index, self.shape)
+  tests/test_sampling_definitions.py:2221 [code] INDEX dense_entries NAME  index)))
+  tests/test_sampling_definitions.py:2224 [code] INDEX index_to_one_hot ARRAY  np.array([[0, 2], [-9, 4], [0, 1]]), self.shape)
+  tests/test_sampling_definitions.py:2226 [code] INDEX index_to_one_hot ARRAY  np.array([[3], [0], [0]]), self.shape) # N: one past the end
+  tests/test_sampling_definitions.py:2228 [code] INDEX index_to_one_hot ARRAY  np.array([[0], [-5], [0]]), self.shape) # -N - 1, alone in its mod
+  tests/test_sampling_definitions.py:2229 [code] INDEX index_to_one_hot ARRAY  np.array([[-3, 2], [-4, 3], [-2, 1]]), self.shape) # the ends of [-N, N):
+  tests/test_sampling_definitions.py:2232 [code] INDEX index_to_one_hot ARRAY  jnp.asarray(np.array([[5, 0], [-9, 1], [0, 1]])), self.shape)
+  tests/test_sampling_definitions.py:2237 [code] INDEX index_to_one_hot NAME  bad, self.shape) # rows; integer dtype
+  tests/test_sampling_entries.py:73 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_entries.py:105 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_entries.py:107 [code] INDEX index_to_one_hot NAME  problem.index
+  tests/test_sampling_entries.py:170 [code] INDEX sampling_variables NAME  index
+  tests/test_sampling_entries.py:180 [code] INDEX index_to_one_hot NAME  problem.index
+  tests/test_sampling_entries.py:185 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_entries.py:192 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_entries.py:195 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_entries.py:200 [code] INDEX sampling_variables NAME  bad
+  tests/test_sampling_entries.py:208 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_entries.py:222 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_entries.py:236 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_entries.py:260 [code] INDEX sampling_variables NAME  problem.index
+  tests/test_sampling_functions.py:106 [code] INDEX dense_entries NAME  sample)
+  tests/test_sampling_functions.py:430 [code] INDEX t3_entries_ambient_transpose NAME  s, STRUCT[0], c, sum_over_samples=True)
+  tests/test_sampling_functions.py:431 [code] INDEX t3_entries_ambient_transpose NAME  s, STRUCT[0], c)
+  tests/test_sampling_graph.py:522 [code] INDEX sampling_variables NAME  self.problem.index, ('z',), order=(1,))
+  tests/test_sampling_stacks.py:451 [code] INDEX sampling_variables ARRAY  case.sample.astype(index_dtype), ('w', 'z'))
+  tests/test_sampling_stacks.py:454 [code] INDEX index_to_one_hot NAME  case.sample, N) # float64
+  tests/test_sampling_typed.py:131 [code] INDEX entries NAME  z, index)
+  tests/test_sampling_typed.py:178 [code] INDEX dense_entries NAME  s)) if kind == 'entries' else \
+  tests/test_sampling_typed.py:353 [code] INDEX entries NAME  y, sample))
+  tests/test_sampling_uniform.py:396 [code] INDEX sampling_variables NAME  index, ('z',))
+  tests/test_sampling_uniform.py:398 [code] INDEX sampling_variables NAME  index, ('z',))
+  tests/test_sampling_uniform.py:409 [code] INDEX sampling_variables NAME  index, ('z',))
+  tests/test_sampling_uniform.py:413 [code] INDEX sampling_variables NAME  case.index, ('w',))
+  tests/test_sampling_uniform.py:416 [code] INDEX index_to_one_hot NAME  case.index, N)
+  tests/test_transposes_typed.py:164 [code] INDEX t3_entries_ambient_transpose NAME  s
+  tests/test_transposes_typed.py:166 [code] INDEX entries_ambient_transpose NAME  s
+  tests/test_transposes_typed.py:251 [code] INDEX entries NAME  drawn.sample
+  tests/test_tucker_tensor_train.py:2049 [code] INDEX entries NAME  index)
+  tests/test_tucker_tensor_train.py:2210 [code] INDEX entries NAME  idx)) # W + C
+  tests/test_tucker_tensor_train.py:2217 [code] INDEX entries_ambient_transpose NAME  idx, shape, c=c)
+  tests/test_tucker_tensor_train.py:2223 [code] INDEX entries_ambient_transpose NAME  idx, shape, c=c, sum_over_samples=True)
+  tests/test_tucker_tensor_train.py:2307 [code] INDEX entries NAME  idx)) for i in range(d)) \
+  tests/test_tucker_tensor_train.py:2308 [code] INDEX entries NAME  idx)) for i in range(d))
+  tests/test_tucker_tensor_train.py:2310 [code] INDEX entries_corewise_transpose NAME  idx, c=c)
+  tests/test_tucker_tensor_train.py:2317 [code] INDEX entries_corewise_transpose NAME  idx, c=c, sum_over_samples=False)
+  tests/test_tucker_tensor_train.py:3033 [code] INDEX entries NAME  index)), np.asarray(dd.forward(x, 'entries', index, pp, ORDER))[0])
+  tests/test_tucker_tensor_train.py:3074 [code] INDEX index_to_one_hot NAME  index, shapes)
+  tests/test_tucker_tensor_train.py:3111 [code] INDEX entries NAME  idx))
+  tests/test_tucker_tensor_train.py:3116 [code] INDEX entries_ambient_transpose NAME  idx, x.shape, c=c))
+  tests/test_tucker_tensor_train.py:3120 [code] INDEX entries_corewise_transpose NAME  idx, c=c, sum_over_samples=False)
+  tests/test_tucker_tensor_train.py:3121 [code] INDEX entries_corewise_transpose NAME  g_pos = x.entries_corewise_transpose(idx % np.array(x.shape)[:, None] if idx.ndi
+  tests/test_tucker_tensor_train.py:3157 [code] INDEX entries_corewise_transpose NAME  idx, c=c, sum_over_samples=False)
+  tests/test_tucker_tensor_train.py:3159 [code] INDEX entries_transpose NAME  idx, c=c, sum_over_samples=False)
+  tests/test_tucker_tensor_train.py:3193 [code] INDEX entries RAGGED  [1, 2])
+  tests/test_type_laws.py:160 [code] INDEX t3_entries NAME  index
+  tests/test_type_laws.py:161 [code] INDEX entries NAME  z
+  tests/test_uniform_probing.py:153 [code] INDEX entries NAME  index))
+  tests/test_uniform_probing.py:157 [code] INDEX entries NAME  index)), atol=1e-9),
+  tests/test_uniform_probing.py:367 [code] INDEX entries NAME  index),
+  tests/test_uniform_probing.py:368 [code] INDEX entries_transpose NAME  index, c=r))
+  tests/test_uniform_probing.py:371 [code] INDEX entries NAME  index),
+  tests/test_uniform_probing.py:372 [code] INDEX entries_transpose NAME  index, c=r))
+  tests/test_uniform_probing.py:435 [code] INDEX entries_corewise_transpose NAME  index, c=c),
+  tests/test_uniform_probing.py:436 [code] INDEX entries_corewise_transpose NAME  index, c=c))
+  tests/test_uniform_probing.py:594 [code] INDEX entries NAME  index)), np.asarray(d.entries(index)), atol=1e-9))
+  tests/test_uniform_probing.py:594 [code] INDEX entries NAME  index)), atol=1e-9))
+  tests/test_uniform_probing.py:628 [code] INDEX entries_transpose NAME  index, c=c, sum_over_samples=sop)]
+  tests/test_uniform_probing.py:646 [code] INDEX entries_corewise_transpose NAME  index, c=c),
+  tests/test_uniform_probing.py:647 [code] INDEX entries_corewise_transpose NAME  index, c=c)))
+  tests/test_uniform_probing.py:862 [code] INDEX utv_entries_transpose NAME  c, sum_over_samples=s),
+  tests/test_uniform_probing.py:863 [code] INDEX tv_entries_transpose NAME  r, sum_over_samples=s), c),
+  tests/test_uniform_probing.py:932 [code] INDEX ut3_entries_corewise_transpose NAME  index, c, sum_over_samples=s),
+  tests/test_uniform_probing.py:933 [code] INDEX t3_entries_corewise_transpose NAME  index, r, sum_over_samples=s), c),
+  tests/test_uniform_tucker_tensor_train.py:206 [code] INDEX entries NAME  idx), x.entries(idx)), TOL)
+  tests/test_uniform_tucker_tensor_train.py:206 [code] INDEX entries NAME  idx)), TOL)
+  tests/test_uniform_tucker_tensor_train.py:208 [code] INDEX entries NAME  idxm), x.entries(idxm)), TOL)
+  tests/test_uniform_tucker_tensor_train.py:208 [code] INDEX entries NAME  idxm)), TOL)
+  t3toolbox/backend/fitting.py:227 [code] OLD check_sample   jets.check_sample(self.kind, self.order, self.sample, shape)
+  t3toolbox/backend/fitting.py:229 [code] OLD check_data   jets.check_data(self.kind, self.order, self.sample, self.y, stack_shape)
+  t3toolbox/backend/fitting.py:231 [code] OLD _check_of_type_of_z   jets._check_of_type_of_z(self.kind, self.order, self.sample, self.full_weight, s
+  t3toolbox/backend/jets.py:1782 [doctest] OLD check_sample   jets.check_sample('probe', (), ww, shape)
+  t3toolbox/backend/jets.py:1783 [doctest] OLD check_sample   jets.check_sample('apply', (2,), jets.affine_jet(ww, pp), shape)
+  t3toolbox/backend/jets.py:1784 [doctest] OLD check_sample   jets.check_sample('entries', (), np.zeros((3, 7), dtype=int), shape)
+  t3toolbox/backend/jets.py:1788 [doctest] OLD check_sample   jets.check_sample('apply', (1, 2), ww, shape)
+  t3toolbox/backend/jets.py:1793 [doctest] OLD check_sample   jets.check_sample('probe', (2,), mixed, shape)
+  t3toolbox/backend/jets.py:1794 [doctest] OLD check_sample   jets.check_sample('probe', (), mixed, shape)
+  t3toolbox/backend/jets.py:1802 [doctest] OLD check_sample   jets.check_sample('probe', (), jets.affine_jet(ww, pp), shape)
+  t3toolbox/backend/jets.py:1816 [code] OLD _require_input_jets   _require_input_jets(sample, shape, len(order))
+  t3toolbox/backend/jets.py:1913 [doctest] OLD check_data   jets.check_data('apply', (2,), line, np.zeros((3, 7)))
+  t3toolbox/backend/jets.py:1914 [doctest] OLD check_data   jets.check_data('probe', (2,), line, [np.zeros((3, 7, N)) for N in (4, 5, 6)])
+  t3toolbox/backend/jets.py:1915 [doctest] OLD check_data   jets.check_data('apply', (2,), line, np.zeros((3, 7, 2)), stack_shape=(2,))
+  t3toolbox/backend/jets.py:1916 [doctest] OLD check_data   jets.check_data('apply', (2,), line, np.zeros((3, 7, 1)), stack_shape=(2,))
+  t3toolbox/backend/jets.py:1920 [doctest] OLD check_data   jets.check_data('apply', (2,), line, np.zeros((2, 7)))
+  t3toolbox/backend/jets.py:1927 [doctest] OLD check_data   jets.check_data('apply', (2,), line, np.zeros((3, 7, 2)))
+  t3toolbox/backend/jets.py:1934 [doctest] OLD check_data   jets.check_data('apply', (2,), line, np.zeros((3, 1)))
+  t3toolbox/backend/jets.py:1942 [doctest] OLD check_data   jets.check_data('apply', (), line, np.zeros((2, 7)))
+  t3toolbox/backend/jets.py:1945 [code] OLD _check_of_type_of_z   _check_of_type_of_z(kind, order, sample, y, stack_shape, 'the data y', size_one=
+  t3toolbox/backend/packing.py:532 [code] OLD _require_input_jets   _require_input_jets(vectors, _read_shape(shape), len(order))
+  t3toolbox/backend/packing.py:606 [code] OLD _require_input_jets   _require_input_jets(sample, None, m, 'sample')
+  t3toolbox/manifold.py:747 [code] OLD check_sample   jets.check_sample('probe', order, ww, self.shape)
+  t3toolbox/manifold.py:832 [code] OLD check_sample   jets.check_sample('probe', order, ww, frame.shape)
+  t3toolbox/manifold.py:873 [code] OLD check_sample   jets.check_sample('apply', order, ww, self.shape)
+  t3toolbox/manifold.py:906 [code] OLD _as_index   t3._as_index(index)
+  t3toolbox/manifold.py:907 [code] OLD check_sample   jets.check_sample('entries', (), index, self.shape)
+  t3toolbox/manifold.py:952 [code] OLD check_sample   jets.check_sample('apply', order, ww, frame.shape)
+  t3toolbox/manifold.py:976 [code] OLD _as_index   t3._as_index(index)
+  t3toolbox/manifold.py:977 [code] OLD check_sample   jets.check_sample('entries', (), index, frame.shape)
+  t3toolbox/tucker_tensor_train.py:3564 [code] OLD _as_index   _as_index(index)
+  t3toolbox/tucker_tensor_train.py:3565 [code] OLD check_sample   jets.check_sample('entries', (), index, self.shape)
+  t3toolbox/tucker_tensor_train.py:3657 [code] OLD check_sample   jets.check_sample('apply', order, ww, self.shape)
+  t3toolbox/tucker_tensor_train.py:3755 [code] OLD check_sample   jets.check_sample('probe', order, ww, self.shape)
+  t3toolbox/tucker_tensor_train.py:3814 [code] OLD check_sample   jets.check_sample('probe', (), ww, _sample_shape(ww))
+  t3toolbox/tucker_tensor_train.py:3867 [code] OLD check_sample   jets.check_sample('probe', order, ww, self.shape)
+  t3toolbox/tucker_tensor_train.py:3929 [code] OLD check_sample   jets.check_sample('apply', (), ww, _sample_shape(ww))
+  t3toolbox/tucker_tensor_train.py:3976 [code] OLD _as_index   _as_index(index)
+  t3toolbox/tucker_tensor_train.py:3977 [code] OLD check_sample   jets.check_sample('entries', (), index, shape)
+  t3toolbox/tucker_tensor_train.py:4037 [code] OLD check_sample   jets.check_sample('apply', order, ww, self.shape)
+  t3toolbox/tucker_tensor_train.py:4065 [code] OLD _as_index   _as_index(index)
+  t3toolbox/tucker_tensor_train.py:4066 [code] OLD check_sample   jets.check_sample('entries', (), index, self.shape)
+  t3toolbox/tucker_tensor_train.py:4107 [code] OLD check_sample   jets.check_sample('probe', order, ww, self.shape)
+  t3toolbox/tucker_tensor_train.py:4118 [code] OLD check_sample   jets.check_sample('apply', order, ww, self.shape)
+  t3toolbox/tucker_tensor_train.py:4128 [code] OLD _as_index   _as_index(index)
+  t3toolbox/tucker_tensor_train.py:4129 [code] OLD check_sample   jets.check_sample('entries', (), index, self.shape)
+  t3toolbox/tucker_tensor_train.py:4175 [code] OLD check_sample   jets.check_sample('probe', order, ww, self.shape)
+  t3toolbox/tucker_tensor_train.py:4192 [code] OLD check_sample   jets.check_sample('apply', order, ww, self.shape)
+  t3toolbox/tucker_tensor_train.py:4208 [code] OLD _as_index   _as_index(index)
+  t3toolbox/tucker_tensor_train.py:4209 [code] OLD check_sample   jets.check_sample('entries', (), index, self.shape)
+  t3toolbox/uniform_manifold.py:581 [code] OLD _check_sample   ut3._check_sample('probe', order, ww, self.shape)
+  t3toolbox/uniform_manifold.py:607 [code] OLD _check_sample   ut3._check_sample('apply', order, ww, self.shape)
+  t3toolbox/uniform_manifold.py:629 [code] OLD _as_index   t3._as_index(index)
+  t3toolbox/uniform_manifold.py:630 [code] OLD _check_sample   ut3._check_sample('entries', (), index, self.shape)
+  t3toolbox/uniform_manifold.py:677 [code] OLD _check_sample   ut3._check_sample('probe', order, ww, frame.shape)
+  t3toolbox/uniform_manifold.py:695 [code] OLD _check_sample   ut3._check_sample('apply', order, ww, frame.shape)
+  t3toolbox/uniform_manifold.py:711 [code] OLD _as_index   t3._as_index(index)
+  t3toolbox/uniform_manifold.py:712 [code] OLD _check_sample   ut3._check_sample('entries', (), index, frame.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:61 [code] OLD check_sample   jets.check_sample(kind, order, sample, shape)
+  t3toolbox/uniform_tucker_tensor_train.py:420 [code] OLD _as_index   t3._as_index(index)
+  t3toolbox/uniform_tucker_tensor_train.py:421 [code] OLD _check_sample   _check_sample('entries', (), index, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:447 [code] OLD _check_sample   _check_sample('apply', order, ww, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:484 [code] OLD _check_sample   _check_sample('probe', order, ww, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:528 [code] OLD _check_sample   _check_sample('apply', order, ww, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:541 [code] OLD _as_index   t3._as_index(index)
+  t3toolbox/uniform_tucker_tensor_train.py:542 [code] OLD _check_sample   _check_sample('entries', (), index, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:557 [code] OLD _check_sample   _check_sample('probe', order, ww, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:575 [code] OLD _check_sample   _check_sample('probe', order, ww, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:593 [code] OLD _check_sample   _check_sample('probe', order, ww, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:610 [code] OLD _check_sample   _check_sample('apply', order, ww, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:628 [code] OLD _check_sample   _check_sample('apply', order, ww, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:643 [code] OLD _as_index   t3._as_index(index)
+  t3toolbox/uniform_tucker_tensor_train.py:644 [code] OLD _check_sample   _check_sample('entries', (), index, self.shape)
+  t3toolbox/uniform_tucker_tensor_train.py:660 [code] OLD _as_index   t3._as_index(index)
+  t3toolbox/uniform_tucker_tensor_train.py:661 [code] OLD _check_sample   _check_sample('entries', (), index, self.shape)
+  tests/test_jets.py:610 [code] OLD check_sample   jets.check_sample(kind, order, self.good_sample(kind, order, W), SHAPE))
+  tests/test_jets.py:612 [code] OLD check_sample   jets.check_sample('probe', (1, 2), self.good_sample('probe', (1, 2), sizes=mixed
+  tests/test_jets.py:613 [code] OLD check_sample   jets.check_sample('apply', (2,), jets.affine_jet(self.ww, self.pp), SHAPE))
+  tests/test_jets.py:614 [code] OLD check_sample   jets.check_sample('apply', (), tuple(self.ww), list(SHAPE))) # a tuple, and
+  tests/test_jets.py:615 [code] OLD check_sample   jets.check_sample('entries', (), self.index.astype(np.int32), SHAPE))
+  tests/test_jets.py:616 [code] OLD check_sample   jets.check_sample('apply', (np.int64(2),), jets.affine_jet(self.ww, self.pp), SH
+  tests/test_jets.py:652 [code] OLD check_sample   jets.check_sample('probe', (), line, SHAPE))
+  tests/test_jets.py:653 [code] OLD check_sample   jets.check_sample('probe', (1, 2), line, SHAPE))
+  tests/test_jets.py:657 [code] OLD check_data   jets.check_data('apply', (1,), line, y))
+  tests/test_jets.py:658 [code] OLD check_data   jets.check_data('apply', (), line, y)) # and with no jet shape: W read as
+  tests/test_jets.py:685 [code] OLD check_data   jets.check_data(kind, order, sample, self.good_data(kind, order, W)))
+  tests/test_jets.py:686 [code] OLD check_data   jets.check_data('probe', (), self.ww, tuple(self.good_data('probe', ()))))
+  tests/test_jets.py:689 [code] OLD check_data   jets.check_data('probe', (1, 2), mixed, self.good_data('probe', (1, 2))))
+  tests/test_jets.py:715 [code] OLD check_data   jets.check_data('probe', order, line, with_C, stack_shape=(2,)))
+  tests/test_jets.py:740 [code] OLD check_data   jets.check_data(kind, order, sample, good))
+  tests/test_jets.py:760 [code] OLD check_data   jets.check_data(kind, () if kind == 'entries' else order, sample, y, C))

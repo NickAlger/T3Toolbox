@@ -20,8 +20,11 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
+import t3toolbox.shared_geometry as sg
 import t3toolbox.safety as safety
-import t3toolbox.backend.utv_operations as utv_operations
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 
 try:
     import jax
@@ -44,7 +47,7 @@ def _K_variations(frame, K, seed=0):
     gauge = ubv.UT3Variations._variation_masks_of(frame)
     masks = ut3m._broadcast_variation_masks_over_K(gauge, K)
     return ubv.UT3Variations.randn(frame.uniform_variation_shapes, frame.shape,
-                                   stack_shape=tuple(K) + frame.stack_shape, masks=masks)
+                                   stack_shape=tuple(K) + frame.stack_shape, masks=masks, zero_padding=False)
 
 
 _HETERO = [((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)),     # two models of DIFFERENT frame ranks (rank-sweep),
@@ -103,8 +106,8 @@ def _corrupt(obj, scale=1e3):
 
 
 def _expected_doubled_masks(frame):
-    """Independently build the doubled (tucker_edge_mask, tt_edge_mask) from the BASE ranks + the paper
-    rule (eqs 50-53) -- a different derivation than utv_to_ut3's concat, so the comparison is
+    """Independently build the doubled (tucker_edge_mask, tt_edge_mask) from the BASE ranks + the block
+    rule of the doubled-rank cores -- a different derivation than utv_to_ut3's concat, so the comparison is
     non-circular. Tucker = prefix-pair [down | up]; TT bond = [R-block | L-block] with honest boundaries
     (R0=0, Ri=right_rank_i; Ld=0, Li=left_rank_i)."""
     nD, nU, rL, rR = frame.nD, frame.nU, frame.rL, frame.rR
@@ -223,7 +226,7 @@ class TestVectorSpace(unittest.TestCase):
     def test_same_frame_ignores_padding(self):
         # review H5-5: the same-frame guard compares REAL (masked) content only -- two frames identical
         # up to don't-care padding are the same frame, so tangent arithmetic between them works.
-        import t3toolbox.backend.ufv_masking as ufv_masking
+        import t3toolbox.backend.algebra.ufv_masking as ufv_masking
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
         ones = tuple(np.ones_like(c) for c in B.data[:4])
@@ -570,7 +573,7 @@ class TestStackUnstack(unittest.TestCase):
     def test_stack_frame_jax_supercores_host_masks(self):
         us, _ = _hetero_tangents()
         stacked = ut3m.UT3Tangent.stack_frame([t.to_jax() for t in us])
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         self.assertTrue(stacked.contains_jax)
         self.assertTrue(all(common.is_jax_ndarray(sc) for sc in stacked.variations.supercores))
         self.assertTrue(all(common.is_numpy_ndarray(m) for m in stacked.variations.masks.data))
@@ -649,7 +652,7 @@ class TestDoubledRankToDense(unittest.TestCase):
                                        np.asarray(B.down_ranks) + np.asarray(B.up_ranks)))
 
     def test_d1_not_implemented(self):
-        import t3toolbox.backend.utv_operations as utv_operations
+        import t3toolbox.backend.algebra.utv_operations as utv_operations
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
         # call the backend with a faked d=1 by slicing to one core is fragile; instead assert the guard
         # message is reachable through a genuine d=1 build path is out of scope -- check the guard directly.
@@ -678,10 +681,10 @@ def _wrap_ut3(data):
 class TestExactMasks(unittest.TestCase):
     """3b-4c (B): assert EXACT output masks (not just dense), so a too-permissive mask (phantom rank) is
     caught -- the bug class our dense-on-clean-padding tests are blind to. Expected masks are derived
-    independently (frame ranks + the paper rule), so the comparison is non-circular."""
+    independently (frame ranks + the block rule), so the comparison is non-circular."""
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.utv_operations as utv_operations
+        import t3toolbox.backend.algebra.utv_operations as utv_operations
         self.utv_operations = utv_operations
 
     def test_doubled_masks(self):
@@ -749,7 +752,7 @@ class TestGarbageInputRobustness(unittest.TestCase):
     mask that leaks the garbage."""
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.utv_operations as utv_operations
+        import t3toolbox.backend.algebra.utv_operations as utv_operations
         self.utv_operations = utv_operations
 
     def _bv(self, ss, K, fp):
@@ -808,8 +811,8 @@ class TestRetract(unittest.TestCase):
     verified per stack element against the ragged tv_operations.tv_retract."""
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.utv_operations as utv_operations
-        import t3toolbox.backend.tv_operations as tops
+        import t3toolbox.backend.algebra.utv_operations as utv_operations
+        import t3toolbox.backend.algebra.tv_operations as tops
         self.utv_operations, self.tops = utv_operations, tops
 
     def _check(self, v):
@@ -866,11 +869,11 @@ def _wrap_var(vd):
 
 class TestGauge(unittest.TestCase):
     """3b-3: the gauge layer -- orthogonal / oblique gauge projection + gauge_residual / is_gauged,
-    verified against the ragged tv_operations (conditions (48)-(49), Appendix A.3)."""
+    verified against the ragged tv_operations."""
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.utv_operations as utv_operations
-        import t3toolbox.backend.tv_operations as tops
+        import t3toolbox.backend.algebra.utv_operations as utv_operations
+        import t3toolbox.backend.algebra.tv_operations as tops
         self.utv_operations, self.tops = utv_operations, tops
 
     def _gauged_tangent(self, v, which):  # apply a backend gauge projection -> a new UT3Tangent
@@ -962,8 +965,8 @@ class TestProjectOntoTangent(unittest.TestCase):
     at an orthogonal frame), verified per element against ragged tv_project_t3_onto_tangent_space."""
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.utv_operations as utv_operations
-        import t3toolbox.backend.tv_operations as tops
+        import t3toolbox.backend.algebra.utv_operations as utv_operations
+        import t3toolbox.backend.algebra.tv_operations as tops
         self.utv_operations, self.tops = utv_operations, tops
 
     def _check_pair(self, p, x):  # p, x: ragged TuckerTensorTrains (same shape); project x onto tangent at p's frame
@@ -1270,8 +1273,58 @@ class TestUniformCorewiseGeometry(unittest.TestCase):
                 self.assertTrue(np.array_equal(cb.masks.frame_right_mask, ttm))
 
     def test_project_is_identity(self):
-        v = _make_corewise_tangent()
-        self.assertIs(self.C.project(v), v)
+        """The identity on the real slots, at the SAME frame object."""
+        frame = _make_corewise_tangent().frame
+        v = ut3m.UT3Tangent(frame, ut3m._randn_variations_at(frame, ()))   # the raw draw: junk in the padding
+        p = self.C.project(v)
+        self.assertIs(p.frame, v.frame)
+        real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, v.variations.data[:2],
+                                            v.variations.data[2:])
+        for a, b, r in zip(p.variations.data[:2], v.variations.data[:2], real):
+            self.assertTrue(np.array_equal(a[r], b[r]))
+
+    def test_randn_zero_padding_keyword(self):
+        """randn / randn_like of the uniform geometries (plain and shared): by default the padding is exactly zero;
+        with zero_padding=False it is the raw draw's (_randn_variations_at, the same seed); the real slots are
+        identical in both (for the manifold, the gauged values); the frame is the given object. Ranks vary over
+        C = (2,); the tangent stack is K = (3,)."""
+        np.random.seed(0)
+        x = ut3.UniformTuckerTensorTrain.randn((6, 6, 7), np.array([[3, 3], [3, 3], [2, 3]]),
+                                               np.array([[1, 1], [2, 3], [2, 3], [1, 1]]), stack_shape=(2,))
+        K = (3,)
+        geoms = {'manifold': ut3m.UNIFORM_MANIFOLD, 'corewise': ut3m.UNIFORM_COREWISE,
+                 'shared manifold': sg.shared(ut3m.UNIFORM_MANIFOLD, (0, 0, 1)),
+                 'shared corewise': sg.shared(ut3m.UNIFORM_COREWISE, (0, 0, 1))}
+        for gname, geom in geoms.items():
+            frame = geom.frame(x)
+            at = geom.randn(frame, stack_shape=K)
+            makes = {'randn': lambda **kw: geom.randn(frame, stack_shape=K, **kw),
+                     'randn_like': lambda **kw: geom.randn_like(at, **kw)}
+            for fname, make in makes.items():
+                with self.subTest(geometry=gname, function=fname):
+                    np.random.seed(7); raw = ut3m._randn_variations_at(frame, K)
+                    np.random.seed(7); clean = make()
+                    np.random.seed(7); junk = make(zero_padding=False)
+                    self.assertIs(clean.frame, frame)
+                    self.assertIs(junk.frame, frame)
+                    self.assertEqual(junk.stack_shape, K + (2,))
+                    real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks,
+                                                        clean.variations.data[:2], clean.variations.data[2:])
+                    self.assertFalse(all(m.all() for m in real))                 # there is padding
+                    if geom is ut3m.UNIFORM_MANIFOLD:                             # the gauged values
+                        want = geom.project(ut3m.UT3Tangent(frame, raw)).variations.data[:2]
+                        self.assertTrue(bool(junk.is_gauged().all()))
+                    elif geom is ut3m.UNIFORM_COREWISE:                           # the raw draw itself
+                        want = raw.data[:2]
+                    else:
+                        want = clean.variations.data[:2]
+                    for c, j, r, w, m in zip(clean.variations.data[:2], junk.variations.data[:2], raw.data[:2],
+                                             want, real):
+                        self.assertTrue(np.array_equal(c[m], j[m]))              # the real slots: identical
+                        self.assertTrue(np.array_equal(j[m], np.asarray(w)[m]))
+                        self.assertTrue(np.all(c[~m] == 0))                      # default: zero padding
+                        self.assertTrue(np.array_equal(j[~m], r[~m]))            # False: the raw draw's padding
+                        self.assertTrue(np.any(j[~m] != 0))
 
     def test_inner_and_norm(self):
         for ss, K, fp in _CONFIGS:
@@ -1343,7 +1396,7 @@ def _utv_gauge_residual_b6ad78b(frame_data, variations_data):
     """Reference implementation: the pre-S7b ``utv_gauge_residual`` body (b6ad78b, numpy branch). The
     ``scale=None`` path must match it to roundoff (bitwise at S7b, checked once out-of-tree; a permanent bitwise
     test would pin the float summation order and fail on any harmless refactor)."""
-    import t3toolbox.backend.ufv_masking as ufv_masking
+    import t3toolbox.backend.algebra.ufv_masking as ufv_masking
     down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
     tkv, ttv = ufv_masking.ufv_apply_variations_masks(variations_data)
     xnp = np
@@ -1518,7 +1571,7 @@ class TestUniformGaugeOperandScale(unittest.TestCase):
 
 
 def _ragged_leaf_with_scale(t, scale):  # a ragged leaf's backend residual at an explicit operand scale
-    import t3toolbox.backend.tv_operations as tv_operations
+    import t3toolbox.backend.algebra.tv_operations as tv_operations
     return float(tv_operations.tv_gauge_residual(t.frame.data, t.variations.data, scale=scale))
 
 

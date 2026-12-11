@@ -1,0 +1,15 @@
+typ.Any in the signatures K1 touched (k1/any_table.py, base 569baaa6): 12
+| module | signature | new/changed | parameter | annotation |
+|---|---|---|---|---|
+| `backend/fitting.py` | `_take_data_space` | changed | `value` | `typ.Any` |
+| `backend/fitting.py` | `_take_data_space` | changed | `return` | `typ.Any` |
+| `backend/probing.py` | `_require_per_mode` | new | `value` | `typ.Any` |
+| `backend/sampling_variables.py` | `_read_setting` | changed | `held_Jp` | `typ.Any` |
+| `backend/sampling_variables.py` | `_data_space_arrays` | changed | `value` | `typ.Any` |
+| `backend/sampling_variables.py` | `_check_form` | changed | `value` | `typ.Any` |
+| `backend/sampling_variables.py` | `_check_form` | changed | `expected` | `typ.Any` |
+| `backend/sampling_variables.py` | `sampling_variables` | changed | `y` | `typ.Optional[typ.Any]` |
+| `backend/sampling_variables.py` | `sampling_variables` | changed | `full_weight` | `typ.Optional[typ.Any]` |
+| `backend/sampling_variables.py` | `sampling_variables` | changed | `return` | `typ.Tuple[typ.Any, ...]` |
+| `backend/uniform_fitting.py` | `pack_sample` | changed | `sample` | `typ.Any` |
+| `backend/uniform_fitting.py` | `pack_sample` | changed | `return` | `typ.Any` |

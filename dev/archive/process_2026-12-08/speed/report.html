@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test and docs build times: measurements and options</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Test and docs build times: measurements and options</h1>
+<p class="meta">For Nick. 2026-12-07, written overnight. Everything here was measured on your laptop unless marked as an estimate. Nothing in the repository was changed; the data and prototypes are in <code>dev/process/speed/</code>, untracked.</p>
+
+<p class="ask"><strong>What I need from you:</strong> a yes, no or later on each row of the table "Decisions", near the end. The first three rows are the ones that matter.</p>
+
+<h2>Summary</h2>
+<p>A full local gate takes 61 minutes today: the suite 37, the examples 11, the docs build 11, the doctests 2. Three changes that alter no test bring the suite from 37 minutes to 14, and a docs check that writes no HTML takes 1 minute in place of 11. With a fast tier for slices, the check after a small change would take about 6 minutes, and the full gate before a larger arc about 25 to 30. Reducing individual tests, which you asked me to look at, turned out to be the smallest lever: the measured reductions save about 3% of the suite.</p>
+
+<table>
+<thead><tr><th>Gate</th><th>Today</th><th>With the first three recommendations</th></tr></thead>
+<tbody>
+<tr><td>After a slice: fast tier, docs check, doctests</td><td>no such gate; the full one is 61 min</td><td>about 6 min (3.4 + 1.0 + 1.7)</td></tr>
+<tr><td>Before an arc: whole suite, doctests, examples, HTML build</td><td>61 min</td><td>about 31 min (13.7 + 1.7 + 11.2 + 4.6); about 26 if the examples run four at a time (estimate)</td></tr>
+<tr><td>The first run after the cache is cleared or a base function changes</td><td></td><td>the suite takes 25 min once, then 14</td></tr>
+</tbody>
+</table>
+
+<h2>Where the time goes</h2>
+
+<h3>The suite, by kind of test</h3>
+<p>One run recorded the time of each of the 2,087 tests. I sorted the 400 slowest, which hold 97% of the time, by what their code does; the shares are approximate to a few points.</p>
+<table>
+<thead><tr><th>Kind of test</th><th>Share of suite time</th><th>Tests</th></tr></thead>
+<tbody>
+<tr><td>Jit checks of single functions: a loop over cases, a compile for each</td><td>35%</td><td>102</td></tr>
+<tr><td>An optimizer or alignment loop run under jax</td><td>24%</td><td>29</td></tr>
+<tr><td>An optimizer run in numpy</td><td>12%</td><td>93</td></tr>
+<tr><td>Dense oracle sweeps</td><td>10%</td><td>5</td></tr>
+<tr><td>The dense reference definitions</td><td>5%</td><td>31</td></tr>
+<tr><td>Other numpy tests among the 400 slowest</td><td>12%</td><td>140</td></tr>
+<tr><td>The remaining 1,687 tests</td><td>3%</td><td>1,687</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Fact</th><th>Number</th></tr></thead>
+<tbody>
+<tr><td><code>tests/test_dispatch.py</code> alone</td><td>50% of the suite's time</td></tr>
+<tr><td>The 100 slowest tests (5% of the tests)</td><td>77% of the time</td></tr>
+<tr><td>The 119 tests that take 10 s or more</td><td>81% of the time</td></tr>
+<tr><td>Compiled programs written by 19 dispatch tests</td><td>2,677, about 140 per test</td></tr>
+</tbody>
+</table>
+
+<h3>Memory</h3>
+<table>
+<thead><tr><th>Measurement</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Memory held per jitted function</td><td>about 2.5 MB compiled, about 1.9 MB traced only. On disk a program is about 3 KB.</td></tr>
+<tr><td>Is it transient or permanent?</td><td>Permanent: jax keeps every traced function in its caches for the life of the process. <code>gc.collect()</code> frees nothing.</td></tr>
+<tr><td>Can it be released?</td><td>Yes. <code>jax.clear_caches()</code> followed by returning freed memory to the system brought a process from 543 MB back to 280 MB.</td></tr>
+<tr><td>A suite worker today</td><td>climbs to about 4 GB and stays there; two workers leave 3.1 GB available</td></tr>
+<tr><td>The same 19 dispatch tests, caches released after each test</td><td>peak 1.3 GB in place of 3.0 GB</td></tr>
+</tbody>
+</table>
+
+<h3>The docs build</h3>
+<table>
+<thead><tr><th>Measurement</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Pages</td><td>1,349, of which 74 are written by hand; the rest are API pages, one per function and method</td></tr>
+<tr><td>Reading all the sources</td><td>about 30 s</td></tr>
+<tr><td>Writing the HTML</td><td>the other 11 min: about half a second per page</td></tr>
+<tr><td>A rebuild with nothing changed</td><td>re-reads 1,276 pages and re-writes 1,279. The API tool regenerates its source files on every run, so Sphinx treats them all as changed.</td></tr>
+</tbody>
+</table>
+
+<h3>The machine</h3>
+<p>It reports 8 processors, but they are 4 physical cores with two threads each. That sets a floor: 4, 6 and 8 workers all finish the suite in 13 to 14 minutes.</p>
+
+<h2>What I measured for each option</h2>
+
+<h3>The suite</h3>
+<p>Every run below passed all 2,080 tests. "Released" means jax's caches are cleared after a test; "cache" is jax's on-disk compilation cache.</p>
+<table>
+<thead><tr><th>Setup</th><th>Time</th><th>Least memory available</th></tr></thead>
+<tbody>
+<tr><td>Today: 2 workers</td><td>37.0 min</td><td>3.1 GB</td></tr>
+<tr><td>4 workers, released after every test, cache empty</td><td>24.7 min</td><td>8.1 GB</td></tr>
+<tr><td>6 workers, released after every test, cache warm</td><td>15.6 min</td><td>7.9 GB</td></tr>
+<tr><td>8 workers each pinned to a core, released after every test, cache warm</td><td>14.3 min</td><td>7.0 GB</td></tr>
+<tr><td>The same with the work-stealing scheduler</td><td>12.8 min</td><td>3.4 GB</td></tr>
+<tr><td>6 workers, released above 1.5 GB, cache warm, work stealing</td><td>13.4 min</td><td>5.0 GB</td></tr>
+<tr><td><strong>4 workers, released above 1.5 GB, cache warm, work stealing</strong></td><td><strong>13.7 min</strong></td><td><strong>6.2 GB</strong></td></tr>
+<tr><td>Fast tier only (the 1,961 tests under 10 s), same settings</td><td>3.4 min</td><td>9.4 GB</td></tr>
+</tbody>
+</table>
+
+<h3>The dispatch tests</h3>
+<table>
+<thead><tr><th>Experiment</th><th>Without</th><th>With</th></tr></thead>
+<tbody>
+<tr><td>On-disk cache, 19 dispatch tests</td><td>320 s</td><td>119 s once warm</td></tr>
+<tr><td>Tracing without compiling, the 17 tests that use only the two helpers, no cache</td><td>120 s</td><td>64 s</td></tr>
+<tr><td>The same with the cache warm</td><td>43 s</td><td>21 s</td></tr>
+<tr><td>Lower compiler optimization (two XLA flags), six compiles</td><td>9.7 s</td><td>7.1 s, and float32 numbers move in the fifth digit</td></tr>
+</tbody>
+</table>
+
+<h3>The docs build</h3>
+<table>
+<thead><tr><th>Build</th><th>Time</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>HTML, one process (today)</td><td>11.4 min</td><td></td></tr>
+<tr><td>HTML, 4 processes (<code>-j 4</code>)</td><td>4.6 min</td><td>no warnings</td></tr>
+<tr><td>No-HTML check (<code>-b dummy</code>): reads and resolves everything, writes nothing</td><td>57 s</td><td>It caught both broken links I planted: a page link to a missing heading and an API link to a missing function.</td></tr>
+</tbody>
+</table>
+
+<h3>Reductions to the optimizer tests</h3>
+<p>A survey read the 83 slowest optimizer tests and proposed reductions; an implementer then tried the best ones on a scratch copy, timed each test alone, and checked that each reduced test still fails on a deliberate break. Details are in <code>dev/process/speed/data/optimizer_reductions.md</code>, and the changes as a patch beside it.</p>
+<table>
+<thead><tr><th>Tests</th><th>Before</th><th>After</th><th>What changed</th><th>What is lost</th></tr></thead>
+<tbody>
+<tr><td>Frontend exact-Newton twins (7 tests)</td><td>62 s</td><td>21 s</td><td>The frontend is compared with the backend over 3 rows, not to convergence; the Gauss-Newton run is capped where the inequality "exact needs fewer steps" is already decided.</td><td>A keyword whose effect starts after row 3 is not seen by these twins. It is still caught by two other tests. Twins of 8 rows catch it directly, at 11 s more.</td></tr>
+<tr><td>Switch identities (2 tests)</td><td>49 s</td><td>21 s</td><td>One case at 8 rows, the other six at 3.</td><td>Long runs on six cases.</td></tr>
+<tr><td>Stochastic adapters (3 tests)</td><td>24 s</td><td>7 s</td><td>Fewer steps; the claims are unchanged.</td><td>Margin: one check now passes with less room.</td></tr>
+<tr><td>The optimizer sweep (1 test)</td><td>116 s</td><td>34 s</td><td>A covering design of 27 configurations in place of the rule's 77. The test now asserts that every pair of settings is covered.</td><td>Nothing: the old rule missed 6 pairs, and a planted fault at <code>d = 2</code> on a corewise geometry is caught by the new design and missed by the old.</td></tr>
+<tr><td><code>test_newton_cg_keywords</code></td><td>60 s</td><td>54 s</td><td>One row; only row 0 was compared.</td><td>Nothing.</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>310 s</strong></td><td><strong>137 s</strong></td><td></td><td></td></tr>
+</tbody>
+</table>
+<p>That is 173 seconds of test time, about 3% of the suite, or under a minute of waiting on 4 workers. Three proposals did not hold up when measured and were dropped. The survey also found that the jax optimizer tests are bound by compiling, not by run length, so shortening them saves little; the cache is their remedy.</p>
+
+<h3>Choosing tests by what a change touches</h3>
+<table>
+<thead><tr><th>Approach</th><th>Finding</th></tr></thead>
+<tbody>
+<tr><td>By imports: run the test files that import the changed module</td><td>A change to a typical module selects 81% of the suite's time, because nearly every test file imports the frontend. Only 2 of 64 modules select under half.</td></tr>
+<tr><td>By coverage (<code>pytest-testmon</code>): record which tests execute which lines</td><td>Not tried. It needs Python's <code>sqlite3</code>, and <code>import sqlite3</code> fails in the <code>t3toolbox</code> environment (a library mismatch). It works in the <code>tttt</code> environment.</td></tr>
+<tr><td>A fixed fast tier</td><td>The tests under 10 s run in 3.4 minutes.</td></tr>
+</tbody>
+</table>
+
+<h2>Recommendations</h2>
+
+<h3>1. The suite: an on-disk compile cache, memory released above a limit, 4 workers</h3>
+<table>
+<thead><tr><th>Aspect</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td>What it does</td><td>jax saves each compiled program to a folder and reuses it on later runs. A fixture in <code>tests/conftest.py</code> clears jax's in-memory caches after a test when the worker holds more than 1.5 GB. The suite then fits on 4 workers with work stealing.</td></tr>
+<tr><td>Gain</td><td>37 min to 13.7 min. No test is changed.</td></tr>
+<tr><td>What it changes</td><td>About 15 lines in <code>tests/conftest.py</code> (prototype: <code>dev/process/speed/prototypes/releasejax_limit_plugin.py</code>); three environment variables and <code>-n 4 --dist worksteal</code> in the gate script.</td></tr>
+<tr><td>Pros</td><td>The dispatch rule is still checked on every run, because every run still traces. Coverage is identical. More memory is left free than today (6.2 GB against 3.1 GB).</td></tr>
+<tr><td>Cons</td><td>The first run, and any run after a change to something everything uses (such as <code>contract</code>) or a new jax version, pays in full: 25 minutes on 4 workers. The cache is a folder of about 130 MB that grows; jax can cap it. The folder's path is part of the key, so it must stay fixed. A program that closes over data is keyed by that data, so tests run in a different order from their file's can miss. The memory release uses a Linux call, guarded so that other systems skip it.</td></tr>
+<tr><td>Not measured</td><td>CI. GitHub's runners could keep the cache between runs, which should shorten the 19 to 25 minutes there; that is a separate change.</td></tr>
+</tbody>
+</table>
+
+<h3>2. The docs: a no-HTML check for slices, 4 processes for the full build</h3>
+<table>
+<thead><tr><th>Aspect</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td>What it does</td><td>A new gate step runs Sphinx with the builder that reads and resolves every page and writes nothing. The full HTML build stays for arcs, on 4 processes.</td></tr>
+<tr><td>Gain</td><td>11.4 min to 57 s for the check; 11.4 min to 4.6 min for the full build.</td></tr>
+<tr><td>What it changes</td><td>One step added to the gate script and <code>-j 4</code> on the existing one.</td></tr>
+<tr><td>Pros</td><td>It finds what the build has been failing on in practice: broken page links, broken API links, duplicate descriptions. CI still builds the HTML on every push.</td></tr>
+<tr><td>Cons</td><td>A problem that only appears while writing HTML (a template or theme error) is not seen until the full build or CI.</td></tr>
+<tr><td>Why not incremental rebuilds</td><td>They would need the API tool stopped from regenerating its files, and the check is now cheap enough that the gain is small.</td></tr>
+</tbody>
+</table>
+
+<h3>3. Two gates: a fast tier after a slice, everything before an arc</h3>
+<table>
+<thead><tr><th>Aspect</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td>What it does</td><td>After a slice: the tests under 10 s, the tests the slice touches, the docs check and the doctests. Before an arc, and in CI on every push: everything.</td></tr>
+<tr><td>Gain</td><td>About 6 minutes after a slice.</td></tr>
+<tr><td>What it changes</td><td>A way to name the 119 slow tests. The simplest is a list file regenerated from recorded times (prototype: <code>skipslow_plugin.py</code> and <code>data/slow_tests_10s.txt</code>); a marker on each test is the alternative.</td></tr>
+<tr><td>Pros</td><td>It matches how you described wanting to work. The fast tier is 94% of the tests. CI is the backstop: it runs the whole suite on every push without waiting on the laptop.</td></tr>
+<tr><td>Cons</td><td>A slice can break a slow test and not learn of it until CI or the arc gate. The slow tests are where the jit and optimizer checks live, so a slice in those areas should run the relevant slow tests by hand. The list needs regenerating now and then.</td></tr>
+</tbody>
+</table>
+
+<h3>4. Smaller levers</h3>
+<table>
+<thead><tr><th>Option</th><th>Gain</th><th>Pros</th><th>Cons</th></tr></thead>
+<tbody>
+<tr><td>Apply the measured reductions to the optimizer tests</td><td>173 s of test time, about 3%</td><td>The optimizer sweep gains coverage as well as speed. Each change was checked against a deliberate break.</td><td>It changes 15 tests, which you would want to read. Two of the changes trade margin or late-row coverage for time.</td></tr>
+<tr><td>Trace without compiling in the two dispatch helpers</td><td>about 2% of the suite</td><td>Halves those tests even on a cold cache. The dispatch rule is checked exactly as now.</td><td>Those tests no longer prove the program compiles and runs. Only 17 tests use the helpers alone; the rest call <code>jax.jit</code> directly.</td></tr>
+<tr><td>Run the examples four at a time</td><td>11.2 min to about 5.5 (estimate; one example takes 5.2 min)</td><td>No example changes.</td><td>Not measured. Output from parallel examples needs collecting per example, which the gate already does.</td></tr>
+</tbody>
+</table>
+
+<h3>5. What I would not do</h3>
+<table>
+<thead><tr><th>Option</th><th>Why not</th></tr></thead>
+<tbody>
+<tr><td>More than 4 workers, or pinning workers to cores</td><td>No faster on 4 physical cores, and less memory to spare. Eight workers with work stealing left 3.4 GB.</td></tr>
+<tr><td>Releasing jax's caches after every test</td><td>It works, but some tests then re-trace what they share and take twice as long. Releasing above a limit gives the same memory bound without that.</td></tr>
+<tr><td>Choosing tests by imports</td><td>It selects 81% of the suite for a typical change.</td></tr>
+<tr><td>Lower compiler optimization for tests</td><td>A quarter off compile time only, and the numbers move.</td></tr>
+<tr><td>jax's transfer guard as a dispatch check</td><td>It fires on the host masks, which the uniform layer mixes into jax arrays by design.</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions</h2>
+<table>
+<thead><tr><th>#</th><th>Decision</th><th>My recommendation</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Turn on the on-disk cache and the memory release, and run the suite on 4 workers with work stealing?</td><td>Yes. It is the largest gain and changes no test.</td><td>Small: one fixture and a few flags.</td></tr>
+<tr><td>2</td><td>Add the no-HTML docs check to the gate, and build HTML on 4 processes?</td><td>Yes.</td><td>Small.</td></tr>
+<tr><td>3</td><td>Adopt the two gates, with the fast tier defined by a list of slow tests?</td><td>Yes, with the list file. A marker on each test is tidier but touches 119 tests.</td><td>Small for the list; larger for markers.</td></tr>
+<tr><td>4</td><td>Apply the reductions to the optimizer tests?</td><td>The optimizer sweep, yes: it is faster and covers more. The others are your call; they save little.</td><td>Small: one patch.</td></tr>
+<tr><td>5</td><td>Trace-only dispatch helpers?</td><td>Later, if at all.</td><td>Small.</td></tr>
+<tr><td>6</td><td>Repair <code>sqlite3</code> in the <code>t3toolbox</code> environment so that selection by coverage can be tried?</td><td>Low priority. The fast tier covers most of the need.</td><td>It is your environment; I have not touched it.</td></tr>
+<tr><td>7</td><td>Move the full exact-Hessian and model sweeps to the slower tier?</td><td>No change proposed. It would reverse your ruling of 2026-08-25, and with the two gates those sweeps already run only before an arc and in CI.</td><td></td></tr>
+</tbody>
+</table>
+
+<h2>What was not measured</h2>
+<table>
+<thead><tr><th>Item</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>The suite from an empty cache with the recommended settings</td><td>The 24.7 minutes was measured with caches released after every test and the default scheduler; the recommended settings should be a little faster.</td></tr>
+<tr><td>How often the cache misses in real work</td><td>The gain depends on how much of the library a change invalidates. Over four full runs with different schedules it grew by about 1%.</td></tr>
+<tr><td>The older environment (Python 3.9, jax 0.4.30)</td><td>All runs were on the newer one. The on-disk cache exists in jax 0.4.30, but I have not tried it there.</td></tr>
+<tr><td>The examples in parallel, and CI with a kept cache</td><td>Both are estimates here.</td></tr>
+</tbody>
+</table>
+
+<h2>Where things are</h2>
+<table>
+<thead><tr><th>Path under <code>dev/process/speed/</code></th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>report.html</code></td><td>this page</td></tr>
+<tr><td><code>data/profile.json</code>, <code>data/suite_junit_baseline.xml.gz</code></td><td>the time of every test in the baseline run</td></tr>
+<tr><td><code>data/final_results.txt</code>, <code>dispatch_results.txt</code>, <code>trace_results.txt</code>, <code>sphinx_results.txt</code></td><td>the raw results of the runs</td></tr>
+<tr><td><code>data/optimizer_survey.md</code>, <code>optimizer_reductions.md</code>, <code>optimizer_reductions.patch</code></td><td>the survey of the optimizer tests, the measured reductions, and the patch</td></tr>
+<tr><td><code>data/slow_tests_10s.txt</code></td><td>the 119 tests that took 10 s or more</td></tr>
+<tr><td><code>prototypes/</code></td><td>the pytest plugins used in the runs (release above a limit, release after every test, pin to a core, skip the slow list) and the scripts that ran and timed them</td></tr>
+</tbody>
+</table>
+
+
+<h2>Addendum, 2026-12-07 midday: what was applied, and the trial of selection by coverage</h2>
+
+<h3>Applied to the working tree (not committed)</h3>
+<table>
+<thead><tr><th>File</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td><code>tests/conftest.py</code></td><td>jax's on-disk cache, on by default locally in <code>~/.cache/t3toolbox-jax</code> and off under CI, trimmed to 300 MB when a session starts above 400 MB; jax's memory released after a test when the process is above 1.5 GB. Each has an environment variable to change or turn it off.</td></tr>
+<tr><td><code>dev/refactor/tools/run_gate.sh</code></td><td>Work stealing when <code>-n</code> is given; a new step <code>docs-check</code>; the HTML build on 3 processes (the machine's cap).</td></tr>
+<tr><td><code>tests/test_oracle_sweep.py</code></td><td>The optimizer sweep's always-on subset is a covering design of 27 configurations; the test asserts every pair is covered. The full matrix in the slow tier is unchanged.</td></tr>
+</tbody>
+</table>
+
+<h3>The gate with these settings</h3>
+<table>
+<thead><tr><th>Step</th><th>Before</th><th>First run (cache empty)</th><th>Later runs</th></tr></thead>
+<tbody>
+<tr><td>Suite, 4 workers</td><td>37.0 min</td><td>23.5 min</td><td>13.6 min</td></tr>
+<tr><td>Docs check (new)</td><td></td><td>56 s</td><td>56 s</td></tr>
+<tr><td>HTML build, 3 processes</td><td>11.4 min</td><td>6.5 min</td><td>6.5 min</td></tr>
+<tr><td>Examples</td><td>11.2 min</td><td>11.5 min</td><td>11.5 min</td></tr>
+<tr><td>Doctests</td><td>1.7 min</td><td>1.8 min</td><td>1.8 min</td></tr>
+</tbody>
+</table>
+<p>Every step passed. The cache folder holds 120 MB after two runs. Least memory available during the suite: 4.9 GB, against 3.1 GB before.</p>
+
+<h3>Selection by coverage (<code>pytest-testmon</code>)</h3>
+<p>The environment's <code>sqlite3</code> was repaired by re-linking its own <code>sqlite</code> package, whose library files were missing; nothing else in the environment changed. The tool was run from the scratch folder on a scratch copy of the repository.</p>
+<table>
+<thead><tr><th>Question</th><th>Finding</th></tr></thead>
+<tbody>
+<tr><td>How does it decide?</td><td>It cuts each file into blocks (each function body; the rest of the file), fingerprints each block's syntax tree, and records for each test the blocks whose lines it executed. A test is rerun when one of its blocks is gone.</td></tr>
+<tr><td>What triggers?</td><td>A body or docstring change selects the tests that ran that function. A signature change or a new function selects a few more. Comments, trailing signature comments and docs pages select nothing.</td></tr>
+<tr><td>Does it work with 4 workers?</td><td>Yes.</td></tr>
+<tr><td>What does recording cost?</td><td>26 minutes for the whole suite, once, with jax's caches cleared after every test so that each test traces what it uses. The record is 3 MB.</td></tr>
+<tr><td>Does it miss anything?</td><td>With a numerical fault planted in <code>pad_safe_svd</code>, 125 tests failed in a full run. The tool had selected 124 of them, jitted tests included. The one it missed, in <code>test_jax_absent.py</code>, runs the library in a separate process, which the tool cannot see. Six tests in the suite do that (five in that file, which take 6 s together, and one in <code>test_tucker_tensor_train.py</code>); they can simply always run.</td></tr>
+<tr><td>Do the docstring examples fit?</td><td>Yes. Run under the tool, a docstring edit selects the examples that execute that function.</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Sample change (one function's body)</th><th>Tests selected</th><th>Share of the suite's time</th></tr></thead>
+<tbody>
+<tr><td>One test</td><td>1</td><td>0%</td></tr>
+<tr><td><code>compute_continuation_ranks</code></td><td>23</td><td>0%</td></tr>
+<tr><td><code>t3weights_to_ut3weights</code></td><td>28</td><td>1%</td></tr>
+<tr><td><code>TuckerTensorTrain.t3svd</code></td><td>71</td><td>5%</td></tr>
+<tr><td>backend <code>newton_cg</code></td><td>172</td><td>30%</td></tr>
+<tr><td><code>t3_to_ut3</code></td><td>582</td><td>46%</td></tr>
+<tr><td><code>compute_minimal_ranks</code></td><td>300</td><td>47%</td></tr>
+<tr><td><code>pad_safe_svd</code></td><td>465</td><td>47%</td></tr>
+<tr><td><code>require_pads_cover</code> (the <code>from_t3</code> slice)</td><td>651</td><td>49%</td></tr>
+<tr><td><code>truncated_svd</code></td><td>956</td><td>64%</td></tr>
+<tr><td><code>mu_step</code></td><td>672</td><td>65%</td></tr>
+<tr><td><code>contract</code></td><td>851</td><td>85%</td></tr>
+</tbody>
+</table>
+<p>The selection loses nothing that ran the changed code, which the fast tier could not promise. Its saving depends on the change: almost everything for a leaf function, a frontend method or a test; about half for a function the core stands on, because the slow dispatch and optimizer tests each run through most of the core.</p>
+
+</main>
+</body>
+</html>

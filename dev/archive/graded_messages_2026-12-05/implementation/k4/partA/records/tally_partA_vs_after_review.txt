@@ -1,0 +1,12 @@
+baseline: 1976 nodes {'PASSED': 1970, 'SKIPPED': 5, 'SUBPASSED': 92034, 'XFAIL': 1}
+new:      1977 nodes {'PASSED': 1971, 'SKIPPED': 5, 'SUBPASSED': 92043, 'XFAIL': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_an_in_axes_that_does_not_match_meets_jax_s_own_error
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_vmap_reads_the_structure_and_a_real_rebuild_is_checked
+      baseline {'SUBPASSED': 6, 'PASSED': 1}
+      new      {'SUBPASSED': 12, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_where_it_enters_packed
+      baseline {'SUBPASSED': 3, 'PASSED': 1}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+3 nodes differ

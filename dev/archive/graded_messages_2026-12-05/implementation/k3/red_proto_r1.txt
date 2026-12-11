@@ -1,0 +1,482 @@
+red nodes: 220
+  index-array:engine             64
+  index-array:check_index        61
+  index-array:dense              43
+  index-array:one_hot            36
+  other                           8
+  message-regex                   3
+  data-container                  2
+  probe-y-array:engine            1
+  vectors-form                    1
+  held-array                      1
+per file:
+  tests/backend/test_curvature.py                                  18
+  tests/backend/test_optimizer_display.py                           2
+  tests/backend/test_optimizers.py                                  3
+  tests/backend/test_uniform_curvature.py                           7
+  tests/backend/test_uniform_fitting.py                             2
+  tests/test_block_sums.py                                          3
+  tests/test_data_preparation.py                                    1
+  tests/test_dispatch.py                                           13
+  tests/test_engine_data_space.py                                   7
+  tests/test_fitting.py                                            19
+  tests/test_frontend_sampling.py                                   8
+  tests/test_jax_absent.py                                          3
+  tests/test_jets.py                                                5
+  tests/test_least_squares_oracle.py                                8
+  tests/test_manifold.py                                            4
+  tests/test_optimizers_frontend.py                                 3
+  tests/test_oracle_data_space.py                                   7
+  tests/test_oracle_sweep.py                                        4
+  tests/test_packing.py                                             4
+  tests/test_sampling_definitions.py                               40
+  tests/test_sampling_entries.py                                    6
+  tests/test_sampling_functions.py                                 16
+  tests/test_sampling_graph.py                                      1
+  tests/test_sampling_stacks.py                                     4
+  tests/test_sampling_typed.py                                      3
+  tests/test_sampling_uniform.py                                    5
+  tests/test_transposes_typed.py                                    2
+  tests/test_tucker_tensor_train.py                                 7
+  tests/test_type_laws.py                                           1
+  tests/test_uniform_probing.py                                    14
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_against_a_finite_difference_of_the_one_hole  {'SUBFAILED': 6}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_against_the_block_sum_oracle  {'SUBFAILED': 38}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_residual_weights  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_stacked_equals_per_element  {'SUBFAILED': 6}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_symmetry  {'SUBFAILED': 12}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_uniform_supercores  {'SUBFAILED': 36}  index-array:engine
+      TypeError: PROTO t3_probe_corewise_hessian: a ragged function; got a uniform object (call ut3_probe_corewise_hessian)
+tests/backend/test_optimizers.py::TestOracleSeam::test_a_query_given_the_models_held_runs_no_plain_sweep  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_corewise_is_the_plain_hessian  {'SUBFAILED': 8}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_normal_curvature_annihilates_a_lifted_vertical_direction  {'SUBFAILED': 6}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_quadratic_form_is_the_second_derivative_along_the_retraction  {'SUBFAILED': 20}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_symmetry_and_stacks  {'SUBFAILED': 6}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_the_curvature_block_is_the_oracles_Kp_at_the_weighted_residual  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_corewise_is_the_plain_hessian  {'SUBFAILED': 8}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_normal_curvature_annihilates_a_lifted_vertical_direction  {'SUBFAILED': 6}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_quadratic_form_is_the_second_derivative_along_the_retraction  {'SUBFAILED': 20}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_shared_subcase  {'SUBFAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_symmetry_and_stacks  {'SUBFAILED': 6}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_the_curvature_block_is_the_oracles_Kp_at_the_weighted_residual  {'SUBFAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_curvature.py::TestRequiredSixthOperation::test_every_layout_builds_an_exact_model  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_records_in_the_weights_shape  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_the_errors_against_dense_residuals  {'SUBFAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_derivative_data  {'SUBFAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_model_matches_dense_ground_truth  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_uniform_fitting.py::TestUniformProblem::test_derivative_kinds_match_ragged  {'SUBFAILED': 4}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_uniform_fitting.py::TestUniformProblem::test_plain_kinds_match_ragged  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_block_sums.py::TestAgainstDenseSums::test_engine_and_oracle  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_block_sums.py::TestNoWeight::test_none_ones_and_blocks_of_ones_are_the_sum_of_squares  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_block_sums.py::TestTheScale::test_a_drawn_batch  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsTwoHole::test_per_element_vs_ragged  {'SUBFAILED': 20}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_every_exact_action_per_element  {'SUBFAILED': 28}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_garbage_in_the_frame_padding  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_shared_uniform_subcase  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/backend/test_uniform_curvature.py::TestUniformDerivativeKindsExactLocalModel::test_every_exact_action_per_element  {'SUBFAILED': 28}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_uniform_curvature.py::TestUniformDerivativeKindsExactLocalModel::test_garbage_in_the_frame_padding  {'SUBFAILED': 4}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/backend/test_uniform_curvature.py::TestUniformDerivativeKindsExactLocalModel::test_shared_uniform_subcase  {'SUBFAILED': 4}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_data_preparation.py::TestEqualizing::test_the_block_norms_have_the_block_shape  {'SUBFAILED': 6}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_dispatch.py::TestDispatch::test_jit_dense_sampling_functions  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO dense_entries: the index is a tuple; pass tuple(index)
+tests/test_dispatch.py::TestDispatch::test_jit_derivative_kind_two_holes  {'SUBFAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tangent  {'SUBFAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tensor_train  {'SUBFAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes  {'SUBFAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises  {'SUBFAILED': 24}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_frontend_sampling.py::TestTheChecks::test_entries_takes_no_order_and_converts_a_nested_list  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_symmetric  {'SUBFAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_the_derivative_of_the_transpose_by_an_exact_polynomial_fit  {'SUBFAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default  {'SUBFAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_jets_the_checkers_and_data_preparation_run_without_jax  {'FAILED': 2}  message-regex
+      AssertionError: 'JAX_ABSENT_OK' not found in '' : Traceback (most recent call last):
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_the_sampling_definitions_and_the_dense_functions_run_without_jax  {'FAILED': 2}  message-regex
+      AssertionError: 'JAX_ABSENT_OK' not found in '' : Traceback (most recent call last):
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_the_sampling_engine_and_held_variables_run_without_jax  {'FAILED': 2}  message-regex
+      AssertionError: 'JAX_ABSENT_OK' not found in '' : Traceback (most recent call last):
+tests/test_dispatch.py::TestDispatch::test_jit_fitting  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_dispatch.py::TestDispatch::test_jit_input_jet_helpers  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_jets.py::TestCheckers::test_check_data_passes_size_1_C_axes_and_refuses_every_other_size_1_axis  {'SUBFAILED': 2}  data-container
+      TypeError: PROTO _check_against_z: the data y of the probe kind read mode by mode is a tuple or a list of d arrays; got one array (packing.unpack_vectors)
+tests/test_jets.py::TestCheckers::test_check_data_raises_on_each_wrong_y  {'FAILED': 2}  data-container
+      TypeError: PROTO _check_against_z: the data y of the probe kind read mode by mode is a tuple or a list of d arrays; got one array (packing.unpack_vectors)
+tests/test_jets.py::TestCheckers::test_no_backend_module_calls_a_checker  {'SUBFAILED': 2}  other
+      AssertionError: Items in the first set but not the second:
+tests/test_jets.py::TestCheckers::test_the_batch_check_passes_each_good_weight_and_none  {'SUBFAILED': 40}  index-array:check_index
+      TypeError: the full weight of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before packing, since a packed array has los
+tests/test_jets.py::TestCheckers::test_the_batch_check_raises_on_every_other_full_weight  {'SUBFAILED': 26}  index-array:check_index
+      TypeError: the full weight of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before packing, since a packed array has los
+tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_computed_names_is_what_the_engine_runs  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_the_oracle_holds_what_is_free  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_least_squares_oracle.py::TestQuery::test_each_output_against_the_engine  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_least_squares_oracle.py::TestQuery::test_the_uniform_layout_after_pack_batch  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_least_squares_oracle.py::TestTheMinibatchScale::test_a_drawn_batch  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_least_squares_oracle.py::TestTheMinibatchScale::test_unbiased_over_every_subset  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_least_squares_oracle.py::TestTheBatch::test_check  {'SUBFAILED': 2, 'FAILED': 2}  index-array:check_index
+      TypeError: the full weight of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before packing, since a packed array has los
+tests/test_least_squares_oracle.py::TestTheBatch::test_take  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_manifold.py::TestManifold::test_derivative_methods  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_manifold.py::TestManifold::test_tangent_apply_transpose_kstack  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_manifold.py::TestManifold::test_tangent_entries  {'SUBFAILED': 16}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_manifold.py::TestManifold::test_tangent_entries_transpose  {'SUBFAILED': 8}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_dispatch.py::TestDispatch::test_jit_plain_kind_two_holes  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_dispatch.py::TestDispatch::test_jit_sampling_variables_the_entries_kind  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_entries  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_entries_derivatives  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_dispatch.py::TestDispatch::test_jit_tangent  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_optimizers_frontend.py::TestTheTranslation::test_each_old_form_is_the_new_form  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_oracle_data_space.py::TestCheckBatch::test_each_part_wrong_with_both_weights  {'SUBFAILED': 6}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_oracle_data_space.py::TestCheckBatch::test_the_stack_reaches_both_checkers  {'SUBFAILED': 14}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_oracle_data_space.py::TestFResolution::test_against_a_dense_sum_over_zs_shape  {'SUBFAILED': 40, 'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked  {'SUBFAILED': 4}  probe-y-array:engine
+      TypeError: PROTO oracle sums: on a ragged frame a probe y or full weight is a tuple
+tests/test_oracle_data_space.py::TestAZeroWeightDeletesASample::test_f_g_and_JtJp_are_those_of_the_batch_without_it  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_oracle_data_space.py::TestStackedDataAreSeparateFits::test_each_element_is_its_own_fit  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_oracle_data_space.py::TestUnbiasedOverEverySubset::test_with_a_partly_broadcast_weight  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_dispatch.py::TestDispatch::test_jit_the_sampling_functions  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_dispatch.py::TestDispatch::test_jit_tucker_tensor_train  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_oracle_sweep.py::TestO1RaggedOracleSweep::test_full_sweep  {'SUBFAILED': 3240}  other
+      AssertionError: 'EXC' != 'PASS'
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_dispatch.py::TestDispatch::test_the_checkers_run_under_jit  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: the full weight of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before packing, since a packed array has los
+tests/test_oracle_sweep.py::TestO1UniformOracleSweep::test_full_sweep  {'SUBFAILED': 1764}  other
+      AssertionError: 'EXC' != 'PASS'
+tests/test_oracle_sweep.py::TestExactHessianOracleSweep::test_full_sweep  {'FAILED': 2}  other
+      AssertionError: Lists differ: [((3, 'ragged', 'manifold', False, 'entrie[38011 chars]x)')] != []
+tests/test_oracle_sweep.py::TestO2ModelOracleSweep::test_full_sweep  {'FAILED': 2}  other
+      AssertionError: Lists differ: [((3, 'ragged', 'manifold', False, 'entrie[60097 chars]x)')] != []
+tests/test_packing.py::TestCheckVectors::test_each_wrong_form_raises  {'SUBFAILED': 2}  vectors-form
+      AssertionError: "vectors must be a tuple or a list.*got one array \(packed\)" does not match "PROTO check_vectors: vectors is the ragged form; for one packed ar
+tests/test_packing.py::TestCheckData::test_the_library_z_at_one_sample_passes_its_checker  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_packing.py::TestTheRuleAgreesWithTheEngine::test_the_table  {'SUBFAILED': 40}  other
+      AssertionError: 'ACCEPT' != 'TypeError'
+tests/test_packing.py::TestTheModule::test_no_backend_module_but_packing_names_its_checkers  {'SUBFAILED': 2}  other
+      AssertionError: Items in the second set but not the first:
+tests/test_sampling_definitions.py::TestOutputsAgainstDense::test_Jp_is_the_dense_tangent_tensor_contracted_with_the_inputs  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestOutputsAgainstDense::test_a_given_seed_is_used_as_it_is  {'SUBFAILED': 2}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestOutputsAgainstDense::test_g_and_JtJp_are_the_dense_jacobian_transposed  {'SUBFAILED': 4}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestOutputsAgainstDense::test_r_and_the_seed_and_the_sums_are_their_formulas  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestOutputsAgainstDense::test_z_is_the_dense_tensor_contracted_with_the_inputs  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestTheTwoWeights::test_a_weight_of_another_form_raises  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestTheTwoWeights::test_against_brute_force  {'SUBFAILED': 48}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestTheTwoWeights::test_data_of_another_form_raises  {'SUBFAILED': 4}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestTheTwoWeights::test_every_name_that_reads_the_seed_reads_both_weights  {'SUBFAILED': 34}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestRecurrences::test_dot_in_the_frame_form  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestRecurrences::test_dot_in_the_raw_form  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestRecurrences::test_plain  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestRecurrences::test_tilde  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestRecurrences::test_tilde_dot  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestReadouts::test_the_blocks_of_Kp  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestReadouts::test_the_blocks_of_g  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestReadouts::test_z_and_Jp  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestPairings::test_the_direction_at_every_cut_edge  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestPairings::test_the_multipliers_of_apply_and_entries  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestApplyAndEntries::test_a_tilde_dot_variable_is_the_derivative_of_its_tilde_with_the_seed_held  {'SUBFAILED': 4}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestApplyAndEntries::test_their_blocks_have_only_the_terms_with_the_seed_on_the_right  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestApplyAndEntries::test_they_are_zero_or_the_seed_times_the_untilded_variable  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestApplyAndEntries::test_two_of_the_four_pairings_are_of_the_probe_kind_only  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestKp::test_Kp_is_the_derivative_of_the_corewise_gradient_with_the_seed_held  {'SUBFAILED': 4}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestKp::test_Kp_is_the_second_derivative_of_the_dense_objective  {'SUBFAILED': 2}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestKp::test_jax_against_finite_differences  {'SUBFAILED': 10}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestCorewiseFrame::test_the_two_bases_are_one  {'SUBFAILED': 16}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestStructure::test_an_index_where_there_is_none_raises  {'SUBFAILED': 8}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestStructure::test_entries_is_apply_at_unit_vectors  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_sampling_definitions.py::TestStructure::test_one_index_is_the_entry_of_the_whole  {'SUBFAILED': 54}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestStructure::test_the_input_is_returned_exactly  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestStructure::test_the_module_calls_nothing_of_the_library_but_the_dense_functions  {'FAILED': 2}  other
+      AssertionError: Lists differ: ['import t3toolbox.backend.packing as packing'] != []
+tests/test_sampling_definitions.py::TestStructure::test_the_shapes_are_those_of_the_table  {'SUBFAILED': 96}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestJax::test_jax_in_gives_jax_out  {'SUBFAILED': 74}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestDenseFunctions::test_dense_entries_is_indexing  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO dense_entries: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestDenseFunctions::test_jax_in_gives_jax_out  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO dense_entries: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestDenseFunctions::test_numpy_in_numpy_out_and_the_dtype_is_kept  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO dense_entries: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestDenseFunctions::test_the_jets_of_entries_off_the_grid  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_sampling_definitions.py::TestDenseFunctions::test_wrong_shapes_raise  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO dense_entries: the index is a tuple; pass tuple(index)
+tests/test_sampling_definitions.py::TestInputJets::test_index_to_one_hot_is_the_rows_of_the_identity  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_sampling_entries.py::TestByDefinition::test_every_name  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_entries.py::TestAgainstApply::test_entries_is_apply_at_the_unit_vectors  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_entries.py::TestTheIndex::test_the_index_is_neither_counted_nor_cast  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_entries.py::TestTheIndex::test_w_is_the_one_hot_vectors  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_sampling_entries.py::TestIdentities::test_the_direction_per_element  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_entries.py::TestEachSweepOnce::test_the_step_counts  {'SUBFAILED': 6}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheHeldJpRoute::test_JtJp_from_a_held_Jp_is_g_from_a_held_r  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheHeldJpRoute::test_a_direction_wins_and_its_K_must_agree  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheHeldJpRoute::test_a_residual_with_a_stack_K_is_the_per_element_g  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestAResidualWithAStack::test_per_element_and_adjoint  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_ambient_transposes_by_definition  {'SUBFAILED': 2}  index-array:dense
+      TypeError: PROTO dense_entries: the index is a tuple; pass tuple(index)
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_corewise_hessians_by_central_differences  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_corewise_transposes_are_adjoint_and_gradients  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_point_values_by_definition  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_tangent_transposes_are_adjoint  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_tangent_values_by_definition  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheCorewiseTangent::test_the_dense_oracle  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheCorewiseTangent::test_the_substitution_and_the_adjoint_pair  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheCorewiseHessianFlag::test_unsummed_sums_to_the_default  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestAgainstAutomaticDifferentiation::test_jvp_and_hvp  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheUniformTwins::test_the_point_twins  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_functions.py::TestTheUniformTwins::test_the_tangent_twins  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_graph.py::TestChecks::test_a_held_variable_of_a_wrong_form_raises  {'SUBFAILED': 2}  held-array
+      TypeError: PROTO sampling_variables: the held mu is a tuple or a list of 4 arrays on a ragged frame; got one array (packing.unpack_vectors)
+tests/test_sampling_stacks.py::TestTheStackMatrix::test_the_covering_design  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_stacks.py::TestTheStackMatrix::test_the_maximal_case_of_each_kind  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_stacks.py::TestUnsummed::test_one_block_per_sample  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_stacks.py::TestTheDtypeMatrix::test_the_index_and_the_one_hot_vectors  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36  {'SUBFAILED': 12}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_typed.py::TestTheDenseFunctions::test_the_input_law  {'SUBFAILED': 2}  index-array:dense
+      TypeError: PROTO dense_entries: the index is a tuple; pass tuple(index)
+tests/test_sampling_typed.py::TestTheOracle::test_the_input_law  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_uniform.py::TestEquivalence::test_the_covering_design  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_uniform.py::TestEquivalence::test_the_maximal_case_of_each_kind  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_uniform.py::TestTheIndex::test_one_hot_w_has_the_padded_length  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_sampling_uniform.py::TestTheIndex::test_out_of_range_raises_as_on_ragged  {'SUBFAILED': 4}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_sampling_uniform.py::TestTheIndex::test_the_index_has_one_row_per_mode_on_both_layouts  {'SUBFAILED': 6}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_transposes_typed.py::TestTheInputLaw::test_all_42  {'SUBFAILED': 16, 'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_transposes_typed.py::TestTheGradientOfAWeightedFit::test_every_kind  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_tucker_tensor_train.py::TestTuckerTensorTrain::test_corewise_derivative_transpose_nontrivial_boundary  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_tucker_tensor_train.py::TestTuckerTensorTrain::test_derivative_methods  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_tucker_tensor_train.py::TestTuckerTensorTrain::test_entries  {'SUBFAILED': 48}  index-array:check_index
+      TypeError: index must be a tuple or a list of 1 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_tucker_tensor_train.py::TestTuckerTensorTrain::test_entries_ambient_transpose  {'SUBFAILED': 36}  index-array:check_index
+      TypeError: index must be a tuple or a list of 1 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_tucker_tensor_train.py::TestTuckerTensorTrain::test_entries_corewise_transpose  {'SUBFAILED': 24}  index-array:check_index
+      TypeError: index must be a tuple or a list of 1 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_dispatch.py::TestJetDtypeUnderX64::test_float32_in_float32_out  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_tucker_tensor_train.py::TestEntriesIndexSemantics::test_negative_indices_agree_across_all_entries_ops  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_tucker_tensor_train.py::TestEntriesIndexSemantics::test_python_float_residual  {'SUBFAILED': 6}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_type_laws.py::TestRescalings::test_the_entries_and_the_transpose_laws_of_the_helper  {'FAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_uniform_probing.py::TestUT3TangentForward::test_entries  {'SUBFAILED': 12}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_uniform_probing.py::TestUT3TangentForward::test_no_probe_stack  {'SUBFAILED': 8}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_entries  {'SUBFAILED': 12}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_no_probe_stack  {'SUBFAILED': 8}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_apply_entries  {'SUBFAILED': 12}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestUT3CorewiseTranspose::test_entries_corewise  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_entries_transpose_adjoint  {'SUBFAILED': 12}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_entries_corewise  {'SUBFAILED': 4}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_corewise_garbage_robust  {'SUBFAILED': 6}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_forward_garbage_robust  {'SUBFAILED': 8}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks  {'SUBFAILED': 10}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust  {'SUBFAILED': 6}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestTransposeOutputHygiene::test_corewise_transposes  {'SUBFAILED': 64}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_dispatch.py::TestCurvatureJvpOracle::test_every_two_hole_is_the_jvp_of_its_transpose  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_uniform_probing.py::TestTransposeOutputHygiene::test_tangent_transposes  {'SUBFAILED': 112}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_engine_data_space.py::TestAgainstTheReference::test_the_engine_is_the_reference  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_engine_data_space.py::TestTheCheck::test_a_y_without_C_on_a_stack_raises_where_plain_broadcasting_would_not  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_engine_data_space.py::TestTheCheck::test_other_forms_raise  {'SUBFAILED': 34}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame a probe y or full weight is a tuple or a list of d arrays; got one array (unpack_vectors)
+tests/test_engine_data_space.py::TestTheCheck::test_the_block_weight_has_the_block_shape_exactly  {'SUBFAILED': 8}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_engine_data_space.py::TestAZeroWeightDeletesASample::test_f_g_and_the_gauss_newton_terms  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_engine_data_space.py::TestAZeroBlockDeletesTheBlock::test_f_g_and_the_gauss_newton_terms  {'FAILED': 2}  index-array:dense
+      TypeError: PROTO the dense reference: the index is a tuple; pass tuple(index)
+tests/test_engine_data_space.py::TestStackedDataAreSeparateFits::test_element_by_element  {'SUBFAILED': 2}  index-array:engine
+      TypeError: PROTO sampling_variables: on a ragged frame the index is a tuple or a list of d arrays; got one array (pass tuple(index) / unpack_vectors)
+tests/test_fitting.py::TestLocalModel::test_dense_truth  {'SUBFAILED': 8}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_derivative_models  {'SUBFAILED': 4}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic  {'SUBFAILED': 8}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint  {'SUBFAILED': 8}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_matched_pair  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_matches_established_corewise  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_razor_self_containment  {'SUBFAILED': 8}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_regularizer  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_residual  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_same_frame_guard  {'SUBFAILED': 4}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestLocalModel::test_two_form_consistency  {'SUBFAILED': 8}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestResidualWeighting::test_apply_entries_order_only  {'SUBFAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency  {'SUBFAILED': 4}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model  {'SUBFAILED': 8}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestFactoryValidation::test_mismatches_are_named_value_errors  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model  {'FAILED': 2}  index-array:one_hot
+      TypeError: PROTO index_to_one_hot: the index is a tuple or a list of d integer arrays; pass tuple(index)
+tests/test_fitting.py::TestExactLocalModel::test_every_kind_builds_exact  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i
+tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model  {'FAILED': 2}  index-array:check_index
+      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(i

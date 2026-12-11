@@ -1,0 +1,3 @@
+engine rows: 2860 keys compared: {'bitwise': 2860, 'rounding': 0}; 1032 engine notes, equal: True
+other rows: 6629 keys the same, 2219 changed, in 576 cases:
+RESULT (engine rows): PASS

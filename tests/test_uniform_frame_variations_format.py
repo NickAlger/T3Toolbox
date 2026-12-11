@@ -14,8 +14,8 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 
 try:
     import jax
@@ -429,7 +429,7 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
         # the round-trip also proves the prefix masks are right (i.e. SVD put the real content upper-left).
         import t3toolbox.tucker_tensor_train as t3
         import t3toolbox.uniform_tucker_tensor_train as ut3
-        import t3toolbox.backend.ufv_conversions as ubvc
+        import t3toolbox.backend.algebra.ufv_conversions as ubvc
         import t3toolbox.frame_variations_format as bvf
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         frame_data, variation_data = ubvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
@@ -478,8 +478,27 @@ class TestCrossLayerConverters(unittest.TestCase):
         self.assertEqual((UB.N, UB.nD, UB.nU, UB.rL, UB.rR), (10, 8, 8, 6, 6))
         self.assertLess(float(np.linalg.norm(UB.to_t3frame().to_dense() - frame.to_dense())), 1e-10)
 
+    def test_padded_sizes_below_raise(self):
+        # padding never truncates: each size one below the largest it pads raises, backend and frontend.
+        for ss in [(), (2,)]:
+            _, frame, variations = self._ragged_pair(ss=ss)
+            UB = ubv.UT3Frame.from_t3frame(frame)                  # the defaults are the largest sizes
+            tight = dict(N=UB.N, nD=UB.nD, nU=UB.nU, rL=UB.rL, rR=UB.rR)
+            converters = {
+                'frame backend':       lambda **kw: ufv_conversions.t3frame_to_ut3frame(frame.data, **kw),
+                'frame frontend':      lambda **kw: ubv.UT3Frame.from_t3frame(frame, **kw),
+                'variations backend':  lambda **kw: ufv_conversions.t3variations_to_ut3variations(variations.data, **kw),
+                'variations frontend': lambda **kw: ubv.UT3Variations.from_t3variations(variations, **kw),
+            }
+            for name, size in tight.items():
+                for where, convert in converters.items():
+                    with self.subTest(stack=ss, size=name, where=where):
+                        with self.assertRaisesRegex(ValueError, '%s=%d is too small.*>= %d'
+                                                    % (name, size - 1, size)):
+                            convert(**{name: size - 1})
+
     def test_from_t3variations_roundtrip_unstacked(self):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         _, _, variations = self._ragged_pair()
         UV = ubv.UT3Variations.from_t3variations(variations)   # ragged variations -> uniform
         UV.validate()
@@ -487,7 +506,7 @@ class TestCrossLayerConverters(unittest.TestCase):
         self.assertTrue(np.allclose(cw.corewise_norm(cw.corewise_sub(V2.data, variations.data)), 0.0))
 
     def test_from_t3variations_roundtrip_stacked(self):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         _, _, variations = self._ragged_pair(ss=(2,))
         UV = ubv.UT3Variations.from_t3variations(variations)
         UV.validate()
@@ -536,7 +555,7 @@ class TestBasePointAndDtype(unittest.TestCase):
         self.assertLess(float(np.linalg.norm(frame2.to_dense() - x.to_dense())), 1e-10)
 
     def test_frame_dtype_copy_repr(self):
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         _, _, frame, _ = self._frame()
         cp = frame.copy()
         self.assertTrue(np.allclose(cp.to_dense(), frame.to_dense()))
@@ -552,7 +571,7 @@ class TestBasePointAndDtype(unittest.TestCase):
             self.assertFalse(jb.to_numpy().contains_jax)
 
     def test_variations_dtype_copy_repr(self):
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         _, _, _, variations = self._frame()
         cp = variations.copy()
         self.assertTrue(np.allclose(cp.apply_masks().tucker_variations,
@@ -644,7 +663,7 @@ class TestVariationLinearAlgebra(unittest.TestCase):
         return ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
 
     def _cerr(self, a, b):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         return float(cw.corewise_norm(cw.corewise_sub(a, b)))
 
     def test_vector_space_ops_match_ragged(self):
@@ -670,6 +689,24 @@ class TestVariationLinearAlgebra(unittest.TestCase):
         self.assertEqual(s.stack_shape, ())
         tree = v.to_t3variations()                       # 3 ragged T3Variations
         self.assertEqual(self._cerr(s.to_t3variations().data, (tree[0] + tree[1] + tree[2]).data), 0.0)
+
+    def test_sum_stack_over_varying_masks_ignores_garbage(self):
+        # The masks OR over the stack, so a slot that is padding in one element can be real in the sum; the
+        # supercores used to be summed as stored, carrying that element's garbage into a real slot.
+        import t3toolbox.tucker_tensor_train as t3
+        import t3toolbox.uniform_tucker_tensor_train as ut3
+        xs = [t3.TuckerTensorTrain.randn((4, 5, 6), tr, ttr) for tr, ttr in
+              (((2, 3, 2), (1, 2, 2, 1)), ((3, 2, 2), (1, 3, 2, 1)))]
+        ux = ut3.UniformTuckerTensorTrain.stack(tuple(ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=4)
+                                                      for x in xs))
+        _, v = ubv.ut3_orthogonal_representations(ux)
+        v = v.apply_masks()                                                      # clean padding
+        self.assertTrue(any(not np.array_equal(m[:, 0], m[:, 1]) for m in v.masks.data))   # the masks vary
+        clean, dirty = v.sum_stack(), _corrupt(v).sum_stack()
+        expected = [np.sum(a, axis=1) for a in v.supercores]                     # the sum of the real parts
+        for c, g, e in zip(clean.supercores, dirty.supercores, expected):
+            self.assertTrue(np.array_equal(c, e))
+            self.assertTrue(np.array_equal(c, g))                               # garbage changes nothing
 
     def test_sum_stack_axis_follows_numpy_semantics(self):
         # Review 2026-08-22 (S10): a negative axis counts from the LAST stack axis (the raw `1 + axis`
@@ -702,6 +739,36 @@ class TestVariationLinearAlgebra(unittest.TestCase):
         r = ubv.UT3Variations.randn_like(frame)
         r.validate(); ubv.check_ufv_pair(frame, r)
         self.assertEqual(r.stack_shape, (2,))
+
+    def test_randn_zero_padding_keyword(self):
+        """randn / randn_like: by default the padding is exactly zero; with zero_padding=False it is the raw draw
+        (``np.random.randn`` of the same seed); the real slots are identical. Ranks vary over C = (2,); the
+        variations carry a tangent stack K = (3,)."""
+        np.random.seed(0)
+        frame = ubv.UT3Frame.random_orthogonal((5, 6, 7), np.array([[2, 3], [3, 4], [2, 3]]),
+                                               np.array([[1, 1], [2, 3], [2, 3], [1, 1]]), stack_shape=(2,))
+        gauge = ubv.UT3Variations._variation_masks_of(frame)
+        masks = ubv.UT3VariationsMasks(*(np.broadcast_to(m, (3,) + m.shape) for m in gauge.data))   # K + C
+        shapes = frame.uniform_variation_shapes
+        at_K = ubv.UT3Variations.randn(shapes, frame.shape, stack_shape=(3, 2), masks=masks)
+        makes = {'randn': lambda **kw: ubv.UT3Variations.randn(shapes, frame.shape, (3, 2), masks, **kw),
+                 'randn_like(frame)': lambda **kw: ubv.UT3Variations.randn_like(frame, **kw),
+                 'randn_like(variations)': lambda **kw: ubv.UT3Variations.randn_like(at_K, **kw)}
+        for name, make in makes.items():
+            with self.subTest(function=name):
+                np.random.seed(7); clean = make()
+                np.random.seed(7); junk = make(zero_padding=False)
+                np.random.seed(7)
+                raw = [np.random.randn(*np.shape(a)) for a in clean.data[:2]]           # the raw draw
+                real = [np.asarray(r) != 0 for r in ufv_masking.ufv_apply_variations_masks(
+                    tuple(np.ones(np.shape(a)) for a in clean.data[:2]) + tuple(clean.data[2:]))]
+                self.assertFalse(all(m.all() for m in real))                     # there is padding
+                for c, j, r, m in zip(clean.data[:2], junk.data[:2], raw, real):
+                    self.assertTrue(np.array_equal(c[m], j[m]))                  # the real slots: identical
+                    self.assertTrue(np.all(c[~m] == 0))                          # default: zero padding
+                    self.assertTrue(np.array_equal(j, r))                        # False: the raw draw
+                    self.assertTrue(np.any(j[~m] != 0))
+                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(clean.masks.data, junk.masks.data)))
 
     def test_zeros_default_all_true_masks(self):
         z = ubv.UT3Variations.zeros(((3, 4, 6), (3, 2, 5, 2)), (4, 5, 6))   # (d,nU,N),(d,rL,nD,rR)
@@ -752,7 +819,7 @@ class TestReverseOrthogonalizeRandom(unittest.TestCase):
         return x, frame, var
 
     def _cerr(self, a, b):
-        import t3toolbox.corewise as cw
+        import t3toolbox.backend.base.corewise as cw
         return float(cw.corewise_norm(cw.corewise_sub(a, b)))
 
     def test_frame_reverse_commutes_with_to_t3frame(self):
@@ -830,7 +897,7 @@ class TestSaveLoad(unittest.TestCase):
 
     @unittest.skipUnless(HAS_JAX, 'jax not installed')
     def test_load_use_jax_keeps_masks_host(self):
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         frame, _ = self._pair()
         fname = self._roundtrip(frame, ubv.UT3Frame.load, 'ut3frame_jax.npz')
         jb = ubv.UT3Frame.load(fname, use_jax=True)
@@ -886,6 +953,72 @@ class TestUT3FrameCheckers(unittest.TestCase):
         frame = self._frame(ss=(2,))
         self.assertTrue(np.array_equal(frame.is_consistent(), self._oracle(frame, lambda b: b.is_consistent())))
         self.assertTrue(frame.is_consistent().all())
+
+    # ---- is_consistent through the cached consistency_residual and the uniform twin (graded messages, P4) ----
+    def _ragged_residuals(self, frame):  # the ragged residual of every stack element, via to_t3frame
+        tree = frame.to_t3frame()
+        if frame.stack_shape == ():
+            return np.asarray(tree.consistency_residual)
+        return np.array([float(tree[i].consistency_residual) for i in range(frame.stack_shape[0])])
+
+    def _with_right(self, frame, right_sc):
+        return ubv.UT3Frame(frame.down_tucker_supercore, frame.up_tt_supercore, frame.left_tt_supercore,
+                            right_sc, frame.shape, frame.masks)
+
+    def test_consistency_residual_matches_the_ragged_one(self):
+        # hand-made (inconsistent) uniform frames with garbage in the padding, the unstacked and the stacked
+        # layout: the uniform residual is the ragged one of each element's real cores. The numbers are compared,
+        # not the verdicts alone.
+        for ss in [(), (3,)]:
+            with self.subTest(stack=ss):
+                good = self._frame(struct=((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)), ss=ss)
+                frame = ubv.UT3Frame(*[np.random.randn(*sc.shape) for sc in good.supercores], good.shape, good.masks)
+                residual = frame.consistency_residual
+                expected = self._ragged_residuals(frame)
+                self.assertEqual(residual.shape, ss)
+                self.assertTrue(np.all(expected > 1e-3))
+                self.assertLess(float(np.max(np.abs(residual - expected) / expected)), 1e-11)
+                self.assertFalse(frame.is_consistent().any())
+                self.assertLess(float(np.max(good.consistency_residual)), 1e-12)      # the library's own frame
+                self.assertTrue(good.is_consistent(rtol=1e-12).all())
+
+    def test_is_consistent_mixed_stack(self):
+        frame = self._frame(ss=(3,))
+        right_sc = np.array(frame.right_tt_supercore)
+        right_sc[1, 2] *= 1.5                                             # site 1, stack element 2 only
+        bad = self._with_right(frame, right_sc)
+        self.assertTrue(np.array_equal(bad.is_consistent(), np.array([True, True, False])))
+        self.assertTrue(np.array_equal(bad.is_consistent(), self._oracle(bad, lambda b: b.is_consistent())))
+        self.assertTrue(bad.is_consistent(rtol=10.0).all())               # rtol is the threshold
+
+    def test_consistency_residual_is_computed_once(self):
+        # cached like orthogonality_residual, and through the uniform backend twin (no UT3 arithmetic)
+        import unittest.mock as mock
+        import t3toolbox.backend.algebra.ufv_operations as ufvo
+        import t3toolbox.uniform_tucker_tensor_train as ut3
+        frame = self._frame(ss=(2,))
+        with mock.patch.object(ufvo, 'ufv_frame_consistency_residual',
+                               wraps=ufvo.ufv_frame_consistency_residual) as backend_checker, \
+                mock.patch.object(ut3.UniformTuckerTensorTrain, 'norm') as ut3_norm:
+            self.assertNotIn('consistency_residual', frame.__dict__)
+            self.assertTrue(frame.is_consistent().all())
+            self.assertIn('consistency_residual', frame.__dict__)
+            self.assertTrue(frame.is_consistent(rtol=1e-12).all())
+            self.assertIs(frame.consistency_residual, frame.consistency_residual)
+            self.assertEqual(backend_checker.call_count, 1)
+            self.assertIs(backend_checker.call_args.args[0], frame.data)
+            ut3_norm.assert_not_called()
+
+    def test_is_consistent_forms_no_dense_tensor(self):
+        # d = 12, N = 100: the dense tensor has 1e24 entries and could not be allocated; the check returns.
+        frame = self._frame(struct=((100,) * 12, (5,) * 12, (1,) + (4,) * 11 + (1,)))
+        verdict = frame.is_consistent(rtol=1e-12)
+        self.assertTrue(bool(verdict))
+        right_sc = np.array(frame.right_tt_supercore)
+        right_sc[7] *= 1.01
+        bad = self._with_right(frame, right_sc)
+        self.assertLess(abs(float(bad.consistency_residual) - 0.01 / 1.01), 1e-10)
+        self.assertFalse(bool(bad.is_consistent()))
 
     def test_allclose(self):
         import t3toolbox.tucker_tensor_train as t3

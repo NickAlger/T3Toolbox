@@ -120,7 +120,8 @@ The headline: wrap a geometry, and every optimizer works unchanged.
 >>> b  = A.apply(ww)
 >>> x0 = t3t.TuckerTensorTrain.zeros(A.shape, A.tucker_ranks, A.tt_ranks)
 
->>> x_fit, stats = t3t.newton_cg(geom, 'apply', ww, b, x0, max_newton=30)
+>>> oracle, batch = t3t.LeastSquaresOracle(), t3t.LeastSquaresBatch('apply', (), ww, b)
+>>> x_fit, stats = t3t.newton_cg(geom, oracle, batch, x0, max_newton=30)
 >>> print(bool(np.all(x_fit.has_shared_tucker_factors(sharing))))         # every iterate stays tied
 True
 >>> err = np.linalg.norm(x_fit.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense())
@@ -233,7 +234,7 @@ as everywhere:
 
 ```python
 >>> ux0 = t3t.UniformTuckerTensorTrain.from_t3(x0)
->>> ux_fit, _ = t3t.newton_cg(t3t.shared(t3t.UNIFORM_MANIFOLD, sharing), 'apply', ww, b, ux0,
+>>> ux_fit, _ = t3t.newton_cg(t3t.shared(t3t.UNIFORM_MANIFOLD, sharing), oracle, batch.pack(N=ux0.N), ux0,
 ...                           max_newton=30)
 >>> print(bool(np.all(ux_fit.has_shared_tucker_factors(sharing))))
 True

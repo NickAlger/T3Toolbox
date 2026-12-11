@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ragged and packed · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 6 of 9</span></nav>
+  <p class="kicker">Chapter 6 · 2026-11-23 to 2026-12-05</p>
+  <h1>Ragged and packed</h1>
+  <p class="lede">How per-mode data should cross between the library's two layers: a two-day scouting session that
+  set the principles, a plan of eight slices, and a build that closed several silent wrong answers in released code
+  but took ten days where a few hours a slice had been expected.</p>
+</header>
+<main>
+
+  <h2>Two layers and the seam between them</h2>
+
+  <p>T3Toolbox keeps every object in two representations. On the <em>ragged</em> layer a tensor's cores are a
+  tuple of arrays of different shapes. On the <em>uniform</em> layer the same cores are padded to common sizes and
+  stacked into single arrays, with boolean masks marking the real slots, so that jax can compile one program and
+  vectorize over it. The uniform layer is meant to be a faster ragged layer: convert, operate, convert back, and the
+  real parts agree.</p>
+
+  <p>Sampling adds objects with one array per mode: the sample vectors fed into each mode, the probe outputs, the
+  data <code>y</code>, the weights. Mode <code>i</code> has its own width <code>N<sub>i</sub></code>. Such an object is
+  <em>packed</em> when it is one array with the mode axis first and every mode padded to a common width
+  <code>N</code>; the <em>padding</em> is the slots beyond <code>N<sub>i</sub></code>. Padding can hold junk because
+  nothing is supposed to read it. The uniform layer had long treated the padding of cores as "don't care": an
+  operation may write anything finite there, and every operation neutralizes it, by the masks or by zeroing one
+  factor of each contraction over a padded axis. Tests write garbage into the padding on purpose to prove it never
+  reaches a result. "Junk" here means whatever sits in the padding.</p>
+
+  <p>The arc's question: how should per-mode data cross between the layers? On the branch, the uniform sampling
+  functions accepted vectors packed or ragged; a ragged input was packed inside, and a probe output unpacked again if
+  the input had been ragged, a behaviour called "the mirror". It had a history. In June 2026 a "packing-strict"
+  decision was recorded and never implemented; in July the mirror was built, "agreed with Nick"; the strict wording
+  was later copied into a contributor page anyway. The documents held both positions for five months.</p>
+
+  <h2>A scouting session</h2>
+
+  <p>On 2026-11-23, with the data-metric arc finished and P17 next, the maintainer and the orchestrator took up the
+  question themselves, with no agents. The record calls itself a scouting report: what to do, not how. Pytest plugins
+  written on the spot wrapped every public sampling function and re-ran its calls in the other form, across 794 tests
+  and 218 functions. The mirror behaved consistently, but one real bug turned up: a ragged vector of the wrong width,
+  say 3 for a mode of size 4, was silently zero-padded by the uniform backend and the engine, giving a wrong
+  answer.</p>
+
+  <p>The orchestrator recommended keeping automatic conversion, made principled and absorbed at the lowest function
+  that holds the object. The maintainer leaned the other way: no automatic packing or unpacking at all. His reasons,
+  as the record gives them: the likeliest mixed use is a user packing and unpacking inside a loop of uniform
+  optimization code, which is wasteful and better made visible as an explicit call than hidden in a subfunction; and
+  the absorbing rule would be a whole framework built to support something users should not do. The cost was measured
+  before deciding: refusing ragged input on the uniform layer broke 135 tests, 13 module doctests, a page and both
+  uniform examples. He set ground rules too: the M arc's decisions were not binding, this was a deliberate breaking
+  change toward a clean mathematical design, and the reasoning should start from first principles.</p>
+
+  <p>Three times in the session the orchestrator recommended the opposite of what was ruled, and each time then
+  worked out the ruling's consequences. The working document grew by accretion to almost two thousand lines and was
+  consolidated on 2026-11-24 into a short statement, <code>PACKING_REFACTOR.md</code>, which the planning session
+  amended within a day.</p>
+
+  <h2>The principles</h2>
+
+  <h3>Each layer takes and returns its own form</h3>
+
+  <p>The problem was the mirror itself: a union type on every per-mode argument, in a library whose functions
+  normally take one type, and a hidden pack on every minibatch step of the optimizers. The rule: the uniform layer
+  takes and returns packed objects, the ragged layer sequences of <code>d</code> arrays; no sampling function packs
+  or unpacks; a wrong form raises, naming the function that converts it. In planning the maintainer restated it,
+  since the first wording contradicted itself on functions that hold no tensor:</p>
+
+  <blockquote class="nick"><p>First, the sampling functions disallow mixing and matching of ragged with padded or
+  uniform with unpadded. Second, if there is ambiguity, we force the user to specify what they want rather than
+  guessing.</p><cite>Nick, 2026-11-24</cite></blockquote>
+
+  <p>With one definition: the container is the form. A tuple or list is ragged, one array is packed, and nothing else
+  is read from it. The entries index came under the rule too, as a tuple of integer arrays: "Entries is not exempt
+  because of the same axis-order coincidence ambiguity." The hazard showed itself during the session, when a prototype
+  checker misread an apply residual as a packed probe object because the shapes coincided. The lesson was written
+  down: "a check must read a form by kind, never by shape."</p>
+
+  <h3>Where sizes are checked</h3>
+
+  <p>The width bug motivated it. Data whose widths differ from the tensor's mode sizes are a caller's bug, never a
+  request to pad. But packing erases the widths (zeros in the padding do not say where a mode ends), so the check can
+  run only on the ragged form: check, then pack, then sample. In planning, the frontend gained a class that carries
+  the widths with the array, which made the check automatic there.</p>
+
+  <h3>Liberal in, canonical out</h3>
+
+  <p>The maintainer asked whether "padding is junk" should extend from cores to data: sampling functions would
+  ignore their inputs' padding and promise nothing about their outputs'. The orchestrator answered yes for inputs, no
+  for outputs, and named the result: liberal in, canonical out. Output padding is exactly zero, because sampling
+  outputs go to users and generic code (numpy reductions, a conjugate-gradient state, optax) that uses the array's own
+  inner product, right only when the padding is zero. It had gone wrong once already: release 2026.3.0 re-masked
+  every uniform transpose because the adjoint sweep wrote up to about <code>3e12</code> into the padding. The phrasing
+  was the assistant's; he agreed. Its reach then widened, through one agreed restatement, to "every public function
+  … No exceptions", and in planning narrowed again to sampling and what is downstream of it. Neither statement
+  distinguished a result a function computes from an input it merely hands back. Chapter 7 tells where that gap
+  led.</p>
+
+  <p>The maintainer's own concern was erosion, and it became the arc's last slice:</p>
+
+  <blockquote class="nick"><p>Over time, new code may start taking for granted that the padded regions are zero,
+  because in all of their examples the arrays are fed in from library functions which make this guarantee. Then,
+  slowly and without realizing it, the code no longer supports junk-in.</p><cite>Nick, 2026-11-24</cite></blockquote>
+
+  <h3>One mathematical operation per function</h3>
+
+  <p>He proposed splitting a data packer that took a <code>kind</code> argument into one function per kind, so that
+  each signature would state its types. Asked whether that was a one-off or a principle, he chose the principle:
+  functions doing different mathematics have different names, not a <code>kind</code> switch, and one return type.
+  The problem behind it was reading by structure: on 2026-11-17 a packed probe array had been silently read as the
+  apply kind's type. The engine and the oracle stayed exempt as generic machinery. Two readings of his came out of the
+  cases: "The index is data, not a switch between operations"; and, where a function would split only to take masks,
+  a private shared core:</p>
+
+  <blockquote class="nick"><p>The value of the polymorphism is to allow complicated shared logic to be written once
+  and used for both types. Perhaps we can still support this by breaking the operational core into a non-public
+  subfunction which is called from two functions: one uniform with masks, and another nonuniform without.</p>
+  <cite>Nick, 2026-11-24</cite></blockquote>
+
+  <h2>The plan</h2>
+
+  <p>On 2026-11-24 and 25 the maintainer and the orchestrator turned the decisions into a plan. Two turns stand out.
+  The weights, which he called "a constant sticking point", were redesigned as two named weights that multiply:
+  <code>block_weight</code>, one number per block of mode and jet order, and <code>full_weight</code>, one per
+  measured number, with a size of 1 allowed only on the stack axes. His ruling: "this design is better. Let's do it."
+  And a frontend class, <code>PackedVectors</code>, would carry a packed array together with the mode sizes it was
+  packed from, since padding does not encode widths.</p>
+
+  <p>The orchestrator wrote the plan; one Opus critic at extra-high effort reviewed it, four rounds over five
+  revisions, testing its claims with small experiments. Each round found real seams. A wrapper whose field was called
+  <code>.shape</code> gave a sample count of 5 for a true 10, because numpy read the wrapper's shape; the field became
+  <code>mode_sizes</code>. The commonest thing a user writes on packed data, <code>1/abs(y)</code>, puts
+  <code>inf</code> in the padding, and multiplying by a mask then gives <code>nan</code>; the plan moved to masking by
+  selection. A size coincidence that T3Polynomial meets would have made a per-slot weight be read silently as a
+  per-mode one; the metric was split by kind. And the slice order would have turned the whole uniform frontend red;
+  the frontend slice moved ahead of the backend one.</p>
+
+  <p>One round caught the plan quoting the maintainer with no source, while the planning notes recorded the opposite
+  as his rejection; his full words were restored, and the notes conceded they had recorded them "too strongly as a
+  rejection". On 2026-11-25 he went through the open decisions. On the slice order: "In general I think you have a
+  better sense of the proper order of operations here and I don't want to micromanage." At the end:</p>
+
+  <blockquote class="nick"><p>The decisions in 14 look fine, including the naming collision with LeastSquaresBatch. I
+  sign off on the design.</p><cite>Nick, 2026-11-25</cite></blockquote>
+
+  <table>
+    <tr><th>Slice</th><th>What it does</th></tr>
+    <tr><td>K0</td><td>Delete the old sampling kernels (Part 1's last slice, P20, moved to the front)</td></tr>
+    <tr><td>K1</td><td>The two weights; the kind and order move into the batch</td></tr>
+    <tr><td>K2</td><td>A backend module for the forms, <code>backend/packing.py</code></td></tr>
+    <tr><td>K3</td><td>The ragged layer takes sequences only</td></tr>
+    <tr><td>K4</td><td>The frontend: <code>PackedVectors</code>, one form per layer</td></tr>
+    <tr><td>K5</td><td>The uniform backend takes packed input only; masking by selection</td></tr>
+    <tr><td>K6</td><td>The remaining <code>kind</code>-switched helpers split, ragged only</td></tr>
+    <tr><td>K7</td><td>Guards against code that comes to assume zero padding</td></tr>
+  </table>
+
+  <p>He set the process in his own words:</p>
+
+  <blockquote class="nick"><p>The implementation will take the normal approach: an orchestrator oversees two Opus 5.5
+  agents on high effort, an implementer and a reviewer, both of which are instructed to get familiar with the library
+  before starting, and to use judgement and first principles thinking rather than blindly following rules. Each slice
+  includes a plan phase and an implementation phase. […] The orchestrator is advised to use their judgement for
+  decisions along the way, except for big decisions or major unforseen problems which they can pause and talk to me
+  about. The orchestrator logs all decisions, and then after the entire arc is complete, discusses it with me.</p>
+  <cite>Nick, 2026-11-25</cite></blockquote>
+
+  <p>In each phase the implementer and reviewer go back and forth until the reviewer signs off; the orchestrator then
+  approves or sends the work back. And: "Don't worry about the token cost."</p>
+
+  <h2>The build</h2>
+
+  <p>Large slices were built in parts on a side branch, a local branch whose parts are reviewed one at a time and then
+  squashed into one commit. Every slice passed the gate, the full check script (test suite, doctests, pages,
+  examples, documentation build, slow tests), and CI on both the current and the oldest supported environment.</p>
+
+  <h3>K0 · 2026-11-25 · the old kernels deleted</h3>
+  <p>Part 1's planned last slice was moved to the front, so that no later slice had to keep old code working. It
+  deleted <code>backend/sampling_derivatives.py</code> (3,534 lines) and 315 names in all, about 11,400 lines; 98 tests
+  went with them, and tests that had used an old kernel as their reference were re-based on independent ones. The
+  design reviewer made its own deletion scan before seeing the note and found 313 names against the note's 315: the
+  difference was exactly two dead functions the note had chosen to remove. Started at 16:40, committed at 20:46, about
+  2.0 million tokens; both first agents filled their contexts.</p>
+
+  <h3>K1 · 2026-11-25 to 12-01 · the two weights</h3>
+  <p>The metric became <code>M = γ · block_weight² · full_weight²</code>, the public metric split into one function
+  per kind, and the kind and derivative order moved from the oracle into the batch. For two parts the branch was red
+  by design in 172 tests: the new rule refused the one weight form that would have been misread, so every weighted
+  fit either ran right or was refused. K1 began the practice of writing every public docstring and message in full,
+  and reviewing them, before building the code. That caught a dtype rule that would have turned float64 data into
+  float32 under a float32 weight, and an oracle path that never reached the engine and would have misread a weight.
+  A reviewer checking against release 2026.5.0 found that the branch had refused, since P16, packed probe data the
+  release accepted; K1 restored it. Every single-weight result of the tree before came back bitwise, optimizer paths
+  included. The session stopped early on 11-26 and resumed late on 11-30, when the maintainer wrote, among other
+  things, "You can use your judgement. The decisions are fine."</p>
+
+  <h3>K2 · 2026-12-01 · <code>backend/packing.py</code></h3>
+  <p>One module now holds the forms: the reader that says whether a container is ragged or packed, the packers and
+  unpackers, the checkers. The type meaning "the form passed is the form returned" the maintainer named
+  <code>RaggedOrPackedArrays</code>, and an hour later: "Changed my mind. Go with RaggedOrPacked." On union types he
+  gave a lean: "I lean towards option C. For the union, we can spell out the exact type in the function signature. The
+  reader will not need to go searching for the definition." It was recorded as a ruling, and the orchestrator extended
+  it to "a signature states the exact type", which later decided a review finding. The orchestrator also set a
+  library-wide convention on its own: a wrong container raises <code>TypeError</code>; a wrong count, shape, size or
+  dtype, <code>ValueError</code>. One module of 13 public functions took a 56 KB design note, three design rounds and
+  five readers before the build: about four hours.</p>
+
+  <h3>K3 · 2026-12-01 to 02 · the ragged layer takes sequences only</h3>
+  <p>The entries index became numpy's own multi-index, a tuple of <code>d</code> integer arrays, so that
+  <code>x.entries(idx) == x.to_dense()[idx]</code>. Released behaviours were closed on the way:
+  <code>x.entries((True, 0, 1))</code> had read the boolean as 1, and an ambient transpose had silently dropped an
+  extra index member. The reviewer and the first builder, reading independently, found the same blocking flaw in the
+  design: index members of shapes <code>(3,)</code> and <code>(1,)</code> would broadcast silently. The builder
+  proposed converting the tests first, on the unchanged library, so they could be shown green before and after; later
+  slices kept the practice. About fourteen hours overnight, fifteen agents: none lasted more than a phase, and three
+  builders ran out of context before building anything. The index's type annotation came out long, and the
+  maintainer accepted it: "Long is fine. Let's make sure we have examples that illustrate all the main ways of asking
+  for entries."</p>
+
+  <h3>K4 · 2026-12-02 to 03 · the frontend</h3>
+  <p><code>PackedVectors</code> arrived, with a frontend batch that packs and unpacks itself, and the uniform frontend
+  now takes <code>PackedVectors</code> only. A released silent wrong answer closed: a packed array built for other
+  mode sizes at the same padded width had been accepted by every uniform probe, apply, transpose and tangent map. A
+  reviewer also measured <code>adam</code> on manifold geometries drifting 3e-4 to 8e-4 from the release; a bisection
+  over 35 commits showed the release itself moving 3.5e-4 under a 1e-14 change of the data. The maintainer: "I don't
+  think adam actually makes sense on the manifold because the entries of the representation have no meaning there."
+  It stays allowed, with a warning. K4 took 21 agents and 32 hours of wall clock, thirteen of them a pause he asked for.</p>
+
+  <h3>K5 · 2026-12-03 to 04 · the uniform backend takes packed only</h3>
+  <p>Refusing ragged input closed another released silent wrong answer: the uniform backend had packed a ragged sample
+  without reading its widths, so widths (7, 7, 7) on a tensor of shape (4, 5, 6) ran and silently dropped coordinates.
+  K5 also changed how masking is done. Where the engine had multiplied by masks, <code>x · mask</code>, it now selects,
+  <code>where(mask, x, 0)</code>, on every input before anything is cast or computed, and on every output. So
+  <code>inf</code> or <code>nan</code> in any padding reaches no result, under <code>jit</code>, in float32 and through
+  <code>jax.grad</code>. That changed the mechanism under every number the uniform layer computes, and every value was
+  checked again: of 1,384 recorded engine arrays, 1,320 came back bitwise, 48 differed only in the sign of a zero, 16
+  by rounding; 5,056 runs with <code>0</code>, <code>1e3</code>, <code>inf</code> and <code>nan</code> in every padded
+  slot all matched the clean run, where 2,544 had failed before. About eighteen hours and about thirteen agents;
+  three builders per part was "the rule, not the exception". The choice of mechanism came back as an open question on
+  the arc's last day.</p>
+
+  <h3>K6 · 2026-12-04 · the remaining helpers, kind-first</h3>
+  <p>Five helpers that switched on <code>kind</code>, and one frontend function, became eleven backend and two
+  frontend functions, one per kind, ragged only. Nothing moved numerically: each new function matched the old on 5,620
+  cases. The design review found a helper pairing <code>y</code> with its scales by position, so that a
+  <code>y</code> missing a mode was divided by another mode's scales. About twelve hours and eight agents, every part
+  signed off in its first round; the orchestrator credited a reviewer's first look written before the design existed,
+  and a build copied mechanically from the designer's reviewed prototype. The machinery was still heavy for unreleased
+  helpers: a 151-row table of error messages, the 5,620-case battery, a plugin recording every value, three parts and
+  29 build scripts.</p>
+
+  <p>At 23:40 on 2026-12-04 K7 started: a fresh implementer began its design, and a fresh reviewer wrote its own first
+  look before seeing it. What happened next is chapter 7.</p>
+
+  <h2>How the work grew</h2>
+
+  <blockquote class="nick"><p>The task in the K-slices arc is really not that complicated. I was expecting a few slices
+  of a few hours each. It ballooned into an incredibly long and complicated process where slices split into sub
+  slices and took a week of nonstop effort from a team of smart agents working around the clock.</p>
+  <cite>Nick, 2026-12-05</cite></blockquote>
+
+  <figure>
+    <svg viewBox="0 0 640 236" role="img" aria-label="Approximate hours of work and number of agents for slices K0 to K6. Hours: K0 4, K1 19, K2 4, K3 14, K4 19, K5 18, K6 12. Agents: K0 3, K1 18, K2 4, K3 15, K4 21, K5 13, K6 8.">
+      <style>
+        .ttl { font: 600 12px -apple-system, "Segoe UI", Arial, sans-serif; fill: currentColor; }
+        .lab { font: 12px -apple-system, "Segoe UI", Arial, sans-serif; fill: currentColor; }
+        .val { font: 11px -apple-system, "Segoe UI", Arial, sans-serif; fill: currentColor; opacity: 0.8; }
+        .bar { fill: currentColor; opacity: 0.6; }
+        g:hover .bar { opacity: 0.85; }
+        .ax { stroke: currentColor; stroke-width: 1; opacity: 0.35; }
+      </style>
+      <text class="ttl" x="60" y="24">Hours of work, approximate</text>
+      <text class="ttl" x="380" y="24">Agents, approximate</text>
+      <line class="ax" x1="60" y1="36" x2="60" y2="220"/>
+      <line class="ax" x1="380" y1="36" x2="380" y2="220"/>
+      <g><title>K0: about 4 hours (one afternoon, 2026-11-25); 3 agents; about 2.0M tokens</title>
+        <text class="lab" x="52" y="56" text-anchor="end">K0</text>
+        <path class="bar" d="M60,45 h40 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-40 z"/>
+        <text class="val" x="110" y="56">4</text>
+        <path class="bar" d="M380,45 h26 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-26 z"/>
+        <text class="val" x="416" y="56">3</text>
+      </g>
+      <g><title>K1: about 19 hours of work over six days, with a four-day pause; about 18 agents; about 12M tokens</title>
+        <text class="lab" x="52" y="82" text-anchor="end">K1</text>
+        <path class="bar" d="M60,71 h205 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-205 z"/>
+        <text class="val" x="275" y="82">19</text>
+        <path class="bar" d="M380,71 h176 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-176 z"/>
+        <text class="val" x="566" y="82">18</text>
+      </g>
+      <g><title>K2: about 4 hours (2026-12-01); 4 agents</title>
+        <text class="lab" x="52" y="108" text-anchor="end">K2</text>
+        <path class="bar" d="M60,97 h40 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-40 z"/>
+        <text class="val" x="110" y="108">4</text>
+        <path class="bar" d="M380,97 h36 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-36 z"/>
+        <text class="val" x="426" y="108">4</text>
+      </g>
+      <g><title>K3: about 14 hours (overnight, 2026-12-01 to 02); 15 agents</title>
+        <text class="lab" x="52" y="134" text-anchor="end">K3</text>
+        <path class="bar" d="M60,123 h150 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-150 z"/>
+        <text class="val" x="220" y="134">14</text>
+        <path class="bar" d="M380,123 h146 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-146 z"/>
+        <text class="val" x="536" y="134">15</text>
+      </g>
+      <g><title>K4: about 19 hours of work in 32 of wall clock (a 13-hour pause); 21 agents</title>
+        <text class="lab" x="52" y="160" text-anchor="end">K4</text>
+        <path class="bar" d="M60,149 h205 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-205 z"/>
+        <text class="val" x="275" y="160">19</text>
+        <path class="bar" d="M380,149 h206 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-206 z"/>
+        <text class="val" x="596" y="160">21</text>
+      </g>
+      <g><title>K5: about 18 hours (2026-12-03 to 04); about 13 agents</title>
+        <text class="lab" x="52" y="186" text-anchor="end">K5</text>
+        <path class="bar" d="M60,175 h194 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-194 z"/>
+        <text class="val" x="264" y="186">18</text>
+        <path class="bar" d="M380,175 h126 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-126 z"/>
+        <text class="val" x="516" y="186">13</text>
+      </g>
+      <g><title>K6: about 12 hours (2026-12-04); about 8 agents</title>
+        <text class="lab" x="52" y="212" text-anchor="end">K6</text>
+        <path class="bar" d="M60,201 h128 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-128 z"/>
+        <text class="val" x="198" y="212">12</text>
+        <path class="bar" d="M380,201 h76 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-76 z"/>
+        <text class="val" x="466" y="212">8</text>
+      </g>
+    </svg>
+    <figcaption>Slices K0 to K6, as the slice records give them. Hours are of work: K1's leave out a four-day pause,
+    K4's a thirteen-hour one. Agents leave out the orchestrator; for K1 the records count eighteen or twenty. K7 is in
+    chapter 7.</figcaption>
+  </figure>
+
+  <p>The cost did not come from the library's difficulty; it came from agents and process. An agent lasted about one
+  phase of a slice: a full orientation (the project guide, design pages, the plan, a reading of existing functions)
+  used about half of its context, so agents ran out mid-task and their successors were briefed from carry-over notes.
+  A full test-suite run took about 35 minutes on the maintainer's laptop, and by K5 each part of a slice was gated by
+  the suite twice, the slow tier twice, a run on the oldest supported environment, mutation runs and value comparisons.
+  A part that only changed how tests call a function cost about four hours of machine time.</p>
+
+  <aside class="numbers"><span class="tag">In numbers</span>
+  <p>K1 alone: 19 review rounds, about 18 agents, about 12 million tokens (K0: about 2 million). K5: about 18 hours
+  and about 13 agents. Tables of error messages, each row's exact words written and reviewed before code: 295 rows in
+  K4, 150 in K5, 151 in K6. The two carry-over notes, for implementers and for reviewers, began at 42 and 73 lines and
+  ended at 1,677 and 1,358, written by about 40 implementer and 33 reviewer agents. By the end of K6 the orchestrator's
+  decision log for the arc had reached entry 174.</p></aside>
+
+  <p>Each addition to the process answered a real miss:</p>
+
+  <ul>
+    <li>a reviewer writes its own checks before seeing the work, so that its review is not anchored on the design;</li>
+    <li>lists of call sites come from scans, after hand-made lists were found incomplete three times;</li>
+    <li>docstrings and the table of error messages are written and reviewed before code, after K1's texts caught the
+    dtype rule and the misreading oracle path;</li>
+    <li>every error message names its fix, and a test runs the fix;</li>
+    <li>tests whose call form changes are converted first, on the unchanged library;</li>
+    <li>a library change is built as scripts on a scratch copy, so that a fresh agent can apply and finish it when the
+    builder's context runs out;</li>
+    <li>a plugin records the values every test computes, before and after, to show a conversion changed nothing;</li>
+    <li>every test must kill a mutant, after K0 offered as evidence a mutation that could not fail.</li>
+  </ul>
+
+  <p>The orchestrator's account, written on 2026-12-05, adds the other half: none was ever removed. "The cost of a slice
+  grew with every slice."</p>
+
+  <aside class="lesson"><span class="tag">What was learned</span>
+  <p>The apparatus caught things that mattered: released silent wrong answers in K3, K4 and K5, and a branch-only one
+  in K6. K5, which changed the mechanism under every uniform value, is where the orchestrator judged that the full
+  machinery clearly earned its cost; K6 showed it running lighter when the design was settled and the build
+  mechanical. But, as the orchestrator later wrote, nobody in the loop owned proportion: a reviewer finds findings, an
+  implementer satisfies them, and only the maintainer asked whether it was too much. The next chapter is about the day
+  he asked.</p></aside>
+
+  <h2>Where the records are</h2>
+
+  <p>What K0 to K7 built is in <a href="../06_BUILT_packing_and_after.md"><code>06_BUILT_packing_and_after.md</code></a>;
+  the forms, padding and masking as they stand are in <a href="../04_DESIGN_data_space_and_packing.md"><code>04_DESIGN_data_space_and_packing.md</code></a>;
+  how the work was run and what it cost is in <a href="../10_PROCESS.md"><code>10_PROCESS.md</code></a>. The original
+  notes are archived under <code>dev/archive/graded_messages_2026-12-05/</code>: the investigation
+  <code>PACKING_INVESTIGATION.md</code> and its summary <code>PACKING_REFACTOR.md</code>, the planning rulings
+  <code>PACKING_PLAN_NOTES.md</code>, the plan <code>PACKING_PLAN.md</code> with the critic's rounds in
+  <code>reviews/packing_plan/</code>, and in <code>implementation/</code> <code>K_ORCHESTRATOR_HANDOFF.md</code>,
+  <code>LOG.md</code>, <code>K_ARC_DECISIONS.md</code>, the two carry-over notes, and each slice's design notes,
+  handovers, reviews and scripts (<code>k0/</code> to <code>k7/</code>). The orchestrator's account of the process is
+  <code>dev/archive/consolidation_2026-12-05/PROCESS_HANDOFF.md</code>.</p>
+
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="05_the_data_metric.html"><span>Previous</span>What kind of thing is a residual?</a>
+    <a href="07_the_reckoning.html"><span>Next</span>When rules outgrew their reasons</a>
+  </nav>
+</footer>
+</body>
+</html>

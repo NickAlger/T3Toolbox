@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contributor pages: reworked for their readers</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Contributor pages: reworked for their readers</h1>
+<p class="meta">For Nick. 2026-12-07. The second pass over <code>docs/contributor/</code> and <code>docs/naming_conventions.md</code>: every page reworked for a reader who arrives wanting guidance. Nothing is committed.</p>
+
+<p class="ask"><strong>What I need from you:</strong> a look at the five decisions in the table near the end, and your word to commit.</p>
+
+<h2>Summary</h2>
+<p>You asked for each page to serve the reader who comes to it wanting guidance for a decision, with the history de-emphasized and a tone of aims, principles and reasons. We rebuilt three pages together. A trial agent then redid two of those from their old versions, unseen, to test a short brief; its pages were reasonable, so five agents reworked the other 22 pages. I reviewed all of them against the versions saved before the run. Every page now opens by saying who it is for, and most open with a table of the questions a reader arrives with. The knowledge on the pages was kept: I checked the measurements and ledger entries where an agent reported a cut.</p>
+
+<h2>How the work went</h2>
+<table>
+<thead><tr><th>Step</th><th>What happened</th></tr></thead>
+<tbody>
+<tr><td>With you</td><td><code>signature_style</code>, <code>doctest_style</code> and <code>parameters_not_closures</code> rebuilt in conversation.</td></tr>
+<tr><td>A. Trial</td><td>One agent reworked the old <code>parameters_not_closures</code> and <code>doctest_style</code> without seeing ours. It found the same readers by searching for pointers, and the tone was right. Both pages stayed long.</td></tr>
+<tr><td>B. Brief</td><td>Three additions after the trial: one sentence on length; one on kinds of page (some explain how a part works, some are records); and how to work alongside other agents. No rules about form were added.</td></tr>
+<tr><td>B. Run</td><td>Five agents, each with four or five related pages. About 770,000 tokens in all, the trial included.</td></tr>
+<tr><td>C. Review</td><td>I read the reworked pages, checked the agents' corrections against the code, checked that reported cuts lost nothing, and made the fixes listed below.</td></tr>
+<tr><td>Checks</td><td>On the final state: the doc page doctests passed (46 pages, including the two examples the agents added), the module doctests passed (349), and the docs build passed with warnings as errors, so every link resolves. The test suite was not run: no code changed, only comments.</td></tr>
+</tbody>
+</table>
+
+<h2>What the agents were asked for</h2>
+<table>
+<thead><tr><th>Aim</th><th>In the brief</th></tr></thead>
+<tbody>
+<tr><td>Serve the reader</td><td>Find who arrives by searching for what points to the page, and by thinking about what its content touches.</td></tr>
+<tr><td>De-emphasize history</td><td>The page describes the library as it is today. A past mistake or a measurement can stay, briefly, where it is the evidence for the advice.</td></tr>
+<tr><td>Helpful tone</td><td>Aims, principles and reasons. A fact is stated as a fact, with what goes wrong otherwise; advice is given as advice, with its reason.</td></tr>
+<tr><td>Keep the knowledge</td><td>Measurements, preconditions, hazards and reasons are reorganized, not lost; any cut of substance is reported.</td></tr>
+<tr><td>True to the code</td><td>Check what is kept or restated; quote code as it is.</td></tr>
+<tr><td>Judgement</td><td>Not every page needs rebuilding; a reworked page is usually no longer than the old one.</td></tr>
+</tbody>
+</table>
+<p>The brief is saved at <code>/tmp/claude-1000/s/785933023547/scratchpad/tone_run/BRIEF.md</code> for this session only.</p>
+
+<h2>Page by page</h2>
+<p>Lines are at the last commit and now. In total the pages went from 3,880 lines to 3,829.</p>
+<table>
+<thead><tr><th>Page</th><th>Lines before</th><th>Lines now</th><th>The reader it found</th><th>What changed</th></tr></thead>
+<tbody>
+<tr><td><code>signature_style</code></td><td>175</td><td>103</td><td>someone who has jumped to a definition</td><td>Rebuilt with you: the goal (the comment carries the part of the type Python cannot), aims, three examples from the code, judgement calls.</td></tr>
+<tr><td><code>doctest_style</code></td><td>179</td><td>125</td><td>someone writing an example</td><td>Rebuilt with you: goal, aims, tables for what to print and which options to show.</td></tr>
+<tr><td><code>parameters_not_closures</code></td><td>127</td><td>107</td><td>someone adding an object or a value that crosses a jit boundary</td><td>Rebuilt with you around five questions. One sentence added after the trial: a weight changes the objective and is still a traced array.</td></tr>
+<tr><td><code>scan_body_principles</code></td><td>239</td><td>228</td><td>someone writing a scan, map or while body; code comments cite its principles by number</td><td>A table of questions and a one-table summary of the six principles with their reasons. Corrected: the function jitted whole is <code>_cg_core</code>, not <code>_cg_solve</code>.</td></tr>
+<tr><td><code>precompute_and_caching</code></td><td>92</td><td>99</td><td>someone adding precomputed data</td><td>Ordered by the question "where does the cached object live, and what invalidates it"; the three mechanisms are a table.</td></tr>
+<tr><td><code>padded_frame_internals</code></td><td>171</td><td>181</td><td>someone changing the aligned padded frame</td><td>Light: a table of what to read for each kind of change; three shouted words lowered.</td></tr>
+<tr><td><code>contractions_internals</code></td><td>196</td><td>204</td><td>someone adding a contraction or changing the interpreter</td><td>Light: a table of questions; "the one duty" restated as what a new contraction asks of you.</td></tr>
+<tr><td><code>testing_strategy</code></td><td>148</td><td>154</td><td>someone writing a uniform test; ten test docstrings cite it</td><td>Opens with the goal: a wrong mask can leave every number right. Tables for the two ways a mask is wrong, the stack configurations and the checks for a new operation. No advice to compare bitwise.</td></tr>
+<tr><td><code>refactoring_methodology</code></td><td>38</td><td>40</td><td>someone about to rename or move something</td><td>Retitled "Renaming and moving". The hazards are one table: what a token sweep misses, an example, how to catch it.</td></tr>
+<tr><td><code>naming_rules</code></td><td>19</td><td>15</td><td>someone naming or renaming</td><td>Retitled "What a rename can change". One table: part of a name, what it tells the reader, what changing it does.</td></tr>
+<tr><td><code>naming_conventions</code></td><td>257</td><td>258</td><td>users and contributors looking up a name</td><td>Light: history words and one "must" removed; about 60 names checked against the code.</td></tr>
+<tr><td><code>uniform_polymorphism</code></td><td>54</td><td>82</td><td>someone adding a uniform version of an operation</td><td>A table of the three ways the code divides work between the layers, with a worked example. See decision 1.</td></tr>
+<tr><td><code>uniform_internals</code></td><td>49</td><td>59</td><td>someone changing how a uniform operation masks or sweeps</td><td>Plainer headings. One fact added: <code>from_point</code> requires a minimal-rank point because the masks are held fixed.</td></tr>
+<tr><td><code>uniform_svd_prefix_orthogonalization</code></td><td>87</td><td>90</td><td>someone who might reach for a QR</td><td>Opens with the short answer; the pasted numbers became an example that runs.</td></tr>
+<tr><td><code>uniform_rank_masks_rationale</code></td><td>139</td><td>102</td><td>someone weighing a simpler mask format</td><td>The pros-and-cons lists merged into the table of representations.</td></tr>
+<tr><td><code>uniform_pytree_composition</code></td><td>138</td><td>118</td><td>someone who meets <code>np.</code> in mask code; about 25 code comments point here</td><td>Opens with a table of what is traced and what is static. Corrected: the holder compares one cached key, not <code>np.array_equal</code>.</td></tr>
+<tr><td><code>fitting_internals</code></td><td>118</td><td>142</td><td>someone changing the optimizers or the regularizer</td><td>A table of questions; an example that runs, showing what each sampling kind keeps between queries; two stale statements fixed.</td></tr>
+<tr><td><code>curvature_internals</code></td><td>307</td><td>333</td><td>someone changing the exact Hessian</td><td>A table of ten questions; a Testing section with the four oracles as a table. The old facts table is gone: see decision 3.</td></tr>
+<tr><td><code>sharing_internals</code></td><td>177</td><td>203</td><td>someone changing the shared-factor code</td><td>A table of questions; the tied retraction written as steps; history framing removed.</td></tr>
+<tr><td><code>weighted_internals</code></td><td>205</td><td>195</td><td>someone changing the edge weights; nine code comments point here</td><td>A table of questions; the history of a dropped argument removed.</td></tr>
+<tr><td><code>t3svd_design_rationale</code></td><td>90</td><td>94</td><td>someone about to change what <code>t3svd</code> returns</td><td>Opens with a table of the three operations, their output gauge and ranks; the argument kept whole, in the present tense.</td></tr>
+<tr><td><code>t3svd_verification</code></td><td>127</td><td>126</td><td>someone writing a test of truncation</td><td>Light.</td></tr>
+<tr><td><code>numerical_contract_catalog</code></td><td>71</td><td>89</td><td>someone adding a numerical check</td><td>The prose description of how to write a check replaced by the code of <code>ManifoldGeometry.norm</code>.</td></tr>
+<tr><td><code>deferred_and_rejected</code></td><td>166</td><td>169</td><td>someone about to propose a feature</td><td>Light: the deferred entries grouped under three headings. All 21 entries kept.</td></tr>
+<tr><td><code>verification_records</code></td><td>238</td><td>240</td><td>someone looking up a measurement</td><td>Opening paragraph only.</td></tr>
+<tr><td><code>howdoi_pages</code></td><td>273</td><td>273</td><td></td><td>Not touched: it was the model.</td></tr>
+</tbody>
+</table>
+
+<h2>What I fixed in review</h2>
+<table>
+<thead><tr><th>Where</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td><code>uniform_polymorphism</code></td><td>A paragraph headed "Choosing" told the reader when to share code and when to write a twin. I reworded it as "What the code does today" (decision 1).</td></tr>
+<tr><td><code>refactoring_methodology</code></td><td>One example was not in the code as quoted. It is now the real line from <code>tests/test_sampling_typed.py</code>.</td></tr>
+<tr><td><code>scan_body_principles</code></td><td>A shouted word in a heading lowered. The link to it is unchanged.</td></tr>
+<tr><td><code>parameters_not_closures</code></td><td>My sentence for telling a field from a keyword could mislead about weights. It now says that what puts a value in the key is that the program's structure depends on it.</td></tr>
+<tr><td>Five comments in <code>t3toolbox/</code></td><td>They cited sections of <code>weighted_internals</code> by numbers the page never had ("§2", "§8.5"). They now cite the section by name.</td></tr>
+<tr><td>One test docstring</td><td>It cited the testing page for the bitwise advice you removed. It now gives the reason directly.</td></tr>
+<tr><td>Two user pages</td><td><code>entries_apply_probe.md</code> named a removed argument, <code>sum_over_probes</code>; now <code>sum_over_samples</code>. <code>fitting_and_optimization.md</code> described the internals page as covering "einsum paths"; now "regularization".</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th>#</th><th>What was done</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>uniform_polymorphism</code> describes when the code shares one function and when it has a uniform twin, and says the choice for a new operation is yours when its neighbours do not settle it. In the first pass you leaned towards describing both patterns and prescribing neither.</td><td>Let the page give the guidance outright: an operation that neither reads nor produces masks needs no twin. That is what a reader arriving from <code>CLAUDE.md</code> is looking for.</td><td>Small: one paragraph.</td></tr>
+<tr><td>2</td><td>The pages are about as long as before. Where one grew, the growth is a table of the reader's questions at the top, or an example quoted from the code.</td><td>A further pass for brevity. The longest are <code>curvature_internals</code> (333 lines) and <code>sharing_internals</code> (203).</td><td>None; it would be more work, not a reversal.</td></tr>
+<tr><td>3</td><td>The facts table at the end of <code>curvature_internals</code> (24 rows of measurements) was replaced by a Testing section. I checked each number: all but one are in <code>verification_records.md</code> or in the body of the page. The one that is in neither is the tied-lift identity measured directly (5.3e-16); the same identity measured through the local model (4.7e-16) is in the records. Three rows were dropped as history or as unverifiable.</td><td>Keep the table on the page.</td><td>Small: the old page is in git.</td></tr>
+<tr><td>4</td><td>Three pages have new titles: "Renaming and moving", "What a rename can change", "Testing uniform code". The file names are unchanged, so every link still works.</td><td>Keep the old titles.</td><td>Small.</td></tr>
+<tr><td>5</td><td>I edited five comments in library code and one test docstring, because they pointed at sections that no longer exist under those names. No code changed.</td><td>Leave code files alone and list the comments as stale.</td><td>Small.</td></tr>
+</tbody>
+</table>
+
+<h2>How to see it</h2>
+<table>
+<thead><tr><th>To see</th><th>Do</th></tr></thead>
+<tbody>
+<tr><td>Four pages that show the range</td><td>Read <code>precompute_and_caching.md</code> (reworked), <code>testing_strategy.md</code> (reworked, tables), <code>t3svd_design_rationale.md</code> (an argument kept whole) and <code>deferred_and_rejected.md</code> (a record, changed little).</td></tr>
+<tr><td>Everything that changed</td><td><code>git diff HEAD --stat</code></td></tr>
+<tr><td>One page before and after</td><td><code>git diff HEAD -- docs/contributor/testing_strategy.md</code></td></tr>
+</tbody>
+</table>
+
+<h2>Noticed and left alone</h2>
+<p>The full list is the section "Noticed and left alone" in <code>dev/HANDOFF.md</code>. What this run added to it:</p>
+<table>
+<thead><tr><th>Where</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><code>common.py</code>, <code>ValueHashedMasks</code></td><td>The docstring says it compares with <code>np.array_equal</code>; the code compares a cached key.</td></tr>
+<tr><td><code>ut3_linalg.py</code></td><td>The docstring that says there is no <code>ut3_norm</code> also cites a ledger entry that no longer exists.</td></tr>
+<tr><td>Uniform <code>rank_adjustment_sweep</code></td><td>The wrong direction is lossy and the precondition is not checked. By the guide's definition that is a precondition safe mode would check; whether to add it is your call.</td></tr>
+<tr><td><code>verification_records.md</code></td><td>Its "Cost and memory" table describes the chunked program, which no longer exists. It is a dated record, so it was left.</td></tr>
+<tr><td>"Bit for bit"</td><td>Still on several pages as a property of the code or a recorded measurement, not as advice for tests.</td></tr>
+</tbody>
+</table>
+
+<h2>How the process held up</h2>
+<table>
+<thead><tr><th>Observation</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td>A short brief of aims was enough</td><td>The agents converged on one form (who the page is for, a table of questions, then the content) without being told to. Searching for pointers was the step that mattered: it showed which headings code comments rely on, and those were kept.</td></tr>
+<tr><td>The agents checked the code</td><td>They found five statements on the old pages that the code no longer bears out, and several stale docstrings.</td></tr>
+<tr><td>Where they drifted</td><td>Length (pages did not shrink), one invented example, and one paragraph of new guidance. All three were caught in review.</td></tr>
+<tr><td>No reviewer agent was used</td><td>You asked me to review the pages myself. I read most pages in full and the light edits as diffs.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

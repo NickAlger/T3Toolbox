@@ -58,12 +58,166 @@ Let `X` be the dense order-`d` tensor represented by a `TuckerTensorTrain`.
 
 ### `entries(index) → scalar`
 ```
-index : int array, shape (d,) + W        # index[m] = the (stack W of) indices into mode m
+index : d int arrays, each of shape W        # numpy's multi-index; index[m] = the indices into mode m
 result: X[index[0], …, index[d-1]]       # shape W + C
 ```
 The all-modes special case of `probe` with one-hot vectors, but computed by **slicing** Tucker-core
 fibers `Bᵢ[…, idxᵢ]` (no contraction over `Nᵢ`, no `Nᵢ` cost factor), then the same left-to-right TT
 sweep as `apply`. Frontend: `TuckerTensorTrain.entries`. Dense check: `result == X.to_dense()[index]`.
+
+#### The ways of asking for entries
+
+The index is numpy's multi-index: a tuple (or a list) of `d` integer arrays of one shape `W`, `index[m]` the
+coordinates in mode `m`, and the result has shape `W` (`W + C` for a stack `C` of tensors). One entry is `d`
+integers; many are `d` arrays written out, entry `w` at `(idx[0][w], …, idx[d-1][w])`; a sample stack of several
+axes, such as a grid from `np.meshgrid(..., indexing='ij')`, gives a result of its shape. The members are **not
+broadcast** against each other (numpy's own indexing would broadcast them; here members of two shapes are an error,
+so that a slip in the shapes cannot silently become a grid): the open grid `np.ix_` makes is broadcast first, by
+`np.broadcast_arrays`. numpy's own makers give the form directly: `np.unravel_index` for flat positions, `np.nonzero`
+for the entries a mask selects, a tuple of random integer arrays for `n` random entries (the samples of a fit). A
+member may be a list, and so may the container; but compare against the tuple, not the list: from numpy 1.23
+`X[list]` is a fancy index along axis 0, and earlier versions read a list of lists as a multi-index, with a
+`FutureWarning`. One array of shape `(d,) + W`, the form 2026.5.0 took, is refused: `tuple(index)` gives its rows. On
+a stack `C` of tensors the result is `W + C` (the stack inner), while `x.to_dense()` puts `C` first.
+
+```python
+>>> import numpy as np
+>>> import t3toolbox as t3t
+>>> np.random.seed(0)
+>>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+>>> X = x.to_dense()                                        # dense ground truth, for checking only
+>>> print(bool(np.isclose(x.entries((3, 1, 2)), X[3, 1, 2])))      # one entry: d integers
+True
+>>> idx = (np.array([3, 0, 2, 3]), np.array([1, 4, 4, 0]), np.array([2, 5, 0, 1]))   # 4 entries: W = (4,)
+>>> print(x.entries(idx).shape, bool(np.allclose(x.entries(idx), X[idx])))
+(4,) True
+>>> loop = [X[idx[0][w], idx[1][w], idx[2][w]] for w in range(4)]     # entry w at (idx[0][w], idx[1][w], idx[2][w])
+>>> print(bool(np.allclose(x.entries(idx), loop)))
+True
+>>> rows, cols = np.meshgrid([0, 2], [1, 3, 4], indexing='ij')         # a 2 x 3 grid in modes 0 and 1, W = (2, 3)
+>>> grid = (rows, cols, np.full((2, 3), 5))
+>>> print(x.entries(grid).shape, bool(np.allclose(x.entries(grid), X[grid])))
+(2, 3) True
+>>> open_grid = np.ix_([0, 2], [1, 3, 4], [5])                         # the same points as an open grid, W = (2, 3, 1)
+>>> x.entries(open_grid)                                               # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+ValueError: index[1] has shape (1, 3, 1), where index[0] has (2, 1, 1): the d arrays of an index have one shape W, ...
+>>> full = np.broadcast_arrays(*open_grid)                             # a list (numpy 1), a tuple (numpy 2): both taken
+>>> print(x.entries(full).shape, bool(np.allclose(x.entries(full), X[open_grid])))
+(2, 3, 1) True
+>>> flat = np.array([7, 30, 119])                                      # positions in X.ravel()
+>>> idx = np.unravel_index(flat, x.shape)
+>>> print(bool(np.allclose(x.entries(idx), X.ravel()[flat])))
+True
+>>> rng = np.random.default_rng(0)
+>>> idx = tuple(rng.integers(0, N, size=100) for N in x.shape)          # 100 random entries, for a fit
+>>> print(x.entries(idx).shape)
+(100,)
+>>> idx = np.nonzero(X > 1.0)                                           # every entry above 1
+>>> print(bool(np.allclose(x.entries(idx), X[idx])))
+True
+>>> e = x.entries([[3, 0], [1, 2], [2, 1]])                             # a list of lists: d members, W = (2,)
+>>> print(bool(np.allclose(e, [X[3, 1, 2], X[0, 2, 1]])))
+True
+>>> old = np.array([[3, 0], [1, 4], [2, 5]])                            # one array (d,) + W, the form of 2026.5.0
+>>> x.entries(old)                                                      # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, ... pass tuple(index) ...
+>>> print(bool(np.allclose(x.entries(tuple(old)), X[tuple(old)])))
+True
+>>> xs = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))   # a stack C = (2,)
+>>> idx = (np.array([3, 0, 2]), np.array([1, 4, 4]), np.array([2, 5, 0]))                 # W = (3,)
+>>> print(xs.entries(idx).shape)                                                          # W + C
+(3, 2)
+>>> Xs = xs.to_dense()                                                  # C + shape: its leading axis is the stack
+>>> print(bool(np.allclose(xs.entries(idx), np.moveaxis(Xs[(slice(None),) + idx], 0, -1))))
+True
+
+
+```
+
+The same index goes to `T3Tangent.entries` and to the transposes (`entries_corewise_transpose`,
+`entries_ambient_transpose`, `T3Tangent.entries_transpose`), and it is the `sample` of an entries fit
+(`examples/fit_hilbert_from_entries_lbfgs.py` draws its training and validation samples as tuples).
+
+##### On the uniform layer
+
+A `UniformTuckerTensorTrain` and a `UT3Tangent` take the index packed: one integer array of shape `(d,) + W`, row `m`
+the coordinates in mode `m`, the array `np.stack(index)` makes of numpy's multi-index. `pack_index` of
+`t3toolbox.backend.sampling.packing` makes the same array after checking the members (an integer dtype that is not bool, one
+shape `W`). The result is the ragged method's at `tuple(index)`: shape `W` (`W + C` on a stack), equal to
+`x.to_dense()[tuple(index)]`. A tuple or a list is refused there with a `TypeError` naming `pack_index` (the
+multi-index is the ragged layer's form; a per-mode argument of the uniform layer is one array); a bool array is refused
+by the sampling engine with a `ValueError` (its dtype). numpy's open grid (`np.ix_`) is broadcast first, then packed,
+as on the ragged layer. An index has no edge, so
+nothing is padded and it is a bare array, not a `PackedVectors`; a negative coordinate counts from its mode's own size,
+not from the padded `N`. A list of `d` integers is refused like a tuple (the ragged layer takes it; here it is the
+commonest slip); `np.array((True, 0, 1))` is numpy's own conversion to `int64`, made before the library sees it, so its
+bool is read as 1. In a fit, the batch packs its index once: `LeastSquaresBatch('entries', (), index, y).pack()`.
+
+```python
+>>> import numpy as np
+>>> import t3toolbox as t3t
+>>> from t3toolbox.backend.sampling.packing import pack_index
+>>> np.random.seed(0)
+>>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+>>> ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+>>> X = x.to_dense()                                        # dense ground truth, for checking only
+>>> print(bool(np.isclose(ux.entries(np.array([3, 1, 2])), X[3, 1, 2])))     # one entry: one array of d integers
+True
+>>> idx = (np.array([3, 0, 2, 3]), np.array([1, 4, 4, 0]), np.array([2, 5, 0, 1]))   # numpy's multi-index, W = (4,)
+>>> packed = pack_index(idx)                                           # one array, (d,) + W
+>>> print(packed.shape, bool(np.allclose(ux.entries(packed), X[idx])))
+(3, 4) True
+>>> print(bool(np.array_equal(np.stack(idx), packed)))                 # what np.stack gives, the members checked
+True
+>>> print(bool(np.allclose(ux.entries(packed), x.entries(tuple(packed)))))   # the ragged method at tuple(index)
+True
+>>> rows, cols = np.meshgrid([0, 2], [1, 3, 4], indexing='ij')         # a 2 x 3 grid in modes 0 and 1, W = (2, 3)
+>>> grid = np.stack([rows, cols, np.full((2, 3), 5)])                  # (d,) + W = (3, 2, 3)
+>>> print(ux.entries(grid).shape, bool(np.allclose(ux.entries(grid), X[tuple(grid)])))
+(2, 3) True
+>>> flat = np.array([7, 30, 119])                                       # positions in X.ravel()
+>>> print(bool(np.allclose(ux.entries(np.stack(np.unravel_index(flat, x.shape))), X.ravel()[flat])))
+True
+>>> above = pack_index(np.nonzero(X > 1.0))                            # numpy's makers give the ragged form: pack it
+>>> print(bool(np.allclose(ux.entries(above), X[X > 1.0])))
+True
+>>> open_grid = np.ix_([0, 2], [1, 3, 4], [5])                         # an open grid: broadcast, then packed
+>>> full = np.stack(np.broadcast_arrays(*open_grid))                   # (d,) + W = (3, 2, 3, 1)
+>>> print(ux.entries(full).shape, bool(np.allclose(ux.entries(full), X[open_grid])))
+(2, 3, 1) True
+>>> print(bool(np.isclose(ux.entries(np.array([-1, 0, 0])), X[3, 0, 0])))     # -1 counts from N_0 = 4, not the padded N
+True
+>>> ux.entries(idx)                                                    # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: UniformTuckerTensorTrain.entries: index is one integer array ...; got a tuple (ragged); ...
+>>> ux.entries([3, 1, 2])                                               # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+TypeError: UniformTuckerTensorTrain.entries: index is one integer array ...; got a list (ragged); ...
+>>> print(np.array((True, 0, 1)).dtype,                                # numpy's int64
+...       bool(np.isclose(ux.entries(np.array((True, 0, 1))), X[1, 0, 1])))
+int64 True
+>>> ux.entries(packed.astype(bool))                                    # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+ValueError: sampling_variables: the entries index must be an integer array; got dtype bool
+>>> xs = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))   # a stack C = (2,)
+>>> zs = t3t.UniformTuckerTensorTrain.from_t3(xs).entries(packed)
+>>> print(zs.shape, bool(np.allclose(zs, np.moveaxis(xs.to_dense()[(slice(None),) + idx], 0, -1))))     # W + C
+(4, 2) True
+>>> v = t3t.UNIFORM_COREWISE.randn(t3t.UNIFORM_MANIFOLD.frame(ux))    # a uniform tangent takes the same index
+>>> print(bool(np.allclose(v.entries(packed), v.to_dense()[idx])))
+True
+>>> batch = t3t.LeastSquaresBatch('entries', (), idx, X[idx]).pack()   # a fit: the batch packs its index once
+>>> print(type(batch.sample).__name__, batch.sample.shape)
+ndarray (3, 4)
+
+```
 
 ### `apply(ww) → scalar`
 ```
@@ -154,7 +308,7 @@ Notes:
 - **Bare `𝒥` / `𝒥ᵀ`, no gauge projector.** The tangent methods are the bare single-sample Jacobian and
   its adjoint. The full Riemannian operators factor as **`J = 𝒥 ∘ Π`** and **`Jᵀ = Π ∘ 𝒥ᵀ`**, where
   `Π = MANIFOLD.project` projects onto gauged variations. Compose `Π` yourself: take the
-  gradient as `MANIFOLD.project(op_transpose(r, …, sum_over_probes=True))`.
+  gradient as `MANIFOLD.project(op_transpose(r, …, sum_over_samples=True))`.
 - **`sum_over_probes`** (transpose only): `False` (primary) keeps the probe stack `W` — one
   tangent per sample; `True` sums it — the Gauss-Newton data-misfit gradient `Jᵀr` (a single tangent
   when `W` is the only extra stack). See [`batching_and_stacking.md`](batching_and_stacking.md) §11.
@@ -163,7 +317,7 @@ Notes:
 
 For the least-squares objective `f(X) = ½‖S(X) − y‖²` on the fixed-rank manifold, with `S` any of the
 three operations, the matrix-free Riemannian gradient
-`g = MANIFOLD.project(op_transpose(r, …, sum_over_probes=True))` and the Gauss-Newton
+`g = MANIFOLD.project(op_transpose(r, …, sum_over_samples=True))` and the Gauss-Newton
 Hessian `H V = (𝒥ᵀ 𝒥 V)` gauged were checked end-to-end at an orthogonal, minimal-rank frame: the
 adjoint identity holds exactly, gradients match finite differences along the retraction, and the
 Gauss-Newton Hessian is symmetric PSD, for all three operators (the recorded verification numbers:
@@ -182,8 +336,7 @@ They **strictly generalize** the plain op (`order 0` == the plain op) by adding 
 (`(order+1)+W+K+C+…`). Frontend: separate methods `{probe,apply,entries}_derivatives(ww | index, pp,
 order)` on both `TuckerTensorTrain` and `T3Tangent` (the points `X` and directions `P` share the sample
 stack `W`), with the same transpose flavors — **tangent** (`*_derivatives_transpose`) and **corewise**
-(`*_corewise_derivatives_transpose`); the **ambient** derivative transpose is deferred
-([`contributor/ambient_derivative_transpose_note.md`](contributor/ambient_derivative_transpose_note.md)).
+(`*_corewise_derivatives_transpose`); the **ambient** derivative transpose is not built.
 Full `W+K+C` stacking. Math:
 [`docs/symmetric_probe_derivatives.tex`](https://github.com/NickAlger/T3Toolbox/blob/main/docs/symmetric_probe_derivatives.tex).
 
@@ -219,7 +372,7 @@ sum-of-products: `Σ aᵢbᵢ` for the scalar cases, `Σ_modes Σ a[m]·b[m]` fo
 - Frontend: `TuckerTensorTrain.{entries,apply,probe}` and `{entries,apply}_transpose`
   (`t3toolbox/tucker_tensor_train.py`); `T3Tangent.{entries,apply,probe}` and
   `{entries,apply,probe}_transpose` (`t3toolbox/manifold.py`).
-- Backend: `backend/entries.py`, `backend/apply.py`, `backend/probing.py`.
+- Backend: `backend/sampling/entries.py`, `backend/sampling/apply.py`, `backend/sampling/probing.py`.
 - Stacking semantics: [`batching_and_stacking.md`](batching_and_stacking.md) (§11 for the transpose /
   `sum_over_probes` modes). Paper ↔ code map: §8 below.
 
@@ -227,7 +380,7 @@ sum-of-products: `Σ aᵢbᵢ` for the scalar cases, `Σ_modes Σ a[m]·b[m]` fo
 
 ## 8. Paper ↔ code map (probing, T4S §6)
 
-How `backend/probing.py` maps to Section 6 of the paper (algorithm numbers per the arXiv version,
+How `backend/sampling/probing.py` maps to Section 6 of the paper (algorithm numbers per the arXiv version,
 which is current). The Riemannian least-squares operators factor as **`J = 𝒥 ∘ Π`** and **`Jᵀ = Π ∘ 𝒥ᵀ`**:
 `Π` is the orthogonal gauge projector (`MANIFOLD.project`; backend `tv_orthogonal_gauge_projection`,
 enforcing gauge conditions (47)–(48)), and `𝒥` is the bare tangent sampling op below.

@@ -1,235 +1,261 @@
 # T3Toolbox — current handoff
 
-_Updated 2026-11-15, at the 2026.5.0 release; "The next arc" updated the same evening, when the design work moved into
-`dev/graded_messages/`._ The previous handoff (the store rename R1–R6, phase timing P1–P3, the
-switch W1–W4, the glossary/docs pass, the hand fixes, and the 2026.4.0 arc's state blocks) is archived verbatim at
-`dev/archive/handoff_2026-11-15_pre-2026.5.0.md`; older ones are `handoff_2026-10-29_pre-2026.3.0.md`,
-`handoff_2026-08-21_optimization_layer.md`, `handoff_2026-08-20_pre-2026.1.0.md` and
-`handoff_2026-07-12_1.0_complete.md`, all in `dev/archive/`. What each release contains is the CHANGELOG; why it is
-the way it is, `docs/`. This file is where-we-are + what's next, nothing else.
-
-## Released: 2026.5.0 (tag v2026.5.0 on 4463231f, 2026-11-15; PyPI published the same day)
-
-The release commit is 52843bfc; 4463231f is a tests-only follow-up (CI's floor leg had been red since c1a42c24 with
-four failures nobody watched: an `np.bool_` subtest label xdist cannot serialize on numpy 1.x, and three tests whose
-trajectories depended on a TIE — see the backlog). The published package installs in a fresh venv and reports 2026.5.0.
-The GitHub Release body is `release_notes_2026.5.0.md` (untracked). Records: `dev/ci_floor_fix_2026-11-15.md`.
-
-**Backlog added at the release:**
-- **Trust-region radius tie (library question).** Under Gauss-Newton with `step_control='trust_region'` the DEFAULT
-  radius equals the length of CG's first step bitwise, so rounding (BLAS; eager vs jit) decides whether row 0 is a
-  boundary stop and whether the radius doubles; the whole trajectory follows. A default that cannot tie (e.g. 2x the
-  Cauchy step) would make row 0 platform-independent. A behaviour change: its own slice, Darcy benchmarks, CHANGELOG.
-- **CI discipline.** Check both CI legs after EVERY push; the local `tttt` env (numpy 1.22, single-process) does not
-  reproduce CI's floor leg (numpy 1.26, xdist). Pins for a CI-like local env are in `dev/ci_floor_fix_2026-11-15.md`.
-  Structural tests drive their events deterministically; subtest params are builtins.
-- **Disk hygiene.** Clear the session scratch after each slice (18 GB of review copies filled the 64 GB root on
-  2026-11-15); review agents delete their repo copies when done.
-
-## The next arc
-
-**THE ARC IN PROGRESS (Nick, 2026-11-15): the "graded messages" refactor of the whole sampling layer.** Major, BREAKING,
-intentionally so. Nick's ruling: design from FIRST PRINCIPLES; never preserve existing behaviour as a crutch; today's
-behaviour is one candidate, never the default; decide the TARGET before any sequencing; go slow.
-
-**Where it lives.** `dev/graded_messages/` (tracked since 2026-11-15, 18:04; it was the untracked handoff package
-`dev/graded_messages_handoff/` before, and any such copy on a machine is superseded). `main` holds the snapshot of that
-moment. **From then on the work, that folder included, continues on the branch `graded-messages`** (Nick, 2026-11-15:
-"future commits will be on a branch. The reason for using a branch is the fact that this refactor will be major and
-severely breaking"); it is merged when it is done. Look on the branch for the live state. No library code has been
-changed yet.
-
-**Read, in this order:** its `README.md`; `TARGET_DECISIONS.md`, the working agenda (its sections "Where this stands"
-and "What remains, in groups" are the state: 18 of 55 rows decided, 33 open in seven groups, being settled one at a time
-with Nick, group A "jets and the misfit" under way); `TYPE_CATALOG.md` (the types of every sampling variable, arrows on
-the edges, a type checker for every contraction); then `DESIGN_AFTER_REVIEW.md` and `REVIEW_DECISIONS.md` (the log).
-The older documents there carry status notes and are history.
-
-**Settled so far, in brief** (the rows of `TARGET_DECISIONS.md` are authoritative): one public backend function
-`sampling_variables`, with `SamplePlan`/`SampleScan` hooks and explicit per-variable functions; jets are Taylor
-coefficients everywhere, with derivative mode as one adapter at the outer level of fitting; order 0 is the same functions
-with the order axis absent (an optional axis `T`); the plain and the jetted sampling function are ONE function,
-`probe(ww, pp=None, order=0)`, and the fitting layer has three kinds with an `order` in place of six; data and residuals
-are of the type of the output, in forward order, and the tilde variables are stored turned (reversed) inside; the misfit's
-default weight is ones, with the weight shaped `(d,) + T`; preparation of data and weights is done by standalone
-functions with opt-in keywords. All of this is USER-VISIBLE and overrides the first proposal's "no user-visible
-convention has to change".
-
-**Planned after the target is settled** (from the handoff written at the release; not re-confirmed since): an agent
-re-running the folder's checks against the tag and scouts reading the library's own records -> a writer/critic in-depth
-plan (two stages; token map + gates reusing the rename machinery; exact-equality test cleanup as a pre-slice; a
-performance gate on the Darcy ladders before any hand kernel is deleted) -> sample-edit batches -> implementer/reviewer
-slices. Open with Nick: stage 1 (plan wiring, no kernel change) as its own release? The folder's check suites
-(`scripts/run_all.sh`, `scripts/review/run_review_checks.sh`) give their recorded output against 2026.5.0.
+_Rewritten 2026-12-06, at the consolidation of the refactor's notes. The handoff as it stood until then
+(the 2026.5.0 release record, three weeks of dated "resume here" blocks, the older backlog) is archived
+verbatim at `dev/archive/handoff_2026-12-05_pre-consolidation.md`; older ones are beside it. This file
+says where we are and what is next, and points to where the detail lives. Keep it to one screen or two._
 
 ## Where we are
 
-**2026.5.0 — tag pending; the session flips this line after the tag** (to "2026.5.0 SHIPPED to PyPI (2026-11-15)").
-2026.4.0 was tagged 2026-11-10 (`v2026.4.0` on `e364fe01`), 2026.3.0 shipped 2026-10-29, 2026.2.0 2026-08-25, 2026.1.0
-2026-08-20, 2026.0.0 2026-07-13. The release commit bumps the four version sites (`pyproject.toml`, `CITATION.cff`,
-the `__init__` fallback, the CHANGELOG heading `[2026.5.0] — 2026-11-15`), writes the CHANGELOG intro (three
-headlines and the measured paragraph), adds the switch section to `docs/contributor/verification_records.md` and the
-"Also new, and opt-in" paragraph to `docs/release_notes.md`, and archives the arcs' records (below). The prep and its
-as-executed record, with every verification count, is `dev/archive/release_2026.5.0_prep_2026-11-15.md` (§7).
-What remains: push and CI green (both test legs, examples, the docs build) → the `v2026.5.0` tag (Nick) → approve
-the `pypi` environment → a clean-venv check against real PyPI (version, a fit, the jax-absent warning) → the GitHub
-Release (Nick) with `release_notes_2026.5.0.md` as the body (untracked in the root, as for 2026.3.0 and 2026.4.0;
-cut from the CHANGELOG by the archived prep's §3 command).
+- **Released:** 2026.5.0 (tag `v2026.5.0`, 2026-11-15; on PyPI). `main` has not moved since.
+- **In progress, on the branch `graded-messages`:** the refactor of the sampling layer ("graded
+  messages") and the arcs that grew out of it. Built: Part 1's slices P0 to P16, the jets (P4a to P4d),
+  the data metric (M0 to M5), the packing arc (K0 to K7, which includes the old P20), seven small
+  pieces on 2026-12-05, the `from_t3` slice on 2026-12-07, and on 2026-12-07/08 the word "flip" (for
+  "turned"), the seed route for `c`, P17 and P18. The suite collects 2,090 tests.
+- **Not built:** the rest of Part 1: P19 (the documentation slice) and the check-in on `t3_corewise_frame`. The
+  examples and the pages' code use the new interface; the pages' prose and the CHANGELOG still describe 2026.5.0. Nothing of the refactor is released,
+  and the draft pull request #26 (which gives CI on every push) is not to be merged before Part 1 and
+  Part 2 are both done.
+- **The backend is in folders (2026-12-06, on the branch `backend-folders`).** Its modules moved, unchanged,
+  into `t3toolbox/backend/{base,algebra,sampling,optimization,reference}/`, and `t3toolbox/corewise.py` is
+  now `backend/base/corewise.py`; which module went where is the table in `dev/archive/backend_folders_2026-12-08/PLAN.md`.
+  The documents in `dev/refactor/` and `CLAUDE.md` still write the old flat paths: read a folder into
+  them. The CHANGELOG entry for the move belongs to the documentation slice, with the refactor's others.
+- **A simplification arc was opened on 2026-12-08, before P19** (the maintainer's request). **Start at
+  `dev/simplification/README.md`**: it says what was asked, what two survey rounds found, the maintainer's rulings,
+  what is open, the wrong answers found along the way, and how to resume. In brief: the first report minimized the
+  public surface and was corrected (absence of callers is not a reason to cut; code following a clean mathematical
+  specification is the simple code); the second report, `dev/simplification/briefing.html`, reads the internals by
+  that standard. Done in the library that day: the T4S paper's citations removed from the code; a new
+  `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
+  the engine module and tested, with the docs page checked against them.
+- **The design is decided and merged into one specification (2026-12-12); the build is paused after its first
+  slice and resumes at slice 2 on the maintainer's word.** The principle is the maintainer's: layouts are algebraic
+  (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,
+  boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added; boundary
+  vectors are keyword arguments of functions (`left_boundary=`, `right_boundary=`: default ones, `None` open).
+  - **Read, in this order:** `dev/simplification/design/SPEC.md` (revision 5: the one document to build from);
+    `dev/simplification/design/PLAN.html` (the same for a human reader, with the build order of ten slices, the
+    risks, and every decision with its date); `dev/simplification/design_point_frame_tangent.md` (every decision
+    with its reason; long, read the last entries first).
+  - **Waiting on the maintainer:** six calls made while merging, marked (M) in the specification and listed first
+    in `PLAN.html` (the spelling `'ones'` of the default; which functions take the two arguments; `is_orthogonal`
+    per core; arrays refused by the metric functions; the tangent's `squash_tails` takes the closed point's frame;
+    the optimizers need boundary size 1).
+  - **What the design is, in brief:** every store keeps one core per site and environments stay on bonds (today's
+    shapes); the two "carrier" slots become genuine cores and the point's centers are separate data; the metric
+    functions need each boundary leg open or of size 1; frame, base point, tangent, cotangent and the corewise
+    vectors are separate classes; the Riesz map takes a covector only; the local model states the Newton system and
+    CG takes the Riesz map as preconditioner; one geometry object serves both layers; the shared manifold geometry
+    is a class of its own. `backend/algebra/` is not split (decided).
+  - **Built so far:** slice 1 only: the length guard in the ragged scan and map, and the anchor tests
+    `tests/test_anchor_tangent_geometry.py`. Neither depends on the layout. Slice 1 still owes anchors for the
+    wrong answers of the specification's section 14, and dense tests with closing vectors and open legs; its
+    expected failures marked "slice 4" keep their contract and are renumbered (`PLAN.html`, the build table).
+  - **Still to work out** (the specification's section 15): the uniform widths of the engine's `G` store and of open
+    frames; how open legs are written in the engine, which slice 9 opens with a table of public shapes for the
+    maintainer.
+  - **Evidence and maps:** `dev/simplification/redesign/` (the proposal `REDESIGN.md` and its report, now merged;
+    `scout/`: seven numerical checks, a classification of about 1,300 functions as algebraic, analytic or tool, the
+    46 functions that read the point through a carrier); `dev/simplification/design/lanes/` and `engine_graph/`
+    (maps of the code with `file:line`, written for a replaced layout).
+  - **Wrong answers found and not yet fixed** are listed in `dev/simplification/README.md` and, with the slice that
+    fixes each, in the specification's section 14; the uniform `norm()` with a left boundary rank above 1 is
+    reachable by a user today.
+  - **How the build is run:** slice by slice, one implementer per slice and a reviewer where a mistake would be a
+    wrong answer, a commit and push after each. Docstrings follow
+    `dev/simplification/design/DOCSTRING_GUIDELINES.md` (a trial scoped to this arc); a reviewer judges docstrings
+    by that page and its own judgement only; the briefs ask by name for tensor network diagrams in the class
+    docstrings of the frame, base point, tangent and cotangent.
+- **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
+  independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
+  closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at
+  `dev/refactor/README.md`.**
+- **What that session changed** is in the code and in its report. In brief: the word is "flip"; a transpose's
+  `c` enters the engine as a seed (`JtJp_seed`, or `w_tilde` for the second-order transposes); the optimizers have
+  one call form; the branch reports the version `2026.6.0.dev0`. Open, for the maintainer to think about: whether
+  the regularizer is scaled on a minibatch.
+- **`CLAUDE.md` was rewritten** as aims and reasons, a third of its old length. There is no standing review
+  process: work is done in conversation with the maintainer, who asks for more when a change needs it.
+- **Independent work** uses the personal `implementer` and `reviewer` agents and the `independent-work` skill;
+  a document for the maintainer to read is an HTML page (the `briefing` skill). These live in his personal
+  configuration, not in the repository.
+- **The process work is finished** (the maintainer, 2026-12-08). Its working files are archived at
+  `dev/archive/process_2026-12-08/` (the reports of the two trials, the docs audit, the measurements of test and
+  build times, the scripts of the seed-route and stacks checks), and the plan of the backend's move into folders at
+  `dev/archive/backend_folders_2026-12-08/`. The signature column check lives on as
+  `tools/check_signature_columns.py`.
+- **Test and docs build times (2026-12-07).** The suite runs in about 14 minutes on 4 workers (37 before; about 24
+  the first time): `tests/conftest.py` keeps jax's compiled programs on disk (`~/.cache/t3toolbox-jax`) and releases
+  jax's memory when a test process passes 1.5 GB. The gate script has a step `docs-check` (about a minute: sphinx
+  reads and resolves everything, writes no HTML), and builds the HTML on 3 processes. Measurements, what was tried
+  and what was not adopted: `dev/archive/process_2026-12-08/speed/report.html`.
+- **The check after a slice is `tools/run_gate.sh -n 4 affected`** (2026-12-07): the tests and docstring examples that
+  executed a function changed since they last ran, chosen by `pytest-testmon` (installed in the maintainer's
+  `t3toolbox` environment), then the six tests that run the library in a separate process. Its two records,
+  `.testmondata` and `.testmondata-doctests`, are git-ignored files at the repository root; without them the step
+  records everything first (about half an hour). With nothing changed it takes 8 seconds. Other measured reductions
+  to individual optimizer tests were left unapplied (`dev/archive/process_2026-12-08/speed/data/optimizer_reductions.patch`).
+- **Branches, pushes and `main` (decided 2026-12-07).** `main` is the endorsed library; everything else on GitHub is
+  not, and need not be vetted. Work happens on the arc's branch, pushed often (a push is a backup, and starts CI
+  unless it changes nothing outside `dev/`; when the last push was notes only, the head commit has no checks, and
+  marking the pull request ready for review runs them, which a merge needs); in independent work the orchestrator commits and pushes slices as it sees fit.
+  `main` is protected on GitHub: a pull request is required (no approvals), the four CI checks must pass, force
+  pushes and deletion are blocked, and the rules bind admins too. The maintainer merges, and decides when (not
+  `graded-messages` before Part 2 is finished). An exception means the maintainer switches the protection off and
+  on again himself: an agent does not override it or change a repository setting. The required checks are named by
+  their CI job names, so renaming a job in `.github/workflows/` (a jax version in a matrix name, say) needs the
+  rule updated. Publishing to PyPI already waits for the maintainer's approval in the `pypi` environment.
+- **The trials of independent work**: the `from_t3` slice (2026-12-07; `dev/archive/process_2026-12-08/from_t3_report.html`), then
+  the arc of four slices (2026-12-07/08; `dev/archive/process_2026-12-08/independent_arc_report.html`, whose section "How the process
+  went" says what worked and what did not). One lesson for briefs: an agent that starts the gate detached should be
+  told to report only after the final table, or the orchestrator ends up waiting on the run itself.
+- **Done in that session:** two passes over `docs/contributor/` and `docs/naming_conventions.md`. The first cut
+  and corrected the pages against the code (report: `dev/archive/process_2026-12-08/docs_audit/report.html`). The second reworked
+  every page for the reader who arrives wanting guidance for a decision: who the page is for, the questions they
+  come with, aims and reasons in place of rules, history de-emphasized (report:
+  `dev/archive/process_2026-12-08/docs_audit/report_tone.html`). `signature_style.md`, `doctest_style.md` and
+  `parameters_not_closures.md` were rebuilt with the maintainer and, with `howdoi_pages.md`, show the form.
 
-Verification at the release commit (2026-11-15): 1,407 tests (5 skipped) / 49,058 subtests (`-n 3`) and the serial
-slow tier (66 / 13,173) on the `t3toolbox` env; 1,406 tests (6 skipped) on the floor env, single process; 241 module
-doctests, `getting_started.rst` (81/81) and all 48 doc pages on both envs, `docs/chunking.md` by hand on the floor
-(29/29); `sphinx -W --keep-going` clean, rendering 2026.5.0; the 14 examples; the wheel smoke (`twine check` PASSED;
-the 55 modules and nothing else; a fresh numpy-only py3.11 venv: 2026.5.0, Gauss-Newton and exact fits, the
-jax-absent warning, `hessian='switch', timing=True` eager, the switch firing on a noisy target).
+## Parked (2026-12-07): possible later, not planned
 
-**What 2026.5.0 shipped** (2026-11-10 → 15; each arc a writer/critic plan, then implementer/reviewer slices):
-- **The store rename** (BREAKING; R1–R6, plan draft 29). The frame stores `up` and `down` swap names; letters D / U /
-  L / R, V / H, B / G; every number bit-identical. Durable record: the CHANGELOG "Changed — breaking",
-  `docs/release_notes.md` "Upgrading from 2026.4.0", `docs/frame_variations.md` § Four rank stores,
-  `docs/glossary.md`. Build record: `dev/archive/store_rename_plan_2026-11-10_shipped.md` and
-  `dev/archive/store_rename_2026-11-15/` (reviews r1–r26, the inventories and sample edits, the tools, the slice
-  records `store_rename_slices/R1–R6` with the diagram inventory). The tools (`store_rename_apply.py`, `_check.py`,
-  `_diagram_check.py` and the slice folder's scanners) hard-code `dev/store_rename_slices` and do not run from the
-  archive; the next arc's "gates reusing the rename machinery" must re-point or copy them. The ignored battery
-  reference (`store_rename_slices/battery_ref/`) moved with the folder.
-- **Phase timing** (`newton_cg(timing=True)`; P1–P3). Durable: `docs/fitting_and_optimization.md` §4.13,
-  `docs/contributor/scan_body_principles.md` (the clock slot). Build:
-  `dev/archive/newton_timing_plan_2026-11-10_shipped.md` and `dev/archive/newton_timing_2026-11-15/`.
-- **The Gauss-Newton-to-exact switch** (`newton_cg(hessian='switch')`; W1–W4, W3 the Darcy benchmark run downstream:
-  T3Polynomial `90dbd17`, `dbda0de`). Durable: §4.14, `docs/contributor/curvature_internals.md` (the Gauss-Newton
-  view), `docs/contributor/verification_records.md` (the benchmark totals), the ledger
-  `docs/contributor/deferred_and_rejected.md`. Build: `dev/archive/gn_newton_switch_plan_2026-11-13_shipped.md` and
-  `dev/archive/gn_newton_switch_2026-11-15/` (W3's full tables are `gn_newton_switch_slices/W3_handoff.md`).
-- **The glossary and docs-consistency pass** (`8ad6dea3`: eight new glossary entries, 505 of 599 work-list rows) and
-  the 29 hand fixes (`51782061`). Records: `dev/archive/glossary_docs_pass_2026-11-15/` (the scout candidates, the
-  glossary reviews r1–r3, the pass record and its review, the hand-fix record and its review). Live:
-  `dev/glossary_naming_decisions.md` (the decisions and the work list) and `dev/glossary_naming_decisions_status.md`
-  (per-row status). Their pointers to the pass record and the rename plan name the pre-archive paths.
-- **2026.4.0's build record**, archived at this release:
-  `dev/archive/aligned_padded_frame_impl_plan_2026-11-09_shipped.md` and `dev/archive/aligned_padded_frame_2026-11-10/`
-  (plan reviews r1–r6, slices N1–N10, the judgment calls).
+- **Shorter CI runs**: keep the installed packages, and jax's compiled programs, between CI runs. Needs measuring;
+  CI's cache has size limits.
+- **The other measured reductions to optimizer tests** (the frontend twins, the switch identities, the stochastic
+  adapters): about 20 seconds of waiting. The patch is `dev/archive/process_2026-12-08/speed/data/optimizer_reductions.patch`.
+- **A copy of the session transcripts**, which are the only record of the conversations and are not in the
+  maintainer's configuration backup.
+- **An automatic backup of the maintainer's configuration** at the end of a session; today it is done by hand.
 
-Downstream: T3Polynomial adopted the rename (`e1078cb`) and ran the switch benchmarks on `c97c754f` (`90dbd17`,
-`dbda0de`).
+## Noticed and left alone
 
-## Open items from the 2026.5.0 arcs
+Found during the documentation passes of 2026-12-06/07, outside what those passes were for. None is scheduled.
+What the slices of 2026-12-07/08 noticed and left is in their report (`dev/archive/process_2026-12-08/independent_arc_report.html`,
+"Noticed and left alone") and, for P17's checklist, in `dev/refactor/07_REMAINING_PART1.md`, section 4.
 
-- **The deferred docs rows.** `dev/glossary_naming_decisions_status.md` tallies 599 rows: 505 done, 25 done earlier,
-  69 deferred. Of the 69, the 7 inside hand-rewritten blocks were fixed by the hand fixes (`51782061`), but the file
-  still marks them deferred (its lines 74, 746–748, 750, 752 and 757); re-mark them when next touching it. The other
-  62 are math-note rows, each waiting for its note's rebuild (the `.tex` and its PDF). `docs/padded_frame_cone.tex:51`
-  still has `\author{T3Toolbox 2026.4.0}`; leave it to that note's rebuild.
-- **Audit items** (from the 2026.4.0 arc and the rename): canonical bases / sign canonicalization at the
-  representation level (D-42/D-49: representations of one point in different bases, e.g. at singular-value ties, give
-  different hint-free starts); the code's own `H` for companion centers (sharing / alignment) against the
-  frame-variations `H`; the shared note's `\dot V_i`, `\dot W_i`, D-shaped by the shape rule but not store letters; a
-  `functools.partial`-free uniform loop (D-47; the binding was accepted in that one instance and sets no precedent);
-  the `ranks`-depends-on-sharing smell.
-- **A jitted tracking product: a future option only** (G-4, Nick 2026-11-13: "no need for more elaborate options at
-  this time"). On the A100 the eager product is dispatch-bound (about 80 ms at every rank, 12–32 Gauss-Newton applies;
-  about 2 on a CPU), yet at most 3.3 % of a switch run's net wall. It is the candidate if a problem tracks much longer.
-  The switch's other deferred items (switching back, a delayed tracking start, a product-free trigger, a secant `S`,
-  carrying the state across calls, public helpers, the lift diagnostics on Gauss-Newton-phase rows) are in the ledger.
-- **I-36 is open at the aligned start.** From the library start the switch beat both pure modes (223 Newton steps
-  against exact's 267 and Gauss-Newton's 1,625; 177 s net against 275 and 427). From the aligned start
-  (`padded_from`) exact took 231 against the switch's 303, most of it at level 4. At 20 × 1000 the two were even at
-  both starts. Which mode a level should start in stays open. W3 §5.1's hypothesis (the forced Gauss-Newton rows move
-  the iterate and the carried-over trust radius off the exact path) is untested, and one ladder does not show whether
-  level 4 is systematic. The 20 × 1000 Gauss-Newton trust-region and `tracking` arms never finished (GN-TR at the
-  library start reached level 4), so the "promising" bar at that scale is open too.
-- 2026.4.0's leftover: whether to rerun the laptop Newton comparison on the shipped aligned start (the pre-release
-  g06 measurements stand as the reference unless Nick asks).
+Stale text in code (docstrings and comments):
 
-## Release gates (run all before a tag)
+- `backend/algebra/utv_operations.py`, `utv_to_ut3`: the docstring says the appended boundary mask slots are
+  `ones`; check against the code, which the testing page says builds zeros.
+- `backend/algebra/ut3_linalg.py`, near line 183: a docstring says there is no `ut3_norm` / `ut3_inner` twin.
+  Both exist in the same file. It also says the gap is logged in `deferred_and_rejected.md`, which has no such
+  entry.
+- `backend/base/common.py`, `ValueHashedMasks`: the docstring says it compares with `np.array_equal`; the code
+  compares one cached key of shape, dtype and bytes.
+- `backend/base/common.py`, `ValueHashedFields.require_parameters_are_fields`: the docstring says "Call it from
+  `__post_init__`"; the code calls it when the key is first built, and a comment there says why `__post_init__`
+  is too early. The class docstring also speaks of "a sampling kind rebuilt at each outer step"; kinds are gone.
+- `backend/sampling/probing.py`, `t3_probe_corewise_transpose`: the comment on `sum_over_samples` says what the
+  flag does, which is the docstring's to say (`docs/contributor/signature_style.md`).
+- `backend/base/contractions.py`: `_grouped_einsum` has no caller, and a comment says every contraction routes
+  through it.
+- `backend/optimization/geometry.py`, near line 791: "the uniform layer requires a minimal-rank start".
+  `from_point` does raise on a non-minimal point; whether that sits well with "minimal rank is a precondition
+  of nothing" (`CLAUDE.md`) is worth a look.
 
-As run for 2026.5.0 (the archived prep's §5 has the exact commands):
-- **Full suite:** `PYTHONPATH=$PWD <env-python> -m pytest tests/ -q -n 3` (per-test seeded, order-independent).
-- **Slow tier — REQUIRED, run SERIALLY:** `T3TOOLBOX_SLOW_TESTS=1 PYTHONPATH=$PWD <env-python> -m pytest
-  tests/test_oracle_sweep.py tests/backend/test_uniform_curvature.py -q -p no:cacheprovider`.
-- **Floor suite**, single process, on the floor env.
-- **Doctests and docs, on both envs:** `pytest --doctest-modules t3toolbox`; `python -m doctest
-  docs/getting_started.rst`; every `docs/*.md` and `docs/contributor/*.md` page except `doctest_style.md` (48 pages);
-  `docs/chunking.md` by hand on the floor env; `python -m sphinx -W --keep-going -b html docs <out>` (about 18 min;
-  zero warnings; check the rendered version).
-- **Examples:** all 14 (`examples/*.py`; they need optax and scipy).
-- **Two local environments** (conda; run each env's python directly): `t3toolbox`, py3.11 / numpy 2.4.6 / jax 0.10.2
-  (the CI current-leg twin), and `tttt`, py3.9 / numpy 1.22.4 / jax 0.4.30 (the floor).
-- **Wheel smoke** (`dev/archive/release_plan_2026-07-13.md` REL-2): build, `twine check`, the wheel's file list (the
-  55 package modules and nothing else), a fresh numpy-only py3.11 venv (the version, a fit, the jax-absent warning,
-  the release's new paths). `t3toolbox.__version__` reads the installed metadata first, so an old editable install
-  reports a stale version: read the version from the fresh venv. A release is: bump the four sites, stamp the
-  CHANGELOG, re-cut `release_notes_<version>.md` (untracked), smoke, gates, commit, CI green → tag → approve `pypi` →
-  clean-venv check → GitHub Release.
+Small cleanups:
 
-## Machine rules
+- `backend/algebra/ut3_conversions.py`, `t3_to_ut3`: when `N` is too small, the message ends by naming `resize`
+  and `t3svd` as the ways to truncate, as it does for `n` and `r`. `t3svd` cannot cut a mode. Giving `N` its own
+  call of `require_pads_cover` without that sentence is two lines and one test line (the maintainer, 2026-12-07:
+  not worth doing on its own; fold it into a later change there).
 
-- **The 13 GB laptop:** pytest-xdist at `-n 3` at most (`-n 8` swapped; jax workers reach 3–4 GB each), `-n 2` if
-  anything else runs. Never two heavy jobs at once (2026-11-13: a `-n 3` suite beside a sphinx build hit 0 GB
-  available): the suite, the docs build, the floor-env suite, the examples and any battery run one after another. This
-  binds the session and every agent.
-- **Commits:** stage by name, never `-a`. Never stage `release_notes_*.md`, `*.npz`,
-  `dev/check_t3svd_retraction_second_order.py`, or a leftover `dev/graded_messages_handoff/` (superseded by the tracked
-  `dev/graded_messages/`; commits to that folder go on the branch `graded-messages`). End each message with the `Co-Authored-By:` line of the model that did the work and the
-  `Claude-Session:` line. Check `gh run list` after each push.
+Stale text in docs, for the documentation slice:
 
-## Next up — the backlog (open since 2026.3.0)
+- `docs/fitting_and_optimization.md`, near line 493: the old claim about minibatch scaling of the regularizer.
+- `docs/entries_apply_probe.md`, near line 332: describes the removed `*_derivatives` methods; so does a row
+  of `docs/numerical_contracts.md` (near line 141).
+- `docs/glossary.md`, near line 480: the dense `_trs` twins.
+- "garbage" and "junk" are both in use for the contents of padding (`CLAUDE.md` says junk; about two dozen
+  lines of `docs/` say garbage).
+- "Bit for bit" appears on about ten contributor pages as a property of the code or a recorded measurement. The
+  advice to compare bitwise in tests was removed from `testing_strategy.md` (the maintainer, firm).
 
-**From the exact-Hessian arc** (each also in the ledger `docs/contributor/deferred_and_rejected.md`):
-- **float32 end to end.** A float32 fit comes back float64: 38 default-dtype constructors in eight backend modules sit
-  upstream of the jet kernels (which preserve float32 since 2026.3.0). A ready follow-up patch is
-  `dev/archive/curvature_impl_review_2026-10-29/slices/float32_end_to_end_followup.patch` (checked 2026-10-29 over the
-  six kinds × both layouts × manifold / corewise / shared × both Hessians; float64 bit for bit). Its own slice: each scan
-  init must take the dtype of ALL its scan's operands, which wants a mixed-dtype jax test per site.
-- **Legacy RNG** (backlog from the cancelled R): move the random constructors off the global `np.random` stream to
-  explicit `Generator` / jax-key arguments (the E2 and O2 flakes were this).
-- **I-36 — the Newton-schedule A/B** (Gauss-Newton vs exact as the continuation default; Nick leans exact with the warm
-  start). Empirical; the per-call override hooks exist (and T3Polynomial's per-level `newton_kwargs` schedule).
-  Inputs: `dev/archive/curvature_impl_review_2026-10-29/shared_exp/shared_vs_unshared_exact.md` and
-  `.../nonlinearity_vs_tied_factors.md`, and since 2026.5.0 the switch benchmark's GPU ladders (all numbers in
-  `verification_records.md`). Still open at the aligned start: see "Open items from the 2026.5.0 arcs" above.
-- **The S9 tied-projection clip.** The uniform tied *projection* (`ufv_share_tucker_variations`, Gauss-Newton code)
-  clips at the padded dims and does not mask padded `s_g` levels (17 % off ragged at a near-singular point the
-  equivalence contract exempts; not robust to garbage in a hand-built companion). Needs its own bit-identity run.
-- **The leftover-chunk overshoot.** On current XLA a remainder chunk is allocated on top of the full one, so
-  `max_chunk_size_within` can overshoot its budget ~2×; `_wchunked_sum` doubles the peak at a near-full remainder.
-- **The S7b follow-ups:** carry the operand scale through `normalized` / `sum_tangents` / `unstack_tangents`; a
-  `UT3Tangent.__truediv__`; a faster `corewise_stack_norm` (safe-mode `±` is 4–6× slower since S7b; the optimizers run
-  on `.data` and are unaffected).
-- Smaller: `fv_share_tucker_variations`'s mixed-backend inference; optional `_blm.hvp` routing for the frontend exact
-  `hessian(p)`; the `docs/conf.py` xref variant for the dead `:py:func:` links; the six
-  `u_*_corewise_transpose_vs_ragged` oracle-harness checks (excluded since Phase D, repairable); `docs/pad_safe_svd.tex`
-  still cites the pre-archive `dev/review_2026-08-22/` path (fix + PDF rebuild). Downstream, not ours: T3Polynomial's
-  `x01` script has a pre-existing `NameError` (`K`), noted at S14.
+Behaviour:
 
-**Carried forward:**
-- The Goal-1 **`fit(...)` facade** — auto geometry / optimizer / ranks / `x0` + rank continuation and validation
-  ("standard user, no fiddling"); the largest single item, deferred. The Newton-schedule hooks are its seam.
-- The **Grasedyck–Kramer `SingularValueRegularizer`** and weighted `+` / `−` / scale / `⊙`; **base-point-as-tangent**
-  as a public op (promote the regularizer's private `_manifold_point_tangent`); **sharded fitting**
-  (`dev/sharded_fitting_plan.md`); **data-shaped residual weighting** (deferred 2026-09-03 — pick up from
-  `dev/data_shaped_residual_weight_reviews.md`, not the plan's v1).
-- The 2026.2 recon backlog, still open at last look (re-verify before picking one up; the archived handoff has the
-  detail): frontend access to `edge_condition_numbers` / `t3_tie_tucker_factors`; uniform `share`; `UT3Weights` /
-  `UT3FrameWeights` `reverse` / `stack`; `make_newton_display`'s backend uniform validation packing; the frontend-only
-  `chunk_size='auto'` derivation; the `shared_geometry.py` signature pass; mechanical signature items (17 `regularizer:
-  typ.Any`, the `(order+1)+W` tuple comma, `T3Weights`' `len=d+1`); `t3_stack`'s docstring; `core_shapes` vs
-  `get_core_shapes`; the R2-12 / R2-13 review leftovers; a default-path doctest pass; trimming `test_dispatch` jit time.
-- The **toolbox reference paper** (independent of releases): `dev/paper_scope.md`. The standalone grouped-contractions
-  library: PARKED. Zenodo DOI (Nick, later); the dead `gh-pages` branch (optional). Sweep candidates: the DONE plans
-  `dev/newton_display_plan.md` and `dev/per_mode_weighting_plan.md`.
+- The uniform `rank_adjustment_sweep` is lossy in the wrong direction, and its orthogonality precondition is
+  not checked. By the guide's definition that is a precondition safe mode would check; whether to
+  add the check is the maintainer's call.
 
-## Standing open questions
+Not written, and each needs the maintainer:
 
-- **`dev/OPEN_QUESTION_extension_surface.md`** — what extension the fitting layer is meant to support (opened
-  2026-08-21; 2026.3.0 added the sixth `SamplingKind` operation and the four exact-mode geometry members to its
-  surface). Standing, not a thread: it stays in `dev/` until answered.
+- An internals section for `jet_contract`.
+- A home for the design reasons of the oracle.
+- Whether a packed batch with a uniform geometry needs the rank guard the old sampling kinds had.
 
-## Standing constraints
+## What is next, in order
 
-Project-wide conventions live in **CLAUDE.md**; contributor conventions and decision records in the rendered
-**Contributor guide** (`docs/contributor/`). Operational ones worth repeating: the docs build stays at **zero
-warnings** (`sphinx -W` in CI); doctest outputs are **run-and-pasted, never hand-written**, and CI runs every
-`docs/*.md` / `docs/contributor/*.md` page; a markdown doctest needs a **blank line before the closing fence**; a doctest
-must not pin a stop reason or step count at the resolution floor (BLAS-dependent — assert a fact with a wide margin);
-subTest params must be primitives under xdist.
+1. The maintainer reads `dev/refactor/` (and the story, `dev/refactor/story/index.html`).
+2. A session on how the work is done: orchestration, how agents get up to speed, how questions reach the
+   maintainer. Its factual ground is `dev/refactor/10_PROCESS.md`. The remaining Part 1 slices are not
+   started before it (the maintainer, 2026-12-05).
+3. The rest of Part 1: P19, then the check-in on `t3_corewise_frame` (`dev/refactor/07_REMAINING_PART1.md`,
+   sections 6 and 7; its sections 3 and 4 say what the slices of 2026-12-07/08 left for P19). P19 is prose,
+   names and conventions: work for a step-by-step session with the maintainer, not for independent work.
+   Before Part 2: T3Polynomial's dry port is `dev/dry_port_t3polynomial/` (its `NOTES.md` lists what the port
+   needs and what the new interface looks like from the consumer's side).
+4. After Part 1 (`dev/refactor/08_ROADMAP.md`): fixes for the silent wrong answers found by the
+   "How do I ...?" pages; the matcher arc, beginning with the `typ.Any` audit; Part 2 (performance); the
+   backlog; a simplification pass; a full review; a release.
+
+## Waiting on the maintainer
+
+- **GitHub.** The branch `graded-messages` is pushed (it is pushed after every slice now). Still to do, when you
+  have looked:
+
+  ```
+  git push origin 'refs/tags/archive/*'
+  git push origin --delete k1-wip k3-wip k4-wip k5-wip k6-wip k7-wip corewise-mask allclose-fix \
+      carried-frame padding-gaps randn-padding randn-keyword padding-ab howdoi-docs validator-plan
+  ```
+
+  The first puts the fifteen archive tags on GitHub; two of them (`archive/p16-wip`, `archive/m2-wip`) exist
+  nowhere else. The second deletes the side branches there: all fifteen are either merged or kept under a tag.
+- **`CLAUDE.md`.** Its "Current state" section still says the packing arc is planned and not built, and
+  points into `dev/graded_messages/`, which is now `dev/archive/graded_messages_2026-12-05/`. The
+  consolidation was confined to `dev/` and did not touch it. A replacement for that section's first
+  paragraph, if wanted before the documentation slice brings the whole file in line:
+
+  > **On the branch `graded-messages` (not on `main`, not released): the graded-messages refactor of the
+  > sampling layer.** Built: Part 1's slices P0 to P16, the jets (P4a to P4d), the data-metric arc (M0 to
+  > M5), the packing arc (K0 to K7; K0 is the old P20) and seven small pieces on 2026-12-05. Not built:
+  > the seed route for `c`, P17, P18, P19. **Start at `dev/refactor/README.md`** (the
+  > consolidated documents of 2026-12-06: overview, glossary, design, record, remaining work, roadmap,
+  > decisions, process); `dev/HANDOFF.md` is the short where-we-are. The earlier notes are archived at
+  > `dev/archive/graded_messages_2026-12-05/`. CI runs on the branch through the draft PR #26. Process
+  > rule (Nick, 2026-11-24): additions to the library go through the full review process (proposal,
+  > critic, implementation, review, gates); prototypes and drafts go in `dev/`. The rest of this section,
+  > and of this file, describes the released library; this file is brought in line with the refactor in
+  > its documentation slice (P19), not before.
+
+  The same file's routing section names `dev/OPEN_QUESTION_extension_surface.md` as the one open
+  question (the one on the masking method was answered on 2026-12-06 and is archived).
+- **The open questions:** `dev/refactor/09_DECISIONS.md`, Part A (ordered by when an answer is needed; A1, A2
+  and A3 were answered on 2026-12-07; A6, A7, A9 and A10 bear on P19).
+
+## Where things are
+
+| What | Where |
+|---|---|
+| The refactor: purpose, design, record, remaining work, roadmap, decisions, process | `dev/refactor/` |
+| The gate script and its two helpers | `tools/` (moved 2026-12-07 from `dev/refactor/tools/`, which keeps the refactor's own tools) |
+| The "How do I ...?" pages' working notes (page ideas, library findings, wiring plan) | `dev/howdoi/` |
+| The matcher plan and the maintainer's rulings on it | `dev/validator/` |
+| Standing open questions | `dev/OPEN_QUESTION_extension_surface.md` |
+| The scope of the toolbox reference paper | `dev/paper_scope.md` |
+| The release gates, the machine rules, the environments, CI | `dev/refactor/10_PROCESS.md`, section 8 |
+| The backlog that predates the refactor | `dev/refactor/08_ROADMAP.md`, section 5 |
+| Everything older | `dev/archive/` |
+
+Other files at the top of `dev/` (`glossary_naming_decisions*.md`, `sharded_fitting_plan.md`,
+`uniform_cpu_cost_attribution_2026-08-26.md`, `ci_floor_fix_2026-11-15.md`) predate the refactor and were
+left in place; what is still live in each is listed in `dev/refactor/08_ROADMAP.md`.
+
+## Standing constraints, in brief
+
+The full list is in `dev/refactor/10_PROCESS.md` (section 8) and the project guide `CLAUDE.md`. The ones
+most often needed: one heavy run at a time on the 13 GB laptop (the suite at `-n 2`, about 35 minutes;
+never the documentation build beside tests); check both CI legs after every push; stage files by name;
+untracked files to leave alone are `release_notes_2026.*.md` in the root and
+`dev/check_t3svd_retraction_second_order.py`.

@@ -5,34 +5,34 @@
 """The frontend frame/variations classes: ``T3Frame`` (orthogonal frame) + ``T3Variations``.
 
 A (frame, variations) pair is the orthogonal representation of a tangent direction to the
-fixed-rank T3 manifold (T4S Appendix A). ``T3Frame.data = (down, up, left, right) = (D, U, L, R)``, each
+fixed-rank T3 manifold. ``T3Frame.data = (down, up, left, right) = (D, U, L, R)``, each
 store named for the side of its edges that its cores occupy (:doc:`/frame_variations`, "Four rank stores");
 structural validation runs in ``__post_init__``. ``t3_orthogonal_representations`` here returns
-the frontend objects; the same-named backend function (``backend.fv_conversions``) returns raw data.
+the frontend objects; the same-named backend function (``backend.algebra.fv_conversions``) returns raw data.
 """
 import math
 import numpy as np
 import typing as typ
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 import t3toolbox.safety as safety
 import functools as ft
 from dataclasses import dataclass
 
-import t3toolbox.backend.t3_conversions as t3_conversions
-import t3toolbox.backend.tt_operations as tt_operations
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.fv_conversions as fv_conversions
-import t3toolbox.backend.t3_operations as t3_operations
+import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+import t3toolbox.backend.algebra.tt_operations as tt_operations
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.fv_operations as fv_operations
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.tv_operations as tv_operations
-from t3toolbox.backend.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.tv_operations as tv_operations
+from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
+from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
-import t3toolbox.corewise as cw
-from t3toolbox.backend.common import *
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.base.common import *
 
 
 __all__ = [
@@ -128,9 +128,7 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
     (add, scale, dot product, etc) with the variations, and those core faithfully correspond
     to linear algebra with the N0 x ... x N(d-1) tangent vectors represented by the variations.
 
-    The orthogonal representations (44)-(45) and gauge conditions (47)-(48) are defined in Appendix
-    A.3 of Alger, Christierson, Chen & Ghattas (2026), "Tucker Tensor Train Taylor Series"
-    (arXiv:2603.21141).
+    The orthogonal representations and the gauge conditions: :doc:`/frame_variations`.
 
     See Also
     --------
@@ -363,9 +361,6 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         ``stack_shape``; a scalar when unstacked) -- different base points in a stack can differ; reduce
         with ``.all()`` for a single verdict.
 
-        Orthogonal cores (left/right/up/down) are defined in Appendix A.1 of Alger et al.
-        (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
-
         Examples
         --------
         >>> import numpy as np
@@ -416,9 +411,8 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         drops the redundant rank, staying a valid retraction). So this is a non-enforcing checker;
         ``T3Frame`` does not require minimal ranks at construction.
 
-        Minimal (non-degenerate) ranks and their connection to matricizations and matrix unfoldings
-        are discussed in Appendix A.2 of Alger et al. (2026), "Tucker Tensor Train Taylor Series"
-        (arXiv:2603.21141).
+        Minimal (non-degenerate) ranks and their connection to matricizations and matrix unfoldings:
+        :doc:`/t3svd_minimal_ranks`.
 
         Examples
         --------
@@ -585,7 +579,7 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         --------
         >>> import numpy as np
         >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> np.random.seed(0)
         >>> rnd = lambda x: np.random.randn(*x)
         >>> ss = (2, 3)                                   # stack C: unstack splits these leading axes
@@ -621,7 +615,7 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         --------
         >>> import numpy as np
         >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> np.random.seed(0)
         >>> rnd = lambda x: np.random.randn(*x)
         >>> ss = (2, 3)                                   # stack C
@@ -724,8 +718,8 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         Reconstructed in right-canonical form (the Tucker factors over the right-orthogonal core-TT).
         For a **consistent** frame (e.g. from :py:func:`t3_orthogonal_representations`) this is the base
         point and equals the left-canonical reconstruction; for a hand-built inconsistent frame it is
-        specifically this form. No consistency check is performed (verifying it would mean densifying
-        multiple reconstructions -- the kind of expensive check the library avoids).
+        specifically this form. No consistency check is performed here (:py:meth:`is_consistent` is the
+        check).
         """
         return t3.TuckerTensorTrain(self.down_tucker_cores, self.right_tt_cores)
 
@@ -746,32 +740,60 @@ class T3Frame(common.ExplicitEquality):   # this was IDENTITY eq/hash, needed wh
         """
         return T3Frame.from_t3(self.to_t3())
 
+    @ft.cached_property
+    def consistency_residual(self) -> NDArray:  # shape = stack_shape (scalar/0-d when unstacked)
+        """Relative mismatch between the left- and right-canonical reconstructions of the base point,
+        ``||T(D, L) - T(D, R)|| / max(1, ||T(D, R)||)``, **per stack element** (shape ``stack_shape``;
+        rtol-independent; **cached**).
+
+        The expensive part of :py:meth:`is_consistent`, computed through the cores
+        (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_frame_consistency_residual`): no dense tensor is
+        formed. It costs several times the construction of the frame (one SVD of each Tucker core and three
+        orthogonalizations of a TT, one of them at doubled ranks), so a fixed frame that is checked again and
+        again is contracted **once**. The up cores are not read.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.frame_variations_format as bvf
+        >>> np.random.seed(0)
+        >>> frame = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
+        >>> bool(frame.consistency_residual < 1e-12)
+        True
+        """
+        return fv_operations.fv_frame_consistency_residual(self.data)
+
     def is_consistent(self, rtol: float = 1e-9) -> NDArray:  # bool array, shape = stack_shape (scalar unstacked)
         """``True`` (per stack element) if the left- and right-canonical reconstructions of the base point agree.
 
         A frame stores both the left- and right-orthogonal core-TTs (see :py:meth:`to_t3`); for a
         **consistent** frame they reconstruct the same base point. This checks
-        ``||left - right|| <= rtol * ||right||`` in the dense Frobenius norm.
+        ``||T(D, L) - T(D, R)|| <= rtol * max(1, ||T(D, R)||)`` in the Frobenius norm, through the cached
+        :py:attr:`consistency_residual`: no dense tensor is formed.
 
-        EXPENSIVE -- densifies both reconstructions. Deliberately **not** part of :py:meth:`validate`
-        (which is structural and cheap). For a frame from :py:func:`t3_orthogonal_representations` (or
-        :py:meth:`from_t3`/:py:meth:`orthogonalize`) consistency holds by construction; this is for
-        sanity-checking hand-built bases.
+        Deliberately **not** part of :py:meth:`validate` (which is structural). For a frame from
+        :py:func:`t3_orthogonal_representations` (or :py:meth:`from_t3`/:py:meth:`orthogonalize`)
+        consistency holds by construction; this is for hand-built frames.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.frame_variations_format as bvf
+        >>> np.random.seed(0)
+        >>> frame = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
+        >>> bool(frame.is_consistent())
+        True
+
+        A frame whose right cores belong to another tensor is not:
+
+        >>> other = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
+        >>> mixed = bvf.T3Frame(frame.down_tucker_cores, frame.up_tt_cores, frame.left_tt_cores, other.right_tt_cores)
+        >>> bool(mixed.is_consistent())
+        False
         """
-        return fv_operations.fv_frame_consistency_residual(self.data) <= rtol
-
-    def allclose(self, other: 'T3Frame', rtol: float = 1e-9, atol: float = 0.0) -> NDArray:  # bool array, stack_shape
-        """``True`` (per stack element) if ``other`` represents the same base point as ``self`` (gauge-invariant).
-
-        Compares the *represented* base points, not the cores: ``||self.to_t3() - other.to_t3()|| <=
-        atol + rtol * ||other.to_t3()||`` in the dense Frobenius norm (via
-        :py:meth:`TuckerTensorTrain.norm`, no densification), **per stack element** (reduce with ``.all()``
-        for a single verdict). Invariant to the orthogonal/gauge
-        representation -- two different orthogonal bases for the same point compare equal.
-        """
-        dn = (self.to_t3() - other.to_t3()).norm()
-        rn = other.to_t3().norm()
-        return dn <= atol + rtol * rn
+        return self.consistency_residual <= rtol
 
 
 
@@ -958,7 +980,7 @@ class T3Variations(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> np.random.seed(0)
         >>> rnd = lambda x: np.random.randn(*x)
         >>> ss = (2, 3)                                   # stack: unstack splits these leading axes
@@ -991,7 +1013,7 @@ class T3Variations(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.frame_variations_format as bvf
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> np.random.seed(0)
         >>> rnd = lambda x: np.random.randn(*x)
         >>> ss = (2, 3)                                   # stack
@@ -1064,6 +1086,9 @@ class T3Variations(common.ExplicitEquality):
         """True where the variation cores are numerically equal (coordinate-level), per stack
         element: ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` in the corewise
         norm. Structural mismatches raise. Bitwise: :py:meth:`corewise_equal`; ``==`` is undefined."""
+        if self.stack_shape != other.stack_shape:   # the corewise ops would broadcast it
+            raise ValueError('T3Variations.allclose: different stack shapes %s and %s'
+                             % (self.stack_shape, other.stack_shape))
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
@@ -1147,17 +1172,6 @@ class T3Variations(common.ExplicitEquality):
     def __neg__(self) -> 'T3Variations':
         """Corewise negation."""
         return T3Variations(*cw.corewise_neg(self.data))
-
-    def allclose(self, other: 'T3Variations', rtol: float = 1e-9, atol: float = 0.0) -> NDArray:  # bool array, stack
-        """``True`` (per stack element) if ``other`` holds the same variations as ``self``, corewise.
-
-        Checks ``||self - other|| <= atol + rtol * ||other||`` in the **stack-vectorized** corewise norm
-        (:py:func:`t3toolbox.corewise.corewise_stack_norm`), one verdict per stack slice (reduce with
-        ``.all()`` for a single bool). Split-agnostic, like all :py:class:`T3Variations` operations.
-        """
-        dn = cw.corewise_stack_norm((self - other).data, len(self.stack_shape))
-        rn = cw.corewise_stack_norm(other.data, len(other.stack_shape))
-        return dn <= atol + rtol * rn
 
 
 def check_fv_pair(
@@ -1274,8 +1288,7 @@ def fv_to_t3(
              D0    D1   (V2)   D3
              |     |     |     |
 
-    These are the single-core variation terms summed in equation (46), Appendix A.3, of Alger et al.
-    (2026), "Tucker Tensor Train Taylor Series" (arXiv:2603.21141).
+    A tangent vector is the sum of these single-core variation terms (:doc:`/frame_variations`).
 
     Parameters
     ----------
@@ -1297,7 +1310,7 @@ def fv_to_t3(
     --------
     >>> import numpy as np
     >>> import t3toolbox.frame_variations_format as bvf
-    >>> import t3toolbox.corewise as cw
+    >>> import t3toolbox.backend.base.corewise as cw
     >>> np.random.seed(0)
     >>> randn = np.random.randn
     >>> (D0, D1, D2) = (randn(10, 14), randn(11, 15), randn(12, 16))
@@ -1377,11 +1390,7 @@ def t3_orthogonal_representations(
         - tucker_variations  = (V0, V1, V2, V3)
         - tt_variations     = (H0, H1, H2, H3)
 
-    Implements the sweeping orthogonalization (Algorithm 11), producing the representations
-    (44)-(45), in Appendix A.3 of Alger et al. (2026), "Tucker Tensor Train Taylor Series"
-    (arXiv:2603.21141). NOTE: the left/right orthogonalization sweep order here differs from
-    Algorithm 11 (left-then-right vs the paper's right-then-left); the resulting orthogonal
-    representations are equivalent.
+    Computed by a sweeping orthogonalization: the Tucker cores down, a left sweep, a right sweep, then the up cores.
 
     Parameters
     ----------
@@ -1631,7 +1640,7 @@ def check_fw_pair(
     merely be a trailing part of it, as when pairing with variations alone).
 
     Why the stricter check lives here: absorption only needs the weight's stack to be the *trailing* part
-    of the variation stack (:py:func:`~t3toolbox.backend.fv_operations.fv_weights_consistent`, which is
+    of the variation stack (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_weights_consistent`, which is
     blind to the frame, like the variations themselves). A ``K + C``-stacked weight also satisfies that --
     it reads as ``C_w = K + C`` (that many base points, one tangent each), a legitimate absorption -- so it
     would silently weight a ``C``-framed tangent's ``K`` coordinates with ``K`` *different* metrics. This
@@ -1669,7 +1678,7 @@ def fv_absorb_weights(variations: T3Variations, weights: T3FrameWeights) -> T3Va
     (``corewise_norm``) of the result is the weighted tangent norm -- see
     :py:meth:`~t3toolbox.manifold.T3Tangent.weighted_norm`, and the helper method
     :py:meth:`~t3toolbox.manifold.T3Tangent.absorb_weights`. Frontend of
-    :py:func:`t3toolbox.backend.fv_operations.fv_absorb_weights`."""
+    :py:func:`t3toolbox.backend.algebra.fv_operations.fv_absorb_weights`."""
     return T3Variations(*fv_operations.fv_absorb_weights(variations.data, weights.data))
 
 
@@ -1695,7 +1704,7 @@ if jax_available:
 
 
 # --------------------------------------------------------------------------------------------------
-# The aligned padded frame (frontend twins of backend.padded_frames)
+# The aligned padded frame (frontend twins of backend.algebra.padded_frames)
 # --------------------------------------------------------------------------------------------------
 def _structurally_zero(
         tucker_ranks:  typ.Sequence[int],   # len=d

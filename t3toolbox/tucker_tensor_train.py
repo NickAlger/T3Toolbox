@@ -7,31 +7,33 @@ Basic Tucker tensor trains with non-uniform (ragged) shape and ranks.
 """
 import math
 import numpy as np
+import numbers
 import typing as typ
 import functools as ft
 from dataclasses import dataclass
 from functools import cached_property
 
-import t3toolbox.backend.t3_conversions as t3_conversions
-import t3toolbox.backend.t3_constructors as t3_constructors
-import t3toolbox.backend.tt_operations as tt_operations
-import t3toolbox.backend.probing as probing
-import t3toolbox.backend.sampling_derivatives as sampling_derivatives
-import t3toolbox.backend.apply as apply
-import t3toolbox.backend.entries as entries
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.tt_orthogonalization as orth
-import t3toolbox.backend.t3_operations as ragged_operations
-import t3toolbox.backend.t3_orthogonalization as ragged_orthogonalization
-import t3toolbox.backend.t3_linalg as ragged_linalg
-import t3toolbox.backend.t3_svd as ragged_t3svd
-import t3toolbox.backend.sharing as backend_sharing
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.corewise as corewise
+import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+import t3toolbox.backend.algebra.tt_operations as tt_operations
+import t3toolbox.backend.sampling.probing as probing
+import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.entries as entries
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.data_preparation as data_preparation
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.tt_orthogonalization as orth
+import t3toolbox.backend.algebra.t3_operations as ragged_operations
+import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orthogonalization
+import t3toolbox.backend.algebra.t3_linalg as ragged_linalg
+import t3toolbox.backend.algebra.t3_svd as ragged_t3svd
+import t3toolbox.backend.algebra.sharing as backend_sharing
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.safety as safety
 
-import t3toolbox.backend.common as common
-from t3toolbox.backend.common import NDArray
+import t3toolbox.backend.base.common as common
+from t3toolbox.backend.base.common import NDArray
 from collections.abc import Sequence
 from typing import Tuple
 
@@ -51,6 +53,41 @@ __all__ = [
 ###########################################
 ########    Tucker Tensor Train    ########
 ###########################################
+
+
+#####################################################################
+#########    The frontend's checks of a sampling call    ############
+#####################################################################
+# Inseparable from the classes (the razor's exception): the backend's checkers ``packing.check_vectors`` and
+# ``packing.check_index`` are called here, and the form of a direction is guarded here; everything else is the engine's.
+
+def _sample_shape(
+        ww,                                # input jets, len=d, elm_shape=F_in_i+W+(Ni,)
+) -> typ.Optional[Tuple[int, ...]]:        # (N0, ..., N(d-1)) read off the vectors' last axes; None if no sequence
+    '''The mode sizes a frame-free sample implies (the ambient transposes have no object to read them from); ``None``
+    for what is not a tuple or a list, whose count is not known: its refusal (``packing.check_vectors``, which reads the
+    form first) then states no count.'''
+    return tuple(np.shape(w)[-1] for w in ww) if isinstance(ww, (tuple, list)) else None
+
+
+def _check_core_directions(
+        core_directions,    # (tucker sequence, tt sequence); or, uniform, (tucker supercore, tt supercore)
+        uniform:  bool = False,
+) -> None:
+    '''A direction in the cores has one form (O-49): the pair of core tuples of the point's shapes with ``K`` in
+    front, or on the uniform layout the pair of supercores. Anything else, a ``TuckerTensorTrain`` among them,
+    raises a ``TypeError``: a ``TuckerTensorTrain`` holding a direction is a trap (its ``+`` concatenates ranks).'''
+    is_pair = isinstance(core_directions, (tuple, list)) and len(core_directions) == 2
+    if uniform:
+        good = is_pair and all(common.is_ndarray(part) for part in core_directions)
+        how = ('the pair of supercores (tucker_supercore, tt_supercore); for a UniformTuckerTensorTrain y holding '
+               'a direction, pass y.data[:2]')
+    else:
+        good = is_pair and all(isinstance(part, (tuple, list)) for part in core_directions)
+        how = ('the pair of core tuples (tucker_cores, tt_cores); for a TuckerTensorTrain y holding a direction, '
+               'pass y.data')
+    if not good:
+        raise TypeError('core_directions must be %s; got a %s' % (how, type(core_directions).__name__))
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
@@ -209,8 +246,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         - Minimal TT ranks are equal to the ranks of ``(N0*...*Ni) x (N(i+1)*...*N(d-1))`` matrix unfoldings.
         - Minimal Tucker ranks are equal to the ranks of ``Ni x (N0*...*N(i-1)*N(i+1)*...*N(d-1))`` matricizations.
 
-    More details on the connection between minimal ranks and unfoldings/matricizations are given in Section 3.2
-    and Appendix A.2 of [1]_.
+    More on the connection between minimal ranks and unfoldings/matricizations: :doc:`/t3svd_minimal_ranks`.
 
     Example:
 
@@ -260,7 +296,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     it may be useful to perform truncated T3SVDs between operations
     (using either ``max_tucker_ranks``, ``rtol``, or ``atol`` as parameters in :py:meth:`t3svd`).
 
-    For corewise operations, see :py:mod:`t3toolbox.corewise`
+    For corewise operations, see :py:mod:`t3toolbox.backend.base.corewise`
 
     Examples:
 
@@ -285,13 +321,6 @@ class TuckerTensorTrain(common.ExplicitEquality):
     >>> result2 = np.einsum('ijkl,ijkl', (X * (Y * 2.4 + Z)), Z) + np.linalg.norm(X - Y) + Z.sum()
     >>> print(np.allclose(result, result2))
     True
-
-    References
-    ----------
-    .. [1] Alger, N., Christierson, B., Chen, P., & Ghattas, O. (2026).
-           Tucker Tensor Train Taylor Series.
-           arXiv preprint arXiv:2603.21141.
-           .. __: https://arxiv.org/abs/2603.21141
     """
 
     tucker_cores:   Tuple[NDArray,...] # len=d, elm_shape=stack_shape+(ni, Ni)
@@ -630,7 +659,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``n_g <= min(N_g, sum_{i in g} min(N_g, ri*r(i+1)))``. Per-mode ceilings ADD across a group
         (a shared basis column is useless only if it is useless for every mode of the group), so a
         shared rank may exceed ``ri*r(i+1)`` at individual modes. See
-        :py:func:`~t3toolbox.backend.ranks.compute_minimal_ranks`.
+        :py:func:`~t3toolbox.backend.algebra.ranks.compute_minimal_ranks`.
 
         Examples
         --------
@@ -696,7 +725,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ]:
         """This point's ranks plus ``p`` on every Tucker rank and interior bond, made structurally minimal and never
         below the current ones: the working ranks of an oversampled alignment (``fv_aligned_padded_frame``'s
-        ``oversampling``). See :py:func:`~t3toolbox.backend.ranks.oversampled_ranks`.
+        ``oversampling``). See :py:func:`~t3toolbox.backend.algebra.ranks.oversampled_ranks`.
 
         Examples
         --------
@@ -781,7 +810,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         remainder).
 
         Non-enforcing convenience checker (max-abs deviation from the identities ``<= atol``; see
-        :py:func:`~t3toolbox.backend.t3_orthogonalization.t3_orthogonality_residual`). A
+        :py:func:`~t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual`). A
         :py:meth:`t3svd` result is left-orthogonal, as is the result of
         ``rank_adjustment_sweep('left_to_right')``. **Per-stack-element bool array** (scalar when
         unstacked); reduce with ``.all()`` for a single verdict.
@@ -830,7 +859,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """True (per stack element) if the Tucker factors are tied within every sharing group.
 
         Non-enforcing convenience checker (relative factor deviation ``<= rtol``; see
-        :py:func:`~t3toolbox.backend.sharing.t3_sharing_residual`). Structural problems -- wrong
+        :py:func:`~t3toolbox.backend.algebra.sharing.t3_sharing_residual`). Structural problems -- wrong
         ``sharing`` length, unequal mode sizes or Tucker ranks within a group -- raise
         unconditionally. **Per-stack-element bool array** (scalar when unstacked); reduce with
         ``.all()`` for a single verdict. A tied T3 is what :py:meth:`share` returns and what the
@@ -1141,6 +1170,68 @@ class TuckerTensorTrain(common.ExplicitEquality):
         reversed_tt_cores = tt_operations.tt_reverse(self.tt_cores)
         return TuckerTensorTrain(reversed_tucker_cores, reversed_tt_cores)
 
+    def unscale_coordinates(
+            self:    'TuckerTensorTrain',
+            scales:  Sequence[NDArray],     # len=d, elm_shape=(Ni,): as given to <kind>_rescale_coordinates
+    ) -> 'TuckerTensorTrain':               # same structure: column j of Tucker core i times scales[i][j]
+        """This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
+
+        The inverse of :py:func:`t3toolbox.fitting.probe_rescale_coordinates` (or
+        :py:func:`t3toolbox.fitting.apply_rescale_coordinates`) on the fitted tensor. If the sample
+        of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``, the fitted tensor lives in
+        the rescaled coordinates. This returns the tensor that gives the same values at the original inputs:
+        entry ``(j_0, ..., j_(d-1))`` is multiplied by ``scales[0][j_0] * ... * scales[d-1][j_(d-1)]``. Only the
+        Tucker cores change, and the ranks stay. It calls
+        :py:func:`t3toolbox.backend.sampling.data_preparation.t3_unscale_coordinates`.
+
+        Parameters
+        ----------
+        scales: Sequence[NDArray]
+            The scales that were given to ``<kind>_rescale_coordinates``: one per coordinate, ``len=d``,
+            ``elm_shape=(Ni,)``.
+
+        Returns
+        -------
+        TuckerTensorTrain
+            The same tensor in the original coordinates.
+
+        Raises
+        ------
+        TypeError
+            If ``scales`` is not a tuple or a list (a ``PackedVectors``: its ``.unpack()``; checked, always, by
+            :py:func:`t3toolbox.backend.sampling.data_preparation.check_coordinate_scales`).
+        ValueError
+            If ``scales`` is not one vector of length ``Ni`` per mode (the same checker).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.fitting as fitting
+        >>> np.random.seed(0)
+        >>> x_true = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> ww = [np.random.randn(7, N) for N in x_true.shape]              # inputs in the original coordinates
+        >>> y = x_true.apply(ww)
+        >>> scales = [10.0 ** np.random.randn(N) for N in x_true.shape]     # one scale per coordinate
+        >>> ww_rescaled, y_rescaled = fitting.apply_rescale_coordinates((), ww, y, scales)
+
+        A tensor that fits the rescaled sample (here it is written down, where a fit would find it):
+
+        >>> x_fitted = t3.TuckerTensorTrain(tuple(B / s for B, s in zip(x_true.tucker_cores, scales)), x_true.tt_cores)
+        >>> print(np.allclose(x_fitted.apply(ww_rescaled), y_rescaled))
+        True
+
+        Back in the original coordinates it is the tensor that was sampled:
+
+        >>> x = x_fitted.unscale_coordinates(scales)
+        >>> print(np.allclose(x.apply(ww), y), x.structure == x_true.structure)
+        True True
+        >>> print(np.allclose(x.to_dense(), x_true.to_dense()))
+        True
+        """
+        data_preparation.check_coordinate_scales(scales, self.shape)
+        return TuckerTensorTrain(*data_preparation.t3_unscale_coordinates(self.data, scales))
+
     def resize(
             self,
             new_shape: Sequence[int], # len=d
@@ -1199,7 +1290,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             safety.require(bool((residual <= atol_check).all()),
                            'resize(sharing=...) requires the Tucker factors to be tied within each '
                            'sharing group (the resized group factor is ONE shared array). Tie them '
-                           'first (backend.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           'first (backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
 
         new_tucker_cores = ragged_operations.tucker_change_core_shapes(tucker_cores, new_shape, new_tucker_ranks)
@@ -1335,7 +1426,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,6,2), (1,4,2,1), stack_shape=(3,5))
         >>> xx = x.unstack()
         >>> print(len(xx))
@@ -1679,7 +1770,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,4,5), stack_shape=(2,3))
         >>> x_flat = x.to_vector()
         >>> x2 = t3.TuckerTensorTrain.from_vector(x_flat, x.shape, x.tucker_ranks, x.tt_ranks, stack_shape=x.stack_shape)
@@ -1727,7 +1818,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,4,5), stack_shape=(2,3))
         >>> x_flat = x.to_vector()
         >>> x2 = t3.TuckerTensorTrain.from_vector(x_flat, x.shape, x.tucker_ranks, x.tt_ranks, stack_shape=x.stack_shape)
@@ -1854,7 +1945,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Addition is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
         is *represented* by the TuckerTensorTrain.
 
-        For corewise addition, see :func:`t3toolbox.corewise.corewise_add`
+        For corewise addition, see :func:`t3toolbox.backend.base.corewise.corewise_add`
 
         Allowed types are as follows:
 
@@ -1971,7 +2062,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Multiplication is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
         is *represented* by the TuckerTensorTrain.
 
-        For corewise scaling, see :func:`t3toolbox.corewise.corewise_scale`
+        For corewise scaling, see :func:`t3toolbox.backend.base.corewise.corewise_scale`
 
         Allowed types are as follows:
 
@@ -2225,7 +2316,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Subtraction is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
         is *represented* by this TuckerTensorTrains.
 
-        For corewise subtraction, see :func:`t3toolbox.corewise.corewise_sub`
+        For corewise subtraction, see :func:`t3toolbox.backend.base.corewise.corewise_sub`
 
         Allowed types are as follows:
 
@@ -2314,7 +2405,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         The Hilbert-Schmidt inner product is defined with respect to the dense ``N0 x ... x N(d-1)``
         tensor *represented* by the TuckerTensorTrain.
 
-        For corewise dot product, see :func:`t3toolbox.corewise.corewise_dot`
+        For corewise dot product, see :func:`t3toolbox.backend.base.corewise.corewise_dot`
 
         Allowed types are as follows:
 
@@ -2454,7 +2545,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         ``x.norm() = np.linalg.norm(x.to_dense())``
 
-        For corewise norm, see :func:`t3toolbox.corewise.corewise_norm`
+        For corewise norm, see :func:`t3toolbox.backend.base.corewise.corewise_norm`
 
         Parameters
         ----------
@@ -2514,7 +2605,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         The sum is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor
         that is *represented* by the TuckerTensorTrain.
 
-        For corewise norm, see :func:`t3toolbox.corewise.corewise_norm`
+        For corewise norm, see :func:`t3toolbox.backend.base.corewise.corewise_norm`
 
         If all axes are summed over, returns NDArray or scalar, depending on whether or not self is stacked.
         If at least one axis is not summed over, returns TuckerTensorTrain.
@@ -2683,7 +2774,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         '''Sum the *core arrays* of a stacked TuckerTensorTrain over one or more stack axes.
 
         This is a corewise sum: the Tucker and TT core arrays are summed directly along the chosen
-        stack axes (see :py:func:`t3toolbox.corewise.corewise_sum`). Because a Tucker tensor train
+        stack axes (see :py:func:`t3toolbox.backend.base.corewise.corewise_sum`). Because a Tucker tensor train
         is multilinear in its cores, this is generally **not** the tensor sum of the represented
         tensors (for that, use :py:meth:`.TuckerTensorTrain.sum_stack`). It is useful when the cores carry an additive
         structure of their own (e.g. stacked tangent-vector variations), and it leaves ranks unchanged.
@@ -2703,13 +2794,13 @@ class TuckerTensorTrain(common.ExplicitEquality):
         See Also
         --------
         :py:meth:`.TuckerTensorTrain.sum_stack`
-        :py:func:`t3toolbox.corewise.corewise_sum`
+        :py:func:`t3toolbox.backend.base.corewise.corewise_sum`
 
         Examples
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> x = t3.TuckerTensorTrain.randn((4,5,6), (2,3,2), (1,2,2,1), stack_shape=(2,3))
         >>> y = x.sum_stack_corewise(axis=0)
         >>> print(y.stack_shape)
@@ -3355,9 +3446,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
     #######################################################
 
     def entries(
-            self,           # shape=(N0,...,N(d-1))
-            index: NDArray, # shape=(d,)+idx_stack_shape, dtype=int 
-    ) -> NDArray:
+            self,
+            index:  typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
+                        NDArray,                #   exactly (not broadcast); a member is an array, an integer or a
+                        numbers.Integral,       #   (nested) list of integers
+                        typ.Sequence]],
+    ) -> NDArray:                               # z: ℝ, shape=W+C
         '''Compute an entry (or multiple entries) of a Tucker tensor train.
 
         This is the entry of the ``N0 x ... x N(d-1)`` tensor *represented* by the
@@ -3367,11 +3461,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ----------
         self: TuckerTensorTrain
             Tucker tensor train with ``shape=(N0,...,N(d-1))``
-        index: NDArray
-            Index array or convertible to ``NDArray`` with ``dtype=int`` and
-            ``shape=(d,)+idx_stack_shape``. numpy index semantics throughout (``entries`` and all three
-            transposes agree): a negative index wraps. An out-of-range index raises under numpy but
-            **clamps silently under jax** (gather semantics) -- validate indices yourself on the jax path.
+        index: Sequence[NDArray]
+            The grid points as numpy's multi-index: a tuple or a list of ``d`` integer arrays, all of one shape
+            ``W`` (``idx_stack_shape``; not broadcast), ``index[i]`` the coordinates in mode ``i``. A member may be a
+            Python integer or a (nested) list of integers. Every way of writing one (a grid, flat positions, random
+            samples, lists, a stack) is shown on the user guide's page on entries, applies and probes. For a tuple and
+            an unstacked ``x`` the same object indexes the dense tensor: ``x.entries(idx)`` is ``x.to_dense()[idx]``
+            (not for a list: from numpy 1.23 a list is a fancy index along axis 0, and earlier versions read a list of
+            lists as a multi-index, with a ``FutureWarning``). numpy index semantics throughout (``entries`` and all
+            three transposes agree): a negative index wraps. An out-of-range index raises under numpy but **clamps
+            silently under jax** (gather semantics) -- validate indices yourself on the jax path.
 
         Returns
         -------
@@ -3381,8 +3480,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Raises
         ------
+        TypeError
+            If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
         ValueError
-            If ``len(index)`` is not equal to Tucker tensor train dimension
+            If ``index`` has not ``d`` members, a member is not of an integer dtype (a bool included), or the members'
+            shapes differ (:py:func:`~t3toolbox.backend.sampling.packing.check_index`).
 
         See Also
         --------
@@ -3392,16 +3494,43 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Examples
         --------
 
-        Compute one entry:
+        Compute one entry, at a tuple of ``d`` integers:
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((14,15,16), (4,5,6), (1,3,2,1))
-        >>> index = [9, 4, 7]
-        >>> result = x.entries(index)
+        >>> result = x.entries((9, 4, 7))
         >>> result2 = x.to_dense()[9, 4, 7]
         >>> print(np.allclose(result, result2))
+        True
+
+        Many entries at once: ``d`` integer arrays of one shape ``W``, entry ``w`` at ``(idx[0][w], idx[1][w],
+        idx[2][w])``; the result has shape ``W``:
+
+        >>> idx = (np.array([9, 0, 13]), np.array([4, 14, 2]), np.array([7, 15, 0]))     # W = (3,)
+        >>> print(x.entries(idx).shape)
+        (3,)
+        >>> print(np.allclose(x.entries(idx), [x.to_dense()[idx[0][w], idx[1][w], idx[2][w]] for w in range(3)]))
+        True
+
+        The index is numpy's multi-index: for a tuple and an unstacked ``x``, ``x.entries(idx)`` and
+        ``x.to_dense()[idx]`` take the same object, for example the grid points ``np.nonzero`` returns:
+
+        >>> idx = np.nonzero(x.to_dense() > 3.0)                  # a tuple of 3 integer arrays, each of shape W
+        >>> print(len(idx), x.entries(idx).shape == idx[0].shape)
+        3 True
+        >>> print(np.allclose(x.entries(idx), x.to_dense()[idx]))
+        True
+
+        One array of shape ``(d,) + W`` is not an index (``tuple`` makes it one):
+
+        >>> rows = np.array([[9, 0], [4, 1], [7, 2]])            # (d,) + W, W = (2,)
+        >>> x.entries(rows)                                      # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, ... pass tuple(index) ...
+        >>> print(np.allclose(x.entries(tuple(rows)), x.to_dense()[tuple(rows)]))
         True
 
         With stacked index and stacked T3s -- output is frame-inner ``idx_stack_shape + t3_stack_shape``:
@@ -3444,7 +3573,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import numpy as np
         >>> import jax
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.corewise as cw
+        >>> import t3toolbox.backend.base.corewise as cw
         >>> jax.config.update("jax_enable_x64", True)   # double precision for the finite difference
         >>> np.random.seed(0)
         >>> get_entry_123 = lambda x: x.entries((1,2,3))
@@ -3460,38 +3589,38 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         >>> jax.config.update("jax_enable_x64", False)  # restore the default (no leak into later doctests)
         '''
-        if len(index) != self.d:
-            raise ValueError(
-                'Wrong number of indices for Tucker tensor train.\n'
-                + str(self.d) + ' = num tensor indices != num provided indices = ' + str(len(index))
-            )
-
+        packing.check_index(index, self.shape)
         return entries.t3_entries(self.data, index)
 
     def apply(
-        self,                     # shape=(N0,...,N(d-1))
-        vecs: Sequence[NDArray],  # len=d, elm_shape=vecs_stack_shape+(Ni,)
-    ) -> NDArray:
+            self,
+            ww:     Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            order:  Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+    ) -> NDArray:                               # z: P, shape=F+W+C
         '''Contract a Tucker tensor train with vectors in all indices.
 
         Parameters
         ----------
         self: TuckerTensorTrain
             Tucker tensor train with ``shape=(N0,...,N(d-1))``
-        vecs: Sequence[NDArray]
+        ww: Sequence[NDArray]
             Vectors to contract with indices of ``self``. ``len=d``, ``elm_shape=vec_stack_shape+(Ni,)``
 
         Returns
         -------
         NDArray or scalar
-            Result of contracting ``self`` with the vectors in all indices. Scalar if ``vecs``
+            Result of contracting ``self`` with the vectors in all indices. Scalar if ``ww``
             elements are vectors; ``NDArray`` with ``shape=vec_stack_shape+t3_stack_shape`` (frame-inner:
-            vec stack outer, T3 stack inner) if ``vecs`` elements are matrices and/or the T3 is stacked.
+            vec stack outer, T3 stack inner) if ``ww`` elements are matrices and/or the T3 is stacked.
 
         Raises
         ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
         ValueError
-            Error raised if the provided vectors in ``vecs`` are inconsistent with each other or the Tucker tensor train.
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
+            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
 
         See Also
         --------
@@ -3556,17 +3685,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.allclose(dAuuu, dAuuu_diff, rtol=1e-5)))
         True
         '''
-        if len(vecs) != len(self.shape):
-            raise ValueError(
-                'Attempted to apply TuckerTensorTrain to wrong number of vectors.'
-                + str(str(len(self.shape)) + ' = num_indices != len(vecs) = ' + str(len(vecs)))
-            )
-        return apply.t3_apply(self.data, vecs)
+        packing.check_vectors(ww, order, self.shape)
+        return apply.t3_apply(self.data, ww, order=order)
 
     def probe(
-        self,
-        ww: Sequence[NDArray],  # len=d, elm_shape=W+(Ni,)
-    ) -> Sequence[NDArray]:     # zz, len=d, elm_shape=W+C+(Ni,)  (frame-inner: probe stack W outer, T3 stack C inner)
+            self,
+            ww:     Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            order:  Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+    ) -> Tuple[NDArray, ...]:                   # z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)
         """Probe a TuckerTensorTrain.
 
         Parameters
@@ -3583,6 +3709,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Sequence of vectors if ``ww`` elements are vectors, and sequence of ``NDArray``s each
             with ``elm_shape=W+(Ni,)`` if ``ww`` elements are matrices.
         
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with ``self.shape``).
+        ValueError
+            If the vectors in ``ww`` are inconsistent with each other or with the Tucker tensor train
+            (:py:func:`~t3toolbox.backend.sampling.packing.check_vectors`).
+
         See Also
         --------
         :py:meth:`.TuckerTensorTrain.entries`
@@ -3634,30 +3769,58 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         >>> print(np.allclose(result_ij_lmn_2, result_ij_lmn_2_true))
         True
+
+        **Input jets** (``order``): ``probe`` is evaluated along the line ``ww + s pp`` (or the plane
+        ``ww + s pp + t qq``) and returns its Taylor coefficients in ``s`` (and ``t``), the jet axes outermost:
+
+        >>> from t3toolbox.backend.sampling.jets import affine_jet
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> ww, pp, qq = ([np.random.randn(7, N) for N in x.shape] for _ in range(3))   # W = (7,)
+        >>> print([z.shape for z in x.probe(ww)])                                     # order=(): W + (Ni,)
+        [(7, 4), (7, 5), (7, 6)]
+        >>> print([z.shape for z in x.probe(affine_jet(ww, pp), (2,))])               # F + W + (Ni,), F = (3,)
+        [(3, 7, 4), (3, 7, 5), (3, 7, 6)]
+        >>> print([z.shape for z in x.probe(affine_jet(ww, pp, qq), (1, 1))])         # F = (2, 2)
+        [(2, 2, 7, 4), (2, 2, 7, 5), (2, 2, 7, 6)]
+
+        The trap: input jets given **without** ``order`` read their jet axis as one more sample axis. The call
+        passes, and slot 1 is the probe at ``pp`` alone, not the first derivative along the line:
+
+        >>> wrong = x.probe(affine_jet(ww, pp))                                       # W read as (2, 7)
+        >>> right = x.probe(affine_jet(ww, pp), (1,))
+        >>> print(wrong[0].shape, right[0].shape, bool(np.allclose(wrong[0][1], right[0][1])))
+        (2, 7, 4) (2, 7, 4) False
         """
-        return probing.t3_probe(ww, self.data)
+        packing.check_vectors(ww, order, self.shape)
+        return probing.t3_probe(self.data, ww, order=order)
 
     @staticmethod
     def probe_ambient_transpose(
-            ztildes: Sequence[NDArray],  # probe residuals, len=d, elm_shape = W + C + (Ni,)
-            ww:      Sequence[NDArray],  # probe vectors,   len=d, elm_shape = W + (Ni,)
-            sum_over_probes: bool = False,
-    ) -> Sequence[NDArray]:              # canonical (CP) factors, len=d, elm_shape = stack + (R, Ni)
-        """Ambient transpose of :py:meth:`probe`: back-project probe residuals into canonical (CP) factors.
+            ww:                Sequence[NDArray],          # probe vectors: V_i, len=d, elm_shape=W+(Ni,)
+            c:                 Sequence[NDArray],          # V_i, len=d, elm_shape=W+C+(Ni,)
+            sum_over_samples:  bool = False,               # True: W folds into the CP rank
+    ) -> Sequence[NDArray]:                                # CP factors: E*, len=d, elm_shape=stack+(R,Ni)
+        """Ambient transpose of :py:meth:`probe`: back-project ``c`` into canonical (CP) factors.
 
-        The probe counterpart of :py:meth:`apply_ambient_transpose` -- the literal adjoint of ``probe``
-        as a linear map on the full tensor space (one of **three** probe transposes; full taxonomy in
-        ``docs/transposes.md``). ``probe`` returns ``d`` vectors, so the residual ``ztildes`` is ``d``
-        vectors; the back-projection is the **rank-``d``** tensor
-        ``sum_i (w0 (x) ... (x) ztildes_i (x) ... (x) w_{d-1})`` (residual ``ztildes_i`` in slot ``i``,
-        probe vectors elsewhere), returned as **CP factors**. Frame-free. Realize a ``TuckerTensorTrain``
-        with :py:meth:`from_canonical`.
+        The probe counterpart of :py:meth:`apply_ambient_transpose` -- the literal adjoint of ``probe`` as a linear map
+        on the full tensor space (one of **three** probe transposes; full taxonomy in ``docs/transposes.md``). ``probe``
+        returns ``d`` vectors, so ``c`` (an element of ``Y``: ``V_i`` per mode and sample, with no metric) is ``d``
+        vectors; the back-projection is the **rank-``d``** tensor ``sum_i (w0 (x) ... (x) c_i (x) ... (x) w_{d-1})``
+        (``c_i`` in slot ``i``, probe vectors elsewhere), returned as **CP factors**. Frame-free. Realize a
+        ``TuckerTensorTrain`` with :py:meth:`from_canonical`.
 
         The other two probe transposes are ``probe_corewise_transpose`` (gradient w.r.t. a frame's cores,
         for Adam / L-BFGS) and ``T3Tangent.probe_transpose`` (the Riemannian gradient).
 
-        ``sum_over_probes=False`` keeps the probe stack ``W`` (a ``W (+ C)`` stack of rank-``d`` CPs);
-        ``True`` folds ``W`` into the CP rank (one rank-``d|W|`` CP, the ambient ``J^T r``), cheap as CP.
+        ``sum_over_samples=False`` (the default) keeps the probe stack ``W`` (a ``W (+ C)`` stack of rank-``d`` CPs);
+        ``True`` folds ``W`` into the CP rank (one rank-``d|W|`` CP, the ambient ``J^T c``), cheap as CP.
+
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`); for probe, likewise ``c``.
 
         See Also
         --------
@@ -3676,48 +3839,87 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
         >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
         >>> zt = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> T = t3.TuckerTensorTrain.from_canonical(t3.TuckerTensorTrain.probe_ambient_transpose(zt, ww))
+        >>> T = t3.TuckerTensorTrain.from_canonical(t3.TuckerTensorTrain.probe_ambient_transpose(ww, c=zt))
         >>> lhs = float(np.sum(T.to_dense() * x.to_dense()))
         >>> rhs = float(sum(np.sum(z * p) for z, p in zip(zt, x.probe(ww))))
         >>> print(bool(abs(lhs - rhs) < 1e-9))
         True
+
+        **The argument order** (changed in this release: the sample first, then ``c``). A call in the old order
+        ``(c, ww)`` runs, since both are ``d`` vectors, and returns the transpose of a different problem. Checked
+        against ``probe`` at the intended sample, ``<J^T c, y> = <c, y.probe(ww)>``:
+
+        >>> y = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+        >>> lhs = float(sum(np.sum(a * b) for a, b in zip(zt, y.probe(ww))))
+        >>> pair = lambda f: float(np.sum(t3.TuckerTensorTrain.from_canonical(f).to_dense() * y.to_dense()))
+        >>> right = t3.TuckerTensorTrain.probe_ambient_transpose(ww, zt)      # the sample, then c
+        >>> wrong = t3.TuckerTensorTrain.probe_ambient_transpose(zt, ww)      # the old order: runs, and is wrong
+        >>> print(abs(lhs - pair(right)) < 1e-9 * abs(lhs), abs(lhs - pair(wrong)) < 1e-9 * abs(lhs))
+        True False
         """
-        return probing.t3_probe_ambient_transpose(ztildes, ww, sum_over_probes=sum_over_probes)
+        packing.check_vectors(ww, (), _sample_shape(ww))
+        return probing.t3_probe_ambient_transpose(ww, c, sum_over_samples=sum_over_samples)
 
     def probe_corewise_transpose(
-            self:    'TuckerTensorTrain',
-            ztildes: Sequence[NDArray],  # probe residuals, len=d, elm_shape = W + C + (Ni,)
-            ww:      Sequence[NDArray],  # probe vectors,   len=d, elm_shape = W + (Ni,)
-            sum_over_probes: bool = False,
+            self,
+            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: W joins the stack
     ) -> Tuple[
-        Tuple[NDArray, ...],  # tucker-core gradients, same shapes as self.tucker_cores
-        Tuple[NDArray, ...],  # tt-core gradients,     same shapes as self.tt_cores
+            Tuple[NDArray, ...],                  # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
+            Tuple[NDArray, ...],                  # TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
     ]:
         """Corewise (non-manifold) transpose of :py:meth:`probe`: gradient w.r.t. *this tensor's cores*.
 
-        The probe counterpart of :py:meth:`apply_corewise_transpose` -- the gradient of
-        ``self.probe(ww)`` w.r.t. ``self``'s cores (for core-wise optimizers, Adam / L-BFGS, fitting
-        from probes), returned as a raw ``(tucker_grads, tt_grads)`` tuple shaped like ``self.data`` (a
-        gradient, not a tensor; no ``|W|`` blow-up). Computed by the Section 6.3 corewise simplification
-        -- the tangent probe transpose with this tensor's own cores substituted for the orthogonal
-        frames. See ``docs/transposes.md`` for the ambient/corewise/tangent distinction; the ambient and
-        Riemannian probe transposes are :py:meth:`probe_ambient_transpose` and ``T3Tangent.probe_transpose``.
-        ``sum_over_probes=True`` is the summed gradient ``J^T r``; ``False`` keeps the probe stack ``W``.
+        The probe counterpart of :py:meth:`apply_corewise_transpose` -- the gradient of ``self.probe(ww)`` w.r.t.
+        ``self``'s cores (for core-wise optimizers, Adam / L-BFGS, fitting from probes), returned as a raw
+        ``(tucker_grads, tt_grads)`` tuple shaped like ``self.data`` (a gradient, not a tensor; no ``|W|`` blow-up).
+        Computed by the Section 6.3 corewise simplification -- the tangent probe transpose with this tensor's own cores
+        substituted for the orthogonal frames. See ``docs/transposes.md`` for the ambient/corewise/tangent distinction;
+        the ambient and Riemannian probe transposes are :py:meth:`probe_ambient_transpose` and
+        ``T3Tangent.probe_transpose``. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s
+        output slot by slot. It carries no metric, and none is applied here: for the gradient of a weighted
+        least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
+        itself with no weight and no scale. ``sum_over_samples=True`` (the default) is the summed ``J^T c`` (the
+        Gauss-Newton gradient ``J^T(M r)`` when ``c = batch.data_metric(r)``); ``False`` keeps the
+        probe stack ``W``.
 
         See Also
         --------
         probe
         probe_ambient_transpose
         apply_corewise_transpose
+
+        Examples
+        --------
+        **The argument order** (changed in this release: the sample first, then ``c``, as everywhere in the library).
+        ``c`` and the sample are both ``d`` vectors here, so a call in the old order ``(c, ww)`` runs, and returns the
+        transpose of a different problem. Checked against the forward derivative at the intended sample,
+        ``<c, J x_dot> = <x_dot, J^T c>``:
+
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> np.random.seed(0)
+        >>> x, x_dot = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+        >>> ww, c = ([np.random.randn(3, N) for N in x.shape] for _ in range(2))
+        >>> lhs = sum(float(np.sum(a * b)) for a, b in zip(c, x.probe_corewise_tangent(ww, x_dot.data)))
+        >>> pair = lambda g: sum(float(np.sum(a * b)) for p, q in zip(g, x_dot.data) for a, b in zip(p, q))
+        >>> right = x.probe_corewise_transpose(ww, c)                 # the sample, then c
+        >>> wrong = x.probe_corewise_transpose(c, ww)                 # the old order: runs, and is wrong
+        >>> print(abs(lhs - pair(right)) < 1e-12 * abs(lhs), abs(lhs - pair(wrong)) < 1e-12 * abs(lhs))
+        True False
         """
-        return probing.t3_probe_corewise_transpose(ztildes, ww, self.data, sum_over_probes=sum_over_probes)
+        packing.check_vectors(ww, order, self.shape)
+        return probing.t3_probe_corewise_transpose(self.data, ww, c, order=order,
+                                                   sum_over_samples=sum_over_samples)
 
     @staticmethod
     def apply_ambient_transpose(
-            c:      NDArray,            # residual, shape = W + C
-            ww:     Sequence[NDArray],  # apply vectors, len=d, elm_shape = W + (Ni,)
-            sum_over_probes: bool = False,
-    ) -> Sequence[NDArray]:             # canonical (CP) factors, len=d, elm_shape = stack + (R, Ni)
+            ww:                Sequence[NDArray],          # apply vectors: V_i, len=d, elm_shape=W+(Ni,)
+            c:                 NDArray,                    # ℝ, shape=W+C
+            sum_over_samples:  bool = False,               # True: W becomes the CP rank
+    ) -> Sequence[NDArray]:                                # CP factors: E*, len=d, elm_shape=stack+(R,Ni)
         """Ambient transpose of :py:meth:`apply`: back-project ``c`` into canonical (CP) factors.
 
         This is **one of three** transposes of ``apply`` -- make sure it is the one you want (full
@@ -3734,17 +3936,25 @@ class TuckerTensorTrain(common.ExplicitEquality):
         - **tangent** (``T3Tangent.apply_transpose``): the Riemannian gradient, returned as a tangent
           vector, for manifold optimization.
 
-        ``sum_over_probes`` chooses where the probe stack ``W`` lands (both modes are cheap, ``O(d|W|N)``):
+        ``sum_over_samples`` (default ``False``) chooses where the probe stack ``W`` lands (both modes are cheap,
+        ``O(d|W|N)``):
 
         - ``False`` (default, primary): ``W`` is a passthrough stacking axis -- a ``W (+ C)`` stack of
           rank-1 CP tensors (CP rank ``R=1``), one back-projection per probe.
         - ``True``: ``W`` becomes the CP **rank** -- one rank-``|W|`` CP tensor
-          ``sum_W c_W (w0^W (x) ...)`` (the ambient ``J^T r``). Cheap as CP; the ``|W|^2`` cost of a
+          ``sum_W c_W (w0^W (x) ...)`` (the ambient ``J^T c``). Cheap as CP; the ``|W|^2`` cost of a
           *dense* T3 is paid only if you then call :py:meth:`from_canonical`.
 
-        Returns the CP ``factors`` (``c`` folded into the first), in the layout
-        :py:meth:`from_canonical` consumes. See *Batching & stacking* §11
+        Returns the CP ``factors`` (``c`` folded into the first), in the layout :py:meth:`from_canonical` consumes.
+        ``c`` is an element of ``Y`` (``ℝ`` per sample), paired with ``apply``'s output, with no metric (for a weighted
+        fit's, pass ``batch.data_metric(r)`` or ``apply_data_metric``). See *Batching & stacking* §11
         (``docs/batching_and_stacking.md``) for the stacking conventions.
+
+        Raises
+        ------
+        TypeError
+            If ``ww`` is not a tuple or a list of ``d`` arrays (one packed array: use
+            :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`); for probe, likewise ``c``.
 
         See Also
         --------
@@ -3762,23 +3972,25 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
         >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> factors = t3.TuckerTensorTrain.apply_ambient_transpose(1.7, ww)
+        >>> factors = t3.TuckerTensorTrain.apply_ambient_transpose(ww, c=1.7)
         >>> ATc = t3.TuckerTensorTrain.from_canonical(factors)     # CP factors -> a TuckerTensorTrain
         >>> lhs = float(np.sum(ATc.to_dense() * x.to_dense()))
         >>> print(bool(abs(lhs - 1.7 * float(x.apply(ww))) < 1e-9))
         True
         """
-        return apply.t3_apply_ambient_transpose(
-            c, ww, sum_over_probes=sum_over_probes,
-        )
+        packing.check_vectors(ww, (), _sample_shape(ww))
+        return apply.t3_apply_ambient_transpose(ww, c, sum_over_samples=sum_over_samples)
 
     @staticmethod
     def entries_ambient_transpose(
-            c:      NDArray,            # residual, shape = W + C
-            index:  NDArray,            # int, shape = (d,) + W
-            shape:  Sequence[int],      # ambient dims (N0, ..., N(d-1))
-            sum_over_probes: bool = False,
-    ) -> Sequence[NDArray]:             # canonical (CP) factors, len=d, elm_shape = stack + (R, Ni)
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            shape:             Sequence[int],              # the mode sizes (N0, ..., N(d-1))
+            c:                 NDArray,                    # ℝ, shape=W+C
+            sum_over_samples:  bool = False,               # True: W becomes the CP rank (collisions scatter-add)
+    ) -> Sequence[NDArray]:                                # CP factors: E*, len=d, elm_shape=stack+(R,Ni)
         """Ambient transpose of :py:meth:`entries`: scatter ``c`` at ``index`` into canonical (CP) factors.
 
         The ``entries`` counterpart of :py:meth:`apply_ambient_transpose` -- identical, with the apply
@@ -3788,11 +4000,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
         *ambient* one (the frame-free adjoint on the full tensor space); the gradient-for-optimizers
         versions are ``entries_corewise_transpose`` and ``T3Tangent.entries_transpose``.
 
-        ``sum_over_probes=True`` makes ``W`` the CP rank (scatter-adding colliding indices -- the
-        ``J^T r`` for entry sampling); ``False`` keeps ``W`` as a stacking axis. ``shape`` supplies the
-        ambient dims ``(N0, ..., N(d-1))``, which (unlike :py:meth:`apply_ambient_transpose`, where
-        ``ww`` carries them) ``c`` and ``index`` alone do not determine. Returns CP ``factors`` for
+        ``sum_over_samples=True`` makes ``W`` the CP rank (scatter-adding colliding indices -- the ``J^T c`` for entry
+        sampling); ``False`` keeps ``W`` as a stacking axis. ``shape`` supplies the ambient dims ``(N0, ..., N(d-1))``,
+        which (unlike :py:meth:`apply_ambient_transpose`, where ``ww`` carries them) ``c`` and ``index`` alone do not
+        determine. ``c`` is an element of ``Y`` (``ℝ`` per sample), with no metric. Returns CP ``factors`` for
         :py:meth:`from_canonical`.
+
+        Raises
+        ------
+        TypeError
+            If ``index`` is one array (of shape ``(d,) + W``: pass ``tuple(index)``) or not a tuple or a list.
+        ValueError
+            If ``index`` has not ``len(shape)`` members, a member is not of an integer dtype (a bool included), or the
+            members' shapes differ.
 
         See Also
         --------
@@ -3803,13 +4023,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Examples
         --------
-        Back-projecting a residual scatters it at the index (realize the CP factors with
-        :py:meth:`from_canonical`):
+        Back-projecting ``c`` scatters it at the index (realize the CP factors with :py:meth:`from_canonical`):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
-        >>> factors = t3.TuckerTensorTrain.entries_ambient_transpose(2.0, (3, 5, 7), x.shape)
+        >>> factors = t3.TuckerTensorTrain.entries_ambient_transpose((3, 5, 7), x.shape, c=2.0)
         >>> ETc = t3.TuckerTensorTrain.from_canonical(factors)
         >>> print(bool(abs(float(ETc.to_dense()[3, 5, 7]) - 2.0) < 1e-9))     # c lands at the index
         True
@@ -3817,18 +4036,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.linalg.norm(rest) < 1e-9))                          # zero elsewhere
         True
         """
-        return entries.t3_entries_ambient_transpose(
-            c, index, shape, sum_over_probes=sum_over_probes,
-        )
+        packing.check_index(index, shape)
+        return entries.t3_entries_ambient_transpose(index, shape, c, sum_over_samples=sum_over_samples)
 
     def apply_corewise_transpose(
-            self:   'TuckerTensorTrain',
-            c:      NDArray,            # residual, shape = W + C
-            ww:     Sequence[NDArray],  # apply vectors, len=d, elm_shape = W + (Ni,)
-            sum_over_probes: bool = False,
+            self,
+            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            c:                 NDArray,                    # P*, shape=F+W+[K]+C
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: W joins the stack
     ) -> Tuple[
-        Tuple[NDArray, ...],  # tucker-core gradients, same shapes as self.tucker_cores
-        Tuple[NDArray, ...],  # tt-core gradients,     same shapes as self.tt_cores
+            Tuple[NDArray, ...],                  # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
+            Tuple[NDArray, ...],                  # TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
     ]:
         """Corewise (non-manifold) transpose of :py:meth:`apply`: gradient w.r.t. *this tensor's cores*.
 
@@ -3844,10 +4063,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
           factors of ``c * (w0 (x) ... (x) w_{d-1})``.
         - **tangent** (``T3Tangent.apply_transpose``): the Riemannian gradient, a tangent vector.
 
-        Computed by the Section 6.3 corewise simplification -- the tangent transpose with this tensor's
-        own cores substituted for the orthogonal frames (orthogonality is not required).
-        ``sum_over_probes=True`` is the summed gradient ``J^T r``; ``False`` keeps the probe stack ``W``
-        (one gradient set per probe, e.g. to assemble ``J^T J``).
+        Computed by the Section 6.3 corewise simplification -- the tangent transpose with this tensor's own cores
+        substituted for the orthogonal frames (orthogonality is not required). ``c`` is an element of ``Y`` (``P*`` per
+        sample), paired with ``apply``'s output slot by slot. It carries no metric, and none is applied here: for the
+        gradient of a weighted least-squares fit pass ``batch.data_metric(r)`` (or
+        ``apply_data_metric``), which is ``r`` itself with no weight and no scale. ``sum_over_samples=True`` (the
+        default) is the summed ``J^T c`` (the Gauss-Newton gradient ``J^T(M r)`` when
+        ``c = batch.data_metric(r)``); ``False`` keeps the probe stack ``W`` (one gradient set per
+        probe, e.g. to assemble ``J^T J``).
 
         Note: a corewise gradient is meaningful only at the base point where it is taken (the cores are
         a representation, not intrinsic), so combining them across base points (as L-BFGS history does)
@@ -3867,31 +4090,36 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
         >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> gB, gG = x.apply_corewise_transpose(np.asarray(2.0), ww, sum_over_probes=True)
+        >>> gB, gG = x.apply_corewise_transpose(ww, c=np.asarray(2.0))
         >>> print([g.shape for g in gB] == [b.shape for b in x.tucker_cores])   # matches Tucker cores
         True
         >>> print([g.shape for g in gG] == [g.shape for g in x.tt_cores])       # matches TT cores
         True
         """
-        return apply.t3_apply_corewise_transpose(c, ww, self.data, sum_over_probes=sum_over_probes)
+        packing.check_vectors(ww, order, self.shape)
+        return apply.t3_apply_corewise_transpose(self.data, ww, c, order=order,
+                                                 sum_over_samples=sum_over_samples)
 
     def entries_corewise_transpose(
-            self:   'TuckerTensorTrain',
-            c:      NDArray,            # residual, shape = W + C
-            index:  NDArray,            # int, shape = (d,) + W
-            sum_over_probes: bool = False,
+            self,
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            c:                 NDArray,                    # ℝ, shape=W+[K]+C
+            sum_over_samples:  bool = True,                # False: W joins the stack
     ) -> Tuple[
-        Tuple[NDArray, ...],  # tucker-core gradients, same shapes as self.tucker_cores
-        Tuple[NDArray, ...],  # tt-core gradients,     same shapes as self.tt_cores
+            Tuple[NDArray, ...],                  # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
+            Tuple[NDArray, ...],                  # TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
     ]:
         """Corewise (non-manifold) transpose of :py:meth:`entries`: gradient w.r.t. *this tensor's cores*.
 
-        The ``entries`` counterpart of :py:meth:`apply_corewise_transpose` -- see it (and
-        ``docs/transposes.md``) for the ambient-vs-corewise-vs-tangent distinction; this is the
-        *corewise* gradient (w.r.t. the cores, for Adam / L-BFGS), returned as a raw
-        ``(tucker_grads, tt_grads)`` tuple. Unlike :py:meth:`entries_ambient_transpose` it needs **no**
-        ``shape`` argument -- the ambient dims come from ``self``. ``sum_over_probes=True`` scatter-adds
-        colliding indices (the gradient ``J^T r``).
+        The ``entries`` counterpart of :py:meth:`apply_corewise_transpose` -- see it (and ``docs/transposes.md``) for
+        the ambient-vs-corewise-vs-tangent distinction; this is the *corewise* gradient (w.r.t. the cores, for Adam /
+        L-BFGS), returned as a raw ``(tucker_grads, tt_grads)`` tuple. Unlike :py:meth:`entries_ambient_transpose` it
+        needs **no** ``shape`` argument -- the ambient dims come from ``self``. ``c`` is an element of ``Y`` (``ℝ`` per
+        sample), with no metric, as there. ``sum_over_samples=True`` (the default) scatter-adds colliding indices
+        (``J^T c``).
 
         See Also
         --------
@@ -3899,205 +4127,161 @@ class TuckerTensorTrain(common.ExplicitEquality):
         entries_ambient_transpose
         apply_corewise_transpose
         """
-        return entries.t3_entries_corewise_transpose(c, index, self.data, sum_over_probes=sum_over_probes)
+        packing.check_index(index, self.shape)
+        return entries.t3_entries_corewise_transpose(self.data, index, c, sum_over_samples=sum_over_samples)
 
-    ##############################################################
-    ###############    Symmetric derivatives    ##################
-    ##############################################################
 
-    def probe_derivatives(
+    def probe_corewise_tangent(
             self,
-            ww:     Sequence[NDArray],  # probe vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                # highest derivative order
-    ) -> Sequence[NDArray]:             # len=d, elm_shape=(order+1,)+W+C+(Ni,)
-        """Symmetric directional derivatives of probing this Tucker tensor train, in one repeated direction.
+            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+    ) -> Tuple[NDArray, ...]:                              # J x_dot: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+        """The corewise forward derivative of :py:meth:`probe`: ``J x_dot``, the derivative of ``self.probe(ww)``
+        along ``core_directions`` in the cores.
 
-        Returns, for each mode ``i``, the stack ``y_i^(t) = d^t/ds^t [probe(X + s P)]_i|_0`` for
-        ``t=0..order`` -- the derivative analogue of :py:meth:`probe`, perturbing every probe vector in
-        the same direction ``P``. Index ``0`` is the ordinary :py:meth:`probe`. Stacks ``order + W + C``
-        (order outermost; probe stack ``W``, T3 stack ``C``). ``X`` (``ww``) and ``P`` (``pp``) must
-        share the probe stack ``W``. (For the gradient w.r.t. the cores, see
-        :py:meth:`probe_corewise_derivatives_transpose`; for the (bare) Jacobian use
-        ``T3Tangent.probe_derivatives``.) See ``docs/symmetric_probe_derivatives.tex``.
-
-        See Also
-        --------
-        probe
-        apply_derivatives
-        probe_corewise_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
-        >>> ww = (np.random.randn(14), np.random.randn(15), np.random.randn(16))
-        >>> pp = (np.random.randn(14), np.random.randn(15), np.random.randn(16))
-        >>> zj = x.probe_derivatives(ww, pp, 3)
-        >>> print([z.shape for z in zj])           # (order+1,) + (Ni,)
-        [(4, 14), (4, 15), (4, 16)]
-        >>> print([bool(np.allclose(z[0], z0)) for z, z0 in zip(zj, x.probe(ww))])  # order 0 == probe
-        [True, True, True]
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return sampling_derivatives.t3_probe_derivatives(ww, pp, self.data, order)
-
-    def apply_derivatives(
-            self,
-            ww:     Sequence[NDArray],  # apply vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                # highest derivative order
-    ) -> NDArray:                       # shape=(order+1,)+W+C
-        """Symmetric directional derivatives of applying this T3 in all modes, in one repeated direction.
-
-        The all-modes analogue of :py:meth:`probe_derivatives` (derivative analogue of :py:meth:`apply`):
-        ``y^(t) = d^t/ds^t apply(X + s P)|_0`` for ``t=0..order`` (a scalar per stack element). Stacks
-        ``order + W + C``. ``X`` and ``P`` share the probe stack ``W``.
+        ``core_directions`` is the pair of core tuples of the shapes of ``self``'s cores with a stack ``K`` in front:
+        the form :py:meth:`probe_corewise_transpose` returns, so a gradient can be passed on as a direction. (A
+        ``TuckerTensorTrain`` holding a direction is refused: its ``+`` is the tensor sum, not the sum of
+        directions; pass ``y.data``.) Per sample; no sum. With :py:meth:`probe_corewise_transpose` and
+        :py:meth:`probe_corewise_hessian` it is the trio of the corewise geometry at ``self``.
 
         See Also
         --------
-        apply
-        probe_derivatives
-        apply_corewise_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
-        >>> ww = (np.random.randn(14), np.random.randn(15), np.random.randn(16))
-        >>> pp = (np.random.randn(14), np.random.randn(15), np.random.randn(16))
-        >>> yj = x.apply_derivatives(ww, pp, 3)
-        >>> print(yj.shape)                        # (order+1,)
-        (4,)
-        >>> print(bool(np.allclose(yj[0], x.apply(ww))))     # order 0 == apply
-        True
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return sampling_derivatives.t3_apply_derivatives(ww, pp, self.data, order)
-
-    def entries_derivatives(
-            self,
-            index:  NDArray,            # int, shape=(d,)+W -- grid points
-            pp:     Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                # highest derivative order
-    ) -> NDArray:                       # shape=(order+1,)+W+C
-        """Symmetric directional derivatives of this T3's entries at ``index``, in direction ``P``.
-
-        The Taylor data of the represented tensor's multilinear extension at grid corner ``index``, in
-        direction ``P``: ``y^(t) = d^t/ds^t apply(e_{index} + s P)|_0``. Index ``0`` is the ordinary
-        :py:meth:`entries`. Stacks ``order + W + C``. ``index`` and ``P`` share ``W``.
-
-        See Also
-        --------
-        entries
-        apply_derivatives
-        entries_corewise_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
-        >>> index = np.array([3, 5, 7])
-        >>> pp = (np.random.randn(14), np.random.randn(15), np.random.randn(16))
-        >>> yj = x.entries_derivatives(index, pp, 3)
-        >>> print(yj.shape)
-        (4,)
-        >>> print(bool(np.allclose(yj[0], x.entries(index))))   # order 0 == entries
-        True
-        """
-        sampling_derivatives.check_perturbation_index(index, pp, self.shape)
-        return sampling_derivatives.t3_entries_derivatives(index, pp, self.data, order)
-
-    def probe_corewise_derivatives_transpose(
-            self:    'TuckerTensorTrain',
-            ztildes: Sequence[NDArray],  # residual jets, len=d, elm_shape=(order+1,)+W+C+(Ni,)
-            ww:      Sequence[NDArray],  # probe vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:      Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:   int,                # highest derivative order
-            sum_over_probes: bool = False,
-            chunk_size: typ.Optional[int] = 100,  # W-chunk size for the gradient assembly; None -> dense. docs/chunking.md
-    ) -> Tuple[
-        Tuple[NDArray, ...],  # tucker-core gradients, same shapes as self.tucker_cores
-        Tuple[NDArray, ...],  # tt-core gradients,     same shapes as self.tt_cores
-    ]:
-        """Corewise (non-manifold) transpose of :py:meth:`probe_derivatives`: the core-space gradient.
-
-        Gradient w.r.t. *this tensor's cores*, treated as independent optimization variables
-        (Adam / L-BFGS). Returns a raw ``(tucker_grads, tt_grads)`` tuple shaped like ``self.data``
-        -- a gradient, not a tensor. The Section 6.3 substitution ``U,L,R -> G`` into
-        ``T3Tangent.probe_derivatives_transpose`` (no orthogonality required).
-        ``sum_over_probes=True`` is the summed gradient ``J^T r``.
-
-        See Also
-        --------
-        probe_derivatives
         probe_corewise_transpose
-        apply_corewise_derivatives_transpose
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return sampling_derivatives.t3_probe_corewise_derivatives_transpose(
-            ztildes, ww, pp, self.data, order, sum_over_probes=sum_over_probes, chunk_size=chunk_size)
-
-    def apply_corewise_derivatives_transpose(
-            self:   'TuckerTensorTrain',
-            c:      NDArray,             # residual jet (scalar), shape=(order+1,)+W+C
-            ww:     Sequence[NDArray],   # apply vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     Sequence[NDArray],   # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                 # highest derivative order
-            sum_over_probes: bool = False,
-    ) -> Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]]:  # (tucker_grads, tt_grads)
-        """Corewise transpose of :py:meth:`apply_derivatives`: gradient of the apply-derivative jets
-        w.r.t. *this tensor's cores* (the Section 6.3 substitution). Returns raw core gradients.
-
-        See Also
-        --------
-        apply_derivatives
-        probe_corewise_derivatives_transpose
+        probe_corewise_hessian
 
         Examples
         --------
+        ``probe`` is linear in each core, so the derivative along a direction that changes one core is the probe of
+        the tensor with that core replaced by its direction:
+
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> np.random.seed(0)
-        >>> x = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
-        >>> ww = (np.random.randn(14), np.random.randn(15), np.random.randn(16))
-        >>> pp = (np.random.randn(14), np.random.randn(15), np.random.randn(16))
-        >>> c = np.random.randn(4)                 # residual jet, order 0..3
-        >>> gB, gG = x.apply_corewise_derivatives_transpose(c, ww, pp, 3, sum_over_probes=True)
-        >>> print([g.shape for g in gB] == [b.shape for b in x.tucker_cores])   # matches the cores
-        True
-        >>> print([g.shape for g in gG] == [g.shape for g in x.tt_cores])
-        True
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> ww = [np.random.randn(3, N) for N in x.shape]                       # W = (3,)
+        >>> B_dot = (np.zeros((2, 4)), np.random.randn(3, 5), np.zeros((2, 6)))  # changes the second Tucker core
+        >>> G_dot = tuple(np.zeros(G.shape) for G in x.tt_cores)
+        >>> Jx = x.probe_corewise_tangent(ww, (B_dot, G_dot))
+        >>> y = t3.TuckerTensorTrain((x.tucker_cores[0], B_dot[1], x.tucker_cores[2]), x.tt_cores)
+        >>> print([a.shape for a in Jx], all(np.allclose(a, b) for a, b in zip(Jx, y.probe(ww))))
+        [(3, 4), (3, 5), (3, 6)] True
         """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return sampling_derivatives.t3_apply_corewise_derivatives_transpose(
-            c, ww, pp, self.data, order, sum_over_probes=sum_over_probes)
+        packing.check_vectors(ww, order, self.shape)
+        _check_core_directions(core_directions)
+        return probing.t3_probe_corewise_tangent(self.data, ww, core_directions, order=order)
 
-    def entries_corewise_derivatives_transpose(
-            self:   'TuckerTensorTrain',
-            c:      NDArray,             # residual jet (scalar), shape=(order+1,)+W+C
-            index:  NDArray,             # int, shape=(d,)+W
-            pp:     Sequence[NDArray],   # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                 # highest derivative order
-            sum_over_probes: bool = False,
-    ) -> Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]]:  # (tucker_grads, tt_grads)
-        """Corewise transpose of :py:meth:`entries_derivatives`: gradient of the entry-derivative jets
-        w.r.t. *this tensor's cores* (the Section 6.3 substitution). Returns raw core gradients.
+    def apply_corewise_tangent(
+            self,
+            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+    ) -> NDArray:                                          # J x_dot: P, shape=F+W+K+C
+        """The corewise forward derivative of :py:meth:`apply`, as :py:meth:`probe_corewise_tangent`."""
+        packing.check_vectors(ww, order, self.shape)
+        _check_core_directions(core_directions)
+        return apply.t3_apply_corewise_tangent(self.data, ww, core_directions, order=order)
+
+    def entries_corewise_tangent(
+            self,
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+    ) -> NDArray:                                          # J x_dot: ℝ, shape=W+K+C
+        """The corewise forward derivative of :py:meth:`entries`, as :py:meth:`probe_corewise_tangent`."""
+        packing.check_index(index, self.shape)
+        _check_core_directions(core_directions)
+        return entries.t3_entries_corewise_tangent(self.data, index, core_directions)
+
+    def probe_corewise_hessian(
+            self,
+            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+C+(Ni,)
+            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+    ) -> Tuple[
+            Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
+            Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
+    ]:
+        """The corewise Hessian of probing: the second derivative of ``phi(x) = <c, x.probe(ww)>`` in the cores at
+        ``self``, applied to ``core_directions`` (the derivative of :py:meth:`probe_corewise_transpose` along them).
+        It is the Hessian of ``phi_c``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to
+        Gauss-Newton.
+        ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s output slot by slot, with no metric
+        (for the curvature term of a weighted fit, ``Kp`` at ``c = M r``, pass
+        ``batch.data_metric(r)`` or ``probe_data_metric``). ``core_directions`` as in :py:meth:`probe_corewise_tangent`.
+        Summed over the samples unless ``sum_over_samples=False``.
 
         See Also
         --------
-        entries_derivatives
-        apply_corewise_derivatives_transpose
+        probe_corewise_transpose
+        probe_corewise_tangent
+
+        Examples
+        --------
+        The Hessian is the derivative of the gradient along the direction; ``phi`` is a polynomial in the cores,
+        so a central difference is exact up to its third derivative's term, here checked loosely:
+
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> np.random.seed(0)
+        >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+        >>> ww, c = ([np.random.randn(3, N) for N in x.shape] for _ in range(2))
+        >>> KB, KG = x.probe_corewise_hessian(ww, c=c, core_directions=y.data)
+        >>> h = 1e-5
+        >>> step = lambda s: t3.TuckerTensorTrain(*[tuple(a + s * b for a, b in zip(p, q))
+        ...                                         for p, q in zip(x.data, y.data)])
+        >>> gp, gm = (step(s).probe_corewise_transpose(ww, c=c) for s in (h, -h))
+        >>> fd = [(p - m) / (2 * h) for p, m in zip(gp[1], gm[1])]
+        >>> print(all(np.allclose(a, b, atol=1e-6) for a, b in zip(KG, fd)))
+        True
         """
-        sampling_derivatives.check_perturbation_index(index, pp, self.shape)
-        return sampling_derivatives.t3_entries_corewise_derivatives_transpose(
-            c, index, pp, self.data, order, sum_over_probes=sum_over_probes)
+        packing.check_vectors(ww, order, self.shape)
+        _check_core_directions(core_directions)
+        return probing.t3_probe_corewise_hessian(self.data, ww, c, core_directions, order=order,
+                                                 sum_over_samples=sum_over_samples)
+
+    def apply_corewise_hessian(
+            self,
+            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            c:                 NDArray,                    # P*, shape=F+W+C
+            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+    ) -> Tuple[
+            Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
+            Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
+    ]:
+        """The corewise Hessian of :py:meth:`apply`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
+        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
+        packing.check_vectors(ww, order, self.shape)
+        _check_core_directions(core_directions)
+        return apply.t3_apply_corewise_hessian(self.data, ww, c, core_directions, order=order,
+                                               sum_over_samples=sum_over_samples)
+
+    def entries_corewise_hessian(
+            self,
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
+                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+            c:                 NDArray,                    # ℝ, shape=W+C
+            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+    ) -> Tuple[
+            Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
+            Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
+    ]:
+        """The corewise Hessian of :py:meth:`entries`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
+        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
+        packing.check_index(index, self.shape)
+        _check_core_directions(core_directions)
+        return entries.t3_entries_corewise_hessian(self.data, index, c, core_directions,
+                                                   sum_over_samples=sum_over_samples)
 
     ##############################################################
     ########################    T3-SVD    ########################
@@ -4182,8 +4366,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         This is the basic algorithm: it does **not** guarantee minimal ranks. The result is always
         **left-orthogonal**, but under a hard rank cap it can leave a Tucker rank / bond above its
-        structural minimum (``has_minimal_ranks`` may be ``False``) -- exactly as the paper's algorithm
-        (and Oseledets' TT-SVD) do. To reduce to minimal ranks, follow with
+        structural minimum (``has_minimal_ranks`` may be ``False``), as Oseledets' TT-SVD can.
+        To reduce to minimal ranks, follow with
         :py:meth:`rank_adjustment_sweep` (the result is left-orthogonal, so ``'right_to_left'`` minimizes
         it). See ``docs/t3svd_minimal_ranks.md``.
 
@@ -4297,7 +4481,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         singular values of the concatenated matricization ``[T_(i1) | ... | T_(ik)]`` -- the
         shared factor's analog of a per-mode Tucker spectrum (its Jacobian spectrum; note
         ``sum(s_g**2) = k * ||T||**2``, so it is ``sqrt(k)``-inflated relative to a single mode --
-        see :py:class:`~t3toolbox.backend.sharing.SharedFrameData`):
+        see :py:class:`~t3toolbox.backend.algebra.sharing.SharedFrameData`):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
@@ -4317,7 +4501,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         (2, 2, 2) True
 
         Untied factors with ``sharing`` raise in safe mode (grouped truncation assumes one basis
-        per group -- tie first, e.g. ``backend.sharing.t3_tie_tucker_factors``, or run inside
+        per group -- tie first, e.g. ``backend.algebra.sharing.t3_tie_tucker_factors``, or run inside
         ``safety.unsafe()``):
 
         >>> x_untied = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
@@ -4338,7 +4522,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             safety.require(bool((residual <= atol_check).all()),
                            't3svd(sharing=...) requires the Tucker factors to be tied within each '
                            'sharing group (grouped truncation picks ONE basis per group). Tie them '
-                           'first (backend.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           'first (backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
 
         result = ragged_t3svd.t3svd(
@@ -4431,7 +4615,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         '''Rank-continuation update (Section 5.4.1): the ranks to grow to next, from this iterate's spectra.
 
         Computes the implicit T3-SVD of ``self`` and feeds the matricization and unfolding singular values to
-        :py:func:`t3toolbox.backend.ranks.compute_continuation_ranks`, which grows the well-conditioned
+        :py:func:`t3toolbox.backend.algebra.ranks.compute_continuation_ranks`, which grows the well-conditioned
         edges (each edge's condition number a factor ``tau`` below the worst) so the ranks trend toward
         comparable conditioning across edges. Pair with :py:meth:`resize` for the zero-padded warm start
         of the next fit -- this is the outer loop of Riemannian fitting with rank continuation::
@@ -4463,8 +4647,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         See Also
         --------
-        :py:func:`t3toolbox.backend.ranks.compute_continuation_ranks`
-        :py:func:`t3toolbox.backend.ranks.edge_condition_numbers`
+        :py:func:`t3toolbox.backend.algebra.ranks.compute_continuation_ranks`
+        :py:func:`t3toolbox.backend.algebra.ranks.edge_condition_numbers`
         :py:meth:`.TuckerTensorTrain.resize`
         :py:meth:`.TuckerTensorTrain.t3svd`
 
@@ -4491,7 +4675,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         edges are comparably conditioned (~15--24), so none is a factor ``tau=10`` below the worst and
         the fallback grows them uniformly:
 
-        >>> import t3toolbox.backend.ranks as ranks
+        >>> import t3toolbox.backend.algebra.ranks as ranks
         >>> _, ss_tucker, ss_tt = X.t3svd()
         >>> kappa_tucker, kappa_tt = ranks.edge_condition_numbers(ss_tucker, ss_tt)
         >>> print([round(k, 2) for k in kappa_tucker])
@@ -4611,7 +4795,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             safety.require(bool((residual <= atol_check).all()),
                            'rank_adjustment_sweep(sharing=...) requires the Tucker factors to be '
                            'tied within each sharing group. Tie them first '
-                           '(backend.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           '(backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
         return TuckerTensorTrain(*ragged_t3svd.t3_rank_adjustment_sweep(self.data, direction,
                                                                         sharing=sharing))
@@ -4681,17 +4865,6 @@ class TuckerTensorTrain(common.ExplicitEquality):
         --------
         :py:meth:`.TuckerTensorTrain.t3svd`
         :py:meth:`.TuckerTensorTrain.get_minimal_ranks`
-
-        Notes
-        -----
-        See the dense T3-SVD (Algorithm 9) in Appendix A of [1]_.
-
-        References
-        ----------
-        .. [1] Alger, N., Christierson, B., Chen, P., & Ghattas, O. (2026).
-           Tucker Tensor Train Taylor Series.
-           arXiv preprint arXiv:2603.21141.
-           .. __: https://arxiv.org/abs/2603.21141
 
         Examples
         --------
@@ -4814,7 +4987,7 @@ class T3Weights(common.ExplicitEquality):
         T3 keeps it tied (Tucker weights scale the factors; equal group weights scale a shared
         factor identically). TT-bond weights are unconstrained (they never touch the factors).
 
-        Non-enforcing checker (see :py:func:`~t3toolbox.backend.sharing.t3_tucker_weights_sharing_residual`):
+        Non-enforcing checker (see :py:func:`~t3toolbox.backend.algebra.sharing.t3_tucker_weights_sharing_residual`):
         absorbing group-unequal weights is legitimate -- it just unties the result. Weights built
         from the grouped T3-SVD (``from_t3svd(x, sharing=...)``) are group-equal by construction,
         and ``reciprocal``/``sqrt``/``concatenate``/``kronecker`` preserve group-equality.
@@ -4946,7 +5119,7 @@ def t3_absorb_weights(x: 'TuckerTensorTrain', weights: T3Weights) -> 'TuckerTens
     """Contract diagonal edge weights into ``x``'s cores (shape-preserving): the returned
     ``TuckerTensorTrain`` represents the fully-weighted network. ``weights`` must match ``x``'s ranks;
     its stack must equal ``x``'s or be ``()`` (broadcast). See
-    :py:func:`t3toolbox.backend.t3_operations.t3_absorb_weights` for the side-conventions."""
+    :py:func:`t3toolbox.backend.algebra.t3_operations.t3_absorb_weights` for the side-conventions."""
     _require_t3_weights_consistent(x, weights, 't3_absorb_weights')
     return TuckerTensorTrain(*ragged_operations.t3_absorb_weights(x.data, weights.data))
 

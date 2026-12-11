@@ -7,7 +7,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 
 RESULTS = []   # (op, struct_name, repr, C, W, K, sharing, status, err, note)
 

@@ -1,0 +1,91 @@
+proto: 89 rows
+UT3.probe                                     tuple                        RAISE  TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.apply                                     tuple                        RAISE  TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.probe                                     list                         RAISE  TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.apply                                     list                         RAISE  TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.probe                                     packed                       RAISE  TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.apply                                     packed                       RAISE  TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.probe                                     packedN+2                    RAISE  TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.apply                                     packedN+2                    RAISE  TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.probe                                     packed-widths                RAISE  TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.apply                                     packed-widths                RAISE  TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from
+UT3.probe                                     PV                           OK     PackedVectors
+UT3.apply                                     PV                           OK     array(3,)
+UT3.probe                                     PV-widths                    RAISE  ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (6, 5, 4), where this tensor has the shape (4, 5, 6); da
+UT3.apply                                     PV-widths                    RAISE  ValueError: UniformTuckerTensorTrain.apply: ww has the mode sizes (6, 5, 4), where this tensor has the shape (4, 5, 6); da
+UT3.entries                                   tuple                        RAISE  TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple
+UT3.entries                                   ints                         RAISE  TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple
+UT3.entries                                   list                         RAISE  TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list 
+UT3.entries                                   lists                        RAISE  TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list 
+UT3.entries                                   array                        OK     array(3,)
+UT3.entries                                   bool-mix                     RAISE  TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple
+UT3.probe_corewise_transpose                  tuple / c tuple              RAISE  TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.probe_corewise_transpose                  list / c list                RAISE  TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.probe_corewise_transpose                  packed / c packed            RAISE  TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.probe_corewise_transpose                  packedN+2 / c packedN+2      RAISE  TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.probe_corewise_transpose                  packed-widths / c packed-widths RAISE  TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.probe_corewise_transpose                  PV / c PV                    OK     blocks
+UT3.probe_corewise_transpose                  PV-widths / c PV-widths      RAISE  ValueError: UniformTuckerTensorTrain.probe_corewise_transpose: ww has the mode sizes (6, 5, 4), where this tensor has the 
+UT3.probe_corewise_transpose                  tuple / c packed             RAISE  TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.probe_corewise_transpose                  packed / c tuple             RAISE  TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.apply_corewise_transpose                  tuple                        RAISE  TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.apply_corewise_transpose                  list                         RAISE  TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.apply_corewise_transpose                  packed                       RAISE  TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.apply_corewise_transpose                  packedN+2                    RAISE  TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.apply_corewise_transpose                  packed-widths                RAISE  TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes
+UT3.apply_corewise_transpose                  PV                           OK     blocks
+UT3.apply_corewise_transpose                  PV-widths                    RAISE  ValueError: UniformTuckerTensorTrain.apply_corewise_transpose: ww has the mode sizes (6, 5, 4), where this tensor has the 
+UT3.entries_corewise_transpose                tuple                        RAISE  TypeError: UniformTuckerTensorTrain.entries_corewise_transpose: index is one integer array of shape (d,)+W on the uniform
+UT3.entries_corewise_transpose                array                        OK     blocks
+UT3.entries_corewise_transpose                lists                        RAISE  TypeError: UniformTuckerTensorTrain.entries_corewise_transpose: index is one integer array of shape (d,)+W on the uniform
+UT3Tangent.probe                              tuple                        RAISE  TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple 
+UT3Tangent.apply                              tuple                        RAISE  TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple 
+UT3Tangent.probe                              list                         RAISE  TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (
+UT3Tangent.apply                              list                         RAISE  TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (
+UT3Tangent.probe                              packed                       RAISE  TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare
+UT3Tangent.apply                              packed                       RAISE  TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare
+UT3Tangent.probe                              packedN+2                    RAISE  TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare
+UT3Tangent.apply                              packedN+2                    RAISE  TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare
+UT3Tangent.probe                              packed-widths                RAISE  TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare
+UT3Tangent.apply                              packed-widths                RAISE  TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare
+UT3Tangent.probe                              PV                           OK     PackedVectors
+UT3Tangent.apply                              PV                           OK     array(3,)
+UT3Tangent.probe                              PV-widths                    RAISE  ValueError: UT3Tangent.probe: ww has the mode sizes (6, 5, 4), where this tensor has the shape (4, 5, 6); data of other wi
+UT3Tangent.apply                              PV-widths                    RAISE  ValueError: UT3Tangent.apply: ww has the mode sizes (6, 5, 4), where this tensor has the shape (4, 5, 6); data of other wi
+UT3Tangent.entries                            tuple                        RAISE  TypeError: UT3Tangent.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pac
+UT3Tangent.entries                            ints                         RAISE  TypeError: UT3Tangent.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pac
+UT3Tangent.entries                            list                         RAISE  TypeError: UT3Tangent.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list (ragged); pack
+UT3Tangent.entries                            lists                        RAISE  TypeError: UT3Tangent.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list (ragged); pack
+UT3Tangent.entries                            array                        OK     array(3,)
+UT3Tangent.entries                            bool-mix                     RAISE  TypeError: UT3Tangent.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pac
+UT3Tangent.probe_transpose                    tuple / c tuple              RAISE  TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.probe_transpose                    list / c list                RAISE  TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.probe_transpose                    packed / c packed            RAISE  TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.probe_transpose                    packedN+2 / c packedN+2      RAISE  TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.probe_transpose                    packed-widths / c packed-widths RAISE  TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.probe_transpose                    PV / c PV                    OK     UT3Tangent
+UT3Tangent.probe_transpose                    PV-widths / c PV-widths      RAISE  ValueError: UT3Tangent.probe_transpose: ww has the mode sizes (6, 5, 4), where this tensor has the shape (4, 5, 6); data o
+UT3Tangent.apply_transpose                    tuple                        RAISE  TypeError: UT3Tangent.apply_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.apply_transpose                    list                         RAISE  TypeError: UT3Tangent.apply_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.apply_transpose                    packed                       RAISE  TypeError: UT3Tangent.apply_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.apply_transpose                    packedN+2                    RAISE  TypeError: UT3Tangent.apply_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.apply_transpose                    packed-widths                RAISE  TypeError: UT3Tangent.apply_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; go
+UT3Tangent.apply_transpose                    PV                           OK     UT3Tangent
+UT3Tangent.apply_transpose                    PV-widths                    RAISE  ValueError: UT3Tangent.apply_transpose: ww has the mode sizes (6, 5, 4), where this tensor has the shape (4, 5, 6); data o
+UT3Tangent.entries_transpose                  tuple                        RAISE  TypeError: UT3Tangent.entries_transpose: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ra
+UT3Tangent.entries_transpose                  array                        OK     UT3Tangent
+UT3Tangent.entries_transpose                  lists                        RAISE  TypeError: UT3Tangent.entries_transpose: index is one integer array of shape (d,)+W on the uniform layer; got a list (rag
+old newton_cg probe (uniform x0)              tuple / y tuple              OK     array(3,)
+old newton_cg probe (uniform x0)              packed / y tuple             RAISE  TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the probe kind is a tuple or a list of d arrays (ragged) or
+old newton_cg probe (uniform x0)              tuple / y packed             OK     array(3,)
+old newton_cg probe (uniform x0)              packed / y packed            RAISE  TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the probe kind is a tuple or a list of d arrays (ragged) or
+old newton_cg probe (uniform x0)              packedN+2 / y packedN+2      RAISE  TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the probe kind is a tuple or a list of d arrays (ragged) or
+old newton_cg apply (uniform x0)              tuple                        OK     array(3,)
+old newton_cg apply (uniform x0)              packed                       RAISE  TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the apply kind is a tuple or a list of d arrays (ragged) or
+old newton_cg apply (uniform x0)              packedN+2                    RAISE  TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the apply kind is a tuple or a list of d arrays (ragged) or
+old newton_cg entries (uniform x0)            array                        OK     array(3,)
+old newton_cg entries (uniform x0)            tuple                        OK     array(3,)
+old newton_cg entries (uniform x0)            lists                        OK     array(3,)
+old newton_cg probe_derivatives (uniform x0)  packed (ww, pp) / y packed   RAISE  TypeError: t3toolbox.fitting.LeastSquaresBatch: the sample of the probe kind is a tuple or a list of d arrays (ragged) or
+old newton_cg probe_derivatives (uniform x0)  tuple (ww, pp) / y tuple     OK     array(3,) ran
+WRONG rows (silent): 0

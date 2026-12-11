@@ -49,6 +49,7 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
+import t3toolbox.fitting as fitting
 
 
 # --------------------------------------------------------------------------------------------------
@@ -102,10 +103,11 @@ def fit_over_lambdas(Ad, A_norm, seed):
     b_va_norm = float(np.linalg.norm(b_va))
 
     x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)   # a zero start is robust on the manifold
+    oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww_tr, b_tr)
     out = {}
     for lam in LAMBDAS:
         reg = topt.IdentityRegularizer(lam) if lam > 0 else None
-        x, stats = topt.newton_cg(t3m.MANIFOLD, 'apply', ww_tr, b_tr, x0, regularizer=reg, max_newton=MAX_NEWTON)
+        x, stats = topt.newton_cg(t3m.MANIFOLD, oracle, batch, x0, regularizer=reg, max_newton=MAX_NEWTON)
         recov = float(np.linalg.norm(x.to_dense() - Ad)) / A_norm
         val = float(np.linalg.norm(x.apply(ww_va) - b_va)) / b_va_norm     # held-out; no access to A
         last = stats['history'][-1]                                        # final objective split

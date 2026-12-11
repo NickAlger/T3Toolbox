@@ -1,0 +1,406 @@
+file,line,name,layer,public,level,property_needed,checked_where,boundary_dependent,today_at_boundary,ones_site,default_ones,open_None,closing_array,effort,note
+tucker_tensor_train.py,64,_sample_shape,ragged,no,helper,,,no,,,,,,none,
+tucker_tensor_train.py,73,_check_core_directions,ragged,no,helper,,,no,,,,,,none,
+tucker_tensor_train.py,363,TuckerTensorTrain.data,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,378,TuckerTensorTrain.__repr__,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,384,TuckerTensorTrain.d,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,405,TuckerTensorTrain.stack_shape,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,435,TuckerTensorTrain.shape,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,451,TuckerTensorTrain.tucker_ranks,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,467,TuckerTensorTrain.tt_ranks,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,482,TuckerTensorTrain.ranks,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,502,TuckerTensorTrain.structure,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,529,TuckerTensorTrain.get_core_shapes,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,571,TuckerTensorTrain.core_shapes,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,598,TuckerTensorTrain.size,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,614,TuckerTensorTrain.data_size,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,630,TuckerTensorTrain.get_minimal_ranks,ragged,yes,algebraic,,,yes,"compute_minimal_ranks sets r0=rd=1 (ranks.py:133,141)","ranks.py:133,141",as today,"r0, rd fixed as given (outer legs)",as ones (only open vs closed matters),thought,"rank arithmetic: a flag per end, not a vector"
+tucker_tensor_train.py,681,TuckerTensorTrain.minimal_ranks,ragged,yes,algebraic,,,yes,as get_minimal_ranks,"ranks.py:133,141",as today,"r0, rd kept",as ones,thought,
+tucker_tensor_train.py,718,TuckerTensorTrain.oversampled_ranks,ragged,yes,algebraic,,,yes,"plus_tt keeps given boundary bonds, interior caps computed as for boundary 1 (ranks.py:260,281)","ranks.py:260,281",as today,"r0, rd fixed and used in the caps",as ones,thought,
+tucker_tensor_train.py,739,TuckerTensorTrain.has_minimal_ranks,ragged,yes,algebraic,,,yes,compares to minimal ranks with r0=rd=1: any r0>1 is never minimal (x+y never is),,as today,"r0, rd kept",as ones,thought,checker
+tucker_tensor_train.py,771,TuckerTensorTrain.has_numerically_minimal_ranks,ragged,yes,algebraic,,,yes,"structural check, then t3svd (squash)",,as today,follows t3svd,as ones,thought,checker
+tucker_tensor_train.py,807,TuckerTensorTrain.is_left_orthogonal,ragged,yes,algebraic,,,no,,,,,,none,checker; the first/last core is checked as a 3-tensor incl. the boundary leg checker
+tucker_tensor_train.py,841,TuckerTensorTrain.is_right_orthogonal,ragged,yes,algebraic,,,no,,,,,,none,checker; the first/last core is checked as a 3-tensor incl. the boundary leg checker
+tucker_tensor_train.py,854,TuckerTensorTrain.has_shared_tucker_factors,ragged,yes,algebraic,,,no,,,,,,none,checker checker
+tucker_tensor_train.py,883,TuckerTensorTrain.validate,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,941,TuckerTensorTrain.__post_init__,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,948,TuckerTensorTrain.to_dense,ragged,yes,algebraic,,,yes,"squash_tails=True contracts r0, rd with ones (t3_conversions.py:80-84)",t3_conversions.py:80-84,stack+(N0..N(d-1)) as today,"that leg stays an axis: stack+(r0,)+shape+(rd,) for both open (today squash_tails=False)",leg contracted with the vector,mechanical,the bool squash_tails becomes the two kwargs
+tucker_tensor_train.py,1019,TuckerTensorTrain.segment,ragged,yes,algebraic,,,no,,,,,,none,the result's ends are interior bonds of x: default ones closure gives a meaningless tensor; see md section 4
+tucker_tensor_train.py,1062,TuckerTensorTrain.concatenate,ragged,yes,algebraic,,,no,,,,,,none,a join: seam ranks must match (t3_operations.py:168)
+tucker_tensor_train.py,1105,TuckerTensorTrain.squash_tails,ragged,yes,tool,,,yes,"contracts r0 and rd with ones into G0 / G(d-1) (tt_operations.py:78,83)","tt_operations.py:78,83",as today: r0=rd=1,that side untouched (no-op),the given vector contracted into the end core; that rank becomes 1,mechanical,
+tucker_tensor_train.py,1138,TuckerTensorTrain.reverse,ragged,yes,algebraic,,,no,,,,,,none,"swaps the two ends: left_boundary of the result is right_boundary of the input. Docstring claims tt_ranks=(1,...,1); the example prints (4,3,2,1)"
+tucker_tensor_train.py,1173,TuckerTensorTrain.unscale_coordinates,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1235,TuckerTensorTrain.resize,ragged,yes,algebraic,,tied factors with sharing=: frontend safe mode (tucker_tensor_train.py:1287),no,,,,,,none,padding a boundary bond keeps the tensor for any closing vector; truncating it changes it
+tucker_tensor_train.py,1306,TuckerTensorTrain.to_jax,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1323,TuckerTensorTrain.to_numpy,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1341,TuckerTensorTrain.contains_jax,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1351,TuckerTensorTrain.copy,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1368,TuckerTensorTrain.unstack,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1405,TuckerTensorTrain.stack,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1454,TuckerTensorTrain.zeros,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1520,TuckerTensorTrain.ones,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1566,TuckerTensorTrain.randn,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1622,TuckerTensorTrain.from_canonical,ragged,yes,algebraic,,,yes,builds r0=rd=canonical rank with superdiagonal cores; the ones closure performs the CP sum,,CP tensor as today,"diagonal: x[a,...,b] = delta_ab prod F_i[a,:]",bL*bR are the CP weights,none,"constructor: document, no kwargs"
+tucker_tensor_train.py,1689,TuckerTensorTrain.from_tensor_train,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1723,TuckerTensorTrain.to_tensor_train,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1755,TuckerTensorTrain.to_vector,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1783,TuckerTensorTrain.from_vector,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1837,TuckerTensorTrain.save,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1882,TuckerTensorTrain.load,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,1939,TuckerTensorTrain.__add__,ragged,yes,algebraic,,,yes,"block-diagonal at every core incl. the ends (t3_linalg.py:77-87): r0=rx0+ry0, rd=rxd+ryd; the implied closing vector is concat(ones, ones)",,tensor as today,"no meaning with block ends; with the standard TT sum (first core [Gx0 Gy0], last core stacked) it is the open sum when rx0=ry0","closing vector of the result = concat(bx, by), not a given vector",thought,see md section 3: shared-end construction needs no kwargs
+tucker_tensor_train.py,2055,TuckerTensorTrain.__mul__,ragged,yes,algebraic,,,yes,T3*T3 -> t3m form_then_round -> t3_mult: end legs Kronecker (rx0*ry0); scalar case is boundary-neutral,,tensor as today,"leg (a,a') is the outer product of the two legs: sensible","result closing vector = kron(bx, by) (A-major)",thought,
+tucker_tensor_train.py,2155,TuckerTensorTrain.t3m,ragged,yes,tool,,,yes,"every truncating method squashes both operands first (t3_linalg.py:362-363, 572-573); result r0=rd=1","t3_linalg.py:362,363,372,572,573",as today,no meaning for the truncating methods (inplace_fused sweeps from a 1x1x1 carry; swap pairs the two right legs at the seam),squash each operand with its vector first,thought,
+tucker_tensor_train.py,2231,TuckerTensorTrain.__truediv__,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,2242,TuckerTensorTrain.allclose,ragged,yes,algebraic,,,yes,(self-other).norm(): ones closure,,as today,compare open tensors (needs open + and open norm),follows norm,thought,
+tucker_tensor_train.py,2267,TuckerTensorTrain.corewise_equal,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,2277,TuckerTensorTrain.__neg__,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,2310,TuckerTensorTrain.__sub__,ragged,yes,algebraic,,,yes,via __add__ and scale,,as add,as add,as add,thought,
+tucker_tensor_train.py,2398,TuckerTensorTrain.inner,ragged,yes,algebraic,,,yes,"squashes both (t3_linalg.py:196-197); zipper starts at ones(r0x,r0y) (:215), ends with ones (:226)","t3_linalg.py:196,197,215,226",as today,"leg contracted between the operands: start Z0=identity (needs r0x==r0y), end with a trace; open on one operand only leaves a leg (vector-valued)","Z0 = outer(bx, by); end with bx_R, by_R",mechanical,swap is mechanical; the signature needs one vector per operand per end
+tucker_tensor_train.py,2537,TuckerTensorTrain.norm,ragged,yes,algebraic,,,yes,squash first (t3_linalg.py:240) then left-orth and |last core| (:243); exact at any boundary size,"t3_linalg.py:240,243",as today,"norm of the open tensor: left-orthogonalize without squashing, Frobenius norm of the last core over all its legs","squash with the vector, then as today",mechanical,
+tucker_tensor_train.py,2599,TuckerTensorTrain.sum,ragged,yes,algebraic,,,yes,"full sum only: M.sum(axis=(-2,-1)) (t3_operations.py:311); partial sums pass the legs through",t3_operations.py:311,as today,"full sum returns the (r0, rd) matrix M (stack+(r0,rd)); partial sum unchanged",bL^T M bR,mechanical,
+tucker_tensor_train.py,2696,TuckerTensorTrain.sum_stack,ragged,yes,algebraic,,,yes,block-diagonal over the stack then squash performs the sum (t3_linalg.py:158-162),t3_linalg.py:162,as today,"contract only the stack index at the ends with ones (1_S kron I): legs keep r0, rd",follows from the open construction (any closing vector applies after),thought,the open construction makes it boundary-neutral
+tucker_tensor_train.py,2770,TuckerTensorTrain.sum_stack_corewise,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,2822,TuckerTensorTrain.down_svd_tucker_core,ragged,yes,tool,,,no,,,,,,none,truncation optimal only at an orthogonal center: a caveat
+tucker_tensor_train.py,2894,TuckerTensorTrain.left_svd_tt_core,ragged,yes,tool,,,yes,"at ii=d-1 sums the right boundary leg into the factor: einsum(...iax,...x,...xb->...iax) (t3_orthogonalization.py:250); open tensor changes",t3_orthogonalization.py:250,as today,no meaning (the boundary leg cannot be re-based inside one core): raise or no-op,Vt @ b instead of Vt @ 1,thought,
+tucker_tensor_train.py,2965,TuckerTensorTrain.right_svd_tt_core,ragged,yes,tool,,,yes,at ii=0 sums the left boundary leg (t3_orthogonalization.py:292),t3_orthogonalization.py:292,as today,no meaning: raise or no-op,b @ U instead of 1 @ U,thought,
+tucker_tensor_train.py,3036,TuckerTensorTrain.up_svd_tt_core,ragged,yes,tool,,,no,,,,,,none,truncation optimal only at an orthogonal center: a caveat
+tucker_tensor_train.py,3103,TuckerTensorTrain.orthogonalize_relative_to_tucker_core,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor; its orthonormality is as 3-tensors (right for open or size-1 legs)
+tucker_tensor_train.py,3161,TuckerTensorTrain.orthogonalize_relative_to_tt_core,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor; its orthonormality is as 3-tensors (right for open or size-1 legs)
+tucker_tensor_train.py,3223,TuckerTensorTrain.down_orthogonalize_tucker_cores,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor; its orthonormality is as 3-tensors (right for open or size-1 legs)
+tucker_tensor_train.py,3271,TuckerTensorTrain.up_orthogonalize_tt_cores,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor; its orthonormality is as 3-tensors (right for open or size-1 legs)
+tucker_tensor_train.py,3321,TuckerTensorTrain.left_orthogonalize_tt_cores,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor; its orthonormality is as 3-tensors (right for open or size-1 legs)
+tucker_tensor_train.py,3383,TuckerTensorTrain.right_orthogonalize_tt_cores,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor; its orthonormality is as 3-tensors (right for open or size-1 legs)
+tucker_tensor_train.py,3448,TuckerTensorTrain.entries,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,3595,TuckerTensorTrain.apply,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,3691,TuckerTensorTrain.probe,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,3799,TuckerTensorTrain.probe_ambient_transpose,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,3863,TuckerTensorTrain.probe_corewise_transpose,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,3918,TuckerTensorTrain.apply_ambient_transpose,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,3985,TuckerTensorTrain.entries_ambient_transpose,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,4042,TuckerTensorTrain.apply_corewise_transpose,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,4103,TuckerTensorTrain.entries_corewise_transpose,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,4134,TuckerTensorTrain.probe_corewise_tangent,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,4175,TuckerTensorTrain.apply_corewise_tangent,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,4186,TuckerTensorTrain.entries_corewise_tangent,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,4199,TuckerTensorTrain.probe_corewise_hessian,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,4248,TuckerTensorTrain.apply_corewise_hessian,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,4266,TuckerTensorTrain.entries_corewise_hessian,ragged,yes,algebraic,,,yes,"sampling engine starts each sweep from ones (sampling_steps.py:1088 start_ones, :1124 start_node)","backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg as an axis (shape grows by r0 and/or rd),start vector = the given one,delegated,sampling lane
+tucker_tensor_train.py,4290,TuckerTensorTrain.t3svd,ragged,yes,tool,assume_orthogonal=True: right-orthogonal input; sharing: tied factors,assume_orthogonal unchecked; tied factors frontend safe mode (tucker_tensor_train.py:4519),yes,"squash first (t3_svd.py:100); boundary spectra ss_tt[0], ss_tt[d] have one entry",t3_svd.py:100,as today,"TT-SVD of the tensor with the legs as extra modes: sweep without squashing; r0, rd kept; end spectra become real","squash with the vector, then as today",thought,
+tucker_tensor_train.py,4535,TuckerTensorTrain.share,ragged,yes,tool,,,yes,via t3svd (squash),,as t3svd,as t3svd,as t3svd,thought,
+tucker_tensor_train.py,4602,TuckerTensorTrain.continuation_ranks,ragged,yes,algebraic,,,yes,boundary bonds never grow; compute_minimal_ranks,,as today,"r0, rd fixed",as ones,thought,
+tucker_tensor_train.py,4720,TuckerTensorTrain.rank_adjustment_sweep,ragged,yes,tool,,tied factors: frontend safe mode (tucker_tensor_train.py:4792),yes,squash first (t3_svd.py:341),t3_svd.py:341,as today,skip the squash; boundary bonds kept,squash with the vector,thought,
+tucker_tensor_train.py,4804,TuckerTensorTrain.t3svd_dense,ragged,yes,tool,,,yes,builds r0=rd=1 from a dense tensor (t3_svd.py dense_t3svd),,as today,would mean: the dense input carries the legs as its first/last axes,n/a,thought,low priority
+tucker_tensor_train.py,4942,T3Weights.data,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,4946,T3Weights.d,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,4950,T3Weights.tucker_ranks,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,4954,T3Weights.tt_ranks,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,4958,T3Weights.stack_shape,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,4961,T3Weights.validate,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,4973,T3Weights.__post_init__,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,4976,T3Weights.is_consistent_with,ragged,yes,algebraic,,,no,,,,,,none,checker
+tucker_tensor_train.py,4980,T3Weights.has_shared_tucker_weights,ragged,yes,algebraic,,,no,,,,,,none,checker
+tucker_tensor_train.py,5015,T3Weights.reciprocal,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,5020,T3Weights.sqrt,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,5026,T3Weights.reverse,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,5030,T3Weights.allclose,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,5053,T3Weights.corewise_equal,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,5060,T3Weights.concatenate,ragged,yes,algebraic,,,no,,,,,,none,"the + combine, including the two end bonds (follows the + construction)"
+tucker_tensor_train.py,5064,T3Weights.kronecker,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,5069,T3Weights.unstack,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,5075,T3Weights.stack,ragged,yes,algebraic,,,no,,,,,,none,
+tucker_tensor_train.py,5081,T3Weights.from_t3svd,ragged,yes,tool,,,yes,via t3svd: boundary weights have one entry; inconsistent with x when r0>1,,as today,follows t3svd,follows t3svd,thought,
+tucker_tensor_train.py,5096,_require_t3_weights_consistent,ragged,no,helper,,,no,,,,,,none,
+tucker_tensor_train.py,5118,t3_absorb_weights,ragged,yes,algebraic,,,no,,,,,,none,"scales the end legs by w0, wd (t3_operations.py:356-358): closing with b afterwards = closing with w*b"
+tucker_tensor_train.py,5127,t3_weighted_norm,ragged,yes,algebraic,,,yes,absorb then t3_norm,,as today,follows norm,follows norm,mechanical,
+tucker_tensor_train.py,5141,t3_weighted_inner,ragged,yes,algebraic,,,yes,absorb then t3_inner_product,,as today,follows inner,follows inner,mechanical,
+uniform_tucker_tensor_train.py,123,PackedVectors.__post_init__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,134,PackedVectors.validate,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,159,PackedVectors.d,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,164,PackedVectors.N,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,169,PackedVectors.__repr__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,175,PackedVectors.pack,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,226,PackedVectors.unpack,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,241,PackedVectors.allclose,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,292,PackedVectors.corewise_equal,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,306,_given_where_packed,uniform,no,helper,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,319,_real_slots,uniform,no,helper,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,330,_require_packed,uniform,no,helper,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,364,_require_index_array,uniform,no,helper,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,383,_require_no_edge,uniform,no,helper,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,411,UT3Masks.__post_init__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,420,UT3Masks.data,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,445,UniformTuckerTensorTrain.supercores,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,450,UniformTuckerTensorTrain.data,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,461,UniformTuckerTensorTrain.d,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,466,UniformTuckerTensorTrain.n,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,471,UniformTuckerTensorTrain.N,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,476,UniformTuckerTensorTrain.r,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,481,UniformTuckerTensorTrain.stack_shape,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,486,UniformTuckerTensorTrain.uniform_structure,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,494,UniformTuckerTensorTrain.tucker_ranks,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,499,UniformTuckerTensorTrain.tt_ranks,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,504,UniformTuckerTensorTrain.structure,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,509,UniformTuckerTensorTrain.validate,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,546,UniformTuckerTensorTrain.__post_init__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,549,UniformTuckerTensorTrain.__repr__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,555,UniformTuckerTensorTrain.apply_masks,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,560,UniformTuckerTensorTrain.to_dense,uniform,yes,algebraic,,,yes,t3_to_dense_chain default closes padded ends with ones (ut3_conversions.py:121),t3_conversions.py:80-84,as today,axis of width r0: select the real slots by the boundary mask (may be gappy),real-length vector scattered into the masked slots,mechanical,
+uniform_tucker_tensor_train.py,566,UniformTuckerTensorTrain.from_t3,uniform,yes,algebraic,,,yes,squash_tails=True default (ut3_conversions.py:56),"tt_operations.py:78,83",as today,= squash_tails=False,squash with the vector,mechanical,
+uniform_tucker_tensor_train.py,587,UniformTuckerTensorTrain.to_t3,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,601,UniformTuckerTensorTrain.reverse,uniform,yes,algebraic,,,no,,,,,,none,swaps the two ends
+uniform_tucker_tensor_train.py,605,UniformTuckerTensorTrain.squash_tails,uniform,yes,tool,,,yes,"sums every slot of the end bond into slot 0, mask becomes [T,F,...] (ut3_operations.py:85-88; tt_operations.py:105,111)","tt_operations.py:105,111",as today,no-op on that side,padded vector (real entries at masked slots) instead of the sum,mechanical,
+uniform_tucker_tensor_train.py,609,UniformTuckerTensorTrain.unscale_coordinates,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,655,UniformTuckerTensorTrain.__mul__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,668,UniformTuckerTensorTrain.__truediv__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,675,UniformTuckerTensorTrain.allclose,uniform,yes,algebraic,,,yes,(self-other).norm(),,as today,as ragged,as ragged,thought,
+uniform_tucker_tensor_train.py,698,UniformTuckerTensorTrain.corewise_equal,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,711,UniformTuckerTensorTrain.__neg__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,714,UniformTuckerTensorTrain.__add__,uniform,yes,algebraic,,,yes,"ut3_add (block ends, boundary masks concatenated: gappy) then squash (uniform_tucker_tensor_train.py:727)",,as today,as ragged +,as ragged +,thought,"ragged + does not squash, uniform + does"
+uniform_tucker_tensor_train.py,729,UniformTuckerTensorTrain.__sub__,uniform,yes,algebraic,,,yes,via __add__,,as add,as add,as add,thought,
+uniform_tucker_tensor_train.py,732,UniformTuckerTensorTrain.sum_stack,uniform,yes,algebraic,,,yes,ut3_sum_stack then squash (:740),,as today,as ragged,as ragged,thought,
+uniform_tucker_tensor_train.py,742,UniformTuckerTensorTrain.inner,uniform,yes,algebraic,,,yes,"orthogonalize each, then ut3_inner_product: squash (ut3_linalg.py:148-149), M0=ones (:158), final sum (:160)","ut3_linalg.py:148,149,158,160",as today,as ragged inner,as ragged inner,mechanical,
+uniform_tucker_tensor_train.py,753,UniformTuckerTensorTrain.norm,uniform,yes,algebraic,,,yes,"WRONG for r0>1: left-orthogonalizes, THEN squashes and reads the last core (ut3_linalg.py:163-176, 209-211)","ut3_linalg.py:172,174",squash before orthogonalizing (as ragged),skip the squash: correct as is,squash with the vector first,thought,"silent wrong answer: randn((4,5,6),(2,3,2),(2,3,3,2)).norm() 321.85 vs dense 283.67"
+uniform_tucker_tensor_train.py,760,UniformTuckerTensorTrain.entries,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,808,UniformTuckerTensorTrain.apply,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,848,UniformTuckerTensorTrain.probe,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,894,UniformTuckerTensorTrain.apply_corewise_transpose,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,941,UniformTuckerTensorTrain.entries_corewise_transpose,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,957,UniformTuckerTensorTrain.probe_corewise_transpose,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,979,UniformTuckerTensorTrain.probe_corewise_tangent,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,999,UniformTuckerTensorTrain.probe_corewise_hessian,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,1022,UniformTuckerTensorTrain.apply_corewise_tangent,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,1039,UniformTuckerTensorTrain.apply_corewise_hessian,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,1062,UniformTuckerTensorTrain.entries_corewise_tangent,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,1077,UniformTuckerTensorTrain.entries_corewise_hessian,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,1098,UniformTuckerTensorTrain.sum,uniform,yes,algebraic,,,yes,sampling engine start_ones / start_node (sum: ut3_sampling.ut3_full_sum),"backend/sampling/sampling_steps.py:1088,1124",as today,output gains the leg,start vector,delegated,sampling lane
+uniform_tucker_tensor_train.py,1112,UniformTuckerTensorTrain.down_orthogonalize_tucker_cores,uniform,yes,tool,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1116,UniformTuckerTensorTrain.up_orthogonalize_tt_cores,uniform,yes,tool,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1120,UniformTuckerTensorTrain.left_orthogonalize_tt_cores,uniform,yes,tool,,,yes,"rewrites all d+1 bond masks as prefixes (ut3_orthogonalization.py:244,259) and builds step-0 row masks from a prefix of r0 (:117): drops content of a gappy boundary mask",,keep the input boundary masks at bonds 0 and d,same,same,thought,silent wrong answer on a gappy end mask (backend ut3_add without squash)
+uniform_tucker_tensor_train.py,1124,UniformTuckerTensorTrain.right_orthogonalize_tt_cores,uniform,yes,tool,,,yes,"rewrites all d+1 bond masks as prefixes (ut3_orthogonalization.py:244,259) and builds step-0 row masks from a prefix of r0 (:117): drops content of a gappy boundary mask",,keep the input boundary masks at bonds 0 and d,same,same,thought,silent wrong answer on a gappy end mask (backend ut3_add without squash)
+uniform_tucker_tensor_train.py,1128,UniformTuckerTensorTrain.is_left_orthogonal,uniform,yes,algebraic,,,no,,,,,,none,checker checker
+uniform_tucker_tensor_train.py,1135,UniformTuckerTensorTrain.is_right_orthogonal,uniform,yes,algebraic,,,no,,,,,,none,checker checker
+uniform_tucker_tensor_train.py,1142,UniformTuckerTensorTrain.minimal_ranks,uniform,yes,algebraic,,,yes,compute_minimal_ranks / oversampled_ranks: r0=rd=1,"ranks.py:133,141",as today,"r0, rd fixed",as ones,thought,
+uniform_tucker_tensor_train.py,1148,UniformTuckerTensorTrain.oversampled_ranks,uniform,yes,algebraic,,,yes,compute_minimal_ranks / oversampled_ranks: r0=rd=1,"ranks.py:133,141",as today,"r0, rd fixed",as ones,thought,
+uniform_tucker_tensor_train.py,1170,UniformTuckerTensorTrain.has_minimal_ranks,uniform,yes,algebraic,,,yes,compute_minimal_ranks / oversampled_ranks: r0=rd=1,"ranks.py:133,141",as today,"r0, rd fixed",as ones,thought,checker
+uniform_tucker_tensor_train.py,1178,UniformTuckerTensorTrain.t3svd,uniform,yes,tool,assume_orthogonal=True: right-orthogonal; sharing: tied factors,assume_orthogonal unchecked; tied factors frontend safe mode (uniform_tucker_tensor_train.py:1193),yes,ut3svd_supercores squashes (ut3_svd.py:360) and sets boundary masks to rank 1 (:371),"ut3_svd.py:360,371",as today,as ragged t3svd,squash with the vector,thought,
+uniform_tucker_tensor_train.py,1205,UniformTuckerTensorTrain.has_shared_tucker_factors,uniform,yes,algebraic,,,no,,,,,,none,checker checker
+uniform_tucker_tensor_train.py,1232,UniformTuckerTensorTrain.rank_adjustment_sweep,uniform,yes,tool,"input orthogonal in the opposite direction (lossy otherwise, masks shrink)",unchecked (documented); tied factors frontend safe mode (:1269),yes,_reduce_left_to_right: compute_minimal_ranks (r0=rd=1) + ut3svd_supercores squash,"ut3_svd.py:177,360",as today,"r0, rd kept",squash with the vector,thought,
+uniform_tucker_tensor_train.py,1279,UniformTuckerTensorTrain.unstack,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1288,UniformTuckerTensorTrain.stack,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1311,UniformTuckerTensorTrain.contains_jax,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1314,UniformTuckerTensorTrain.to_jax,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1320,UniformTuckerTensorTrain.to_numpy,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1325,UniformTuckerTensorTrain.copy,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1337,UniformTuckerTensorTrain.zeros,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1363,UniformTuckerTensorTrain.ones,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1383,UniformTuckerTensorTrain.randn,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1429,UniformTuckerTensorTrain.save,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1455,UniformTuckerTensorTrain.load,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1468,_from_data,uniform,no,helper,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1538,UT3Weights.supercores,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1543,UT3Weights.data,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1553,UT3Weights.d,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1558,UT3Weights.n,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1563,UT3Weights.r,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1568,UT3Weights.stack_shape,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1574,UT3Weights.tucker_ranks,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1579,UT3Weights.tt_ranks,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1584,UT3Weights.validate,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1609,UT3Weights.__post_init__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1612,UT3Weights.__repr__,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1617,UT3Weights.is_consistent_with,uniform,yes,algebraic,,,no,,,,,,none,checker
+uniform_tucker_tensor_train.py,1631,UT3Weights.has_shared_tucker_weights,uniform,yes,algebraic,,,no,,,,,,none,checker
+uniform_tucker_tensor_train.py,1658,UT3Weights.reciprocal,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1665,UT3Weights.sqrt,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1670,UT3Weights.concatenate,uniform,yes,algebraic,,,no,,,,,,none,as ragged
+uniform_tucker_tensor_train.py,1676,UT3Weights.kronecker,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1683,UT3Weights.allclose,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1710,UT3Weights.corewise_equal,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1722,UT3Weights.from_ut3svd,uniform,yes,tool,,,yes,via ut3svd (squash),,as today,follows t3svd,follows t3svd,thought,
+uniform_tucker_tensor_train.py,1770,UT3Weights.from_t3weights,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1788,UT3Weights.to_t3weights,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1803,_weights_from_data,uniform,no,helper,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1811,ut3_absorb_weights,uniform,yes,algebraic,,,no,,,,,,none,
+uniform_tucker_tensor_train.py,1820,ut3_weighted_norm,uniform,yes,algebraic,,,yes,via ut3_norm,,as today,follows,follows,mechanical,
+uniform_tucker_tensor_train.py,1829,ut3_weighted_inner,uniform,yes,algebraic,,,yes,via ut3_inner,,as today,follows,follows,mechanical,
+uniform_tucker_tensor_train.py,1849,_check_weights_pair,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/t3_constructors.py,20,t3_zeros,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_constructors.py,43,t3_ones,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_constructors.py,64,t3_corewise_randn,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_conversions.py,27,t3_to_dense,ragged,yes,algebraic,,,yes,squash_tails bool,t3_conversions.py:80-84,as today,legs kept,contract vector,mechanical,
+backend/algebra/t3_conversions.py,42,t3_to_dense_chain,both,yes,algebraic,,,yes,"mu_L, mu_R = ones (t3_conversions.py:80-84)",t3_conversions.py:80-84,as today,legs kept,"mu_L, mu_R = the vectors",mechanical,
+backend/algebra/t3_conversions.py,89,t3_to_vector,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_conversions.py,105,t3_from_vector,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_conversions.py,139,t3_to_tensor_train,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_conversions.py,156,t3_from_tensor_train,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_conversions.py,176,t3_from_canonical,ragged,yes,algebraic,,,yes,end bonds = canonical rank; the ones closure performs the CP sum,,as today,diagonal in the end legs,CP weights,none,
+backend/algebra/t3_linalg.py,52,t3_add,ragged,yes,algebraic,,,yes,xnp.block on every core incl. the ends (t3_linalg.py:86),,as today,standard TT sum at the ends (needs equal end sizes),"result vector = concat(bx, by)",thought,
+backend/algebra/t3_linalg.py,92,t3_sum_stack,ragged,yes,algebraic,,,yes,squash performs the sum (t3_linalg.py:162),t3_linalg.py:162,as today,contract only the stack index with ones,as open,thought,
+backend/algebra/t3_linalg.py,166,t3_scale,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_linalg.py,185,t3_inner_product,ragged,yes,algebraic,,,yes,squash both (:196-197); M_sp=ones (:215); end ones (:226),"t3_linalg.py:196,197,215,226",as today,"identity start, trace end",outer products of the vectors,mechanical,
+backend/algebra/t3_linalg.py,230,t3_norm,ragged,yes,algebraic,,,yes,"squash then left-orth, |last core| (:240,:243)","t3_linalg.py:240,243",as today,no squash,squash with vector,mechanical,
+backend/algebra/t3_linalg.py,251,t3_mult,ragged,yes,algebraic,,,yes,Kronecker of every core incl. the ends,,as today,outer-product legs,"kron(bx, by)",thought,
+backend/algebra/t3_linalg.py,296,t3m_form_then_round,ragged,yes,tool,,,yes,t3_mult then t3svd (squash),,as today,no meaning when truncating,squash each operand first,thought,
+backend/algebra/t3_linalg.py,325,t3m_inplace_fused,ragged,yes,tool,,,yes,"squash both (:362-363); carry=ones((1,1,1)) (:372); assumes C2==1 at the right (:412)","t3_linalg.py:362,363,372",as today,no meaning,squash each operand with its vector,thought,
+backend/algebra/t3_linalg.py,417,_t3m_swap_pair,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_linalg.py,453,_t3m_contract_pair,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_linalg.py,492,_t3m_move_center,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_linalg.py,514,t3m_swap,ragged,yes,tool,,,yes,squash both (:572-573): the seam pairs the two trailing legs,"t3_linalg.py:572,573",as today,no meaning,squash with vectors,thought,
+backend/algebra/t3_linalg.py,609,t3_plus_scalar,ragged,yes,algebraic,,,yes,t3_add with a rank-1 ones T3: r0 = r0x + 1,,as today,"ambiguous (s at every (a,b), or at one)",the ones T3 needs an end core u with b.u = 1,thought,
+backend/algebra/t3_linalg.py,636,t3_weighted_norm,ragged,yes,algebraic,,,yes,absorb then t3_norm,,as today,follows norm,follows norm,mechanical,
+backend/algebra/t3_linalg.py,647,t3_weighted_inner,ragged,yes,algebraic,,,yes,absorb then t3_inner_product,,as today,follows inner,follows inner,mechanical,
+backend/algebra/t3_linalg.py,665,_inner_product_rebasis_step,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_linalg.py,678,_inner_product_variations_step,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_linalg.py,697,_inner_product_frame_transpose,ragged,no,helper,,,yes,squash z (:727); zippers from ones closing the frame's left/right legs; d=1 ones (:741-742),"t3_linalg.py:727,741,742",as today,identity start between z and frame legs,"outer(b_z, b_frame)",mechanical,
+backend/algebra/t3_linalg.py,754,t3_inner_product_corewise_transpose,ragged,yes,algebraic,,,yes,via _inner_product_frame_transpose,"t3_linalg.py:727,741,742",as today,as above,as above,mechanical,
+backend/algebra/t3_linalg.py,796,t3_precompute_inner_product_sweep,ragged,yes,algebraic,,,yes,squash z (:829); zippers from ones; d=1 ones (:843-844),"t3_linalg.py:829,843,844",as today,identity,outer of vectors,mechanical,
+backend/algebra/t3_linalg.py,856,t3_inner_product_corewise_hessian,ragged,yes,algebraic,,,yes,via sweep,t3_linalg.py:829,as today,as sweep,as sweep,mechanical,
+backend/algebra/t3_linalg.py,923,t3_inner_product_corewise_hessian_from_sweep,ragged,yes,algebraic,,,yes,squash z (:957); tangent zippers start at 0,t3_linalg.py:957,as today,as sweep,as sweep,mechanical,
+backend/algebra/t3_operations.py,38,t3_broadcast_to_common_stack,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_operations.py,63,t3_absorb_tucker_into_tt,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_operations.py,92,t3_squash_tails,ragged,yes,tool,,,yes,tt_squash_tails,"tt_operations.py:78,83",as today,no-op,contract vector,mechanical,
+backend/algebra/t3_operations.py,111,t3_segment,ragged,yes,algebraic,,,no,,,,,,none,slices both stores; ends become interior bonds
+backend/algebra/t3_operations.py,145,t3_concatenate,ragged,yes,algebraic,,,no,,,,,,none,join; checks seam ranks (:168)
+backend/algebra/t3_operations.py,179,tucker_change_core_shapes,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_operations.py,213,t3_stack,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_operations.py,225,t3_unstack,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_operations.py,247,t3_core_shapes,ragged,yes,algebraic,,,no,,,,,,none,
+backend/algebra/t3_operations.py,270,t3_sum,ragged,yes,algebraic,,,yes,"full sum M.sum(axis=(-2,-1)) (t3_operations.py:311)",t3_operations.py:311,as today,"matrix (r0,rd)",bL^T M bR,mechanical,
+backend/algebra/t3_operations.py,326,t3_absorb_weights,ragged,yes,algebraic,,,no,,,,,,none,"scales the end legs by w0, wd (t3_operations.py:356-358): closing with b afterwards = closing with w*b"
+backend/algebra/t3_operations.py,364,t3_weights_consistent,ragged,yes,algebraic,,,no,,,,,,none,checker
+backend/algebra/t3_operations.py,387,t3_concatenate_weights,ragged,yes,algebraic,,,no,,,,,,none,concatenates end weights too (follows block-end +)
+backend/algebra/t3_operations.py,403,t3_kronecker_weights,ragged,yes,algebraic,,,no,,,,,,none,Kronecker of end weights (follows Hadamard)
+backend/algebra/t3_orthogonalization.py,34,t3_orthogonality_residual,ragged,yes,algebraic,,,no,,,,,,none,checks the end cores as 3-tensors incl. the end leg (the open meaning) checker
+backend/algebra/t3_orthogonalization.py,76,t3_left_orthogonalize,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_orthogonalization.py,89,t3_right_orthogonalize,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_orthogonalization.py,102,_up_orthogonalize_tt_cores_step,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_orthogonalization.py,128,t3_up_orthogonalize_tt_cores,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_orthogonalization.py,144,_down_orthogonalize_tucker_cores_step,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_orthogonalization.py,165,t3_down_orthogonalize_tucker_cores,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_orthogonalization.py,181,t3_down_svd_tucker_core,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_orthogonalization.py,214,t3_left_svd_tt_core,ragged,yes,tool,,,yes,ii=d-1: sum over the right end leg (t3_orthogonalization.py:250),t3_orthogonalization.py:250,as today,no meaning,Vt @ b,thought,
+backend/algebra/t3_orthogonalization.py,256,t3_right_svd_tt_core,ragged,yes,tool,,,yes,ii=0: sum over the left end leg (t3_orthogonalization.py:292),t3_orthogonalization.py:292,as today,no meaning,b @ U,thought,
+backend/algebra/t3_orthogonalization.py,299,t3_down_svd_tt_core,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_orthogonalization.py,336,t3_up_svd_tt_core,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_orthogonalization.py,367,t3_orthogonalize_relative_to_tucker_core,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_orthogonalization.py,399,t3_orthogonalize_relative_to_tt_core,ragged,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/t3_svd.py,35,t3svd,ragged,yes,tool,assume_orthogonal=True: right-orthogonal input; sharing: tied factors,unchecked here (backend); frontend checks tied factors,yes,squash (t3_svd.py:100),t3_svd.py:100,as today,"no squash, ends kept",squash with vector,thought,
+backend/algebra/t3_svd.py,129,_up_matricization,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_svd.py,137,_reversed_groups,ragged,no,helper,,,no,,,,,,none,
+backend/algebra/t3_svd.py,146,_t3svd_shared,ragged,no,tool,,,yes,"squash (t3_svd.py:222); final_bonds hard-codes (1,...,1) (:280)","t3_svd.py:222,280",as today,no squash; final_bonds from the cores,squash with vector,thought,
+backend/algebra/t3_svd.py,287,t3_rank_adjustment_sweep,ragged,yes,tool,,,yes,squash (t3_svd.py:341),t3_svd.py:341,as today,no squash,squash with vector,thought,
+backend/algebra/t3_svd.py,361,t3_share_tucker_factors,ragged,yes,tool,,,yes,via t3svd,,as today,as t3svd,as t3svd,thought,
+backend/algebra/t3_svd.py,433,dense_tucker_svd,ragged,yes,tool,,,no,,,,,,none,
+backend/algebra/t3_svd.py,544,dense_ttsvd,ragged,yes,tool,,,yes,builds r0=rd=1 from a dense tensor,,as today,dense input with leg axes,n/a,thought,low priority
+backend/algebra/t3_svd.py,662,dense_t3svd,ragged,yes,tool,,,yes,builds r0=rd=1 from a dense tensor,,as today,dense input with leg axes,n/a,thought,low priority
+backend/algebra/tt_operations.py,31,tt_reverse,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/tt_operations.py,47,tt_squash_tails,both,yes,tool,,,yes,"ragged: einsum with ones((r,1)); uniform: sum into slot 0","tt_operations.py:78,83,105,111",as today,no-op,contract vector,mechanical,
+backend/algebra/tt_operations.py,66,_tt_squash_tails_ragged,both,no,helper,,,yes,"einsum('az,...aib->...zib', ones((r0,1)), G0) (tt_operations.py:78); same at :83","tt_operations.py:78,83",as today,no-op,vector in place of ones,mechanical,
+backend/algebra/tt_operations.py,90,_tt_squash_tails_uniform,both,no,helper,,,yes,"xnp.sum(G, axis=-3, keepdims=True) into slot 0 (tt_operations.py:105), axis=-1 at :111","tt_operations.py:105,111",as today,no-op,padded vector contraction,mechanical,
+backend/algebra/tt_operations.py,126,tt_change_core_shapes,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/tt_operations.py,161,_tt_zipper_step,both,no,helper,,,no,,,,,,none,
+backend/algebra/tt_operations.py,173,tt_zipper_left_to_right,both,yes,algebraic,,,yes,"Z0 = ones((rA0, rB0)) (tt_operations.py:190)",tt_operations.py:190,as today,Z0 = identity (needs rA0 == rB0),"Z0 = outer(bA, bB)",mechanical,exact at any end size; also used on sub-chains [:-1]
+backend/algebra/tt_operations.py,195,tt_zipper_right_to_left,both,yes,algebraic,,,yes,via reverse: ones at the right end,tt_operations.py:190,as today,identity,outer of right vectors,mechanical,
+backend/algebra/tt_operations.py,205,_tt_zipper_tangent_step,both,no,helper,,,no,,,,,,none,
+backend/algebra/tt_operations.py,220,tt_zipper_tangent_left_to_right,both,yes,algebraic,,,no,,,,,,none,Zdot0 = 0: the start does not depend on the cores
+backend/algebra/tt_operations.py,282,tt_zipper_tangent_right_to_left,both,yes,algebraic,,,no,,,,,,none,as left_to_right
+backend/algebra/tt_orthogonalization.py,25,_tt_left_step,both,no,helper,,,no,,,,,,none,
+backend/algebra/tt_orthogonalization.py,36,_tt_left_step_pad_safe,both,no,helper,,,no,,,,,,none,
+backend/algebra/tt_orthogonalization.py,58,tt_left_orthogonalize,both,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/tt_orthogonalization.py,115,tt_right_orthogonalize,both,yes,tool,,,no,,,,,,none,preserves the open tensor
+backend/algebra/ut3_constructors.py,42,_broadcast_ranks,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_constructors.py,65,_ut3_constant,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_constructors.py,110,ut3_zeros,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_constructors.py,124,ut3_ones,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_constructors.py,133,ut3_corewise_randn,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_constructors.py,148,ut3_save,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_constructors.py,167,ut3_load,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_conversions.py,31,t3_to_ut3,ragged->uniform,yes,algebraic,,,yes,squash_tails=True (ut3_conversions.py:56),"tt_operations.py:78,83",as today,squash_tails=False,squash with vector,mechanical,
+backend/algebra/ut3_conversions.py,88,ut3_to_dense,uniform,yes,algebraic,,,yes,chain default closes with ones,t3_conversions.py:80-84,as today,end axes selected by the end masks,scattered vector,mechanical,
+backend/algebra/ut3_conversions.py,127,ut3_to_t3,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_conversions.py,180,t3weights_to_ut3weights,ragged->uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_conversions.py,238,ut3weights_to_t3weights,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,51,ut3_scale,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,61,ut3_add,uniform,yes,algebraic,,,yes,block ends; end masks concatenated (gappy) (ut3_linalg.py:89-91); not squashed,,as today,as ragged,concat,thought,
+backend/algebra/ut3_linalg.py,95,ut3_sum_stack,uniform,yes,algebraic,,,yes,block over stack incl. ends; frontend squashes,,as today,as ragged,as ragged,thought,
+backend/algebra/ut3_linalg.py,126,_ut3_inner_product_step,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,138,ut3_inner_product,uniform,yes,algebraic,,,yes,"squash (:148-149), M0 ones (:158), sum (:160)","ut3_linalg.py:148,149,158,160",as today,identity/trace,outer of vectors,mechanical,
+backend/algebra/ut3_linalg.py,163,ut3_norm_orthogonalized,uniform,yes,analytic,left-orthogonal AND r0=1 (squashes after the orthogonalization),unchecked,yes,"squash after left-orth (ut3_linalg.py:172), Gf=last core summed over rd (:174)","ut3_linalg.py:172,174",wrong for r0>1 today,correct without the squash,squash before orthogonalizing,thought,
+backend/algebra/ut3_linalg.py,179,_ut3_left_orthogonalized,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,209,_norm_sq_value,uniform,no,helper,,,yes,inherits the r0=1 assumption,,,,,thought,
+backend/algebra/ut3_linalg.py,214,_inner_value,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,218,_norm_sq_jax,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,234,_inner_jax,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,251,ut3_norm,uniform,yes,algebraic,,,yes,"use_orthogonalization=True: wrong for r0>1; False: zipper, correct","ut3_linalg.py:172,174",fix order,no squash,squash first,thought,
+backend/algebra/ut3_linalg.py,269,ut3_inner,uniform,yes,algebraic,,,yes,orthogonalize then ut3_inner_product (correct),"ut3_linalg.py:148,149,158,160",as today,as ragged,as ragged,mechanical,
+backend/algebra/ut3_linalg.py,283,ut3_weighted_norm,uniform,yes,algebraic,,,yes,via ut3_norm,,as today,follows,follows,mechanical,
+backend/algebra/ut3_linalg.py,306,ut3_weighted_inner,uniform,yes,algebraic,,,yes,via ut3_inner,,as today,follows,follows,mechanical,
+backend/algebra/ut3_linalg.py,330,_masked_core_pair,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,336,_masked_directions,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_linalg.py,343,ut3_inner_product_corewise_transpose,uniform,yes,algebraic,,,yes,"delegates to the ragged polymorphic kernels (squash z, ones zippers)","t3_linalg.py:727,829,957",as today,as ragged,as ragged,mechanical,
+backend/algebra/ut3_linalg.py,361,ut3_precompute_inner_product_sweep,uniform,yes,algebraic,,,yes,"delegates to the ragged polymorphic kernels (squash z, ones zippers)","t3_linalg.py:727,829,957",as today,as ragged,as ragged,mechanical,
+backend/algebra/ut3_linalg.py,372,ut3_inner_product_corewise_hessian_from_sweep,uniform,yes,algebraic,,,yes,"delegates to the ragged polymorphic kernels (squash z, ones zippers)","t3_linalg.py:727,829,957",as today,as ragged,as ragged,mechanical,
+backend/algebra/ut3_linalg.py,426,ut3_inner_product_corewise_hessian,uniform,yes,algebraic,,,yes,"delegates to the ragged polymorphic kernels (squash z, ones zippers)","t3_linalg.py:727,829,957",as today,as ragged,as ragged,mechanical,
+backend/algebra/ut3_masking.py,25,ut3_make_masks,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_masking.py,52,ut3_apply_masks,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,54,ut3_leaf_structure,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,64,_first_data_leaf,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,72,ut3_squash_tails,uniform,yes,tool,,,yes,"mask, sum end bond into slot 0, end masks -> rank 1 (ut3_operations.py:84-88)","tt_operations.py:105,111",as today,no-op,padded vector,mechanical,
+backend/algebra/ut3_operations.py,94,ut3_pad_ranks,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,118,ut3_reverse,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,124,ut3_unstack,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,151,ut3_stack,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,187,tree_depth_of_tree_over_leaf,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,194,ut3_absorb_weights,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,238,ut3_weights_consistent,uniform,yes,algebraic,,,no,,,,,,none,checker
+backend/algebra/ut3_operations.py,271,_ut3_map_real_weights,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,299,ut3_reciprocal_weights,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,317,ut3_sqrt_weights,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,326,_weight_pair_backend,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,333,ut3_concatenate_weights,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_operations.py,360,ut3_kronecker_weights,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_orthogonalization.py,35,ut3_orthogonality_residual,uniform,yes,algebraic,,,no,,,,,,none,checker
+backend/algebra/ut3_orthogonalization.py,81,_left_orthogonalized_tt_ranks,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_orthogonalization.py,90,_right_orthogonalized_tt_ranks,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_orthogonalization.py,100,_tt_left_sweep_pad_masks,uniform,no,helper,,,yes,rows of step 0 from prefix_mask(new_bond_ranks[0]) (:117),,,,,thought,
+backend/algebra/ut3_orthogonalization.py,125,down_orthogonalize_tucker_supercores,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_orthogonalization.py,157,ut3_down_orthogonalize_tucker_cores,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_orthogonalization.py,182,up_orthogonalize_tt_supercores,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_orthogonalization.py,214,ut3_up_orthogonalize_tt_cores,uniform,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ut3_orthogonalization.py,235,ut3_left_orthogonalize_tt_cores,uniform,yes,tool,,,yes,"end masks rewritten as prefixes (ut3_orthogonalization.py:244,259); step-0 rows from prefix r0 (:117)",,keep end masks,same,same,thought,assumes prefix end masks
+backend/algebra/ut3_orthogonalization.py,248,ut3_right_orthogonalize_tt_cores,uniform,yes,tool,,,yes,"end masks rewritten as prefixes (ut3_orthogonalization.py:244,259); step-0 rows from prefix r0 (:117)",,keep end masks,same,same,thought,assumes prefix end masks
+backend/algebra/ut3_svd.py,34,_cap_ranks,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_svd.py,47,ut3svd,uniform,yes,tool,assume_orthogonal: right-orthogonal,unchecked,yes,via ut3svd_supercores squash,"ut3_svd.py:360,371",as today,no squash,squash with vector,thought,
+backend/algebra/ut3_svd.py,129,ut3_rank_adjustment_sweep,uniform,yes,tool,orthogonal in the opposite direction,unchecked (documented as required),yes,via _reduce_left_to_right,ut3_svd.py:177,as today,"r0, rd kept",squash,thought,
+backend/algebra/ut3_svd.py,158,_reduce_left_to_right,uniform,no,analytic,right-orthogonal input,unchecked,yes,compute_minimal_ranks (r0=rd=1) + ut3svd_supercores squash,"ut3_svd.py:177,360",,,,thought,
+backend/algebra/ut3_svd.py,197,_ut3svd_step,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_svd.py,238,_ut3svd_step_pad_safe,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_svd.py,284,_raw_sweep_step_masks,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_svd.py,321,ut3svd_supercores,uniform,yes,tool,skip_orthogonalization: right-orthogonal,unchecked,yes,squash_tails_first=True (:359-360); end masks -> rank 1 (:371-372),"ut3_svd.py:360,371",as today,squash_tails_first=False,squash with vector,thought,
+backend/algebra/ut3_svd.py,421,_ut3svd_shared_step,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_svd.py,449,_ut3svd_shared_step_pad_safe,uniform,no,helper,,,no,,,,,,none,
+backend/algebra/ut3_svd.py,478,_ut3svd_shared_supercores,uniform,no,tool,,,yes,"squash (:517), end masks rank 1 (:529)","ut3_svd.py:517,529",as today,no squash,squash with vector,thought,
+backend/algebra/ranks.py,32,normalize_max_ranks,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/ranks.py,53,compute_minimal_ranks,both,yes,algebraic,,,yes,"new_tt_ranks[-1] = ones, new_tt_ranks[0] = ones (ranks.py:133,141)","ranks.py:133,141",as today,"r0, rd held as given",as ones,thought,a flag per end
+backend/algebra/ranks.py,178,oversampled_ranks,both,yes,algebraic,,,yes,"keeps the given end bonds, computes interior caps as for ends 1 (ranks.py:260,281; docstring :204-205)","ranks.py:260,281",as today,ends fixed,as ones,thought,
+backend/algebra/ranks.py,286,_edge_condition_number,both,no,helper,,,no,,,,,,none,
+backend/algebra/ranks.py,301,edge_condition_numbers,both,yes,algebraic,,,yes,length-1 end bonds give 1.0,,as today,real spectra at the ends,as ones,thought,
+backend/algebra/ranks.py,320,_grow_capped_edges,both,no,helper,,,yes,via compute_minimal_ranks,,,,,thought,
+backend/algebra/ranks.py,365,compute_continuation_ranks,both,yes,algebraic,,,yes,"end bonds never grow (ranks.py:485-488, 516)",,as today,ends fixed,as ones,thought,
+backend/algebra/ranks.py,523,compute_raw_sweep_ranks,both,yes,algebraic,,,yes,r[0]=r[-1]=1 (ranks.py:580-581),"ranks.py:580,581",as today,ends kept,as ones,thought,
+backend/algebra/ranks.py,609,compute_orthogonal_representation_ranks,both,yes,algebraic,,,yes,ends 1 (ranks.py:658-670): the sweep squashes,ranks.py:658-670,as today,ends kept,as ones,thought,
+backend/algebra/ranks.py,676,compute_manifold_dim,both,yes,algebraic,,,yes,via compute_minimal_ranks; last core counted without gauge,,as today,"formula holds with r0, rd as outer legs",as ones,thought,
+backend/algebra/ranks.py,725,frame_has_minimal_ranks,both,yes,algebraic,,,yes,via compute_minimal_ranks,,as today,ends fixed,as ones,thought,checker
+backend/algebra/stacking.py,39,_is_branch,both,no,helper,,,no,,,,,,none,
+backend/algebra/stacking.py,45,tree_depth,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,52,get_first_leaf,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,59,trees_have_same_structure,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,128,apply_func_to_leaf_subtrees,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,155,stack,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,286,unstack,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,417,sum_leafs_along_axes,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,446,basic_ragged_unstack,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,460,basic_ragged_stack,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,476,basic_uniform_unstack,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,490,basic_uniform_stack,both,yes,algebraic,,,no,,,,,,none,
+backend/algebra/stacking.py,507,tree_zip,both,yes,algebraic,,,no,,,,,,none,

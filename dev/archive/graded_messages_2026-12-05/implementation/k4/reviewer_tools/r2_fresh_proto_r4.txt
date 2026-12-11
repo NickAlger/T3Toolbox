@@ -1,0 +1,70 @@
+A. PackedVectors as a value
+ok    numpy-integer mode sizes normalized to Python ints                         
+ok    ux.shape is a tuple of Python ints                                         
+ok    numpy-int and Python-int mode sizes: one jit trace                         
+ok    pickle round trip keeps mode sizes and array                               
+ok    copy / deepcopy keep the object                                            
+INFO  pickle of a structurally invalid state is not re-validated (setstate bypasses __post_init__) unpickled: mode_sizes (9, 5, 6) with array (3, 3, 6)
+ok    repr shows structure, not values                                           
+INFO  repr                                                                       PackedVectors(mode_sizes=(4, 5, 6), N=6, array of shape (3, 3, 6), float64)
+ok    no __len__, __iter__, __array__, shape attribute                           
+INFO  np.asarray(pv) and np.shape(pv)                                            (dtype('O'), ())
+INFO  bool(pv) (truthiness)                                                      True
+B. jax
+ok    grad w.r.t. a PackedVectors: a PackedVectors of the same mode sizes        
+ok    ... its padding gradient is zero                                           
+FAIL  vmap over W (in_axes=1 on the leaf): equals the unmapped call              TypeError: PackedVectors: array is one array (numpy or jax), (d,)+lead+(N,); got a int
+ok    vmap over W with in_axes=1 (an int prefix): equals the unmapped call       
+INFO  vmap over the mode axis (in_axes=0), W == d = 3 here: the coincidence      (3, 3, 6)
+INFO  eval_shape ux.probe                                                        ShapeDtypeStruct(shape=(3, 3, 6), dtype=float32)
+INFO  eval_shape ux.apply                                                        ShapeDtypeStruct(shape=(3,), dtype=float32)
+INFO  eval_shape ux.entries                                                      ShapeDtypeStruct(shape=(3,), dtype=float32)
+INFO  eval_shape local_model(UNIFORM_MANIFOLD).objective_value, packed probe batch ShapeDtypeStruct(shape=(), dtype=float32)
+INFO  eval_shape local_model(UNIFORM_MANIFOLD).objective_value, packed apply batch ShapeDtypeStruct(shape=(), dtype=float32)
+INFO  eval_shape local_model(UNIFORM_MANIFOLD).objective_value, packed entries batch ShapeDtypeStruct(shape=(), dtype=float32)
+C. numpy / jax mixed
+INFO  numpy point, jax PackedVectors: output array module                        jaxlib._jax
+ok    numpy point, jax PackedVectors: value equals the numpy call                
+INFO  jax point, numpy PackedVectors: output array module                        jaxlib._jax
+ok    jax point, numpy PackedVectors: value equals the numpy call                
+D. result types
+INFO  probe                                                                      PackedVectors
+INFO  apply                                                                      ndarray
+INFO  entries                                                                    ndarray
+INFO  probe_corewise_transpose                                                   tuple(ndarray, ndarray)
+INFO  apply_corewise_transpose                                                   tuple(ndarray, ndarray)
+INFO  probe_corewise_tangent (directions = the cores)                            PackedVectors
+INFO  apply_corewise_tangent                                                     ndarray
+E. the frontend batch: unpack() (decision 120)
+ok    probe: pack().unpack() equals the ragged batch                             
+ok    probe: unpack().pack(N) equals the packed batch                            
+ok    probe: take then unpack keeps minibatch_scale and drawn_indices            
+ok    probe: unpack().take == take().unpack()                                    
+ok    apply: pack().unpack() equals the ragged batch                             
+ok    apply: unpack().pack(N) equals the packed batch                            
+ok    apply: take then unpack keeps minibatch_scale and drawn_indices            
+ok    apply: unpack().take == take().unpack()                                    
+ok    entries: pack().unpack() equals the ragged batch                           
+ok    entries: unpack().pack(N) equals the packed batch                          
+ok    entries: take then unpack keeps minibatch_scale and drawn_indices          
+ok    entries: unpack().take == take().unpack()                                  
+ok    probe jets, full weight W=1: pack().unpack() equals the ragged batch       
+ok    probe jets, full weight W=1: unpack().pack(N) equals the packed batch      
+ok    probe jets, full weight W=1: take then unpack keeps minibatch_scale and drawn_indices 
+ok    probe jets, full weight W=1: unpack().take == take().unpack()              
+ok    probe, N=9: pack().unpack() equals the ragged batch                        
+ok    probe, N=9: unpack().pack(N) equals the packed batch                       
+ok    probe, N=9: take then unpack keeps minibatch_scale and drawn_indices       
+ok    probe, N=9: unpack().take == take().unpack()                               
+ok    unpack of junk-padded members drops the junk (real slots only)             
+INFO  unpack() on a ragged batch                                                 raises TypeError: t3toolbox.fitting.LeastSquaresBatch.unpack: this batch is ragged already
+INFO  unpack() on a batch with no per-mode member (apply, sample None)           raises ValueError: t3toolbox.fitting.LeastSquaresBatch.unpack: this batch has no per-mode member (no sample): there is nothing to
+INFO  pack() on a batch with no per-mode member (apply, sample None)             raises ValueError: t3toolbox.fitting.LeastSquaresBatch.pack: this batch has no per-mode member (no sample): there is nothing to p
+ok    unpack() under jit (a packed probe batch): the ragged members              
+INFO  packed entries batch: repr / unpack().sample type                          ("t3toolbox.fitting.LeastSquaresBatch(kind='entries', order=(), packed)", 'tuple')
+F. LocalModel
+ok    uniform local model: residual is a PackedVectors of ux.shape               
+ok    model.batch is the frontend batch, its sample a PackedVectors              
+ok    model.batch.unpack() feeds a ragged local model at the same point: same objective 
+ok    batch.data_metric(model.residual) is canonical (padding zero)              
+FAIL rows: 1

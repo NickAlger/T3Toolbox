@@ -1,0 +1,78 @@
+== t3toolbox
+  ~ SIG     affine_jet
+      before (ww: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array], *directions: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array]) -> Union[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], numpy.ndarray, jax.jaxlib._jax.Array]
+      after  (ww: ~RaggedOrPacked, *directions: ~RaggedOrPacked) -> ~RaggedOrPacked
+== t3toolbox.fitting
+  ~ SIG     affine_jet
+      before (ww: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array], *directions: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array]) -> Union[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], numpy.ndarray, jax.jaxlib._jax.Array]
+      after  (ww: ~RaggedOrPacked, *directions: ~RaggedOrPacked) -> ~RaggedOrPacked
+  ~ SIG     probe_data_metric
+      before (order: Tuple[int, ...], r: Any, block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Optional[Any], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Any
+      after  (order: Tuple[int, ...], r: ~RaggedOrPacked, block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Optional[~RaggedOrPacked], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> ~RaggedOrPacked
+== t3toolbox.backend.jets
+  ~ SIG     affine_jet
+      before (ww: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array], *directions: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array]) -> Union[Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...], numpy.ndarray, jax.jaxlib._jax.Array]
+      after  (ww: ~RaggedOrPacked, *directions: ~RaggedOrPacked) -> ~RaggedOrPacked
+  ~ SIG     probe_data_metric
+      before (order: Tuple[int, ...], r: Any, block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Optional[Any], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> Any
+      after  (order: Tuple[int, ...], r: ~RaggedOrPacked, block_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array, NoneType], full_weight: Optional[~RaggedOrPacked], minibatch_scale: Union[float, numpy.ndarray, jax.jaxlib._jax.Array, NoneType]) -> ~RaggedOrPacked
+== t3toolbox.backend.sampling_variables
+  + ADDED   frame_stack_shape  (frame: Tuple) -> Tuple[int, ...]
+            "The stack of base points ``C`` of a frame or a corewise point, for any of its four forms (:py:func:`frame_form`):"
+== t3toolbox.backend.ut3_operations
+  ~ SIG     pack_vectors
+      before (unpacked_vectors: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], N: int = None, len_P: int = 0) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+      after  (vectors: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], N: Optional[int] = None, len_P: int = 0) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  ~ HOME    pack_vectors: t3toolbox.backend.ut3_operations -> t3toolbox.backend.packing
+  ~ DOC     pack_vectors
+      before "Zero-pad and stack a sequence of (ragged-length) vectors into one supercore-shaped tensor."
+      after  "Pack a ragged per-mode object into one array: each mode's edge padded with zeros to ``N``, the modes stacked"
+  ~ SIG     unpack_vectors
+      before (packed_vectors: Union[numpy.ndarray, jax.jaxlib._jax.Array], unpacking_shape: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+      after  (packed: Union[numpy.ndarray, jax.jaxlib._jax.Array], mode_sizes: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+  ~ HOME    unpack_vectors: t3toolbox.backend.ut3_operations -> t3toolbox.backend.packing
+  ~ DOC     unpack_vectors
+      before "Slice a packed supercore-shaped tensor back into a tuple of (ragged-length) vectors."
+      after  "The modes of a packed per-mode object: ``packed[i, ..., :N_i]`` for each mode ``i``, the padding cut off. The"
+== t3toolbox.backend.packing
+  + ADDED   check_apply_data  (y: Union[numpy.ndarray, jax.jaxlib._jax.Array], sample: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...], stack_shape: Tuple[int, ...] = ()) -> None
+            "Check apply data ``y`` against a sample, in its ragged form, and the model's stack: one array of the shape of"
+  + ADDED   check_apply_full_weight  (full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array], sample: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...], stack_shape: Tuple[int, ...] = ()) -> None
+            "Check an apply full weight against a sample, in its ragged form, and the model's stack: one array of the shape"
+  + ADDED   check_entries_data  (y: Union[numpy.ndarray, jax.jaxlib._jax.Array], index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], stack_shape: Tuple[int, ...] = ()) -> None
+            "Check entries data ``y`` against an index, in its ragged form, and the model's stack: one array of the shape of"
+  + ADDED   check_entries_full_weight  (full_weight: Union[numpy.ndarray, jax.jaxlib._jax.Array], index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], stack_shape: Tuple[int, ...] = ()) -> None
+            "Check an entries full weight against an index, in its ragged form, and the model's stack: one array of the"
+  + ADDED   check_index  (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], shape: Sequence[int]) -> None
+            "Check the sample of entries, the index, in its ragged form: a tuple or a list of ``d = len(shape)`` integer"
+  + ADDED   check_probe_data  (y: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], sample: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...], stack_shape: Tuple[int, ...] = ()) -> None
+            "Check probe data ``y``, in its ragged form, against a sample and the model's stack: ``d`` arrays, the ``i``-th of"
+  + ADDED   check_probe_full_weight  (full_weight: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], sample: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...], stack_shape: Tuple[int, ...] = ()) -> None
+            "Check a probe full weight, in its ragged form, against a sample and the model's stack: ``d`` arrays, the"
+  + ADDED   check_vectors  (vectors: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], order: Tuple[int, ...], shape: Sequence[int]) -> None
+            "Check the sample of probe or apply, the input jets, in its ragged form, against the jet shape and the"
+  + ADDED   form_of  (value: Union[Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], numpy.ndarray, jax.jaxlib._jax.Array]) -> Literal['ragged', 'packed']
+            "The form of a per-mode object, read from its container alone: ``'ragged'`` for a tuple or a list, ``'packed'``"
+  + ADDED   pack_index  (index: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+            "Pack an entries index: its ``d`` integer arrays stacked on a new first axis, ``(d,) + W``. The ragged index is"
+  + ADDED   pack_vectors  (vectors: Sequence[Union[numpy.ndarray, jax.jaxlib._jax.Array]], N: Optional[int] = None, len_P: int = 0) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+            "Pack a ragged per-mode object into one array: each mode's edge padded with zeros to ``N``, the modes stacked"
+  + ADDED   unpack_index  (index: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+            "The ``d`` integer arrays of a packed entries index, ``tuple(index)``: the inverse of :py:func:`pack_index`,"
+  + ADDED   unpack_vectors  (packed: Union[numpy.ndarray, jax.jaxlib._jax.Array], mode_sizes: Sequence[int]) -> Tuple[Union[numpy.ndarray, jax.jaxlib._jax.Array], ...]
+            "The modes of a packed per-mode object: ``packed[i, ..., :N_i]`` for each mode ``i``, the padding cut off. The"
+== t3toolbox.backend.common
+  + ADDED   RaggedOrPacked  
+            "Type variable."
+  ~ SIG     xappend
+      before (S: Union[numpy.ndarray, jax.jaxlib._jax.Array, Sequence], x) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple]
+      after  (S: ~RaggedOrPacked, x: Union[numpy.ndarray, jax.jaxlib._jax.Array]) -> ~RaggedOrPacked
+  ~ SIG     xcat
+      before (x: Union[numpy.ndarray, jax.jaxlib._jax.Array, Sequence], y: Union[numpy.ndarray, jax.jaxlib._jax.Array, Sequence]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple]
+      after  (x: ~RaggedOrPacked, y: ~RaggedOrPacked) -> ~RaggedOrPacked
+  ~ DOC     xcat
+      before "Concatenate arrays or sequences."
+      after  "Join two arrays on their first axis, or two sequences as one tuple (a list is taken as a tuple is). Mixed forms"
+  ~ SIG     xprepend
+      before (x, S: Union[numpy.ndarray, jax.jaxlib._jax.Array, Sequence]) -> Union[numpy.ndarray, jax.jaxlib._jax.Array, Tuple]
+      after  (x: Union[numpy.ndarray, jax.jaxlib._jax.Array], S: ~RaggedOrPacked) -> ~RaggedOrPacked

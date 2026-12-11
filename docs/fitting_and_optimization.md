@@ -4,7 +4,7 @@ How T3Toolbox fits a fixed-rank Tucker tensor train to **sampled** data — appl
 and their symmetric directional derivatives — by minimizing the least-squares misfit `½‖S(x) − y‖²`.
 This is the user reference: the structure (what the pieces are), the usage (how to drive it), and
 the design properties you can rely on. (The implementation-side rationale — memory tradeoffs,
-einsum paths, deferred work — is [`contributor/fitting_internals.md`](contributor/fitting_internals.md).)
+regularization, deferred work — is [`contributor/fitting_internals.md`](contributor/fitting_internals.md).)
 
 ---
 
@@ -52,8 +52,15 @@ the least-squares well conditioned):
 >>> order, rng = 2, np.random.default_rng(0)
 >>> data  = A.apply(ww)                          # the apply measurements,        shape W
 >>> pdata = A.probe(ww)                          # the probe measurements,        len=d
->>> jets  = A.apply_derivatives(ww, pp, order)   # the apply-derivative jets, shape (order+1,)+W
+>>> from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives, probe_taylor_to_derivatives
+>>> to_derivatives = {'apply': apply_taylor_to_derivatives, 'probe': probe_taylor_to_derivatives}
+>>> derivative_data = lambda kind, X, ww, pp, n: to_derivatives[kind](       # the derivatives along w + s p,
+...     (n,), getattr(X, kind)(affine_jet(ww, pp), (n,)))                    #   the old optimizers' data form
+>>> jets  = derivative_data('apply', A, ww, pp, order)   # the apply-derivative jets, shape (order+1,)+W
 >>> x0 = t3.TuckerTensorTrain.zeros(shape, tucker_ranks, tt_ranks)
+>>> from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+>>> from t3toolbox.fitting import prepare_apply_derivative_data, prepare_probe_derivative_data
+>>> oracle = LeastSquaresOracle()
 
 ```
 
@@ -61,32 +68,36 @@ Every fit is then one call:
 
 ```python
 >>> # fit from applies, on the fixed-rank manifold, by Newton-CG (zero start is fine on the manifold):
->>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, 'apply', ww, data, x0, max_newton=30)
+>>> apply_batch = LeastSquaresBatch('apply', (), ww, data)
+>>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, oracle, apply_batch, x0, max_newton=30)
 >>> bool(np.linalg.norm(x_opt.to_dense() - A.to_dense()) < 1e-8 * np.linalg.norm(A.to_dense()))
 True
 
 >>> # fit from probes, on the raw cores (corewise), by Adam (corewise needs a NONZERO start):
 >>> x0c = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)
->>> x_ad, stats = topt.adam(t3m.COREWISE, 'probe', ww, pdata, x0c, rng, 20, max_iter=50)
+>>> x_ad, stats = topt.adam(t3m.COREWISE, oracle, LeastSquaresBatch('probe', (), ww, pdata), x0c, rng, 20, max_iter=50)
 >>> misfit = lambda z: float(sum(np.sum((zi - yi) ** 2) for zi, yi in zip(z.probe(ww), pdata)))
 >>> bool(misfit(x_ad) < misfit(x0c))                    # 50 Adam steps descend
 True
 
 >>> # fit from apply-DERIVATIVE jets, by Manifold Cauchy SGD, with a per-order weight ω (§2.3 adds a draw):
 >>> w_order = [1.0, 0.5, 0.25]                          # ω, shape (order+1,) -- per order
->>> x_mc, stats = topt.mc_sgd(t3m.MANIFOLD, 'apply_derivatives', (ww, pp), jets, x0,
-...                           rng, 20, order=order, weight=w_order, max_iter=60, check_every=20)
+>>> y_jets, block_jets, _ = prepare_apply_derivative_data((order,), jets, np.array(w_order))   # in Taylor coordinates
+>>> jet_batch = LeastSquaresBatch('apply', (order,), affine_jet(ww, pp), y_jets, block_weight=block_jets)
+>>> x_mc, stats = topt.mc_sgd(t3m.MANIFOLD, oracle, jet_batch, x0,
+...                           rng, 20, max_iter=60, check_every=20)
 >>> bool(stats['losses'][-1] < stats['losses'][0])      # the (EMA-smoothed) full-batch loss checks descend
 True
 
 >>> # fit from probes with a PER-MODE weight (discount a noisier mode; probe-only, see §4.6):
 >>> w_mode = [1.0, 1.0, 0.5]                            # ω_mode, shape (d,)
->>> x_pm, stats = topt.newton_cg(t3m.MANIFOLD, 'probe', ww, pdata, x0, weight=w_mode, max_newton=20)
+>>> mode_batch = LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array(w_mode))
+>>> x_pm, stats = topt.newton_cg(t3m.MANIFOLD, oracle, mode_batch, x0, max_newton=20)
 >>> bool(np.linalg.norm(x_pm.to_dense() - A.to_dense()) < 1e-6 * np.linalg.norm(A.to_dense()))
 True
 
 >>> # add identity (Tikhonov) regularization ½λ‖x‖² to any fit (any optimizer/geometry/kind, see §4.9):
->>> x_rg, stats = topt.newton_cg(t3m.MANIFOLD, 'apply', ww, data, x0,
+>>> x_rg, stats = topt.newton_cg(t3m.MANIFOLD, oracle, apply_batch, x0,
 ...                              regularizer=topt.IdentityRegularizer(1e-3), max_newton=10)
 >>> last = stats['history'][-1]                         # the objective splits as misfit + reg
 >>> bool(np.allclose(last['objective'], last['misfit'] + last['regularization']))
@@ -95,7 +106,8 @@ True
 ```
 
 - **Optimizers:** `gradient_descent` (Cauchy + Armijo), `mc_sgd` (Manifold Cauchy SGD — tuning-free
-  stochastic), `adam` (corewise first-order), `newton_cg` (inexact Riemannian, 2nd-order). All return
+  stochastic), `adam` (corewise first-order; on a manifold geometry it runs with a warning, ill-advised and
+  unsupported), `newton_cg` (inexact Riemannian, 2nd-order). All return
   `(x_opt: TuckerTensorTrain, stats: dict)`. `newton_cg`'s `stats`:
 
   | key | meaning |
@@ -104,18 +116,18 @@ True
   | `newton_steps` | CG solves — the history rows that took a step, rejected trust-region trials included (named `newton` before 2026.3.0) |
   | `newton_accepted` | steps taken: `newton_steps` minus the rejections (an Armijo-exhausted step under `on_line_search_failure='stop'`, or a rejected trust-region trial) |
   | `stop_reason` | `'gradient'` (the relative stop fired), `'max_newton'` (the cap), `'line_search'` (Armijo exhausted), or — trust region only, §4.12 — `'objective_floor'` (the attainable accuracy is reached: **not a failure**) / `'trust_region_floor'` (the radius collapsed) |
-  | `history` | one scalar row per iteration (`backend.optimizers.NewtonInfo`), including the reference kinds `g0_reference` / `cg_reference` (§5), `hessian`, `step_control`, the trust-region fields (`tr_radius`, `tr_accepted`, `cg_boundary`), the exact-mode diagnostics (`pKp`, `lift_sigma_min`, `lift_eps`; §4.12), and `stop_reason` on the last row |
+  | `history` | one scalar row per iteration (`backend.optimization.optimizers.NewtonInfo`), including the reference kinds `g0_reference` / `cg_reference` (§5), `hessian`, `step_control`, the trust-region fields (`tr_radius`, `tr_accepted`, `cg_boundary`), the exact-mode diagnostics (`pKp`, `lift_sigma_min`, `lift_eps`; §4.12), and `stop_reason` on the last row |
 
 - **Live diagnostics (`newton_cg`):** `newton_cg(..., verbose=True)` prints a per-iteration block —
   objective / gradient norm, CG iterations / tolerance / status, line search, the actual-vs-predicted
   reduction `ρ`, and a per-`(mode, order)` **relative-error table** (`‖S(x)_ij − y_ij‖/‖y_ij‖`); pass
-  `val_sample`/`val_data` to add a validation column. The records are also returned in
+  `val_batch` to add a validation column. The records are also returned in
   `stats['diagnostics']`. The table layout follows the kind's axes — plain probe has modes in columns,
   `probe_derivatives` has modes × orders. Worked demo (both layouts): `examples/fit_probe_display.py`.
   An exact-Hessian run adds its trust-region and curvature columns (§4.12), a `hessian='switch'` run an `sw` segment
   on its Gauss-Newton-phase rows (§4.14), and `timing=True` a `time` line per row and a closing table (§4.13).
   Backend users get the identical display via
-  `backend.optimizer_display.make_newton_display` + `backend.optimizers.newton_cg(..., callback=...)`.
+  `backend.optimization.optimizer_display.make_newton_display` + `backend.optimization.optimizers.newton_cg(..., callback=...)`.
 - **Kind** is a string: `'apply'` / `'entries'` / `'probe'`, or `'apply_derivatives'` /
   `'entries_derivatives'` / `'probe_derivatives'`.
 - **`sample`** is the measurement spec: `ww` (apply/probe — a `len=d` list of `W+(Nᵢ,)` vectors), `index`
@@ -143,8 +155,9 @@ If you want to write your own iteration (a custom trust region, a different line
 ```python
 >>> import t3toolbox.fitting as fitting
 >>> x = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)   # the current point
->>> residual = x.apply(ww) - data                                   # residual r = apply(x) − y
->>> model = fitting.apply_model(t3m.MANIFOLD, x, ww, residual)
+>>> oracle = fitting.LeastSquaresOracle()                            # the objective ½‖apply(x) − y‖²
+>>> batch = fitting.LeastSquaresBatch('apply', (), ww, data)         # its data: apply at no jets
+>>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x)
 >>> g  = model.gradient                   # Π 𝒥ᵀr   (a gauged T3Tangent)
 >>> v  = t3m.MANIFOLD.randn(model.frame)  # any tangent at the model's frame
 >>> Hv = model.gn_hessian(v)              # Π 𝒥ᵀ𝒥Π v (the GN normal operator; symmetric PSD)
@@ -158,14 +171,13 @@ True
 
 ```
 
-Factories: `apply_model` / `entries_model` / `probe_model` (the last takes an optional per-mode
-`weight`), and `apply_derivatives_model` / `entries_derivatives_model` / `probe_derivatives_model` (which
-additionally take `order` + optional `weight`; see §4.6). The model is generic over the geometry — pass
-`t3m.MANIFOLD` or `t3m.COREWISE`. Everything in
-and out is a `T3Tangent` at `model.frame`. The frame sweep is computed once and reused across every
-`gradient`/`gn_hessian`/`evaluate` (so an inner CG pays for it once, not per matvec).
+`fitting.local_model(geometry, oracle, batch, x)` takes any oracle and its batch: the kind (`'apply'`, `'entries'`,
+`'probe'`) and the jet shape `order` are the oracle's; the sample, the data and an optional weight (§4.6) the batch's.
+The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. Everything in and out is a
+`T3Tangent` at `model.frame`. The build queries the oracle once and keeps what it computed, so an inner CG does not
+repeat the sweep per matvec.
 
-Every factory also takes `hessian='gauss_newton'` (the default) or `'exact'`, and the model it returns is a
+`local_model` also takes `hessian='gauss_newton'` (the default) or `'exact'`, and the model it returns is a
 `fitting.LocalModel` in that **mode** — derived, never stored: `model.is_exact`. The exact model adds the
 curvature term of §4.12 to the Hessian actions and leaves everything else as it was:
 
@@ -179,7 +191,7 @@ curvature term of §4.12 to the Hessian actions and leaves everything else as it
 | `retract(p)` | `geometry.retract(p)` at the model's frame | the same |
 
 ```python
->>> emodel = fitting.apply_model(t3m.MANIFOLD, x, ww, residual, hessian='exact')
+>>> emodel = fitting.local_model(t3m.MANIFOLD, oracle, batch, x, hessian='exact')
 >>> emodel.is_exact, model.is_exact
 (True, False)
 >>> bool(np.allclose(float(emodel.quadratic(v)),                    # exact = Gauss-Newton + curvature
@@ -198,15 +210,15 @@ function that returns a random sub-batch of the measurements:
 ```python
 >>> def my_draw(rng):
 ...     idx = rng.choice(120, size=16, replace=False)   # any index expression on YOUR arrays
-...     return ([w[idx] for w in ww], data[idx])        # the restricted (sample, data)
->>> x_mb, stats = topt.mc_sgd(t3m.MANIFOLD, 'apply', ww, data, x0,
+...     return apply_batch.take(idx)                          # the restricted batch (its misfit scaled by n / 16)
+>>> x_mb, stats = topt.mc_sgd(t3m.MANIFOLD, oracle, apply_batch, x0,
 ...                           rng, 16, draw=my_draw, max_iter=60, check_every=20)
 >>> bool(stats['losses'][-1] < stats['losses'][0])
 True
 
 ```
 
-`draw(rng) → (sample_B, data_B)` returns the subset of probe vectors **and** their measured values.
+`draw(rng) → batch_B` returns the subset of probe vectors **and** their measured values, as a batch.
 *Every* slicing scheme — flat random pairs, slice-on-X, slice-on-P — is just a different index expression
 *you* write, on *your* arrays. **If you don't pass one, you get the flat default** (`flat_draw`: a uniform
 random subset across the whole flattened probe stack `W`). The optimizer never compiles the draw, so it's
@@ -221,6 +233,10 @@ unconstrained Python/numpy — or write it in jax on device-resident data to kee
 | retraction | implicit truncated T3-SVD | additive (`cores += step`) |
 | start `x0` | the **zero** tensor (orthonormal frame completion makes `J≠0`) | **nonzero** small random (zero cores ⇒ `J=0`) |
 | pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
+
+`adam` belongs to the corewise geometry. On a manifold geometry it runs, with a warning that it is ill-advised and
+unsupported: its per-coordinate moments are taken over the entries of the core representation, which depend on the
+gauge and have no meaning on the manifold.
 
 The geometry is **structural, never a flag** — `MANIFOLD ⟺ Π`, `COREWISE ⟺ no Π` is bundled in the
 geometry object. Mixing them silently corrupts the result, so they cannot be mixed by accident.
@@ -239,15 +255,15 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
                                    least_squares_problem -> the backend Problem)
         t3toolbox/fitting.py      (frontend: LocalModel + *_model factories; T3Tangent in/out)
    ─────────────────────────────  the backend razor: a raw-.data user runs the SAME check-free code ──────
-        backend/optimizers.py     (algorithms; Problem/LocalModel oracle; flat_draw) -- no T3 imports
-        backend/geometry.py       (the T3 geometries: Manifold/Corewise + their uniform twins)
-        backend/fitting.py        (SamplingKind: APPLY/ENTRIES/PROBE + *_derivatives_kind; sumsq helpers)
-        backend/probing.py        (the bare 𝒥/𝒥ᵀ for apply/entries/probe + frame-sweep reuse hooks)
-        backend/sampling_derivatives.py  (the derivative 𝒥/𝒥ᵀ + frame-sweep-jets reuse hooks)
+        backend/optimization/optimizers.py  (algorithms; Problem/LocalModel oracle; flat_draw) -- no T3 imports
+        backend/optimization/geometry.py    (the T3 geometries: Manifold/Corewise + their uniform twins)
+        backend/optimization/fitting.py     (SamplingKind: APPLY/ENTRIES/PROBE + *_derivatives_kind; sumsq helpers)
+        backend/sampling/probing.py         (the bare 𝒥/𝒥ᵀ for apply/entries/probe + frame-sweep reuse hooks)
+        backend/sampling_derivatives.py     (the derivative 𝒥/𝒥ᵀ + frame-sweep-jets reuse hooks)
         manifold.py               (MANIFOLD/COREWISE geometries; T3Tangent; retract/project/frame)
 ```
 
-- **`SamplingKind`** (`backend/fitting.py`) — the operations the GN model needs for one measurement
+- **`SamplingKind`** (`backend/optimization/fitting.py`) — the operations the GN model needs for one measurement
   operator: `precompute` (the reusable frame sweep), `forward` (`𝒥v`), `transpose` (`𝒥ᵀr`, summed over
   `W`), `sumsq` (the `‖·‖²` reduction), `w_axes`, plus `point_forward` (`S(x)`, for the residual) and the
   minimal layout for the default draw (`n_measurements`, `take`). It carries **no gauge** — that's the
@@ -270,15 +286,15 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   object is hashed or compared.
   Deriving a variant by copying an existing kind and swapping a function is prevented outright: a
   variant is a subclass, hence a distinct type.
-- **`Geometry`** (`manifold.py` `MANIFOLD`/`COREWISE`; `backend/geometry.py`) — the nine members the
-  `Geometry` protocol in `backend/optimizers.py` declares: `frame(x)`, `base_point(frame)`,
+- **`Geometry`** (`manifold.py` `MANIFOLD`/`COREWISE`; `backend/optimization/geometry.py`) — the nine members the
+  `Geometry` protocol in `backend/optimization/optimizers.py` declares: `frame(x)`, `base_point(frame)`,
   `stack_shape(x)`, `project` (the gauge `Π`), `retract`, the coordinate `inner`, `point_norm_sq` /
   `point_tangent` (the regularizer's hooks), and `precompute(frame)` returning a per-frame **geometry
   aux** that `project`/`retract` then receive. The
   aux exists so a geometry with per-frame setup pays for it once per local model rather than once per
   matvec (the shared-factor wrapper's SVD companion is the motivating case); it is `None` for
   `MANIFOLD`/`COREWISE`, and a custom geometry need only accept and ignore `aux=None`. It is
-  carried as a leaf on `backend.optimizers.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
+  carried as a leaf on `backend.optimization.optimizers.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
   (`geometry_aux`) — [`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md). One more member is
   **optional** (looked up duck-typed): `zero_point_frame(frame)`, the canonical frame at the zero tensor
   where the default Newton reference is evaluated (§5). The manifold geometries define it, the corewise
@@ -292,10 +308,10 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   (§4.12) needs four more, checked only when `hessian='exact'` asks for them: `curvature_precompute`, `lift`,
   `lift_transpose` and `tangential_curvature` (the `Geometry` protocol documents them); the four built-in
   geometries, and their shared wrappers, have them.
-- **`Problem` + `backend.optimizers.LocalModel`** (`backend/optimizers.py`) — the backend oracle.
+- **`Problem` + `backend.optimization.optimizers.LocalModel`** (`backend/optimization/optimizers.py`) — the backend oracle.
   `Problem(geom, kind, sample, data)` is **layout-agnostic**: `local_model(x [, sample_B, data_B])`
   linearizes at a point on the full data or an explicit minibatch, returning a
-  `backend.optimizers.LocalModel` with `.gradient` / `.objective` / `.hvp` / `.gn_quadratic` /
+  `backend.optimization.optimizers.LocalModel` with `.gradient` / `.objective` / `.hvp` / `.gn_quadratic` /
   `.retract` / `.quadratic` (the mode's form; built with `hessian='exact'` it adds the curvature term, and
   `.curvature_hvp` / `.curvature_quadratic` give that term alone; §4.12). The frame sweep is computed once and shared. **`fitting.LocalModel`** (`fitting.py`) is its
   interactive frontend twin (same name, one level up; `T3Tangent` in/out), verified bit-identical — except
@@ -308,7 +324,7 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   constructor the four frontend optimizers use. It returns a `LeastSquaresSetup` with `.problem`, the
   backend starting cores `.x0_cores` (reduced to minimal ranks where the optimizers would reduce them),
   and `.rewrap` (backend cores → the frontend tensor).
-- **The optimizers** (`backend/optimizers.py`) consume the oracle hooks + (for the stochastic ones) a
+- **The optimizers** (`backend/optimization/optimizers.py`) consume the oracle hooks + (for the stochastic ones) a
   `draw`. `flat_draw(problem, batch)` builds the default minibatch draw.
 
 ---
@@ -418,16 +434,17 @@ on both layers.
 ```python
 >>> # probe_derivatives: down-weight the noisy high orders AND discount a coarse mode, independently:
 >>> ww3, pp3 = [w[:20] for w in ww], [p[:20] for p in pp]                      # 20 probes is plenty here
->>> r = [zi - yi for zi, yi in zip(x.probe_derivatives(ww3, pp3, 3),           # RAW r = S(x) − y,
-...                                A.probe_derivatives(ww3, pp3, 3))]          #   len=d, (order+1)+W+(Ni,)
+>>> y3 = derivative_data('probe', A, ww3, pp3, 3)                              # derivatives, len=d, (order+1)+W+(Ni,)
 >>> mode_w, order_w = [1.0, 0.6, 0.3], [1.0, 0.5, 0.3, 0.2]                    # (d=3,) and (order+1=4,)
->>> model = fitting.probe_derivatives_model(t3m.MANIFOLD, x, ww3, pp3, order=3, residual=r,
-...                                         weight=np.outer(mode_w, order_w))  # ω[mode,order], (3, 4)
->>> np.outer(mode_w, order_w).shape
+>>> blocks = np.outer(mode_w, order_w)                                          # ω[mode,order], (3, 4)
+>>> y, block, _ = fitting.prepare_probe_derivative_data((3,), y3, blocks)      # the Taylor block weight, k! blocks
+>>> batch = fitting.LeastSquaresBatch('probe', (3,), affine_jet(ww3, pp3), y, block_weight=block)
+>>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
+>>> np.shape(block)                                                             # the block shape (d,) + F
 (3, 4)
->>> # plain probe: a per-mode vector is 1-D (d,):
->>> rp = [zi - yi for zi, yi in zip(x.probe(ww), pdata)]
->>> model = fitting.probe_model(t3m.MANIFOLD, x, ww, rp, weight=[0.5, 1.0, 2.0])
+>>> # plain probe: one value per mode, the block weight as it is:
+>>> batch = fitting.LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array([0.5, 1.0, 2.0]))
+>>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
 >>> print(model.gradient.is_gauged())
 True
 
@@ -460,7 +477,7 @@ geometry, sampling kind, and the ragged/uniform layers, because it acts on `x`, 
 measurements. The one shipped regularizer is **identity (Tikhonov)**, `ρ(x) = ½λ‖x‖²`:
 
 ```python
->>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, 'apply', ww, data, x0, max_newton=10,
+>>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, oracle, apply_batch, x0, max_newton=10,
 ...                               regularizer=topt.IdentityRegularizer(1e-3))   # λ = 1e-3
 >>> last = stats['history'][-1]
 >>> sorted(k for k in last if k in ('objective', 'misfit', 'regularization'))
@@ -483,7 +500,7 @@ directions); on `COREWISE` it is weight decay `½λ Σ_c ‖core_c‖²`.
 - **Stochastic optimizers.** `mc_sgd` / `adam` automatically scale `ρ` by `batch/n` each minibatch step,
   so λ keeps the same meaning whatever batch size you use — you do **not** rescale λ by hand.
 - **Custom regularizers.** `IdentityRegularizer` is one implementation of the small `Regularizer` protocol
-  (`backend.regularization`); a custom term supplies its value / gradient / Gauss–Newton contribution and
+  (`backend.optimization.regularization`); a custom term supplies its value / gradient / Gauss–Newton contribution and
   drops into the same slot. (An inverse-singular-value prior on the matricizations and unfoldings, after
   Grasedyck–Kramer, is future work.)
 
@@ -499,7 +516,7 @@ per-element gradient, so **driving your own loop over a stacked problem works**.
 The four library optimizers do **not** support it, and raise `NotImplementedError` if you try. Their
 convergence tests, Armijo line searches, and plateau detection all reduce the objective with a Python
 `float()`, which a shape-`C` array cannot satisfy. Fit the elements separately
-(`backend.stacking.unstack`) or roll your own loop. Stacked optimization is a possible future feature.
+(`backend.algebra.stacking.unstack`) or roll your own loop. Stacked optimization is a possible future feature.
 
 Separately, a **regularizer on a stacked point** raises wherever it is attached — including on the
 model path that otherwise supports stacking. The data misfit keeps `C` but every regularizer scalar
@@ -559,11 +576,13 @@ A Gauss-Newton warm start followed by exact steps is the natural pattern — the
 ```python
 >>> np.random.seed(1)
 >>> target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1))     # rank 3: our rank-2 fit cannot match it
->>> y = [z + 0.01 * np.random.randn(*z.shape) for z in target.probe_derivatives(ww3, pp3, 1)]
->>> xw, _ = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', (ww3, pp3), y, x0, order=1, max_newton=8)
->>> kw = dict(order=1, max_newton=60, gtol_rel=1e-10, g0_reference='warm_start')   # a tight stop, from xw
->>> _, gn = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', (ww3, pp3), y, xw, **kw)
->>> _, ex = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', (ww3, pp3), y, xw, hessian='exact',
+>>> y = [z + 0.01 * np.random.randn(*z.shape) for z in derivative_data('probe', target, ww3, pp3, 1)]
+>>> y_taylor, block_taylor, _ = prepare_probe_derivative_data((1,), y)
+>>> pd_batch = LeastSquaresBatch('probe', (1,), affine_jet(ww3, pp3), y_taylor, block_weight=block_taylor)
+>>> xw, _ = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x0, max_newton=8)
+>>> kw = dict(max_newton=60, gtol_rel=1e-10, g0_reference='warm_start')   # a tight stop, from xw
+>>> _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, xw, **kw)
+>>> _, ex = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, xw, hessian='exact',
 ...                        cg_forcing_power=1.0, **kw)
 >>> ex['stop_reason'] in ('gradient', 'objective_floor')    # exact converges to the resolution floor ...
 True
@@ -606,7 +625,7 @@ is about twice the Gauss-Newton transpose's. Per Newton step the model does **on
 lift's `d` Tucker and `d − 1` bond pseudo-inverses); it adds no `W`-sized state. Under `use_jit=True` the
 exact CG compiles once per run, like Gauss-Newton's (about 1.5× the compile time). For a uniform
 `probe_derivatives` fit — the one chunked path — `chunk_size='auto'` sizes the chunk so the exact Hessian's
-assembly fits too ([`chunking.md`](chunking.md)); ragged fits and the other five kinds do not chunk, in
+assembly fits too; ragged fits and the other five kinds do not chunk, in
 either mode.
 
 **Restarts need nothing special.** From a zero-padded warm start ([`rank_continuation.md`](rank_continuation.md))
@@ -662,13 +681,15 @@ and restarted from the aligned frame (`padded_from`, [`aligned_padded_frame.md`]
 >>> rng = np.random.default_rng(0)
 >>> probes = tuple([rng.standard_normal((40, 5)) for _ in range(3)] for _ in range(2))   # (ww, pp), d = 3
 >>> truth = t3.TuckerTensorTrain.randn((5, 5, 5), (3, 3, 3), (1, 3, 3, 1))
->>> noisy = [z + 0.01 * rng.standard_normal(z.shape) for z in truth.probe_derivatives(*probes, 1)]
->>> x_old, _ = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', probes, noisy,
-...                           t3.TuckerTensorTrain.randn((5, 5, 5), (2, 2, 2), (1, 2, 2, 1)), order=1, max_newton=5)
+>>> noisy = [z + 0.01 * rng.standard_normal(z.shape) for z in derivative_data('probe', truth, *probes, 1)]
+>>> y_taylor, block_taylor, _ = prepare_probe_derivative_data((1,), noisy)
+>>> pd_batch = LeastSquaresBatch('probe', (1,), affine_jet(*probes), y_taylor, block_weight=block_taylor)
+>>> x_old, _ = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch,
+...                           t3.TuckerTensorTrain.randn((5, 5, 5), (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
 >>> x_new = x_old.resize((5, 5, 5), (3, 3, 3), (1, 3, 3, 1))              # the next level, zero-padded
->>> level = dict(order=1, max_newton=40, hessian='exact', cg_forcing_power=1.0, padded_from=x_old,
+>>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, padded_from=x_old,
 ...              g0_reference='cone')
->>> _, st = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', probes, noisy, x_new, timing=True, **level)
+>>> _, st = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_new, timing=True, **level)
 >>> T = st['timing']
 >>> list(T)
 ['total', 'setup', 'alignment', 'alignment_passes', 'reference_passes', 'last_callback', 'phases', 'compile', 'cg_per_iteration', 'rows']
@@ -683,7 +704,7 @@ True
 True
 >>> T['compile'] is None, len(T['alignment_passes']) == len(st['start_movements'])     # numpy: no compiler to time
 (True, True)
->>> _, plain = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', probes, noisy, x_new, **level)
+>>> _, plain = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_new, **level)
 >>> 'timing' in plain, plain['losses'] == st['losses']        # the same run, untimed
 (False, True)
 
@@ -692,7 +713,7 @@ True
 The phases of one row tile its window (the second check above) and the windows, the setup, the alignment and the
 last callback tile the run (the fourth); the window is the same float as the row's `wall_time` (the third).
 
-**The phases** (`backend.optimizers.PhaseSeconds`, in run order; `None` when the phase did not run on that row):
+**The phases** (`backend.optimization.optimizers.PhaseSeconds`, in run order; `None` when the phase did not run on that row):
 
 | phase | what it covers | `None` when |
 |---|---|---|
@@ -865,9 +886,10 @@ compiles and memory.
   finishes inside `cg` (tiny), and so does any jax work a callback starts without waiting.
 - A `Problem` subclass that overrides `local_model` is called as without timing; its whole build is reported in
   `frame`, and `sweep` through `curvature` are `None`.
-- A custom geometry's `aligned_padded_frame` is asked for its seconds per pass only when its signature names `timing`;
-  otherwise `alignment_passes` and `reference_passes` are `None` (the alignment is still timed whole). Under the
-  uniform whole-loop jit they are `None` too ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
+- A geometry's `aligned_padded_frame` takes `timing` and returns four elements, the seconds per pass last; a custom
+  member that cannot read them returns `None` there, and `alignment_passes` and `reference_passes` are then `None`
+  (the alignment is still timed whole). Under the uniform whole-loop jit they are `None` too
+  ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
 - The frontend's own setup (building the problem, reducing `x0` and `padded_from` to minimal ranks, building the
   display) runs before the backend's clock starts: `stats['timing']` describes the backend call, the same for a
   raw-`.data` user.
@@ -967,15 +989,15 @@ the geometry must implement the exact Hessian (checked at the call), the default
 (the line search works too), `curvature_damping` applies to every exact build, the tracking ones included, and
 `tr_radius0` sets the first radius. A local model has one Hessian, so `Problem.local_model` and the `fitting`
 `*_model` factories do not take `'switch'`; `least_squares_problem(hessian='switch')` sizes `chunk_size='auto'` as
-`'exact'` ([`chunking.md`](chunking.md)).
+`'exact'`.
 
 **A worked run.** §4.13's problem at rank 2 (a noisy rank-3 target, probe derivatives of order 1; `x_old` is five
 Gauss-Newton steps from a random start), with the warm-start reference, so the stop is relative to `x_old`'s own
 gradient:
 
 ```python
->>> warm = dict(order=1, max_newton=40, g0_reference='warm_start')
->>> _, sw = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', probes, noisy, x_old, hessian='switch', **warm)
+>>> warm = dict(max_newton=40, g0_reference='warm_start')
+>>> _, sw = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_old, hessian='switch', **warm)
 >>> sw['hessian'], sw['switch_track'], sw['stop_reason'] in ('gradient', 'objective_floor')
 ('switch', 'countable', True)
 >>> j = sw['switched_at']                                     # the first row whose model is exact
@@ -986,7 +1008,7 @@ gradient:
 (True, 2, True)
 >>> fired['pKp'], fired['switch_pKp'] is not None             # the tracking product is not in the row's pHp
 (None, True)
->>> _, gntr = topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', probes, noisy, x_old, step_control='trust_region',
+>>> _, gntr = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_old, step_control='trust_region',
 ...                          **warm)                          # Gauss-Newton under the same step control
 >>> sw['newton_steps'] < gntr['newton_steps'] / 2
 True
@@ -1028,7 +1050,7 @@ iter  7 | obj 2.534e+05  ‖g‖ 9.10e-02 (4.9e-06·g₀) | CG 11/200 tol 4.5e-0
 iter  8 | obj 2.534e+05  ‖g‖ 2.32e-07 (1.2e-11·g₀) | converged (‖g‖ ≤ gtol·‖g₀‖, g₀ = warm start)
 ```
 
-**What it reports.** The history rows (`backend.optimizers.NewtonInfo`):
+**What it reports.** The history rows (`backend.optimization.optimizers.NewtonInfo`):
 
 | field | on | value |
 |---|---|---|
@@ -1155,7 +1177,7 @@ repo, maintainer-local):
 
   *What exactly the reference is: a convention.* At `X = 0` every orthonormal frame completion is valid,
   and the gradient's norm depends on which one is chosen. The library fixes the choice — the **canonical
-  zero-point frame** (`backend.fv_operations.fv_zero_point_frame`): seeded Haar-random Tucker factors, one
+  zero-point frame** (`backend.algebra.fv_operations.fv_zero_point_frame`): seeded Haar-random Tucker factors, one
   per sharing group, drawn from a stream keyed by the group's first mode with the fixed seed
   `ZERO_FRAME_SEED = 0`, and identity-prefix TT cores. So the zero reference is a deterministic
   data-gradient scale at these ranks, **good to an O(1) factor** (another seed, or a rotation of the
@@ -1181,10 +1203,10 @@ repo, maintainer-local):
   records which reference was used:
 
   ```python
-  >>> _, st = topt.newton_cg(t3m.MANIFOLD, 'apply', ww, data, x0, max_newton=30)
+  >>> _, st = topt.newton_cg(t3m.MANIFOLD, oracle, apply_batch, x0, max_newton=30)
   >>> st['history'][0]['g0_reference'], st['stop_reason']     # the default on the manifold
   ('zero', 'gradient')
-  >>> _, st = topt.newton_cg(t3m.COREWISE, 'apply', ww, data, x0c, max_newton=2)
+  >>> _, st = topt.newton_cg(t3m.COREWISE, oracle, apply_batch, x0c, max_newton=2)
   >>> st['history'][0]['g0_reference']                        # ... and on corewise
   'warm_start'
 
@@ -1242,8 +1264,7 @@ repo, maintainer-local):
   [`batching_and_stacking.md`](batching_and_stacking.md) (the `W`/`K`/`C` stack design),
   [`rank_continuation.md`](rank_continuation.md) (growing ranks during a fit),
   [`sharing.md`](sharing.md) (the shared-factor geometries), [`weighting.md`](weighting.md) (edge
-  weights and the Grasedyck–Kramer tangent metric), [`chunking.md`](chunking.md) (`chunk_size` for the
-  probe-derivative transpose and its exact Hessian).
-- **Implementation rationale** (memory tradeoffs, einsum paths, deferred work):
+  weights and the Grasedyck–Kramer tangent metric).
+- **Implementation rationale** (memory tradeoffs, regularization, deferred work):
   [`contributor/fitting_internals.md`](contributor/fitting_internals.md); for the exact Hessian (the lift,
   the two-hole sweeps, the masking rules, the measurements) [`contributor/curvature_internals.md`](contributor/curvature_internals.md).

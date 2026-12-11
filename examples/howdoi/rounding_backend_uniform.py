@@ -1,0 +1,28 @@
+"""How do I round a Tucker tensor train with t3svd?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/rounding.html
+(source: docs/howdoi/rounding.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Uniform supercores ---
+
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend.algebra import ranks, ut3_svd
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+z = t3_to_ut3((x + y).data)
+Z = ut3_to_dense(z)
+
+zc, ss_tucker, ss_tt = ut3_svd.ut3svd(z, max_tucker_ranks=4, max_tt_ranks=3)
+tucker_mask, tt_mask = zc[3]
+print(zc[0].shape, zc[1].shape, ss_tucker.shape, ss_tt.shape)
+print(tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1))
+print(ranks.compute_minimal_ranks(zc[2], tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)))
+
+z_min = ut3_svd.ut3_rank_adjustment_sweep(zc, 'right_to_left')
+print(z_min[3][0].sum(axis=-1), np.allclose(ut3_to_dense(z_min), ut3_to_dense(zc)))

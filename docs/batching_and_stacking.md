@@ -3,8 +3,8 @@
 > Batch/stack axes — `stack_shape`, the `C`/`W`/`K` blocks, `K`-stacked (tangent-stacked)
 > tangents, `vmap`/`jit` over these objects — are the most subtle part of the library. This file
 > is the source of truth for *what the conventions are* and *why*; the "Start here" section is
-> enough for most use. (Rules for *extending* the batching machinery, and the decision history,
-> live in [`contributor/batching_internals.md`](contributor/batching_internals.md).)
+> enough for most use. (How the grouped-einsum interpreter works is contributor material:
+> [`contributor/contractions_internals.md`](contributor/contractions_internals.md).)
 
 ---
 
@@ -122,7 +122,7 @@ The codebase annotates shapes in trailing comments and encodes them in names. Th
    of "stacked" 95% of the time. Caveat: a plain `'...'` carries exactly **one** shared/broadcast
    prefix.
 
-2. **`backend/stacking.py` — converting a Python *tree of separate objects* ↔ *one stacked object*.**
+2. **`backend/algebra/stacking.py` — converting a Python *tree of separate objects* ↔ *one stacked object*.**
    `stack(tree, axes)` / `unstack(S, axes)` / `tree_zip` / `apply_func_to_leaf_subtrees`. This is its
    own tree machinery — **not** jax pytrees, and not the same as meaning (1). It is what
    `T3Tangent.unstack_*` / `stack_*`, `T3Frame.stack`, etc. are built on.
@@ -221,7 +221,7 @@ When **two** independent batch blocks live on **different subsets** of the opera
 different operands and must stay independent. **The canonical case is probing:** the core/frame stack
 `C` (on the cores) and the probe stack `W` (on the probe vectors only).
 
-So probing is built on the **grouped-einsum interpreter** `backend.contractions.contract`:
+So probing is built on the **grouped-einsum interpreter** `backend.base.contractions.contract`:
 
 - The subscripts are a standard einsum string with one extension: an **UPPERCASE letter is a GROUP
   of zero or more axes**, lowercase letters are single axes — e.g.
@@ -249,8 +249,8 @@ guarantees spelled out: [`grouped_contractions`](grouped_contractions.md).)
 group sub-axis is an honest einsum axis; sharding a batch/free axis costs zero collectives, and
 sharding a summed axis costs exactly the all-reduce the mathematics requires. (This is checked by
 compiling every subscripts string in the library under virtual devices —
-`tests/test_contractions_sharding.py`; the history of why it is checked, not just argued, is
-contributor material: [`contributor/batching_internals.md`](contributor/batching_internals.md).)
+`tests/test_contractions_sharding.py`; why it is checked, not just argued, is contributor material:
+[`contributor/contractions_internals.md`](contributor/contractions_internals.md#8-sharding-by-construction-and-by-compiler).)
 
 ---
 
@@ -265,7 +265,7 @@ operation broadcasts the frame over `K`.
   the broadcast — they keep the frame at `C` and let `'...'` replicate it. This is the *efficient*
   pattern (no `|K|` copies of the frame).
 - **The one reshape-based primitive, `to_dense`, is broadcast-aware** via
-  **`t3_broadcast_to_common_stack`** (`backend/t3_operations.py`): compute `np.broadcast_shapes` of all
+  **`t3_broadcast_to_common_stack`** (`backend/algebra/t3_operations.py`): compute `np.broadcast_shapes` of all
   core stacks, `broadcast_to` each core up, then contract. No-op for a uniform-stack T3.
 
 ### Backend tuples vs frontend dataclasses — the validate asymmetry
@@ -424,10 +424,10 @@ The naming scheme encodes axis layout — once you know it, the einsums read the
 
 | Concern | Look at |
 |---|---|
-| The `'...'`-einsum ops (broadcast a frame over `K`/`W`) | `backend/t3_conversions.py` (`t3_to_dense`) + `backend/t3_operations.py` (`t3_broadcast_to_common_stack`), `backend/tv_operations.py` (`tv_to_dense/_t3`, gauge, `project_*`) |
-| The grouped-einsum interpreter (`W`/`K`/`C` group blocks) | `backend/contractions.py` (`contract`) |
-| Probing (2-block `W`,`C`; 3-block `W`,`K`,`C` for a tangent-stacked tangent — forward + transpose) | `backend/probing.py`, `manifold.py` (`T3Tangent.probe`/`probe_transpose`) |
-| Tree ↔ stacked-object (meaning 2) | `backend/stacking.py` |
+| The `'...'`-einsum ops (broadcast a frame over `K`/`W`) | `backend/algebra/t3_conversions.py` (`t3_to_dense`) + `backend/algebra/t3_operations.py` (`t3_broadcast_to_common_stack`), `backend/algebra/tv_operations.py` (`tv_to_dense/_t3`, gauge, `project_*`) |
+| The grouped-einsum interpreter (`W`/`K`/`C` group blocks) | `backend/base/contractions.py` (`contract`) |
+| Probing (2-block `W`,`C`; 3-block `W`,`K`,`C` for a tangent-stacked tangent — forward + transpose) | `backend/sampling/probing.py`, `manifold.py` (`T3Tangent.probe`/`probe_transpose`) |
+| Tree ↔ stacked-object (meaning 2) | `backend/algebra/stacking.py` |
 | Two-axis stack/unstack | `manifold.py` (`unstack_tangents`/`_frame`, `stack_*`) + `tv_operations.py` (`*_stack` backend fns) |
 | The `K`/`C` split + bv-pair check | `frame_variations_format.py` (`check_fv_pair`), `manifold.py` (`frame_stack_shape`/`tangent_stack_shape`/`stack_shape`) |
 | jax pytree registration + `vmap`/`jit` | bottom of `frame_variations_format.py` & `manifold.py`; `tests/test_dispatch.py` |

@@ -21,25 +21,25 @@ from __future__ import annotations
 
 import numpy as np
 import typing as typ
-import t3toolbox.backend.common as common
+import t3toolbox.backend.base.common as common
 import functools as ft
 from dataclasses import dataclass
 
 import t3toolbox.uniform_frame_variations_format as ubv
-import t3toolbox.backend.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.safety as safety
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.ufv_conversions as ufv_conversions
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.ufv_operations as ufv_operations
-import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.utv_sampling as utv_sampling
-import t3toolbox.backend.sampling_derivatives as sampling_derivatives
-from t3toolbox.backend.common import *
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.sampling.utv_sampling as utv_sampling
+from t3toolbox.backend.base.common import *
 
 __all__ = [
     'UT3Tangent',
@@ -285,8 +285,8 @@ class UT3Tangent(common.ExplicitEquality):
             self,
             other: 'UT3Tangent',
     ) -> bool:
-        """Bitwise equality of the whole stored representation -- frame and variations, padding
-        included (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- frame and variations, each on its real
+        slots (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self) and self.frame.corewise_equal(other.frame)
                 and self.variations.corewise_equal(other.variations))
 
@@ -344,7 +344,7 @@ class UT3Tangent(common.ExplicitEquality):
         orthonormal, gauged frame). ``weights`` is frame-like: its stack must equal the frame's ``C``
         (checked -- :py:func:`~t3toolbox.uniform_frame_variations_format.check_ufw_pair`), and it
         broadcasts over ``K``. Backend twin:
-        :py:func:`~t3toolbox.backend.utv_operations.ufv_weighted_norm`.
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm`.
         """
         ubv.check_ufw_pair(self.frame, weights)
         return utv_operations.ufv_weighted_norm(self.variations.data, weights.data,
@@ -355,7 +355,7 @@ class UT3Tangent(common.ExplicitEquality):
         """The **weighted** coordinate inner product ``<absorb(W, self), absorb(W, other)>`` w.r.t. one
         metric ``weights``. The same-tangent-space precondition is checked, as is the frame-like stack of
         ``weights``; vectorized over the stack (returns shape ``K + C``). Backend twin:
-        :py:func:`~t3toolbox.backend.utv_operations.ufv_weighted_inner`."""
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner`."""
         self._check_same_tangent_space(other)
         ubv.check_ufw_pair(self.frame, weights)
         return utv_operations.ufv_weighted_inner(self.variations.data, other.variations.data,
@@ -387,7 +387,7 @@ class UT3Tangent(common.ExplicitEquality):
         Checks ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` via
         :py:meth:`corewise_norm` (masked; padding don't-care), **per stacked element** (reduce with
         ``.all()``). The same-frame precondition is checked (by ``-``, as for arithmetic). Bitwise
-        (frame AND variations, padding included): :py:meth:`corewise_equal`; ``==`` is intentionally
+        (frame AND variations, on the real slots): :py:meth:`corewise_equal`; ``==`` is intentionally
         not defined -- say which you mean."""
         if rtol is None:
             rtol = safety.comparison_rtol(self.variations.supercores + other.variations.supercores)
@@ -411,7 +411,7 @@ class UT3Tangent(common.ExplicitEquality):
 
         An ``int`` when unstacked (``C == ()``), else an int array of shape ``C``. Computed from the
         structurally-minimal ranks (gauge already quotiented); see
-        :py:func:`~t3toolbox.backend.ranks.compute_manifold_dim`. Masks are host numpy, so the ranks --
+        :py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`. Masks are host numpy, so the ranks --
         and this dimension -- are host quantities (a small loop over the frame stack, computed once)."""
         down = np.asarray(self.frame.down_ranks)    # (d,)   + C
         left = np.asarray(self.frame.left_ranks)    # (d+1,) + C
@@ -461,7 +461,7 @@ class UT3Tangent(common.ExplicitEquality):
         """Max gauge-condition violation **relative to the tangent's scale**, per stack element (shape =
         variation stack ``K+C``; atol-independent; **cached**). The expensive part of :py:meth:`is_gauged` -- a
         fixed tangent reused across an inner loop (e.g. the safe-mode GAUGE precondition of the manifold inner
-        product) is contracted once. See :py:func:`~t3toolbox.backend.utv_operations.utv_gauge_residual`.
+        product) is contracted once. See :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_gauge_residual`.
 
         The scale is the ragged twin's (:py:attr:`T3Tangent.gauge_residual
         <t3toolbox.manifold.T3Tangent.gauge_residual>`): a tangent built by ``+``/``-``/scalar ``*`` /
@@ -476,7 +476,7 @@ class UT3Tangent(common.ExplicitEquality):
 
         Gauge conditions (needed for the manifold Hilbert-Schmidt inner product / norm to equal the
         coordinate ones; not enforced at construction): ``D_i V_i^T = 0`` (all i) and
-        ``(L_i^L)^T H_i^L = 0`` (i = 0..d-2) -- conditions (47)-(48), Appendix A.3 of Alger et al. (2026).
+        ``(L_i^L)^T H_i^L = 0`` (i = 0..d-2).
         **Per-stack-element bool array** (reduce with ``.all()`` for a single verdict)."""
         return self.gauge_residual <= atol
 
@@ -490,7 +490,7 @@ class UT3Tangent(common.ExplicitEquality):
         The Tucker and TT ranks are (roughly) doubled (masks double via concatenation). With
         ``include_shift=True`` the result represents ``base point + v`` (used by retraction). The uniform
         mirror of :py:meth:`T3Tangent.to_t3`; see
-        :py:func:`~t3toolbox.backend.utv_operations.utv_to_ut3` (Appendix A.3.1)."""
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_to_ut3`."""
         tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(
             self.frame.data, self.variations.data, include_shift=include_shift)
         return ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(tucker_mask, tt_mask))
@@ -528,7 +528,13 @@ class UT3Tangent(common.ExplicitEquality):
     ) -> 'UT3Tangent':
         """Pack a ragged :py:class:`~t3toolbox.manifold.T3Tangent` into a uniform one (inverse of
         :py:meth:`to_t3tangent` on a single tangent). The frame and variations are padded to the **same**
-        dims (derived from the frame if not given) so the masks come out consistent."""
+        dims (derived from the frame if not given) so the masks come out consistent.
+
+        Raises
+        ------
+        ValueError
+            If a padded size is too small for the tangent: ``N`` below a mode size, or a padded rank below a rank.
+        """
         b = tangent.frame
         N  = max(b.shape)            if N  is None else N
         nD = int(max(b.down_ranks))  if nD is None else nD
@@ -550,12 +556,17 @@ class UT3Tangent(common.ExplicitEquality):
     # ------------------------------------------------------------- sampling (the bare Jacobian 𝒥)
     def probe(
             self,
-            ww:  typ.Sequence[NDArray],  # probe vectors, len=d, ith elm_shape=W+(Ni,)
-    ) -> typ.Tuple[NDArray, ...]:        # d probes, ith elm_shape=W+K+C+(Ni,)
-        """Probe this tangent vector: the single-sample bare Jacobian ``𝒥`` (contract all-but-one
-        mode, for each mode). Uniform mirror of :py:meth:`~t3toolbox.manifold.T3Tangent.probe`; ``ww`` is
-        packed at the boundary and the ``d`` probes come back as ragged-width vectors, stacked ``W+K+C``.
-        The bare ``𝒥`` (no gauge projector ``Π``).
+            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   self.shape
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+    ) -> ut3.PackedVectors:                                # Jp: P⊗V_i*, (d,)+F+W+K+C+(N,), mode_sizes = self.shape
+        """Probe this tangent vector: the single-sample bare Jacobian ``𝒥`` (contract all-but-one mode, for each mode).
+        Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe`. ``ww`` is a
+        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
+        ``N``; the result is a ``PackedVectors``
+        of the same mode sizes, ``(d,) + F + W + K + C + (N,)``. The bare ``𝒥`` (no gauge
+        projector ``Π``). ``ww`` is refused as in
+        :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`.
 
         Examples
         --------
@@ -563,27 +574,30 @@ class UT3Tangent(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.uniform_tucker_tensor_train as ut3
         >>> import t3toolbox.uniform_manifold as ut3m
-        >>> import t3toolbox.backend.probing as t3p
+        >>> import t3toolbox.backend.sampling.probing as t3p
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
         >>> ww = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))   # probe stack W=(2,)
-        >>> zz = v.probe(ww)
-        >>> print(zz[0].shape)                                     # W + K + C + (N0,) = (2,) + () + () + (10,)
-        (2, 10)
+        >>> zz = v.probe(ut3.PackedVectors.pack(ww))
+        >>> print(zz.array.shape, zz.unpack()[0].shape)            # (d,) + W + (N,); mode 0: W + K + C + (N0,)
+        (3, 2, 12) (2, 10)
         >>> print(bool(max(float(np.linalg.norm(a - b))
-        ...                for a, b in zip(zz, t3p.dense_probe(ww, v.to_dense()))) < 1e-9))   # dense reference
+        ...                for a, b in zip(zz.unpack(), t3p.dense_probe(v.to_dense(), ww))) < 1e-9))   # dense reference
         True
         """
-        return utv_sampling.utv_probe(ww, self.frame.data, self.variations.data)
+        ww = ut3._require_packed(ww, 'ww', 'UT3Tangent.probe', 'this tangent', self.shape, self.frame.N, order)
+        z = utv_sampling.utv_probe(self.frame.data, self.variations.data, ww, order=order)
+        return ut3.PackedVectors(z, self.shape)
 
     def apply(
             self,
-            ww:  typ.Sequence[NDArray],  # apply vectors, len=d, ith elm_shape=W+(Ni,)
-    ) -> NDArray:                        # scalar apply, shape=W+K+C
-        """Apply this tangent vector in all modes (the all-modes special case of :py:meth:`probe`; a scalar
-        per stack element, stacked ``W+K+C``). The bare ``𝒥``. Uniform mirror of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.apply`.
+            ww:                ut3.PackedVectors,          # input jets: as in probe
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+    ) -> NDArray:                                          # Jp: P, shape=F+W+K+C
+        """Apply this tangent vector in all modes (the all-modes special case of :py:meth:`probe`; a scalar per stack
+        element, stacked ``W+K+C``). The bare ``𝒥``. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.apply`;
+        ``ww`` a :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, as for :py:meth:`probe`.
 
         Examples
         --------
@@ -595,17 +609,22 @@ class UT3Tangent(common.ExplicitEquality):
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
         >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> print(bool(abs(float(v.apply(ww)) - float(np.einsum('ijk,i,j,k->', v.to_dense(), *ww))) < 1e-9))
+        >>> Jv = v.apply(ut3.PackedVectors.pack(ww))
+        >>> print(bool(abs(float(Jv) - float(np.einsum('ijk,i,j,k->', v.to_dense(), *ww))) < 1e-9))
         True
         """
-        return utv_sampling.utv_apply(ww, self.frame.data, self.variations.data)
+        ww = ut3._require_packed(ww, 'ww', 'UT3Tangent.apply', 'this tangent', self.shape, self.frame.N, order)
+        return utv_sampling.utv_apply(self.frame.data, self.variations.data, ww, order=order)
 
     def entries(
             self,
-            index:  NDArray,  # int, shape=(d,)+W (a stack W of multi-indices)
-    ) -> NDArray:             # scalar entries, shape=W+K+C
-        """Entries of the dense tangent at ``index`` (= :py:meth:`apply` with unit vectors, by fiber
-        slicing). The bare ``𝒥``. Uniform mirror of :py:meth:`~t3toolbox.manifold.T3Tangent.entries`.
+            index:             NDArray,                    # index^d, shape=(d,)+W, an integer dtype (not bool):
+                                                           #   one array
+    ) -> NDArray:                                          # Jp: ℝ, shape=W+K+C
+        """Entries of the dense tangent at ``index`` (= :py:meth:`apply` with unit vectors, by fiber slicing). The bare
+        ``𝒥``. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.entries`. ``index`` is one integer array ``(d,) +
+        W``, as for :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries` (a tuple or a
+        list is refused, naming ``packing.pack_index``).
 
         Examples
         --------
@@ -616,139 +635,39 @@ class UT3Tangent(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
-        >>> print(bool(abs(float(v.entries((3, 5, 7))) - float(v.to_dense()[3, 5, 7])) < 1e-9))
+        >>> print(bool(abs(float(v.entries(np.array([3, 5, 7]))) - float(v.to_dense()[3, 5, 7])) < 1e-9))
         True
         """
-        return utv_sampling.utv_entries(index, self.frame.data, self.variations.data)
-
-    # --------------------------------------------------------------- derivative sampling (jets 𝒥)
-    def probe_derivatives(
-            self,
-            ww:     typ.Sequence[NDArray],  # probe vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     typ.Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                    # highest derivative order
-    ) -> typ.Tuple[NDArray, ...]:           # len=d, ith elm_shape=(order+1,)+W+K+C+(Ni,)
-        """Symmetric directional derivatives of :py:meth:`probe`, in one repeated direction ``P`` (``pp``):
-        the forward bare-Jacobian derivatives ``y_i^(t) = d^t/ds^t [probe(X + s P)]_i|_0`` for
-        ``t=0..order`` (order 0 is :py:meth:`probe`; the bare ``𝒥``, no gauge ``Π``). ``ww``/``pp`` share the
-        probe stack ``W``; stacks ``order + W + K + C``. Uniform mirror of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.probe_derivatives`.
-
-        No *numerical* precondition (gauge-invariant, any frame). **Structural precondition** (hard error):
-        ``P`` (``pp``) shares the probe stack ``W`` and mode dims of ``X`` (``ww``).
-
-        See Also
-        --------
-        probe
-        apply_derivatives
-        probe_derivatives_transpose
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> import t3toolbox.uniform_manifold as ut3m
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
-        >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> zj = v.probe_derivatives(ww, pp, 3)
-        >>> print([z.shape for z in zj])                                    # (order+1,) + (Ni,)
-        [(4, 10), (4, 11), (4, 12)]
-        >>> print([bool(np.allclose(z[0], z0)) for z, z0 in zip(zj, v.probe(ww))])   # order 0 == probe
-        [True, True, True]
-
-        ``P`` must match ``X``'s probe stack and mode dims (structural, raises):
-
-        >>> v.probe_derivatives(ww, (np.random.randn(10), np.random.randn(11), np.random.randn(99)), 3)
-        ... # doctest: +IGNORE_EXCEPTION_DETAIL
-        Traceback (most recent call last):
-            ...
-        ValueError
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return utv_sampling.utv_probe_derivatives(ww, pp, self.frame.data, self.variations.data, order)
-
-    def apply_derivatives(
-            self,
-            ww:     typ.Sequence[NDArray],  # apply vectors X,        len=d, elm_shape=W+(Ni,)
-            pp:     typ.Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                    # highest derivative order
-    ) -> NDArray:                           # scalar jets, shape=(order+1,)+W+K+C
-        """Symmetric all-modes apply derivatives (derivative twin of :py:meth:`apply`; the bare ``𝒥``, a
-        scalar jet per stack element). Structural precondition as in :py:meth:`probe_derivatives`. Uniform
-        mirror of :py:meth:`~t3toolbox.manifold.T3Tangent.apply_derivatives`.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> import t3toolbox.uniform_manifold as ut3m
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
-        >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> yj = v.apply_derivatives(ww, pp, 3)
-        >>> print(yj.shape, bool(np.allclose(yj[0], v.apply(ww))))          # (order+1,); order 0 == apply
-        (4,) True
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        return utv_sampling.utv_apply_derivatives(ww, pp, self.frame.data, self.variations.data, order)
-
-    def entries_derivatives(
-            self,
-            index:  NDArray,                # int, shape=(d,)+W -- the grid points
-            pp:     typ.Sequence[NDArray],  # perturbation vectors P, len=d, elm_shape=W+(Ni,)
-            order:  int,                    # highest derivative order
-    ) -> NDArray:                           # scalar jets, shape=(order+1,)+W+K+C
-        """Symmetric entry derivatives at ``index`` in direction ``P`` (derivative twin of :py:meth:`entries`;
-        the bare ``𝒥``). ``index`` and ``pp`` share ``W``. Uniform mirror of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.entries_derivatives`.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> import t3toolbox.uniform_manifold as ut3m
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> yj = v.entries_derivatives(np.array([3, 5, 7]), pp, 3)
-        >>> print(yj.shape, bool(np.allclose(yj[0], v.entries((3, 5, 7)))))  # (order+1,); order 0 == entries
-        (4,) True
-        """
-        sampling_derivatives.check_perturbation_index(index, pp, self.shape)
-        return utv_sampling.utv_entries_derivatives(index, pp, self.frame.data, self.variations.data, order)
+        index = ut3._require_index_array(index, 'UT3Tangent.entries')
+        return utv_sampling.utv_entries(self.frame.data, self.variations.data, index)
 
     @staticmethod
     def probe_transpose(
-            ztildes,                   # probe residuals, len=d, ith elm_shape=W+K+C+(Ni,)
-            ww,                        # probe vectors,   len=d, ith elm_shape=W+(Ni,)
-            frame:  ubv.UT3Frame,      # the orthogonal frame the tangent attaches at
-            sum_over_probes:  bool = False,   # True: sum the probe stack W (Gauss-Newton 𝒥ᵀr); False: keep it
-    ) -> 'UT3Tangent':  # tangent stack W+K (sum_over_probes=False) or K (True); frame stack C
-        """Apply the transpose ``𝒥ᵀ`` of the probe map to residuals; returns a :py:class:`UT3Tangent` at
-        ``frame``. The adjoint of :py:meth:`probe`. Uniform mirror of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.probe_transpose`: the residuals live in the forward probe
-        space (``W+K+C``); ``sum_over_probes=False`` keeps the probe stack ``W`` as the result's tangent
-        stack (``W+K``), ``True`` sums it (``K``, the Gauss-Newton ``𝒥ᵀr``). The bare ``𝒥ᵀ`` (no gauge
-        projector ``Π``).
+            frame:             ubv.UT3Frame,               # the orthogonal frame the tangent attaches at
+            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   frame.shape
+            c:                 ut3.PackedVectors,          # P*⊗V_i, (d,)+F+W+[K]+C+(N,), mode_sizes = frame.shape
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: keep the sample stack W (W+K tangents)
+    ) -> 'UT3Tangent':                                     # X*, in a UT3Tangent at frame (before the projection);
+                                                           #   tangent stack [W]+[K], frame stack C
+        """Apply the transpose ``𝒥ᵀ`` of the probe map to ``c``; returns a :py:class:`UT3Tangent` at ``frame``. The
+        adjoint of :py:meth:`probe`. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe_transpose`: ``ww``
+        and ``c`` are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and
+        ``N``, ``c`` (an element of ``Y``, with no metric, as there) of the forward probe shape (``W+K+C``).
+        ``sum_over_samples=True`` (default) sums the
+        probe stack ``W`` (``K``; ``𝒥ᵀc``, the Gauss-Newton gradient when ``c = M r``), ``False`` keeps it as the
+        result's tangent stack (``W+K``). The bare ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in a ``UT3Tangent``, before
+        the projection. Each of ``ww`` and ``c`` is refused as in
+        :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`, against the frame.
 
         See Also
         --------
-        probe
-        apply_transpose
-        probe_derivatives_transpose
+        probe apply_transpose
 
         Examples
         --------
-        The defining property -- the adjoint identity ``<r, 𝒥v> = <𝒥ᵀr, v>`` (summed over probes):
+        The defining property -- the adjoint identity ``<c, 𝒥v> = <𝒥ᵀc, v>`` (summed over probes):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
@@ -757,131 +676,59 @@ class UT3Tangent(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
-        >>> ww = [np.random.randn(2, N) for N in (10, 11, 12)]              # probe stack W=(2,)
+        >>> ww = ut3.PackedVectors.pack([np.random.randn(2, N) for N in (10, 11, 12)])   # probe stack W=(2,)
         >>> zz = v.probe(ww)
-        >>> r = [np.random.randn(*np.asarray(z).shape) for z in zz]
-        >>> JTr = ut3m.UT3Tangent.probe_transpose(r, ww, v.frame, sum_over_probes=True)
-        >>> lhs = sum(float(np.sum(ri * np.asarray(zi))) for ri, zi in zip(r, zz))
-        >>> print(bool(abs(lhs - float(JTr.corewise_inner(v))) < 1e-9))
+        >>> c = ut3.PackedVectors.pack([np.random.randn(*z.shape) for z in zz.unpack()])
+        >>> JTc = ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=c)
+        >>> lhs = sum(float(np.sum(ci * zi)) for ci, zi in zip(c.unpack(), zz.unpack()))
+        >>> print(bool(abs(lhs - float(JTc.corewise_inner(v))) < 1e-9))
         True
-        >>> keep = ut3m.UT3Tangent.probe_transpose(r, ww, v.frame, sum_over_probes=False)
-        >>> print(keep.tangent_stack_shape, JTr.tangent_stack_shape)        # keep W (=W+K) vs sum W (=K)
+        >>> keep = ut3m.UT3Tangent.probe_transpose(v.frame, ww, c=c, sum_over_samples=False)
+        >>> print(keep.tangent_stack_shape, JTc.tangent_stack_shape)        # keep W (=W+K) vs sum W (=K)
         (2,) ()
         """
-        vd = utv_sampling.utv_probe_transpose(
-            ztildes, ww, frame.data, sum_over_probes=sum_over_probes)
+        ww = ut3._require_packed(ww, 'ww', 'UT3Tangent.probe_transpose', 'the frame', frame.shape, frame.N, order)
+        c = ut3._require_packed(c, 'c', 'UT3Tangent.probe_transpose', 'the frame', frame.shape, frame.N)
+        vd = utv_sampling.utv_probe_transpose(frame.data, ww, c, order=order, sum_over_samples=sum_over_samples)
         return UT3Tangent(frame, _ut3variations_from_data(vd))
 
     @staticmethod
     def apply_transpose(
-            c,                         # residual, shape=W+K+C (a scalar per stack element)
-            ww,                        # apply vectors, len=d, ith elm_shape=W+(Ni,)
-            frame:  ubv.UT3Frame,
-            sum_over_probes:  bool = False,
-    ) -> 'UT3Tangent':  # tangent stack W+K (sum_over_probes=False) or K (True); frame stack C
-        """Apply the transpose ``𝒥ᵀ`` of :py:meth:`apply` -- back-project a residual ``c`` into a tangent
-        at ``frame``. The adjoint of :py:meth:`apply`. Uniform mirror of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.apply_transpose`; ``sum_over_probes`` as in
-        :py:meth:`probe_transpose`. The bare ``𝒥ᵀ`` (no gauge projector ``Π``)."""
-        vd = utv_sampling.utv_apply_transpose(
-            c, ww, frame.data, sum_over_probes=sum_over_probes)
+            frame:             ubv.UT3Frame,               # the orthogonal frame the tangent attaches at
+            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
+                                                           #   frame.shape
+            c:                 NDArray,                    # P*, shape=F+W+[K]+C
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                # False: keep the sample stack W (W+K tangents)
+    ) -> 'UT3Tangent':                                     # X*, in a UT3Tangent at frame (before the projection);
+                                                           #   tangent stack [W]+[K], frame stack C
+        """Apply the transpose ``𝒥ᵀ`` of :py:meth:`apply` -- back-project ``c`` into a tangent at ``frame``. The adjoint
+        of :py:meth:`apply`. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.apply_transpose` (``c`` an element
+        of ``Y``, one array, with no metric, as there); ``ww`` a
+        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and ``N``, as in
+        :py:meth:`probe_transpose`; ``sum_over_samples`` as there. The bare ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in
+        a ``UT3Tangent``, before the projection."""
+        ww = ut3._require_packed(ww, 'ww', 'UT3Tangent.apply_transpose', 'the frame', frame.shape, frame.N, order)
+        c = ut3._require_no_edge(c, 'c', 'UT3Tangent.apply_transpose')                     # U7
+        vd = utv_sampling.utv_apply_transpose(frame.data, ww, c, order=order, sum_over_samples=sum_over_samples)
         return UT3Tangent(frame, _ut3variations_from_data(vd))
 
     @staticmethod
     def entries_transpose(
-            c,                         # residual, shape=W+K+C
-            index,                     # int, shape=(d,)+W (the indices whose entries c weights)
-            frame:  ubv.UT3Frame,
-            sum_over_probes:  bool = False,
-    ) -> 'UT3Tangent':  # tangent stack W+K (sum_over_probes=False) or K (True); frame stack C
-        """Apply the transpose ``𝒥ᵀ`` of :py:meth:`entries` -- scatter ``c`` at ``index`` into a tangent at
-        ``frame``. The adjoint of :py:meth:`entries` (= :py:meth:`apply_transpose` with one-hot vectors).
-        Uniform mirror of :py:meth:`~t3toolbox.manifold.T3Tangent.entries_transpose`. The bare ``𝒥ᵀ``."""
-        vd = utv_sampling.utv_entries_transpose(
-            c, index, frame.data, sum_over_probes=sum_over_probes)
-        return UT3Tangent(frame, _ut3variations_from_data(vd))
-
-    # --------------------------------------------------------- derivative transpose 𝒥ᵀ (jets)
-    @staticmethod
-    def probe_derivatives_transpose(
-            ztildes,                   # probe residual jets, len=d, ith elm_shape=(order+1,)+W+K+C+(Ni,)
-            ww,                        # probe vectors,   len=d, ith elm_shape=W+(Ni,)
-            pp,                        # perturbation P,  len=d, ith elm_shape=W+(Ni,)
-            frame:  ubv.UT3Frame,      # the orthogonal frame the tangent attaches at
-            order:  int,               # highest derivative order
-            sum_over_probes:  bool = False,
-            chunk_size=100,            # W-chunk size for the gradient assembly; None -> dense. docs/chunking.md
-    ) -> 'UT3Tangent':  # tangent stack W+K (sum_over_probes=False) or K (True); frame stack C
-        """Transpose ``𝒥ᵀ`` of :py:meth:`probe_derivatives`: back-project residual jets into a
-        :py:class:`UT3Tangent` at ``frame``. The residual jets live in the forward derivative-probe space
-        (``(order+1)+W+K+C+(Ni,)``); the transpose sums the order axis, so the result is a single tangent
-        (no order axis). The tangent batch ``K`` rides through, ``sum_over_probes`` sums (``True``,
-        Gauss-Newton ``𝒥ᵀr``) or keeps (``False``) the probe stack ``W``. Bare ``𝒥ᵀ``. Uniform mirror of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.probe_derivatives_transpose`.
-
-        See Also
-        --------
-        probe_derivatives
-        probe_transpose
-        apply_derivatives_transpose
-
-        Examples
-        --------
-        The adjoint identity ``<r, 𝒥v> = <𝒥ᵀr, v>`` per order (the measurement dot sums the order axis too):
-
-        >>> import numpy as np
-        >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-        >>> import t3toolbox.uniform_manifold as ut3m
-        >>> np.random.seed(0)
-        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
-        >>> v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(x))
-        >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> pp = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> Jv = v.probe_derivatives(ww, pp, 2)
-        >>> r = [np.random.randn(*np.asarray(z).shape) for z in Jv]
-        >>> JTr = ut3m.UT3Tangent.probe_derivatives_transpose(r, ww, pp, v.frame, 2, sum_over_probes=True)
-        >>> lhs = sum(float(np.sum(ri * np.asarray(zi))) for ri, zi in zip(r, Jv))
-        >>> print(bool(abs(lhs - float(JTr.corewise_inner(v))) < 1e-9))
-        True
-        """
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        vd = utv_sampling.utv_probe_derivatives_transpose(
-            ztildes, ww, pp, frame.data, order, sum_over_probes=sum_over_probes, chunk_size=chunk_size)
-        return UT3Tangent(frame, _ut3variations_from_data(vd))
-
-    @staticmethod
-    def apply_derivatives_transpose(
-            c,                         # residual jet (scalar), shape=(order+1,)+W+K+C
-            ww,                        # apply vectors, len=d, ith elm_shape=W+(Ni,)
-            pp,                        # perturbation P, len=d, ith elm_shape=W+(Ni,)
-            frame:  ubv.UT3Frame,
-            order:  int,
-            sum_over_probes:  bool = False,
-    ) -> 'UT3Tangent':
-        """Transpose ``𝒥ᵀ`` of :py:meth:`apply_derivatives` (the adjoint-state apply-derivative transpose).
-        ``sum_over_probes`` as in :py:meth:`probe_derivatives_transpose`. Uniform mirror of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.apply_derivatives_transpose`."""
-        sampling_derivatives.check_perturbation_vectors(ww, pp)
-        vd = utv_sampling.utv_apply_derivatives_transpose(
-            c, ww, pp, frame.data, order, sum_over_probes=sum_over_probes)
-        return UT3Tangent(frame, _ut3variations_from_data(vd))
-
-    @staticmethod
-    def entries_derivatives_transpose(
-            c,                         # residual jet (scalar), shape=(order+1,)+W+K+C
-            index,                     # int, shape=(d,)+W
-            pp,                        # perturbation P, len=d, ith elm_shape=W+(Ni,)
-            frame:  ubv.UT3Frame,
-            order:  int,
-            sum_over_probes:  bool = False,
-    ) -> 'UT3Tangent':
-        """Transpose ``𝒥ᵀ`` of :py:meth:`entries_derivatives`: scatter residual jets ``c`` at ``index`` into a
-        tangent (= :py:meth:`apply_derivatives_transpose` with one-hot vectors). Uniform mirror of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.entries_derivatives_transpose`."""
-        sampling_derivatives.check_perturbation_index(index, pp, frame.shape)
-        vd = utv_sampling.utv_entries_derivatives_transpose(
-            c, index, pp, frame.data, order, sum_over_probes=sum_over_probes)
+            frame:             ubv.UT3Frame,               # the orthogonal frame the tangent attaches at
+            index:             NDArray,                    # index^d, shape=(d,)+W, an integer dtype (not bool):
+                                                           #   one array
+            c:                 NDArray,                    # ℝ, shape=W+[K]+C
+            sum_over_samples:  bool = True,                # False: keep the sample stack W (W+K tangents)
+    ) -> 'UT3Tangent':                                     # X*, in a UT3Tangent at frame (before the projection);
+                                                           #   tangent stack [W]+[K], frame stack C
+        """Apply the transpose ``𝒥ᵀ`` of :py:meth:`entries` -- scatter ``c`` at ``index`` into a tangent at ``frame``.
+        The adjoint of :py:meth:`entries` (= :py:meth:`apply_transpose` with one-hot vectors). Uniform twin of
+        :py:meth:`~t3toolbox.manifold.T3Tangent.entries_transpose`; ``index`` one integer array ``(d,) + W``, as for
+        :py:meth:`entries`. The bare ``𝒥ᵀ``: ``X*`` in a ``UT3Tangent``, before the projection."""
+        index = ut3._require_index_array(index, 'UT3Tangent.entries_transpose')
+        c = ut3._require_no_edge(c, 'c', 'UT3Tangent.entries_transpose')                   # U7
+        vd = utv_sampling.utv_entries_transpose(frame.data, index, c, sum_over_samples=sum_over_samples)
         return UT3Tangent(frame, _ut3variations_from_data(vd))
 
     def sum_tangents(self, axis=None) -> 'UT3Tangent':
@@ -1032,7 +879,7 @@ if jax_available:
 # chart-level choices (frame / gauge projection / retraction + metric); the point lives in the caller. Each
 # method delegates to the 3b backend (utv_operations) and the 2c UT3Frame / UT3Variations, behind
 # the per-element safe-mode preconditions (.all() over the per-stack-element checkers, from 2c-G). See the
-# ragged docstrings for the math (Section 6 + Appendix A.3 of Alger et al. 2026, arXiv:2603.21141).
+# ragged docstrings for the math.
 
 def _ut3_from_data(data) -> ut3.UniformTuckerTensorTrain:  # data = (tk_sc, tt_sc, shape, (tucker_mask, tt_mask))
     return ut3.UniformTuckerTensorTrain(data[0], data[1], data[2], ut3.UT3Masks(*data[3]))
@@ -1070,7 +917,19 @@ def _randn_variations_at(
     masks = _broadcast_variation_masks_over_K(gauge_masks, K)         # -> stack K + C
     return ubv.UT3Variations.randn(
         frame.uniform_variation_shapes, frame.shape, stack_shape=K + frame.stack_shape,
-        masks=masks, use_jax=frame.contains_jax)
+        masks=masks, use_jax=frame.contains_jax, zero_padding=False)
+
+
+def _keep_raw_padding(
+        projected:  UT3Tangent,   # gives the real slots
+        raw:        UT3Tangent,   # gives the padding (same frame and masks)
+) -> UT3Tangent:  # at projected's frame (the same object)
+    """``projected``'s real slots with ``raw``'s padding put back (``zero_padding=False``)."""
+    pd, rd = projected.variations.data, raw.variations.data
+    xnp, _, _ = common.get_backend(True, common.tree_contains_jax(tuple(pd[:2]) + tuple(rd[:2])))
+    real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, pd[:2], pd[2:])
+    selected = tuple(xnp.where(m, p, r) for m, p, r in zip(real, pd[:2], rd[:2]))
+    return UT3Tangent(projected.frame, _ut3variations_from_data(selected + tuple(pd[2:])))
 
 
 class UniformManifoldGeometry:
@@ -1114,17 +973,20 @@ class UniformManifoldGeometry:
 
     def randn(
             self,
-            frame:        ubv.UT3Frame,
-            stack_shape:  typ.Tuple[int, ...] = (),   # extra tangent stack K (a batch of tangents)
+            frame:         ubv.UT3Frame,
+            stack_shape:   typ.Tuple[int, ...] = (),   # extra tangent stack K (a batch of tangents)
+            zero_padding:  bool = True,                # False: the padding keeps the raw N(0, 1) draw
     ) -> UT3Tangent:  # gauged random tangent at frame
         """Random tangent at ``frame``: a standard Gaussian on the tangent space ``T_xM``.
 
         Raw i.i.d. ``N(0, 1)`` variation supercores, then the gauge projection :py:meth:`project` (``Pi``).
         For an orthogonal ``frame`` this is the standard Gaussian on ``T_xM`` (minimal rank is not
         required -- the tangent space is whatever the orthonormal frame spans). ``stack_shape``
-        is the extra outer tangent stack ``K`` (default ``()``). Inherits :py:meth:`project`'s safe-mode ORTH
+        is the extra outer tangent stack ``K`` (default ``()``). ``zero_padding=False`` keeps the raw draw in
+        the padding (the real slots are unchanged). Inherits :py:meth:`project`'s safe-mode ORTH
         precondition (a non-orthogonal ``frame`` raises; skipped under ``safety.unsafe()`` / a jax trace)."""
-        return self.project(UT3Tangent(frame, _randn_variations_at(frame, stack_shape)))
+        raw = UT3Tangent(frame, _randn_variations_at(frame, stack_shape))
+        return self.project(raw) if zero_padding else _keep_raw_padding(self.project(raw), raw)
 
     def random_orthogonal(
             self,
@@ -1142,10 +1004,12 @@ class UniformManifoldGeometry:
 
     def randn_like(
             self,
-            tangent:    UT3Tangent,   # reuse its frame + tangent stack K
+            tangent:       UT3Tangent,   # reuse its frame + tangent stack K
+            zero_padding:  bool = True,  # False: the padding keeps the raw N(0, 1) draw
     ) -> UT3Tangent:  # gauged random tangent at tangent's frame
-        """A gauged random tangent at ``tangent``'s frame, with ``tangent``'s tangent stack ``K``."""
-        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape)
+        """A gauged random tangent at ``tangent``'s frame, with ``tangent``'s tangent stack ``K``
+        (``zero_padding=False``: the padding keeps the raw draw)."""
+        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape, zero_padding=zero_padding)
 
     def project(
             self,
@@ -1153,11 +1017,11 @@ class UniformManifoldGeometry:
     ) -> UT3Tangent:  # gauged tangent at v's frame (a DIFFERENT vector)
         """The gauge projection ``Pi``: raw cotangent -> Riemannian gradient (orthogonal gauge).
 
-        Orthogonally projects ``v``'s variations onto the gauged tangent space (conditions (47)-(48),
-        Appendix A.3). Represents a DIFFERENT tangent vector than ``v`` -- the map that turns a bare adjoint
-        ``J^T r`` into the Riemannian gradient. For the vector-preserving fix see :py:meth:`project_oblique`.
-        **Safe mode** requires ``v``'s frame orthogonal (raises otherwise; skipped under ``safety.unsafe()`` /
-        a jax trace)."""
+        Orthogonally projects ``v``'s variations onto the gauged tangent space.
+        Represents a DIFFERENT tangent vector than ``v`` -- the map that turns a bare adjoint ``J^T c`` (with
+        ``c = M r``: the misfit's raw gradient) into the Riemannian gradient. For the vector-preserving fix see
+        :py:meth:`project_oblique`. **Safe mode** requires ``v``'s frame orthogonal (raises otherwise; skipped under
+        ``safety.unsafe()`` / a jax trace)."""
         _require_orthogonal_frame(v.frame, 'UniformManifoldGeometry.project')
         vd = utv_operations.utv_orthogonal_gauge_projection(v.frame.data, v.variations.data)
         return UT3Tangent(v.frame, _ut3variations_from_data(vd))
@@ -1227,8 +1091,8 @@ class UniformManifoldGeometry:
     ) -> ut3.UniformTuckerTensorTrain:  # retracted point on M, at p's frame ranks
         """Retract the step ``p`` to the manifold: shifted doubled-rank embedding, truncated to frame ranks.
 
-        Forms ``base point + p`` and truncates back to ``p``'s frame ranks via the implicit uniform T3-SVD
-        (Algorithm 10). The current point is carried by ``p.frame``, so no separate point argument is needed.
+        Forms ``base point + p`` and truncates back to ``p``'s frame ranks via the implicit uniform T3-SVD.
+        The current point is carried by ``p.frame``, so no separate point argument is needed.
         **Safe mode** requires ``p``'s frame orthogonal (raises otherwise; skipped under ``safety.unsafe()`` /
         a jax trace). ORTH only -- retract is gauge-invariant; minimal rank is a documented caveat."""
         _require_orthogonal_frame(p.frame, 'UniformManifoldGeometry.retract')
@@ -1318,26 +1182,36 @@ class UniformCorewiseGeometry:
 
     def randn(
             self,
-            frame:        ubv.UT3Frame,
-            stack_shape:  typ.Tuple[int, ...] = (),   # extra tangent stack K
+            frame:         ubv.UT3Frame,
+            stack_shape:   typ.Tuple[int, ...] = (),   # extra tangent stack K
+            zero_padding:  bool = True,                # False: the padding keeps the raw N(0, 1) draw
     ) -> UT3Tangent:  # raw random tangent at frame (ungauged)
         """Random tangent at ``frame``: raw i.i.d. ``N(0, 1)`` variation supercores (the natural corewise
-        Gaussian; no gauge projection). ``stack_shape`` is the extra outer tangent stack ``K``."""
-        return UT3Tangent(frame, _randn_variations_at(frame, stack_shape))
+        Gaussian; no gauge projection), at ``frame`` (the same object), with the padding zero (through
+        :py:meth:`project`; ``zero_padding=False`` keeps the raw draw there). ``stack_shape`` is the extra outer
+        tangent stack ``K``."""
+        raw = UT3Tangent(frame, _randn_variations_at(frame, stack_shape))
+        return self.project(raw) if zero_padding else raw
 
     def randn_like(
             self,
-            tangent:    UT3Tangent,
+            tangent:       UT3Tangent,
+            zero_padding:  bool = True,  # False: the padding keeps the raw N(0, 1) draw
     ) -> UT3Tangent:  # raw random tangent at tangent's frame
-        """A raw random tangent at ``tangent``'s frame, with ``tangent``'s tangent stack ``K``."""
-        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape)
+        """A raw random tangent at ``tangent``'s frame, with ``tangent``'s tangent stack ``K``
+        (``zero_padding=False``: the padding keeps the raw draw)."""
+        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape, zero_padding=zero_padding)
 
     def project(
             self,
             v:  UT3Tangent,
-    ) -> UT3Tangent:  # v unchanged (no gauge on the core parameter space)
-        """The identity: the core parameter space is Euclidean, with no gauge projection."""
-        return v
+    ) -> UT3Tangent:  # at v's frame (the same object), v's variations, masked
+        """The identity: the core parameter space is Euclidean, with no gauge projection. The returned tangent
+        carries ``v``'s frame (the same object, so it stays in ``v``'s tangent space) and new variations: ``v``'s
+        real slots, masked."""
+        vd = v.variations.data
+        selected = common._select_real_slots(ufv_masking.ufv_apply_variations_masks, vd[:2], vd[2:])
+        return UT3Tangent(v.frame, _ut3variations_from_data(selected + tuple(vd[2:])))
 
     def inner(
             self,
@@ -1367,7 +1241,7 @@ class UniformCorewiseGeometry:
 
         Recovers the point ``(B, G)`` from ``p.frame`` (which :py:meth:`frame` built as ``(B, G, G, G)``) and
         adds the variations. ``p`` must be a corewise tangent (a frame from :py:meth:`frame`). See
-        :py:func:`~t3toolbox.backend.utv_operations.utv_corewise_retract`."""
+        :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_retract`."""
         return _ut3_from_data(utv_operations.utv_corewise_retract(p.frame.data, p.variations.data))
 
 

@@ -1,0 +1,42 @@
+    def test_entries_methods(self):
+        '''The six entries methods given one index array ``(d,) + W``, against the ragged layer at ``tuple(index)``,
+        and the values against the dense tensor.'''
+        rng = np.random.default_rng(5)
+        for W in ((), (3,), (2, 3)):
+            for C, N in (((), None), ((2,), None), ((), 8)):
+                x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
+                ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=N) if N else ut3.UniformTuckerTensorTrain.from_t3(x)
+                index = np.stack([rng.integers(0, n, size=W) for n in x.shape])
+                label = (repr(W), repr(C), repr(N))
+                with self.subTest(case=label, method='entries'):
+                    z = ux.entries(index)
+                    self.assertTrue(close(z, x.entries(tuple(index))))
+                    dense = x.to_dense()
+                    want = dense[tuple(index)] if C == () else np.moveaxis(dense[(slice(None),) + tuple(index)], 0, -1)
+                    self.assertTrue(close(z, want))
+                c = rng.standard_normal(W + C)
+                with self.subTest(case=label, method='entries_corewise_transpose'):
+                    self.blocks_equal(ux.entries_corewise_transpose(index, c),
+                                      x.entries_corewise_transpose(tuple(index), c), x)
+                dx = t3.TuckerTensorTrain.randn(x.shape, x.tucker_ranks, x.tt_ranks, stack_shape=C)
+                ud = ut3.UniformTuckerTensorTrain.from_t3(dx, N=ux.N)
+                dirs_u, dirs_r = (ud.data[0], ud.data[1]), dx.data
+                with self.subTest(case=label, method='entries_corewise_tangent'):
+                    self.assertTrue(close(ux.entries_corewise_tangent(index, dirs_u),
+                                          x.entries_corewise_tangent(tuple(index), dirs_r)))
+                with self.subTest(case=label, method='entries_corewise_hessian'):
+                    self.blocks_equal(ux.entries_corewise_hessian(index, c, dirs_u),
+                                      x.entries_corewise_hessian(tuple(index), c, dirs_r), x)
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(ut3.UniformTuckerTensorTrain.from_t3(x, N=7)))
+        vr = v.to_t3tangent()
+        index = np.stack([rng.integers(0, n, size=(4,)) for n in x.shape])
+        with self.subTest(method='UT3Tangent.entries'):
+            self.assertTrue(close(v.entries(index), vr.entries(tuple(index))))
+            self.assertTrue(close(v.entries(index), v.to_dense()[tuple(index)]))
+        c = rng.standard_normal(4)
+        with self.subTest(method='UT3Tangent.entries_transpose'):
+            got = ut3m.UT3Tangent.entries_transpose(v.frame, index, c)
+            want = t3m.T3Tangent.entries_transpose(vr.frame, tuple(index), c)
+            self.assertTrue(close(got.to_dense(), want.to_dense()))
+

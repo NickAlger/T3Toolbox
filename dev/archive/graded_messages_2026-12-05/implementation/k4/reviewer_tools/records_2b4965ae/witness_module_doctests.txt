@@ -1,0 +1,105 @@
+records: 319 nodes; hook errors: 0
+auto-pack via BACK (K5)                                                    4 nodes in 4 files
+      DOCTEST t3toolbox.backend.data_preparation.ut3_unscale_coordinates failed=0
+      DOCTEST t3toolbox.backend.uniform_fitting.pack_batch failed=0
+      DOCTEST t3toolbox.backend.uniform_fitting.pack_sample failed=0
+      DOCTEST t3toolbox.backend.ut3_sampling.ut3_probe_corewise_hessian failed=0
+auto-pack via FRONT (K4)                                                   9 nodes in 9 files
+      DOCTEST t3toolbox.fitting.LocalModel failed=0
+      DOCTEST t3toolbox.optimizers.newton_cg failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.apply failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.probe failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.probe_transpose failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.apply failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.apply_corewise_transpose failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.unscale_coordinates failed=0
+auto-unpack via FRONT                                                      3 nodes in 3 files
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.probe failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.probe_transpose failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe failed=0
+engine-u given a sequence (via BACK)                                       1 nodes in 1 files
+      DOCTEST t3toolbox.backend.ut3_sampling.ut3_probe_corewise_hessian failed=0
+engine-u given a sequence (via FRONT)                                      6 nodes in 6 files
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.apply failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.probe failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.probe_transpose failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.apply failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.apply_corewise_transpose failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe failed=0
+prepare_batch packs a ragged batch for a uniform point                     2 nodes in 2 files
+      DOCTEST t3toolbox.fitting.LocalModel failed=0
+      DOCTEST t3toolbox.optimizers.newton_cg failed=0
+uniform method given a bare array                                          1 nodes in 1 files
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.apply_corewise_transpose failed=0
+uniform method given a sequence                                            9 nodes in 9 files
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.apply failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.entries failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.probe failed=0
+      DOCTEST t3toolbox.uniform_manifold.UT3Tangent.probe_transpose failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.apply failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.apply_corewise_transpose failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe failed=0
+      DOCTEST t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.unscale_coordinates failed=0
+by (site, detail, tier, entry):
+         2  ('as_index', 'ragged', 'FRONT', 'uniform_manifold:entries')
+         2  ('as_index', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:entries')
+         1  ('auto-pack', 'ragged', 'BACK', 'data_preparation:ut3_unscale_coordinates')
+         3  ('auto-pack', 'ragged', 'BACK', 'uniform_fitting:pack_batch')
+         1  ('auto-pack', 'ragged', 'BACK', 'uniform_fitting:pack_sample')
+         2  ('auto-pack', 'ragged', 'BACK', 'ut3_sampling:ut3_probe_corewise_hessian')
+         1  ('auto-pack', 'ragged', 'FRONT', 'fitting:local_model')
+         2  ('auto-pack', 'ragged', 'FRONT', 'optimizers:wrapper')
+         2  ('auto-pack', 'ragged', 'FRONT', 'uniform_manifold:apply')
+         4  ('auto-pack', 'ragged', 'FRONT', 'uniform_manifold:probe')
+         8  ('auto-pack', 'ragged', 'FRONT', 'uniform_manifold:probe_transpose')
+         2  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:apply')
+         4  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_transpose')
+         2  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         2  ('auto-pack', 'ragged', 'FRONT', 'uniform_tucker_tensor_train:unscale_coordinates')
+         2  ('auto-unpack', 'ut3_sampling.py', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         4  ('auto-unpack', 'utv_sampling.py', 'FRONT', 'uniform_manifold:probe')
+         3  ('back-batch', 'bopt.local_model tier=lib:__run form=ragged', 'none', '-')
+         4  ('back-batch', 'bopt.newton_cg tier=lib:__run form=ragged', 'none', '-')
+         3  ('back-batch', 'pack_batch tier=lib:__run form=ragged', 'none', '-')
+         4  ('back-batch', 'query tier=lib:__run form=ragged', 'none', '-')
+         2  ('check_sample', 'apply ragged', 'FRONT', 'uniform_manifold:apply')
+         2  ('check_sample', 'apply ragged', 'FRONT', 'uniform_tucker_tensor_train:apply')
+         4  ('check_sample', 'apply ragged', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_transpose')
+         2  ('check_sample', 'entries packed', 'FRONT', 'uniform_manifold:entries')
+         2  ('check_sample', 'entries packed', 'FRONT', 'uniform_tucker_tensor_train:entries')
+         4  ('check_sample', 'probe ragged', 'FRONT', 'uniform_manifold:probe')
+         4  ('check_sample', 'probe ragged', 'FRONT', 'uniform_manifold:probe_transpose')
+         2  ('check_sample', 'probe ragged', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         1  ('engine-u', 'apply sample=packed y=packed full=None', 'FRONT', 'fitting:local_model')
+        54  ('engine-u', 'apply sample=packed y=packed full=None', 'FRONT', 'optimizers:wrapper')
+         1  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'BACK', 'functools:__get__')
+         1  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:gn_hessian')
+         1  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'fitting:gn_quadratic')
+       196  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'optimizers:wrapper')
+         2  ('engine-u', 'apply sample=ragged y=None full=None', 'FRONT', 'uniform_manifold:apply')
+         2  ('engine-u', 'apply sample=ragged y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:apply')
+         4  ('engine-u', 'apply sample=ragged y=None full=None held=Jp:packed', 'FRONT', 'uniform_tucker_tensor_train:apply_corewise_transpose')
+         2  ('engine-u', 'entries sample=packed y=None full=None', 'FRONT', 'uniform_manifold:entries')
+         2  ('engine-u', 'entries sample=packed y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:entries')
+         1  ('engine-u', 'probe sample=packed y=None full=None', 'BACK', 'ut3_sampling:ut3_probe')
+         4  ('engine-u', 'probe sample=ragged y=None full=None', 'FRONT', 'uniform_manifold:probe')
+         2  ('engine-u', 'probe sample=ragged y=None full=None', 'FRONT', 'uniform_tucker_tensor_train:probe')
+         4  ('engine-u', 'probe sample=ragged y=None full=None held=Jp:packed', 'FRONT', 'uniform_manifold:probe_transpose')
+         1  ('engine-u', 'probe sample=ragged y=None full=None held=r:packed', 'BACK', 'ut3_sampling:ut3_probe_corewise_hessian')
+         4  ('front-batch', 'local_model tier=lib:__run x=TuckerTensorTrain', 'none', '-')
+         1  ('front-batch', 'local_model tier=lib:__run x=UniformTuckerTensorTrain', 'none', '-')
+         2  ('method', 'UT3Tangent.apply sample=ragged c=-', 'none', '-')
+         2  ('method', 'UT3Tangent.entries sample=ragged c=-', 'none', '-')
+         4  ('method', 'UT3Tangent.probe sample=ragged c=-', 'none', '-')
+         4  ('method', 'UT3Tangent.probe_transpose sample=ragged c=ragged', 'none', '-')
+         2  ('method', 'UniformTuckerTensorTrain.apply sample=ragged c=-', 'none', '-')
+         4  ('method', 'UniformTuckerTensorTrain.apply_corewise_transpose sample=ragged c=packed', 'none', '-')
+         2  ('method', 'UniformTuckerTensorTrain.entries sample=ragged c=-', 'none', '-')
+         2  ('method', 'UniformTuckerTensorTrain.probe sample=ragged c=-', 'none', '-')
+         2  ('method', 'UniformTuckerTensorTrain.unscale_coordinates sample=ragged c=-', 'none', '-')
+         4  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:__run', 'FRONT', 'fitting:local_model')
+        23  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:__run', 'FRONT', 'optimizers:wrapper')
+         1  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:__run', 'FRONT', 'fitting:local_model')
+         2  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:__run', 'FRONT', 'optimizers:wrapper')

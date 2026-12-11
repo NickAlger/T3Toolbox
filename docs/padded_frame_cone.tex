@@ -440,8 +440,8 @@ hint-free start, a different frame from \code{'zero'}'s (\code{fv_zero_point_fra
 \State $F_0\gets$ the geometry's \code{aligned_padded_frame} at $x_0$ from the zero tensor, with \code{project} $=$
 \code{_misfit_gradient_at} and hint $(\text{problem},r_0)$
 \State $g\gets$ \code{_misfit_gradient_at} at $F_0$; \Return $\ip{g}{g}_{F_0}^{1/2}$
-\Impl{\code{backend.optimizers._cone_reference}; the start after a rank increase (\code{padded_from=x_old}) is the
-same member call from $x_{\mathrm{old}}$ with the residual at $x_0$: \code{backend.optimizers.padded_start}.}
+\Impl{\code{backend.optimization.optimizers._cone_reference}; the start after a rank increase (\code{padded_from=x_old}) is the
+same member call from $x_{\mathrm{old}}$ with the residual at $x_0$: \code{backend.optimization.optimizers.padded_start}.}
 \end{algorithmic}
 \end{algorithm}
 

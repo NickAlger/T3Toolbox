@@ -1,0 +1,36 @@
+packing imports: ['t3toolbox.backend.common', 't3toolbox.backend.contractions']
+names taken from contractions: ['_read_order']
+importers of packing: ['t3toolbox.backend.fitting', 't3toolbox.backend.jets', 't3toolbox.backend.ut3_operations']
+backend graph acyclic: True 
+edges from a non-uniform module to a uniform one (30):
+   t3toolbox -> t3toolbox.uniform_frame_variations_format
+   t3toolbox -> t3toolbox.uniform_manifold
+   t3toolbox -> t3toolbox.uniform_tucker_tensor_train
+   t3toolbox.backend.data_preparation -> t3toolbox.backend.ut3_operations
+   t3toolbox.backend.fitting -> t3toolbox.backend.ut3_operations
+   t3toolbox.backend.fv_conversions -> t3toolbox.backend.ut3_orthogonalization
+   t3toolbox.backend.geometry -> t3toolbox.backend.ufv_conversions
+   t3toolbox.backend.geometry -> t3toolbox.backend.ufv_masking
+   t3toolbox.backend.geometry -> t3toolbox.backend.ufv_operations
+   t3toolbox.backend.geometry -> t3toolbox.backend.uniform_padded_frames
+   t3toolbox.backend.geometry -> t3toolbox.backend.ut3_linalg
+   t3toolbox.backend.geometry -> t3toolbox.backend.ut3_masking
+   t3toolbox.backend.geometry -> t3toolbox.backend.utv_operations
+   t3toolbox.backend.sampling_variables -> t3toolbox.backend.ut3_operations
+   t3toolbox.backend.sharing -> t3toolbox.backend.ufv_masking
+   t3toolbox.backend.sharing -> t3toolbox.backend.ut3_masking
+   t3toolbox.backend.tt_orthogonalization -> t3toolbox.backend.ut3_operations
+   t3toolbox.backend.tv_operations -> t3toolbox.backend.ut3_operations
+   t3toolbox.fitting -> t3toolbox.backend.ufv_conversions
+   t3toolbox.fitting -> t3toolbox.backend.uniform_fitting
+   t3toolbox.fitting -> t3toolbox.uniform_frame_variations_format
+   t3toolbox.fitting -> t3toolbox.uniform_manifold
+   t3toolbox.fitting -> t3toolbox.uniform_tucker_tensor_train
+   t3toolbox.optimizers -> t3toolbox.backend.uniform_fitting
+   t3toolbox.optimizers -> t3toolbox.backend.ut3_operations
+   t3toolbox.optimizers -> t3toolbox.uniform_tucker_tensor_train
+   t3toolbox.shared_geometry -> t3toolbox.backend.utv_operations
+   t3toolbox.shared_geometry -> t3toolbox.uniform_frame_variations_format
+   t3toolbox.shared_geometry -> t3toolbox.uniform_manifold
+   t3toolbox.shared_geometry -> t3toolbox.uniform_tucker_tensor_train
+RESULT: PASS

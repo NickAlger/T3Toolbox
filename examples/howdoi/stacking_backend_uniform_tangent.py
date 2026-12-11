@@ -1,0 +1,40 @@
+"""How do I work with stacked objects?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/stacking.html
+(source: docs/howdoi/stacking.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Uniform variations ---
+
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend.algebra import utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+
+np.random.seed(0)
+xs = t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
+point = t3t.UNIFORM_MANIFOLD.frame(xs)
+frame = point.data                                                         # stack C = (2,)
+u = t3t.UNIFORM_MANIFOLD.randn(point, stack_shape=(4,)).variations.data   # stack K + C = (4, 2)
+
+
+def dense(frame, u):
+    return ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
+
+
+U = dense(frame, u)
+print(frame[0].shape[1:-2], u[0].shape[1:-2], U.shape)
+
+uu = utv_operations.utv_unstack_tangent_stack(frame, u)
+print(len(uu), np.allclose(dense(frame, utv_operations.utv_stack_tangent_stack(uu)), U))
+
+ff = utv_operations.utv_unstack_frame_stack(frame, u)
+frame_1, u_1 = ff[1]
+print(len(ff), np.allclose(dense(frame_1, u_1), U[:, 1]))
+print(np.allclose(dense(*utv_operations.utv_stack_frame_stack(ff)), U))
+
+s = utv_operations.utv_sum_tangent_stack(u, 1)  # sum over K, which has 1 axis
+print(np.allclose(dense(frame, s), U.sum(axis=0)))
+print(np.allclose(utv_operations.utv_corewise_inner(u, u, 2), np.einsum('kcijl,kcijl->kc', U, U)))

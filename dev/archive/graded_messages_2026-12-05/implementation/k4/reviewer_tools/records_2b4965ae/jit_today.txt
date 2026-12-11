@@ -1,0 +1,2 @@
+ok   1. bare arrays, same shape: one trace (the counter works)              traces=1
+the rest: N/A without PackedVectors

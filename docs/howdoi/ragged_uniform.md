@@ -1,0 +1,628 @@
+# How do I convert between ragged and uniform representations?
+
+[← All "How do I ...?" pages](index.md)
+
+Every ragged object has a uniform twin, and each pair converts both ways:
+`UniformTuckerTensorTrain.from_t3(x)` pads the cores of a T3 to one size and stacks them into two
+supercores, and `ux.to_t3()` takes them apart again. Frames, variations, tangent vectors and weights
+have the same pair of methods. Conversion never changes the tensor.
+
+A ragged object (the default) is tuples of cores whose shapes differ from core to core. A uniform
+object holds the same cores zero-padded to common sizes and stacked along a leading axis, plus
+boolean **rank masks** that mark which slots are real. That layout suits `jit` and GPUs. Uniform
+operations compute exactly what the ragged ones do on the real slots
+([the uniform equivalence contract](../uniform_equivalence_contract.md)), so convert at the
+boundary of your jitted code and convert back for what only the ragged layer has.
+
+**Frontend**: methods on the uniform classes.
+
+| Object | Ragged → uniform | Uniform → ragged |
+|---|---|---|
+| T3, [stacked T3](#stacked-tucker-tensor-trains) | [`UniformTuckerTensorTrain.from_t3(x)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) | [`ux.to_t3()`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3) |
+| [Tangent vector](#tangent-vectors) | [`UT3Tangent.from_t3tangent(u)`](#t3toolbox.uniform_manifold.UT3Tangent.from_t3tangent) | [`uu.to_t3tangent()`](#t3toolbox.uniform_manifold.UT3Tangent.to_t3tangent) |
+| [Frame](#frames-and-variations) | [`UT3Frame.from_t3frame(f)`](#t3toolbox.uniform_frame_variations_format.UT3Frame.from_t3frame) | [`uf.to_t3frame()`](#t3toolbox.uniform_frame_variations_format.UT3Frame.to_t3frame) |
+| [Variations](#frames-and-variations) | [`UT3Variations.from_t3variations(v)`](#t3toolbox.uniform_frame_variations_format.UT3Variations.from_t3variations) | [`uv.to_t3variations()`](#t3toolbox.uniform_frame_variations_format.UT3Variations.to_t3variations) |
+| [Weights](#weights) | [`UT3Weights.from_t3weights(w)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights) | [`uw.to_t3weights()`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.to_t3weights) |
+| [Frame weights](#weights) | [`UT3FrameWeights.from_t3frameweights(w)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_t3frameweights) | [`uw.to_t3frameweights()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.to_t3frameweights) |
+
+**Backend**: functions on the raw data (`.data`), run in
+[Backend: Tucker tensor trains](#backend-tucker-tensor-trains) and
+[Backend: tangent vectors and weights](#backend-tangent-vectors-and-weights).
+
+| Raw data of a | Ragged → uniform | Uniform → ragged |
+|---|---|---|
+| T3, stacked T3 | [`t3_to_ut3(x)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) | [`ut3_to_t3(ux)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3) |
+| tangent vector | frame and variations separately | frame and variations separately |
+| frame | [`t3frame_to_ut3frame(f)`](#t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame) | [`ut3frame_to_t3frame(uf)`](#t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame) |
+| variations | [`t3variations_to_ut3variations(v)`](#t3toolbox.backend.algebra.ufv_conversions.t3variations_to_ut3variations) | [`ut3variations_to_t3variations(uv)`](#t3toolbox.backend.algebra.ufv_conversions.ut3variations_to_t3variations) |
+| weights | [`t3weights_to_ut3weights(w)`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights) | [`ut3weights_to_t3weights(uw)`](#t3toolbox.backend.algebra.ut3_conversions.ut3weights_to_t3weights) |
+| frame weights | [`t3frameweights_to_ut3frameweights(w)`](#t3toolbox.backend.algebra.ufv_conversions.t3frameweights_to_ut3frameweights) | [`ut3frameweights_to_t3frameweights(uw)`](#t3toolbox.backend.algebra.ufv_conversions.ut3frameweights_to_t3frameweights) |
+
+Every `to_...` method returns one object for an unstacked input and a nested tuple of unstacked
+objects for a stacked one ([why](#stacked-tucker-tensor-trains)). Every `from_...` method takes
+optional padded sizes; the defaults pad to the largest real size.
+
+## Tucker tensor trains
+
+Complete program: [ragged_uniform_t3.py](../../examples/howdoi/ragged_uniform_t3.py)
+
+[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3) and
+[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3) are exact
+inverses. The round trip returns the same cores, bit for bit:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # shape, Tucker ranks, TT ranks
+X = x.to_dense()
+
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+print(ux)
+print(np.allclose(ux.to_dense(), X))
+
+y = ux.to_t3()
+print(all(np.array_equal(a, b) for a, b in zip(x.data[0] + x.data[1], y.data[0] + y.data[1])))
+```
+
+```text
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
+True
+True
+```
+
+The uniform T3 holds two supercores, [`tucker_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_supercore) and
+[`tt_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_supercore), with the core index first. The padded sizes are `N` for the
+modes, `n` for the Tucker ranks and `r` for the TT ranks; the real mode sizes stay in `shape`:
+
+```python
+print(ux.tucker_supercore.shape)  # (d, n, N)
+print(ux.tt_supercore.shape)      # (d, r, n, r)
+print(ux.shape, ux.N, ux.n, ux.r)
+```
+
+```text
+(3, 5, 12)
+(3, 3, 5, 3)
+(10, 11, 12) 12 5 3
+```
+
+The ranks are read off the [`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks), so on the uniform side they are integer arrays rather than tuples.
+Each mask row marks the real slots of one edge:
+
+```python
+print(x.tucker_ranks, x.tt_ranks)    # ragged: tuples
+print(ux.tucker_ranks, ux.tt_ranks)  # uniform: arrays, from the masks
+print(ux.masks.tucker_edge_mask.astype(int))
+```
+
+```text
+(3, 5, 2) (1, 3, 2, 1)
+[3 5 2] [1 3 2 1]
+[[1 1 1 0 0]
+ [1 1 1 1 1]
+ [1 1 0 0 0]]
+```
+
+### Choose the padded sizes
+
+Pass `N`, `n` or `r` to pad wider than the default. The tensor and its ranks do not change; only
+the padding grows:
+
+```python
+uz = t3t.UniformTuckerTensorTrain.from_t3(x, N=16, n=8, r=6)
+print(uz)
+print(uz.tucker_ranks, uz.tt_ranks)
+print(np.allclose(uz.to_dense(), X))
+```
+
+```text
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=16, n=8, r=6)
+[3 5 2] [1 3 2 1]
+True
+```
+
+You set them when two uniform objects must share a layout. Stacking uniform T3s needs equal `N`,
+`n` and `r` ([below](#stacked-tucker-tensor-trains)); `+` needs equal `N` (it adds the padded ranks
+itself). Room above the real ranks also lets an algorithm raise the ranks later without changing
+array shapes, so the grown T3 still stacks with the old layout. A jitted function still recompiles:
+the ranks are compiled in, not only the padded sizes ([what recompiles](numpy_jax.md#uniform-objects-under-jit)).
+
+```python
+try:
+    ux + uz
+except ValueError as e:
+    print('ValueError:', e)
+```
+
+```text
+ValueError: Cannot add UniformTuckerTensorTrains with different padded mode widths N: 12 vs 16 (the same shape padded differently -- re-pad one operand with from_t3(..., N=16)).
+```
+
+[Uniform masks vs ranks](../uniform_masks_vs_ranks.md) explains how the masks behave under `+`.
+
+### Boundary TT ranks
+
+By default `from_t3` first sums the boundary TT ranks down to 1 (`squash_tails=True`). The tensor is
+the same, but then the cores that come back differ from the ones that went in. Pass
+`squash_tails=False` to keep them:
+
+```python
+w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 3))  # boundary TT ranks 2 and 3
+W = w.to_dense()
+
+w1 = t3t.UniformTuckerTensorTrain.from_t3(w).to_t3()
+w2 = t3t.UniformTuckerTensorTrain.from_t3(w, squash_tails=False).to_t3()
+print(w1.tt_ranks, np.allclose(w1.to_dense(), W))
+print(w2.tt_ranks, np.allclose(w2.to_dense(), W))
+```
+
+```text
+(1, 3, 2, 1) True
+(2, 3, 2, 3) True
+```
+
+## Stacked Tucker tensor trains
+
+Complete program: [ragged_uniform_stacked.py](../../examples/howdoi/ragged_uniform_stacked.py)
+
+A stacked T3 converts the same way, and the stack axes go after the core index. The ranks become
+one column per stack element. `to_t3` returns a tuple of unstacked T3s;
+[`TuckerTensorTrain.stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) puts them back
+into one:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+
+uxs = t3t.UniformTuckerTensorTrain.from_t3(xs)
+print(uxs)
+print(uxs.tucker_supercore.shape, uxs.tucker_ranks.shape)
+
+tree = uxs.to_t3()
+print(type(tree).__name__, len(tree), tree[0].stack_shape)
+print(np.allclose(t3t.TuckerTensorTrain.stack(tree).to_dense(), xs.to_dense()))
+```
+
+```text
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(4,))
+(3, 4, 5, 12) (3, 4)
+tuple 4 ()
+True
+```
+
+The tuple is there because a uniform stack can hold T3s of **different ranks**, which no ragged
+stacked T3 can ([more](stacking.md#ranks-may-vary-across-a-uniform-stack)). Build one with
+[`UniformTuckerTensorTrain.stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack),
+after padding every element to the same sizes:
+
+```python
+a = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+b = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+ua = t3t.UniformTuckerTensorTrain.from_t3(a)
+ub = t3t.UniformTuckerTensorTrain.from_t3(b, n=ua.n, r=ua.r)  # pad b like a
+
+uab = t3t.UniformTuckerTensorTrain.stack((ua, ub))
+print(uab)
+print(uab.tucker_ranks)  # one column per element
+print([t.tucker_ranks for t in uab.to_t3()])
+```
+
+```text
+UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3, stack_shape=(2,))
+[[3 2]
+ [5 3]
+ [2 2]]
+[(3, 5, 2), (2, 3, 2)]
+```
+
+Padded differently, the two do not stack:
+
+```python
+try:
+    t3t.UniformTuckerTensorTrain.stack((ua, t3t.UniformTuckerTensorTrain.from_t3(b)))
+except ValueError:
+    print('stacking different padded sizes raises ValueError')
+```
+
+```text
+stacking different padded sizes raises ValueError
+```
+
+[Why uniform T3s let ranks vary across the stack](../uniform_ranks_and_varieties.md) gives the
+reasons, and [Batching and stacking](../batching_and_stacking.md) the stack axes.
+
+## Tangent vectors
+
+Complete program: [ragged_uniform_tangent.py](../../examples/howdoi/ragged_uniform_tangent.py)
+
+[`UT3Tangent.from_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.from_t3tangent) converts a
+tangent vector, its frame and its variations together, and
+[`to_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.to_t3tangent) converts back. The result is
+the same vector, still at the same point, so it adds to the original:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+u = t3t.MANIFOLD.randn(frame)  # a tangent vector at x
+U = u.to_dense()
+
+uu = t3t.UT3Tangent.from_t3tangent(u)
+print(uu.frame)
+print(np.allclose(uu.to_dense(), U), uu.is_gauged())
+
+back = uu.to_t3tangent()
+print(np.allclose((back + u).to_dense(), 2 * U))
+```
+
+```text
+UT3Frame(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
+True True
+True
+```
+
+A frame has four rank stores (down, up, left, right), so it has five padded sizes: `N`, `nD`, `nU`,
+`rL` and `rR`. `from_t3tangent` takes all five and pads the frame and the variations alike.
+[Frames and variations](../frame_variations.md) describes the four stores.
+
+The converted vector lives at the converted frame. A frame built from the uniform point instead
+spans the same tangent space but in a different basis, so the two do not mix. Draw further uniform
+vectors from [`uu.frame`](#t3toolbox.uniform_manifold.UT3Tangent.frame):
+
+```python
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+other = t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(ux))
+try:
+    uu + other
+except ValueError:
+    print('uu + other raises ValueError')
+
+v = t3t.UNIFORM_MANIFOLD.randn(uu.frame)
+print(np.allclose((uu + v).to_dense(), U + v.to_dense()))
+```
+
+```text
+uu + other raises ValueError
+True
+```
+
+A stack of tangent vectors comes back as a tuple of unstacked ones;
+[`T3Tangent.stack_tangents`](#t3toolbox.manifold.T3Tangent.stack_tangents) restacks them:
+
+```python
+us = t3t.MANIFOLD.randn(frame, stack_shape=(3,))  # 3 tangent vectors at x
+tree = t3t.UT3Tangent.from_t3tangent(us).to_t3tangent()
+print(len(tree), np.allclose(t3t.T3Tangent.stack_tangents(tree).to_dense(), us.to_dense()))
+```
+
+```text
+3 True
+```
+
+### Frames and variations
+
+The frame and the variations also convert on their own, with
+[`UT3Frame.from_t3frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.from_t3frame) and
+[`UT3Variations.from_t3variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.from_t3variations).
+They pair into a tangent vector when padded to the same sizes, which the defaults do here:
+
+```python
+uf = t3t.UT3Frame.from_t3frame(frame)
+uv = t3t.UT3Variations.from_t3variations(u.variations)
+print(uf)
+print(uv)
+print(np.allclose(t3t.UT3Tangent(uf, uv).to_dense(), U))
+print(type(uf.to_t3frame()).__name__, type(uv.to_t3variations()).__name__)
+```
+
+```text
+UT3Frame(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
+UT3Variations(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
+True
+T3Frame T3Variations
+```
+
+## Weights
+
+Complete program: [ragged_uniform_weights.py](../../examples/howdoi/ragged_uniform_weights.py)
+
+[`UT3Weights.from_t3weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights)
+converts edge weights on a T3. Uniform weights must carry the same masks as the T3 they weight, so
+pad them like it, with `n=ux.n, r=ux.r`:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
+    tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
+    tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
+)
+
+ux = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
+uw = t3t.UT3Weights.from_t3weights(weights, n=ux.n, r=ux.r)
+print(uw)
+print(uw.is_consistent_with(ux))
+print(np.isclose(t3t.ut3_weighted_norm(ux, uw), t3t.t3_weighted_norm(x, weights)))
+print(uw.to_t3weights().allclose(weights))
+```
+
+```text
+UT3Weights(d=3, n=8, r=6)
+True
+True
+True
+```
+
+With the default padding the weights fit only a T3 that is padded tightly too:
+
+```python
+print(t3t.UT3Weights.from_t3weights(weights).is_consistent_with(ux))
+```
+
+```text
+False
+```
+
+[`UT3FrameWeights.from_t3frameweights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_t3frameweights)
+converts a metric on tangent vectors. Pad it like the tangent's frame, with `nD`, `nU`, `rL`, `rR`
+(the defaults match a tightly padded frame, as here):
+
+```python
+frame_weights = t3t.T3FrameWeights.from_t3weights(weights)
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x))
+uu = t3t.UT3Tangent.from_t3tangent(u)
+
+ufw = t3t.UT3FrameWeights.from_t3frameweights(frame_weights)
+print(ufw)
+print(np.isclose(uu.weighted_norm(ufw), u.weighted_norm(frame_weights)))
+print(ufw.to_t3frameweights().allclose(frame_weights))
+```
+
+```text
+UT3FrameWeights(d=3, nD=5, nU=5, rL=3, rR=3)
+True
+True
+```
+
+[Edge weighting](../weighting.md) describes both kinds of weights, and
+[How do I weight a Tucker tensor train or a tangent vector?](weights.md) shows them in use.
+
+## Backend: Tucker tensor trains
+
+Complete program: [ragged_uniform_backend_t3.py](../../examples/howdoi/ragged_uniform_backend_t3.py)
+
+The frontend methods delegate to plain functions in
+[`t3toolbox.backend.algebra.ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions). The ragged raw data is
+`(tucker_cores, tt_cores)`; the uniform raw data is
+`(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`.
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) takes the same `N`, `n`, `r` and
+`squash_tails` as `from_t3`:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend.algebra import ut3_conversions
+from t3toolbox.backend.algebra.t3_conversions import t3_to_dense
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data
+X = t3_to_dense(x)
+
+ux = ut3_conversions.t3_to_ut3(x)
+tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask) = ux
+print(tucker_supercore.shape, tt_supercore.shape, shape)
+print(tucker_edge_mask.shape, tt_edge_mask.shape, tucker_edge_mask.dtype)
+print(np.allclose(ut3_conversions.ut3_to_dense(ux), X))
+
+tucker_cores, tt_cores = ut3_conversions.ut3_to_t3(ux)
+print([B.shape for B in tucker_cores], [G.shape for G in tt_cores])
+
+print(ut3_conversions.t3_to_ut3(x, N=16, n=8, r=6)[1].shape)
+```
+
+```text
+(3, 5, 12) (3, 3, 5, 3) (10, 11, 12)
+(3, 5) (4, 3) bool
+True
+[(3, 10), (5, 11), (2, 12)] [(1, 3, 3), (3, 5, 2), (2, 2, 1)]
+(3, 6, 8, 6)
+```
+
+A stacked T3 comes back as a tuple of unstacked core pairs:
+
+```python
+xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,)).data
+uxs = ut3_conversions.t3_to_ut3(xs)
+print(uxs[0].shape, uxs[3][0].shape)  # stack axes after the core index, in supercores and masks
+pairs = ut3_conversions.ut3_to_t3(uxs)
+print(len(pairs), [G.shape for G in pairs[0][1]])
+```
+
+```text
+(3, 4, 5, 12) (3, 4, 5)
+4 [(1, 3, 3), (3, 5, 2), (2, 2, 1)]
+```
+
+## Backend: tangent vectors and weights
+
+Complete program: [ragged_uniform_backend_tangent.py](../../examples/howdoi/ragged_uniform_backend_tangent.py)
+
+Frames, variations and frame weights convert with the functions in
+[`t3toolbox.backend.algebra.ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions). There is no backend
+function for a whole tangent vector: convert the frame and the variations separately, and pad the
+variations with the frame's sizes, as `from_t3tangent` does. The layouts are:
+
+- frame: `(down, up, left, right)` cores ↔ `(down, up, left, right, shape, masks)`, four supercores
+  of shapes `(d, nD, N)`, `(d, rL, nU, rR)`, `(d, rL, nD, rL)`, `(d, rR, nD, rR)`, and four masks;
+- variations: `(tucker_variations, tt_variations)` ↔ `(tucker_variations, tt_variations, shape, masks)`,
+  two supercores of shapes `(d, nU, N)`, `(d, rL, nD, rR)`, and four masks.
+
+```python
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend.algebra import tv_operations, ufv_conversions, ut3_conversions, utv_operations
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+point = t3t.MANIFOLD.frame(x)
+frame = point.data                             # (down, up, left, right) cores
+u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations)
+U = tv_operations.tv_to_dense(frame, u)
+
+uframe = ufv_conversions.t3frame_to_ut3frame(frame)
+N, nD = uframe[0].shape[-1], uframe[0].shape[-2]
+rL, nU, rR = uframe[1].shape[-3:]
+uu = ufv_conversions.t3variations_to_ut3variations(u, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+print([s.shape for s in uframe[:4]])
+print([s.shape for s in uu[:2]])
+print(np.allclose(ut3_conversions.ut3_to_dense(utv_operations.utv_to_ut3(uframe, uu)), U))
+
+frame2 = ufv_conversions.ut3frame_to_t3frame(uframe)
+u2 = ufv_conversions.ut3variations_to_t3variations(uu)
+print(np.allclose(tv_operations.tv_to_dense(frame2, u2), U))
+```
+
+```text
+[(3, 5, 12), (3, 3, 5, 3), (3, 3, 5, 3), (3, 3, 5, 3)]
+[(3, 5, 12), (3, 3, 5, 3)]
+True
+True
+```
+
+Weights have no `shape`. Uniform weights are `(tucker_weights, tt_weights, masks)` and uniform
+frame weights `(down, up, left, right, masks)`, one padded vector per edge:
+
+```python
+weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
+    tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
+    tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
+)
+w = weights.data                                                  # (tucker_weights, tt_weights)
+fw = t3t.T3FrameWeights.from_t3weights(weights).data              # (down, up, left, right)
+
+ux = ut3_conversions.t3_to_ut3(x.data)
+n, r = ux[1].shape[-2], ux[1].shape[-1]
+uw = ut3_conversions.t3weights_to_ut3weights(w, n=n, r=r)         # pad like the T3
+ufw = ufv_conversions.t3frameweights_to_ut3frameweights(fw, nD=nD, nU=nU, rL=rL, rR=rR)  # pad like the frame
+print([s.shape for s in uw[:2]], [s.shape for s in ufw[:4]])
+
+w2 = ut3_conversions.ut3weights_to_t3weights(uw)
+fw2 = ufv_conversions.ut3frameweights_to_t3frameweights(ufw)
+print(t3t.T3Weights(*w2).allclose(weights), t3t.T3FrameWeights(*fw2).allclose(t3t.T3FrameWeights(*fw)))
+```
+
+```text
+[(3, 5), (4, 3)] [(3, 5), (3, 5), (3, 3), (3, 3)]
+True True
+```
+
+## See also
+
+- [How do I do arithmetic with Tucker tensor trains?](arithmetic.md): what the uniform layer computes without converting.
+- [How do I work with stacked objects?](stacking.md#stacked-uniform-tucker-tensor-trains): uniform stacks, and ranks that vary across them.
+- [How do I work with tangent vectors?](tangent_vectors.md#uniform-tangent-vectors): uniform tangent vectors.
+- [How do I weight a Tucker tensor train or a tangent vector?](weights.md#uniform-objects): uniform weights.
+- [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md#uniform-objects-under-jit): uniform objects under jit.
+- [The uniform equivalence contract](../uniform_equivalence_contract.md): what the uniform layer
+  promises.
+- [Uniform masks vs ranks](../uniform_masks_vs_ranks.md): how the masks behave.
+- [Why uniform T3s let ranks vary across the stack](../uniform_ranks_and_varieties.md).
+- [Why the core index leads the supercore](../uniform_supercore_layout.md): the supercore layout.
+- [Frames and variations](../frame_variations.md): the four rank stores of a frame.
+- [Edge weighting](../weighting.md): weights on both layers.
+- [All "How do I ...?" pages](index.md)
+
+## API reference
+
+Everything used on this page.
+
+[`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain):
+[`randn`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn),
+[`to_dense`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense),
+[`data`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data),
+[`tucker_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tucker_ranks),
+[`tt_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.tt_ranks),
+[`stack_shape`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack_shape),
+[`stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack)
+
+[`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
+[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
+[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
+[`to_dense`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_dense),
+[`tucker_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_supercore),
+[`tt_supercore`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_supercore),
+[`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks),
+[`shape`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.shape),
+[`N`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.N),
+[`n`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.n),
+[`r`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.r),
+[`tucker_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tucker_ranks),
+[`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks),
+[`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack),
+[`+`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__add__);
+the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
+
+[`T3Tangent`](#t3toolbox.manifold.T3Tangent):
+[`variations`](#t3toolbox.manifold.T3Tangent.variations),
+[`stack_tangents`](#t3toolbox.manifold.T3Tangent.stack_tangents),
+[`weighted_norm`](#t3toolbox.manifold.T3Tangent.weighted_norm).
+[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
+[`from_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.from_t3tangent),
+[`to_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.to_t3tangent),
+[`frame`](#t3toolbox.uniform_manifold.UT3Tangent.frame),
+[`is_gauged`](#t3toolbox.uniform_manifold.UT3Tangent.is_gauged),
+[`weighted_norm`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_norm)
+
+[`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame):
+[`from_t3frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.from_t3frame),
+[`to_t3frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.to_t3frame).
+[`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations):
+[`from_t3variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.from_t3variations),
+[`to_t3variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.to_t3variations).
+Geometries: [`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
+[`UNIFORM_MANIFOLD.frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
+[`UNIFORM_MANIFOLD.randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn)
+
+Weights. [`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights):
+[`allclose`](#t3toolbox.tucker_tensor_train.T3Weights.allclose);
+[`t3_weighted_norm`](#t3toolbox.tucker_tensor_train.t3_weighted_norm).
+[`UT3Weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights):
+[`from_t3weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights),
+[`to_t3weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.to_t3weights),
+[`is_consistent_with`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.is_consistent_with);
+[`ut3_weighted_norm`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_norm).
+[`T3FrameWeights`](#t3toolbox.frame_variations_format.T3FrameWeights):
+[`from_t3weights`](#t3toolbox.frame_variations_format.T3FrameWeights.from_t3weights),
+[`allclose`](#t3toolbox.frame_variations_format.T3FrameWeights.allclose).
+[`UT3FrameWeights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights):
+[`from_t3frameweights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_t3frameweights),
+[`to_t3frameweights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.to_t3frameweights)
+
+Backend. [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense),
+[`t3weights_to_ut3weights`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights),
+[`ut3weights_to_t3weights`](#t3toolbox.backend.algebra.ut3_conversions.ut3weights_to_t3weights).
+[`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions):
+[`t3frame_to_ut3frame`](#t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame),
+[`ut3frame_to_t3frame`](#t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame),
+[`t3variations_to_ut3variations`](#t3toolbox.backend.algebra.ufv_conversions.t3variations_to_ut3variations),
+[`ut3variations_to_t3variations`](#t3toolbox.backend.algebra.ufv_conversions.ut3variations_to_t3variations),
+[`t3frameweights_to_ut3frameweights`](#t3toolbox.backend.algebra.ufv_conversions.t3frameweights_to_ut3frameweights),
+[`ut3frameweights_to_t3frameweights`](#t3toolbox.backend.algebra.ufv_conversions.ut3frameweights_to_t3frameweights).
+Checks: [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
+[`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense),
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)

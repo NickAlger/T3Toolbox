@@ -1,0 +1,23 @@
+{
+ "R1 ut3_operations.pack_vectors(ragged, 7)": "RAN ndarray (3, 3, 7):c7b0ea36a5",
+ "R2 ut3_operations.unpack_vectors(packed, shape)": "RAN tuple ((3, 4):f7faadda6a,(3, 5):050a8cf5e0,(3, 6):1434c768ac)",
+ "R3 ut3_operations.is_packed(ragged)": "RAN bool bool:False",
+ "R4 ut3_operations.is_packed(packed)": "RAN bool bool:True",
+ "R5 ut3_operations.pack_if_ragged(ragged, 7)": "RAN ndarray (3, 3, 7):c7b0ea36a5",
+ "R6 ut3_operations.pack_if_ragged(packed) is packed": "RAN bool bool:True",
+ "R7 uniform_fitting.pack_sample(2026.5.0 form: name, sample, N)": "RAISED TypeError: pack_sample() missing 1 required positional argument: 'N'",
+ "R8 ut3_entries(data, index array)": "RAN ndarray (3,):b6fb4e81f9",
+ "R9 ut3_entries(data, tuple(index))": "RAN ndarray (3,):b6fb4e81f9",
+ "R10 ut3_entries(data, index.tolist())": "RAN ndarray (3,):b6fb4e81f9",
+ "R11 ut3_full_sum(data)": "RAN float64 ():c678d847da",
+ "R20 ut3_probe(ww ragged, data) [2026.5.0 order]": "RAISED ValueError: sampling_variables: a ragged frame has four stores (D, U, L, R), or a corewise point two (B, G); a uniform fra",
+ "R21 ut3_probe(packed, data) [2026.5.0 order]": "RAISED ValueError: sampling_variables: the frame is a tuple of stores; got a ndarray",
+ "R22 ut3_apply(data, ww ragged) [2026.5.0 order]": "RAN ndarray (3,):661a6b83d5",
+ "R23 ut3_apply(data, packed) [2026.5.0 order]": "RAN ndarray (3,):661a6b83d5",
+ "R24 ut3_apply(data, ragged members all of width N=7) [silent width?]": "RAN ndarray (3,):7ae893cb38",
+ "R25 ut3_probe_corewise_transpose(ragged c, ww, data) [2026.5.0 order]": "RAISED TypeError: pack_vectors: vectors[2] is one array (numpy or jax); got a tuple",
+ "B1 ut3_probe(x, ww ragged) [branch]": "RAN tuple ((3, 4):4fcfedd43c,(3, 5):7da6832b52,(3, 6):d422b0577c)",
+ "B2 ut3_probe(x, packed) [branch]": "RAN ndarray (3, 3, 7):58faff7206",
+ "B3 ut3_apply(x, ragged of width N) [branch; masked silently]": "RAN ndarray (3,):7ae893cb38",
+ "B4 ut3_probe(x, ragged of width N) [branch; masked silently]": "RAN tuple ((3, 4):55c7772fea,(3, 5):13cc23d48d,(3, 6):683c5c3b01)"
+}

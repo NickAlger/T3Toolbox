@@ -1,0 +1,20 @@
+fit_hilbert_from_apply_derivatives                   NUMBERS EQUAL (only timing lines differ)
+fit_hilbert_from_apply_derivatives_flat              NUMBERS EQUAL (only timing lines differ)
+fit_hilbert_from_apply_derivatives_topt              NUMBERS EQUAL (only timing lines differ)
+fit_hilbert_from_entries_lbfgs                       NUMBERS EQUAL (only timing lines differ)
+fit_hilbert_from_probes_adam                         NUMBERS EQUAL (only timing lines differ)
+fit_hilbert_from_probes_optax                        NUMBERS EQUAL (only timing lines differ)
+fit_hilbert_regularized                              IDENTICAL (33 lines)
+fit_hilbert_tensor_newton_cg                         IDENTICAL (18 lines)
+fit_hilbert_uniform_newton_cg                        IDENTICAL (18 lines)
+fit_hilbert_uniform_probe_derivatives_newton_cg      IDENTICAL (15 lines)
+fit_per_mode_weight_probes                           IDENTICAL (24 lines)
+fit_probe_display                                    DIFFERS (78 vs 78 lines)
+    - iter  4 | obj 2.806e+02  ‖g‖ 4.39e+01 (8.8e-01·g₀) | CG 2/200 tol 2.2e+01 resid 4.7e+00 ✓ | ls 0 α 1.00e+00 ‖Δx‖/‖x‖ 1.7e-01 | Δf -2.77e+02 ρ 1.00 | 0
+    + iter  4 | obj 2.806e+02  ‖g‖ 4.39e+01 (8.8e-01·g₀) | CG 2/200 tol 2.2e+01 resid 4.7e+00 ✓ | ls 0 α 1.00e+00 ‖Δx‖/‖x‖ 1.7e-01 | Δf -2.77e+02 ρ 1.00 | 0
+      (numbers: 14 vs 14, largest relative difference 3.33e-01)
+    - iter  5 | obj 3.780e+00  ‖g‖ 4.83e+00 (9.7e-02·g₀) | CG 2/200 tol 1.5e+00 resid 8.6e-01 ✓ | ls 0 α 1.00e+00 ‖Δx‖/‖x‖ 1.8e-02 | Δf -3.68e+00 ρ 1.00 | 0
+    + iter  5 | obj 3.780e+00  ‖g‖ 4.83e+00 (9.7e-02·g₀) | CG 2/200 tol 1.5e+00 resid 8.6e-01 ✓ | ls 0 α 1.00e+00 ‖Δx‖/‖x‖ 1.8e-02 | Δf -3.68e+00 ρ 1.00 | 0
+      (numbers: 14 vs 14, largest relative difference 3.33e-01)
+fit_shared_factors_jetted_probes                     IDENTICAL (34 lines)
+fit_varied_rank_tensor_newton_cg                     IDENTICAL (45 lines)

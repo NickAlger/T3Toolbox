@@ -1,0 +1,1 @@
+data_metric, part 2 against part 3: 144 arrays bitwise, dtype included

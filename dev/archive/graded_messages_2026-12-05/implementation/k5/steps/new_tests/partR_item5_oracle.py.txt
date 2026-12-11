@@ -1,0 +1,41 @@
+    def test_inf_and_nan_in_the_padding_reach_no_query(self):
+        """Every query of the oracle on a uniform point, ``f``, ``g``, ``y_block_sumsq`` and ``f_resolution``, with
+        ``inf``, ``-inf`` and ``nan`` in the padding of a packed ``y`` and full weight (the engine and the oracle's own
+        sums select, never multiply), and ``0`` beside ``inf`` (a product there would be ``0 * inf``): finite, equal
+        to the ragged query's (``g`` by its real blocks, its padding exactly ``0``), and no floating-point warning,
+        so nothing of the padding entered an arithmetic operation, before or after the metric. Both weights; ``C = ()``
+        and ``(2,)``; order ``(1,)``."""
+        import warnings
+        order, W = (1,), (3,)
+        for C in ((), (2,)):
+            x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
+            xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
+            full = z_shapes('probe', order, W, C)
+            y = [self.rng.standard_normal(s) for s in full]
+            w = [0.5 + self.rng.random(s) for s in full]
+            batch = LeastSquaresBatch('probe', order, sample_of('probe', self.rng, order, W), y,
+                                      block_weight=block_of('probe', self.rng, order), full_weight=w)
+            pb = pack_batch(batch, NPACK)
+            junk = {}
+            for name, fills in (('y', (np.inf, -np.inf, np.nan)), ('full_weight', (0.0, np.nan, np.inf))):
+                a = np.array(getattr(pb, name))
+                for i, N in enumerate(SHAPE):
+                    a[i, ..., N:] = fills[i % 3]                   # y inf where the full weight is 0: 0 * inf
+                junk[name] = a
+            want = ('f', 'g', 'y_block_sumsq', 'f_resolution')
+            ragged, _ = LeastSquaresOracle().query(x.data, batch, want)
+            with self.subTest(C=C):
+                with warnings.catch_warnings():
+                    warnings.simplefilter('error')              # a warning: junk entered an arithmetic operation
+                    got, _ = LeastSquaresOracle().query(xu.data, dc.replace(pb, **junk), want)
+                for label, a, b in (('f', got[0], ragged[0]), ('y_block_sumsq', got[2], ragged[2]),
+                                    ('f_resolution', got[3], ragged[3])):
+                    self.assertTrue(np.all(np.isfinite(a)), label)
+                    self.assertLess(relerr(a, b), 1e-12, label)
+                for blocks, refs, k in zip(got[1], ragged[1], (2, 3)):    # g: the Tucker blocks, the TT blocks
+                    for i, ref in enumerate(refs):
+                        block = np.array(blocks[i])
+                        real = (Ellipsis,) + tuple(slice(0, n) for n in np.shape(ref)[-k:])
+                        self.assertLess(relerr(block[real], ref), 1e-12)
+                        block[real] = 0
+                        self.assertTrue(np.all(block == 0))

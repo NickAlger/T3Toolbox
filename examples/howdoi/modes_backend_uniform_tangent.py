@@ -1,0 +1,26 @@
+"""How do I take some of the modes of a Tucker tensor train, reverse their order, or join two T3s?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/modes.html
+(source: docs/howdoi/modes.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Uniform frame and variations ---
+
+import numpy as np
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+
+np.random.seed(0)
+x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+frame, v0 = ufv_conversions.ut3_orthogonal_representations(x)
+g = (np.random.randn(*v0[0].shape), np.random.randn(*v0[1].shape)) + v0[2:]
+v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
+V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
+
+frame_r = ufv_operations.ufv_frame_reverse(frame)
+v_r = ufv_operations.ufv_variations_reverse(v)
+
+v_g = utv_operations.utv_oblique_gauge_projection(frame_r, v_r)
+print(utv_operations.utv_gauge_residual(frame_r, v_g) < 1e-12)
+print(np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame_r, v_g)), V.transpose(2, 1, 0)))

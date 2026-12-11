@@ -1,0 +1,45 @@
+=== rel
+newton_cg(G, 'probe', ww, y list, ux0)               OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'probe', ww, y packed array, ux0)       OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'apply', ww, y, ux0, val_sample=...)    OK UniformTuckerTensorTrain rel.err 1.018913e+00 norm 31.9166611155
+newton_cg(G, 'entries', (d,)+W array, y, ux0)        OK UniformTuckerTensorTrain rel.err 3.988942e-01 norm 38.8835576942
+newton_cg(G, 'probe_derivatives', (ww, pp), y, order=1) OK UniformTuckerTensorTrain rel.err 1.205834e-01 norm 43.1787383920
+gradient_descent(G, 'apply', ww, y, ux0)             OK UniformTuckerTensorTrain rel.err 7.851415e-01 norm 24.2618004781
+mc_sgd(G, 'apply', ww, y, ux0, rng, 20, draw=old)    OK UniformTuckerTensorTrain rel.err 8.191047e-01 norm 23.6356143512
+adam(UNIFORM_COREWISE, 'apply', ww, y, ux0, rng, 20) OK UniformTuckerTensorTrain rel.err 1.001875e+00 norm 1.6116830379
+newton_cg(G, 'probe', packed ww, y list, ux0)        OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'probe', packed ww, packed y, ux0)      OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'apply', packed ww, y, ux0, packed val_sample) OK UniformTuckerTensorTrain rel.err 1.018913e+00 norm 31.9166611155
+newton_cg(G, 'probe_derivatives', packed (ww, pp), order=1) OK UniformTuckerTensorTrain rel.err 1.205834e-01 norm 43.1787383920
+mc_sgd(G, 'apply', packed ww, y, ux0, draw=old packed) OK UniformTuckerTensorTrain rel.err 8.191047e-01 norm 23.6356143512
+newton_cg(G, 'apply', ww packed to N + 2 = 8, y, ux0) ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (3,2,6)->(3,newaxis,2,6) (3,60,8)->(3,60,newaxis,8) 
+=== base
+newton_cg(G, 'probe', ww, y list, ux0)               OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'probe', ww, y packed array, ux0)       OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'apply', ww, y, ux0, val_sample=...)    OK UniformTuckerTensorTrain rel.err 1.018913e+00 norm 31.9166611155
+newton_cg(G, 'entries', (d,)+W array, y, ux0)        OK UniformTuckerTensorTrain rel.err 3.988942e-01 norm 38.8835576942
+newton_cg(G, 'probe_derivatives', (ww, pp), y, order=1) OK UniformTuckerTensorTrain rel.err 1.205834e-01 norm 43.1787383920
+gradient_descent(G, 'apply', ww, y, ux0)             OK UniformTuckerTensorTrain rel.err 7.851415e-01 norm 24.2618004781
+mc_sgd(G, 'apply', ww, y, ux0, rng, 20, draw=old)    OK UniformTuckerTensorTrain rel.err 8.191047e-01 norm 23.6356143512
+adam(UNIFORM_COREWISE, 'apply', ww, y, ux0, rng, 20) OK UniformTuckerTensorTrain rel.err 1.001875e+00 norm 1.6116830372
+newton_cg(G, 'probe', packed ww, y list, ux0)        OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'probe', packed ww, packed y, ux0)      OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'apply', packed ww, y, ux0, packed val_sample) OK UniformTuckerTensorTrain rel.err 1.018913e+00 norm 31.9166611155
+newton_cg(G, 'probe_derivatives', packed (ww, pp), order=1) OK UniformTuckerTensorTrain rel.err 1.205834e-01 norm 43.1787383920
+mc_sgd(G, 'apply', packed ww, y, ux0, draw=old packed) OK UniformTuckerTensorTrain rel.err 8.191047e-01 norm 23.6356143512
+newton_cg(G, 'apply', ww packed to N + 2 = 8, y, ux0) ValueError: sampling_variables: the packed sample must have the frame's d and N: it has shape (3, 60, 8), where d = 3 and N = 6
+=== proto
+newton_cg(G, 'probe', ww, y list, ux0)               OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'probe', ww, y packed array, ux0)       OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'apply', ww, y, ux0, val_sample=...)    OK UniformTuckerTensorTrain rel.err 1.018913e+00 norm 31.9166611155
+newton_cg(G, 'entries', (d,)+W array, y, ux0)        OK UniformTuckerTensorTrain rel.err 3.988942e-01 norm 38.8835576942
+newton_cg(G, 'probe_derivatives', (ww, pp), y, order=1) OK UniformTuckerTensorTrain rel.err 1.205834e-01 norm 43.1787383920
+gradient_descent(G, 'apply', ww, y, ux0)             OK UniformTuckerTensorTrain rel.err 7.851415e-01 norm 24.2618004781
+mc_sgd(G, 'apply', ww, y, ux0, rng, 20, draw=old)    OK UniformTuckerTensorTrain rel.err 8.191047e-01 norm 23.6356143512
+adam(UNIFORM_COREWISE, 'apply', ww, y, ux0, rng, 20) OK UniformTuckerTensorTrain rel.err 1.001875e+00 norm 1.6116830372
+newton_cg(G, 'probe', packed ww, y list, ux0)        OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'probe', packed ww, packed y, ux0)      OK UniformTuckerTensorTrain rel.err 1.562520e-01 norm 39.0682426358
+newton_cg(G, 'apply', packed ww, y, ux0, packed val_sample) OK UniformTuckerTensorTrain rel.err 1.018913e+00 norm 31.9166611155
+newton_cg(G, 'probe_derivatives', packed (ww, pp), order=1) OK UniformTuckerTensorTrain rel.err 1.205834e-01 norm 43.1787383920
+mc_sgd(G, 'apply', packed ww, y, ux0, draw=old packed) OK UniformTuckerTensorTrain rel.err 8.191047e-01 norm 23.6356143512
+newton_cg(G, 'apply', ww packed to N + 2 = 8, y, ux0) ValueError: the old call form: the packed sample has the width 8, where the uniform point is padded to N = 6

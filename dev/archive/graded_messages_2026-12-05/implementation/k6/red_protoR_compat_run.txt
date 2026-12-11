@@ -1,0 +1,56 @@
+        def member(self, *args, timing=None, **kwargs):                 # names timing; None: not passed
+        def member(self, *args, timing=None, **kwargs):                 # names timing; None: not passed
+        def member(self, *args, timing=None, **kwargs):                 # names timing; None: not passed
+FAILED tests/test_data_preparation.py::TestEqualizing::test_the_block_norms_are_the_norms_of_the_blocks
+FAILED tests/test_jets.py::TestDerivativeData::test_the_dtype_is_kept_and_an_unknown_kind_raises
+SUBFAILED(name="'derivatives_to_taylor'") tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting
+FAILED tests/test_data_preparation.py::TestRescaleDirection::test_no_jets_entries_an_unknown_kind_and_an_integer_order_raise
+SUBFAILED(name="'taylor_to_derivatives'") tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting
+SUBFAILED(name="'data_block_norms'") tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting
+SUBFAILED(name="'rescale_direction'") tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting
+SUBFAILED(pattern="'one array per mode .*got a ndarray'") tests/test_data_preparation.py::TestRescaleCoordinates::test_check_coordinate_scales_passes_good_scales_and_raises_on_each_wrong_form
+SUBFAILED(pattern="'one array per mode .*got a ndarray'") tests/test_data_preparation.py::TestRescaleCoordinates::test_check_coordinate_scales_passes_good_scales_and_raises_on_each_wrong_form
+SUBFAILED(own="'rescale_coordinates'") tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting
+SUBFAILED(pattern="'scales\\\\[1\\\\] has a list'") tests/test_data_preparation.py::TestRescaleCoordinates::test_check_coordinate_scales_passes_good_scales_and_raises_on_each_wrong_form
+FAILED tests/test_data_preparation.py::TestRescaleCoordinates::test_entries_an_unknown_kind_and_an_integer_order_raise
+FAILED tests/test_data_preparation.py::TestRescaleCoordinates::test_the_backend_functions_do_not_check_scales
+SUBFAILED(kind="'probe'", order='()') tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+SUBFAILED(kind="'probe'", order='(2,)') tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+SUBFAILED(kind="'probe'", order='(1, 2)') tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+SUBFAILED(kind="'apply'", order='()') tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+SUBFAILED(kind="'apply'", order='(2,)') tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+SUBFAILED(kind="'apply'", order='(1, 2)') tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+FAILED tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+SUBFAILED(layout="'TuckerTensorTrain'") tests/test_data_preparation.py::TestRescaleCoordinates::test_the_methods_raise_on_scales_of_the_wrong_form
+FAILED tests/test_data_preparation.py::TestPublicNames::test_the_public_names_are_these_seven
+FAILED tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_a_stack_and_garbage_in_the_old_point
+SUBFAILED(layer="'ragged'", passes="'no pass'", old="'the old point'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'ragged'", passes="'no pass'", old="'the zero tensor'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'ragged'", passes="'one pass'", old="'the old point'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'ragged'", passes="'one pass'", old="'the zero tensor'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'ragged'", passes="'defaults'", old="'the old point'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'ragged'", passes="'defaults'", old="'the zero tensor'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'uniform'", passes="'no pass'", old="'the old point'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'uniform'", passes="'no pass'", old="'the zero tensor'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'uniform'", passes="'one pass'", old="'the old point'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'uniform'", passes="'one pass'", old="'the zero tensor'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'uniform'", passes="'defaults'", old="'the old point'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'uniform'", passes="'defaults'", old="'the zero tensor'") tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+SUBFAILED(layer="'ragged'", case="'two-colour, final pass'") tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+SUBFAILED(layer="'ragged'", case="'simultaneous'") tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+SUBFAILED(layer="'ragged'", case="'defaults'") tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+SUBFAILED(layer="'ragged'", case="'the zero tensor'") tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+SUBFAILED(layer="'uniform'", case="'two-colour, final pass'") tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+SUBFAILED(layer="'uniform'", case="'simultaneous'") tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+SUBFAILED(layer="'uniform'", case="'defaults'") tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+SUBFAILED(layer="'uniform'", case="'the zero tensor'") tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+FAILED tests/test_jax_absent.py::TestJaxAbsentPolicy::test_jets_the_checkers_and_data_preparation_run_without_jax
+SUBFAILED(member="'_FixedSignatureMember'") tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing
+SUBFAILED(member="'_KwargsMember'") tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing
+FAILED tests/test_jax_absent.py::TestJaxAbsentPolicy::test_requests_for_jax_run_on_numpy_with_a_warning
+SUBFAILED(member="'_UnreadableMember'") tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing
+SUBFAILED(call="'padded_start'") tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing
+SUBFAILED(call="'gradient_descent'") tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing
+SUBFAILED(call="'newton_cg'") tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing
+FAILED tests/test_import_graph.py::TestImportGraph::test_the_jet_and_preparation_modules_import_downward
+52 failed, 360 passed, 2 warnings, 9494 subtests passed in 110.14s (0:01:50)

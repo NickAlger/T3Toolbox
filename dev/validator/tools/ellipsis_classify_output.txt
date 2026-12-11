@@ -1,0 +1,98 @@
+Public functions flagged by the census: 79
+ category i : 40
+ category ii : 17
+ category iii : 19
+ category iv : 2
+ category n/a : 1
+ plus supplementary (broadcast without an einsum token): 4 -> iv
+ secondary iv argument on a function of another category: 10
+
+== category i
+  t3toolbox/uniform_tucker_tensor_train.py:1740  UT3Weights.from_ut3svd
+  t3toolbox/backend/fv_conversions.py:209  t3_orthogonal_representations
+  t3toolbox/backend/fv_operations.py:221  fv_frame_orthogonality_residual
+  t3toolbox/backend/fv_operations.py:1039  fv_concatenate_weights
+  t3toolbox/backend/geometry.py:1042  UniformManifoldGeometryOps.require_frame_structure
+  t3toolbox/backend/padded_frames.py:702  tv_align_padded_frame
+  t3toolbox/backend/sharing.py:561  fv_shared_frame_data
+  t3toolbox/backend/t3_conversions.py:151  t3_to_tensor_train
+  t3toolbox/backend/t3_linalg.py:226  t3_inner_product
+  t3toolbox/backend/t3_linalg.py:73  t3_add
+  t3toolbox/backend/t3_linalg.py:158  t3_sum_stack
+  t3toolbox/backend/t3_linalg.py:279  t3_mult
+  t3toolbox/backend/t3_linalg.py:382  t3m_inplace_fused
+  t3toolbox/backend/t3_operations.py:88  t3_absorb_tucker_into_tt
+  t3toolbox/backend/t3_operations.py:308  t3_sum
+  t3toolbox/backend/t3_operations.py:398  t3_concatenate_weights
+  t3toolbox/backend/t3_orthogonalization.py:324  t3_down_svd_tt_core
+  t3toolbox/backend/t3_orthogonalization.py:59  t3_orthogonality_residual
+  t3toolbox/backend/t3_orthogonalization.py:250  t3_left_svd_tt_core
+  t3toolbox/backend/t3_orthogonalization.py:292  t3_right_svd_tt_core
+  t3toolbox/backend/t3_svd.py:801  dense_t3svd
+  t3toolbox/backend/t3_svd.py:419  t3_share_tucker_factors
+  t3toolbox/backend/t3_svd.py:657  dense_ttsvd
+  t3toolbox/backend/tt_operations.py:43  tt_reverse
+  t3toolbox/backend/ufv_operations.py:609  ufv_lift_factors
+  t3toolbox/backend/ufv_operations.py:295  ufv_frame_orthogonality_residual
+  t3toolbox/backend/ufv_operations.py:857  ufv_concatenate_weights
+  t3toolbox/backend/uniform_padded_frames.py:217  ufv_padded_frame
+  t3toolbox/backend/uniform_padded_frames.py:698  utv_align_padded_frame
+  t3toolbox/backend/uniform_padded_frames.py:738  ufv_compact_frame
+  t3toolbox/backend/ut3_linalg.py:79  ut3_add
+  t3toolbox/backend/ut3_linalg.py:160  ut3_inner_product
+  t3toolbox/backend/ut3_masking.py:81  ut3_apply_masks
+  t3toolbox/backend/ut3_operations.py:95  ut3_squash_tails
+  t3toolbox/backend/ut3_operations.py:252  ut3_absorb_weights
+  t3toolbox/backend/ut3_operations.py:379  ut3_concatenate_weights
+  t3toolbox/backend/ut3_orthogonalization.py:55  ut3_orthogonality_residual
+  t3toolbox/backend/ut3_orthogonalization.py:224  ut3_up_orthogonalize_tt_cores
+  t3toolbox/backend/ut3_svd.py:116  ut3svd
+  t3toolbox/backend/ut3_svd.py:392  ut3svd_supercores
+
+== category ii
+  t3toolbox/backend/apply.py:123  t3_apply_ambient_transpose
+  t3toolbox/backend/fv_operations.py:992  fv_absorb_weights
+  t3toolbox/backend/probing.py:241  t3_probe_ambient_transpose
+  t3toolbox/backend/sharing.py:639  fv_share_tucker_variations  (+iv)
+  t3toolbox/backend/tt_operations.py:275  tt_zipper_tangent_left_to_right
+  t3toolbox/backend/tv_operations.py:296  tv_to_t3
+  t3toolbox/backend/tv_operations.py:130  tv_orthogonal_gauge_projection
+  t3toolbox/backend/tv_operations.py:188  tv_oblique_gauge_projection
+  t3toolbox/backend/tv_operations.py:423  tv_project_dense_onto_tangent_space
+  t3toolbox/backend/tv_operations.py:830  tv_gauge_residual  (+iv)
+  t3toolbox/backend/ufv_operations.py:744  ufv_absorb_weights
+  t3toolbox/backend/ufv_operations.py:788  ufv_weights_consistent
+  t3toolbox/backend/utv_operations.py:272  utv_to_ut3
+  t3toolbox/backend/utv_operations.py:465  utv_orthogonal_gauge_projection
+  t3toolbox/backend/utv_operations.py:512  utv_oblique_gauge_projection
+  t3toolbox/backend/utv_operations.py:555  utv_gauge_residual  (+iv)
+  t3toolbox/backend/utv_operations.py:596  utv_project_ut3_onto_tangent_space
+
+== category iii
+  t3toolbox/uniform_tucker_tensor_train.py:288  PackedVectors.allclose
+  t3toolbox/backend/common.py:835  prefix_mask
+  t3toolbox/backend/jets.py:1681  index_to_one_hot
+  t3toolbox/backend/linalg.py:203  truncated_svd
+  t3toolbox/backend/linalg.py:311  right_svd
+  t3toolbox/backend/linalg.py:350  up_svd
+  t3toolbox/backend/linalg.py:400  left_svd_pair
+  t3toolbox/backend/linalg.py:492  up_svd_pair
+  t3toolbox/backend/linalg.py:540  down_svd_pair
+  t3toolbox/backend/linalg.py:679  pad_safe_svd  (+iv)
+  t3toolbox/backend/linalg.py:778  filtered_reciprocal  (+iv)
+  t3toolbox/backend/linalg.py:826  damped_pseudo_inverse  (+iv)
+  t3toolbox/backend/linalg.py:934  pinned_completion  (+iv)
+  t3toolbox/backend/linalg.py:999  pinned_leading_columns
+  t3toolbox/backend/linalg.py:1065  pad_safe_pinned_completion  (+iv)
+  t3toolbox/backend/linalg.py:441  right_svd_pair
+  t3toolbox/backend/packing.py:370  unpack_vectors
+  t3toolbox/backend/ut3_orthogonalization.py:144  down_orthogonalize_tucker_supercores  (+iv)
+  t3toolbox/backend/ut3_orthogonalization.py:208  up_orthogonalize_tt_supercores  (+iv)
+
+== category iv
+  t3toolbox/backend/t3_operations.py:54  t3_broadcast_to_common_stack
+  t3toolbox/backend/t3_operations.py:356  t3_absorb_weights
+   t3_to_dense (backend/t3_conversions.py:38)
+   fv_to_t3 (backend/fv_conversions.py:44, returns a mixed-stack T3)
+   t3_kronecker_weights (backend/t3_operations.py:417-420, broadcast_shapes)
+   ut3_kronecker_weights (backend/ut3_operations.py:420-421)

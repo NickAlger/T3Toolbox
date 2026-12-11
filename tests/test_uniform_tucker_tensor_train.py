@@ -6,6 +6,7 @@ import unittest
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.backend.sampling.packing as packing
 
 np.random.seed(0)
 norm = np.linalg.norm
@@ -203,9 +204,9 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=ss)
                 ux = ut3.UniformTuckerTensorTrain.from_t3(x)
                 idx = [min(2, N - 1) for N in shape]
-                self.assertLessEqual(relerr(ux.entries(idx), x.entries(idx)), TOL)
+                self.assertLessEqual(relerr(ux.entries(packing.pack_index(idx)), x.entries(idx)), TOL)
                 idxm = [np.array([0, N // 2, N - 1]) for N in shape]
-                self.assertLessEqual(relerr(ux.entries(idxm), x.entries(idxm)), TOL)
+                self.assertLessEqual(relerr(ux.entries(packing.pack_index(idxm)), x.entries(idxm)), TOL)
 
     def test_apply_and_probe(self):
         # use the SAME vectors for uniform and ragged
@@ -216,8 +217,9 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                 d = len(shape)
                 for W in ((), (4,)):
                     vecs = [np.random.randn(*(W + (N,))) for N in shape]
-                    self.assertLessEqual(relerr(ux.apply(vecs), x.apply(vecs)), TOL)
-                    uzz, xzz = ux.probe(vecs), x.probe(vecs)
+                    pv = ut3.PackedVectors.pack(vecs, N=ux.N)
+                    self.assertLessEqual(relerr(ux.apply(pv), x.apply(vecs)), TOL)
+                    uzz, xzz = ux.probe(pv).unpack(), x.probe(vecs)
                     for i in range(d):
                         self.assertLessEqual(relerr(uzz[i], xzz[i]), TOL)
 
@@ -544,8 +546,8 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
     # ---- backend-only path: constructors/IO reproducible on raw .data ----
     def test_constructors_backend_only(self):
         # every constructor/IO frontend method is a thin wrapper over a ut3_constructors backend function
-        import t3toolbox.backend.ut3_constructors as bc
-        import t3toolbox.backend.ut3_conversions as conv
+        import t3toolbox.backend.algebra.ut3_constructors as bc
+        import t3toolbox.backend.algebra.ut3_conversions as conv
         z = bc.ut3_zeros((5, 6, 7), (3, 4, 2), (1, 3, 2, 1))
         self.assertEqual(float(norm(conv.ut3_to_dense(z))), 0.0)
         self.assertEqual(z[2], (5, 6, 7))   # .data[2] is the static int-tuple shape
@@ -567,10 +569,10 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
 
     # ---- backend-only path: every frontend op is reproducible on the raw .data tuple ----
     def test_backend_only_on_data(self):
-        import t3toolbox.backend.ut3_conversions as conv
-        import t3toolbox.backend.ut3_orthogonalization as bo
-        import t3toolbox.backend.ut3_operations as bops
-        import t3toolbox.backend.ut3_linalg as bl
+        import t3toolbox.backend.algebra.ut3_conversions as conv
+        import t3toolbox.backend.algebra.ut3_orthogonalization as bo
+        import t3toolbox.backend.algebra.ut3_operations as bops
+        import t3toolbox.backend.algebra.ut3_linalg as bl
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         y = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (1, 3, 2, 1), stack_shape=(2,))
         ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
@@ -597,6 +599,44 @@ def _corrupt(ux, scale=1e3):
     ind = type(ux)(*([np.ones_like(s) for s in scs] + [ux.shape, ux.masks])).apply_masks().supercores
     new = [sc + scale * (1.0 - i) for sc, i in zip(scs, ind)]
     return type(ux)(*(new + [ux.shape, ux.masks]))
+
+
+class TestPaddedSizesBelowRanks(unittest.TestCase):
+    """Converting to the uniform layout pads and never truncates: a padded size below what it pads raises,
+    in the backend and the frontend; a size at or above it gives the same tensor and ranks."""
+    # TT ranks (4, 2, 3, 1): the largest TT rank is 4 unsquashed, 3 once the tails are squashed.
+    SHAPE, TR, TTR = (6, 7, 8), (5, 3, 2), (4, 2, 3, 1)
+
+    def setUp(self):
+        np.random.seed(0)
+        import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+        self.converters = {
+            'backend':  lambda x, **kw: ut3_conversions.t3_to_ut3(x.data, **kw),
+            'frontend': lambda x, **kw: ut3.UniformTuckerTensorTrain.from_t3(x, **kw),
+        }
+
+    def test_sizes_below_raise(self):
+        for ss in [(), (2,)]:
+            x = t3.TuckerTensorTrain.randn(self.SHAPE, self.TR, self.TTR, stack_shape=ss)
+            for squash, r_max in [(True, 3), (False, 4)]:
+                for size in [dict(N=7), dict(n=4), dict(r=r_max - 1)]:
+                    for where, convert in self.converters.items():
+                        with self.subTest(stack=ss, squash_tails=squash, size=size, where=where):
+                            with self.assertRaisesRegex(ValueError, 'is too small.*>=.* t3svd'):
+                                convert(x, squash_tails=squash, **size)
+
+    def test_sizes_at_or_above_keep_the_tensor(self):
+        for ss in [(), (2,)]:
+            x = t3.TuckerTensorTrain.randn(self.SHAPE, self.TR, self.TTR, stack_shape=ss)
+            for squash, ttr in [(True, (1, 2, 3, 1)), (False, self.TTR)]:
+                for extra in [0, 2]:
+                    with self.subTest(stack=ss, squash_tails=squash, extra=extra):
+                        ux = ut3.UniformTuckerTensorTrain.from_t3(
+                            x, N=8 + extra, n=5 + extra, r=max(ttr) + extra, squash_tails=squash)
+                        self.assertTrue(np.allclose(ux.to_dense(), x.to_dense()))
+                        ones = np.ones(ss, dtype=int)
+                        np.testing.assert_array_equal(ux.tucker_ranks, np.stack([k * ones for k in self.TR]))
+                        np.testing.assert_array_equal(ux.tt_ranks, np.stack([k * ones for k in ttr]))
 
 
 class TestUniformGarbageAndDegenerate(unittest.TestCase):
@@ -711,7 +751,7 @@ class TestStructuralGuards(unittest.TestCase):
         except ImportError:
             self.skipTest('jax not installed')
         mn = self.ux.to_jax().minimal_ranks
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         for fam in mn:
             self.assertTrue(common.is_numpy_ndarray(np.asarray(fam)))
             self.assertFalse(common.tree_contains_jax((fam,)))
@@ -882,9 +922,9 @@ class TestUt3svdSupercores(unittest.TestCase):
 
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.backend.ut3_svd as usvd
-        import t3toolbox.backend.ut3_masking as um
-        import t3toolbox.backend.ut3_conversions as uc
+        import t3toolbox.backend.algebra.ut3_svd as usvd
+        import t3toolbox.backend.algebra.ut3_masking as um
+        import t3toolbox.backend.algebra.ut3_conversions as uc
         self.usvd, self.um, self.uc = usvd, um, uc
 
     def test_direct_call_matches_ragged(self):

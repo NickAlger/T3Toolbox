@@ -1,0 +1,33 @@
+SUBFAILED(geom='UniformManifoldGeometry') tests/test_fitting.py::TestLocalModel::test_uniform_regularizer
+SUBFAILED(kind='apply', geom='manifold', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='entries', geom='manifold', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe', geom='manifold', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe', geom='manifold', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='apply_derivatives', geom='manifold', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='entries_derivatives', geom='manifold', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe_derivatives', geom='manifold', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(kind='probe_derivatives', geom='manifold', wshape=(3, 3)) tests/test_fitting.py::TestUniformLayerLocalModel::test_gauged_gradient_and_self_consistency
+SUBFAILED(geom='manifold', kind='apply', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='entries', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='probe', wshape=None) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='probe', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='apply_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='entries_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='probe_derivatives', wshape=(3,)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(geom='manifold', kind='probe_derivatives', wshape=(3, 3)) tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model
+SUBFAILED(case='tucker_slack') tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_from_frame_is_from_point_without_the_orthogonalization
+FAILED tests/test_fitting.py::TestUniformBackendGeometryFromFrame::test_gauss_newton_regularized_numbers_unchanged
+SUBFAILED(kind='apply_derivatives', setup='uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model
+SUBFAILED(kind='apply_derivatives', setup='shared uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model
+SUBFAILED(kind='entries_derivatives', setup='uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model
+SUBFAILED(kind='entries_derivatives', setup='shared uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model
+SUBFAILED(kind='apply', setup='uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+SUBFAILED(kind='apply', setup='shared uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+SUBFAILED(kind='entries', setup='uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+SUBFAILED(kind='probe', setup='uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+SUBFAILED(kind='probe', setup='shared uniform manifold') tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model
+SUBFAILED(case='ceiling', geometry='manifold') tests/test_fitting.py::TestExactLocalModel::test_shared_uniform_matches_the_backend_exact_local_model
+SUBFAILED(case='all_modes', geometry='manifold') tests/test_fitting.py::TestExactLocalModel::test_shared_uniform_matches_the_backend_exact_local_model
+SUBFAILED(struct=((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)), geometry='manifold') tests/test_fitting.py::TestExactLocalModel::test_uniform_matches_the_backend_exact_local_model
+SUBFAILED(struct=((4, 5, 4, 5), (2, 3, 3, 2), (1, 2, 3, 2, 1)), geometry='manifold') tests/test_fitting.py::TestExactLocalModel::test_uniform_matches_the_backend_exact_local_model
+32 failed, 59 passed, 6 warnings, 503 subtests passed in 23.06s

@@ -1,0 +1,45 @@
+== F1 uniform frame, U a list of padded slices
+   sampling_variables (z)                   TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got U as a list (ragged); stack padded slices with np.s
+   frame_shape                              TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got U as a list (ragged); stack padded slices with np.s
+   frame_stack_shape                        TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got U as a list (ragged); stack padded slices with np.s
+   frame_padded_width                       TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got U as a list (ragged); stack padded slices with np.s
+   LeastSquaresOracle.query (f)             TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got U as a list (ragged); stack padded slices with np.s
+   fitting._frontend_frame                  TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got U as a list (ragged); stack padded slices with np.s
+   a twin (ut3_probe or utv_probe)          TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got U as a list (ragged); stack padded slices with np.s
+   UniformManifoldGeometryOps.base_point    TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got U as a list (ragged); stack padded slices with np.s
+   the fix run to its end (z), bitwise the reference: True
+== F1 uniform frame, L a list of ragged cores
+   sampling_variables (z)                   TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got L as a list (ragged); stack padded slices with np.s
+   frame_shape                              TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got L as a list (ragged); stack padded slices with np.s
+   frame_stack_shape                        TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got L as a list (ragged); stack padded slices with np.s
+   frame_padded_width                       TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got L as a list (ragged); stack padded slices with np.s
+   LeastSquaresOracle.query (f)             TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got L as a list (ragged); stack padded slices with np.s
+   fitting._frontend_frame                  TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got L as a list (ragged); stack padded slices with np.s
+   a twin (ut3_probe or utv_probe)          TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got L as a list (ragged); stack padded slices with np.s
+   UniformManifoldGeometryOps.base_point    TypeError: sampling_variables: a uniform frame's stores are supercores, one array each (its layout is read off the first, D); got L as a list (ragged); stack padded slices with np.s
+== F2 uniform point, G a tuple of padded slices
+   sampling_variables (z)                   TypeError: sampling_variables: a uniform point's cores are supercores, one array each (its layout is read off the first, B); got G as a tuple (ragged); stack padded slices with np.s
+   frame_shape                              TypeError: sampling_variables: a uniform point's cores are supercores, one array each (its layout is read off the first, B); got G as a tuple (ragged); stack padded slices with np.s
+   frame_stack_shape                        TypeError: sampling_variables: a uniform point's cores are supercores, one array each (its layout is read off the first, B); got G as a tuple (ragged); stack padded slices with np.s
+   frame_padded_width                       TypeError: sampling_variables: a uniform point's cores are supercores, one array each (its layout is read off the first, B); got G as a tuple (ragged); stack padded slices with np.s
+   LeastSquaresOracle.query (f)             TypeError: sampling_variables: a uniform point's cores are supercores, one array each (its layout is read off the first, B); got G as a tuple (ragged); stack padded slices with np.s
+   fitting._frontend_frame                  TypeError: sampling_variables: a uniform point's cores are supercores, one array each (its layout is read off the first, B); got G as a tuple (ragged); stack padded slices with np.s
+   a twin (ut3_probe or utv_probe)          TypeError: sampling_variables: a uniform point's cores are supercores, one array each (its layout is read off the first, B); got G as a tuple (ragged); stack padded slices with np.s
+   the fix run to its end (z), bitwise the reference: True
+== F3 ragged frame, U one padded supercore
+   sampling_variables (z)                   TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is read off the first, D); got U as one array (packed); for d cores of one shape pa
+   frame_shape                              TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is read off the first, D); got U as one array (packed); for d cores of one shape pa
+   frame_stack_shape                        TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is read off the first, D); got U as one array (packed); for d cores of one shape pa
+   frame_padded_width                       TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is read off the first, D); got U as one array (packed); for d cores of one shape pa
+   LeastSquaresOracle.query (f)             TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is read off the first, D); got U as one array (packed); for d cores of one shape pa
+   fitting._frontend_frame                  TypeError: sampling_variables: a ragged frame's stores are tuples or lists of d cores (its layout is read off the first, D); got U as one array (packed); for d cores of one shape pa
+== F4 ragged point, G one supercore
+   sampling_variables (z)                   TypeError: sampling_variables: a ragged point's cores are tuples or lists of d cores (its layout is read off the first, B); got G as one array (packed); for d cores of one shape pas
+   frame_shape                              TypeError: sampling_variables: a ragged point's cores are tuples or lists of d cores (its layout is read off the first, B); got G as one array (packed); for d cores of one shape pas
+   frame_stack_shape                        TypeError: sampling_variables: a ragged point's cores are tuples or lists of d cores (its layout is read off the first, B); got G as one array (packed); for d cores of one shape pas
+   frame_padded_width                       TypeError: sampling_variables: a ragged point's cores are tuples or lists of d cores (its layout is read off the first, B); got G as one array (packed); for d cores of one shape pas
+   LeastSquaresOracle.query (f)             TypeError: sampling_variables: a ragged point's cores are tuples or lists of d cores (its layout is read off the first, B); got G as one array (packed); for d cores of one shape pas
+   fitting._frontend_frame                  TypeError: sampling_variables: a ragged point's cores are tuples or lists of d cores (its layout is read off the first, B); got G as one array (packed); for d cores of one shape pas
+== a jax array and a tracer as a store
+   frame_form, jax stores: ('uniform', 'manifold')
+   the engine under jit, the four stores traced: runs, shape (3, 6, 7)

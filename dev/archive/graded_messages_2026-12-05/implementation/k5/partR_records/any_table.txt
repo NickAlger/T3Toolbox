@@ -1,0 +1,12 @@
+typ.Any in the signatures K1 touched (k1/any_table.py, base 8f420e40): 9
+| module | signature | new/changed | parameter | annotation |
+|---|---|---|---|---|
+| `backend/packing.py` | `_packed_refusal_end` | new | `value` | `typ.Any` |
+| `backend/sampling_variables.py` | `computed_names` | changed | `sample` | `typ.Any` |
+| `backend/sampling_variables.py` | `_require_uniform_engine_arguments` | new | `sample` | `typ.Any` |
+| `backend/sampling_variables.py` | `_require_uniform_engine_arguments` | new | `y` | `typ.Any` |
+| `backend/sampling_variables.py` | `_require_uniform_engine_arguments` | new | `full_weight` | `typ.Any` |
+| `backend/sampling_variables.py` | `_require_uniform_engine_arguments` | new | `Vc` | `typ.Any` |
+| `backend/sampling_variables.py` | `_require_uniform_engine_arguments` | new | `variations` | `typ.Any` |
+| `backend/sampling_variables.py` | `_require_uniform_engine_arguments` | new | `core_directions` | `typ.Any` |
+| `backend/sampling_variables.py` | `sampling_variables` | changed | `return` | `typ.Tuple[typ.Any, ...]` |

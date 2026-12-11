@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for ``backend.padded_frames``: the empty frame, the seeded padded frame (the start), and one alignment step.
+"""Tests for ``backend.algebra.padded_frames``: the empty frame, the seeded padded frame (the start), and one alignment step.
 
 The plan is ``dev/archive/aligned_padded_frame_impl_plan_2026-11-09_shipped.md``; T1-T3 (the step) and T4, T6 (the
 loop) follow T5.
@@ -57,14 +57,14 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.linalg as linalg
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.sharing as sharing_module
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.tv_operations as tvo
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.tv_operations as tvo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _padded_frame_cycle_case as cycle_case
@@ -1061,7 +1061,7 @@ class TestLoopSchedule(unittest.TestCase):
         """jax absent (simulated, as the optimizers' test does): use_jit=True warns once and runs eagerly on numpy,
         the result the eager run's; use_jit=False does not warn."""
         import warnings
-        import t3toolbox.backend.common as common
+        import t3toolbox.backend.base.common as common
         kw = dict(max_passes=4, tol=0.0)
         F, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, self.S, self.project, **kw)
         saved = common.jax_available

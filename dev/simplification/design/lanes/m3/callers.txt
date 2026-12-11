@@ -1,0 +1,123 @@
+t3_corewise_frame|7|apply.py entries.py fitting.py fv_conversions.py manifold.py probing.py sharing.py t3_linalg.py tv_operations.py 
+fv_to_t3|3|frame_variations_format.py fv_conversions.py tv_operations.py 
+t3_orthogonal_representations|9|apply.py entries.py frame_variations_format.py fv_conversions.py fv_operations.py geometry.py manifold.py padded_frames.py probing.py sharing.py tucker_tensor_train.py tv_operations.py ufv_conversions.py ufv_operations.py utv_operations.py 
+fv_variations_from_vector|1|frame_variations_format.py fv_operations.py 
+fv_variation_shapes|2|fv_operations.py geometry.py padded_frames.py sharing.py tv_operations.py utv_operations.py 
+fv_variations_zeros|2|frame_variations_format.py fv_operations.py geometry.py 
+fv_variations_randn|1|frame_variations_format.py fv_operations.py sharing.py tv_operations.py utv_operations.py 
+fv_variations_unit|1|frame_variations_format.py fv_operations.py 
+fv_frame_reverse|1|frame_variations_format.py fv_operations.py 
+fv_frame_orthogonality_residual|1|frame_variations_format.py fv_operations.py 
+fv_frame_consistency_residual|2|frame_variations_format.py fv_operations.py ufv_operations.py 
+fv_centers_consistency_residual|1|fv_operations.py ufv_operations.py 
+fv_zero_point_frame|2|fv_operations.py geometry.py ufv_operations.py 
+fv_center_factors|2|fv_operations.py sharing.py 
+fv_lift_factors|2|fv_operations.py geometry.py sharing.py tv_operations.py ufv_operations.py utv_operations.py 
+fv_absorb_weights|5|frame_variations_format.py fv_operations.py manifold.py 
+fv_weights_consistent|1|frame_variations_format.py fv_operations.py 
+fv_concatenate_weights|1|frame_variations_format.py fv_operations.py 
+fv_kronecker_weights|1|frame_variations_format.py fv_operations.py 
+t3weights_to_t3frameweights|1|frame_variations_format.py fv_operations.py 
+fv_weighted_norm|1|fv_operations.py manifold.py 
+fv_weighted_inner|1|fv_operations.py manifold.py 
+tv_to_dense|2|manifold.py sharing.py tv_operations.py 
+tv_orthogonal_gauge_projection|6|geometry.py manifold.py shared_geometry.py sharing.py tv_operations.py 
+tv_oblique_gauge_projection|1|manifold.py tv_operations.py 
+tv_to_t3|4|geometry.py manifold.py tv_operations.py 
+tv_project_t3_onto_tangent_space|3|geometry.py manifold.py shared_geometry.py tv_operations.py 
+tv_project_dense_onto_tangent_space|2|manifold.py shared_geometry.py tv_operations.py 
+tv_corewise_lift|1|geometry.py sharing.py tv_operations.py utv_operations.py 
+tv_corewise_lift_transpose|1|geometry.py tv_operations.py 
+tv_unstack_tangent_stack|1|manifold.py tv_operations.py 
+tv_stack_tangent_stack|1|manifold.py tv_operations.py 
+tv_unstack_frame_stack|1|manifold.py tv_operations.py 
+tv_stack_frame_stack|1|manifold.py tv_operations.py 
+tv_gauge_residual|1|manifold.py sharing.py tv_operations.py 
+tv_retract|4|geometry.py manifold.py shared_geometry.py tv_operations.py 
+ut3_orthogonal_representations|8|fitting.py geometry.py ufv_conversions.py ufv_operations.py uniform_frame_variations_format.py uniform_manifold.py 
+ut3_corewise_frame|2|fitting.py ufv_conversions.py uniform_manifold.py 
+ut3frame_to_t3frame|3|ufv_conversions.py ufv_operations.py uniform_frame_variations_format.py 
+t3frame_to_ut3frame|2|ufv_conversions.py ufv_operations.py uniform_frame_variations_format.py utv_operations.py 
+ut3variations_to_t3variations|2|ufv_conversions.py uniform_frame_variations_format.py 
+t3variations_to_ut3variations|2|sampling_variables.py ufv_conversions.py ufv_operations.py uniform_frame_variations_format.py utv_operations.py 
+t3frameweights_to_ut3frameweights|1|ufv_conversions.py uniform_frame_variations_format.py 
+ut3frameweights_to_t3frameweights|2|ufv_conversions.py uniform_frame_variations_format.py 
+ufv_variation_shapes|3|geometry.py ufv_operations.py 
+ufv_leaf_structure|6|ufv_operations.py uniform_frame_variations_format.py uniform_manifold.py 
+ufv_unstack_axes|3|ufv_operations.py utv_operations.py 
+ufv_stack_axes|2|ufv_operations.py utv_operations.py 
+ufv_unstack|3|ufv_operations.py uniform_frame_variations_format.py utv_operations.py 
+ufv_stack|4|ufv_operations.py uniform_frame_variations_format.py utv_operations.py 
+ufv_variations_sum_stack|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_frame_reverse|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_variations_reverse|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_save|2|ufv_operations.py uniform_frame_variations_format.py 
+ufv_load|2|ufv_operations.py uniform_frame_variations_format.py 
+ufv_frame_orthogonality_residual|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_frame_consistency_residual|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_centers_consistency_residual|0|ufv_operations.py 
+ufv_zero_point_frame|1|geometry.py ufv_operations.py 
+ufv_lift_factors|2|geometry.py ufv_operations.py utv_operations.py 
+ufv_tied_lift_factors|1|geometry.py ufv_operations.py 
+ufv_absorb_weights|5|ufv_operations.py uniform_frame_variations_format.py uniform_manifold.py utv_operations.py 
+ufv_weights_consistent|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_weights_from_ut3_weights|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_reciprocal_weights|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_sqrt_weights|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_concatenate_weights|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_kronecker_weights|1|ufv_operations.py uniform_frame_variations_format.py 
+ufv_variation_masks|8|geometry.py ufv_conversions.py ufv_masking.py ufv_operations.py uniform_padded_frames.py 
+ufv_frame_widths|3|ufv_masking.py uniform_frame_variations_format.py 
+ufv_make_frame_masks|6|ufv_conversions.py ufv_masking.py uniform_padded_frames.py 
+ufv_apply_frame_masks|15|fitting.py sharing.py ufv_masking.py ufv_operations.py uniform_frame_variations_format.py uniform_manifold.py uniform_padded_frames.py utv_operations.py 
+ufv_apply_variations_masks|14|geometry.py sharing.py ufv_masking.py ufv_operations.py uniform_frame_variations_format.py uniform_padded_frames.py utv_operations.py utv_sampling.py 
+ufv_variation_masks_over_stack|4|geometry.py ufv_masking.py utv_operations.py utv_sampling.py 
+_masks_over_stack|3|geometry.py ufv_masking.py utv_operations.py 
+utv_unstack_tangent_stack|1|uniform_manifold.py utv_operations.py 
+utv_stack_tangent_stack|1|uniform_manifold.py utv_operations.py 
+utv_unstack_frame_stack|1|uniform_manifold.py utv_operations.py 
+utv_stack_frame_stack|1|uniform_manifold.py utv_operations.py 
+utv_sum_tangent_stack|1|uniform_manifold.py utv_operations.py 
+utv_to_ut3|3|geometry.py uniform_manifold.py utv_operations.py 
+utv_retract|4|geometry.py shared_geometry.py uniform_manifold.py utv_operations.py 
+utv_corewise_retract|1|uniform_manifold.py utv_operations.py 
+utv_corewise_inner|5|geometry.py uniform_manifold.py utv_operations.py 
+utv_orthogonal_gauge_projection|5|geometry.py shared_geometry.py uniform_manifold.py utv_operations.py 
+utv_oblique_gauge_projection|1|uniform_manifold.py utv_operations.py 
+utv_gauge_residual|1|uniform_manifold.py utv_operations.py 
+utv_project_ut3_onto_tangent_space|1|uniform_manifold.py utv_operations.py 
+utv_corewise_lift|1|geometry.py ufv_operations.py utv_operations.py 
+utv_corewise_lift_transpose|1|geometry.py utv_operations.py 
+ufv_weighted_norm|1|uniform_manifold.py utv_operations.py 
+ufv_weighted_inner|1|uniform_manifold.py utv_operations.py 
+fv_shared_frame_data|3|geometry.py shared_geometry.py sharing.py ufv_operations.py 
+ufv_shared_frame_data|2|geometry.py shared_geometry.py sharing.py ufv_operations.py 
+fv_tied_lift_factors|1|geometry.py sharing.py ufv_operations.py 
+fv_share_tucker_variations|3|sharing.py tv_operations.py 
+ufv_share_tucker_variations|3|shared_geometry.py sharing.py utv_operations.py 
+fv_tied_ambient_directions|2|sharing.py tv_operations.py utv_operations.py 
+fv_share_tucker_variations_corewise|4|geometry.py shared_geometry.py sharing.py 
+ufv_share_tucker_variations_corewise|3|geometry.py shared_geometry.py sharing.py 
+fv_tied_variations_residual|1|shared_geometry.py sharing.py 
+ufv_tied_variations_residual|1|shared_geometry.py sharing.py 
+compute_orthogonal_representation_ranks|13|geometry.py padded_frames.py ranks.py ufv_conversions.py uniform_padded_frames.py 
+frame_has_minimal_ranks|1|frame_variations_format.py ranks.py 
+_masked_frame_as_ragged|2|ufv_operations.py 
+_zero_the_padding|2|ufv_operations.py 
+_check_gauge_scale_shape|2|tv_operations.py utv_operations.py 
+_tangent_stack_split|4|tv_operations.py utv_operations.py 
+_pair_frame_leaves|2|tv_operations.py 
+_check_lift_lengths|2|tv_operations.py 
+_tied_lift_groups|3|tv_operations.py utv_operations.py 
+_check_uniform_lift_factors|2|utv_operations.py 
+_tie_group_slices|2|utv_operations.py 
+_group_sum|1|utv_operations.py 
+_real_rcond|2|ufv_operations.py 
+_real_values|2|ufv_operations.py 
+_real_group_levels|2|geometry.py ufv_operations.py 
+_utv_oblique_gauge_step|0|utv_operations.py 
+_first_data_leaf|3|ufv_operations.py ut3_operations.py utv_operations.py 
+_pair_leaves|2|utv_operations.py 
+_unpair_leaves|2|utv_operations.py 
+_depth_to_pair|1|utv_operations.py 
+_ufv_map_real_weights|2|ufv_operations.py 

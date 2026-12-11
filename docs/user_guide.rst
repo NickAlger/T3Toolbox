@@ -228,7 +228,7 @@ optimization. The two agree up to that sum (``True`` is ``Σ_W`` of ``False``).
 Contractions over these blocks are written in one grouped-einsum dialect --
 ``contract('WCa,Caib,WCi->WCb', *operands)``, where an uppercase letter stands for a *group* of zero or
 more axes whose size is solved from the operand shapes. It is the sole public entry point of
-``backend.contractions`` and the machinery behind every sampling op; see :doc:`grouped_contractions`.
+``backend.base.contractions`` and the machinery behind every sampling op; see :doc:`grouped_contractions`.
 
 For the full design -- why frame-inner, the two contraction machineries, how the ``K``/``C`` split is
 recovered, ``vmap``/``jit`` with the frame as a pytree leaf -- see :doc:`batching_and_stacking`
@@ -353,7 +353,7 @@ find a T3 of the chosen ranks that matches them.
   base point, over either the ``MANIFOLD`` or ``COREWISE`` geometry. One class serves both
   representations -- hand it a ragged ``TuckerTensorTrain`` and its gradient is a ``T3Tangent``, hand it
   a ``UniformTuckerTensorTrain`` and you get a ``UT3Tangent``. (Its backend twin, which works on raw
-  ``.data`` tuples, is ``backend.optimizers.LocalModel``.)
+  ``.data`` tuples, is ``backend.optimization.optimizers.LocalModel``.)
 - The six factories -- ``entries_model`` / ``apply_model`` / ``probe_model`` and their
   ``*_derivatives_model`` twins -- assemble the model from sample data.
 - The four optimizers -- ``gradient_descent``, ``mc_sgd``, ``adam``, ``newton_cg`` -- drive it.
@@ -377,7 +377,7 @@ The library is a **thin object-oriented frontend over a pure-functional backend*
 - The **frontend** (``import t3toolbox``) is frozen dataclasses that hold only the cores;
   every operation is a method or cached property that delegates to backend functions and re-wraps
   the result. Start here.
-- The **backend** (``from t3toolbox.backend import probing, tv_operations, ...``) is stateless
+- The **backend** (``from t3toolbox.backend.sampling import probing``, ``from t3toolbox.backend.algebra import tv_operations``, ...) is stateless
   functions operating on raw ``.data`` tuples. Everything the frontend does is available here, and
   an important minority of users work at this level exclusively -- the backend is a first-class,
   fully documented surface, organized by family-prefix grammar (:doc:`naming_conventions`).

@@ -121,7 +121,7 @@ variables. Returns a **raw tuple** `(tucker_grads, tt_grads)` whose arrays have 
   tensor-space arithmetic (rank concatenation), not the core-wise step you want.
 - **Its derivative is the exact Hessian's sampling term.** Differentiating the corewise transpose along a
   core direction `θ̂` — the core-coordinate Hessian of `θ ↦ ⟨c, apply(Φ(θ))⟩` applied to `θ̂` — is
-  `backend.apply.t3_apply_corewise_hessian(c, ww, cores, directions)` (and `t3_entries_…`,
+  `backend.sampling.apply.t3_apply_corewise_hessian(c, ww, cores, directions)` (and `t3_entries_…`,
   `t3_probe_…`, `t3_*_corewise_derivatives_hessian` for the jets, each with a `_from_sweep` variant and a
   uniform `ut3_*` twin): a hand-written **two-hole** sweep, two cores replaced at a time, exact and
   symmetric. The exact Riemannian Hessian (`newton_cg(..., hessian='exact')`) lifts tangent coordinates to

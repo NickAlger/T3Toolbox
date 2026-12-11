@@ -1,0 +1,36 @@
+"""How do I do arithmetic with Tucker tensor trains?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/arithmetic.html
+(source: docs/howdoi/arithmetic.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Uniform variations ---
+
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend.algebra import utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+
+np.random.seed(0)
+x = t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+point = t3t.UNIFORM_MANIFOLD.frame(x)
+frame = point.data                                     # (down, up, left, right, shape, masks)
+u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
+v = t3t.UNIFORM_MANIFOLD.randn(point).variations.data
+g = t3t.UNIFORM_COREWISE.randn(point).variations.data  # not gauged
+X = x.to_dense()
+U, V, G = (ut3_to_dense(utv_operations.utv_to_ut3(frame, t)) for t in (u, v, g))
+
+w = (u[0] + 2.0 * v[0], u[1] + 2.0 * v[1]) + u[2:]
+print(np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame, w)), U + 2 * V))
+print(np.isclose(utv_operations.utv_corewise_inner(u, v, 0), np.sum(U * V)))  # 0: no stack axes
+print(np.isclose(utv_operations.utv_corewise_inner(u, u, 0) ** 0.5, np.linalg.norm(U)))
+
+print(np.isclose(utv_operations.utv_corewise_inner(u, g, 0), np.sum(U * G)))  # not gauged: wrong
+g_gauged = utv_operations.utv_oblique_gauge_projection(frame, g)
+print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, 0), np.sum(U * G)))
+
+s = utv_operations.utv_to_ut3(frame, u, include_shift=True)
+print(np.allclose(ut3_to_dense(s), X + U))

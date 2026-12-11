@@ -37,11 +37,13 @@ ulp), and a tolerance inside `==` would not be an equivalence relation. The name
   is `safety.frames_equal`; for tangents it checks the same-frame precondition first. Default
   `rtol` is the ambient jax-aware tolerance (`safety.comparison_rtol`).
 - **`a.corewise_equal(b)`** -- bitwise equality of the stored representation (shape, masks, and
-  cores exactly; `False` on any mismatch, never raises).
+  cores exactly; `False` on any mismatch, never raises). A uniform object's cores are compared on
+  their real slots only: the padding is don't-care, so junk there (even `nan`) does not count. To
+  compare the padding too: `corewise.corewise_equal(a.supercores, b.supercores)`.
 
 Value-based `hash`/`eq` exists exactly where jit requires it: the aux_data family (mask holders,
 geometries, sampling kinds), whose equality decides compiled-program reuse
-(`backend.common.ExplicitEquality` records the rule).
+(`backend.base.common.ExplicitEquality` records the rule).
 
 ## The numerical properties and their checkers
 
@@ -51,7 +53,7 @@ geometries, sampling kinds), whose equality decides compiled-program reuse
 | **orthogonal** (`ORTH`) | the frame is orthonormal (D/U/L/R conditions) | `T3Frame.is_orthogonal(atol)` |
 | **gauged** (`GAUGE`) | the variations satisfy the gauge conditions (47)–(48), relative to the tangent's scale (its operands' for an arithmetic result — [below](#the-gauge-check-scale-own-norm-or-operand-scale)) | `T3Tangent.is_gauged(atol)` |
 | **minimal rank** | no stored rank is redundant | `has_minimal_ranks` (structural) / `has_numerically_minimal_ranks` (numerical) — **diagnostic only, never enforced** (see the verdict below) |
-| **tied factors** (`TIED`) | the Tucker factors are numerically equal within each sharing group ([`sharing.md`](sharing.md)) | `has_shared_tucker_factors(sharing, rtol)` (ragged and uniform; the residual is `backend.sharing.t3_sharing_residual` / `ut3_sharing_residual`) |
+| **tied factors** (`TIED`) | the Tucker factors are numerically equal within each sharing group ([`sharing.md`](sharing.md)) | `has_shared_tucker_factors(sharing, rtol)` (ragged and uniform; the residual is `backend.algebra.sharing.t3_sharing_residual` / `ut3_sharing_residual`) |
 
 Checkers are **per stack element** (they return a verdict of shape `stack_shape`); a safe-mode
 precondition requires **all** elements to pass. The checks are cheap in loops: the underlying
@@ -83,15 +85,18 @@ certify a computed tangent's gauge, check that tangent (`Hp.is_gauged()`), not a
 >>> import t3toolbox.tucker_tensor_train as t3
 >>> import t3toolbox.manifold as t3m
 >>> import t3toolbox.fitting as fitting
->>> import t3toolbox.backend.tv_operations as tvo
+>>> import t3toolbox.backend.algebra.tv_operations as tvo
 >>> M = t3m.MANIFOLD
 >>> np.random.seed(0)
 >>> shape, ranks = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
 >>> ww, pp = [np.random.randn(20, N) for N in shape], [np.random.randn(20, N) for N in shape]
->>> y = t3.TuckerTensorTrain.randn(shape, *ranks).probe_derivatives(ww, pp, 1)
+>>> derivatives = lambda t: fitting.probe_taylor_to_derivatives((1,), t.probe(fitting.affine_jet(ww, pp), (1,)))
+>>> y = derivatives(t3.TuckerTensorTrain.randn(shape, *ranks))
+>>> taylor_y, taylor_block, _ = fitting.prepare_probe_derivative_data((1,), y)       # Taylor coefficients
+>>> oracle = fitting.LeastSquaresOracle()
+>>> batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(ww, pp), taylor_y, block_weight=taylor_block)
 >>> def model_at(x, hessian='gauss_newton'):
-...     r = [z - yi for z, yi in zip(x.probe_derivatives(ww, pp, 1), y)]
-...     return fitting.probe_derivatives_model(M, x, ww, pp, 1, r, hessian=hessian)
+...     return fitting.local_model(M, oracle, batch, x, hessian=hessian)
 >>> model = model_at(t3.TuckerTensorTrain.randn(shape, *ranks), hessian='exact')
 >>> p = M.randn(model.frame)
 >>> p = p / float(M.norm(p))
@@ -254,5 +259,5 @@ minimal-rank point only if you need retraction to *preserve* the rank tuple.
 
 ---
 
-*The decision record behind this page — the op-by-op sweep, the experiments, and the sign-off —
-is preserved as [`contributor/numerical_contract_catalog.md`](contributor/numerical_contract_catalog.md).*
+*For contributors, which property is a precondition and which a caveat, and why, is in
+[`contributor/numerical_contract_catalog.md`](contributor/numerical_contract_catalog.md).*

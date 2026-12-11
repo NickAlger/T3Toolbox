@@ -14,23 +14,23 @@ import t3toolbox.safety as safety_mod
 import functools as ft
 from dataclasses import dataclass
 
-import t3toolbox.backend.fv_conversions
-import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.fv_conversions
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
-import t3toolbox.corewise as cw
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.stacking as stacking
-import t3toolbox.backend.ufv_operations as ufv_operations
-import t3toolbox.backend.ufv_masking as masking
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.uniform_fitting as uniform_fitting
-from t3toolbox.backend.fv_operations import ZERO_FRAME_SEED
-from t3toolbox.backend.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.stacking as stacking
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.ufv_masking as masking
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
+from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
+from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
-import t3toolbox.backend.common as common
-from t3toolbox.backend.common import *
+import t3toolbox.backend.base.common as common
+from t3toolbox.backend.base.common import *
 
 
 __all__ = [
@@ -51,7 +51,7 @@ class UT3FrameMasks(common.ValueHashedMasks):
 
     Slot ``j`` of an edge is real iff its mask is ``True`` there; canonically a prefix, gappy in a padded frame's
     block layout. Held as a separate object so it can ride as jax ``aux_data``; hash/eq are **value-based** (the
-    :py:class:`~t3toolbox.backend.common.ValueHashedMasks` mixin) so a rebuilt-but-identical frame is the *same*
+    :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin) so a rebuilt-but-identical frame is the *same*
     jit cache key (no per-iteration recompile when the orthogonal frame is rebuilt in an optimization loop). The
     plain-layer :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks` pattern; see
     ``docs/contributor/uniform_pytree_composition.md``. (The physical ``shape`` is a separate static int tuple on
@@ -226,7 +226,7 @@ class UT3Frame(common.ExplicitEquality):
         """Max deviation of the (masked) frame supercores from orthonormality, **per stack element**
         (uniform analog of :py:attr:`~t3toolbox.frame_variations_format.T3Frame.orthogonality_residual`;
         masked-Gram over the four senses -- see
-        :py:func:`~t3toolbox.backend.ufv_operations.ufv_frame_orthogonality_residual`). **cached**."""
+        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual`). **cached**."""
         return ufv_operations.ufv_frame_orthogonality_residual(self.data)
 
     @staticmethod
@@ -302,15 +302,22 @@ class UT3Frame(common.ExplicitEquality):
         ``T3Frame.has_numerically_minimal_ranks``."""
         return self.is_orthogonal(atol=atol) & self.has_minimal_ranks
 
+    @ft.cached_property
+    def consistency_residual(self) -> NDArray:  # shape = stack_shape (scalar/0-d when unstacked)
+        """Relative mismatch between the left- and right-canonical reconstructions of the base point,
+        ``||T(D, L) - T(D, R)|| / max(1, ||T(D, R)||)``, **per stack element** (uniform analog of
+        :py:attr:`~t3toolbox.frame_variations_format.T3Frame.consistency_residual`; through the cores, no
+        dense tensor -- see :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_consistency_residual`).
+        **cached**."""
+        return ufv_operations.ufv_frame_consistency_residual(self.data)
+
     def is_consistent(self, rtol: float = 1e-9) -> NDArray:  # bool array, shape = stack_shape
         """``True`` (per stack element) if the left- and right-canonical reconstructions of the base point
-        agree: ``||down·left - down·right|| <= rtol * ||down·right||`` (dense Frobenius norm). EXPENSIVE
-        (densifies both). Consistent by construction for a frame from :py:func:`ut3_orthogonal_representations`."""
-        left_ut3 = ut3.UniformTuckerTensorTrain(
-            self.down_tucker_supercore, self.left_tt_supercore, self.shape,
-            ut3.UT3Masks(self.masks.down_mask, self.masks.frame_left_mask))
-        right_ut3 = self.to_ut3()
-        return (left_ut3 - right_ut3).norm() <= rtol * right_ut3.norm()
+        agree: ``||T(D, L) - T(D, R)|| <= rtol * max(1, ||T(D, R)||)`` (Frobenius norm), through the cached
+        :py:attr:`consistency_residual`; no dense tensor is formed. Consistent by construction for a frame
+        from :py:func:`ut3_orthogonal_representations`; verified against the ragged oracle
+        ``to_t3frame(self).is_consistent()``."""
+        return self.consistency_residual <= rtol
 
     def allclose(
             self,
@@ -323,7 +330,7 @@ class UT3Frame(common.ExplicitEquality):
         (gauge-invariant): ``||self.to_ut3() - other.to_ut3()|| <= atol + rtol * max(norms)``. Three
         distinct equality questions exist for a frame; say which you mean: this method (same base
         point, any gauge); ``safety.frames_equal`` on the masked supercores (the same-FRAME /
-        same-tangent-space question); :py:meth:`corewise_equal` (bitwise incl. padding). ``==`` is
+        same-tangent-space question); :py:meth:`corewise_equal` (bitwise on the real slots). ``==`` is
         intentionally not defined."""
         a, b = self.to_ut3(), other.to_ut3()
         if rtol is None:
@@ -348,6 +355,11 @@ class UT3Frame(common.ExplicitEquality):
 
         A single ragged frame has ranks shared across its ``C`` stack, so the masks come out **uniform
         across the stack** (varying-rank uniform batches arise only by ``stack``-ing a heterogeneous tree).
+
+        Raises
+        ------
+        ValueError
+            If a padded size is too small for the object: ``N`` below a mode size, or a padded rank below a rank.
         """
         c_down, c_up, lc, rc, shape, masks = ufv_conversions.t3frame_to_ut3frame(
             frame.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
@@ -358,11 +370,12 @@ class UT3Frame(common.ExplicitEquality):
             self,
             other: 'UT3Frame',
     ) -> bool:
-        """Bitwise equality of the whole stored representation -- shape, rank masks, and raw
-        supercores including padding (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- shape, rank masks, and supercores on
+        the real slots (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self) and self.shape == other.shape
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.data[:4], other.data[:4]))
+                and cw.corewise_equal(self.data[:4], other.data[:4], mask=common._supercore_real_slots(
+                    masking.ufv_apply_frame_masks, self.data[:4], self.data[4:])))
 
     def to_t3frame(self):  # -> bvf.T3Frame, or a nested tree (shaped like stack_shape) of them if stacked
         """Convert to a ragged :py:class:`~t3toolbox.frame_variations_format.T3Frame` (or, if stacked, an
@@ -534,7 +547,7 @@ class UT3Frame(common.ExplicitEquality):
 class UT3VariationsMasks(common.ValueHashedMasks):
     """The static rank structure of a :py:class:`UT3Variations`: its four boolean edge masks.
 
-    Value-hashed (the :py:class:`~t3toolbox.backend.common.ValueHashedMasks` mixin) so a rebuilt-but-
+    Value-hashed (the :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin) so a rebuilt-but-
     identical holder is the same jit cache key. NOTE: the left/right masks are ``(d,)`` here (not
     ``(d+1,)`` as on :py:class:`UT3FrameMasks`) -- a variation occupies one TT slot, not a boundary edge.
     """
@@ -691,7 +704,7 @@ class UT3Variations(common.ExplicitEquality):
     ) -> NDArray:  # bool, shape = stack_shape (K+C); scalar unstacked; reduce with .all()
         """True where the MASKED variation supercores are numerically equal (coordinate-level,
         padding don't-care), per stack element (norm-based ``atol + rtol * max`` reference).
-        Different shape or rank masks raise. Bitwise incl. padding: :py:meth:`corewise_equal`;
+        Different shape or rank masks raise. Bitwise on the real slots: :py:meth:`corewise_equal`;
         ``==`` is undefined."""
         if self.shape != other.shape or not cw.corewise_equal(self.masks.data, other.masks.data):
             raise ValueError('UT3Variations.allclose: different shape or rank masks')
@@ -700,23 +713,26 @@ class UT3Variations(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(True, use_jax)
-        def sq(pair):   # (tucker (d,)+stack+(nU,N), tt (d,)+stack+(rL,nD,rR)) -> stack
-            tk, tt = pair
-            return (xnp.sum(tk * tk, axis=(0, -2, -1)) + xnp.sum(tt * tt, axis=(0, -3, -2, -1)))
-        a, b = self.apply_masks().supercores, other.apply_masks().supercores
-        dn = sq(tuple(x - y for x, y in zip(a, b))) ** 0.5
-        rn = xnp.maximum(sq(a), sq(b)) ** 0.5
+        real = common._supercore_real_slots(masking.ufv_apply_variations_masks, self.supercores,
+                                            (self.shape, self.masks.data))   # HOST bool: the real slots
+        sq = lambda u, v: cw.corewise_stack_dot(u, v, 1 + len(self.stack_shape),   # (d,)+stack+core -> stack
+                                                mask=real).sum(axis=0)
+        a, b = self.supercores, other.supercores
+        diff = cw.corewise_sub(a, b)
+        dn = sq(diff, diff) ** 0.5
+        rn = xnp.maximum(sq(a, a), sq(b, b)) ** 0.5
         return dn <= atol + rtol * rn
 
     def corewise_equal(
             self,
             other: 'UT3Variations',
     ) -> bool:
-        """Bitwise equality of the whole stored representation -- shape, masks, raw supercores
-        including padding (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- shape, masks, and supercores on the
+        real slots (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self) and self.shape == other.shape
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.supercores, other.supercores))
+                and cw.corewise_equal(self.supercores, other.supercores, mask=common._supercore_real_slots(
+                    masking.ufv_apply_variations_masks, self.supercores, (self.shape, self.masks.data))))
 
     def apply_masks(self) -> 'UT3Variations':
         """Apply masks to the variation supercores, zeroing out unmasked entries."""
@@ -733,7 +749,13 @@ class UT3Variations(common.ExplicitEquality):
             rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
             rR: typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
     ) -> 'UT3Variations':
-        """Pack a ragged :py:class:`~t3toolbox.frame_variations_format.T3Variations` into uniform variations."""
+        """Pack a ragged :py:class:`~t3toolbox.frame_variations_format.T3Variations` into uniform variations.
+
+        Raises
+        ------
+        ValueError
+            If a padded size is too small for the object: ``N`` below a mode size, or a padded rank below a rank.
+        """
         tkv, ttv, shape, masks = ufv_conversions.t3variations_to_ut3variations(
             variations.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
         return UT3Variations(tkv, ttv, shape, UT3VariationsMasks(*masks))
@@ -887,29 +909,9 @@ class UT3Variations(common.ExplicitEquality):
         tkv, ttv, shape, masks = ufv_operations.ufv_variations_sum_stack(self.data, axis)
         return UT3Variations(tkv, ttv, shape, UT3VariationsMasks(*masks))
 
-    def allclose(self, other: 'UT3Variations', rtol: float = 1e-9, atol: float = 0.0) -> NDArray:  # bool array, stack
-        """``True`` (per stack element) if ``other`` matches ``self`` on the **real (masked)** content.
-
-        The comparison is ``||self - other|| <= atol + rtol * ||other||``, the corewise (Euclidean)
-        norm reduced over the **non-stack** axes -- the leading mode index ``d`` and the core axes --
-        keeping the stack (reduce with ``.all()`` for a single verdict)."""
-        n_stack = len(self.stack_shape)
-        use_jax = self.contains_jax or other.contains_jax
-        xnp, _, _ = get_backend(True, use_jax)
-
-        def stack_norm(supercores):  # sqrt of summed squares over non-stack axes (d + core), keep the stack
-            total = 0.0
-            for sc in supercores:
-                total = total + xnp.sum(sc ** 2, axis=(0,) + tuple(range(1 + n_stack, sc.ndim)))
-            return xnp.sqrt(total)
-
-        dn = stack_norm((self - other).apply_masks().supercores)
-        rn = stack_norm(other.apply_masks().supercores)
-        return dn <= atol + rtol * rn
-
     # ------------------------------------------------------------- constructors (fill complete; masks optional)
     @staticmethod
-    def _filled(uniform_variation_shapes, shape, stack_shape, masks, use_jax, fill):
+    def _filled(uniform_variation_shapes, shape, stack_shape, masks, use_jax, fill, zero_padding=False):
         (d, nU, N), (_d2, rL, nD, rR) = uniform_variation_shapes
         stack = tuple(stack_shape)
         tk_shape = (d,) + stack + (nU, N)
@@ -925,6 +927,9 @@ class UT3Variations(common.ExplicitEquality):
             masks = UT3VariationsMasks(
                 np.ones((d,) + stack + (nD,), dtype=bool), np.ones((d,) + stack + (nU,), dtype=bool),
                 np.ones((d,) + stack + (rL,), dtype=bool), np.ones((d,) + stack + (rR,), dtype=bool))
+        if zero_padding:
+            tkv, ttv = common._select_real_slots(masking.ufv_apply_variations_masks, (tkv, ttv),
+                                                 (tuple(shape), masks.data))
         return UT3Variations(tkv, ttv, tuple(shape), masks)
 
     @staticmethod
@@ -943,13 +948,16 @@ class UT3Variations(common.ExplicitEquality):
     @staticmethod
     def randn(
             uniform_variation_shapes,
-            shape:       typ.Sequence[int],
-            stack_shape: typ.Tuple[int, ...] = (),
-            masks:       typ.Optional['UT3VariationsMasks'] = None,
-            use_jax:     bool = False,
+            shape:         typ.Sequence[int],
+            stack_shape:   typ.Tuple[int, ...] = (),
+            masks:         typ.Optional['UT3VariationsMasks'] = None,
+            use_jax:       bool = False,
+            zero_padding:  bool = True,   # False: the padding keeps the raw N(0, 1) draw
     ) -> 'UT3Variations':
-        """Variations with i.i.d. N(0,1) supercore entries (filled completely; ungauged). See :py:meth:`randn_like`."""
-        return UT3Variations._filled(uniform_variation_shapes, shape, stack_shape, masks, use_jax, 'randn')
+        """Variations with i.i.d. N(0,1) supercore entries (ungauged; the padding zero, or the raw draw with
+        ``zero_padding=False``). See :py:meth:`randn_like`."""
+        return UT3Variations._filled(uniform_variation_shapes, shape, stack_shape, masks, use_jax, 'randn',
+                                     zero_padding)
 
     @staticmethod
     def unit(
@@ -994,10 +1002,15 @@ class UT3Variations(common.ExplicitEquality):
                                    masks=UT3Variations._variation_masks_of(x), use_jax=x.contains_jax)
 
     @staticmethod
-    def randn_like(x) -> 'UT3Variations':
-        """Random variations matching the structure (incl. gauge masks) of ``x`` (a UT3Frame or UT3Variations)."""
+    def randn_like(
+            x,                            # a UT3Frame or UT3Variations
+            zero_padding:  bool = True,   # False: the padding keeps the raw N(0, 1) draw
+    ) -> 'UT3Variations':
+        """Random variations matching the structure (incl. gauge masks) of ``x`` (a UT3Frame or UT3Variations),
+        with zero padding (``zero_padding=False``: the raw draw)."""
         return UT3Variations.randn(x.uniform_variation_shapes, x.shape, stack_shape=x.stack_shape,
-                                   masks=UT3Variations._variation_masks_of(x), use_jax=x.contains_jax)
+                                   masks=UT3Variations._variation_masks_of(x), use_jax=x.contains_jax,
+                                   zero_padding=zero_padding)
 
 
 def check_ufv_pair(frame: UT3Frame, variations: UT3Variations) -> None:
@@ -1325,7 +1338,7 @@ class UT3FrameWeights(common.ExplicitEquality):
         """Elementwise ``1/w`` on the real slots of all four families (e.g. the inverse-singular-value /
         Grasedyck-Kramer metric); the padding stays a canonical, **finite** zero rather than becoming
         ``inf``. Masks unchanged. See
-        :py:func:`~t3toolbox.backend.ufv_operations.ufv_reciprocal_weights`."""
+        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights`."""
         return _frame_weights_from_data(ufv_operations.ufv_reciprocal_weights(self.data))
 
     def sqrt(self) -> 'UT3FrameWeights':
@@ -1370,6 +1383,11 @@ class UT3FrameWeights(common.ExplicitEquality):
 
         Pass the padded sizes to match the tangent these weights will pair with (e.g. from
         ``frame.uniform_structure``); the defaults pad tightly to the weights' own max ranks.
+
+        Raises
+        ------
+        ValueError
+            If a padded rank is below a rank of the weights.
         """
         return _frame_weights_from_data(
             ufv_conversions.t3frameweights_to_ut3frameweights(weights.data, nD=nD, nU=nU, rL=rL, rR=rR))
@@ -1382,7 +1400,7 @@ class UT3FrameWeights(common.ExplicitEquality):
             atol:  typ.Optional[float] = None,  # None: 0.0
     ) -> NDArray:  # bool, shape = stack_shape (C); scalar unstacked; reduce with .all()
         """True where the MASKED weight supercores are numerically equal, per stack element
-        (norm-based ``atol + rtol * max`` reference). Different masks raise. Bitwise incl. padding:
+        (norm-based ``atol + rtol * max`` reference). Different masks raise. Bitwise on the real slots:
         :py:meth:`corewise_equal`; ``==`` is undefined."""
         if not cw.corewise_equal(self.masks.data, other.masks.data):
             raise ValueError('UT3FrameWeights.allclose: different rank masks')
@@ -1391,22 +1409,23 @@ class UT3FrameWeights(common.ExplicitEquality):
         atol = 0.0 if atol is None else atol
         use_jax = common.tree_contains_jax(self.supercores + other.supercores)
         xnp, _, _ = common.get_backend(True, use_jax)
-        masked = lambda w: tuple(sc * m for sc, m in zip(w.supercores, w.masks.data))
-        sq = lambda fams: sum(xnp.sum(a * a, axis=(0, -1)) for a in fams)   # (d,)+stack+(w,) -> stack
-        a, b = masked(self), masked(other)
-        dn = sq(tuple(x - y for x, y in zip(a, b))) ** 0.5
-        rn = xnp.maximum(sq(a), sq(b)) ** 0.5
+        sq = lambda u, v: cw.corewise_stack_dot(u, v, 1 + len(self.stack_shape),   # (d,)+stack+(w,) -> stack
+                                                mask=self.masks.data).sum(axis=0)
+        a, b = self.supercores, other.supercores
+        diff = cw.corewise_sub(a, b)
+        dn = sq(diff, diff) ** 0.5
+        rn = xnp.maximum(sq(a, a), sq(b, b)) ** 0.5
         return dn <= atol + rtol * rn
 
     def corewise_equal(
             self,
             other: 'UT3FrameWeights',
     ) -> bool:
-        """Bitwise equality of the stored representation -- masks and raw supercores including
-        padding (``False`` on any mismatch, never raises)."""
+        """Bitwise equality of the stored representation -- masks, and supercores on the real slots
+        (the padding is not compared; ``False`` on any mismatch, never raises)."""
         return (type(other) is type(self)
                 and cw.corewise_equal(self.masks.data, other.masks.data)
-                and cw.corewise_equal(self.supercores, other.supercores))
+                and cw.corewise_equal(self.supercores, other.supercores, mask=self.masks.data))
 
     def to_t3frameweights(self):  # -> T3FrameWeights (unstacked) or a nested tree (shaped like C) of them
         """Convert back to ragged form. Unstacked: one
@@ -1502,7 +1521,7 @@ def ufv_absorb_weights(variations: UT3Variations, weights: UT3FrameWeights) -> U
 
     The ``C``-stacked metric broadcasts over the variations' ``K`` for free. Uniform twin of
     :py:func:`t3toolbox.frame_variations_format.fv_absorb_weights`; see
-    :py:func:`~t3toolbox.backend.ufv_operations.ufv_absorb_weights`."""
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights`."""
     if not weights.is_consistent_with(variations):
         raise ValueError(
             'Inconsistent (UT3Variations, UT3FrameWeights) pair in absorb_weights.\n'
@@ -1546,7 +1565,7 @@ if common.jax_available:
 
 
 # --------------------------------------------------------------------------------------------------
-# The aligned padded frame (frontend twins of backend.uniform_padded_frames)
+# The aligned padded frame (frontend twins of backend.algebra.uniform_padded_frames)
 # --------------------------------------------------------------------------------------------------
 def _frame_of(
         frame_data:  typ.Tuple,   # uniform frame .data (any mask pattern)

@@ -71,7 +71,7 @@ available for tangent vectors and with symmetric-derivative generalizations):
 ww = [np.random.randn(N) for N in x.shape]
 zz = x.probe(ww)                       # d vectors, one per mode (all but one mode contracted)
 a  = x.apply(ww)                       # a scalar (all modes contracted)
-e  = x.entries(np.array([3, 1, 2]))    # one entry
+e  = x.entries((3, 1, 2))              # one entry, at numpy's multi-index
 ```
 
 Fit a fixed-rank T3 to sampled measurements by Riemannian optimization (a zero start on the
@@ -84,7 +84,8 @@ ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]          # unit-
 b  = A.apply(ww)                                                         # 120 measurements
 
 x0 = t3t.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
-x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, 'apply', ww, b, x0, max_newton=30)
+batch = t3t.LeastSquaresBatch('apply', (), ww, b)                        # the measurements and where they were taken
+x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
 # relative error of the recovery: < 1e-6
 ```
 

@@ -1,77 +1,82 @@
-# Uniform polymorphism: when an op shares the ragged code, and when it gets a `ut3_` twin
+# Uniform polymorphism: one kernel, two layers
 
-The triage framework used to decide, operation by operation, whether a uniform operation is
-**polymorphic** (one function serves ragged and uniform operands — the ragged name is the
-polymorphic name, per [`../naming_conventions.md`](../naming_conventions.md)) or **uniform-specific**
-(a `ut3_`/`utv_` twin). These are **lenses, not hard rules** — apply with judgment; flag edge cases
-rather than forcing them. (Promoted from the uniform-rebuild plan during the docs split; the
-executed placements all follow it.)
+For someone adding a uniform version of an operation, or an operation that should serve both layers,
+and deciding where its code goes. The names follow [`../naming_conventions.md`](../naming_conventions.md)
+§Polymorphism.
 
-## Lens 1 — what does it RETURN?
+## The goal
 
-- Returns a **read-out** — vectors, scalars, a dense array — → **polymorphic**, via mask-once
-  (below). Canonical case: `inner`/`norm` *touch* the whole T3 but *return a scalar* → polymorphic.
-- Returns a **T3-like object** (a T3, frame, tangent; anything restructuring) → **uniform-specific**:
-  the output needs masks, and mask bookkeeping entangles with the result's structure — a shared code
-  path would have to maintain masks in-flight, which is exactly the uniform-only work.
+On the real entries, the uniform layer computes what the ragged layer computes
+([`../uniform_equivalence_contract.md`](../uniform_equivalence_contract.md)). The mathematics of an
+operation is the same in both; what the uniform layer adds is the masks. So the aim is to write the
+mathematics once, where the two layers cannot drift apart, and keep the masks in code that only the
+uniform layer runs.
 
-Cruder phrasing that usually gives the same answer: acts-*on*-data (polymorphic) vs
-acts-*to*-self (twin).
+## How the code divides the work
 
-## Lens 2 — if polymorphic, HOW: scan vs map
+| Piece | Named | What it does | Examples |
+|---|---|---|---|
+| shared kernel | the ragged name (`tt_`, `t3_`, `fv_`) | the mathematics, mask-free; reads the layout off its operand | the `tt_*` chain ops (zippers, `tt_squash_tails`, `tt_left_orthogonalize`), `t3_absorb_tucker_into_tt`, `fv_conversions.t3_orthogonal_representations` |
+| uniform twin | `ut3_`, `utv_`, `ufv_` | takes or returns `.data` with masks: masks the input, calls the kernel, builds the output masks | `ut3_orthogonal_representations`, `ut3_norm`, `ut3_inner` |
+| sampling twins | `t3_probe` / `ut3_probe`, … | each checks its layout and makes one call to the engine, which serves both | `ut3_sampling`, `utv_sampling` |
 
-- **Scans over cores** (carry state along the TT — sweeps) → one polymorphic scan via `xscan`;
-  `supercore` and `cores` both index as "core `i`", so the per-core body is shared.
-- **Maps over cores** (independent per-core work) → **not** a polymorphic `xmap`: the uniform path
-  is a single **einsum over the leading `d` axis** (vectorized — the perf win the uniform layer
-  exists for). The two paths share the per-core math but not the loop.
+`ufv_conversions.ut3_orthogonal_representations` shows the pattern in a dozen lines: it masks the
+supercores, calls the polymorphic `fv_conversions.t3_orthogonal_representations` on them, and builds
+the frame masks from the ranks.
+
+**What the code does today.** An operation that neither reads masks nor produces them has no twin:
+one function under the ragged name serves both layers (which is why `utt_` is reserved and empty,
+[`naming_rules.md`](naming_rules.md)). An operation that does has a uniform twin, with the mask-free
+mathematics underneath shared where it can be. Where the uniform path needs something the ragged one
+has no use for, the shared kernel takes it as an optional uniform-only argument
+(`uniform_masks=` on `t3_orthogonal_representations`, `pad_masks=` on `tt_left_orthogonalize`)
+rather than splitting into two copies. The sampling layer is built the other way, as typed twins.
+Which of the two a new operation should follow is the maintainer's call when it is not clear from
+its neighbours.
+
+The sampling twins refuse the other layout with a `TypeError` that names the twin
+(`sampling_variables._require_layout`), so a user who calls the wrong one learns the right name.
+
+## Inside a shared kernel: scans and maps
+
+- **A scan over cores** (state carried along the train, as in a sweep) is one body run by `xscan`.
+  `supercore[i]` and `cores[i]` both read as "core `i`", so the body is shared as it stands.
+- **A map over cores** (independent work per core) has two forms. On the uniform side it can be one
+  contraction over the leading `d` axis, against a loop on the ragged side
+  (`t3_linalg.t3_precompute_inner_product_sweep`: `contract('dCzn,dCun->dCzu', ...)`): vectorized,
+  the speed the uniform layer is for. Or it can go through `xmap`, a sequential `lax.scan` under jax,
+  as the sampling engine's site rows do: one core's intermediates at a time, which bounds memory when
+  they grow with the number of samples.
 
 ## The mask-once mechanism, and why it works
 
-For read-outs: apply the masks to the supercores **once, up front** (zero the garbage), then run
-the core algorithm **mask-free** — the same code serves ragged and uniform. This is cheaper than
-masking intermediates in flight, and it is why the polymorphic sampling cores
-(`probing`/`apply`/`entries`) contain no mask logic at all: the `ut3_sampling`/`utv_sampling`
-wrappers mask once, pack, and delegate.
+Mask the inputs once, then run the algorithm mask-free. The sampling engine masks every input on
+entry and every output on exit; its step functions see no mask, so one set of steps serves both
+layouts.
 
-Why it works: the supercore's leading axis is the core index
-([`../uniform_supercore_layout.md`](../uniform_supercore_layout.md)), so `supercore[i]` ≈ ragged
-`cores[i]` and per-core code "just works"; and zeroed padding is inert in contractions
-(`0 × garbage = 0`), so the read-out's real part matches the ragged result — which is exactly the
-equivalence contract ([`../uniform_equivalence_contract.md`](../uniform_equivalence_contract.md)),
-and the round-trip test is what certifies each op ([`testing_strategy.md`](testing_strategy.md)).
-
-The same boundary principle governs the sampling **vectors**: pack once at the boundary
-(`pack_vectors`/`unpack_vectors`), never inside the op, and a sampling op is **strict** about
-matching operand types — uniform cores with packed vectors, ragged cores with ragged vectors; a
-mismatch is a structural error, never a silent auto-pack.
-
-## The exactness argument: orthogonalization *inside* a read-out is polymorphic-safe
-
-`norm`/`inner` may orthogonalize for stability before reading out. That orthogonalization is
-polymorphic-safe by an **exactness** argument, not by mask maintenance: every orthogonalization
-step is an *exact* factorization contracted along an *internal* edge —
-`Q·(R·C_{i+1}) = (QR)·C_{i+1}` — so `step(T3).to_dense() == T3.to_dense()` identically, and the
-padded-slot garbage **provably contracts to zero** (otherwise `to_dense` would change). SVD is fine
-as the factorization (`Q = U`, `R = SVᵀ` is exact; triangularity is irrelevant), preserving the
-library's SVD-only convention.
-
-**The load-bearing caveat: exactness requires NO truncation.** The inside-a-read-out
-orthogonalization must be **shape-preserving** (keep all singular values, including the padded
-zeros) and touch no masks. Dropping a *nonzero* σ changes `to_dense` (wrong); dropping the
-*zero/padded* σ is exact but shrinks ranks → changes masks → uniform-specific bookkeeping that a
-read-out must not do. So the read-out path uses a shape-preserving exact orthogonalization,
-**distinct from the mask-recomputing sweeps** (`left_orthogonalize_tt_cores` and friends, which
-return T3-like objects and are uniform-specific by Lens 1). In code: the frontend
-left-orthogonalizes, then `ut3_norm_orthogonalized` masks-once, squashes, and reads the norm off
-the last core — no mask is recomputed anywhere on the path. Correctness here is a proof modulo
-roundoff, so a smoke test suffices where the round-trip test would be redundant.
-
-## Dispatch and verification
-
-Ragged-vs-uniform is **inferred at the lowest level** (`is_ndarray(...)` on the operand: one
-stacked supercore is uniform, a tuple of cores is ragged), exactly like the numpy/jax dispatch —
-a polymorphic op needs no flag and no `ut3_` twin (`utt_` stays empty by design;
-[`naming_rules.md`](naming_rules.md)). Every placement decision is ultimately certified by the
-equivalence contract's round-trip test, plus the mask-strictness and garbage-robustness checks in
+It works for two reasons. The supercore's leading axis is the core index
+([`../uniform_supercore_layout.md`](../uniform_supercore_layout.md)), so per-core code reads
+`supercore[i]` as it reads `cores[i]`. And zeroed padding is inert in a contraction
+(`0 × junk = 0`, for finite junk), so the real part of the result matches the ragged one. Where a
+step writes junk back into the padding (an SVD, chiefly), the output is masked again
+([`uniform_internals.md`](uniform_internals.md#the-masking-schedule)). How each operation is tested:
 [`testing_strategy.md`](testing_strategy.md).
+
+The sampling **vectors** follow the same boundary idea: they are packed once, at the boundary
+(`backend.sampling.packing`: `pack_vectors` / `unpack_vectors`), not inside the operation. A
+sampling operation takes uniform cores with packed vectors and ragged cores with ragged vectors; a
+mismatch is a structural error, not a silent pack.
+
+## A read-out that orthogonalizes first
+
+`ut3_norm` and `ut3_inner` orthogonalize with the ordinary uniform sweeps, then read the norm off the
+last core. Differentiating through that path gives nan, because the SVD's derivative divides by
+differences of singular values and a padded train has several exact zeros; so their jax derivative
+is a custom rule that keeps the SVD out of it (the comment block in `ut3_linalg.py`). A new read-out
+built the same way meets the same problem.
+
+## Dispatch
+
+Where a function serves both layers, the layout is inferred at the lowest level, as numpy-or-jax is:
+`is_ndarray` on the operand, true for one stacked supercore and false for a tuple of cores. There is
+no flag.

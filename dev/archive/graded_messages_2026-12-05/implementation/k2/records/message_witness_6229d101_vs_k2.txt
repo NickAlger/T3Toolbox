@@ -1,0 +1,2 @@
+761 records (527 refusals, 234 accepted); 0 differ
+RESULT: PASS

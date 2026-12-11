@@ -124,7 +124,7 @@ for level in range(max_levels):
 
 On the first level there is no previous point, so leave out `padded_from` and every `padded_*` option: the
 optimizer rejects `padded_*` options given without `padded_from`. The new frame functions (`T3Frame.padded`,
-`fv_aligned_padded_frame` and their uniform twins, `T3Tangent.align_padded`, `backend.optimizers.padded_start`)
+`fv_aligned_padded_frame` and their uniform twins, `T3Tangent.align_padded`, `backend.optimization.optimizers.padded_start`)
 are for custom optimizers. See [`aligned_padded_frame.md`](aligned_padded_frame.md) for the method, the measured
 results, and the jit-or-eager costs.
 
@@ -162,7 +162,7 @@ fields exactly as before.
 It is renamed, not aliased, so the old name raises `AttributeError` / `ImportError`; rename it where you
 spell it. The six `*_model` factories, the model's methods and its fields are unchanged, so code that
 only calls the factories needs no change. The new name mirrors the backend class it wraps,
-`backend.optimizers.LocalModel`.
+`backend.optimization.optimizers.LocalModel`.
 
 **`optimizers._setup` is gone; use `optimizers.least_squares_problem`.** It takes the same arguments
 (`geometry, kind, sample, data, x0, order, weight, regularizer, chunk_size, batch`, plus `hessian`) and
@@ -182,7 +182,7 @@ now raises `TypeError` at the call instead of failing later inside the backend.
 **Custom kinds and geometries keep working for Gauss-Newton.** To use them with `hessian='exact'`, a
 `SamplingKind` adds the sixth operation `corewise_hessian` (the derivative of its `transpose` along raw
 core directions), and a geometry the four exact-mode members `curvature_precompute`, `lift`,
-`lift_transpose` and `tangential_curvature` (the `Geometry` protocol in `backend/optimizers.py`); without
+`lift_transpose` and `tangential_curvature` (the `Geometry` protocol in `backend/optimization/optimizers.py`); without
 them an exact model raises a structural error naming what is missing. A geometry **may** also add
 `zero_point_frame` (optional, looked up duck-typed): without it the default reference is the warm start, as
 in 2026.2.0.
@@ -211,8 +211,8 @@ pass the new `scale=`.
 The optimization layer's axis objects became classes. Everything here raises rather than failing
 silently, and the constructor spellings you already use mostly still work.
 
-**Geometries moved and are constructed, not fetched.** `backend.optimizers.MANIFOLD_OPS` becomes
-`backend.geometry.ManifoldGeometryOps()`, `COREWISE_OPS` becomes `CorewiseGeometryOps()`, and
+**Geometries moved and are constructed, not fetched.** `backend.optimization.optimizers.MANIFOLD_OPS` becomes
+`backend.optimization.geometry.ManifoldGeometryOps()`, `COREWISE_OPS` becomes `CorewiseGeometryOps()`, and
 `shared_geometry_ops(base, groups)` becomes `base.with_sharing(sharing, shape)` (ragged; the uniform twins take
 `with_sharing(sharing)` -- they carry their shape already). On the uniform side,
 `uniform_geometry_ops(name, x0_data, sharing)` becomes
@@ -232,7 +232,7 @@ object with `frame` / `project` / `retract` / `inner` / `precompute = None`. The
 `stack_shape(x_cores)` (returns the frame stack `C`, used by the stacked-point guard) and
 `base_point(frame)` (the point the frame is attached to, used by the regularizer), and `precompute` must
 be a **callable** returning `None` rather than `None` itself. Adding the three reproduces the old
-behaviour exactly. The full surface is the `Geometry` protocol in `backend/optimizers.py`.
+behaviour exactly. The full surface is the `Geometry` protocol in `backend/optimization/optimizers.py`.
 
 **The six uniform kind builders are gone.** `uniform_apply_kind(x0_data)` and its five siblings become
 `UniformApplyKind.from_point(x0_data)` and theirs; the `uniform_sampling_kind(name, x0_data, weight)` /
@@ -258,13 +258,13 @@ objective. A regularizer on a stacked point raises for a separate reason (see th
 Three changes in this release can break existing code. All three are mechanical, and each raises a
 clear error rather than failing silently.
 
-**The named contraction functions are gone.** `backend.contractions` used to export ~104 functions
+**The named contraction functions are gone.** `backend.base.contractions` used to export ~104 functions
 whose names spelled their own subscripts (`WCa_Caib_WCi_to_WCb` and relatives). They are replaced by
 one interpreter, `contract`, and the migration is a direct rewrite — the function name *is* the
 subscripts string:
 
 ```python
-from t3toolbox.backend.contractions import contract
+from t3toolbox.backend.base.contractions import contract
 
 # before:  WCa_Caib_WCi_to_WCb(mu, G, xi, n_probe, n_frame)
 # after:

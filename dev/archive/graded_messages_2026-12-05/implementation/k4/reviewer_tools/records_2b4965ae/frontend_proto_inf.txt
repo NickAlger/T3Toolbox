@@ -1,0 +1,17 @@
+mode k4, junk inf (inf) in the data padding, finite junk (1e3) in the cores' padding; N = 7
+FAIL  UT3.probe                          vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply                          vs ragged nan  vs dense n/a  padding zero/finite True
+FAIL  UT3.probe_corewise_tangent         vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply_corewise_tangent         vs ragged nan  vs dense n/a  padding zero/finite True
+FAIL  UT3.probe_corewise_transpose       vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply_corewise_transpose       vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.probe_corewise_hessian         vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply_corewise_hessian         vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.probe C=(2,)                   vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.apply C=(2,)                   vs ragged nan  vs dense n/a  padding zero/finite True
+FAIL  UT3Tangent.probe                   vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3Tangent.apply                   vs ragged nan  vs dense n/a  padding zero/finite True
+FAIL  UT3Tangent.probe_transpose         vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3Tangent.apply_transpose         vs ragged nan  vs dense n/a  padding zero/finite False
+FAIL  UT3.unscale_coordinates            vs ragged 0.0e+00  vs dense n/a  padding zero/finite False
+rows 21, failing 15

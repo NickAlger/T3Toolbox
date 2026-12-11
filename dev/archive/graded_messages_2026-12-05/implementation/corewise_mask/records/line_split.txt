@@ -1,0 +1,11 @@
+t3toolbox/backend/common.py                        code +11/-1   doc/comment +4/-1
+t3toolbox/backend/utv_operations.py                code +5/-2   doc/comment +3/-3
+t3toolbox/corewise.py                              code +73/-31   doc/comment +18/-4
+t3toolbox/uniform_frame_variations_format.py       code +16/-15   doc/comment +11/-8
+t3toolbox/uniform_manifold.py                      code +0/-0   doc/comment +3/-3
+t3toolbox/uniform_tucker_tensor_train.py           code +14/-10   doc/comment +14/-11
+tests/test_corewise.py                             code +98/-0   doc/comment +8/-1
+tests/test_dispatch.py                             code +20/-0   doc/comment +3/-0
+tests/test_equality_semantics.py                   code +93/-0   doc/comment +7/-0
+tests/test_junk_coverage.py                        code +2/-0   doc/comment +0/-0
+tests/test_packed_frontend.py                      code +7/-4   doc/comment +4/-3

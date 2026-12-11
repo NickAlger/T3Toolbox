@@ -23,15 +23,15 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.corewise as cw
+import t3toolbox.backend.base.corewise as cw
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as um
 import t3toolbox.safety as safety
-import t3toolbox.backend.sharing as backend_sharing
-import t3toolbox.backend.tv_operations as tv_operations
-import t3toolbox.backend.utv_operations as utv_operations
-from t3toolbox.backend.common import *
+import t3toolbox.backend.algebra.sharing as backend_sharing
+import t3toolbox.backend.algebra.tv_operations as tv_operations
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+from t3toolbox.backend.base.common import *
 
 __all__ = [
     'SharedGeometry',
@@ -78,7 +78,7 @@ class SharedGeometry:
     Construct via :py:func:`shared` / :py:func:`shared_manifold` / :py:func:`shared_corewise`.
     The wrapper is stateless up to its static ``(base, sharing)`` identity (value-based
     ``__eq__``/``__hash__``, so it is a stable jit aux); the per-frame companion
-    (:py:class:`~t3toolbox.backend.sharing.SharedFrameData`) is DERIVED from a frame on
+    (:py:class:`~t3toolbox.backend.algebra.sharing.SharedFrameData`) is DERIVED from a frame on
     demand -- pass it explicitly (``shared_data=``) to amortize across calls at one frame, as
     the fitting models do via :py:meth:`precompute`.
 
@@ -173,7 +173,7 @@ class SharedGeometry:
         uniform ``UniformTuckerTensorTrain`` -> ``UT3Frame``).
 
         **An untied ``x`` is tied first, silently**, by the per-group mean
-        (:py:func:`~t3toolbox.backend.sharing.t3_tie_tucker_factors` / its uniform twin) -- the frame of
+        (:py:func:`~t3toolbox.backend.algebra.sharing.t3_tie_tucker_factors` / its uniform twin) -- the frame of
         a shared geometry describes a point on the shared set, so entering the format is this method's
         job rather than the caller's. An already-tied point is a bitwise fixed point, so the ordinary
         path is unchanged. This is what makes an untied initial guess a non-event for the frontend optimizers (which build their frames through this wrapper),
@@ -264,13 +264,19 @@ class SharedGeometry:
         """The base geometry's norm (see :py:meth:`inner`)."""
         return self.base.norm(t)
 
-    def randn(self, frame: bvf.T3Frame, stack_shape: typ.Tuple[int, ...] = ()) -> t3m.T3Tangent:
-        """A standard Gaussian on the TIED tangent space: the base draw, tied-projected."""
-        return self.project(self.base.randn(frame, stack_shape=stack_shape))
+    def randn(self, frame: bvf.T3Frame, stack_shape: typ.Tuple[int, ...] = (),
+              zero_padding: bool = True) -> t3m.T3Tangent:
+        """A standard Gaussian on the TIED tangent space: the base draw, tied-projected
+        (uniform bases only: ``zero_padding=False`` keeps the base's raw draw in the padding)."""
+        if zero_padding:
+            return self.project(self.base.randn(frame, stack_shape=stack_shape))
+        raw = self.base.randn(frame, stack_shape=stack_shape, zero_padding=False)
+        return um._keep_raw_padding(self.project(raw), raw)
 
-    def randn_like(self, tangent: t3m.T3Tangent) -> t3m.T3Tangent:
-        """A tied random tangent at ``tangent``'s frame, with its tangent stack ``K``."""
-        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape)
+    def randn_like(self, tangent: t3m.T3Tangent, zero_padding: bool = True) -> t3m.T3Tangent:
+        """A tied random tangent at ``tangent``'s frame, with its tangent stack ``K`` (``zero_padding``
+        as in :py:meth:`randn`)."""
+        return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape, zero_padding=zero_padding)
 
     # ------------------------------------------------------------------ retraction + transport
     def retract(self, p, shared_data=None):

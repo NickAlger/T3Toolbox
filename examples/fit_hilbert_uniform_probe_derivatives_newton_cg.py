@@ -30,13 +30,14 @@ free and contracts the other ``d-1``, so the restriction to the line ``X + sP`` 
     sample dominates; (2) a **per-order weight** ``ω_t = 1 / RMS_t`` (RMS over the training data of order
     ``t``), passed straight to the fitting layer -- it weights the objective ``½‖ω ⊙ r‖²`` so the
     wildly-different-magnitude orders contribute comparably. (The ragged
-    ``examples/fit_hilbert_from_apply_derivatives.py`` folds this into a custom operator; here the optimizer
-    takes ``weight=ω`` directly.)
+    ``examples/fit_hilbert_from_apply_derivatives.py`` folds this into a custom operator; here the batch
+    takes it as its ``block_weight``.)
 
 The method + rank continuation
 ------------------------------
 Riemannian inexact Newton-CG on the fixed-rank manifold, via ``optimizers.newton_cg(UNIFORM_MANIFOLD,
-'probe_derivatives', (ww, pp), data, ux0, order=ORDER, weight=ω)``. Continuation keeps the cheap ``resize`` /
+LeastSquaresOracle(), batch, ux0)``, the batch made from the derivative data and ω by
+``prepare_probe_derivative_data``. Continuation keeps the cheap ``resize`` /
 zero-pad bookkeeping in the **ragged** layer and drops into the **uniform** layer only for the fit (see
 ``fit_hilbert_uniform_newton_cg.py`` for why the zero-padded start is structurally minimal, so
 ``uniform_minimal`` leaves it alone and the gradient grows the new rank block). We track the validation
@@ -51,7 +52,9 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m                     # for manifold_dim (the tangent-space DOF)
 import t3toolbox.uniform_manifold as ut3m            # UNIFORM_MANIFOLD
 import t3toolbox.optimizers as optimizers
-import t3toolbox.backend.sampling_derivatives as pd     # dense ground-truth jets (data generation only)
+from t3toolbox.backend.sampling.probing import dense_probe  # dense ground-truth jets (data generation only)
+from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data,
+                               LeastSquaresOracle, LeastSquaresBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -82,15 +85,14 @@ def unit_vectors(M, shape, rng):
     return [v / np.linalg.norm(v, axis=1, keepdims=True) for v in vv]
 
 
-def dense_probe_derivative_jets(A, ww, pp, order):
+def dense_probe_jets(A, ww, pp, order):
     """Ground-truth probe-derivative jets of the dense tensor A, as the fitting-layer ``data``.
 
-    Loops the exact per-sample dense jet (``backend.sampling_derivatives.dense_probe_derivatives``) over the
-    W=(M,) probe stack and stacks it: returns ``len=d``, each ``(order+1, M, N_i)`` -- the probe-derivative
-    residual layout ``(order+1) + W + (N_i,)``. (Data generation only; the fit never forms A.)"""
-    M, d = ww[0].shape[0], len(ww)
-    per = [pd.dense_probe_derivatives([w[s] for w in ww], [p[s] for p in pp], A, order) for s in range(M)]
-    return [np.stack([per[s][i] for s in range(M)], axis=1) for i in range(d)]
+    ``dense_probe`` at the input jet of the line ``ww + s pp`` gives the Taylor coefficients in ``s`` over the
+    whole W=(M,) probe stack; ``probe_taylor_to_derivatives`` multiplies slot ``t`` by ``t!``. Returns ``len=d``, each
+    ``(order+1, M, N_i)`` -- the probe-derivative residual layout ``(order+1) + W + (N_i,)``. (Data generation
+    only; the fit never forms A.)"""
+    return list(probe_taylor_to_derivatives((order,), dense_probe(A, affine_jet(ww, pp), (order,))))
 
 
 def order_rms(data, order):
@@ -133,7 +135,7 @@ def main():
     M = N_TRAIN + N_VAL
     ww = unit_vectors(M, SHAPE, rng)                       # frame probe vectors X
     pp = unit_vectors(M, SHAPE, rng)                       # perturbation directions P
-    data_clean = dense_probe_derivative_jets(A, ww, pp, ORDER)   # len=d, each (order+1, M, N_i)
+    data_clean = dense_probe_jets(A, ww, pp, ORDER)   # len=d, each (order+1, M, N_i)
 
     def split(seq, sl):
         return [z[:, sl] for z in seq]
@@ -147,6 +149,10 @@ def main():
     data_tr = [z + NOISE_LEVEL * s_vec[:, None, None] * rng.standard_normal(z.shape) for z in data_tr_clean]
     print(f"Samples: {N_TRAIN} train + {N_VAL} validation,  {NOISE_LEVEL*100:.0f}% noise.  "
           f"per-order RMS = {np.round(s_vec, 3)}\n")
+
+    # the derivative data and the per-order weight, as a batch of Taylor coordinates, packed once for the uniform layer
+    y_tr, block, _ = prepare_probe_derivative_data((ORDER,), data_tr, np.tile(omega, (d, 1)))
+    batch = LeastSquaresBatch('probe', (ORDER,), affine_jet(ww_tr, pp_tr), y_tr, block_weight=block).pack()
 
     # ---- rank-continuation sweep on the UNIFORM layer ---------------------------------------------
     header = (f"{'level':>5} {'tucker / tt ranks':>22} {'DOF':>5} {'newton':>6} "
@@ -164,13 +170,14 @@ def main():
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(X0)       # -> uniform for the fit
         # (no reference bookkeeping: each level's Newton stop is relative to the zero tensor of its ranks)
         ux, stats = optimizers.newton_cg(
-            ut3m.UNIFORM_MANIFOLD, "probe_derivatives", (ww_tr, pp_tr), data_tr, ux0,
-            order=ORDER, weight=omega, max_newton=MAX_NEWTON)
+            ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(), batch, ux0, max_newton=MAX_NEWTON)
         X = ux.to_t3()                                       # -> ragged for the next resize
 
-        train_e = weighted_misfit([np.asarray(z) for z in X.probe_derivatives(ww_tr, pp_tr, ORDER)],
+        train_e = weighted_misfit([np.asarray(z) for z in probe_taylor_to_derivatives(
+                                      (ORDER,), X.probe(affine_jet(ww_tr, pp_tr), (ORDER,)))],
                                   data_tr, omega)
-        val_e = weighted_misfit([np.asarray(z) for z in X.probe_derivatives(ww_va, pp_va, ORDER)],
+        val_e = weighted_misfit([np.asarray(z) for z in probe_taylor_to_derivatives(
+                                    (ORDER,), X.probe(affine_jet(ww_va, pp_va), (ORDER,)))],
                                 data_va_clean, omega)
         true_e = float(np.linalg.norm(X.to_dense() - A)) / A_norm
         records.append(dict(level=r, dof=dof, val=val_e, true=true_e))

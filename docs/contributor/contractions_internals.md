@@ -1,11 +1,17 @@
 # The grouped-einsum interpreter — implementation internals
 
-How `backend.contractions.contract('WCa,Caib,WCi->WCb', *operands, len_W=...)` works, and why each
-piece is the way it is. The user-facing story (dialect, usage, guarantees) is
-[`../grouped_contractions`](../grouped_contractions.md); the design history that led here — the
-named-contraction era, its drift and fusion bugs, the un-rejection of per-call subscript generation
-— is [`batching_internals`](batching_internals.md). This note is for reading or modifying the
-implementation.
+How `backend.base.contractions.contract('WCa,Caib,WCi->WCb', *operands, len_W=...)` works, and why each
+piece is the way it is, for someone reading or changing the implementation, or adding a contraction
+to the library. How to write a string and call `contract` is
+[`../grouped_contractions`](../grouped_contractions.md).
+
+| If you are asking | Read |
+|---|---|
+| I added a `contract` call and a test fails. What is owed? | [§9](#9-the-evidence-structure-and-the-one-maintenance-duty), last paragraph |
+| Why does my string need `len_W=`? | [§3](#3-group-lengths-as-an-exact-linear-system) |
+| Why are `W` and `K` never asked to be split? | [§4](#4-co-traveling-runs--the-splits-that-never-matter) |
+| Why not reshape the groups instead? | [§7](#7-what-einsum-validates-for-free), [§8](#8-sharding-by-construction-and-by-compiler) |
+| How is the code checked? | [§9](#9-the-evidence-structure-and-the-one-maintenance-duty) |
 
 ## 1. The pipeline
 
@@ -88,8 +94,7 @@ stability guarantee: whether a call site needs `len_<G>` is decidable by reading
 
 For `'WKCi,Cio->WKCo'` the `W|K` split is not just underdetermined — it is *unobservable*: `W` and
 `K` always appear adjacent, in order, everywhere. Any split of their combined axes produces the
-identical expanded einsum, so demanding one would be pure bureaucracy (the old named-toolkit rule
-"do not demand a split a contraction does not need", now mechanical).
+identical expanded einsum, so demanding one would be pure bureaucracy.
 
 `_co_travel_runs` merges `X` and `Y` into one run iff **every occurrence of `X` is immediately
 followed by `Y`, and every occurrence of `Y` is immediately preceded by `X`, across all input terms
@@ -123,43 +128,37 @@ generated strings readable in a debugger. Real examples (via `_expanded_subscrip
 'trs,rWCa,Caib,sWCi->tWCb'  |W|=1, |C|=0   ->   'trs,rca,aib,sci->tcb'
 ```
 
-Note the last line: an **empty group simply vanishes** — no size-1 placeholder axis. (This is why
-the interpreter measured slightly *faster* than the old flatten-based bodies on some numpy paths:
-the flatten kept empty blocks around as size-1 einsum axes.) The assignment is deterministic, so
+Note the last line: an **empty group simply vanishes** — no size-1 placeholder axis. The assignment is deterministic, so
 equal calls produce byte-equal expanded strings — cache-friendly and reproducible. The 52-letter
 einsum alphabet is the ceiling; the largest realistic library contraction uses ~16 symbols, and the
 bound is asserted with a clear error.
 
 ## 6. Dispatch, and why the pairwise path is computed on the grouped string
 
-The backend split follows the module's long-standing dispatcher policy (see the comment block above
-`_grouped_einsum`): jax gets ONE einsum (XLA's optimizer beats any forced order); numpy at 3+
-operands gets a forced greedy pairwise path, because numpy's own optimizer runs FLOP-tied
-multi-operand contractions as a single non-BLAS `c_einsum` (measured up to ~55× slower on the jet
-combines).
+The backend split follows the dispatcher comment block in `contractions.py`: jax gets ONE einsum
+(XLA's optimizer beats any forced order); numpy at 3+ operands gets a forced greedy pairwise path,
+because numpy's own optimizer runs FLOP-tied multi-operand contractions as a single non-BLAS
+`c_einsum`, which is much slower on multi-operand contractions.
 
 The greedy path, however, is computed on the **grouped** string, not the expanded one:
 
 - the path is just a sequence of operand-index pairs, valid for any spelling of the same
   contraction, so it can be computed on one form and applied to the other;
 - keyed on the grouped string it stays **size-independent** (one symbol per group), so it is
-  computed once per distinct contraction rather than once per batch configuration;
-- and it reproduces exactly the paths the named functions used, so the migration changed no numpy
-  contraction orders.
+  computed once per distinct contraction rather than once per batch configuration.
 
 Computing greedy on the *expanded* string would also skew the heuristic itself: a 3-axis group
 would count as three shared indices where it used to count as one.
 
-## 7. What einsum now validates for free
+## 7. What einsum validates for free
 
 Because every group axis is a named index in the expanded einsum, extent agreement is checked
-**per axis, per operand** by einsum itself. The old flatten-based bodies could not do this: a
-transposed batch (`W=(2,3)` on one operand, `(3,2)` on another) flattens to the same size 6, so the
-reshape succeeded and the contraction silently computed garbage. Expanded, the axes carry sizes
-2,3 vs 3,2 and einsum raises. One deliberate inheritance from einsum semantics: a size-1 group axis
-**broadcasts** against the matching axis of other operands (both numpy generations and jax agree);
-the old bodies raised there, so this is a strict widening of the accepted-input set, documented in
-the `contract` docstring.
+**per axis, per operand** by einsum itself. A flatten could not do this: a transposed batch
+(`W=(2,3)` on one operand, `(3,2)` on another) flattens to the same size 6, so a reshape would
+succeed and the contraction would silently compute garbage. Expanded, the axes carry sizes 2,3 vs
+3,2 and einsum raises. One deliberate inheritance from einsum semantics: a size-1 group axis
+**broadcasts** against the matching axis of other operands, as in einsum (documented in
+`contract`).
 
 The interpreter's own errors are designed to name the fix: underdetermined → which `len_*` to pass
 (and that the need is string-level, not shape-level); inconsistent/negative/fractional solve →
@@ -171,35 +170,35 @@ truncate silently).
 
 There is no reshape anywhere in the pipeline, so no flatten ever freezes a layout: every group
 sub-axis is an independent einsum axis, sharding a batch/free axis costs zero collectives wherever
-it sits, and *fusing* two groups (the old drift class) is not expressible. The invariant is still
-verified with the compiler — shard each sub-axis of each group of every library subscripts string
-under virtual devices and count all-gathers (`tests/test_contractions_sharding.py`) — because
-compiled evidence is how every violation in this module's history was found. The history and the
-measurements are in [`batching_internals`](batching_internals.md).
+it sits, and *fusing* two groups is not expressible. The invariant is still verified with the
+compiler — shard each sub-axis of each group of every library subscripts string under 4 virtual
+devices and assert zero all-gathers (`tests/test_contractions_sharding.py`). The reason it is
+compiled rather than argued: a reshape that fuses or flattens groups is numerically exact, so no
+numerical test can see it, yet it reindexes which elements live on which device and makes XLA
+insert collectives (a flattened `(t, W)` block, for instance, is free to shard only on its leading
+member). The compiler is the only instrument that sees layout.
 
 ## 9. The evidence structure (and the one maintenance duty)
 
 The interpreter is a single implementation serving every grouped contraction in the library, so its
-test suite (`tests/test_contractions_interpreter.py`) carries the weight the hand-written
-per-function oracle tests used to. The five lines of evidence, each independent of the
-implementation's mechanism:
+test suite (`tests/test_contractions_interpreter.py`) carries the weight of every call site. The
+six lines of evidence, each independent of the implementation's mechanism:
 
 1. **the definitional loop oracle** — the lowercase-only contraction literally mapped over every
    group index tuple, over the full vocabulary × an empty/single/multi-axis shape matrix;
 2. **the frozen identifiability table** (`HISTORICAL`) — for every string, whether a supplement is
-   demanded, pinned as data (the 104 seeded entries came from the deleted named functions'
-   `n_probe`/`n_frame` signatures, every one verified reproduced exactly by the rank solve before
-   the functions were deleted; the table holds **123** strings today, the rest lean-jet scan steps);
+   demanded, pinned as data, added as call sites appeared;
 3. **call-site consistency** — every literal `contract(...)` call in the library supplies a
    sufficient supplement set;
 4. **split invariance** — all valid splits of a co-traveling run give bitwise-identical results;
-5. **the error contract**, plus generic strings beyond the library's letters.
+5. **the error contract**, plus generic strings beyond the library's letters;
+6. **`jet_contract`'s derived strings** (`TestJetContractDerivedStrings`) — every string
+   `jet_contract` hands `contract` is valid, carries every group length, and matches the definition.
 
 The vocabulary for (1), (3) and the sharding sweep is **AST-scanned from the library source**, so a
-new call site is covered the moment it is written — there is no inventory to maintain (four
-hand-maintained inventories of the old module were found wrong; that lesson is load-bearing).
+new call site is covered the moment it is written — there is no inventory to maintain.
 
-**The one duty when adding a contraction:** write the string at the call site, then record its
-expected supplement in `HISTORICAL` — *deciding it by hand first*, so the table pins the solver
-against your analysis rather than the solver blessing itself. `TestVocabularyCompleteness` fails
-until the entry exists, with instructions in the failure message.
+**What a new contraction asks of you:** write the string at the call site, then record its expected
+supplement in `HISTORICAL`. Decide the entry by hand first, from §3: the table then checks the
+solver against your analysis, rather than recording whatever the solver says.
+`TestVocabularyCompleteness` fails until the entry exists, and its message says what to add.

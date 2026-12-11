@@ -1,0 +1,254 @@
+# measure_contracts.py: contract / jet_contract calls with a literal string in t3toolbox/ (tree as it is)
+
+call sites: 206; distinct strings: 116
+by file: sampling_steps.py 93, padded_frames.py 36, uniform_padded_frames.py 33, t3_linalg.py 24, tv_operations.py 4, utv_operations.py 4, sharing.py 3, tt_operations.py 3, fv_operations.py 2, linalg.py 2, ufv_operations.py 2
+
+## operand types recoverable from names, per call site
+  by name                     35 sites
+  by name + graph binding     58 sites
+  partly                      26 sites
+  no name types               87 sites
+per distinct string (its best call site):
+  by name                     15 strings
+  by name + graph binding     17 strings
+  partly                      22 strings
+  no name types               62 strings
+
+by file and status:
+  sampling_steps.py          {'by name + graph binding': 58, 'by name': 35}
+  padded_frames.py           {'no name types': 22, 'partly': 14}
+  uniform_padded_frames.py   {'no name types': 23, 'partly': 10}
+  t3_linalg.py               {'no name types': 24}
+  tv_operations.py           {'no name types': 4}
+  utv_operations.py          {'no name types': 4}
+  sharing.py                 {'no name types': 3}
+  tt_operations.py           {'partly': 2, 'no name types': 1}
+  fv_operations.py           {'no name types': 2}
+  linalg.py                  {'no name types': 2}
+  ufv_operations.py          {'no name types': 2}
+
+operand classes over all operands: {'untyped': 209, 'frame': 29, 'variable': 198, 'generic': 60}
+
+## is there a library-wide letter convention? each letter -> the (arity, position) slots it fills
+  a: 1-leg pos 0 x64, 2-leg pos 0 x14, 2-leg pos 1 x32, 3-leg pos 0 x101, 3-leg pos 1 x6   files: fv_operations.py, linalg.py, padded_frames.py, sampling_steps.py, sharing.py, t3_linalg.py, tt_operations.py, tv_operations.py, ufv_operations.py, uniform_padded_frames.py, utv_operations.py
+  b: 1-leg pos 0 x63, 2-leg pos 0 x10, 2-leg pos 1 x37, 3-leg pos 2 x99   files: fv_operations.py, linalg.py, padded_frames.py, sampling_steps.py, t3_linalg.py, tv_operations.py, ufv_operations.py, uniform_padded_frames.py, utv_operations.py
+  c: 2-leg pos 0 x6, 2-leg pos 1 x6, 3-leg pos 2 x8   files: fv_operations.py, t3_linalg.py, tv_operations.py, ufv_operations.py, utv_operations.py
+  i: 1-leg pos 0 x63, 2-leg pos 0 x48, 3-leg pos 0 x3, 3-leg pos 1 x55   files: fv_operations.py, linalg.py, padded_frames.py, sampling_steps.py, tt_operations.py, tv_operations.py, ufv_operations.py, uniform_padded_frames.py, utv_operations.py
+  j: 2-leg pos 1 x3, 3-leg pos 0 x3   files: tt_operations.py
+  k: 2-leg pos 0 x26, 2-leg pos 1 x19, 3-leg pos 0 x10, 3-leg pos 1 x8, 3-leg pos 2 x13   files: padded_frames.py, tt_operations.py, uniform_padded_frames.py
+  l: 3-leg pos 2 x3   files: tt_operations.py
+  n: 2-leg pos 0 x5, 2-leg pos 1 x27, 3-leg pos 1 x19   files: padded_frames.py, sharing.py, t3_linalg.py, tv_operations.py, uniform_padded_frames.py, utv_operations.py
+  o: 1-leg pos 0 x15, 2-leg pos 1 x8   files: sampling_steps.py
+  u: 2-leg pos 0 x16, 2-leg pos 1 x15, 3-leg pos 1 x10   files: fv_operations.py, padded_frames.py, sharing.py, t3_linalg.py, tv_operations.py, ufv_operations.py, uniform_padded_frames.py, utv_operations.py
+  x: 2-leg pos 0 x18, 2-leg pos 1 x4, 3-leg pos 0 x15, 3-leg pos 1 x16, 3-leg pos 2 x9   files: fv_operations.py, padded_frames.py, sharing.py, t3_linalg.py, tv_operations.py, ufv_operations.py, uniform_padded_frames.py, utv_operations.py
+  z: 2-leg pos 0 x16, 2-leg pos 1 x8, 3-leg pos 1 x18   files: padded_frames.py, t3_linalg.py, uniform_padded_frames.py
+
+sampling_steps.py: 93 sites; the convention a,b = bonds (TT pos 0, 2), i = Tucker edge, o = mode edge, checked against the operand names (letter family of mu/nu/xi/eta/w, TT legs aib, Tucker legs io): 0 exceptions []
+
+## every site, with its operand classes
+fv_operations.py:842 fv_center_factors contract 'Caib,Cbc->Caic'  left_tt_cores[ii]:u ZZ[ii + 1]:u
+fv_operations.py:844 fv_center_factors contract 'Caxb,Caub->Cxu'  up_tt_cores[ii]:u centers[ii]:u
+linalg.py:997 pinned_leading_columns contract 'Cia,Cib->Cab'  pinned:u A:u
+linalg.py:998 pinned_leading_columns contract 'Cia,Cab->Cib'  pinned:u PtA_Cab:u
+padded_frames.py:375 _new_coordinates contract 'Cxa,Canb->Cxnb'  o:u X[..., r:, :, :]:u
+padded_frames.py:377 _new_coordinates contract 'Cxn,Canb->Caxb'  o:u X[..., r:, :]:u
+padded_frames.py:379 _new_coordinates contract 'Cxb,Canb->Canx'  o:u X[..., r:]:u
+padded_frames.py:393 _edge_content contract 'Cik,Ckb->Cib'  g_old:u PhiP:u
+padded_frames.py:394 _edge_content contract 'Cik,Ckb->Cib'  g_old:u Xi:u
+padded_frames.py:411 _edge contract 'Cia,Cib->Cab'  P:u g_old:u
+padded_frames.py:412 _edge contract 'Cia,Cab->Cib'  P:u o:u
+padded_frames.py:424 _up_message contract 'Ckn,Cun->Cku'  VP:u D:f
+padded_frames.py:425 _up_message contract 'Cun,Cku->Cnk'  D:f PhiU:u
+padded_frames.py:441 _left_message_step contract 'Cxkb,Ckn->Cxnb'  bU:u PhiU:u
+padded_frames.py:442 _left_message_step contract 'Cxnk,Ckb->Cxnb'  bL:u PhiL:u
+padded_frames.py:443 _left_message_step contract 'Cxkb,Ckz->Cxzb'  bU:u XiU:u
+padded_frames.py:444 _left_message_step contract 'Cxnk,Ckz->Cxnz'  bL:u XiL:u
+padded_frames.py:445 _left_message_step contract 'Cxnb,Canb->Cxa'  Vb:u R:f
+padded_frames.py:446 _left_message_step contract 'Cxa,Canb->Cxnb'  PhiL_next:u R:f
+padded_frames.py:464 _right_message_step contract 'Cakx,Ckn->Canx'  bU:u PhiU:u
+padded_frames.py:465 _right_message_step contract 'Cknx,Cka->Canx'  bR:u PhiR:u
+padded_frames.py:466 _right_message_step contract 'Cakx,Ckz->Cazx'  bU:u XiU:u
+padded_frames.py:467 _right_message_step contract 'Cknx,Ckz->Cznx'  bR:u XiR:u
+padded_frames.py:468 _right_message_step contract 'Canx,Canb->Cxb'  Vb:u L:f
+padded_frames.py:469 _right_message_step contract 'Cxb,Canb->Canx'  PhiR_next:u L:f
+padded_frames.py:485 _down_message contract 'Caxk,Ckb->Caxb'  bL:u PhiL:u
+padded_frames.py:486 _down_message contract 'Ckxb,Cka->Caxb'  bR:u PhiR:u
+padded_frames.py:487 _down_message contract 'Caxk,Ckz->Caxz'  bL:u XiL:u
+padded_frames.py:488 _down_message contract 'Ckxb,Ckz->Czxb'  bR:u XiR:u
+padded_frames.py:489 _down_message contract 'Caxb,Caub->Cxu'  Vb:u U:f
+padded_frames.py:490 _down_message contract 'Cxu,Caub->Caxb'  PhiD:u U:f
+padded_frames.py:510 _down_edge contract 'Cun,Cnk->Cuk'  D_new:u g_new:u
+padded_frames.py:528 _left_edge_step contract 'Cakx,Cnk->Canx'  U_P:f PsiD:u
+padded_frames.py:529 _left_edge_step contract 'Cknx,Cak->Canx'  R_P:f Psi_L:u
+padded_frames.py:536 _left_edge_step contract 'Cia,Cib->Cab'  F:u g_new:u
+padded_frames.py:556 _right_edge_step contract 'Cxkb,Cnk->Cxnb'  U_P:f PsiD:u
+padded_frames.py:557 _right_edge_step contract 'Cxnk,Cbk->Cxnb'  L_P:f Psi_R:u
+padded_frames.py:564 _right_edge_step contract 'Cia,Cib->Cab'  F:u g_new:u
+padded_frames.py:581 _up_edge contract 'Caxk,Cbk->Caxb'  L_P:f Psi_R:u
+padded_frames.py:582 _up_edge contract 'Ckxb,Cak->Caxb'  R_P:f Psi_L:u
+sampling_steps.py:87 xi_step jet_contract 'PWo,Cio->PWCi'  w_PWo:v B_Cio:g
+sampling_steps.py:101 mu_step jet_contract 'PWCa,Caib,PWCi->PWCb'  mu_PWCa:v G_Caib:g xi_PWCi:v
+sampling_steps.py:117 nu_step jet_contract 'Caib,PWCi,PWKCb->PWKCa'  G_Caib:g xi_PWCi:v nu_PWKCb:v
+sampling_steps.py:132 eta_step jet_contract 'PWCa,Caib,PWKCb->PWKCi'  mu_PWCa:v G_Caib:g nu_PWKCb:v
+sampling_steps.py:145 z_step jet_contract 'PWCi,Cio->PWCo'  eta_PWCi:v B_Cio:g
+sampling_steps.py:162 xi_tilde_step jet_contract 'PWKCo,Cio->PWKCi'  w_tilde_PWCo:v B_Cio:g
+sampling_steps.py:178 mu_tilde_step jet_contract 'PWKCa,Caib,PWCi->PWKCb'  mu_tilde_PWCa:v G_Caib:g xi_PWCi:v
+sampling_steps.py:180 mu_tilde_step jet_contract 'PWCa,Caib,PWKCi->PWKCb'  mu_PWCa:v G_Caib:g xi_tilde_PWCi:v
+sampling_steps.py:196 nu_tilde_step jet_contract 'Caib,PWCi,PWKCb->PWKCa'  G_Caib:g xi_PWCi:v nu_tilde_PWCb:v
+sampling_steps.py:198 nu_tilde_step jet_contract 'Caib,PWKCi,PWCb->PWKCa'  G_Caib:g xi_tilde_PWCi:v nu_PWCb:v
+sampling_steps.py:214 eta_tilde_step jet_contract 'PWKCa,Caib,PWCb->PWKCi'  mu_tilde_PWCa:v G_Caib:g nu_PWCb:v
+sampling_steps.py:216 eta_tilde_step jet_contract 'PWCa,Caib,PWKCb->PWKCi'  mu_PWCa:v G_Caib:g nu_tilde_PWCb:v
+sampling_steps.py:240 eta_tilde_top_step jet_contract 'PWKCa,Caib,PWCb->WKCi'  mu_tilde_PWCa:v G_Caib:g nu_PWCb:v
+sampling_steps.py:242 eta_tilde_top_step jet_contract 'PWCa,Caib,PWKCb->WKCi'  mu_PWCa:v G_Caib:g nu_tilde_PWCb:v
+sampling_steps.py:262 V_tilde_step jet_contract 'PWKCi,PWo->WKCio'  top_PWCi:g w_PWo:v
+sampling_steps.py:264 V_tilde_step jet_contract 'PWCi,PWKCo->WKCio'  eta_PWCi:v w_tilde_PWCo:v
+sampling_steps.py:266 V_tilde_step jet_contract 'PWKCi,PWo->KCio'  top_PWCi:g w_PWo:v
+sampling_steps.py:268 V_tilde_step jet_contract 'PWCi,PWKCo->KCio'  eta_PWCi:v w_tilde_PWCo:v
+sampling_steps.py:288 H_tilde_step jet_contract 'PWKCa,PWCi,PWCb->WKCaib'  mu_tilde_PWCa:v xi_PWCi:v nu_PWCb:v
+sampling_steps.py:290 H_tilde_step jet_contract 'PWCa,PWKCi,PWCb->WKCaib'  mu_PWCa:v xi_tilde_PWCi:v nu_PWCb:v
+sampling_steps.py:292 H_tilde_step jet_contract 'PWCa,PWCi,PWKCb->WKCaib'  mu_PWCa:v xi_PWCi:v nu_tilde_PWCb:v
+sampling_steps.py:312 H_tilde_step.xi_dot_step jet_contract 'PWo,KCio->PWKCi'  w_PWo:v B_dot_KCio:g
+sampling_steps.py:314 H_tilde_step jet_contract 'PWKCa,PWCi,PWCb->KCaib'  mu_tilde_PWCa:v xi_PWCi:v nu_PWCb:v
+sampling_steps.py:316 H_tilde_step jet_contract 'PWCa,PWKCi,PWCb->KCaib'  mu_PWCa:v xi_tilde_PWCi:v nu_PWCb:v
+sampling_steps.py:318 H_tilde_step jet_contract 'PWCa,PWCi,PWKCb->KCaib'  mu_PWCa:v xi_PWCi:v nu_tilde_PWCb:v
+sampling_steps.py:338 xi_dot_step jet_contract 'PWo,KCio->PWKCi'  w_PWo:v B_dot_KCio:g
+sampling_steps.py:357 mu_dot_step jet_contract 'PWKCa,Caib,PWCi->PWKCb'  mu_dot_PWKCa:v G_Caib:g xi_PWCi:v
+sampling_steps.py:359 mu_dot_step jet_contract 'PWCa,KCaib,PWCi->PWKCb'  mu_PWCa:v H_KCaib:f xi_PWCi:v
+sampling_steps.py:361 mu_dot_step jet_contract 'PWCa,Caib,PWKCi->PWKCb'  mu_PWCa:v G_up_Caib:g xi_dot_PWKCi:v
+sampling_steps.py:380 nu_dot_step jet_contract 'Caib,PWCi,PWKCb->PWKCa'  G_Caib:g xi_PWCi:v nu_dot_PWKCb:v
+sampling_steps.py:382 nu_dot_step jet_contract 'KCaib,PWCi,PWCb->PWKCa'  H_KCaib:f xi_PWCi:v nu_PWCb:v
+sampling_steps.py:384 nu_dot_step jet_contract 'Caib,PWKCi,PWCb->PWKCa'  G_up_Caib:g xi_dot_PWKCi:v nu_PWCb:v
+sampling_steps.py:403 eta_dot_step jet_contract 'PWKCa,Caib,PWCb->PWKCi'  mu_dot_PWKCa:v G_left_Caib:g nu_PWCb:v
+sampling_steps.py:405 eta_dot_step jet_contract 'PWCa,KCaib,PWCb->PWKCi'  mu_PWCa:v H_KCaib:f nu_PWCb:v
+sampling_steps.py:407 eta_dot_step jet_contract 'PWCa,Caib,PWKCb->PWKCi'  mu_PWCa:v G_right_Caib:g nu_dot_PWKCb:v
+sampling_steps.py:422 Jp_step jet_contract 'PWKCi,Cio->PWKCo'  eta_dot_PWKCi:v B_Cio:g
+sampling_steps.py:424 Jp_step jet_contract 'PWCi,KCio->PWKCo'  eta_PWCi:v V_KCio:f
+sampling_steps.py:443 xi_tilde_dot_step jet_contract 'PWCo,KCio->PWKCi'  w_tilde_PWCo:v B_dot_KCio:g
+sampling_steps.py:466 mu_tilde_dot_step jet_contract 'PWKCa,Caib,PWCi->PWKCb'  mu_tilde_dot_PWKCa:v G_Caib:g xi_PWCi:v
+sampling_steps.py:468 mu_tilde_dot_step jet_contract 'PWKCa,Caib,PWCi->PWKCb'  mu_dot_PWKCa:v G_Caib:g xi_tilde_PWCi:v
+sampling_steps.py:470 mu_tilde_dot_step jet_contract 'PWCa,Caib,PWKCi->PWKCb'  mu_tilde_PWCa:v G_Caib:g xi_dot_PWKCi:v
+sampling_steps.py:472 mu_tilde_dot_step jet_contract 'PWCa,Caib,PWKCi->PWKCb'  mu_PWCa:v G_Caib:g xi_tilde_dot_PWKCi:v
+sampling_steps.py:474 mu_tilde_dot_step jet_contract 'PWCa,KCaib,PWCi->PWKCb'  mu_tilde_PWCa:v G_dot_KCaib:g xi_PWCi:v
+sampling_steps.py:476 mu_tilde_dot_step jet_contract 'PWCa,KCaib,PWCi->PWKCb'  mu_PWCa:v G_dot_KCaib:g xi_tilde_PWCi:v
+sampling_steps.py:499 nu_tilde_dot_step jet_contract 'Caib,PWCi,PWKCb->PWKCa'  G_Caib:g xi_PWCi:v nu_tilde_dot_PWKCb:v
+sampling_steps.py:501 nu_tilde_dot_step jet_contract 'Caib,PWCi,PWKCb->PWKCa'  G_Caib:g xi_tilde_PWCi:v nu_dot_PWKCb:v
+sampling_steps.py:503 nu_tilde_dot_step jet_contract 'Caib,PWKCi,PWCb->PWKCa'  G_Caib:g xi_dot_PWKCi:v nu_tilde_PWCb:v
+sampling_steps.py:505 nu_tilde_dot_step jet_contract 'Caib,PWKCi,PWCb->PWKCa'  G_Caib:g xi_tilde_dot_PWKCi:v nu_PWCb:v
+sampling_steps.py:507 nu_tilde_dot_step jet_contract 'KCaib,PWCi,PWCb->PWKCa'  G_dot_KCaib:g xi_PWCi:v nu_tilde_PWCb:v
+sampling_steps.py:509 nu_tilde_dot_step jet_contract 'KCaib,PWCi,PWCb->PWKCa'  G_dot_KCaib:g xi_tilde_PWCi:v nu_PWCb:v
+sampling_steps.py:532 eta_tilde_dot_step jet_contract 'PWKCa,Caib,PWCb->PWKCi'  mu_tilde_dot_PWKCa:v G_Caib:g nu_PWCb:v
+sampling_steps.py:534 eta_tilde_dot_step jet_contract 'PWKCa,Caib,PWCb->PWKCi'  mu_dot_PWKCa:v G_Caib:g nu_tilde_PWCb:v
+sampling_steps.py:536 eta_tilde_dot_step jet_contract 'PWCa,Caib,PWKCb->PWKCi'  mu_tilde_PWCa:v G_Caib:g nu_dot_PWKCb:v
+sampling_steps.py:538 eta_tilde_dot_step jet_contract 'PWCa,Caib,PWKCb->PWKCi'  mu_PWCa:v G_Caib:g nu_tilde_dot_PWKCb:v
+sampling_steps.py:540 eta_tilde_dot_step jet_contract 'PWCa,KCaib,PWCb->PWKCi'  mu_tilde_PWCa:v G_dot_KCaib:g nu_PWCb:v
+sampling_steps.py:542 eta_tilde_dot_step jet_contract 'PWCa,KCaib,PWCb->PWKCi'  mu_PWCa:v G_dot_KCaib:g nu_tilde_PWCb:v
+sampling_steps.py:572 eta_tilde_dot_top_step jet_contract 'PWKCa,Caib,PWCb->WKCi'  mu_tilde_dot_PWKCa:v G_Caib:g nu_PWCb:v
+sampling_steps.py:574 eta_tilde_dot_top_step jet_contract 'PWKCa,Caib,PWCb->WKCi'  mu_dot_PWKCa:v G_Caib:g nu_tilde_PWCb:v
+sampling_steps.py:576 eta_tilde_dot_top_step jet_contract 'PWCa,Caib,PWKCb->WKCi'  mu_tilde_PWCa:v G_Caib:g nu_dot_PWKCb:v
+sampling_steps.py:578 eta_tilde_dot_top_step jet_contract 'PWCa,Caib,PWKCb->WKCi'  mu_PWCa:v G_Caib:g nu_tilde_dot_PWKCb:v
+sampling_steps.py:580 eta_tilde_dot_top_step jet_contract 'PWCa,KCaib,PWCb->WKCi'  mu_tilde_PWCa:v G_dot_KCaib:g nu_PWCb:v
+sampling_steps.py:582 eta_tilde_dot_top_step jet_contract 'PWCa,KCaib,PWCb->WKCi'  mu_PWCa:v G_dot_KCaib:g nu_tilde_PWCb:v
+sampling_steps.py:601 V_tilde_dot_step jet_contract 'PWKCi,PWo->WKCio'  top_PWKCi:g w_PWo:v
+sampling_steps.py:603 V_tilde_dot_step jet_contract 'PWKCi,PWCo->WKCio'  eta_dot_PWKCi:v w_tilde_PWCo:v
+sampling_steps.py:605 V_tilde_dot_step jet_contract 'PWKCi,PWo->KCio'  top_PWKCi:g w_PWo:v
+sampling_steps.py:607 V_tilde_dot_step jet_contract 'PWKCi,PWCo->KCio'  eta_dot_PWKCi:v w_tilde_PWCo:v
+sampling_steps.py:633 H_tilde_dot_step jet_contract 'PWKCa,PWCi,PWCb->WKCaib'  mu_tilde_dot_PWKCa:v xi_PWCi:v nu_PWCb:v
+sampling_steps.py:635 H_tilde_dot_step jet_contract 'PWCa,PWKCi,PWCb->WKCaib'  mu_PWCa:v xi_tilde_dot_PWKCi:v nu_PWCb:v
+sampling_steps.py:637 H_tilde_dot_step jet_contract 'PWCa,PWCi,PWKCb->WKCaib'  mu_PWCa:v xi_PWCi:v nu_tilde_dot_PWKCb:v
+sampling_steps.py:639 H_tilde_dot_step jet_contract 'PWKCa,PWCi,PWCb->WKCaib'  mu_dot_PWKCa:v xi_tilde_PWCi:v nu_PWCb:v
+sampling_steps.py:641 H_tilde_dot_step jet_contract 'PWKCa,PWCi,PWCb->WKCaib'  mu_dot_PWKCa:v xi_PWCi:v nu_tilde_PWCb:v
+sampling_steps.py:643 H_tilde_dot_step jet_contract 'PWCa,PWKCi,PWCb->WKCaib'  mu_tilde_PWCa:v xi_dot_PWKCi:v nu_PWCb:v
+sampling_steps.py:645 H_tilde_dot_step jet_contract 'PWCa,PWKCi,PWCb->WKCaib'  mu_PWCa:v xi_dot_PWKCi:v nu_tilde_PWCb:v
+sampling_steps.py:647 H_tilde_dot_step jet_contract 'PWCa,PWCi,PWKCb->WKCaib'  mu_tilde_PWCa:v xi_PWCi:v nu_dot_PWKCb:v
+sampling_steps.py:649 H_tilde_dot_step jet_contract 'PWCa,PWCi,PWKCb->WKCaib'  mu_PWCa:v xi_tilde_PWCi:v nu_dot_PWKCb:v
+sampling_steps.py:679 H_tilde_dot_step.eta_top_step jet_contract 'PWCa,Caib,PWKCb->WKCi'  mu_PWCa:v G_Caib:g nu_PWKCb:v
+sampling_steps.py:682 H_tilde_dot_step jet_contract 'PWKCa,PWCi,PWCb->KCaib'  mu_tilde_dot_PWKCa:v xi_PWCi:v nu_PWCb:v
+sampling_steps.py:684 H_tilde_dot_step jet_contract 'PWCa,PWKCi,PWCb->KCaib'  mu_PWCa:v xi_tilde_dot_PWKCi:v nu_PWCb:v
+sampling_steps.py:686 H_tilde_dot_step jet_contract 'PWCa,PWCi,PWKCb->KCaib'  mu_PWCa:v xi_PWCi:v nu_tilde_dot_PWKCb:v
+sampling_steps.py:688 H_tilde_dot_step jet_contract 'PWKCa,PWCi,PWCb->KCaib'  mu_dot_PWKCa:v xi_tilde_PWCi:v nu_PWCb:v
+sampling_steps.py:690 H_tilde_dot_step jet_contract 'PWKCa,PWCi,PWCb->KCaib'  mu_dot_PWKCa:v xi_PWCi:v nu_tilde_PWCb:v
+sampling_steps.py:692 H_tilde_dot_step jet_contract 'PWCa,PWKCi,PWCb->KCaib'  mu_tilde_PWCa:v xi_dot_PWKCi:v nu_PWCb:v
+sampling_steps.py:694 H_tilde_dot_step jet_contract 'PWCa,PWKCi,PWCb->KCaib'  mu_PWCa:v xi_dot_PWKCi:v nu_tilde_PWCb:v
+sampling_steps.py:696 H_tilde_dot_step jet_contract 'PWCa,PWCi,PWKCb->KCaib'  mu_tilde_PWCa:v xi_PWCi:v nu_dot_PWKCb:v
+sampling_steps.py:698 H_tilde_dot_step jet_contract 'PWCa,PWCi,PWKCb->KCaib'  mu_PWCa:v xi_tilde_PWCi:v nu_dot_PWKCb:v
+sampling_steps.py:728 eta_top_step jet_contract 'PWCa,Caib,PWKCb->WKCi'  mu_PWCa:v G_Caib:g nu_PWKCb:v
+sampling_steps.py:756 eta_dot_top_step jet_contract 'PWKCa,Caib,PWCb->WKCi'  mu_dot_PWKCa:v G_left_Caib:g nu_PWCb:v
+sampling_steps.py:758 eta_dot_top_step jet_contract 'PWCa,KCaib,PWCb->WKCi'  mu_PWCa:v H_KCaib:f nu_PWCb:v
+sampling_steps.py:760 eta_dot_top_step jet_contract 'PWCa,Caib,PWKCb->WKCi'  mu_PWCa:v G_right_Caib:g nu_dot_PWKCb:v
+sampling_steps.py:777 V_top_step jet_contract 'PWKCi,PWo->WKCio'  top_PWKCi:g w_PWo:v
+sampling_steps.py:779 V_top_step jet_contract 'PWKCi,PWo->KCio'  top_PWKCi:g w_PWo:v
+sampling_steps.py:796 H_readout_step jet_contract 'PWCa,PWCi,PWKCb->WKCaib'  mu_PWCa:v xi_PWCi:v nu_PWKCb:v
+sampling_steps.py:821 H_readout_step jet_contract 'PWCa,PWCi,PWKCb->KCaib'  mu_PWCa:v xi_PWCi:v nu_PWKCb:v
+sharing.py:702 _tied_filtered_solve_transpose contract 'Cau,KCun->KCan'  Vt_M:u Ddot:u
+sharing.py:703 _tied_filtered_solve_transpose contract 'Ca,KCan->KCan'  s_filter:u t_KCan:u
+sharing.py:704 _tied_filtered_solve_transpose contract 'Cxa,KCan->KCxn'  U_M:u t_KCan:u
+t3_linalg.py:837 t3_precompute_inner_product_sweep contract 'dCzn,dCun->dCzu'  z_tucker:u tucker_cores:u
+t3_linalg.py:838 t3_precompute_inner_product_sweep contract 'dCazb,dCzu->dCaub'  z_tt:u zB:u
+t3_linalg.py:840 t3_precompute_inner_product_sweep contract 'Czn,Cun->Czu'  z_tucker[ii]:u tucker_cores[ii]:u
+t3_linalg.py:841 t3_precompute_inner_product_sweep contract 'Cazb,Czu->Caub'  z_tt[ii]:u zB[ii]:u
+t3_linalg.py:851 t3_precompute_inner_product_sweep contract 'dCxa,dCxzc,dCcb->dCazb'  ZL:u z_tt:u ZR:u
+t3_linalg.py:853 t3_precompute_inner_product_sweep contract 'Cxa,Cxzc,Ccb->Cazb'  ZL[ii]:u z_tt[ii]:u ZR[ii]:u
+t3_linalg.py:966 t3_inner_product_corewise_hessian_from_sweep contract 'dCzn,dKCun->dKCzu'  z_tucker:u tucker_dirs:u
+t3_linalg.py:967 t3_inner_product_corewise_hessian_from_sweep contract 'dCazb,dKCzu->dKCaub'  z_tt:u zBd:u
+t3_linalg.py:969 t3_inner_product_corewise_hessian_from_sweep contract 'Czn,KCun->KCzu'  z_tucker[ii]:u tucker_dirs[ii]:u
+t3_linalg.py:970 t3_inner_product_corewise_hessian_from_sweep contract 'Cazb,KCzu->KCaub'  z_tt[ii]:u zBd[ii]:u
+t3_linalg.py:983 t3_inner_product_corewise_hessian_from_sweep contract 'dKCxa,dCxzc,dCcb->dKCazb'  ZLd:u z_tt:u ZR:u
+t3_linalg.py:984 t3_inner_product_corewise_hessian_from_sweep contract 'dCxa,dCxzc,dKCcb->dKCazb'  ZL:u z_tt:u ZRd:u
+t3_linalg.py:985 t3_inner_product_corewise_hessian_from_sweep contract 'dKCazb,dCzu->dKCaub'  envd:u zB:u
+t3_linalg.py:986 t3_inner_product_corewise_hessian_from_sweep contract 'dCazb,dKCzu->dKCaub'  env:u zBd:u
+t3_linalg.py:987 t3_inner_product_corewise_hessian_from_sweep contract 'dKCazb,dCaub->dKCzu'  envd:u tt_cores:u
+t3_linalg.py:988 t3_inner_product_corewise_hessian_from_sweep contract 'dCazb,dKCaub->dKCzu'  env:u tt_dirs:u
+t3_linalg.py:989 t3_inner_product_corewise_hessian_from_sweep contract 'dKCzu,dCzn->dKCun'  Md:u z_tucker:u
+t3_linalg.py:993 t3_inner_product_corewise_hessian_from_sweep contract 'KCxa,Cxzc,Ccb->KCazb'  ZLd[ii]:u z_tt[ii]:u ZR[ii]:u
+t3_linalg.py:994 t3_inner_product_corewise_hessian_from_sweep contract 'Cxa,Cxzc,KCcb->KCazb'  ZL[ii]:u z_tt[ii]:u ZRd[ii]:u
+t3_linalg.py:995 t3_inner_product_corewise_hessian_from_sweep contract 'KCazb,Czu->KCaub'  envd:u zB[ii]:u
+t3_linalg.py:996 t3_inner_product_corewise_hessian_from_sweep contract 'Cazb,KCzu->KCaub'  env[ii]:u zBd[ii]:u
+t3_linalg.py:997 t3_inner_product_corewise_hessian_from_sweep contract 'KCazb,Caub->KCzu'  envd:u tt_cores[ii]:u
+t3_linalg.py:998 t3_inner_product_corewise_hessian_from_sweep contract 'Cazb,KCaub->KCzu'  env[ii]:u tt_dirs[ii]:u
+t3_linalg.py:999 t3_inner_product_corewise_hessian_from_sweep contract 'KCzu,Czn->KCun'  Md:u z_tucker[ii]:u
+tt_operations.py:214 _tt_zipper_tangent_step contract 'KCij,Ciak,Cjal->KCkl'  Zdot:u A:u B:g
+tt_operations.py:215 _tt_zipper_tangent_step contract 'Cij,KCiak,Cjal->KCkl'  Z:u Adot:u B:g
+tt_operations.py:216 _tt_zipper_tangent_step contract 'Cij,Ciak,KCjal->KCkl'  Z:u A:u Bdot:u
+tv_operations.py:561 tv_corewise_lift contract 'Cux,KCxn->KCun'  lift_factors.tucker_pinvs[ii]:u tucker_variations[ii]:u
+tv_operations.py:568 tv_corewise_lift contract 'KCaib,Cbc->KCaic'  tt_variations[ii]:u lift_factors.bond_pinvs[ii]:u
+tv_operations.py:634 tv_corewise_lift_transpose contract 'Cux,KCun->KCxn'  lift_factors.tucker_pinvs[ii]:u Bdot[ii]:u
+tv_operations.py:644 tv_corewise_lift_transpose contract 'KCaic,Cbc->KCaib'  Gdot[ii]:u lift_factors.bond_pinvs[ii]:u
+ufv_operations.py:595 ufv_lift_factors contract 'dCaib,dCbc->dCaic'  left_sc:u Z_sc:u
+ufv_operations.py:596 ufv_lift_factors contract 'dCaxb,dCaub->dCxu'  up_sc:u centers:u
+uniform_padded_frames.py:281 _new_coordinates_d contract 'dCxa,dCanb->dCxnb'  o:u X[..., r:, :, :]:u
+uniform_padded_frames.py:283 _new_coordinates_d contract 'dCxb,dCanb->dCanx'  o:u X[..., r:]:u
+uniform_padded_frames.py:322 _u_edge contract 'Cia,Cab->Cib'  Abar:u contractions.contract('Cia,Cib->Cab', Abar, Y):u
+uniform_padded_frames.py:323 _u_edge contract 'Cia,Cib->Cab'  Abar:u Y:u
+uniform_padded_frames.py:325 _u_edge contract 'Cik,Ckb->Cib'  Us[..., :m]:u xnp.asarray(sel)[..., :m, :].astype(Us.dtype):u
+uniform_padded_frames.py:326 _u_edge contract 'Cia,Cib->Cab'  P:u g_old:u
+uniform_padded_frames.py:327 _u_edge contract 'Cia,Cab->Cib'  P:u o:u
+uniform_padded_frames.py:348 _u_edge_d contract 'dCia,dCab->dCib'  Abar:u contractions.contract('dCia,dCib->dCab', Abar, Y):u
+uniform_padded_frames.py:349 _u_edge_d contract 'dCia,dCib->dCab'  Abar:u Y:u
+uniform_padded_frames.py:351 _u_edge_d contract 'dCik,dCkb->dCib'  Us[..., :m]:u xnp.asarray(sel[..., :m, :], dtype=Us.dtype):u
+uniform_padded_frames.py:352 _u_edge_d contract 'dCia,dCib->dCab'  P:u g_old:u
+uniform_padded_frames.py:353 _u_edge_d contract 'dCia,dCab->dCib'  P:u o:u
+uniform_padded_frames.py:365 _u_content_d contract 'dCik,dCkb->dCib'  g_old:u PhiP:u
+uniform_padded_frames.py:366 _u_content_d contract 'dCik,dCkb->dCib'  g_old:u Xi:u
+uniform_padded_frames.py:377 _u_up_messages contract 'dCkn,dCun->dCku'  VP:u D:f
+uniform_padded_frames.py:378 _u_up_messages contract 'dCun,dCku->dCnk'  D:f PhiU:u
+uniform_padded_frames.py:396 _u_down_messages contract 'dCaxk,dCkb->dCaxb'  bL:u PhiL:u
+uniform_padded_frames.py:397 _u_down_messages contract 'dCkxb,dCka->dCaxb'  bR:u PhiR:u
+uniform_padded_frames.py:398 _u_down_messages contract 'dCaxk,dCkz->dCaxz'  bL:u XiL:u
+uniform_padded_frames.py:399 _u_down_messages contract 'dCkxb,dCkz->dCzxb'  bR:u XiR:u
+uniform_padded_frames.py:400 _u_down_messages contract 'dCaxb,dCaub->dCxu'  Vb:u U:f
+uniform_padded_frames.py:401 _u_down_messages contract 'dCxu,dCaub->dCaxb'  PhiD:u U:f
+uniform_padded_frames.py:422 _u_left_edge contract 'Cakx,Cnk->Canx'  U_P:f PsiD:u
+uniform_padded_frames.py:423 _u_left_edge contract 'Cknx,Cak->Canx'  R_P:f Psi_L:u
+uniform_padded_frames.py:430 _u_left_edge contract 'Cia,Cib->Cab'  F:u g_new:u
+uniform_padded_frames.py:467 _u_right_edge contract 'Cxkb,Cnk->Cxnb'  U_P:f PsiD:u
+uniform_padded_frames.py:468 _u_right_edge contract 'Cxnk,Cbk->Cxnb'  L_P:f Psi_R:u
+uniform_padded_frames.py:475 _u_right_edge contract 'Cia,Cib->Cab'  F:u g_new:u
+uniform_padded_frames.py:576 _utv_align_kernel contract 'dCia,dCib->dCab'  P:u g_old:u
+uniform_padded_frames.py:577 _utv_align_kernel contract 'dCia,dCab->dCib'  P:u oD:u
+uniform_padded_frames.py:579 _utv_align_kernel contract 'dCia,dCib->dCab'  xnp.concatenate([Abar, P], axis=-1):u g_new:u
+uniform_padded_frames.py:599 _utv_align_kernel contract 'dCaxk,dCbk->dCaxb'  L[..., Na:, Rb:]:f PsiR:u
+uniform_padded_frames.py:600 _utv_align_kernel contract 'dCkxb,dCak->dCaxb'  R[..., Rb:, Na:, :]:f PsiL:u
+utv_operations.py:716 utv_corewise_lift contract 'dCux,dKCxn->dKCun'  lift_factors.tucker_pinvs:u tkv:u
+utv_operations.py:720 utv_corewise_lift contract 'dKCaib,dCbc->dKCaic'  ttv:u lift_factors.bond_pinvs:u
+utv_operations.py:742 utv_corewise_lift_transpose contract 'dCux,dKCun->dKCxn'  lift_factors.tucker_pinvs:u Bd:u
+utv_operations.py:747 utv_corewise_lift_transpose contract 'dKCaic,dCbc->dKCaib'  Gd:u lift_factors.bond_pinvs:u

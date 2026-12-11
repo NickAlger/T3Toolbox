@@ -1,0 +1,90 @@
+== probing.t3_probe
+   None   ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+   str    ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+   list   AttributeError: 'tuple' object has no attribute 'ndim'
+   tuple  AttributeError: 'tuple' object has no attribute 'ndim'
+   dict   ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+== apply.t3_apply
+   None   ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+   str    ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+   list   AttributeError: 'tuple' object has no attribute 'ndim'
+   tuple  AttributeError: 'tuple' object has no attribute 'ndim'
+   dict   ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+== sampling_variables (ragged probe, z)
+   None   ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+   str    ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+   list   AttributeError: 'tuple' object has no attribute 'ndim'
+   tuple  AttributeError: 'tuple' object has no attribute 'ndim'
+   dict   ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+== packing.check_vectors
+   None   TypeError: check_vectors() missing 1 required positional argument: 'shape'
+   str    TypeError: check_vectors() missing 1 required positional argument: 'shape'
+   list   TypeError: check_vectors() missing 1 required positional argument: 'shape'
+   tuple  TypeError: check_vectors() missing 1 required positional argument: 'shape'
+   dict   TypeError: check_vectors() missing 1 required positional argument: 'shape'
+== TuckerTensorTrain.probe
+   None   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a NoneType
+   str    TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a str
+   list   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a list
+   tuple  TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a tuple
+   dict   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a dict
+== TuckerTensorTrain.apply
+   None   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a NoneType
+   str    TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a str
+   list   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a list
+   tuple  TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a tuple
+   dict   TypeError: vectors[1] must be one array (numpy or jax) of shape W+(Ni,); got a dict
+== LeastSquaresOracle.query (ragged probe batch)
+   None   ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+   str    ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+   list   AttributeError: 'tuple' object has no attribute 'ndim'
+   tuple  AttributeError: 'tuple' object has no attribute 'ndim'
+   dict   ValueError: sampling_variables: every input must have the sample stack W, read off w[0]: w[1] has shape (), where W = (6,), so 0 jet axes, W and the mode edge are
+== LeastSquaresOracle.query (ragged probe batch, its own sums only: y_block_sumsq)
+   None   RUNS -> (3,)
+   str    RUNS -> (3,)
+   list   RUNS -> (3,)
+   tuple  RUNS -> (3,)
+   dict   RUNS -> (3,)
+== backend LeastSquaresBatch.check (probe)
+   None   TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+   str    TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+   list   TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+   tuple  TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+   dict   TypeError: LeastSquaresBatch.check() missing 1 required positional argument: 'shape'
+== frontend LeastSquaresBatch(...) (probe)
+   None   RUNS -> 
+   str    RUNS -> 
+   list   RUNS -> 
+   tuple  RUNS -> 
+   dict   RUNS -> 
+== prep.probe_rescale_coordinates (backend)
+   None   RUNS -> (6, 4), (5,) NONFINITE, (6, 3), (6, 4)
+   str    ValueError: could not convert string to float: 'abc'
+   list   RUNS -> (6, 4), (6, 5), (6, 3), (6, 4)
+   tuple  RUNS -> (6, 4), (6, 5), (6, 3), (6, 4)
+   dict   TypeError: float() argument must be a string or a real number, not 'dict'
+== prep.apply_rescale_coordinates (backend)
+   None   RUNS -> (6, 4), (5,) NONFINITE, (6, 3), (6,)
+   str    ValueError: could not convert string to float: 'abc'
+   list   RUNS -> (6, 4), (6, 5), (6, 3), (6,)
+   tuple  RUNS -> (6, 4), (6, 5), (6, 3), (6,)
+   dict   TypeError: float() argument must be a string or a real number, not 'dict'
+== prep.probe_rescale_direction (backend)
+   None   TypeError: unsupported operand type(s) for *: 'float' and 'NoneType'
+   str    UFuncTypeError: ufunc 'multiply' did not contain a loop with signature matching types (dtype('float64'), dtype('<U3')) -> None
+   list   RUNS -> (2, 6, 4), (6, 5), (2, 6, 3), (2, 6, 4)
+   tuple  RUNS -> (2, 6, 4), (6, 5), (2, 6, 3), (2, 6, 4)
+   dict   TypeError: unsupported operand type(s) for *: 'float' and 'dict'
+== fitting.probe_rescale_coordinates (frontend)
+   None   ValueError: probe_rescale_coordinates: sample (mode 1) has shape (); an input jet has at least one axis, its mode edge last
+   str    ValueError: probe_rescale_coordinates: sample (mode 1) has shape (); an input jet has at least one axis, its mode edge last
+   list   RUNS -> (6, 4), (6, 5), (6, 3), (6, 4)
+   tuple  RUNS -> (6, 4), (6, 5), (6, 3), (6, 4)
+   dict   ValueError: probe_rescale_coordinates: sample (mode 1) has shape (); an input jet has at least one axis, its mode edge last
+== fitting.apply_rescale_coordinates (frontend)
+   None   ValueError: apply_rescale_coordinates: sample (mode 1) has shape (); an input jet has at least one axis, its mode edge last
+   str    ValueError: apply_rescale_coordinates: sample (mode 1) has shape (); an input jet has at least one axis, its mode edge last
+   list   RUNS -> (6, 4), (6, 5), (6, 3), (6,)
+   tuple  RUNS -> (6, 4), (6, 5), (6, 3), (6,)
+   dict   ValueError: apply_rescale_coordinates: sample (mode 1) has shape (); an input jet has at least one axis, its mode edge last

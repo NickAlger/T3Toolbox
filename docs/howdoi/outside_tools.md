@@ -1,0 +1,789 @@
+# How do I hand a T3 or a tangent vector to an outside tool?
+
+[← All "How do I ...?" pages](index.md)
+
+Tools like scipy want one flat vector of numbers; tools like jax and optax want a pytree. For a
+flat vector, `to_vector` concatenates the entries of all the cores and `from_vector` rebuilds the
+object from them. For a pytree, pass the object itself: every class is a registered jax pytree
+whose leaves are its cores. Either way the tool sees **coordinates**, not the tensor. The dot
+product of two flat vectors is the inner product of the tensors for tangent vectors with gauged
+variations at an orthogonal frame, not for variations in general, and never for the cores of two T3s.
+
+**Flat vectors.** `x`, `y`, `u`, `v` are objects in the frontend column and their raw arrays
+(`.data`, for a tangent vector the variations) in the backend columns; `vec` is a flat vector.
+
+| To do | [Frontend](#flat-vectors) | [Ragged backend](#backend-ragged-cores-and-variations) | [Uniform backend](#backend-uniform-supercores) |
+|---|---|---|---|
+| T3 to a vector | [`x.to_vector()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_vector), ragged only | [`t3_to_vector(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) | `t3_to_vector(`[`ut3_to_t3(x)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3)`)` |
+| Vector to a T3 | [`TuckerTensorTrain.from_vector(vec, shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_vector), ragged only | [`t3_from_vector(vec, shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_vector) | [`t3_to_ut3(`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3)`t3_from_vector(...))` |
+| Length of a T3's vector | [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size), ragged only | `sum(c.size for c in x[0] + x[1])` | via ragged |
+| Tangent vector to a vector | [`u.to_vector()`](#t3toolbox.manifold.T3Tangent.to_vector), ragged only | `t3_to_vector(u)` | `t3_to_vector(`[`ut3variations_to_t3variations(u)`](#t3toolbox.backend.algebra.ufv_conversions.ut3variations_to_t3variations)`)` |
+| Vector to a tangent vector | [`T3Tangent.from_vector(vec, frame)`](#t3toolbox.manifold.T3Tangent.from_vector), ragged only | [`fv_variations_from_vector(vec,`](#t3toolbox.backend.algebra.fv_operations.fv_variations_from_vector) [`fv_variation_shapes(frame))`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes) | [`t3variations_to_ut3variations(`](#t3toolbox.backend.algebra.ufv_conversions.t3variations_to_ut3variations)`fv_variations_from_vector(...))` |
+| Length of a tangent vector's vector | [`u.variations.data_size`](#t3toolbox.frame_variations_format.T3Variations.data_size) (not `u.data_size`) | `sum(c.size for c in u[0] + u[1])` | via ragged |
+| Coordinate dot product | [`u.corewise_inner(v)`](#t3toolbox.manifold.T3Tangent.corewise_inner), equal to `u.to_vector() @ v.to_vector()` | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
+
+The uniform classes have no `to_vector` or `from_vector`: [go through the ragged
+classes](#uniform-objects).
+
+**Pytrees.** What `jax.tree_util` and optax see, run in [Pytrees for jax](#pytrees-for-jax).
+
+| Object | Leaves | Not leaves |
+|---|---|---|
+| [`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain) | the `d` Tucker cores, then the `d` TT cores | |
+| [`T3Tangent`](#t3toolbox.manifold.T3Tangent) | the frame's cores **and** the variations' cores | |
+| [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame), [`T3Variations`](#t3toolbox.frame_variations_format.T3Variations) | their cores | |
+| [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain) | the two supercores | the shape and the masks |
+| [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent) | the frame's four supercores and the variations' two | the shape and the masks |
+| Raw ragged data, `x.data` | every core | |
+| Raw uniform data, `ux.data` | the supercores, **and** the shape's ints and the mask arrays | |
+
+The sections: [flat vectors](#flat-vectors) of T3s and [of tangent
+vectors](#tangent-vectors-as-flat-vectors), [a linear solve with scipy](#a-linear-solve-with-scipy),
+[uniform objects](#uniform-objects), [pytrees](#pytrees-for-jax), [an optax step](#an-optax-step),
+then the backend for [ragged](#backend-ragged-cores-and-variations) and
+[uniform](#backend-uniform-supercores) data.
+
+## Flat vectors
+
+Complete program: [outside_tools_t3.py](../../examples/howdoi/outside_tools_t3.py)
+
+[`to_vector`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_vector) returns a 1D array of
+length [`data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size): the Tucker cores,
+then the TT cores, each flattened in C order.
+[`from_vector`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_vector) needs the shape and
+the ranks to cut it up again:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # shape, Tucker ranks, TT ranks
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+X, Y = x.to_dense(), y.to_dense()  # dense copies, used only to check the results
+
+v = x.to_vector()
+print(v.shape, x.data_size)
+print(np.array_equal(v, np.concatenate([c.ravel() for c in x.tucker_cores + x.tt_cores])))
+
+x_again = t3t.TuckerTensorTrain.from_vector(v, x.shape, x.tucker_ranks, x.tt_ranks)
+print(x_again.corewise_equal(x))  # the same cores, exactly
+```
+
+```text
+(152,) 152
+True
+True
+```
+
+`from_vector` copies the numbers, so changing `v` afterwards leaves `x_again` alone. (The tangent
+vector's `from_vector` [does not copy](#tangent-vectors-as-flat-vectors).)
+
+### The dot product of two vectors is not the inner product
+
+The dot product of two flat vectors adds up products of core entries: the **corewise** dot
+product. It is not the inner product of the tensors, which is
+[`inner`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner):
+
+```python
+print(np.isclose(x.to_vector() @ y.to_vector(), np.sum(X * Y)))  # coordinates: not the tensors
+print(np.isclose(x.inner(y), np.sum(X * Y)))
+```
+
+```text
+False
+True
+```
+
+Many core vectors represent one tensor. Scaling one core by 2 and another by 1/2 leaves the tensor
+alone and changes the vector:
+
+```python
+tucker, tt = x.data
+z = t3t.TuckerTensorTrain((2 * tucker[0],) + tucker[1:], (tt[0], tt[1] / 2, tt[2]))
+print(np.allclose(z.to_dense(), X), np.allclose(z.to_vector(), v))
+```
+
+```text
+True False
+```
+
+So a tool that works on the flat vector, an optimizer say, sees a function of the cores. That is
+fine for minimizing a loss of the tensor, but distances, norms and angles it computes are those of
+the cores. For tangent vectors there is a fix: [the gauge](#tangent-vectors-as-flat-vectors).
+
+### Stacked T3s
+
+A stacked T3 flattens to one vector too, but core by core, with the stack axes inside each core.
+The first 152 entries, one element's worth, are therefore not the first element of the stack.
+Give `from_vector` the `stack_shape`. It does not reject a vector that is too long (nor does
+`T3Tangent.from_vector`), so without the stack shape, or with too small a one, it silently reads
+only the start:
+
+```python
+xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
+vs = xs.to_vector()
+print(vs.shape, xs.data_size)
+
+xs_again = t3t.TuckerTensorTrain.from_vector(vs, xs.shape, xs.tucker_ranks, xs.tt_ranks, stack_shape=(4,))
+print(xs_again.corewise_equal(xs))
+
+wrong = t3t.TuckerTensorTrain.from_vector(vs, xs.shape, xs.tucker_ranks, xs.tt_ranks)  # no error
+print(wrong.stack_shape, wrong.corewise_equal(xs.unstack()[0]))
+```
+
+```text
+(608,) 608
+True
+() False
+```
+
+For one row per stack element, flatten each core with the stack axes kept:
+
+```python
+rows = np.concatenate([c.reshape(4, -1) for c in xs.tucker_cores + xs.tt_cores], axis=1)
+print(rows.shape, np.array_equal(rows[1], xs.unstack()[1].to_vector()))
+```
+
+```text
+(4, 152) True
+```
+
+## Tangent vectors as flat vectors
+
+Complete program: [outside_tools_tangent.py](../../examples/howdoi/outside_tools_tangent.py)
+
+A tangent vector's flat vector holds its **variations** only, the coordinates of the vector. The
+frame is the fixed point, and [`from_vector`](#t3toolbox.manifold.T3Tangent.from_vector) takes it
+back as an argument. So the length is
+[`u.variations.data_size`](#t3toolbox.frame_variations_format.T3Variations.data_size);
+[`u.data_size`](#t3toolbox.manifold.T3Tangent.data_size) counts the frame too:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+u = t3t.MANIFOLD.randn(frame)  # two gauged tangent vectors at x
+w = t3t.MANIFOLD.randn(frame)
+U, W = u.to_dense(), w.to_dense()
+
+c = u.to_vector()
+print(c.shape, u.variations.data_size, u.data_size)
+
+u_again = t3t.T3Tangent.from_vector(c, frame)
+print(np.allclose(u_again.to_dense(), U))
+```
+
+```text
+(152,) 152 390
+True
+```
+
+Unlike the T3 method, `T3Tangent.from_vector` does not copy: the variations are views of the
+vector. Copy the vector first if something will write into it later, as an iterative solver may:
+
+```python
+u_kept = t3t.T3Tangent.from_vector(c.copy(), frame)
+c[0] += 1.0  # something writes into c
+print(np.allclose(u_again.to_dense(), U), np.allclose(u_kept.to_dense(), U))
+c[0] -= 1.0
+```
+
+```text
+False True
+```
+
+The variations have more coordinates than the tangent space has dimensions; the extra ones are the
+gauge freedom ([How do I work with tangent vectors?](tangent_vectors.md#count-the-dimensions)):
+
+```python
+print(u.tangent_space_dimension, c.size)
+```
+
+```text
+101 152
+```
+
+Several vectors at one frame, a [tangent stack](stacking.md#stacked-tangent-vectors) `K`, flatten like a stacked T3. Pass
+`tangent_stack_shape` to rebuild them:
+
+```python
+us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))
+us_again = t3t.T3Tangent.from_vector(us.to_vector(), frame, tangent_stack_shape=(4,))
+print(us.to_vector().shape, np.allclose(us_again.to_dense(), us.to_dense()))
+```
+
+```text
+(608,) True
+```
+
+### The dot product is right for gauged vectors
+
+At an orthogonal frame (every frame from `MANIFOLD.frame` is one) and for **gauged** variations,
+the dot product of two flat vectors is the inner product of the tangent vectors as tensors, and the
+Euclidean norm is their norm. That is what makes flat tangent coordinates usable by a linear solver
+or an optimizer:
+
+```python
+print(np.isclose(u.to_vector() @ w.to_vector(), np.sum(U * W)))
+print(np.isclose(np.linalg.norm(u.to_vector()), np.linalg.norm(U)))
+```
+
+```text
+True
+True
+```
+
+Variations that are not gauged give a wrong number, silently: nothing checks a plain numpy dot.
+[`MANIFOLD.project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) gauges them
+without changing the tangent vector:
+
+```python
+g = t3t.COREWISE.randn(frame)  # a tangent vector at x that is not gauged
+G = g.to_dense()
+print(np.isclose(u.to_vector() @ g.to_vector(), np.sum(U * G)))  # wrong
+
+g_gauged = t3t.MANIFOLD.project_oblique(g)
+print(np.isclose(u.to_vector() @ g_gauged.to_vector(), np.sum(U * G)))
+```
+
+```text
+False
+True
+```
+
+A vector rebuilt with `from_vector` is gauged only if its numbers came from gauged variations.
+[The gauge](tangent_vectors.md#the-gauge) explains the conditions.
+
+## A linear solve with scipy
+
+Complete program: [outside_tools_scipy.py](../../examples/howdoi/outside_tools_scipy.py)
+
+To solve a linear system on the tangent space with scipy, wrap the operator as a
+`scipy.sparse.linalg.LinearOperator` on flat vectors: rebuild the tangent vector, apply the
+operator, flatten the result. Here the operator multiplies by a positive tensor `a`, entrywise, and
+projects back onto the tangent space with
+[`MANIFOLD.project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient). The right-hand
+side is the projection of a tensor `z`. (`cg` takes `rtol` from scipy 1.12; older versions call it
+`tol`.)
+
+```python
+import numpy as np
+import t3toolbox as t3t
+from scipy.sparse.linalg import LinearOperator, cg
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+frame = t3t.MANIFOLD.frame(x)
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+a = y * y + 1.0  # entries at least 1
+z = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 2, 2), (1, 2, 2, 1))
+A, Z = a.to_dense(), z.to_dense()
+
+def matvec(c):
+    u = t3t.T3Tangent.from_vector(c, frame)
+    return t3t.MANIFOLD.project_ambient(frame, a * u.to_t3()).to_vector()
+
+b = t3t.MANIFOLD.project_ambient(frame, z).to_vector()
+M = LinearOperator((b.size, b.size), matvec=matvec)
+c, info = cg(M, b, rtol=1e-10)
+u = t3t.T3Tangent.from_vector(c, frame)
+print(info, u.is_gauged())
+```
+
+```text
+0 True
+```
+
+The solution `u` makes the residual `a * u - z` orthogonal to the tangent space. Check it against
+the dense tensors and a few tangent vectors:
+
+```python
+R = A * u.to_dense() - Z
+for _ in range(3):
+    V = t3t.MANIFOLD.randn(frame).to_dense()
+    print(abs(np.sum(R * V)) < 1e-8 * np.linalg.norm(R) * np.linalg.norm(V))
+```
+
+```text
+True
+True
+True
+```
+
+Conjugate gradients needs a symmetric positive definite operator. This one is symmetric only on
+gauged coordinates, where the dot product is the inner product, and positive because `a` is. Its
+output is always gauged, because it ends in `project_ambient`, so from a gauged right-hand side CG
+stays in gauged coordinates. The same holds for any operator that ends in a `MANIFOLD` projection.
+On coordinates that are not gauged, the symmetry fails:
+
+```python
+p = t3t.MANIFOLD.randn(frame).to_vector()  # gauged
+q = t3t.MANIFOLD.randn(frame).to_vector()
+r = t3t.COREWISE.randn(frame).to_vector()  # not gauged
+print(np.isclose(p @ matvec(q), q @ matvec(p)))
+print(np.isclose(p @ matvec(r), r @ matvec(p)))
+```
+
+```text
+True
+False
+```
+
+A right-hand side that is not gauged is not in the range of the operator, and `cg` does not
+converge (`info` is the iteration count). Gauge it first with
+[`MANIFOLD.project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique):
+
+```python
+g = t3t.COREWISE.randn(frame)  # not gauged
+_, info = cg(M, g.to_vector(), rtol=1e-10, maxiter=300)
+print(info)
+_, info = cg(M, t3t.MANIFOLD.project_oblique(g).to_vector(), rtol=1e-10)
+print(info)
+```
+
+```text
+300
+0
+```
+
+A starting guess `x0` that is not gauged still gives the right tensor, but its gauge part stays in
+the answer's coordinates.
+
+## Uniform objects
+
+Complete program: [outside_tools_uniform.py](../../examples/howdoi/outside_tools_uniform.py)
+
+The uniform classes have no flat-vector methods
+([why](../uniform_ranks_and_varieties.md)).
+Convert to ragged, flatten, and convert back. For a T3:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+
+v = ux.to_t3().to_vector()
+r = ux.to_t3()
+ux_again = t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.from_vector(v, r.shape, r.tucker_ranks, r.tt_ranks), N=ux.N, n=ux.n, r=ux.r)
+print(v.shape, ux_again)
+print(np.allclose(ux_again.to_dense(), ux.to_dense()))
+```
+
+```text
+(152,) UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
+True
+```
+
+For a tangent vector, flatten the ragged twin and rebuild only the variations, padded to the sizes
+of the frame, so the result is a tangent vector at the same uniform frame:
+
+```python
+frame = t3t.UNIFORM_MANIFOLD.frame(ux)
+u = t3t.UNIFORM_MANIFOLD.randn(frame)
+w = t3t.UNIFORM_MANIFOLD.randn(frame)
+
+c = u.to_t3tangent().to_vector()
+variations = t3t.T3Variations.from_vector(c, frame.to_t3frame().variation_shapes)
+u_again = t3t.UT3Tangent(frame, t3t.UT3Variations.from_t3variations(
+    variations, N=frame.N, nD=frame.nD, nU=frame.nU, rL=frame.rL, rR=frame.rR))
+print(np.allclose((u_again - u).to_dense(), 0.0))
+print(np.isclose(c @ w.to_t3tangent().to_vector(), np.sum(u.to_dense() * w.to_dense())))
+```
+
+```text
+True
+True
+```
+
+A stacked uniform object converts to a tuple of ragged ones, one per element
+([How do I convert between ragged and uniform representations?](ragged_uniform.md)). For jax and
+optax, skip the flat vector: [the uniform classes are pytrees](#uniform-objects-the-masks-are-static).
+
+## Pytrees for jax
+
+Complete program: [outside_tools_jax.py](../../examples/howdoi/outside_tools_jax.py)
+
+Every class is a registered jax pytree, so `jax.tree_util` functions take the objects as they are
+and return objects of the same class, and `jax.jit` compiles functions of them
+([Jit-compile a function](numpy_jax.md#jit-compile-a-function)). The leaves of a T3 are its cores. Here a made-up gradient
+`gx`, a T3 of the same shape and ranks, gives one gradient step:
+
+```python
+import numpy as np
+import jax
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+gx = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # stands in for a gradient
+
+leaves = jax.tree_util.tree_leaves(x)
+print([leaf.shape for leaf in leaves])
+
+x_new = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, x, gx)
+print(type(x_new).__name__, np.allclose(x_new.to_vector(), x.to_vector() - 0.1 * gx.to_vector()))
+```
+
+```text
+[(3, 10), (5, 11), (2, 12), (1, 3, 3), (3, 5, 2), (2, 2, 1)]
+TuckerTensorTrain True
+```
+
+The step is on the cores, like any optimizer's ([the dot-product caveat](#the-dot-product-of-two-vectors-is-not-the-inner-product)
+applies). The gradient must have the same shape and ranks as `x`. jax checks only that the trees
+have the same number of cores, so other ranks raise only when numpy cannot broadcast them, and a
+rank of 1 broadcasts silently:
+
+```python
+g1 = t3t.TuckerTensorTrain.randn((10, 11, 12), (1, 5, 2), (1, 3, 2, 1))  # first Tucker rank 1
+print(jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, x, g1).tucker_ranks)  # no error
+```
+
+```text
+(3, 5, 2)
+```
+
+How to compute a gradient with `jax.grad` is a topic for another page.
+
+`jax.flatten_util.ravel_pytree` also gives a flat vector, the same as `to_vector` for a T3, but as
+a jax array, in float32 unless [64-bit mode](numpy_jax.md#float32-and-float64) is on:
+
+```python
+from jax.flatten_util import ravel_pytree
+
+flat, unravel = ravel_pytree(x)
+print(flat.dtype, np.allclose(flat, x.to_vector()), type(unravel(flat)).__name__)
+```
+
+```text
+float32 True TuckerTensorTrain
+```
+
+For a tangent vector, ravel `u.variations`: `ravel_pytree(u)` includes the frame. For a uniform
+object the raveled vector includes the padding.
+
+### Tangent vectors: the frame is a leaf
+
+A `T3Tangent`'s leaves are the frame's cores as well as the variations'. A `tree_map` over two
+tangent vectors therefore maps over their frames too, and moves the frame:
+
+```python
+frame = t3t.MANIFOLD.frame(x)
+u = t3t.MANIFOLD.randn(frame)
+gu = t3t.MANIFOLD.randn(frame)  # stands in for a gradient
+print(len(jax.tree_util.tree_leaves(u)), len(jax.tree_util.tree_leaves(u.variations)))
+
+moved = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, u, gu)
+print(moved.frame.corewise_equal(frame))
+```
+
+```text
+18 6
+False
+```
+
+Map over the variations only, and put the result back on the frame:
+
+```python
+step = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, u.variations, gu.variations)
+u_new = t3t.T3Tangent(frame, step)
+print(np.allclose(u_new.to_dense(), u.to_dense() - 0.1 * gu.to_dense()), u_new.is_gauged())
+```
+
+```text
+True True
+```
+
+### Uniform objects: the masks are static
+
+A uniform object's leaves are its supercores. The shape and the masks are static data, not leaves,
+so two uniform trees match only if their masks are equal. The update then acts on the padded
+supercores and agrees with the ragged one:
+
+```python
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+ugx = t3t.UniformTuckerTensorTrain.from_t3(gx)
+print([leaf.shape for leaf in jax.tree_util.tree_leaves(ux)])
+
+ux_new = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, ux, ugx)
+print(type(ux_new).__name__, np.allclose(ux_new.to_dense(), x_new.to_dense()))
+```
+
+```text
+[(3, 5, 12), (3, 3, 5, 3)]
+UniformTuckerTensorTrain True
+```
+
+A `UT3Tangent` has six leaves, four frame supercores and two variation supercores; as with a
+`T3Tangent`, map over `u.variations`.
+
+### Raw data
+
+The raw ragged data `x.data` is a plain nested tuple of arrays, already a pytree. The raw uniform
+data is not safe to map over: `ux.data` is `(tucker_supercore, tt_supercore, shape, masks)`, and
+`jax.tree_util` treats the shape's ints and the mask arrays as leaves too. The map runs and returns
+nonsense in their place, without an error. A later backend call then fails with an unrelated
+`TypeError`:
+
+```python
+bad = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, ux.data, ugx.data)
+print(bad[2])  # the shape (10, 11, 12), stepped
+
+good = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, ux.data[:2], ugx.data[:2]) + ux.data[2:]
+print(good[2], np.allclose(t3t.UniformTuckerTensorTrain(*good[:3], ux.masks).to_dense(), x_new.to_dense()))
+```
+
+```text
+(9.0, 9.9, 10.8)
+(10, 11, 12) True
+```
+
+Map over the supercores, `ux.data[:2]`, and keep the rest. The same holds for the raw data of
+uniform frames and variations.
+
+Without jax, the [`corewise`](#t3toolbox.backend.base.corewise) functions do the same arithmetic on any nested
+tuple of arrays in numpy: `corewise_sub(x.data, corewise_scale(gx.data, 0.1))`.
+
+## An optax step
+
+Complete program: [outside_tools_optax.py](../../examples/howdoi/outside_tools_optax.py)
+
+optax updates any pytree, so its optimizers take a T3 as the parameters and a T3 of the same
+structure and ranks as the gradient ([other ranks may broadcast silently](#pytrees-for-jax)). The
+result is a T3 with jax cores:
+
+```python
+import numpy as np
+import optax
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+gx = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # stands in for a gradient
+
+optimizer = optax.adam(1e-2)
+state = optimizer.init(x)
+updates, state = optimizer.update(gx, state, x)
+x_new = optax.apply_updates(x, updates)
+print(type(x_new).__name__, x_new.tucker_ranks, x_new.tt_ranks, x_new.contains_jax)
+```
+
+```text
+TuckerTensorTrain (3, 5, 2) (1, 3, 2, 1) True
+```
+
+For a tangent vector, optimize its variations and keep the frame, [as above](#tangent-vectors-the-frame-is-a-leaf):
+
+```python
+frame = t3t.MANIFOLD.frame(x)
+u = t3t.MANIFOLD.randn(frame)
+gu = t3t.MANIFOLD.randn(frame)  # stands in for a gradient
+
+optimizer = optax.sgd(0.1)
+state = optimizer.init(u.variations)
+updates, state = optimizer.update(gu.variations, state, u.variations)
+u_new = t3t.T3Tangent(frame, optax.apply_updates(u.variations, updates))
+error = np.linalg.norm(u_new.to_dense() - (u.to_dense() - 0.1 * gu.to_dense()))
+print(error < 1e-5 * np.linalg.norm(u.to_dense()))
+```
+
+```text
+True
+```
+
+The new variations are jax float32 arrays, so compare in float32 terms:
+[Float32 and jax](checking.md#float32-and-jax) gives the tolerances, including the `atol` that
+`is_gauged` needs.
+
+## Backend: ragged cores and variations
+
+Complete program: [outside_tools_backend.py](../../examples/howdoi/outside_tools_backend.py)
+
+[`t3_to_vector`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) flattens any pair of core tuples,
+so it serves the variations of a tangent vector too.
+[`fv_variations_from_vector`](#t3toolbox.backend.algebra.fv_operations.fv_variations_from_vector) rebuilds
+variations, as views of the vector, from the shapes [`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes)
+reads off the frame:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import fv_operations, tv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_from_vector, t3_to_dense, t3_to_vector
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data
+shape, tucker_ranks, tt_ranks = (10, 11, 12), (3, 5, 2), (1, 3, 2, 1)
+
+v = t3_to_vector(x)
+x_again = t3_from_vector(v, shape, tucker_ranks, tt_ranks)
+print(v.shape, np.allclose(t3_to_dense(x_again), t3_to_dense(x)))
+
+point = t3t.MANIFOLD.frame(t3t.TuckerTensorTrain(*x))
+frame = point.data                             # (down, up, left, right) cores
+u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations), gauged
+w = t3t.MANIFOLD.randn(point).variations.data
+U, W = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, w)
+
+c = t3_to_vector(u)
+u_again = fv_operations.fv_variations_from_vector(c, fv_operations.fv_variation_shapes(frame))
+print(c.shape, np.allclose(tv_operations.tv_to_dense(frame, u_again), U))
+print(np.isclose(c @ t3_to_vector(w), cw.corewise_dot(u, w)), np.isclose(c @ t3_to_vector(w), np.sum(U * W)))
+```
+
+```text
+(152,) True
+(152,) True
+True True
+```
+
+`t3_from_vector` and `fv_variations_from_vector` take `stack_shape=` for stacked data; for
+variations it is the whole stack `K + C`.
+
+## Backend: uniform supercores
+
+Complete program: [outside_tools_backend_uniform.py](../../examples/howdoi/outside_tools_backend_uniform.py)
+
+Go through the ragged data with the conversions in
+[`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions) and
+[`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions). Read the padded sizes off the supercores,
+so that the round trip returns the same structure, and the ranks off the ragged cores:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+from t3toolbox.backend.algebra import fv_operations, ufv_conversions, utv_operations
+from t3toolbox.backend.algebra.t3_conversions import t3_from_vector, t3_to_vector
+from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
+
+np.random.seed(0)
+ux = t3t.UniformTuckerTensorTrain.from_t3(
+    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+x = ux.data  # (tucker_supercore, tt_supercore, shape, masks)
+
+xr = ut3_to_t3(x)  # ragged cores
+v = t3_to_vector(xr)
+shape = tuple(B.shape[-1] for B in xr[0])
+tucker_ranks = tuple(B.shape[-2] for B in xr[0])
+tt_ranks = tuple(G.shape[-3] for G in xr[1]) + (xr[1][-1].shape[-1],)
+n, N = x[0].shape[-2:]  # padded sizes
+r = x[1].shape[-1]
+x_again = t3_to_ut3(t3_from_vector(v, shape, tucker_ranks, tt_ranks), N=N, n=n, r=r)
+print(v.shape, np.allclose(ut3_to_dense(x_again), ut3_to_dense(x)))
+
+point = t3t.UNIFORM_MANIFOLD.frame(ux)
+frame = point.data                                     # (down, up, left, right, shape, masks)
+u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
+
+c = t3_to_vector(ufv_conversions.ut3variations_to_t3variations(u))
+shapes = fv_operations.fv_variation_shapes(ufv_conversions.ut3frame_to_t3frame(frame))
+nU, N = u[0].shape[-2:]
+rL, nD, rR = u[1].shape[-3:]
+u_again = ufv_conversions.t3variations_to_ut3variations(
+    fv_operations.fv_variations_from_vector(c, shapes), N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+print(c.shape, np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame, u_again)),
+                           ut3_to_dense(utv_operations.utv_to_ut3(frame, u))))
+print(np.isclose(c @ c, utv_operations.utv_corewise_inner(u, u, 0)))  # 0: no stack axes
+```
+
+```text
+(152,) True
+(152,) True
+True
+```
+
+## See also
+
+- [How do I create a Tucker tensor train, read it back, and save it?](create.md): sizes and the cores.
+- [How do I work with tangent vectors?](tangent_vectors.md): frames, the gauge, `project_ambient`.
+- [How do I do arithmetic with Tucker tensor trains?](arithmetic.md#corewise-arithmetic-is-not-tensor-arithmetic):
+  corewise arithmetic.
+- [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md): jax arrays, float64, and `jax.jit`.
+- [How do I check a result against the dense tensor, and compare two objects?](checking.md#float32-and-jax): float32 tolerances.
+- [How do I work with stacked objects?](stacking.md#stacked-tangent-vectors): the frame stack and the tangent stack.
+- [How do I convert between ragged and uniform representations?](ragged_uniform.md)
+- [Batching and stacking](../batching_and_stacking.md): the frame stack `C` and the tangent stack `K`.
+- [Frames and variations](../frame_variations.md): how tangent vectors are stored, and the gauge.
+- [All "How do I ...?" pages](index.md)
+
+## API reference
+
+Everything used on this page.
+
+[`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain):
+[`randn`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn),
+[`to_vector`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_vector),
+[`from_vector`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_vector),
+[`data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size),
+[`data`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data),
+[`inner`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner),
+[`corewise_equal`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.corewise_equal),
+[`unstack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack),
+[`contains_jax`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.contains_jax)
+
+[`T3Tangent`](#t3toolbox.manifold.T3Tangent):
+[`to_vector`](#t3toolbox.manifold.T3Tangent.to_vector),
+[`from_vector`](#t3toolbox.manifold.T3Tangent.from_vector),
+[`data_size`](#t3toolbox.manifold.T3Tangent.data_size),
+[`variations`](#t3toolbox.manifold.T3Tangent.variations),
+[`tangent_space_dimension`](#t3toolbox.manifold.T3Tangent.tangent_space_dimension),
+[`is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged),
+[`corewise_inner`](#t3toolbox.manifold.T3Tangent.corewise_inner).
+[`T3Variations`](#t3toolbox.frame_variations_format.T3Variations):
+[`from_vector`](#t3toolbox.frame_variations_format.T3Variations.from_vector),
+[`data_size`](#t3toolbox.frame_variations_format.T3Variations.data_size).
+[`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
+[`variation_shapes`](#t3toolbox.frame_variations_format.T3Frame.variation_shapes)
+
+Geometries: [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD)
+([`frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
+[`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
+[`project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique)),
+[`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
+[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD)
+([`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
+[`randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn))
+
+Uniform classes: [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain)
+([`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
+[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3)),
+[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent)
+([`to_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.to_t3tangent)),
+[`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame)
+([`to_t3frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.to_t3frame)),
+[`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations)
+([`from_t3variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.from_t3variations))
+
+Backend: [`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions)
+([`t3_to_vector`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector),
+[`t3_from_vector`](#t3toolbox.backend.algebra.t3_conversions.t3_from_vector),
+[`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)),
+[`fv_operations`](#t3toolbox.backend.algebra.fv_operations)
+([`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes),
+[`fv_variations_from_vector`](#t3toolbox.backend.algebra.fv_operations.fv_variations_from_vector)),
+[`tv_operations.tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense),
+[`corewise`](#t3toolbox.backend.base.corewise)
+([`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot),
+[`corewise_sub`](#t3toolbox.backend.base.corewise.corewise_sub),
+[`corewise_scale`](#t3toolbox.backend.base.corewise.corewise_scale)),
+[`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions)
+([`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
+[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense)),
+[`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions)
+([`ut3variations_to_t3variations`](#t3toolbox.backend.algebra.ufv_conversions.ut3variations_to_t3variations),
+[`t3variations_to_ut3variations`](#t3toolbox.backend.algebra.ufv_conversions.t3variations_to_ut3variations),
+[`ut3frame_to_t3frame`](#t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame)),
+[`utv_operations`](#t3toolbox.backend.algebra.utv_operations)
+([`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3))

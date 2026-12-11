@@ -1,0 +1,15 @@
+same sizes, new object, new values: traces = 1 (1 = no recompile)
+other mode sizes, same array shape: traces = 2 (2 = a new key, as it must)
+jit returns a PackedVectors (4, 5, 6)
+grad: a PackedVectors padding of the gradient zero: True
+tree_map -> None                                   RAISE AttributeError: 'NoneType' object has no attribute 'ndim'
+vmap, the PackedVectors unmapped (in_axes None)    OK ArrayImpl
+vmap over W (in_axes 1)                            OK ArrayImpl
+vmap over the modes (in_axes 0)                    OK ArrayImpl
+device_put                                         OK PackedVectors
+tree_unflatten with object()                       RAISE AttributeError: 'object' object has no attribute 'ndim'
+==                                                 RAISE TypeError: PackedVectors does not define ==: say which equality you mean. a.allclose(b[, rtol=, atol=
+hash                                               RAISE TypeError: unhashable type: 'PackedVectors'
+np.asarray(pv)                                     OK ()
+np.shape(pv)                                       OK ()
+UT3 unmapped in vmap: OK
