@@ -2,7 +2,8 @@
 
 _Merged on 2026-12-12 into `../design/SPEC.md` (revision 5), which is the document to build from. This page stays as
 the record of the proposal and of the maintainer's twelve decisions. Where the two differ, the specification holds:
-its lines marked (M) say where merging settled something this page left open._
+the first table of `../design/PLAN.html` says where merging settled something this page left open, and decision 5
+below was replaced on 2026-12-12 (`squash_tails` is the contraction on every class; the specification's section 4.2)._
 
 _2026-12-11. A proposal for the maintainer's review; nothing here is built. It is written as a change to
 `../design/SPEC.md` (revision 4): that document's typed design stands and is not repeated; its layout decisions are

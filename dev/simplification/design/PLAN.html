@@ -32,10 +32,9 @@ nav a { margin-right: 1rem; }
 2026-12-11 (revision 4) merged with the redesign you decided on 2026-12-12 (layouts are algebraic, requirements are
 analytic). Of it, only slice 1 is built: a guard and the anchor tests.</p>
 
-<p class="ask"><strong>What I need from you:</strong> one decision, <a href="#squash">what squashing means on a
-frame</a>. You confirmed the other five calls made in merging on 2026-12-12. Everything else on this page you have
-already decided or accepted. The build resumes at slice 2 when you say so; slices 2 to 4 do not depend on the open
-decision.</p>
+<p class="ask"><strong>What I need from you:</strong> nothing: this page is for reading. You settled the six calls
+made in merging on 2026-12-12, the fifth by choosing what squashing means on a frame. The build resumes at slice 2
+when you say so.</p>
 
 <nav>
 <a href="#merge">Merge calls</a>
@@ -71,8 +70,8 @@ and the redesign proposal for an implementer. The record of how each decision wa
 
 <h2 id="merge">Calls made in merging</h2>
 <p>Each is where putting the two documents together left something unsaid; the first column says what. You confirmed
-calls 1, 2, 3, 4 and 6 on 2026-12-12 (on 3, overruling your ruling of 2026-12-10). Call 5 is open: the section after
-this table.</p>
+calls 1, 2, 3, 4 and 6 on 2026-12-12 (on 3, overruling your ruling of 2026-12-10). Call 5 you settled differently:
+the section after this table.</p>
 <table>
 <thead><tr><th>#</th><th>What was open</th><th>What the specification says</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
 <tbody>
@@ -80,7 +79,7 @@ this table.</p>
 <tr><td>2</td><td>Which functions take the two arguments. The redesign said "a function whose result depends on how a boundary leg is treated", and then listed <code>to_t3</code> among them.</td><td>A function that returns or compares chains takes none: <code>to_t3</code> of a tangent or a base point, <code>retract</code>, <code>pushforward</code>, <code>consistency_residual</code>. The result keeps its legs and the caller closes it. The retraction is a retraction of the tensor under any closing, since closing is linear.</td><td><code>to_t3</code> and <code>retract</code> take the arguments and squash their output: a convenience, and one more thing to explain.</td><td>Low: an addition.</td></tr>
 <tr><td>3</td><td><code>T3Frame.is_orthogonal</code> on a frame with a wide boundary leg. On 2026-12-10 you ruled, firmly, that it answers for the network as closed with ones. That ruling belonged to the design in which the metric needed boundary size 1.</td><td>It checks every core as a 3-tensor and takes no boundary arguments. This is the property the metric needs at an open leg, it is what the code checks today, and at a leg of size 1 the two readings agree.</td><td>Keep the ruling: with ones on a wide leg, the first left core is summed over its leg before the check. No function of the design needs a frame orthonormal in that sense.</td><td>Low.</td></tr>
 <tr><td>4</td><td>What the metric and gauge functions do with an explicit closing vector, and what the arguments mean when a call has two operands (<code>project_ambient(frame, z)</code>, <code>transport(v, frame)</code>).</td><td>They accept the default or <code>None</code>; an array raises and says to close the point first. With the default, the frame's leg must have size 1, and a T3 operand's leg is closed with ones as it is everywhere. With <code>None</code>, the leg is open on every operand and the sizes must agree.</td><td>Accept an array on a T3 operand (close <code>z</code> with it). It saves the caller one <code>z.squash_tails(b, c)</code>.</td><td>Low: an addition.</td></tr>
-<tr><td>5</td><td>Closing a tangent (your decision 5). A tangent does not carry its point, and the closed frame depends on the point, not only on the frame: at <code>d = 1</code>, the frame holds a basis of the column space and the closed point is one vector in it.</td><td><code>v.squash_tails(frame, left_boundary=, right_boundary=)</code>: the closed vector expressed at <code>frame</code>, which the caller gets from <code>x.squash_tails(…).frame</code>. It asks for the frame and not the point, since the frame is all it needs.</td><td>Take the base point and compute the closed frame inside: one orthogonalization repeated per tangent. Or no method, and spell it as a projection of the closed T3.</td><td>Low.</td></tr>
+<tr><td>5</td><td>Closing a tangent (decision 5 of the redesign). I had written a method that takes the closed point's frame as an argument.</td><td><strong>Replaced, 2026-12-12:</strong> <code>squash_tails</code> is the contraction of two vectors on every class, and takes no frame (next section).</td><td>Decision 5 as it stood; four vectors.</td><td>Low.</td></tr>
 <tr><td>6</td><td>The optimizers and the local model, and the boundary.</td><td>They take no boundary arguments and require boundary legs of size 1 at the start, structurally. That is today's behaviour: making a base point closes the legs first.</td><td>Fit a tensor with open legs. It needs the data space to carry the legs (slice 9) and is a capability of its own.</td><td>None: an addition.</td></tr>
 </tbody>
 </table>
@@ -94,7 +93,7 @@ this table.</p>
 </tbody>
 </table>
 
-<h3 id="squash">Open: what squashing means on a frame</h3>
+<h3 id="squash">Decided: what squashing means on a frame</h3>
 <p>Your point: the two bases may have different sizes at a boundary bond (<code>L[0]</code> and <code>R[0]</code> have
 different left legs), so closing "the chain" looks as if it needs four vectors. The product of a frame's block cores
 shows which legs belong to what:</p>
@@ -110,15 +109,14 @@ one where nothing joins.</p>
 <table>
 <thead><tr><th>Option</th><th>What <code>squash_tails(a, b)</code> does</th><th>For</th><th>Against</th></tr></thead>
 <tbody>
-<tr><td><strong>A. Two vectors, on the tangent's legs.</strong> What I would do.</td><td>Contract <code>a</code> into the cores that carry <code>rL[0]</code> (<code>L[0]</code>, <code>U[0]</code>; in a tangent also <code>H[0]</code>; in a base point also <code>Hc[0]</code>) and <code>b</code> into those that carry <code>rR[d]</code>. The far legs are untouched. The same meaning on a T3, a frame, a base point and a tangent: the closed tensor is unchanged, for every tangent at the frame.</td><td>One word, one meaning: the contraction, as on a T3. Purely algebraic. The backend needs this function anyway: it is how <code>to_dense</code> of a tangent with a closing vector is computed. No frame argument on the tangent's method.</td><td>The result is not orthonormal and not gauged, as after a join. Getting back to an orthonormal frame is a second step with tools that exist: <code>base_point(x.to_t3(), left_boundary=a)</code>, then <code>transport(v.squash_tails(a, b), frame)</code>. This changes your decision 5, which had the method do both steps.</td></tr>
-<tr><td>B. Four vectors, two for each boundary.</td><td>As A, and two more vectors close the far legs of <code>R[0]</code> and <code>L[d−1]</code>.</td><td>Every leg of the frame can be closed.</td><td>The two extra vectors change nothing that any tangent, covector or sampling function computes. They close the L chain and the R chain as tensors, which is an operation on a T3 <code>(D, L)</code>, not on a frame.</td></tr>
-<tr><td>C. Not on a bare frame (decision 5 as it stands).</td><td>On a base point: the base point of the closed T3. On a tangent: the closed vector at a frame passed as an argument (merge call 5).</td><td>The result is always orthonormal.</td><td>The same word means a contraction on a T3 and a contraction followed by an orthogonalization elsewhere. The tangent's method needs a frame argument. A frame cannot be squashed although its tangents can.</td></tr>
+<tr><td><strong>A. Two vectors, on the tangent's legs.</strong> Decided 2026-12-12.</td><td>Contract <code>a</code> into the cores that carry <code>rL[0]</code> (<code>L[0]</code>, <code>U[0]</code>; in a tangent also <code>H[0]</code>; in a base point also <code>Hc[0]</code>) and <code>b</code> into those that carry <code>rR[d]</code>. The far legs are untouched. The same meaning on a T3, a frame, a base point and a tangent: the closed tensor is unchanged, for every tangent at the frame.</td><td>One word, one meaning: the contraction, as on a T3. Purely algebraic. The backend needs this function anyway: it is how <code>to_dense</code> of a tangent with a closing vector is computed. No frame argument on the tangent's method.</td><td>The result is not orthonormal and not gauged, as after a join. Getting back to an orthonormal frame is a second step with tools that exist: <code>base_point(x.to_t3(), left_boundary=a)</code>, then <code>transport(v.squash_tails(a, b), frame)</code>. This replaces decision 5 of the redesign, which had the method do both steps.</td></tr>
+<tr><td>B. Four vectors, two for each boundary. Set aside.</td><td>As A, and two more vectors close the far legs of <code>R[0]</code> and <code>L[d−1]</code>.</td><td>Every leg of the frame can be closed.</td><td>The two extra vectors change nothing that any tangent, covector or sampling function computes. They close the L chain and the R chain as tensors, which is an operation on a T3 <code>(D, L)</code>, not on a frame.</td></tr>
+<tr><td>C. Not on a bare frame (decision 5 as it stood). Set aside.</td><td>On a base point: the base point of the closed T3. On a tangent: the closed vector at a frame passed as an argument (merge call 5).</td><td>The result is always orthonormal.</td><td>The same word means a contraction on a T3 and a contraction followed by an orthogonalization elsewhere. The tangent's method needs a frame argument. A frame cannot be squashed although its tangents can.</td></tr>
 </tbody>
 </table>
 <p>On a cotangent none of these applies. Closing is a linear map of vectors, from the open tangent space to the closed
 one. Covectors go the other way: the transpose of closing takes a covector at the closed frame to one at the open
-frame. So a cotangent has no <code>squash_tails</code> under any option. Cost to reverse, any option: low before
-release.</p>
+frame. So a cotangent has no <code>squash_tails</code>.</p>
 
 <h2 id="layout">Layouts and nouns</h2>
 <pre><code>site          0         1         2      ...     d-1
@@ -195,10 +193,11 @@ x.to_dense(left_boundary=None).shape                     -&gt; (2, 10, 11, 12)  
 x.to_dense(left_boundary=b).shape                        -&gt; (10, 11, 12)         closed on the left with b
 
 q = MANIFOLD.base_point(x, left_boundary=None)           # a frame of the open tensor
-MANIFOLD.inner(u, v)                                     # raises: a wide leg; names squash_tails and None
+MANIFOLD.inner(u, v)                                     # raises: a wide leg; names None and the way to close
 MANIFOLD.inner(u, v, left_boundary=None)                 # the inner product of the open tensors
-qc = q.squash_tails(left_boundary=b)                     # the base point of the closed tensor
-uc = u.squash_tails(qc.frame, left_boundary=b)           # the closed vector, at that frame
+us = u.squash_tails(left_boundary=b)                     # the contraction: same closed tensor, frame not orthonormal
+qc = MANIFOLD.base_point(q.to_t3(), left_boundary=b)     # the closed point, with an orthonormal frame
+uc = MANIFOLD.transport(us, qc.frame)                    # the closed vector, at that frame
 
 piece = x.segment(1, 3)                                  # sites 1 and 2: a T3 with interior bonds as its legs
 TuckerTensorTrain.concatenate([x.segment(0, 1), piece])  # sites 0 to 2</code></pre>
@@ -228,7 +227,7 @@ through a closing vector.</p>
 <table>
 <thead><tr><th>Argument</th><th>On a leg of size 1</th><th>On a wider leg</th></tr></thead>
 <tbody>
-<tr><td><code>'ones'</code>, the default</td><td>right</td><td>raises in every mode; the message names <code>squash_tails</code> and <code>None</code></td></tr>
+<tr><td><code>'ones'</code>, the default</td><td>right</td><td>raises in every mode; the message names <code>None</code> and the way to close</td></tr>
 <tr><td><code>None</code></td><td>right</td><td>right: the metric of the open tensor</td></tr>
 <tr><td>an array</td><td>raises: close the point first</td><td>raises: close the point first</td></tr>
 </tbody>
@@ -237,18 +236,23 @@ through a closing vector.</p>
 <code>project_ambient</code>, <code>transport</code>, <code>randn</code>, <code>project_tied</code>;
 <code>pair</code>; <code>gauged</code>, <code>is_gauged</code>; <code>allclose</code> on tangents and cotangents; a
 frame's <code>minimal_ranks</code> and <code>tangent_space_dimension</code>; the lift and the curvature.</p>
-<h3>Closing is a tool, not a contraction</h3>
-<p>Contracting a closing vector into the end core of a frame keeps the tensor but breaks orthonormality and the
-gauge: the coordinate dot is then off by 14% to a factor of 35. Closing changes the frame.</p>
+<h3>Squashing is the contraction; closing a point takes a second step</h3>
+<p><code>squash_tails(left_boundary=, right_boundary=)</code> contracts the two vectors into every core that carries
+one of the tangent's two legs. It means the same on every class: the closed tensor is unchanged. The reasoning is in
+<a href="#squash">the section above</a>.</p>
 <table>
-<thead><tr><th>On</th><th><code>squash_tails</code> is</th></tr></thead>
+<thead><tr><th>On</th><th>Cores contracted</th></tr></thead>
 <tbody>
-<tr><td>a T3</td><td>the contraction into the end cores, as today with ones</td></tr>
-<tr><td>a base point</td><td>the base point of the closed T3</td></tr>
-<tr><td>a tangent</td><td>the closed vector expressed at a given frame, the closed point's (merge call 5)</td></tr>
-<tr><td>a bare frame, a cotangent</td><td>not offered until needed</td></tr>
+<tr><td>a T3</td><td><code>G[0]</code>; <code>G[d−1]</code>. As today with ones</td></tr>
+<tr><td>a frame</td><td><code>L[0]</code>, <code>U[0]</code>; <code>R[d−1]</code>, <code>U[d−1]</code>. The far legs are untouched</td></tr>
+<tr><td>a tangent</td><td>the frame's, and <code>H[0]</code>; <code>H[d−1]</code></td></tr>
+<tr><td>a base point</td><td>the frame's, and <code>Hc[0]</code>; <code>Hc[d−1]</code></td></tr>
+<tr><td>a cotangent</td><td>not offered: covectors go the other way, by the transpose of closing</td></tr>
 </tbody>
 </table>
+<p>Orthonormality and the gauge do not survive a squash, as they do not survive a join: on a wide leg the coordinate
+dot is then off by 14% to a factor of 35. Coming back to an orthonormal frame at the closed point is a second step:
+<code>base_point</code> of the closed T3, then <code>transport</code> of the squashed vector to its frame.</p>
 
 <h2 id="segments">Segments</h2>
 <table>
@@ -268,9 +272,9 @@ than its mathematics needs. <code>(b)</code> marks a member that takes the two b
 <thead><tr><th>Home</th><th>Operations</th></tr></thead>
 <tbody>
 <tr><td><code>TuckerTensorTrain</code></td><td>the boundary arguments on its closing functions; <code>squash_tails</code> <code>(b)</code>; <code>segment</code>, <code>concatenate</code> (today's); the nine corewise sampling methods typed with the corewise classes; new <code>x.pushforward(v)</code>, the sum of the <code>2d</code> one-core-switched T3s</td></tr>
-<tr><td><code>T3Frame</code></td><td>sizes and ranks; <code>is_orthogonal</code>; <code>minimal_ranks</code>, <code>tangent_space_dimension</code> <code>(b)</code>; stack, unstack, reverse; <code>segment</code>, <code>concatenate</code>; <code>allclose</code> (same cores); the three transposes <code>Jᵀ: Y → T*</code> <code>(b)</code>, returning a cotangent; <code>random_orthogonal</code></td></tr>
+<tr><td><code>T3Frame</code></td><td>sizes and ranks; <code>is_orthogonal</code>; <code>minimal_ranks</code>, <code>tangent_space_dimension</code> <code>(b)</code>; stack, unstack, reverse; <code>segment</code>, <code>concatenate</code>; <code>squash_tails</code> <code>(b)</code>; <code>allclose</code> (same cores); the three transposes <code>Jᵀ: Y → T*</code> <code>(b)</code>, returning a cotangent; <code>random_orthogonal</code></td></tr>
 <tr><td><code>T3BasePoint</code></td><td><code>to_t3</code>; <code>as_tangent</code>; <code>consistency_residual</code>; <code>squash_tails</code> <code>(b)</code>; <code>padded</code>; stack, unstack, reverse; <code>segment</code>, <code>concatenate</code></td></tr>
-<tr><td><code>T3Tangent</code></td><td>sum, multiple; <code>to_t3</code>; <code>to_dense</code> <code>(b)</code>; <code>gauged</code>, <code>is_gauged</code> <code>(b)</code>; <code>squash_tails(frame)</code> <code>(b)</code>; <code>coordinate_dot</code>, <code>coordinate_norm</code>; <code>allclose</code> <code>(b)</code> (compares vectors); <code>probe</code>, <code>apply</code>, <code>entries</code> <code>(b)</code> (<code>J: T → Y*</code>); <code>zeros</code>, <code>unit</code>, vectors, stacks; <code>segment</code>, <code>concatenate</code></td></tr>
+<tr><td><code>T3Tangent</code></td><td>sum, multiple; <code>to_t3</code>; <code>to_dense</code> <code>(b)</code>; <code>gauged</code>, <code>is_gauged</code> <code>(b)</code>; <code>squash_tails</code> <code>(b)</code>; <code>coordinate_dot</code>, <code>coordinate_norm</code>; <code>allclose</code> <code>(b)</code> (compares vectors); <code>probe</code>, <code>apply</code>, <code>entries</code> <code>(b)</code> (<code>J: T → Y*</code>); <code>zeros</code>, <code>unit</code>, vectors, stacks; <code>segment</code>, <code>concatenate</code></td></tr>
 <tr><td><code>T3Cotangent</code></td><td>sum, multiple; <code>pair(v)</code> <code>(b)</code> (gauges <code>v</code>); <code>coordinate_dot</code>; <code>allclose</code> <code>(b)</code> (compares covectors); the same constructors, stacks, cut and join</td></tr>
 <tr><td><code>MANIFOLD</code></td><td><code>base_point(x)</code>; <code>riesz(g)</code>; <code>inner(u, v)</code>, <code>norm(v)</code>; <code>project_ambient(frame, z)</code>; <code>transport(v, frame)</code>; <code>randn(frame, K, entrywise=False)</code>: all <code>(b)</code>. <code>retract(x, v)</code>: no boundary arguments</td></tr>
 <tr><td><code>shared(MANIFOLD, s)</code></td><td>the same operations on the tied manifold, taking the base point where the unshared ones take a frame: <code>riesz(x, g)</code>, <code>project_ambient(x, z)</code>, <code>transport(v, x_new)</code>, <code>randn(x, K)</code>; and <code>project_tied(x, v)</code>, the orthogonal projection of a tangent onto the tied tangent space; the shared companion</td></tr>
@@ -353,11 +357,11 @@ such functions.</p>
 <table>
 <thead><tr><th>#</th><th>Slice</th><th>What changes</th><th>The independent check</th><th>Wrong answers fixed</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Guards and anchors</td><td><strong>Built:</strong> a length check in the ragged scan and map; dense anchor tests of frames, tangents, the retraction and the lift at <code>d = 1, 2, 4</code>, both layers. <strong>To add:</strong> anchors for the wrong answers in the last column of this table; dense tests with closing vectors and open legs. The anchors marked "slice 4" keep their contract (a default call on a frame with a wide leg raises and names <code>squash_tails</code>), are renumbered, and gain a twin with <code>None</code> against the open dense tensor.</td><td>Marked expected failures until the slice that fixes each.</td><td></td></tr>
+<tr><td>1</td><td>Guards and anchors</td><td><strong>Built:</strong> a length check in the ragged scan and map; dense anchor tests of frames, tangents, the retraction and the lift at <code>d = 1, 2, 4</code>, both layers. <strong>To add:</strong> anchors for the wrong answers in the last column of this table; dense tests with closing vectors and open legs. The anchors marked "slice 4" keep their contract (a default call on a frame with a wide leg raises), are renumbered, and gain a twin with <code>None</code> against the open dense tensor.</td><td>Marked expected failures until the slice that fixes each.</td><td></td></tr>
 <tr><td>2</td><td>Boundary arguments on T3s, both layers</td><td><code>tt_squash_tails</code> with two vectors, and the 17 hand-written ones lines; the two arguments on the T3 functions outside the engine; rank arithmetic by openness, one recurrence; the uniform layer stops squashing in <code>+</code>, <code>sum_stack</code>, <code>from_t3</code>; the boolean <code>squash_tails=</code> goes from <code>to_dense</code>.</td><td>A plain <code>einsum</code> with given vectors and with open legs. Cut then join is the identity.</td><td>the uniform <code>norm()</code>; the uniform orthogonalization with gaps in an end mask</td></tr>
 <tr><td>3</td><td>The point comes from the centers</td><td>Every backend function that needs the point takes <code>centers</code> and stops reading <code>L[d−1]</code>, <code>R[0]</code>: retraction, center and lift factors (now local contractions), sharing, curvature, the backend geometries, the local model, the padded frames. The engine's <code>G</code> store, <code>centers=</code>, the closing step through <code>Hc[d−1]</code>; the dense reference to the same definitions. <code>include_shift=</code> goes. The frame's arrays are still today's.</td><td><strong>Fill the two carriers with junk: no result changes anywhere.</strong> Every test of a point-reading function runs at <code>‖x‖ ≠ 1</code>. The engine against today's engine on the same frames.</td><td>center factors, lift factors and the sharing companion on wide legs; the uniform lift's last slot; the uniform shifted tangent and the retraction through it</td></tr>
 <tr><td>4</td><td>Genuine end cores</td><td>One more step of each sweep, with the sign rule; a fixed unit core at <code>x = 0</code>; completion of the end cores in padded and aligned starts from zero; the orthogonality residual over every core; the two boundary arguments on the orthogonal representations in place of <code>squash_tails=</code>, with <code>None</code> giving a frame of the open tensor. Both layers.</td><td>The anchors. The left chain of a frame, closed, is <code>x / ‖x‖</code>. Frames at <code>x</code> and <code>2x</code> are equal.</td><td>the uniform orthogonal representation with open legs; tangents at <code>x</code> and <code>2x</code> refused</td></tr>
-<tr><td>5</td><td>The frontend nouns</td><td><code>T3BasePoint</code>, <code>T3Cotangent</code>; coordinates plain, <code>T3Variations</code> goes; the transposes move to the frame; <code>gauged</code>, <code>coordinate_dot</code>, <code>pair</code>, vector and covector <code>allclose</code>; the gauge scale goes. <code>segment</code> and <code>concatenate</code> on the four classes. The boundary arguments on a tangent's <code>to_dense</code>; the rule "open or of size 1" on the metric and gauge functions, frontend and backend; <code>squash_tails</code> on a base point and a tangent. Uniform twins; uniform coordinates lose their masks.</td><td>The equality audit's sites, each rewritten for what it means. <code>pair</code> against the dense pairing with ungauged vectors. The metric against dense with open legs. A wide closed leg raises. A covector cannot reach <code>to_dense</code>.</td><td>the dense ambient projection on a wide leg</td></tr>
+<tr><td>5</td><td>The frontend nouns</td><td><code>T3BasePoint</code>, <code>T3Cotangent</code>; coordinates plain, <code>T3Variations</code> goes; the transposes move to the frame; <code>gauged</code>, <code>coordinate_dot</code>, <code>pair</code>, vector and covector <code>allclose</code>; the gauge scale goes. <code>segment</code> and <code>concatenate</code> on the four classes. The boundary arguments on a tangent's <code>to_dense</code>; the rule "open or of size 1" on the metric and gauge functions, frontend and backend; <code>squash_tails</code> on a frame, a base point and a tangent. Uniform twins; uniform coordinates lose their masks.</td><td>The equality audit's sites, each rewritten for what it means. <code>pair</code> against the dense pairing with ungauged vectors. The metric against dense with open legs. A wide closed leg raises. A covector cannot reach <code>to_dense</code>.</td><td>the dense ambient projection on a wide leg</td></tr>
 <tr><td>6</td><td>The geometries</td><td><code>MANIFOLD</code> with frame signatures, for both layers with the overload pairs; <code>SharedManifoldGeometry</code>; <code>riesz</code>, <code>inner</code> that gauges, <code>retract(x, v)</code>, <code>project_tied</code>, <code>randn</code> with <code>entrywise</code>; <code>SharedGeometry</code> and the uniform singletons go; the lookups in <code>fitting.py</code> go.</td><td>Each operation against dense. Shared against unshared on a point with no ties. Mixed-layer calls raise.</td><td></td></tr>
 <tr><td>7</td><td>The Newton system and the solver</td><td>The local model returns covectors and applies no projection; CG gains a preconditioner argument and is preconditioned by <code>Π</code> (the Riesz map); the other optimizers apply <code>riesz</code> to the gradient.</td><td>The same iterates as today's optimizers on a fit, within rounding, shared and unshared, both layers.</td><td></td></tr>
 <tr><td>8</td><td>Corewise</td><td>The two thin classes; the tensor's corewise methods typed; <code>pushforward</code>; no <code>(B, G, G, G)</code> in the library's own paths.</td><td><code>pushforward</code> against a finite difference of the dense tensor, on a point with wide legs, both layers.</td><td></td></tr>
@@ -408,7 +412,7 @@ the centers, the geometries and the solver. It is several days of implementer-an
 <tr><td>Stores of <code>d</code> cores by site; each basis's sizes at <code>d + 1</code> bonds; environments at <code>d + 1</code> bonds. A frame holds no centers; its end cores are genuine; the same-frame check compares every core.</td><td>2026-12-12, decisions 1 and 2; reverses the <code>d − 1</code> stores and the two site-indexing rulings</td></tr>
 <tr><td>The point's stored datum is the centers; a tangent does not carry its base point.</td><td>2026-12-09; kept on 2026-12-12, decision 3</td></tr>
 <tr><td>Metric and gauge functions take the two boundary arguments: with the default a wide leg raises; <code>None</code> is right at any size.</td><td>2026-12-12, decision 4</td></tr>
-<tr><td><code>squash_tails</code> on a T3, a base point and a tangent; not on a bare frame or a cotangent until needed.</td><td>2026-12-12, decision 5</td></tr>
+<tr><td><code>squash_tails</code> is the contraction of two closing vectors into the cores that carry the tangent's legs, on a T3, a frame, a base point and a tangent; not on a cotangent. Closing a point to an orthonormal frame is a second step with existing tools.</td><td>2026-12-12, replacing decision 5 of the redesign the same day</td></tr>
 <tr><td><code>+</code>, <code>−</code> and products take no boundary arguments. Rank functions take the same two, read for <code>None</code>. An output's shape may depend on whether an argument is <code>None</code>. An open leg's axis goes around the value's own axes.</td><td>2026-12-12, decisions 6 to 9; decision 7 was my call</td></tr>
 <tr><td>Cut is <code>segment(start, stop)</code>; join is <code>concatenate</code>. The uniform layer stops squashing. Sampling a piece comes last, or after this arc.</td><td>2026-12-12, decisions 10 to 12</td></tr>
 <tr><td><code>backend/algebra/</code> is not split by level.</td><td>2026-12-12</td></tr>

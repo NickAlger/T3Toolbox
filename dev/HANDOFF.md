@@ -39,10 +39,9 @@ says where we are and what is next, and points to where the detail lives. Keep i
     `dev/simplification/design/PLAN.html` (the same for a human reader, with the build order of ten slices, the
     risks, and every decision with its date); `dev/simplification/design_point_frame_tangent.md` (every decision
     with its reason; long, read the last entries first).
-  - **Waiting on the maintainer:** six calls made while merging, marked (M) in the specification and listed first
-    in `PLAN.html` (the spelling `'ones'` of the default; which functions take the two arguments; `is_orthogonal`
-    per core; arrays refused by the metric functions; the tangent's `squash_tails` takes the closed point's frame;
-    the optimizers need boundary size 1).
+  - **Nothing in the design is open.** The six calls made while merging are settled (2026-12-12; first table of
+    `PLAN.html`). The last one changed the redesign's decision 5: `squash_tails` is the contraction of two closing
+    vectors into the cores that carry the tangent's legs, on a T3, a frame, a base point and a tangent.
   - **What the design is, in brief:** every store keeps one core per site and environments stay on bonds (today's
     shapes); the two "carrier" slots become genuine cores and the point's centers are separate data; the metric
     functions need each boundary leg open or of size 1; frame, base point, tangent, cotangent and the corewise

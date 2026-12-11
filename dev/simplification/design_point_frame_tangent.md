@@ -616,3 +616,10 @@ point and a tangent, with the far legs untouched and the return to an orthonorma
 would change decision 5. Awaiting his ruling. He also asked that the plan say plainly that the Newton system is
 solved by CG preconditioned by `Π`; it did, and the wording was made unmistakable (today's CG has no preconditioner
 argument and gains one).
+
+Decided by the maintainer on 2026-12-12: the two-vector approach. `squash_tails(left_boundary=, right_boundary=)` is
+the contraction into the cores that carry `rL[0]` and `rR[d]`, with one meaning on a T3, a frame, a base point and a
+tangent; the far legs are untouched; a cotangent has none. Orthonormality and the gauge do not survive it, as with a
+join; the closed point's orthonormal frame comes from `base_point` of the closed T3, and the vector from `transport`.
+This replaces decision 5 of the redesign and merge call 5. All six merge calls are settled; `design/SPEC.md` has no
+open line.

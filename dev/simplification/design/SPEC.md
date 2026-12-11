@@ -4,8 +4,7 @@ _Revision 5, 2026-12-12: one document. It merges revision 4 (the typed design, d
 the redesign (layouts, boundary arguments, segments; twelve decisions of 2026-12-12). Of this design only slice 1 is
 built (a guard and anchor tests). The plan and the build order are in `PLAN.html`. Everything here is decided or
 accepted by the maintainer, including the calls made while merging the two (the first table of `PLAN.html`,
-confirmed 2026-12-12), with one exception marked **(open)** in section 4.2: what `squash_tails` means on a frame and
-on a tangent._
+confirmed 2026-12-12)._
 
 _Where things came from: revision 4 is this file at commit `522c7002`. The redesign proposal and its twelve decisions
 are `../redesign/REDESIGN.md` and `../redesign/REPORT.html`. How each decision was reached is in
@@ -170,7 +169,7 @@ Closing a wide leg with a vector is algebraic, and the coordinate metric cannot 
 
 | Argument | On a leg of size 1 | On a wider leg |
 |---|---|---|
-| `'ones'` (default) | right | raises; the message names `squash_tails` and `None` |
+| `'ones'` (default) | right | raises; the message names `None` and the way to close (section 4.2) |
 | `None` | right | right: the metric of the open tensor |
 | an array | raises: close the point first | raises: close the point first |
 
@@ -186,17 +185,41 @@ frame's leg must have size 1, and a T3 operand's leg of any size is closed with 
 start, as today, where the first step of making a base point closes the legs. Optimization may ask a lot of its
 input.
 
-### 4.2 Closing is a tool
+### 4.2 Squashing is the contraction; closing a point takes a second step
 
-Contracting a closing vector into the end core of a frame keeps the tensor but breaks orthonormality and the gauge
-(the coordinate dot is then off by 14% to a factor of 35). So closing changes the frame.
+The product of a frame's block cores shows which boundary legs belong to what:
 
-| On | `squash_tails(…)` is |
+    C[0] · C[1] ⋯ C[d−1]  =  [ Lc   T  ]      Lc: the L chain           legs rL[0], rL[d]
+                             [ 0    Rc ]      Rc: the R chain           legs rR[0], rR[d]
+                                              T:  the tangent's tensor  legs rL[0], rR[d]
+
+A tangent is `[1 0] · (the product) · [0 1]ᵀ = T`: it has the legs `rL[0]` and `rR[d]` only. The far legs `rR[0]`
+and `rL[d]` are the interface a piece offers its neighbour in a join; at a closed end nothing joins, and the zeros
+of `[1 0]` and `[0 1]` meet them.
+
+**`squash_tails(left_boundary=, right_boundary=)` contracts the two vectors into every core that carries `rL[0]` or
+`rR[d]`** (decided 2026-12-12, replacing decision 5 of the redesign). It is algebraic and means the same on every
+class: the closed tensor is unchanged, for the T3, and for every tangent at the frame. The far legs are untouched.
+With `None` a leg is left as it is.
+
+| On | Cores contracted |
 |---|---|
-| a T3 | `x.squash_tails(left_boundary=, right_boundary=)`: the contraction into the end cores, as today with ones |
-| a base point | `x.squash_tails(left_boundary=, right_boundary=)`: the base point of the closed T3 |
-| a tangent | `v.squash_tails(frame, left_boundary=, right_boundary=)`: the closed vector expressed at `frame`, the closed point's frame. A tangent does not carry its point, and the closed frame depends on the point, so the frame is an argument **(open: under discussion with the maintainer, with the row for a bare frame)**. Exact: the closed vector lies in the tangent space at the closed point |
-| a bare frame, a cotangent | not offered until needed |
+| a T3 | `G[0]`; `G[d−1]`. As today with ones |
+| a frame | `L[0]`, `U[0]`; `R[d−1]`, `U[d−1]` |
+| a tangent | the frame's, and `H[0]`; `H[d−1]` |
+| a base point | the frame's, and `Hc[0]`; `Hc[d−1]`. The centers stay the centers of the closed point |
+| a cotangent | not offered. Closing is a linear map of vectors, from the open tangent space to the closed one; covectors go the other way, by its transpose |
+
+**Orthonormality and the gauge do not survive a squash**, as they do not survive a join: on a wide leg the squashed
+end cores are not orthonormal, and the coordinate dot is then off by 14% to a factor of 35. The functions that need
+those properties say so. Coming back to an orthonormal frame at the closed point is a second step, with tools that
+exist:
+
+    xc = MANIFOLD.base_point(x.to_t3(), left_boundary=a, right_boundary=b)     # the closed point, orthonormal frame
+    vc = MANIFOLD.transport(v.squash_tails(left_boundary=a, right_boundary=b), xc.frame)
+
+The transport is exact here: the closed vector lies in the tangent space at the closed point. `transport` reads its
+vector through `to_t3`, which asks nothing of the vector's frame.
 
 ## 5. Segments
 
@@ -237,6 +260,7 @@ for no more than its mathematics needs. In the tables, `(b)` marks a member that
 | `orthogonality_residual`, `is_orthogonal` | every core of every store, each as section 2 defines; no boundary arguments. This is what the code checks today, minus the exemption of the end slots. Decided 2026-12-12, replacing the ruling of 2026-12-10 that it answers for the network closed with ones |
 | `minimal_ranks`, `has_minimal_ranks`, `has_numerically_minimal_ranks`, `tangent_space_dimension` `(b)` | a frame determines its tangent space, for open legs or legs of size 1 |
 | `stack`, `unstack`, `reverse`, `segment`, `concatenate` | |
+| `squash_tails` `(b)` | section 4.2: the contraction; the result is in general not orthonormal |
 | `allclose(other)` | the same cores. Today it asks "the same point in any gauge", which becomes `x.to_t3().allclose(y.to_t3())` on base points |
 | `probe_transpose(ww, c)`, `apply_transpose(ww, c)`, `entries_transpose(index, c)` `(b)` → `T3Cotangent` | `Jᵀ: Y → T*`. Their coordinates annihilate the gauge directions. Today on `T3Tangent`, returning a `T3Tangent` |
 | `random_orthogonal(…)`, `random_orthogonal_like(frame)` | a random orthonormal frame |
@@ -267,7 +291,7 @@ is kept and the cores are orthonormal as section 2 defines (today's `squash_tail
 | `to_t3()`; `to_dense` `(b)` | `to_t3` keeps the legs `rL[0]`, `rR[d]`. No `include_shift`: the shifted tensor is `(x.as_tangent() + v).to_t3()` |
 | `gauged` `(b)` | the same vector in gauged coordinates (the oblique projection `P`); today `MANIFOLD.project_oblique` |
 | `gauge_residual`, `is_gauged` `(b)` | no recorded scale |
-| `squash_tails(frame, …)` `(b)` | section 4.2 |
+| `squash_tails` `(b)` | section 4.2: the frame's squash, and the end slots |
 | `coordinate_dot(other)`, `coordinate_norm()` | bare; today `corewise_inner`, `corewise_norm` |
 | `allclose(other)` `(b)` | compares the vectors: gauges both |
 | `probe(ww)`, `apply(ww)`, `entries(index)` `(b)` | `J: T → Y*` |
@@ -285,7 +309,7 @@ place of the vector members:
 | `coordinate_dot(v)` | the bare dot. Equal to `pair` when `v` is gauged or the covector came from a transpose |
 | `allclose(other)` `(b)` | compares the covectors, through their Riesz images |
 
-No `to_t3`, `to_dense`, `gauged`, `squash_tails`.
+No `to_t3`, `to_dense`, `gauged`; no `squash_tails` (section 4.2).
 
 ### 7.5 The geometries
 
@@ -394,7 +418,7 @@ the boundary arguments wherever its frontend method does, and raises the structu
 | The orthogonality residuals cover every core | `fv_frame_orthogonality_residual`, `ufv_…`; `fv_zero_point_frame` has unit end cores |
 | The end cores of a padded or aligned start from the zero tensor are completed to unit cores | `padded_frames`, `uniform_padded_frames` |
 | `tv_project_dense_onto_tangent_space` takes a dense input with leg axes when a leg is open | |
-| Closing functions: for a base point, the orthogonal representation of the closed T3; for a tangent, its closed T3 projected onto the given frame | new, each one line over existing functions |
+| Squash functions for frames, centers and coordinates: the contraction of section 4.2 | new. They are also how a tangent's `to_dense` and sampling maps take a closing vector |
 | Cut and join for frames, centers and coordinates | new: slices and concatenations |
 | Uniform: coordinates are bare `(V_sc, H_sc)`; masks come from the frame | about 20 `utv_*` / `ufv_*` signatures |
 
@@ -531,7 +555,7 @@ record is in `../redesign/REDESIGN.md`, section 10).
 | bare dot, norm | `coordinate_dot`, `coordinate_norm` | `corewise_inner`, `corewise_norm` |
 | covector on vector | `pair` | (none) |
 | how a boundary leg is treated | `left_boundary=`, `right_boundary=` | `squash_tails: bool` on `to_dense` and the orthogonal representations; ones elsewhere |
-| closing a boundary leg | `squash_tails(…)` on a T3, a base point, a tangent | `squash_tails()` on a T3 |
+| contracting a closing vector into the end cores | `squash_tails(…)` on a T3, a frame, a base point, a tangent | `squash_tails()` on a T3 |
 | cut, join | `segment(start, stop)`, `concatenate` | on `TuckerTensorTrain` only |
 | the tensor of a corewise vector | `pushforward` | `tv_to_t3` at the corewise frame |
 
