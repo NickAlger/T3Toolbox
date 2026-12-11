@@ -279,6 +279,25 @@ class TestDispatch(unittest.TestCase):
             lambda xx, zt, w: xx.probe_corewise_transpose(w, c=zt),
             self.x, list(self.zz), list(self.ww))
 
+    def test_jit_boundary_arguments(self):
+        """The boundary arguments (a traced closing vector, an open leg) on representative functions."""
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)).to_jax()
+        y = t3.TuckerTensorTrain.randn((4, 5, 6), (3, 2, 2), (2, 2, 2, 3)).to_jax()
+        a, b = jnp.array(np.random.randn(2)), jnp.array(np.random.randn(3))
+        self.assert_jit_jax(lambda u, va, vb: u.to_dense(va, vb), x, a, b)
+        self.assert_jit_jax(lambda u, va: u.to_dense(left_boundary=va, right_boundary=None), x, a)
+        self.assert_jit_jax(lambda u, va, vb: u.squash_tails(va, vb), x, a, b)
+        self.assert_jit_jax(lambda u, v: u.inner(v, left_boundary=None, right_boundary=None), x, y)
+        self.assert_jit_jax(lambda u, vb: u.norm(left_boundary=None, right_boundary=vb), x, b)
+        self.assert_jit_jax(  # an open leg is kept, never truncated: static shapes -> jit-able
+            lambda u: u.t3svd(max_tucker_ranks=2, max_tt_ranks=2, left_boundary=None), x)
+        # a numpy T3 with a jax closing vector: the vector alone selects jax (here traced by grad)
+        x_np, y_np = x.to_numpy(), y.to_numpy()
+        self._leaves_all_jax(jax.grad(lambda va: x_np.norm(left_boundary=va))(a))
+        self._leaves_all_jax(jax.grad(lambda vb: x_np.inner(y_np, right_boundary=vb))(b))
+        self._leaves_all_jax(jax.grad(lambda va: x_np.to_dense(left_boundary=va).sum())(a))
+        self._leaves_all_jax(jax.grad(lambda va: x_np.sum(left_boundary=va))(a))
+
     # ---------------------------------------------------- jit bucket: T3Tangent
     def test_jit_tangent(self):
         frame = self.frame  # close over the fixed frame (aux_data); never a traced arg

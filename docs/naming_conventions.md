@@ -249,7 +249,8 @@ decision, not an unfinished port:
   optimization works on the pytree directly, and flat-vector interop (e.g. scipy) routes through
   the ragged layer.
 - **`UniformTuckerTensorTrain.sum_stack()` takes no `axis`** (ragged: `sum_stack(axis=None)`).
-- **`UniformTuckerTensorTrain.to_dense()` takes no `squash_tails`** (ragged has it).
+- **`UniformTuckerTensorTrain.to_dense()` takes no boundary arguments** (ragged: `left_boundary=`,
+  `right_boundary=`).
 - **`UniformTuckerTensorTrain.t3svd(...)` has no `rtol`/`atol`** — uniform truncation is
   structural (max-rank masks), never numerical; per-element numerical truncation could give
   different ranks per stack element, which the uniform shape cannot represent (see

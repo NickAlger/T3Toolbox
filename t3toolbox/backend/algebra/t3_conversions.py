@@ -25,10 +25,14 @@ __all__ = [
 
 
 def t3_to_dense(
-        x:            typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
-        squash_tails: bool = True,
-) -> NDArray:  # shape = stack_shape + (N0,...,N(d-1)); +leading/trailing TT-rank axes if squash_tails=False
-    """Fully contract a Tucker tensor train to create a dense tensor.
+        x:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # shape=(r0,) or stack_shape+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # shape=(rd,) or stack_shape+(rd,)
+) -> NDArray:  # shape=stack_shape+[(r0,)]+(N0,...,N(d-1))+[(rd,)]; a bracketed leg is present when open
+    """The dense tensor of a Tucker tensor train, with its boundary legs closed or open as given.
+
+    An open leg (``None``) is an axis of the result: the left leg before the modes, the right leg after.
+    See :doc:`/boundary_legs`.
     """
     tucker_cores, tt_cores = x
 
@@ -36,31 +40,29 @@ def t3_to_dense(
     # V+G-stacked variation core with G-stacked frame cores); broadcast to the common stack so the
     # reshape-based contraction sees one uniform stack_shape. No-op for a uniform-stack T3.
     tucker_cores, tt_cores = t3_broadcast_to_common_stack(tucker_cores, tt_cores)
-    return t3_to_dense_chain(tucker_cores, tt_cores, squash_tails)
+    return t3_to_dense_chain(tucker_cores, tt_cores, left_boundary, right_boundary)
 
 
 def t3_to_dense_chain(
-        tucker_cores: typ.Union[
+        tucker_cores:   typ.Union[
             typ.Sequence[NDArray],  # ragged:  len=d, elm_shape=stack_shape+(ni, Ni)
             NDArray,                # uniform: shape=(d,)+stack_shape+(ni, Ni)
         ],
-        tt_cores: typ.Union[
+        tt_cores:       typ.Union[
             typ.Sequence[NDArray],  # ragged:  len=d, elm_shape=stack_shape+(ri, ni, r(i+1))
             NDArray,                # uniform: shape=(d,)+stack_shape+(ri, ni, r(i+1))
         ],
-        squash_tails: bool = True,
-) -> NDArray:  # stack_shape + (N0,...,N(d-1)); +leading/trailing TT-rank axes if squash_tails=False
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+) -> NDArray:  # stack_shape+[(r0,)]+(N0,...,N(d-1))+[(rd,)]; a bracketed leg is present when open
     """Chain-contract (Tucker-absorbed) TT cores into a dense tensor -- the representation-agnostic core
-    of :py:func:`t3_to_dense`.
+    of :py:func:`t3_to_dense`, with the same boundary arguments.
 
     Works on a ragged core tuple *or* a uniform supercore array: it only zips/indexes the cores and uses
     a leading ``'...'`` for the stack, so a supercore's leading mode axis is consumed by iteration just
     like a tuple. Callers handle the representation-specific pre/post steps (ragged: broadcast to a common
     stack; uniform: mask, then static prefix-slice to the real shape).
     """
-    use_jax = tree_contains_jax((tucker_cores, tt_cores))
-    xnp, _, _ = get_backend(False, use_jax)
-
     vs = tucker_cores[0].shape[:-2]  # stack_shape
 
     big_tt_cores = t3_absorb_tucker_into_tt(tucker_cores, tt_cores)
@@ -76,14 +78,19 @@ def t3_to_dense_chain(
         T_a_b_c_xyzlm = T_a_b_c_xyz_r @ G_a_b_c_r_lm
         T = T_a_b_c_xyzlm.reshape(vs + ts + ts2)
 
-    if squash_tails:
-        mu_L = xnp.ones(big_tt_cores[0].shape[-3])
-        mu_R = xnp.ones(big_tt_cores[-1].shape[-1])
+    mu_L_Ca = tt_operations.tt_boundary_vector(left_boundary, big_tt_cores[0], 'left')
+    mu_R_Cb = tt_operations.tt_boundary_vector(right_boundary, big_tt_cores[-1], 'right')
 
-        T = xnp.tensordot(T, mu_R, axes=1)
-        T = xnp.tensordot(mu_L, T, axes=((0,), (len(vs),)))
+    modes = T.shape[len(vs) + 1:-1]
+    r0, rd = T.shape[len(vs)], T.shape[-1]
+    T_Camb = T.reshape(vs + (r0, math.prod(modes), rd))
+    if mu_L_Ca is not None:
+        T_Camb = contractions.contract('Ca,Camb->Cmb', mu_L_Ca, T_Camb)[..., None, :, :]
+    if mu_R_Cb is not None:
+        T_Camb = contractions.contract('Camb,Cb->Cam', T_Camb, mu_R_Cb)[..., None]
 
-    return T
+    out_shape = vs + (() if mu_L_Ca is not None else (r0,)) + modes + (() if mu_R_Cb is not None else (rd,))
+    return T_Camb.reshape(out_shape)
 
 
 def t3_to_vector(

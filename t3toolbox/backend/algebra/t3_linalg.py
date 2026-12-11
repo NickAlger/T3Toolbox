@@ -102,9 +102,10 @@ def t3_sum_stack(
     of the core arrays. The summed-over stack axes are removed; any remaining stack axes are kept.
 
     Ranks grow: summing over stack axes whose sizes multiply to S multiplies every Tucker and TT
-    rank by S. This is the S-fold generalization of t3_add (which is the S=2 case): the stack is
-    folded into the Tucker ranks (by merging) and into the TT ranks (block-diagonally), then the
-    leading and trailing TT tails are squashed, which performs the sum.
+    rank by S, the boundary legs included. This is the S-fold generalization of t3_add (which is the
+    S=2 case): the result is the direct sum of the S chains, the stack folded into the Tucker ranks (by
+    merging) and into the TT ranks (block-diagonally). Closed with ones it is the sum of the tensors
+    closed with ones (:doc:`/boundary_legs`); ``tt_squash_tails`` brings its boundary legs back to size 1.
     """
     tucker_cores, tt_cores = x
 
@@ -159,8 +160,7 @@ def t3_sum_stack(
         G_new = G_block.reshape(KS + (S * rLi, S * ni, S * rRi))
         summed_tt_cores.append(G_new)
 
-    summed_tt_cores = tt_squash_tails(tuple(summed_tt_cores)) # ones-contraction at the tails performs the sum
-    return tuple(summed_tucker_cores), summed_tt_cores
+    return tuple(summed_tucker_cores), tuple(summed_tt_cores)
 
 
 def t3_scale(
@@ -183,18 +183,30 @@ def t3_scale(
 
 
 def t3_inner_product(
-        x: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores_x, tt_cores_x)
-        y: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores_y, tt_cores_y)
-        use_orthogonalization: bool = True,  # for numerical stability
+        x:                     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores_x, tt_cores_x)
+        y:                     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores_y, tt_cores_y)
+        use_orthogonalization: bool = True,                                              # for numerical stability
+
+        left_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary:        typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> NDArray:  # HS inner product, shape=stack_shape (scalar if unstacked)
-    """Compute Hilbert-Schmidt inner product of two Tucker tensor trains.
+    """Hilbert-Schmidt inner product of the tensors of two Tucker tensor trains.
+
+    ``'ones'`` closes each operand's leg with ones of its own size; an array closes both operands' legs
+    with it (their sizes must both equal its length); ``None`` contracts the leg between the operands
+    (their sizes must agree). See :doc:`/boundary_legs`.
     """
-    use_jax = any([is_jax_ndarray(c) for c in tuple(x[0]) + tuple(x[1]) + tuple(y[0]) + tuple(y[1])])   # list/tuple mix ok
+    use_jax = tree_contains_jax((x, y, left_boundary, right_boundary))
     xnp, _, _ = get_backend(False, use_jax)
 
-    #
-    x = (x[0], tt_squash_tails(x[1]))
-    y = (y[0], tt_squash_tails(y[1]))
+    # Close what is closed (each such end then has size 1); an open end is contracted between x and y.
+    x = (x[0], tt_squash_tails(x[1], left_boundary, right_boundary))
+    y = (y[0], tt_squash_tails(y[1], left_boundary, right_boundary))
+    for side, rx, ry in (('left', x[1][0].shape[-3], y[1][0].shape[-3]),
+                         ('right', x[1][-1].shape[-1], y[1][-1].shape[-1])):
+        if rx != ry:
+            raise ValueError('the open %s boundary leg is contracted between the operands, so its sizes must '
+                             'agree; got %d and %d' % (side, rx, ry))
 
     if use_orthogonalization:
         x = ragged_orth.t3_left_orthogonalize(x)
@@ -212,7 +224,7 @@ def t3_inner_product(
     r0_y = tt_cores_y[0].shape[-3]
     stack_shape = x[0][0].shape[:-2]
 
-    M_sp = xnp.ones(stack_shape + (r0_x, r0_y))
+    M_sp = xnp.broadcast_to(xnp.eye(r0_x), stack_shape + (r0_x, r0_y))   # 1 x 1 at a closed end
     for Bx_ai, Gx_sat, By_bi, Gy_pbq in zip(tucker_cores_x, tt_cores_x, tucker_cores_y, tt_cores_y):
         tmp_ab = xnp.einsum('...ai,...bi->...ab', Bx_ai, By_bi)
         tmp_sbt = xnp.einsum('...sat,...ab->...sbt', Gx_sat, tmp_ab)
@@ -220,30 +232,33 @@ def t3_inner_product(
         tmp_tq = xnp.einsum('...pbt,...pbq->...tq', tmp_pbt, Gy_pbq)
         M_sp = tmp_tq
 
-    rd_x = tt_cores_x[-1].shape[-1]
-    rd_y = tt_cores_y[-1].shape[-1]
-
-    result = xnp.einsum('...tq,t,q', M_sp, xnp.ones(rd_x), xnp.ones(rd_y))
+    result = xnp.einsum('...tt->...', M_sp)   # the trace: the closed ends have size 1
     return result
 
 
 def t3_norm(
-        x: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
-        use_orthogonalization: bool = True,  # for numerical stability
+        x:                     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
+        use_orthogonalization: bool = True,                                              # for numerical stability
+
+        left_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary:        typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> NDArray:  # HS norm, shape=stack_shape (scalar if unstacked)
-    """Compute Hilbert-Schmidt norm of a Tucker tensor train.
+    """Hilbert-Schmidt (Frobenius) norm of the tensor of a Tucker tensor train.
+
+    A closed end is first contracted with its vector; with an open end (``None``) it is the norm of the
+    tensor with that leg as an axis. See :doc:`/boundary_legs`.
     """
-    use_jax = any([is_jax_ndarray(B) for B in x[0]] + [is_jax_ndarray(G) for G in x[1]])
+    use_jax = tree_contains_jax((x, left_boundary, right_boundary))
     xnp, _, _ = get_backend(False, use_jax)
 
     #
-    x = (x[0], tt_squash_tails(x[1]))
+    x = (x[0], tt_squash_tails(x[1], left_boundary, right_boundary))
     if use_orthogonalization:
-        x = ragged_orth.t3_left_orthogonalize(x)
-        Gf = x[1][-1].sum(axis=-1)
-        norm_sq = (Gf*Gf).sum(axis=(-2,-1)) # Don't sum over stacked axes
-    else:
-        norm_sq = t3_inner_product(x, x, use_orthogonalization=False)   # honor the flag: the raw zipper
+        x = ragged_orth.t3_left_orthogonalize(x)    # orthonormal as 3-tensors, the left leg included
+        Gf = x[1][-1]
+        norm_sq = (Gf*Gf).sum(axis=(-3,-2,-1)) # Don't sum over stacked axes
+    else:   # honor the flag: the raw zipper; the closed ends have size 1 now
+        norm_sq = t3_inner_product(x, x, use_orthogonalization=False, left_boundary=None, right_boundary=None)
 
     return xnp.sqrt(xnp.abs(norm_sq))
 
@@ -695,16 +710,18 @@ def _inner_product_variations_step(
 
 
 def _inner_product_frame_transpose(
-        frame:  typ.Tuple[
+        frame:          typ.Tuple[
             typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
             typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
             typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
             typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
         ],
-        z:      typ.Tuple[
+        z:              typ.Tuple[
             typ.Sequence[NDArray],  # tucker_cores of z. len=d, elm_shape=K+C+(nZi, Ni); K may be empty
             typ.Sequence[NDArray],  # tt_cores of z.     len=d, elm_shape=K+C+(rZi, nZi, rZ(i+1))
         ],
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],        # UNGAUGED tucker_variations. len=d, elm_shape=K+C+(nUi, Ni)
     typ.Tuple[NDArray, ...],        # UNGAUGED tt_variations.     len=d, elm_shape=K+C+(rLi, nDi, rR(i+1))
@@ -718,15 +735,16 @@ def _inner_product_frame_transpose(
     (:py:func:`t3_inner_product_corewise_transpose`). Algorithm: re-express ``z``'s TT cores in the frame's
     down basis, zip them against the left/right chains, and contract each one-hole environment with the
     core's two variation slots. ``z`` may carry an extra leading stack ``K`` over the frame's ``C`` (one
-    projection per stacked ``z``): the ``'...'`` einsums broadcast the frame over it.
+    projection per stacked ``z``): the ``'...'`` einsums broadcast the frame over it. The boundary
+    arguments close the legs of ``z`` and of the frame's chains as in the inner product
+    (:py:func:`t3_inner_product`).
     """
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     outer_tt_cores = up_tt_cores
 
     other_tucker_cores, other_tt_cores = z
-    other_tt_cores = tt_operations.tt_squash_tails(other_tt_cores)
 
-    use_jax = tree_contains_jax((frame, z))
+    use_jax = tree_contains_jax((frame, z, left_boundary, right_boundary))
     xnp, xmap, _ = get_backend(False, use_jax)
 
     # Re-express the other T3's TT cores in the frame's down-Tucker basis.
@@ -734,15 +752,10 @@ def _inner_product_frame_transpose(
         _inner_product_rebasis_step, (other_tt_cores, other_tucker_cores, down_tucker_cores),
     )
 
-    if len(other_tt_cores2) == 1:
-        # d = 1: no chain on either side of the single core -- the environments are the boundary ones
-        # matrices (an empty zipper cannot read the stack/bond sizes off an empty tuple).
-        ss = other_tt_cores2[0].shape[:-3]
-        zipper_left2right = (xnp.ones(ss + (other_tt_cores2[0].shape[-3], left_tt_cores[0].shape[-3])),)
-        zipper_right2left = (xnp.ones(ss + (other_tt_cores2[0].shape[-1], right_tt_cores[0].shape[-1])),)
-    else:
-        zipper_left2right = tt_operations.tt_zipper_left_to_right(other_tt_cores2[:-1], left_tt_cores[:-1])
-        zipper_right2left = tt_operations.tt_zipper_right_to_left(other_tt_cores2[1:], right_tt_cores[1:])
+    # The zippers over the whole chains, less their far ends: the environment left of core i is the
+    # zipper's i-th matrix, right of it the (i+1)-th (a zipper over d - 1 cores cannot start at d = 1).
+    zipper_left2right = tt_operations.tt_zipper_left_to_right(other_tt_cores2, left_tt_cores, left_boundary)[:-1]
+    zipper_right2left = tt_operations.tt_zipper_right_to_left(other_tt_cores2, right_tt_cores, right_boundary)[1:]
 
     ungauged_tt_variations, ungauged_tucker_variations = xmap(
         _inner_product_variations_step,
@@ -752,19 +765,25 @@ def _inner_product_frame_transpose(
 
 
 def t3_inner_product_corewise_transpose(
-        z:          typ.Tuple[
+        z:              typ.Tuple[
             typ.Sequence[NDArray],  # tucker_cores of z. len=d, elm_shape=C+(nZi, Ni)
             typ.Sequence[NDArray],  # tt_cores of z.     len=d, elm_shape=C+(rZi, nZi, rZ(i+1))
         ],
-        core_pair:  typ.Tuple[
+        core_pair:      typ.Tuple[
             typ.Sequence[NDArray],  # tucker_cores of theta. len=d, elm_shape=C+(ni, Ni)
             typ.Sequence[NDArray],  # tt_cores of theta.     len=d, elm_shape=C+(ri, ni, r(i+1))
         ],
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],        # tucker gradients. len=d, elm_shape=C+(ni, Ni)
     typ.Tuple[NDArray, ...],        # tt gradients.     len=d, elm_shape=C+(ri, ni, r(i+1))
 ]:
     """The gradient of ``theta -> <z, Phi(theta)>`` with respect to the raw cores ``theta = core_pair``.
+
+    The inner product closes the boundary legs as :py:func:`t3_inner_product` does with the same
+    arguments (:doc:`/boundary_legs`).
 
     The corewise transpose of the inner product: the frame transpose of ``<z, .>`` at the corewise frame
     ``(B, G, G, G)`` -- the substitution ``(U, L, R) -> G`` applied to the T3-to-T3 tangent projection. The
@@ -790,18 +809,22 @@ def t3_inner_product_corewise_transpose(
     >>> print(bool(np.isclose(cw.corewise_dot(grad, theta), 6 * t3la.t3_inner_product(z, theta))))
     True
     """
-    return _inner_product_frame_transpose(fv_conversions.t3_corewise_frame(core_pair), z)
+    return _inner_product_frame_transpose(fv_conversions.t3_corewise_frame(core_pair), z,
+                                          left_boundary, right_boundary)
 
 
 def t3_precompute_inner_product_sweep(
-        z:          typ.Tuple[
+        z:              typ.Tuple[
             typ.Sequence[NDArray],  # tucker_cores of z. len=d, elm_shape=C+(nZi, Ni)
             typ.Sequence[NDArray],  # tt_cores of z.     len=d, elm_shape=C+(rZi, nZi, rZ(i+1))
         ],
-        core_pair:  typ.Tuple[
+        core_pair:      typ.Tuple[
             typ.Sequence[NDArray],  # tucker_cores of theta. len=d, elm_shape=C+(ni, Ni)
             typ.Sequence[NDArray],  # tt_cores of theta.     len=d, elm_shape=C+(ri, ni, r(i+1))
         ],
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],        # zB.  len=d, elm_shape=C+(nZi, ni):          z's Tucker cores against theta's
     typ.Tuple[NDArray, ...],        # G2.  len=d, elm_shape=C+(rZi, ni, rZ(i+1)): z's TT cores in theta's basis
@@ -812,8 +835,9 @@ def t3_precompute_inner_product_sweep(
     """The ``(z, theta)``-dependent part of :py:func:`t3_inner_product_corewise_hessian`, computed once.
 
     ``zB_i = B_z,i B_i^T``; ``G2_i = G_z,i x_2 zB_i`` (``z``'s TT cores re-expressed in ``theta``'s Tucker
-    basis, tails squashed); ``ZL`` / ``ZR`` the left-to-right / right-to-left zippers of ``G2`` against
-    ``theta``'s TT chain (``ZL_i`` is everything left of core ``i``, ``ZR_i`` everything right of it); and
+    basis); ``ZL`` / ``ZR`` the left-to-right / right-to-left zippers of ``G2`` against ``theta``'s TT
+    chain, started from the boundary arguments as in :py:func:`t3_inner_product` (``ZL_i`` is everything
+    left of core ``i``, ``ZR_i`` everything right of it); and
     ``env_i = ZL_i G_z,i ZR_i``, the one-hole environment of core ``i``. These are exactly the
     intermediates of the gradient :py:func:`t3_inner_product_corewise_transpose`
     (``dG_i = env_i x_2 zB_i``, ``dB_i = <env_i, G_i>^T B_z,i``); the Hessian differentiates each of them
@@ -826,10 +850,9 @@ def t3_precompute_inner_product_sweep(
     (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_precompute_inner_product_sweep`).
     """
     z_tucker, z_tt = z
-    z_tt = tt_operations.tt_squash_tails(z_tt)
     tucker_cores, tt_cores = core_pair
     is_uniform = is_ndarray(tucker_cores)          # uniform: supercores, d-prefixed contractions
-    xnp, _, _ = get_backend(is_uniform, tree_contains_jax((z, core_pair)))
+    xnp, _, _ = get_backend(is_uniform, tree_contains_jax((z, core_pair, left_boundary, right_boundary)))
     d = len(tucker_cores)
 
     if is_uniform:
@@ -838,13 +861,9 @@ def t3_precompute_inner_product_sweep(
     else:
         zB = tuple(contractions.contract('Czn,Cun->Czu', z_tucker[ii], tucker_cores[ii]) for ii in range(d))
         G2 = tuple(contractions.contract('Cazb,Czu->Caub', z_tt[ii], zB[ii]) for ii in range(d))
-    if d == 1:      # no chain on either side: the boundary ones environments (as in the gradient)
-        ss = G2[0].shape[:-3]
-        ZL = (xnp.ones(ss + (G2[0].shape[-3], tt_cores[0].shape[-3])),)
-        ZR = (xnp.ones(ss + (G2[0].shape[-1], tt_cores[0].shape[-1])),)
-    else:
-        ZL = tt_operations.tt_zipper_left_to_right(G2[:-1], tt_cores[:-1])
-        ZR = tt_operations.tt_zipper_right_to_left(G2[1:], tt_cores[1:])
+    # the zippers over the whole chains, less their far ends (as in the gradient)
+    ZL = tt_operations.tt_zipper_left_to_right(G2, tt_cores, left_boundary)[:-1]
+    ZR = tt_operations.tt_zipper_right_to_left(G2, tt_cores, right_boundary)[1:]
     if is_uniform:
         ZL, ZR = xnp.stack(ZL, axis=0), xnp.stack(ZR, axis=0)
         env = contractions.contract('dCxa,dCxzc,dCcb->dCazb', ZL, z_tt, ZR)
@@ -866,6 +885,9 @@ def t3_inner_product_corewise_hessian(
             typ.Sequence[NDArray],  # Tucker directions theta_hat. len=d, elm_shape=K+C+(ni, Ni)
             typ.Sequence[NDArray],  # TT directions theta_hat.     len=d, elm_shape=K+C+(ri, ni, r(i+1))
         ],
+
+        left_boundary:      typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],        # Tucker block of K_z theta_hat. len=d, elm_shape=K+C+(ni, Ni)
     typ.Tuple[NDArray, ...],        # TT block of K_z theta_hat.     len=d, elm_shape=K+C+(ri, ni, r(i+1))
@@ -890,7 +912,8 @@ def t3_inner_product_corewise_hessian(
     :py:func:`t3_inner_product_corewise_hessian_from_sweep`.
 
     Batching: ``z`` and ``theta`` carry ``C``; the directions (and the result) ``K + C`` -- one
-    Hessian-vector product per direction at the shared point.
+    Hessian-vector product per direction at the shared point. The boundary arguments close the legs as
+    in :py:func:`t3_inner_product` (:doc:`/boundary_legs`).
 
     Examples
     --------
@@ -916,7 +939,7 @@ def t3_inner_product_corewise_hessian(
     >>> print(bool(np.isclose(cw.corewise_dot(b, Ka), cw.corewise_dot(a, Kb))))
     True
     """
-    sweep = t3_precompute_inner_product_sweep(z, core_pair)
+    sweep = t3_precompute_inner_product_sweep(z, core_pair, left_boundary, right_boundary)
     return t3_inner_product_corewise_hessian_from_sweep(z, core_pair, core_directions, sweep)
 
 
@@ -954,7 +977,6 @@ def t3_inner_product_corewise_hessian_from_sweep(
     """
     zB, G2, ZL, ZR, env = sweep
     z_tucker, z_tt = z
-    z_tt = tt_operations.tt_squash_tails(z_tt)
     tucker_cores, tt_cores = core_pair
     tucker_dirs, tt_dirs = core_directions
     is_uniform = is_ndarray(tucker_cores)          # uniform: supercores, d-prefixed contractions

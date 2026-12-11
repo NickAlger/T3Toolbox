@@ -15,7 +15,7 @@ import math
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.stacking as stacking
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_squash_tails, tt_change_core_shapes
+from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_squash_tails, tt_change_core_shapes, tt_boundary_is_open
 
 __all__ = [
     't3_absorb_tucker_into_tt',
@@ -90,22 +90,23 @@ def t3_absorb_tucker_into_tt(
 
 
 def t3_squash_tails(
-        data: typ.Tuple[
+        data:           typ.Tuple[
             typ.Sequence[NDArray],  # tucker_cores. len=d, elm_shape=stack_shape+(ni,Ni)
             typ.Sequence[NDArray],  # tt_cores.     len=d, elm_shape=stack_shape+(rLi,ni,rR(i+1))
         ],
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_cores, unchanged
-    typ.Tuple[NDArray, ...],  # tt_cores with r0=rd=1
+    typ.Tuple[NDArray, ...],  # tt_cores; a closed end has size 1
 ]:
-    """Collapse the leading/trailing TT bonds of a T3 to one, without changing the represented tensor.
+    """Contract the boundary vectors into the end TT cores of a T3, so that each closed end has size 1.
 
-    The T3-data-level twin of :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`
-    (the Tucker cores are untouched; the TT chain goes through
-    :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_squash_tails`).
+    The Tucker cores are untouched; the TT chain goes through
+    :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_squash_tails`. See :doc:`/boundary_legs`.
     """
     tucker_cores, tt_cores = data
-    return tuple(tucker_cores), tt_squash_tails(tt_cores)
+    return tuple(tucker_cores), tt_squash_tails(tt_cores, left_boundary, right_boundary)
 
 
 def t3_segment(
@@ -268,15 +269,28 @@ def t3_core_shapes(
 
 
 def t3_sum(
-        x: typ.Tuple[
+        x:              typ.Tuple[
             typ.Tuple[NDArray, ...],  # tucker_cores. len=d, elm_shape=stack_shape+(ni,Ni)
             typ.Tuple[NDArray, ...],  # tt_cores.     len=d, elm_shape=stack_shape+(rLi,ni,rR(i+1))
         ],
-        axis: typ.Union[int, typ.Sequence[int], None] = None,  # modes to sum (None -> all); negatives wrap
-):  # -> T3 data tuple over the remaining modes, or a scalar NDArray (shape=stack_shape) if all modes summed
-    """Sum over axes of TuckerTensorTrain.
+        axis:           typ.Union[int, typ.Sequence[int], None] = None,  # modes to sum (None -> all); negatives wrap
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+) -> typ.Union[
+    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # some modes kept: T3 data over the kept modes
+    NDArray,                                                      # all modes summed: shape=stack_shape+[(r0,)]+[(rd,)]
+]:
+    """Sum the tensor over some or all of its modes.
+
+    Summing every mode gives the tensor closed as the boundary arguments say (:doc:`/boundary_legs`), an
+    array with the open legs as its last axes, left before right. Summing some gives a T3 over the rest,
+    a chain: an array is contracted into its end core, while ``'ones'`` and ``None`` leave the leg as it is.
     """
     tucker_cores, tt_cores = x
+    # only an array is contracted in now; a leg given 'ones' is summed (closed with ones) at a full sum below
+    as_array = lambda b: None if tt_boundary_is_open(b) or isinstance(b, str) else b
+    tt_cores = tt_squash_tails(tt_cores, as_array(left_boundary), as_array(right_boundary))
     d = len(tucker_cores)
 
     use_jax = any([is_jax_ndarray(c) for c in tucker_cores]) or any([is_jax_ndarray(c) for c in tt_cores])
@@ -307,8 +321,10 @@ def t3_sum(
 
         M = xnp.einsum('...aib,...io->...ab', G, B)
 
-        if len(S[0]) == 1:
-            S = M.sum(axis=(-2,-1))
+        if len(S[0]) == 1:      # close a closed end with ones (an array end already has size 1); keep an open one
+            if left_boundary is not None:
+                M = M.sum(axis=-2)
+            S = M if right_boundary is None else M.sum(axis=-1)
         else:
             left_tucker,    right_tucker    = list(S[0][:ax]), list(S[0][ax+1:])
             left_tt,        right_tt        = list(S[1][:ax]), list(S[1][ax+1:])

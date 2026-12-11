@@ -39,7 +39,9 @@ The structure of a Tucker tensor train is defined by:
 
 Typically, the first and last TT-ranks satisfy r0=rd=1, and "1" in the diagram
 is the number 1. However, it is allowed for these ranks to not be 1, in which case
-the "1"s in the diagram are vectors of ones.
+the "1"s in the diagram are vectors of ones by default. Functions whose result depends on them take
+``left_boundary=`` and ``right_boundary=`` to close these legs with other vectors or leave them open:
+:doc:`boundary_legs`.
 
 When the ranks of a Tucker tensor train are moderate, they can break the curse of dimensionality.
 Whereas the memory required to store a dense tensor is O(N^d), the memory required to store a

@@ -867,7 +867,7 @@ class TestExactOutputMasks(unittest.TestCase):
         for ss, fp in [c for c in _CONFIGS if c[0]]:
             with self.subTest(ss=ss, fp=fp):
                 x, ux = self._pair(ss, fp)
-                u, r = ux.sum_stack(), x.sum_stack()
+                u, r = ux.sum_stack(), x.sum_stack().squash_tails()   # the uniform sum_stack squashes
                 self.assertLessEqual(relerr(u.to_dense(), r.to_dense()), TOL)
                 self.assertEqual(tuple(u.masks.data[0].sum(-1).tolist()), tuple(r.tucker_ranks))
                 self.assertEqual(tuple(u.masks.data[1].sum(-1).tolist()), tuple(r.tt_ranks))

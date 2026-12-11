@@ -258,7 +258,8 @@ class TestTuckerTensorTrain(unittest.TestCase):
                     tucker_cores, tt_cores = _structure_to_cores(STRUCTURE)
                     x = t3.TuckerTensorTrain(tucker_cores, tt_cores)  # random TuckerTensorTrain
 
-                    x_dense = x.to_dense(squash_tails=SQUASH_TAILS)
+                    x_dense = (x.to_dense() if SQUASH_TAILS
+                               else x.to_dense(left_boundary=None, right_boundary=None))
                     if common.jax_available:
                         self.assertEqual(False, common.is_jax_ndarray(x_dense))
 
@@ -1293,7 +1294,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
 
                         self.assertEqual(kept, y.stack_shape)
                         self.assertEqual(tuple(S * n for n in tucker_ranks), y.tucker_ranks)
-                        expected_tt_ranks = (1,) + tuple(S * r for r in tt_ranks[1:-1]) + (1,)
+                        expected_tt_ranks = tuple(S * r for r in tt_ranks)   # a direct sum: the legs too
                         self.assertEqual(expected_tt_ranks, y.tt_ranks)
 
     def test_sum_stack_corewise(self):

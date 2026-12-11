@@ -14,6 +14,7 @@ import typing as typ
 
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.algebra.tt_operations as tt_operations
 from t3toolbox.backend.base.common import *
 
 __all__ = [
@@ -51,28 +52,35 @@ def normalize_max_ranks(
 
 
 def compute_minimal_ranks(
-        shape: typ.Sequence[int], # (N0, ..., N(d-1))
-        tucker_ranks: typ.Union[
-            typ.Sequence[int], # (n0,...,n(d-1))
-            NDArray, # dtype=int, shape=(d,) + stack_shape
+        shape:          typ.Sequence[int],                  # (N0, ..., N(d-1))
+        tucker_ranks:   typ.Union[
+            typ.Sequence[int],  # (n0,...,n(d-1))
+            NDArray,            # dtype=int, shape=(d,) + stack_shape
         ],
-        tt_ranks: typ.Union[
-            typ.Sequence[int], # (r0,...,rd)
-            NDArray, # dtype=int, shape=(d+1,) + stack_shape
+        tt_ranks:       typ.Union[
+            typ.Sequence[int],  # (r0,...,rd)
+            NDArray,            # dtype=int, shape=(d+1,) + stack_shape
         ],
-        sharing: typ.Optional[typ.Sequence] = None, # len=d, static; one hashable group label per mode (None = unshared)
-        use_jax: bool = False,
+        sharing:        typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+        use_jax:        bool = False,
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
     typ.Union[
         typ.Tuple[int,...],  # (n0',...,n(d-1)')
-        NDArray,  # dtype=int, shape=(d,) + stack_shape
-    ], # new_tucker_ranks
+        NDArray,             # dtype=int, shape=(d,) + stack_shape
+    ],                       # new_tucker_ranks
     typ.Union[
         typ.Tuple[int,...],  # (r0',...,rd')
-        NDArray,  # dtype=int, shape=(d+1,) + stack_shape
-    ], # new_tt_ranks
+        NDArray,             # dtype=int, shape=(d+1,) + stack_shape
+    ],                       # new_tt_ranks
 ]:
     '''Find minimal ranks for a generic Tucker tensor train with a given structure.
+
+    A closed boundary leg (an array or ``'ones'``; only whether it is ``None`` is read) has minimal size 1. An
+    open leg (``None``) is a leg of the tensor: it keeps its size, and the bonds next to it are bounded by it.
+    See :doc:`/boundary_legs`.
 
     With ``sharing`` (one hashable group label per mode --
     :py:func:`~t3toolbox.backend.algebra.sharing.validate_sharing`),
@@ -130,7 +138,11 @@ def compute_minimal_ranks(
     for ii in range(d):
         new_tucker_ranks[ii] = xnp.minimum(new_tucker_ranks[ii], shape[ii])
 
-    new_tt_ranks[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    left_open = tt_operations.tt_boundary_is_open(left_boundary)
+    right_open = tt_operations.tt_boundary_is_open(right_boundary)
+
+    if not right_open:
+        new_tt_ranks[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
     for ii in range(d-1, 0, -1):
         n   = new_tucker_ranks[ii]
         rL  = new_tt_ranks[ii]
@@ -138,7 +150,8 @@ def compute_minimal_ranks(
 
         new_tt_ranks[ii] = xnp.minimum(rL, n*rR)
 
-    new_tt_ranks[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    if not left_open:
+        new_tt_ranks[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
     if groups is None:
         for ii in range(d):
             n   = new_tucker_ranks[ii]
@@ -176,11 +189,14 @@ def compute_minimal_ranks(
 
 
 def oversampled_ranks(
-        shape:         typ.Sequence[int],                               # len=d
-        tucker_ranks:  typ.Union[typ.Sequence[int], NDArray],           # len=d, or HOST int (d,)+C
-        tt_ranks:      typ.Union[typ.Sequence[int], NDArray],           # len=d+1, or HOST int (d+1,)+C
-        p:             int,                                             # the rank increment, p >= 0 (structural)
-        sharing:       typ.Optional[typ.Sequence] = None,               # len=d group labels; None = unshared
+        shape:          typ.Sequence[int],                      # len=d
+        tucker_ranks:   typ.Union[typ.Sequence[int], NDArray],  # len=d, or HOST int (d,)+C
+        tt_ranks:       typ.Union[typ.Sequence[int], NDArray],  # len=d+1, or HOST int (d+1,)+C
+        p:              int,                                    # the rank increment, p >= 0 (structural)
+        sharing:        typ.Optional[typ.Sequence] = None,      # len=d group labels; None = unshared
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
     typ.Union[typ.Tuple[int, ...], NDArray],   # tucker ranks: int tuple for sequences, HOST int (d,)+C for arrays
     typ.Union[typ.Tuple[int, ...], NDArray],   # tt ranks:     int tuple for sequences, HOST int (d+1,)+C for arrays
@@ -189,7 +205,8 @@ def oversampled_ranks(
     never below the input.
 
     Returns the elementwise maximum of the input ranks and
-    ``compute_minimal_ranks(shape, n + p, (1, r1 + p, ..., r(d-1) + p, 1), sharing)``. The reduction is the
+    ``compute_minimal_ranks(shape, n + p, (1, r1 + p, ..., r(d-1) + p, 1), sharing)``, where an open end keeps
+    ``r0`` or ``rd`` in place of its 1. The reduction is the
     structural one (integer arithmetic, no SVD), with the shared notion under ``sharing``, so a sharing group
     keeps one Tucker rank. Consequences, all structural:
 
@@ -201,8 +218,9 @@ def oversampled_ranks(
     This is the one home of the working-rank rule of the padded start (iterate at the oversampled ranks,
     then truncate to the target). Integer sequences give Python-int tuples. HOST integer arrays ``(d,)+C`` /
     ``(d+1,)+C`` -- ranks per stack element, as :py:func:`compute_minimal_ranks` takes them -- give HOST integer
-    arrays of the same shapes, every element its own sequence call. Boundary bonds above 1 (an unsquashed T3
-    sum) are kept as given, but the interior caps are computed as for boundary bonds 1 -- conservative. A
+    arrays of the same shapes, every element its own sequence call. A closed boundary bond above 1 (an unsquashed
+    T3 sum) is kept as given, but the interior caps are computed as for boundary bonds 1 -- conservative; an open
+    boundary leg (``None``, see :doc:`/boundary_legs`) is kept and bounds the bonds next to it. A
     negative or non-integer ``p`` is a ``ValueError``, as are wrong lengths and arrays of different stacks;
     non-integer ranks are a ``TypeError``.
 
@@ -248,6 +266,8 @@ def oversampled_ranks(
         raise ValueError('p must be a non-negative int, got %r' % (p,))
     p = int(p)
     d = len(shape)
+    left_open = tt_operations.tt_boundary_is_open(left_boundary)
+    right_open = tt_operations.tt_boundary_is_open(right_boundary)
     if isinstance(tucker_ranks, typ.Sequence) and isinstance(tt_ranks, typ.Sequence):
         tucker_ranks = tuple(operator.index(n) for n in tucker_ranks)
         tt_ranks = tuple(operator.index(r) for r in tt_ranks)
@@ -257,8 +277,10 @@ def oversampled_ranks(
             raise ValueError('len(tt_ranks) = %d != d + 1 = %d' % (len(tt_ranks), d + 1))
 
         plus_tucker = tuple(n + p for n in tucker_ranks)
-        plus_tt = (1,) + tuple(r + p for r in tt_ranks[1:-1]) + (1,)
-        min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing)
+        plus_tt = ((tt_ranks[0] if left_open else 1,) + tuple(r + p for r in tt_ranks[1:-1])
+                   + (tt_ranks[-1] if right_open else 1,))
+        min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
         return (tuple(max(a, b) for a, b in zip(tucker_ranks, min_tucker)),
                 tuple(max(a, b) for a, b in zip(tt_ranks, min_tt)))
 
@@ -278,8 +300,10 @@ def oversampled_ranks(
                          % (tucker_ranks.shape, tt_ranks.shape))
 
     plus_tucker = tucker_ranks + p
-    plus_tt = np.concatenate([np.ones_like(tt_ranks[:1]), tt_ranks[1:-1] + p, np.ones_like(tt_ranks[-1:])], axis=0)
-    min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing)
+    plus_tt = np.concatenate([tt_ranks[:1] if left_open else np.ones_like(tt_ranks[:1]), tt_ranks[1:-1] + p,
+                              tt_ranks[-1:] if right_open else np.ones_like(tt_ranks[-1:])], axis=0)
+    min_tucker, min_tt = compute_minimal_ranks(shape, plus_tucker, plus_tt, sharing=sharing,
+                                               left_boundary=left_boundary, right_boundary=right_boundary)
     return np.maximum(tucker_ranks, min_tucker), np.maximum(tt_ranks, min_tt)
 
 
@@ -318,14 +342,17 @@ def edge_condition_numbers(
 
 
 def _grow_capped_edges(
-        shape:        typ.Sequence[int],  # (N0, ..., N(d-1))
-        tucker_ranks: typ.Tuple[int,...], # (n_i),  current
-        tt_ranks:     typ.Tuple[int,...], # (r_i),  current
-        candidates:   typ.Sequence[typ.Tuple[float, int, int]],  # (kappa, kind, index); kind 0=Tucker mode, 1=TT bond
+        shape:          typ.Sequence[int],                         # (N0, ..., N(d-1))
+        tucker_ranks:   typ.Tuple[int,...],                        # (n_i),  current
+        tt_ranks:       typ.Tuple[int,...],                        # (r_i),  current
+        candidates:     typ.Sequence[typ.Tuple[float, int, int]],  # (kappa, kind, index); kind 0=Tucker mode, 1=TT bond
 
-        n_chunk:      int,
-        max_grow:     int,                # >= 1
-        sharing:      typ.Optional[typ.Sequence] = None,  # len=d; group labels: a kind-0 candidate is a whole GROUP
+        n_chunk:        int,
+        max_grow:       int,                                # >= 1
+        sharing:        typ.Optional[typ.Sequence] = None,  # len=d; group labels: a kind-0 candidate is a whole GROUP
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[int,...],  # new_tucker_ranks
     typ.Tuple[int,...],  # new_tt_ranks
@@ -355,7 +382,8 @@ def _grow_capped_edges(
         else:
             trial_tt[index] += n_chunk
         clean_tucker, clean_tt = compute_minimal_ranks(shape, tuple(trial_tucker), tuple(trial_tt),
-                                                       sharing=sharing)
+                                                       sharing=sharing, left_boundary=left_boundary,
+                                                       right_boundary=right_boundary)
         if (tuple(clean_tucker), tuple(clean_tt)) != (tuple(tucker), tuple(tt)):
             tucker, tt = list(clean_tucker), list(clean_tt)   # this edge actually grew -> keep it
             grown += 1
@@ -363,14 +391,17 @@ def _grow_capped_edges(
 
 
 def compute_continuation_ranks(
-        shape:                  typ.Sequence[int],      # (N0, ..., N(d-1))
-        tucker_singular_values: typ.Sequence[NDArray],  # len=d,   elm_shape=(n_i,), descending
-        tt_singular_values:     typ.Sequence[NDArray],  # len=d+1, elm_shape=(r_i,), descending
-        tau:                    float = 10.0,           # grow edge i only if kappa_i < kappa_max / tau  (tau > 1)
-        n_chunk:                int   = 1,              # rank increment added to each grown edge
-        kappa_guard:            float = 1e12,           # absolute safety cap: never grow an edge with kappa_i >= this
-        max_grow:               typ.Optional[int] = None,  # cap on #edges grown per call (None = all eligible)
+        shape:                  typ.Sequence[int],                  # (N0, ..., N(d-1))
+        tucker_singular_values: typ.Sequence[NDArray],              # len=d,   elm_shape=(n_i,), descending
+        tt_singular_values:     typ.Sequence[NDArray],              # len=d+1, elm_shape=(r_i,), descending
+        tau:                    float = 10.0,                       # grow edge i only if kappa_i < kappa_max / tau  (tau > 1)
+        n_chunk:                int   = 1,                          # rank increment added to each grown edge
+        kappa_guard:            float = 1e12,                       # absolute safety cap: never grow an edge with kappa_i >= this
+        max_grow:               typ.Optional[int] = None,           # cap on #edges grown per call (None = all eligible)
         sharing:                typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+
+        left_boundary:          typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[int, ...],  # (n0', ..., n(d-1)')  new Tucker ranks
     typ.Tuple[int, ...],  # (r0', ..., rd')      new TT ranks
@@ -387,7 +418,8 @@ def compute_continuation_ranks(
     The current ranks ``n_i = len(tucker_singular_values[i])`` and ``r_i = len(tt_singular_values[i])``
     are read off the provided singular values, so pass the structural-rank T3-SVD output (``t3svd()``
     with no truncation); a truncated SVD instead grows from the numerical rank. The boundary TT bonds
-    ``r_0, r_d`` are never grown.
+    ``r_0, r_d`` are never grown; the boundary arguments say whether each is open (``None``) or closed, as in
+    :py:func:`compute_minimal_ranks`.
 
     .. warning::
         **Do not pass uniform (``ut3svd``) singular values here.** This is a ragged, host-side function
@@ -494,7 +526,8 @@ def compute_continuation_ranks(
         proposed_tucker = tuple(n + n_chunk if grow_tucker[i] else n for i, n in enumerate(tucker_ranks))
         proposed_tt     = tuple(r + n_chunk if grow_tt[i]     else r for i, r in enumerate(tt_ranks))
         new_tucker, new_tt = compute_minimal_ranks(shape, proposed_tucker, proposed_tt,
-                                                   sharing=sharing)  # useless-rank removal
+                                                   sharing=sharing,  # useless-rank removal
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     else:
         if groups is None:
             eligible_tucker = [(kappa_tucker[i], 0, i) for i in range(d) if grow_tucker[i]]
@@ -504,7 +537,8 @@ def compute_continuation_ranks(
             eligible_tucker = [(kappa_tucker[g[0]], 0, g[0]) for g in groups if grow_tucker[g[0]]]
         eligible = eligible_tucker + [(kappa_tt[i], 1, i) for i in range(d + 1) if grow_tt[i]]
         new_tucker, new_tt = _grow_capped_edges(shape, tucker_ranks, tt_ranks, eligible, n_chunk,
-                                                max_grow, sharing=sharing)
+                                                max_grow, sharing=sharing, left_boundary=left_boundary,
+                                                right_boundary=right_boundary)
 
     if tuple(new_tucker) == tucker_ranks and tuple(new_tt) == tt_ranks:
         # Nothing grew by the rule -> uniform-bump fallback over every below-guard edge (NOT capped by
@@ -515,7 +549,8 @@ def compute_continuation_ranks(
                             for i, n in enumerate(tucker_ranks))   # group modes bump together (equal kappa)
         bump_tt = tuple(r + n_chunk if (0 < i < d and kappa_tt[i] < kappa_guard) else r
                         for i, r in enumerate(tt_ranks))
-        new_tucker, new_tt = compute_minimal_ranks(shape, bump_tucker, bump_tt, sharing=sharing)
+        new_tucker, new_tt = compute_minimal_ranks(shape, bump_tucker, bump_tt, sharing=sharing,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
 
     return new_tucker, new_tt
 

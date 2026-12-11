@@ -15,8 +15,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **batch block** (also: block; the `C` / `W` / `K` blocks). One of the three independent batches a computation can
   carry: the frame stack `C`, the probe stack `W`, the tangent stack `K`. Each is zero or more leading axes.
   [The three batch blocks](batching_and_stacking.md#2-the-three-batch-blocks-c-w-k)
-- **boundary bonds** (also: tails; `r0`, `rd`). The first and last TT ranks. Usually 1; otherwise the train's ends are
-  vectors of ones. `squash_tails` makes both 1 without changing the represented tensor. [User guide](user_guide.rst)
+- **boundary bonds** (also: boundary legs, tails; `r0`, `rd`). The first and last TT ranks. Usually 1. A function
+  whose result depends on them takes `left_boundary=` and `right_boundary=`: closed with ones (the default), closed
+  with a given vector, or open (`None`). [Boundary legs](boundary_legs.md)
 - **central core** (also: central Tucker core; `C` in the `t3m` page). The `n0 × … × n(d-1)` core tensor of the Tucker
   decomposition, which a T3 stores as a tensor train. Never called a "Tucker core" here.
   [What there is to truncate](t3m_methods.md#what-there-is-to-truncate)
@@ -161,8 +162,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   group's modes need equal sizes. Not a `contract` group. [Shared Tucker factors](sharing.md)
 - **sharing spec** (`sharing=`). A length-`d` tuple of hashable labels, one per mode; equal labels share one Tucker
   factor. `None` means unshared. [Shared Tucker factors](sharing.md)
-- **squash tails** (`squash_tails`). Make the boundary bonds 1 by summing them into the end cores; the represented
-  tensor is unchanged. [User guide](user_guide.rst)
+- **squash tails** (`squash_tails`). Contract the closing vectors (ones by default) into the end cores, so the closed
+  boundary bonds become 1; the closed tensor is unchanged. [Boundary legs](boundary_legs.md)
 - **stack** (also: stacking, batching). Three meanings: (1) the leading `stack_shape` axes on one object's cores;
   (2) `backend/algebra/stacking.py`'s conversion between a tree of objects and one stacked object; (3) the uniform supercore.
   [Three meanings](batching_and_stacking.md#1-stacking-means-three-different-things)

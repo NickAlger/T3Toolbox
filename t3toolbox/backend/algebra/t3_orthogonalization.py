@@ -12,6 +12,8 @@ import numpy as np
 import typing as typ
 
 import t3toolbox.backend.base.linalg as linalg
+import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
 from t3toolbox.backend.base.common import *
 
@@ -212,17 +214,23 @@ def t3_down_svd_tucker_core(
 
 
 def t3_left_svd_tt_core(
-        x: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]], # (tucker_cores, tt_cores)
-        ii: int,  # which tt core to orthogonalize
-        min_rank: int = None,
-        max_rank: int = None,
-        rtol: float = None,
-        atol: float = None,
+        x:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
+        ii:             int,                                                      # which tt core to orthogonalize
+        min_rank:       int = None,
+        max_rank:       int = None,
+        rtol:           float = None,
+        atol:           float = None,
+
+        right_boundary: typ.Union[NDArray, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # new_x
-    NDArray,  # singular values, shape=(r(i+1),)
+    NDArray,                                                  # singular values, shape=(r(i+1),)
 ]:
     '''Compute SVD of ith TT-core left unfolding and contract non-orthogonal factor into the TT-core to the right.
+
+    At the last core (``ii = d-1``) the factor goes into the right boundary leg: ``S V^T`` is contracted with
+    ``right_boundary`` (:doc:`/boundary_legs`), so the result closed with ones is the input closed with that
+    vector. ``None`` there raises ``ValueError``: an open leg has nowhere to take the factor.
     '''
     use_jax = any([is_jax_ndarray(c) for c in tuple(x[0]) + tuple(x[1])])
     is_uniform = False
@@ -244,27 +252,37 @@ def t3_left_svd_tt_core(
         new_tt_cores[ii] = A_a_i_x
         new_tt_cores[ii + 1] = B_x_j_c
     else:
+        b_R_Cb = tt_operations.tt_boundary_vector(right_boundary, A0_a_i_b, 'right')
+        if b_R_Cb is None:
+            raise ValueError('left_svd_tt_core at the last core needs a closed right boundary leg '
+                             '(an array or \'ones\'), not None: an open leg cannot take the factor')
         U_i_a_x, ss_x, Vt_x_b = linalg.left_svd(
             A0_a_i_b, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
         )
-        A_a_i_x = xnp.einsum('...iax,...x,...xb->...iax', U_i_a_x, ss_x, Vt_x_b) # sum over 'b' index
+        A_a_i_x = contractions.contract('Ciax,Cx,Cxb,Cb->Ciax', U_i_a_x, ss_x, Vt_x_b, b_R_Cb)
         new_tt_cores[ii] = A_a_i_x
 
     return (tuple(tucker_cores), tuple(new_tt_cores)), ss_x
 
 
 def t3_right_svd_tt_core(
-        x: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]], # (tucker_cores, tt_cores)
-        ii: int,  # which tt core to orthogonalize
-        min_rank: int = None,
-        max_rank: int = None,
-        rtol: float = None,
-        atol: float = None,
+        x:             typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
+        ii:            int,                                                      # which tt core to orthogonalize
+        min_rank:      int = None,
+        max_rank:      int = None,
+        rtol:          float = None,
+        atol:          float = None,
+
+        left_boundary: typ.Union[NDArray, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
 ) -> typ.Tuple[
     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # new_x
-    NDArray,  # singular values, shape=(new_ri,)
+    NDArray,                                                  # singular values, shape=(new_ri,)
 ]:
     '''Compute SVD of ith TT-core right unfolding and contract non-orthogonal factor into the TT-core to the left.
+
+    At the first core (``ii = 0``) the factor goes into the left boundary leg: ``U S`` is contracted with
+    ``left_boundary`` (:doc:`/boundary_legs`), so the result closed with ones is the input closed with that
+    vector. ``None`` there raises ``ValueError``: an open leg has nowhere to take the factor.
     '''
     use_jax = any([is_jax_ndarray(c) for c in tuple(x[0]) + tuple(x[1])])
     is_uniform = False
@@ -286,10 +304,14 @@ def t3_right_svd_tt_core(
         new_tt_cores[ii-1] = A_a_i_x
         new_tt_cores[ii] = B_x_j_c
     else:
+        b_L_Ca = tt_operations.tt_boundary_vector(left_boundary, B0_b_j_c, 'left')
+        if b_L_Ca is None:
+            raise ValueError('right_svd_tt_core at the first core needs a closed left boundary leg '
+                             '(an array or \'ones\'), not None: an open leg cannot take the factor')
         U_a_x, ss_x, Vt_x_j_c = linalg.right_svd(
             B0_b_j_c, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
         )
-        B_x_j_c = xnp.einsum('...ax,...x,...xjc->...xjc', U_a_x, ss_x, Vt_x_j_c) # sum over 'a' index
+        B_x_j_c = contractions.contract('Ca,Cax,Cx,Cxjc->Cxjc', b_L_Ca, U_a_x, ss_x, Vt_x_j_c)
 
         new_tt_cores[ii] = new_tt_cores[ii] = B_x_j_c
 

@@ -79,13 +79,14 @@ print(x.segment(-1, 3).shape)  # the last mode
 ```
 
 A segment is not a sub-tensor of `X`. It is a piece of the network with an open bond at each end:
-[`to_dense(squash_tails=False)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) keeps
-the bonds as a first and a last axis, and contracting the pieces over them gives `X` back. Plain
-`to_dense()` sums over each open bond, which is rarely what you want:
+[`to_dense(left_boundary=None, right_boundary=None)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense)
+keeps the bonds open, as a first and a last axis ([boundary legs](../boundary_legs.md)), and
+contracting the pieces over them gives `X` back. Plain `to_dense()` sums over each open bond, which
+is rarely what you want:
 
 ```python
-L = x.segment(0, 1).to_dense(squash_tails=False)  # shape (1, 10, 3)
-S = s.to_dense(squash_tails=False)                # shape (3, 11, 12, 1)
+L = x.segment(0, 1).to_dense(left_boundary=None, right_boundary=None)  # shape (1, 10, 3)
+S = s.to_dense(left_boundary=None, right_boundary=None)                # shape (3, 11, 12, 1)
 print(L.shape, S.shape)
 print(np.allclose(np.einsum('aib,bjkc->ijk', L, S), X))
 print(np.allclose(s.to_dense(), S.sum(axis=(0, -1))))

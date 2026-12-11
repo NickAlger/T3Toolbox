@@ -33,16 +33,19 @@ __all__ = [
 
 
 def t3svd(
-        x: typ.Tuple[
+        x:                 typ.Tuple[
             typ.Tuple[NDArray,...], # tucker_cores
             typ.Tuple[NDArray,...], # tt_cores
         ],
-        max_tt_ranks:       typ.Sequence[int] = None, # len=d+1
-        max_tucker_ranks:   typ.Sequence[int] = None, # len=d
-        rtol: float = None,
-        atol: float = None,
+        max_tt_ranks:      typ.Sequence[int] = None,  # len=d+1
+        max_tucker_ranks:  typ.Sequence[int] = None,  # len=d
+        rtol:              float = None,
+        atol:              float = None,
         assume_orthogonal: bool = False,
-        sharing:            typ.Sequence = None,      # len=d, static; group labels (None = unshared)
+        sharing:           typ.Sequence = None,       # len=d, static; group labels (None = unshared)
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[
         typ.Tuple[NDArray, ...],  # new_tucker_cores
@@ -56,6 +59,10 @@ def t3svd(
     The implicit T3-SVD: the basic algorithm, analogous to Oseledets' TT-SVD.
 
     Orthogonalize, then a single left-to-right truncating sweep. The result is **always left-orthogonal**.
+
+    A closed boundary leg (an array or ``'ones'``) is first contracted into its end core, so the result has
+    that leg of size 1; an open leg (``None``) is kept as an outer leg of the chain and never truncated, and
+    its end of ``ss_tt`` is then the spectrum of that leg. See :doc:`/boundary_legs`.
     It is **not** re-tuned to minimal ranks: a hard rank cap can leave a Tucker rank / bond above its
     structural minimum (non-minimal). To reduce to minimal ranks,
     follow with :py:func:`t3_rank_adjustment_sweep` -- the output is left-orthogonal, so
@@ -93,11 +100,11 @@ def t3svd(
         groups = sharing_module.validate_sharing(sharing, shape)
         if sharing_module.nontrivial_groups(groups):
             return _t3svd_shared(x, groups, max_tt_ranks, max_tucker_ranks, rtol, atol,
-                                 assume_orthogonal)
+                                 assume_orthogonal, left_boundary, right_boundary)
         # all-singleton partition: fall through to the literal unshared sweep (bit-identical)
 
-    # make leading and trailing TT-ranks equal to 1 (no-op when already 1, i.e. for orthogonal input)
-    x = (x[0], tt_operations.tt_squash_tails(x[1]))
+    # close the closed legs (then of size 1); an open leg stays an outer leg, never truncated below
+    x = (x[0], tt_operations.tt_squash_tails(x[1], left_boundary, right_boundary))
 
     # Orthogonalize (Tucker down-orthogonal, TT right-orthogonal) -- skipped if asserted right-orthogonal
     if not assume_orthogonal:
@@ -144,16 +151,19 @@ def _reversed_groups(
 
 
 def _t3svd_shared(
-        x: typ.Tuple[
+        x:                 typ.Tuple[
             typ.Tuple[NDArray, ...],  # tucker_cores; tied within groups (checked by the frontend)
             typ.Tuple[NDArray, ...],  # tt_cores
         ],
-        groups:             typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
-        max_tt_ranks:       typ.Sequence,  # len=d+1, normalized (entries int or None)
-        max_tucker_ranks:   typ.Sequence,  # len=d, normalized; must be equal within each group
-        rtol: float = None,
-        atol: float = None,
+        groups:            typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
+        max_tt_ranks:      typ.Sequence,                         # len=d+1, normalized (entries int or None)
+        max_tucker_ranks:  typ.Sequence,                         # len=d, normalized; must be equal within each group
+        rtol:              float = None,
+        atol:              float = None,
         assume_orthogonal: bool = False,
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[
         typ.Tuple[NDArray, ...],  # new_tucker_cores; ONE shared array per group
@@ -219,7 +229,7 @@ def _t3svd_shared(
                 'max_tucker_ranks must be equal within a sharing group (one shared rank per '
                 'group); group %r has caps %r' % (group, caps))
 
-    x = (x[0], tt_operations.tt_squash_tails(x[1]))
+    x = (x[0], tt_operations.tt_squash_tails(x[1], left_boundary, right_boundary))
     if not assume_orthogonal:
         x = ragged_orth.t3_down_orthogonalize_tucker_cores(x)
         x = (x[0], orth.tt_right_orthogonalize(x[1]))
@@ -285,12 +295,15 @@ def _t3svd_shared(
 
 
 def t3_rank_adjustment_sweep(
-        x: typ.Tuple[
+        x:              typ.Tuple[
             typ.Tuple[NDArray, ...],  # tucker_cores
             typ.Tuple[NDArray, ...],  # tt_cores
         ],
-        direction: str = 'right_to_left',  # 'right_to_left' | 'left_to_right'
-        sharing:   typ.Sequence = None,    # len=d, static; group labels (None = unshared)
+        direction:      str = 'right_to_left',  # 'right_to_left' | 'left_to_right'
+        sharing:        typ.Sequence = None,    # len=d, static; group labels (None = unshared)
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_cores
     typ.Tuple[NDArray, ...],  # tt_cores
@@ -319,6 +332,9 @@ def t3_rank_adjustment_sweep(
     contracts are as above (``'right_to_left'`` is implemented by mode reversal); the same
     compose-both-directions rule gives guaranteed shared-minimal ranks. ``sharing=None`` and
     all-singleton partitions run the literal unshared sweep.
+
+    Boundary legs as in :py:func:`t3svd`: a closed leg is contracted into its end core first, an open
+    leg is kept (:doc:`/boundary_legs`).
     '''
     if sharing is not None:
         shape = tuple(B.shape[-1] for B in x[0])
@@ -328,17 +344,19 @@ def t3_rank_adjustment_sweep(
             no_tt = (None,) * (len(x[0]) + 1)
             if direction == 'left_to_right':
                 y, _, _ = _t3svd_shared(x, groups, no_tt, no_tk, None, None,
-                                        assume_orthogonal=True)   # no prep, like the unshared sweep
+                                        assume_orthogonal=True,   # no prep, like the unshared sweep
+                                        left_boundary=left_boundary, right_boundary=right_boundary)
                 return y
             elif direction == 'right_to_left':
                 xr = (tuple(x[0][::-1]), tt_operations.tt_reverse(x[1]))
                 yr, _, _ = _t3svd_shared(xr, _reversed_groups(groups, len(x[0])), no_tt, no_tk,
-                                         None, None, assume_orthogonal=True)
+                                         None, None, assume_orthogonal=True,
+                                         left_boundary=right_boundary, right_boundary=left_boundary)
                 return (tuple(yr[0][::-1]), tt_operations.tt_reverse(yr[1]))
             raise ValueError("direction must be 'left_to_right' or 'right_to_left'; got %r" % (direction,))
         # all-singleton partition: fall through to the literal unshared sweep (bit-identical)
 
-    x = (x[0], tt_operations.tt_squash_tails(x[1]))
+    x = (x[0], tt_operations.tt_squash_tails(x[1], left_boundary, right_boundary))
     num_cores = len(x[0])
     for ii in range(num_cores):
         if x[0][ii].shape[-2] > x[0][ii].shape[-1]:       # n_i > N_i: only a Tucker down-SVD can reduce it
@@ -359,15 +377,18 @@ def t3_rank_adjustment_sweep(
 
 
 def t3_share_tucker_factors(
-        x: typ.Tuple[
+        x:                typ.Tuple[
             typ.Tuple[NDArray, ...],  # tucker_cores; factors may be arbitrary (untied)
             typ.Tuple[NDArray, ...],  # tt_cores
         ],
-        sharing:            typ.Sequence,  # len=d, static; one hashable group label per mode
-        max_tt_ranks:       typ.Sequence[int] = None,  # len=d+1 (or scalar); passed to the grouped t3svd
-        max_tucker_ranks:   typ.Sequence[int] = None,  # len=d (or scalar); equal within groups
-        rtol: float = None,
-        atol: float = None,
+        sharing:          typ.Sequence,              # len=d, static; one hashable group label per mode
+        max_tt_ranks:     typ.Sequence[int] = None,  # len=d+1 (or scalar); passed to the grouped t3svd
+        max_tucker_ranks: typ.Sequence[int] = None,  # len=d (or scalar); equal within groups
+        rtol:             float = None,
+        atol:             float = None,
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> typ.Tuple[
     typ.Tuple[
         typ.Tuple[NDArray, ...],  # new_tucker_cores; ONE shared array per group
@@ -399,14 +420,14 @@ def t3_share_tucker_factors(
     the plain :py:func:`t3svd`. Stack-aware (tolerances require an unstacked input, as
     everywhere). Without any cap or tolerance the result is the lossless common-span rewrite
     at rank ``m`` -- dropping numerically-zero directions requires a tolerance, exactly as in
-    the unshared ``t3svd``.
+    the unshared ``t3svd``. Boundary legs as in :py:func:`t3svd` (:doc:`/boundary_legs`).
     '''
     shape = tuple(B.shape[-1] for B in x[0])
     groups = sharing_module.validate_sharing(sharing, shape)
     nontrivial = sharing_module.nontrivial_groups(groups)
     if not nontrivial:
         return t3svd(x, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks,
-                     rtol=rtol, atol=atol)
+                     rtol=rtol, atol=atol, left_boundary=left_boundary, right_boundary=right_boundary)
 
     use_jax = tree_contains_jax(x)
     xnp, _, _ = get_backend(False, use_jax)
@@ -427,7 +448,8 @@ def t3_share_tucker_factors(
     # step 2: the grouped rounding does ALL the rank/tolerance selection
     return t3svd((tuple(new_tucker), tuple(new_tt)),
                  max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks,
-                 rtol=rtol, atol=atol, sharing=sharing)
+                 rtol=rtol, atol=atol, sharing=sharing,
+                 left_boundary=left_boundary, right_boundary=right_boundary)
 
 
 def dense_tucker_svd(

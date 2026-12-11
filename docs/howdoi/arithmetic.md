@@ -290,7 +290,8 @@ ValueError: Cannot add TuckerTensorTrains with different stack shapes.
 
 To add the elements of a stack to each other, use
 [`sum_stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack). It is a sum of four
-tensors, so the ranks grow fourfold:
+tensors, so the ranks grow fourfold, the boundary TT ranks too
+([boundary legs](../boundary_legs.md)):
 
 ```python
 total = xs.sum_stack()
@@ -299,7 +300,7 @@ print(np.allclose(total.to_dense(), XS.sum(axis=0)))
 ```
 
 ```text
-() (12, 20, 8) (1, 12, 8, 1)
+() (12, 20, 8) (4, 12, 8, 4)
 True
 ```
 

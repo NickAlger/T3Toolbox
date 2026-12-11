@@ -21,8 +21,8 @@ s = x.segment(1, 3)  # modes 1 and 2
 print(s.shape, s.tucker_ranks, s.tt_ranks)
 print(x.segment(-1, 3).shape)  # the last mode
 
-L = x.segment(0, 1).to_dense(squash_tails=False)  # shape (1, 10, 3)
-S = s.to_dense(squash_tails=False)                # shape (3, 11, 12, 1)
+L = x.segment(0, 1).to_dense(left_boundary=None, right_boundary=None)  # shape (1, 10, 3)
+S = s.to_dense(left_boundary=None, right_boundary=None)                # shape (3, 11, 12, 1)
 print(L.shape, S.shape)
 print(np.allclose(np.einsum('aib,bjkc->ijk', L, S), X))
 print(np.allclose(s.to_dense(), S.sum(axis=(0, -1))))

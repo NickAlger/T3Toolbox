@@ -198,8 +198,9 @@ print(same.shape, bool(same.all()))
 ### Sum over the stack
 
 [`sum_stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.sum_stack) adds the tensors of a
-stack. It is a sum of `S` tensors, so the ranks grow `S`-fold. With `axis` it sums over those stack
-axes and keeps the rest:
+stack. It is a sum of `S` tensors, so the ranks grow `S`-fold, the boundary TT ranks too
+([boundary legs](../boundary_legs.md)). With `axis` it sums over those stack axes and keeps the
+rest:
 
 ```python
 s0 = xs.sum_stack(axis=0)
@@ -212,9 +213,9 @@ print(np.allclose(s.to_dense(), XS.sum(axis=(0, 1))))
 ```
 
 ```text
-(3,) (6, 10, 4) (1, 6, 4, 1)
+(3,) (6, 10, 4) (2, 6, 4, 2)
 True
-() (18, 30, 12) (1, 18, 12, 1)
+() (18, 30, 12) (6, 18, 12, 6)
 True
 ```
 
