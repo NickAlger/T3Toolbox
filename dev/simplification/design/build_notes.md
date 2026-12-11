@@ -101,3 +101,24 @@ padding gives nan through masking by multiplication (a maintainer decision, per 
   (reviewer, slice 2b).
 - How-do-I pages edited to stay true kept examples whose point had gone (the same `True` before and after a squash).
   When a gotcha disappears, the passage goes, not just its wording.
+
+## The order of the remaining slices (decided by the orchestrating session, 2026-12-12)
+
+The plan page has slice 4 (genuine end cores) before slice 5 (the frontend nouns). That order does not work: once
+the two carriers become unit cores, a frontend frame no longer holds the point, and until `T3BasePoint` exists the
+frontend has nowhere else to keep it. So the frontend nouns that carry the centers come before the end cores change:
+
+| Step | What | Why here |
+|---|---|---|
+| 3a | Backend algebra takes the point as `centers` (retraction, center and lift factors, sharing, residuals, `include_shift` goes), both layers | nothing depends on it |
+| 3c | The sampling engine: the `G` store, `centers=`, the closing step; the dense reference | the optimization code calls it |
+| 3b | Backend optimization: the geometries, the local model, the optimizers' state, fitting, the padded frames | uses 3a and 3c |
+| 5a, 6 | Frontend nouns and geometries: `T3BasePoint` holds the centers; cotangent; plain coordinates; the retyped geometry | after this nothing reads a carrier |
+| 4 | Genuine end cores; the boundary arguments on the orthogonal representations; open frames | now safe: a missed carrier reader would have failed 3's junk tests |
+| 5b | `segment`, `concatenate`, `squash_tails` on the four classes; the rule "open or of size 1" on the metric functions; the dense ambient projection with leg axes | needs open frames to test against |
+| 7 to 10 | The solver; corewise; the engine's boundary; names | as planned |
+
+**The bridge.** Between 3a and 5a, code that has only a carrier frame gets the centers from one backend function
+that reads the carriers (the zipper behind today's center factors). It is the single reader of a carrier, it has a
+name that can be searched for, and it is deleted in step 5a. The check of slice 3 is on the functions that take
+centers: with junk in the two carriers and the true centers, no result changes.
