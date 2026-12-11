@@ -1,5 +1,9 @@
 # Redesign proposal: layouts are algebraic, requirements are analytic
 
+_Merged on 2026-12-12 into `../design/SPEC.md` (revision 5), which is the document to build from. This page stays as
+the record of the proposal and of the maintainer's twelve decisions. Where the two differ, the specification holds:
+its lines marked (M) say where merging settled something this page left open._
+
 _2026-12-11. A proposal for the maintainer's review; nothing here is built. It is written as a change to
 `../design/SPEC.md` (revision 4): that document's typed design stands and is not repeated; its layout decisions are
 replaced by sections 2 to 4 below. The principle is in `PRINCIPLES.md`. The evidence is in `scout/`: `K_calculations.md`

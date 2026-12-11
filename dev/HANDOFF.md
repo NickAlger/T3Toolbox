@@ -30,38 +30,39 @@ says where we are and what is next, and points to where the detail lives. Keep i
   that standard. Done in the library that day: the T4S paper's citations removed from the code; a new
   `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
   the engine module and tested, with the docs page checked against them.
-- **The redesign is decided (2026-12-12); the build is paused after its first slice; the next step is to merge the
-  design into one specification and one plan, then resume building.** The principle is the maintainer's: layouts are
-  algebraic (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality,
-  gauge, boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added;
-  boundary vectors are keyword arguments of functions (`left_boundary=`, `right_boundary=`: default ones, `None`
-  open).
-  - **Read, in this order:** `dev/simplification/redesign/REDESIGN.md` (the proposal; its section 0 holds the
-    maintainer's twelve decisions, all following the recommendation; its section 10 the build order);
-    `dev/simplification/redesign/REPORT.html` (the same for a human reader); `dev/simplification/design/SPEC.md`
-    (revision 4: its typed design STANDS, its layout decisions are REPLACED by `REDESIGN.md` sections 2 to 4);
-    `dev/simplification/design_point_frame_tangent.md` (every decision with its reason; long, read the last
-    entries first).
+- **The design is decided and merged into one specification (2026-12-12); the build is paused after its first
+  slice and resumes at slice 2 on the maintainer's word.** The principle is the maintainer's: layouts are algebraic
+  (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,
+  boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added; boundary
+  vectors are keyword arguments of functions (`left_boundary=`, `right_boundary=`: default ones, `None` open).
+  - **Read, in this order:** `dev/simplification/design/SPEC.md` (revision 5: the one document to build from);
+    `dev/simplification/design/PLAN.html` (the same for a human reader, with the build order of ten slices, the
+    risks, and every decision with its date); `dev/simplification/design_point_frame_tangent.md` (every decision
+    with its reason; long, read the last entries first).
+  - **Waiting on the maintainer:** six calls made while merging, marked (M) in the specification and listed first
+    in `PLAN.html` (the spelling `'ones'` of the default; which functions take the two arguments; `is_orthogonal`
+    per core; arrays refused by the metric functions; the tangent's `squash_tails` takes the closed point's frame;
+    the optimizers need boundary size 1).
   - **What the design is, in brief:** every store keeps one core per site and environments stay on bonds (today's
     shapes); the two "carrier" slots become genuine cores and the point's centers are separate data; the metric
     functions need each boundary leg open or of size 1; frame, base point, tangent, cotangent and the corewise
     vectors are separate classes; the Riesz map takes a covector only; the local model states the Newton system and
     CG takes the Riesz map as preconditioner; one geometry object serves both layers; the shared manifold geometry
     is a class of its own. `backend/algebra/` is not split (decided).
-  - **The next step:** `REDESIGN.md` is written as a change to `SPEC.md` revision 4, and
-    `dev/simplification/design/PLAN.html` still describes the replaced layout (`d − 1` stores). Merge them into one
-    specification and one plan page before building, so that an implementer reads one document.
   - **Built so far:** slice 1 only: the length guard in the ragged scan and map, and the anchor tests
-    `tests/test_anchor_tangent_geometry.py`. Neither depends on the layout. The anchors' expected failures marked
-    "slice 4" were written for the withdrawn boundary rule and need re-reading against the new rule (open or size 1).
-  - **Still to work out:** how the engine's closing step for the apply kind is written; the uniform widths when a
-    boundary leg is wider than the other basis's padded width.
-  - **Evidence and maps:** `dev/simplification/redesign/scout/` (seven numerical checks; a classification of about
-    1,300 functions as algebraic, analytic or tool; the 46 functions that read the point through a carrier);
-    `dev/simplification/design/lanes/` (maps of the code with `file:line`, written for the replaced layout);
-    `dev/simplification/design/engine_graph/` (a map of the engine's graph; its plan is superseded).
-  - **Wrong answers found and not yet fixed** are listed in `dev/simplification/README.md` and
-    `REDESIGN.md` section 8; the uniform `norm()` with a left boundary rank above 1 is reachable by a user today.
+    `tests/test_anchor_tangent_geometry.py`. Neither depends on the layout. Slice 1 still owes anchors for the
+    wrong answers of the specification's section 14, and dense tests with closing vectors and open legs; its
+    expected failures marked "slice 4" keep their contract and are renumbered (`PLAN.html`, the build table).
+  - **Still to work out** (the specification's section 15): the uniform widths of the engine's `G` store and of open
+    frames; how open legs are written in the engine, which slice 9 opens with a table of public shapes for the
+    maintainer.
+  - **Evidence and maps:** `dev/simplification/redesign/` (the proposal `REDESIGN.md` and its report, now merged;
+    `scout/`: seven numerical checks, a classification of about 1,300 functions as algebraic, analytic or tool, the
+    46 functions that read the point through a carrier); `dev/simplification/design/lanes/` and `engine_graph/`
+    (maps of the code with `file:line`, written for a replaced layout).
+  - **Wrong answers found and not yet fixed** are listed in `dev/simplification/README.md` and, with the slice that
+    fixes each, in the specification's section 14; the uniform `norm()` with a left boundary rank above 1 is
+    reachable by a user today.
   - **How the build is run:** slice by slice, one implementer per slice and a reviewer where a mistake would be a
     wrong answer, a commit and push after each. Docstrings follow
     `dev/simplification/design/DOCSTRING_GUIDELINES.md` (a trial scoped to this arc); a reviewer judges docstrings

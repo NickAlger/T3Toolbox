@@ -187,7 +187,8 @@ More, of the same kind but smaller, are at the end of `readability_by_area.html`
 | `readability_by_area.html` | its second page: each area's operations with a verdict |
 | `sampling_variable_types.html` | the review page for the types of the sampling variables (its three questions are answered; the result is in the library and in `docs/sampling_variables.md`) |
 | `design_point_frame_tangent.md` | the starting notes of the design session |
-| `design/` | the complete design of T1: `PLAN.html` (for review), `SPEC.md`, and the six mapping reports in `lanes/` |
+| `design/` | the complete design of T1: `SPEC.md` (revision 5, the document to build from), `PLAN.html` (for review), the docstring guidelines on trial, and maps of the code in `lanes/` and `engine_graph/` |
+| `redesign/` | the redesign proposal of 2026-12-11 and the maintainer's twelve decisions (`REDESIGN.md`, `REPORT.html`), merged into `design/SPEC.md`; the evidence in `scout/` |
 | `survey2/` | the second round: `BRIEF_ROUND2.md`, the twelve reports `R1` to `R12`, the call-graph measurements and the scripts behind the checks |
 | `survey/` | the first round: `BRIEF_COMMON.md`, fifteen lane reports, the per-function measurements and the usage census |
 | `v1/` | the first report and its second page, superseded |
@@ -205,8 +206,10 @@ library (arrays against what the arrays represent). The design settles it for fr
 ## To resume
 
 1. Read this file, then `survey2/BRIEF_ROUND2.md` for the standard, then `briefing.html`.
-2. The design of point, frame and tangent comes first: it is decided (`design/PLAN.html`, `design/SPEC.md` revision 4) and waits for the maintainer's word to build, slice by slice. The session's
-   record is `design_point_frame_tangent.md`; the facts are in `survey2/R11_frames_tangents_geometry_inventory.md`
-   and `design/lanes/`. Nothing of it is built.
+2. The design of point, frame and tangent comes first: it is decided and merged into one specification
+   (`design/SPEC.md` revision 5, `design/PLAN.html`; 2026-12-12). Slice 1 of ten is built; the build resumes at slice 2
+   on the maintainer's word, after he has looked at the six calls made in merging (first table of `PLAN.html`). The
+   session's record is `design_point_frame_tangent.md`; the evidence is in `redesign/scout/`; `design/lanes/` and
+   `survey2/R11_frames_tangents_geometry_inventory.md` map the code for a replaced layout.
 3. Then the unanswered questions above, one at a time.
 4. Then step 4 of the plan: show two or three rewrites before doing more.

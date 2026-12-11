@@ -577,3 +577,31 @@ Also the same day: on decision 5 the maintainer returned to the recommendation. 
 cotangent until needed. His reason: everything else is clear, and those two are easy to add later. So all twelve
 decisions follow the recommendation.
 
+
+### 2026-12-12: one specification and one plan
+
+`design/SPEC.md` (revision 5) and `design/PLAN.html` were rewritten as one design: revision 4's typed design with the
+redesign's layouts, boundary arguments and segments. `redesign/REDESIGN.md` stays as the record of the proposal.
+Revision 4 is `design/SPEC.md` at commit `522c7002`.
+
+Merging left six points that neither document settled; the specification marks them (M) and the plan page lists
+them for the maintainer, each with its alternative:
+
+1. The default "closed with ones" is spelled `'ones'`, since `None` means open.
+2. A function that returns or compares chains takes no boundary arguments (`to_t3`, `retract`, `pushforward`,
+   `consistency_residual`): the result keeps its legs. The proposal had listed `to_t3` among those that take them.
+3. `is_orthogonal` checks every core as a 3-tensor and takes no boundary arguments. This replaces the ruling of
+   2026-12-10 that it answers for the network closed with ones, which belonged to the design in which the metric
+   needed boundary size 1; it is what the code checks today and what the metric needs at an open leg.
+4. The metric and gauge functions accept the default or `None`; an array raises. With two operands, the default
+   asks size 1 of the frame's leg and closes a T3 operand's leg with ones; `None` opens the leg on every operand.
+5. A tangent's `squash_tails` takes the closed point's frame as an argument: a tangent does not carry its point,
+   and the closed frame depends on the point (at `d = 1` the frame holds a basis of the column space and the closed
+   point is one vector in it).
+6. The optimizers and the local model take no boundary arguments and require boundary size 1, as today.
+
+Facts found while merging: `TuckerTensorTrain.segment(start, stop)` exists today, so cut is new only on the other
+four classes; `to_dense(squash_tails=False)` and the same keyword on the orthogonal representations are today's
+spellings of an open leg and are replaced by the two arguments; the frame's own consistency residual goes, as
+revision 4 said (the scout's suggestion to keep it with a new meaning serves no function of the design). The earlier
+wrong answers of the README are assigned to the slices that fix them (the specification's section 14).
