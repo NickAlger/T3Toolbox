@@ -46,8 +46,8 @@ one static more, ``kind``.
 **The apply kind** reuses the steps of the plain and dot grades for its adjoint: the seed sits on the ones that close
 bond ``d``, so a right side or a trunk is the plain recurrence started from the seed, and its tilde-dot the dot
 recurrence with the tilde forms in the plain ones' places. Its own steps are readouts of one term (``eta_top_step``,
-``eta_dot_top_step``, ``V_top_step``, ``H_readout_step``) and ``close_step``. ``nu_step`` and ``eta_step`` carry ``K``
-on the right side, for the adjoint seeded by ``Jp``.
+``eta_dot_top_step``, ``V_top_step``, ``H_readout_step``), ``mu_close_step`` (its ``z``) and ``close_step`` (its
+``Jp``). ``nu_step`` and ``eta_step`` carry ``K`` on the right side, for the adjoint seeded by ``Jp``.
 
 Every name here is private: the module is the engine's, and its ``__all__`` is empty.
 """
@@ -303,9 +303,9 @@ def H_tilde_step(
 ###############################################
 ########    The dot grade (5.2)    ############
 ###############################################
-# A dot step serves both forms of the direction: the frame's (V, H), and P8's raw (D_dot, L_dot) at the base point.
+# A dot step serves both forms of the direction: the frame's (V, H), and P8's raw (D_dot, G_dot) at the base point.
 # The direction's core carries K in the strings; with the frame's form the core over the leaf of the direction's site
-# is U (over xi_U_dot), with the raw form L (over xi_dot).
+# is U (over xi_U_dot), with the raw form G (over xi_dot).
 
 def xi_dot_step(
         B_dot_KCio:  NDArray,               # the direction's Tucker core at site i: V[i], K+C+(n, N)
@@ -409,7 +409,7 @@ def Jp_step(
 ###############################################
 ########    The tilde-dot grade (5.4)    ######
 ###############################################
-# At the base point, with the raw form of the direction (D_dot, L_dot): the direction at one site and the seed in place
+# At the base point, with the raw form of the direction (D_dot, G_dot): the direction at one site and the seed in place
 # of one input, summed over both. K sits on the dotted operand; the residual's seed and its tilde variables carry none.
 
 def xi_tilde_dot_step(
@@ -427,7 +427,7 @@ def xi_tilde_dot_step(
 
 def mu_tilde_dot_step(
         mu_tilde_dot_PWKCa:  NDArray,       # the carry at bond i
-        G_Caib:              NDArray,       # L[i]
+        G_Caib:              NDArray,       # G[i]
         mu_dot_PWKCa:        NDArray,       # mu_dot at bond i
         mu_tilde_PWCa:       NDArray,       # mu_tilde at bond i
         mu_PWCa:             NDArray,       # mu at bond i
@@ -435,15 +435,15 @@ def mu_tilde_dot_step(
         xi_dot_PWKCi:        NDArray,       # xi_dot[i]
         xi_tilde_PWCi:       NDArray,       # xi_tilde[i]
         xi_PWCi:             NDArray,       # xi[i]
-        G_dot_KCaib:         NDArray,       # L_dot[i]
+        G_dot_KCaib:         NDArray,       # G_dot[i]
         *,
         lens:                contractions.GroupLengths,
         order:               typ.Tuple[int, ...],
         form:                str,
 ) -> NDArray:                               # the carry at bond i+1, F+W+K+C+(rb,)
     '''``mu_tilde_dot[i+1]``: six terms, the direction in the carry, the core or the leaf of site ``i``, and the seed
-    in the carry or the leaf: ``mu_term`` of ``(mu_tilde_dot, L, xi)``, ``(mu_dot, L, xi_tilde)``, ``(mu_tilde, L,
-    xi_dot)``, ``(mu, L, xi_tilde_dot)``, ``(mu_tilde, L_dot, xi)``, ``(mu, L_dot, xi_tilde)``.'''
+    in the carry or the leaf: ``mu_term`` of ``(mu_tilde_dot, G, xi)``, ``(mu_dot, G, xi_tilde)``, ``(mu_tilde, G,
+    xi_dot)``, ``(mu, G, xi_tilde_dot)``, ``(mu_tilde, G_dot, xi)``, ``(mu, G_dot, xi_tilde)``.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCi->PWKCb', mu_tilde_dot_PWKCa, G_Caib, xi_PWCi,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWKCa,Caib,PWCi->PWKCb', mu_dot_PWKCa, G_Caib, xi_tilde_PWCi,
@@ -460,7 +460,7 @@ def mu_tilde_dot_step(
 
 def nu_tilde_dot_step(
         nu_tilde_dot_PWKCb:  NDArray,       # the carry at bond i+1
-        G_Caib:              NDArray,       # L[i]
+        G_Caib:              NDArray,       # G[i]
         nu_dot_PWKCb:        NDArray,       # the raw nu_L_dot at bond i+1
         nu_tilde_PWCb:       NDArray,       # nu_L_tilde at bond i+1
         nu_PWCb:             NDArray,       # nu_L at bond i+1
@@ -468,14 +468,14 @@ def nu_tilde_dot_step(
         xi_dot_PWKCi:        NDArray,       # xi_dot[i]
         xi_tilde_PWCi:       NDArray,       # xi_tilde[i]
         xi_PWCi:             NDArray,       # xi[i]
-        G_dot_KCaib:         NDArray,       # L_dot[i]
+        G_dot_KCaib:         NDArray,       # G_dot[i]
         *,
         lens:                contractions.GroupLengths,
         order:               typ.Tuple[int, ...],
         form:                str,
 ) -> NDArray:                               # the carry at bond i, F+W+K+C+(ra,)
-    '''``nu_L_tilde_dot[i]``: the six mirror terms, ``nu_term`` of ``(L, xi, nu_L_tilde_dot)``, ``(L, xi_tilde,
-    nu_L_dot)``, ``(L, xi_dot, nu_L_tilde)``, ``(L, xi_tilde_dot, nu_L)``, ``(L_dot, xi, nu_L_tilde)``, ``(L_dot,
+    '''``nu_L_tilde_dot[i]``: the six mirror terms, ``nu_term`` of ``(G, xi, nu_L_tilde_dot)``, ``(G, xi_tilde,
+    nu_L_dot)``, ``(G, xi_dot, nu_L_tilde)``, ``(G, xi_tilde_dot, nu_L)``, ``(G_dot, xi, nu_L_tilde)``, ``(G_dot,
     xi_tilde, nu_L)``.'''
     return (contractions.jet_contract('Caib,PWCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_dot_PWKCb,
                                       lens=lens, order=order, over_orders=form)
@@ -496,19 +496,19 @@ def eta_tilde_dot_step(
         mu_dot_PWKCa:        NDArray,       # mu_dot at bond i
         mu_tilde_PWCa:       NDArray,       # mu_tilde at bond i
         mu_PWCa:             NDArray,       # mu at bond i
-        G_Caib:              NDArray,       # L[i]
+        G_Caib:              NDArray,       # G[i]
         nu_tilde_dot_PWKCb:  NDArray,       # nu_L_tilde_dot at bond i+1
         nu_dot_PWKCb:        NDArray,       # the raw nu_L_dot at bond i+1
         nu_tilde_PWCb:       NDArray,       # nu_L_tilde at bond i+1
         nu_PWCb:             NDArray,       # nu_L at bond i+1
-        G_dot_KCaib:         NDArray,       # L_dot[i]
+        G_dot_KCaib:         NDArray,       # G_dot[i]
         *,
         lens:                contractions.GroupLengths,
         order:               typ.Tuple[int, ...],
         form:                str,
 ) -> NDArray:                               # eta_D_tilde_dot[i], F+W+K+C+(n,), every slot
-    '''``eta_D_tilde_dot[i]``: six ``eta_term`` of ``(mu_tilde_dot, L, nu_L)``, ``(mu_dot, L, nu_L_tilde)``,
-    ``(mu_tilde, L, nu_L_dot)``, ``(mu, L, nu_L_tilde_dot)``, ``(mu_tilde, L_dot, nu_L)``, ``(mu, L_dot,
+    '''``eta_D_tilde_dot[i]``: six ``eta_term`` of ``(mu_tilde_dot, G, nu_L)``, ``(mu_dot, G, nu_L_tilde)``,
+    ``(mu_tilde, G, nu_L_dot)``, ``(mu, G, nu_L_tilde_dot)``, ``(mu_tilde, G_dot, nu_L)``, ``(mu, G_dot,
     nu_L_tilde)``.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_tilde_dot_PWKCa, G_Caib, nu_PWCb,
                                       lens=lens, order=order, over_orders=form)
@@ -948,11 +948,29 @@ def close_step(
         form:   str,
         kind:   str,
 ) -> NDArray:                               # bond d closed by the ones: F+W+[K]+C
-    '''The apply kind's output: the left side at bond ``d`` closed by the vector of ones of its end bond, a SUM over
-    the last axis (with tails the end bond is larger than one). Of ``mu`` it is ``z``, closed with ``rL_d`` ones; of
-    ``mu_R_dot`` (or ``mu_dot``) it is ``Jp``, closed with the ones of the end bond of the store the sweep ends in.'''
+    '''The apply kind's ``Jp``: the direction's left side at bond ``d``, ``mu_R_dot`` (or ``mu_dot``), closed by the
+    vector of ones of bond ``d`` in the right basis, a SUM over the last axis (with tails the end bond is larger than
+    one).'''
     xnp, _, _ = get_backend(False, tree_contains_jax((bonds[-1],)))
     return xnp.sum(bonds[-1], axis=-1)
+
+
+def mu_close_step(
+        mu:     typ.Sequence[NDArray],      # the frame's left side, len=d+1, elm_shape=F+W+C+(rL_i,)
+        G:      typ.Sequence[NDArray],      # the point's TT cores, len=d, elm_shape=C+(rG_i, nD_i, rG_(i+1))
+        xi:     typ.Sequence[NDArray],      # the leaves, len=d, elm_shape=min(F_in_i, F)+W+C+(nD_i,)
+        *,
+        lens:   contractions.GroupLengths,
+        order:  typ.Tuple[int, ...],
+        form:   str,
+        kind:   str,
+) -> NDArray:                               # z: F+W+C
+    '''The apply kind's ``z = sum(mu_term(mu[d-1], G[d-1], xi[d-1]))``: the last step of the left side through the
+    point's last core ``G[d-1] = Hc[d-1]``, closed by the vector of ones of bond ``d`` in the right basis. (``mu[d]``
+    is the frame's left side through ``L[d-1]``, not the point.)'''
+    last = mu_step(mu[-2], G[-1], xi[-1], lens=lens, order=order, form=form)
+    xnp, _, _ = get_backend(False, tree_contains_jax((last,)))
+    return xnp.sum(last, axis=-1)
 
 
 def Jp_norm_sq_step(

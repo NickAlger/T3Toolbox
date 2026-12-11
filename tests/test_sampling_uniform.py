@@ -55,6 +55,7 @@ from t3toolbox.backend.base.common import prefix_mask
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_sampling_definitions as defs
+import _centers                                 # the centers of a carrier frame
 
 TOL = 1e-12
 GARBAGE = 1e3
@@ -95,13 +96,15 @@ def core_shapes(ranks):
                 L=[(r_L[i], n_D[i], r_L[i + 1]) for i in range(d)], R=[(r_R[i], n_D[i], r_R[i + 1]) for i in range(d)],
                 V=[(n_U[i], N[i]) for i in range(d)], H=[(r_L[i], n_D[i], r_R[i + 1]) for i in range(d)],
                 D_dot=[(n_D[i], N[i]) for i in range(d)], L_dot=[(r_L[i], n_D[i], r_L[i + 1]) for i in range(d)],
-                Vc=[(n_U[i], N[i]) for i in range(d)])
+                G_dot=[(r_L[i], n_D[i], (r_L[:-1] + r_R[-1:])[i + 1]) for i in range(d)],      # the point's cores
+                Vc=[(n_U[i], N[i]) for i in range(d)], Hc=[(r_L[i], n_D[i], r_R[i + 1]) for i in range(d)])
 
 
 class UniformCase:
     """A uniform call and, per element ``(k, c)``, its ragged twin: random cores of each element's ranks, padded (tight,
     or one more on every axis), the padding filled with garbage: ``junk`` (``junk_like``) in the inputs ``junk_in``
-    (their names: ``'D'``, ``'U'``, ``'L'``, ``'R'``, ``'Vc'``, ``'V'``, ``'H'``, ``'D_dot'``, ``'L_dot'``, ``'w'``,
+    (their names: ``'D'``, ``'U'``, ``'L'``, ``'R'``, ``'Vc'``, ``'Hc'``, ``'V'``, ``'H'``, ``'D_dot'``, ``'L_dot'``,
+    ``'G_dot'``, ``'w'``,
     ``'y'``, ``'full_weight'``; None: all), zero in the others."""
 
     def __init__(self, kind, C, K, force_pad, varying, order, F_in, call, W=(3,), seed=0, junk='finite', junk_in=None):
@@ -117,21 +120,23 @@ class UniformCase:
                     L=(max(rL) + extra, max(nD) + extra, max(rL) + extra),
                     R=(max(rR) + extra, max(nD) + extra, max(rR) + extra))
         pads.update(V=(pads['U'][1], pads['D'][1]), H=(pads['L'][0], pads['D'][0], pads['R'][0]), D_dot=pads['D'],
-                    L_dot=pads['L'], Vc=(pads['U'][1], pads['D'][1]))
+                    L_dot=pads['L'], Vc=(pads['U'][1], pads['D'][1]), Hc=(pads['L'][0], pads['D'][0], pads['R'][0]))
+        g = max(pads['L'][0], pads['R'][0])                         # the point's cores G: padded to the wider basis
+        pads.update(G_dot=(g, pads['D'][0], g))
         self.Np = pads['D'][1]
         # the ragged cores of every element, and the supercores with garbage in their padding
         self.ragged = {}
         for c in self.elements:
             shapes = core_shapes(ranks_of(c, varying))
             self.ragged[c] = {name: [rng.standard_normal(s) for s in shapes[name]]
-                              for name in ('D', 'U', 'L', 'R', 'Vc')}
+                              for name in ('D', 'U', 'L', 'R', 'Vc', 'Hc')}
             for k in self.directions_k:
                 self.ragged[k, c] = {name: [rng.standard_normal(s) for s in shapes[name]]
-                                     for name in ('V', 'H', 'D_dot', 'L_dot')}
+                                     for name in ('V', 'H', 'D_dot', 'L_dot', 'G_dot')}
         self.supercores = {}
-        for name in ('D', 'U', 'L', 'R', 'Vc'):
+        for name in ('D', 'U', 'L', 'R', 'Vc', 'Hc'):
             self.supercores[name] = self.packed(lambda k, c: self.ragged[c][name], pads[name], (), rng, name)
-        for name in ('V', 'H', 'D_dot', 'L_dot'):
+        for name in ('V', 'H', 'D_dot', 'L_dot', 'G_dot'):
             self.supercores[name] = self.packed(lambda k, c: self.ragged[k, c][name], pads[name], K, rng, name)
         # the masks, from the ragged ranks
         def family(size_of, length, pad):
@@ -213,8 +218,9 @@ class UniformCase:
         s = self.supercores
         arguments = dict(order=self.order, y=self.y, block_weight=self.block_weight, full_weight=self.weight,
                          core_directions=(s['D_dot'], s['L_dot']))
-        if self.call == '_manifold':
-            arguments.update(variations=(s['V'], s['H']), Vc=s['Vc'])
+        if self.call == '_manifold':                # the raw direction in the shapes of the point's cores G
+            arguments.update(variations=(s['V'], s['H']), centers=(s['Vc'], s['Hc']),
+                             core_directions=(s['D_dot'], s['G_dot']))
         return arguments
 
     def ragged_arguments(self, k, c):
@@ -222,7 +228,8 @@ class UniformCase:
         arguments = dict(order=self.order, y=self.at_element(self.ragged_y, c), block_weight=self.block_weight,
                          full_weight=self.at_element(self.ragged_weight, c), core_directions=(r['D_dot'], r['L_dot']))
         if self.call == '_manifold':
-            arguments.update(variations=(r['V'], r['H']), Vc=self.ragged[c]['Vc'])
+            arguments.update(variations=(r['V'], r['H']), centers=(self.ragged[c]['Vc'], self.ragged[c]['Hc']),
+                             core_directions=(r['D_dot'], r['G_dot']))
         return arguments
 
     def names(self):
@@ -444,9 +451,9 @@ class TestTheIndex(unittest.TestCase):
             index[1, 0] = bad
             with self.subTest(index=bad):
                 with self.assertRaises(IndexError):
-                    sv.sampling_variables('entries', case.ragged_frame(()), tuple(index), ('z',))
+                    sv.sampling_variables('entries', case.ragged_frame(()), tuple(index), ('xi',))
                 with self.assertRaisesRegex(IndexError, 'out of range for mode 1 of size %d' % N[1]):
-                    sv.sampling_variables('entries', case.frame, index, ('z',))
+                    sv.sampling_variables('entries', case.frame, index, ('xi',))
 
     def test_the_index_has_one_row_per_mode_on_both_layouts(self):
         """A leading 1 would broadcast to every mode on uniform (``T[i, i, i]``), a leading 4 be silently cut on
@@ -459,13 +466,13 @@ class TestTheIndex(unittest.TestCase):
                     if layout == 'ragged':                  # one array is refused; its members, by their count
                         with self.assertRaisesRegex(TypeError, r'on a ragged frame the entries index is a tuple or a '
                                                                r'list of 3 integer arrays'):
-                            sv.sampling_variables('entries', frame, index, ('z',))
+                            sv.sampling_variables('entries', frame, index, ('xi',))
                         with self.assertRaisesRegex(ValueError, r'the entries index has one member per mode, d = 3; '
                                                                 r'got %d' % rows):
-                            sv.sampling_variables('entries', frame, tuple(index), ('z',))
+                            sv.sampling_variables('entries', frame, tuple(index), ('xi',))
                     else:
                         with self.assertRaisesRegex(ValueError, r'one row per mode, shape \(d,\) \+ W with d = 3'):
-                            sv.sampling_variables('entries', frame, index, ('z',))
+                            sv.sampling_variables('entries', frame, index, ('xi',))
 
     def test_one_hot_w_has_the_padded_length(self):
         case = UniformCase('entries', (), (), True, False, (), None, '_corewise', seed=15)
@@ -558,15 +565,15 @@ class TestAgainstTheDenseReference(unittest.TestCase):
     NAMES = ('f', 'r_block_sumsq', 'g', 'Jp_norm_sq')
 
     def check(self, case):
-        given = dict(case.arguments(), Vc=None)             # z off the base point (D, L), as the reference reads it:
-                                                            # the case's random stores are not one consistent frame
-        got = dict(zip(self.NAMES, sv.sampling_variables('probe', case.frame, case.sample, self.NAMES, **given)))
+        got = dict(zip(self.NAMES, sv.sampling_variables('probe', case.frame, case.sample, self.NAMES,
+                                                         **case.arguments())))
         block_sumsq = 0.0
         for k in case.directions_k:
             for c in case.elements:
                 r = case.ragged[k, c]
                 arguments = dict(variations=(r['V'], r['H']), y=case.at_element(case.ragged_y, c),
-                                 block_weight=case.block_weight, full_weight=case.at_element(case.ragged_weight, c))
+                                 block_weight=case.block_weight, full_weight=case.at_element(case.ragged_weight, c),
+                                 centers=(case.ragged[c]['Vc'], case.ragged[c]['Hc']))
                 frame, sample = case.ragged_frame(c), case.ragged_sample
                 with self.subTest(order=repr(case.order), k=repr(k), c=repr(c)):
                     f = dense.f('probe', frame, sample, None, case.order, **arguments)
@@ -600,21 +607,21 @@ class TestTheUniformStackCheck(unittest.TestCase):
     def test_a_wrong_d_or_N_of_the_packed_sample(self):
         sample = self.case.sample
         with self.assertRaisesRegex(ValueError, "the packed sample must have the frame's d and N"):
-            sv.sampling_variables('probe', self.case.frame, sample[:2], ('z',))
+            sv.sampling_variables('probe', self.case.frame, sample[:2], ('xi',))
         with self.assertRaisesRegex(ValueError, "the packed sample must have the frame's d and N"):
-            sv.sampling_variables('probe', self.case.frame, sample[..., :1], ('z',))
+            sv.sampling_variables('probe', self.case.frame, sample[..., :1], ('xi',))
 
     def test_a_size_1_C_on_one_supercore(self):
         D, U, L, R, shape, masks = self.case.frame
         with self.assertRaisesRegex(ValueError, r"every supercore must have the frame's d and its stack C, read off "
                                                 r'D: U has shape'):
-            sv.sampling_variables('probe', (D, U[:, :1], L, R, shape, masks), self.case.sample, ('z',))
+            sv.sampling_variables('probe', (D, U[:, :1], L, R, shape, masks), self.case.sample, ('xi',))
 
     def test_a_mask_of_another_C(self):
         D, U, L, R, shape, (down, up, left, right) = self.case.frame
         with self.assertRaisesRegex(ValueError, 'the up mask has shape'):
             sv.sampling_variables('probe', (D, U, L, R, shape, (down, up[:, :1], left, right)), self.case.sample,
-                                  ('z',))
+                                  ('xi',))
 
 
 def ragged_shape_match(test, uniform, ragged, label, rtol=1e-12):
@@ -672,8 +679,9 @@ class TestTheCarriedCases(unittest.TestCase):
                  ('apply', ww, packing.pack_vectors(ww, N=7), y, y),
                  ('entries', index, packing.pack_index(index), y, y))
         for kind, sample, packed, y_ragged, y_packed in cases:
-            got = sv.sampling_variables(kind, uf, packed, names, y=y_packed, variations=uv[:2])
-            want = sv.sampling_variables(kind, self.rf.data, sample, names, y=y_ragged, variations=self.rv.data)
+            got = sv.sampling_variables(kind, uf, packed, names, y=y_packed, variations=uv[:2], centers=_centers.of(uf))
+            want = sv.sampling_variables(kind, self.rf.data, sample, names, y=y_ragged, variations=self.rv.data,
+                                         centers=_centers.of(self.rf.data))
             for name, u, r in zip(names, got, want):
                 with self.subTest(kind=kind, name=name):
                     ragged_shape_match(self, u, r, name)

@@ -965,7 +965,7 @@ class TestThePaddedFrameCenters(unittest.TestCase):
                             self.assertTrue(all(not np.any(a) for a in center_arrays(centers)))
                             continue
                         sample = ww if layer == 'ragged' else packing.pack_vectors(ww, N=frame[0].shape[-1])
-                        (z,) = sv.sampling_variables('probe', frame, sample, ('z',), Vc=centers[0])
+                        (z,) = sv.sampling_variables('probe', frame, sample, ('z',), centers=centers)
                         z = z if layer == 'ragged' else [np.asarray(z[i])[..., :n] for i, n in enumerate(SHAPE)]
                         self.assertLess(max(float(np.max(np.abs(a - b))) for a, b in zip(z, want)),
                                         1e-12 * max(float(np.max(np.abs(b))) for b in want))

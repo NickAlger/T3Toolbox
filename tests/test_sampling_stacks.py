@@ -76,7 +76,8 @@ class Case:
         self.variations = (tuple(rng.standard_normal(K + C + (nU[i], N[i])) for i in range(d)),
                            tuple(rng.standard_normal(K + C + (rL[i], nD[i], rR[i + 1])) for i in range(d)))
         self.core_directions = (tuple(rng.standard_normal(K + C + (nD[i], N[i])) for i in range(d)),
-                                tuple(rng.standard_normal(K + C + (rL[i], nD[i], rL[i + 1])) for i in range(d)))
+                                tuple(rng.standard_normal(K + C + (rL[i], nD[i], (rL[:-1] + rR[-1:])[i + 1]))
+                                      for i in range(d)))                  # the shapes of G: rR at bond d
         # y and the weight of the type of z (the data-metric rule): one per entry and per element of the stack C
         if kind == 'entries':
             self.sample = np.stack([rng.integers(0, 2, size=W) for _ in range(d)])      # repeated indices
@@ -92,10 +93,16 @@ class Case:
                 self.weight = 0.5 + rng.random(self.box + W + C)
         # the block weight (K1): one number per block, drawn last so that the draws before it are those of M2's cases
         self.block_weight = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + self.box)
+        # the base point's centers (Vc, Hc), with the stack C: drawn after everything else
+        self.centers = (tuple(rng.standard_normal(C + (nU[i], N[i])) for i in range(d)),
+                        tuple(rng.standard_normal(C + (rL[i], nD[i], rR[i + 1])) for i in range(d)))
 
     @property
     def at(self):
-        return self.frame if self.call == '_manifold' else (self.frame[0], self.frame[2])
+        if self.call == '_manifold':
+            return self.frame
+        L, Hc = self.frame[2], self.centers[1]
+        return self.frame[0], L[:-1] + Hc[-1:]                  # the base point (D, G)
 
     def arguments(self, k=None, c=None, flat=False):
         """The call's keyword arguments, at direction ``k`` and frame element ``c`` when given, ``W`` flattened."""
@@ -106,6 +113,8 @@ class Case:
                          core_directions=pick(self.core_directions))
         if self.call == '_manifold':
             arguments['variations'] = pick(self.variations)
+            arguments['centers'] = (self.centers if c is None else
+                                    tuple(tuple(core[c] for core in cores) for cores in self.centers))
         return arguments
 
     def at_element(self, value, c):
@@ -314,7 +323,8 @@ class TestTheReferenceAnchor(unittest.TestCase):
                         expected = getattr(sdef, name)('probe', frame, case.sample, None, case.order,
                                                        y=y_c, block_weight=case.block_weight, full_weight=weight_c,
                                                        variations=arguments['variations'],
-                                                       core_directions=arguments['core_directions'])
+                                                       core_directions=arguments['core_directions'],
+                                                       centers=arguments['centers'])
                         k_ = k if name in case.with_K() else ()
                         value = got[name]
                         if name in PAIRS:
@@ -342,15 +352,15 @@ class TestTheStackCheck(unittest.TestCase):
         bad_w = list(case.sample)
         bad_w[2] = bad_w[2][:, :1]                                         # W = (1,) beside (3,)
         with self.assertRaisesRegex(ValueError, r'w\[2\] has shape \(2, 1, 3\), where W = \(3,\)'):
-            sv.sampling_variables('probe', case.frame, bad_w, ('z',), order=(2,))
+            sv.sampling_variables('probe', case.frame, bad_w, ('z',), order=(2,), centers=case.centers)
         bad_U = list(U)
         bad_U[1] = U[1][:1]                                                # C = (1,) beside (2,)
         with self.assertRaisesRegex(ValueError, r'U\[1\] has shape \(1, 2, 2, 2\), where C = \(2,\)'):
-            sv.sampling_variables('probe', (D, bad_U, L, R), case.sample, ('z',), order=(2,))
+            sv.sampling_variables('probe', (D, bad_U, L, R), case.sample, ('z',), order=(2,), centers=case.centers)
         Vc = [np.zeros((2,) + (nU[i], N[i])) for i in range(D_SITES)]
         Vc[0] = Vc[0][0]                                                   # no C at all
         with self.assertRaisesRegex(ValueError, r'Vc\[0\] has shape \(3, 4\), where C = \(2,\)'):
-            sv.sampling_variables('probe', case.frame, case.sample, ('z',), order=(2,), Vc=Vc)
+            sv.sampling_variables('probe', case.frame, case.sample, ('z',), order=(2,), centers=(Vc, case.centers[1]))
         bad_G = list(L)
         bad_G[2] = L[2][:1]
         with self.assertRaisesRegex(ValueError, r'L\[2\] has shape \(1, 3, 2, 2\), where C = \(2,\)'):
@@ -380,10 +390,10 @@ class TestTheDtypeMatrix(unittest.TestCase):
         dispatches every contraction on its own, ten times slower here, and the dtype rule is the same)."""
         names = self.NAMES if names is None else names
         arrays = (tree(case.y), tree(case.block_weight), tree(case.weight), tree(case.variations),
-                  tree(case.core_directions))
-        call = lambda frame, sample, y, block, weight, variations, core_directions: sv.sampling_variables(
+                  tree(case.core_directions), tree(case.centers))
+        call = lambda frame, sample, y, block, weight, variations, core_directions, centers: sv.sampling_variables(
             'probe', frame, sample, names, order=case.order, y=y, block_weight=block, full_weight=weight,
-            variations=variations, core_directions=core_directions)
+            variations=variations, core_directions=core_directions, centers=centers)
         return leaves((jax.jit(call) if jit else call)(frame, sample, *arrays))
 
     def backends(self):
@@ -415,7 +425,7 @@ class TestTheDtypeMatrix(unittest.TestCase):
         outs = self.outputs(tree32(case.frame), tree64(case.sample), case, tree64)
         self.assertEqual({np.dtype(a.dtype) for a in outs}, {np.dtype(np.float32)})
         (z,) = sv.sampling_variables('probe', tree32(case.frame), tree32(case.sample), ('z',), order=(2,),
-                                     y=tree64(case.y))
+                                     y=tree64(case.y), centers=tree32(case.centers))
         self.assertEqual(z[0].dtype, np.float32)
         if HAS_JAX:
             case, tree_jax = dtype_inputs(np.float32, to_jax=True)
@@ -429,7 +439,8 @@ class TestTheDtypeMatrix(unittest.TestCase):
         _, tree64 = dtype_inputs(np.float64)
         frame, sample = tree32(case.frame), tree32(case.sample)
         (mu64,) = sv.sampling_variables('probe', tree64(case.frame), tree64(case.sample), ('mu',), order=(2,))
-        z, mu = sv.sampling_variables('probe', frame, sample, ('z', 'mu'), order=(2,), held=sv.HeldVariables(mu=mu64))
+        z, mu = sv.sampling_variables('probe', frame, sample, ('z', 'mu'), order=(2,), held=sv.HeldVariables(mu=mu64),
+                                      centers=tree32(case.centers))
         self.assertEqual((z[0].dtype, mu[0].dtype), (np.dtype(np.float32),) * 2)
         (xi,) = sv.sampling_variables('probe', frame, sample, ('xi',), order=(2,), held=sv.HeldVariables(mu=mu64))
         self.assertEqual(xi[0].dtype, np.float32)
@@ -448,13 +459,15 @@ class TestTheDtypeMatrix(unittest.TestCase):
         case = Case('entries', (), (), (3,), (), '_manifold', seed=52)
         frame32 = tuple(tuple(np.asarray(core, np.float32) for core in store) for store in case.frame)
         for index_dtype in (np.int32, np.int64):
-            w, z = sv.sampling_variables('entries', frame32, tuple(case.sample.astype(index_dtype)), ('w', 'z'))
+            w, z = sv.sampling_variables('entries', frame32, tuple(case.sample.astype(index_dtype)), ('w', 'z'),
+                                         centers=case.centers)
             with self.subTest(index=np.dtype(index_dtype).name):
                 self.assertEqual((w[0].dtype, z.dtype), (np.dtype(np.float32),) * 2)
         one_hot = jets.index_to_one_hot(tuple(case.sample), N)              # float64
-        (z,) = sv.sampling_variables('apply', frame32, one_hot, ('z',))
+        (z,) = sv.sampling_variables('apply', frame32, one_hot, ('z',), centers=case.centers)
         self.assertEqual(z.dtype, np.float32)
-        (z,) = sv.sampling_variables('apply', case.frame, tuple(e.astype(np.float32) for e in one_hot), ('z',))
+        (z,) = sv.sampling_variables('apply', case.frame, tuple(e.astype(np.float32) for e in one_hot), ('z',),
+                                     centers=case.centers)
         self.assertEqual(z.dtype, np.float32)
 
 

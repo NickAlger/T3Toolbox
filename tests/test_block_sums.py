@@ -43,6 +43,7 @@ from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
 import oracle as dense_oracle                    # noqa: E402  expand (np.repeat), weighted_full, block_sumsq_full
+import _centers                                  # noqa: E402  the centers of a carrier frame
 
 SHAPE, RANKS = (4, 5, 3), ((2, 3, 2), (1, 2, 2, 1))
 NPACK = 6
@@ -168,7 +169,7 @@ def dense_sums(kind, order, frame_at, sample, y, weight, C):
     axis = m + len(W)                                      # the stack axis C (one axis here) of every data array
     r_sums = y_sums = 0.0
     for c in (np.ndindex(*C) if C else [()]):
-        z_c = sdef.z(kind, frame_at(c), tuple(sample), order=order)
+        z_c = sdef.z(kind, frame_at(c), tuple(sample), order=order, centers=_centers.of(frame_at(c)))
         z_c = list(z_c) if kind == 'probe' else z_c
         y_c = at_element(kind, y, axis, c[0]) if C else y
         w_c = at_element(kind, weight, axis, c[0]) if C else weight
@@ -221,7 +222,8 @@ class TestAgainstDenseSums(unittest.TestCase):
                         with self.subTest(kind=kind, order=order, C=C, y=y_label, weight=w_label):
                             (engine,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_sumsq',), order=order,
                                                               y=written_out(kind, order, y, C, 'C'),
-                                                              **engine_weight(kind, order, w_label, weight, C))
+                                                              **engine_weight(kind, order, w_label, weight, C),
+                                                              centers=_centers.of(frame))
                             self.assertEqual(np.shape(engine), np.shape(r_ref))
                             self.assertLess(relerr(engine, r_ref), 1e-12, 'engine')
                             for label, fr, b in calls:
@@ -289,7 +291,8 @@ class TestNoWeight(unittest.TestCase):
                 full = z_shapes(kind, order, W, C)
                 y = of_type(kind, [rng.standard_normal(s) for s in full])
                 m = len(order)
-                (r,) = sv.sampling_variables(kind, frame, tuple(sample), ('r',), order=order, y=y)
+                (r,) = sv.sampling_variables(kind, frame, tuple(sample), ('r',), order=order, y=y,
+                                             centers=_centers.of(frame))
                 rs = list(r) if kind == 'probe' else [r]
                 plain = [np.sum(r_i * r_i, axis=tuple(range(m, r_i.ndim))) for r_i in rs]
                 plain = np.stack(plain) if kind == 'probe' else plain[0]
@@ -299,7 +302,7 @@ class TestNoWeight(unittest.TestCase):
                 for label, weights in ones.items():
                     with self.subTest(kind=kind, order=order, C=C, weight=label):
                         (got,) = sv.sampling_variables(kind, frame, tuple(sample), ('r_block_sumsq',), order=order, y=y,
-                                                       **weights)
+                                                       **weights, centers=_centers.of(frame))
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(plain).tobytes())
                 if not C:
                     with self.subTest(kind=kind, order=order, name='y_block_sumsq'):
@@ -338,7 +341,7 @@ class TestTheScale(unittest.TestCase):
                 sub_sample = [np.take(s, indices, axis=m) for s in sample]
             sub_y = [pick(a) for a in y] if kind == 'probe' else pick(y)
             sub_w = [pick(a) for a in weight] if kind == 'probe' else pick(weight)
-            z = sdef.z(kind, frame, tuple(sub_sample), order=order)
+            z = sdef.z(kind, frame, tuple(sub_sample), order=order, centers=_centers.of(frame))
             z = list(z) if kind == 'probe' else z
             r_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_residual_full(kind, z, sub_y, sub_w), m)
             y_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_full(kind, z, sub_y, sub_w), m)

@@ -26,9 +26,12 @@ closed with a vector of ones (so cores with tails are allowed).
 
 **A frame** ``(D, U, L, R)`` holds four stores, ``d`` cores each. At site ``i``: ``D[i]``, the down Tucker core,
 ``(nDi, Ni)``; ``L[i]``, the left TT core, ``(rLi, nDi, rL(i+1))``; ``R[i]``, the right TT core,
-``(rRi, nDi, rR(i+1))``; ``U[i]``, the up TT core, ``(rLi, nUi, rR(i+1))``. The base point is ``(D, L)``: the
-tensor is every ``L[i]`` over its ``D[i]``. Nothing here needs the stores to be orthogonal, or even to agree
-with each other: each definition says which cores it contracts.
+``(rRi, nDi, rR(i+1))``; ``U[i]``, the up TT core, ``(rLi, nUi, rR(i+1))``. **The centers** ``(Vc, Hc)`` give the
+base point: ``Vc[i]`` ``(nUi, Ni)`` and ``Hc[i]`` ``(rLi, nDi, rR(i+1))``, in the shapes of a direction's
+``(V, H)``. The base point is ``(D, G)`` with ``G = (L[0], ..., L[d-2], Hc[d-1])``: every ``G[i]`` over its
+``D[i]``. Its last core's right leg is bond ``d`` in the ``R`` basis, so ``G``'s bond sizes ``rG`` are ``rL`` at
+bonds ``0 .. d-1`` and ``rR`` at bond ``d``. Nothing here needs the stores to be orthogonal, or the stores and the
+centers to agree with each other: each definition says which cores it contracts.
 
 **A name** is ``<letter>[_<basis>][_tilde][_dot]``.
 
@@ -40,8 +43,8 @@ with each other: each definition says which cores it contracts.
   ``xi_U``.
 - ``_dot``: a direction is put in at one site, summed over the sites. In the frame's form the direction is
   ``variations = (V, H)``: at its site it is ``H[j]`` over ``D[j]``, or ``U[j]`` over ``V[j]``, with ``L`` cores
-  before it and ``R`` cores after it. In the raw form it is ``core_directions = (D_dot, L_dot)`` at the base
-  point: ``L_dot[j]`` over ``D[j]``, or ``L[j]`` over ``D_dot[j]``, every other TT core an ``L`` core.
+  before it and ``R`` cores after it. In the raw form it is ``core_directions = (D_dot, G_dot)`` at the base
+  point: ``G_dot[j]`` over ``D[j]``, or ``G[j]`` over ``D_dot[j]``, every other TT core a ``G`` core.
 - ``_tilde``: the seed ``w_tilde`` is put in. For ``probe`` it takes the place of one input, summed over the
   inputs. For ``apply`` and ``entries`` the seed is one number per sample and multiplies the vector of ones that
   closes bond ``d``. A side that reaches bond ``d`` (a right side, a trunk) then has the seed as a factor: its
@@ -94,8 +97,9 @@ of the residual, or ``w_tilde`` for a seed of your own; ``w_tilde`` wins where b
 **The arguments** are the same for every function:
 
 - ``kind``: ``'probe'``, ``'apply'`` or ``'entries'``.
-- ``frame``: ``(D, U, L, R)``, each ``len=d``. A corewise point ``(B, G)`` is the frame ``(B, G, G, G)``; on it ``nu_L``
-  and ``nu`` are one array, and so are ``eta_D`` and ``eta``. Unstacked: a stacked frame (``D[0]`` of more than two
+- ``frame``: ``(D, U, L, R)``, each ``len=d``. A corewise point ``(B, G)`` is the frame ``(B, G, G, G)`` with the
+  centers ``(B, G)``; on it ``nu_L`` and ``nu`` are one array, and so are ``eta_D`` and ``eta``. Unstacked: a stacked
+  frame (``D[0]`` of more than two
   axes) is refused.
 - ``sample``: the input jets ``ww`` (``len=d``, ``elm_shape=F_in_i+W+(Ni,)``; with ``order = ()``, ``W+(Ni,)``), or for
   ``'entries'`` the grid points ``index``, numpy's multi-index: a tuple or a list of ``d`` integer arrays of one shape
@@ -107,7 +111,10 @@ of the residual, or ``w_tilde`` for a seed of your own; ``w_tilde`` wins where b
   the index, or, for a variable with no index, the array itself.
 - ``order``: the jet shape, a tuple; ``()`` (the default) for no jets, and the only one ``'entries'`` takes.
 - ``variations``: ``(V, H)``, ``V[i]`` of shape ``(nUi, Ni)`` and ``H[i]`` of shape ``(rLi, nDi, rR(i+1))``.
-- ``core_directions``: ``(D_dot, L_dot)``, with the shapes of ``D`` and ``L``.
+- ``core_directions``: ``(D_dot, G_dot)``, with the shapes of ``D`` and ``G``.
+- ``centers``: ``(Vc, Hc)``, the base point's centers. Needed by every variable that reads the base point: ``z``
+  and what is made from it (``r``, the seed of the residual and every tilde and tilde-dot variable built on it, ``g``,
+  ``f``, ...), the ``_L`` and ``_D`` variables of the point (``nu_L``, ``eta_D``) and the raw form of a direction.
 - ``y``: the data, exactly ``z``'s shape: probe ``len=d``, ``elm_shape=F+W+(Ni,)``; apply ``F+W``; entries ``W``.
 - ``block_weight``: one number per block, a mode at a slot (probe, ``shape=(d,)+F``), a slot (apply, ``F``) or all
   of the data (entries, ``()``), exactly that shape; it enters squared, on the leading axes (row ``i`` on the jet
@@ -132,8 +139,9 @@ error). Complex arrays (nothing checks for them: with jets the imaginary part is
 axes, and the blocks (``g``, ``JtJp``, ``Kp``, ``V_tilde``, ...) are summed over it.
 
 **How each is computed.** An edge variable (the four letters, in every basis and grade) is one dense ``einsum``
-over the cores and inputs of its side, summed over the places of the direction and of the seed. ``z`` is the
-dense tensor of ``(D, L)`` through :py:func:`~t3toolbox.backend.sampling.probing.dense_probe`,
+over the cores and inputs of its side, summed over the places of the direction and of the seed. ``z`` of apply and
+entries is the dense tensor of ``(D, G)``, and ``z[i]`` of probe that of the frame's trunk above Tucker edge ``i``
+over ``Vc[i]``, through :py:func:`~t3toolbox.backend.sampling.probing.dense_probe`,
 :py:func:`~t3toolbox.backend.sampling.apply.dense_apply` or :py:func:`~t3toolbox.backend.sampling.entries.dense_entries`. ``Jp``
 is the same function of the dense tangent tensor. ``g`` and ``JtJp`` are the dense Jacobian, built by applying
 the forward map to a basis of directions, transposed onto the seed. ``Kp`` is the second derivative of the dense
@@ -248,6 +256,8 @@ class _Setting:
     nodes:       typ.Tuple[np.ndarray, ...]        # HOST complex128, len=m, elm_shape=(M_j,): the values of s_j
     inputs:      typ.List[NDArray]         # len=d, elm_shape=M+(Ni,): the input jets on the grid; complex if m >= 1
     M:           typ.Tuple[int, ...]       # G + W
+    Vc:          typ.Optional[typ.List[NDArray]]   # the Tucker centers, len=d, elm_shape=(nUi,Ni); None if not given
+    G:           typ.Optional[typ.List[NDArray]]   # the point's TT cores L[0], ..., L[d-2], Hc[d-1]; None if not given
 
 
 def _setting(
@@ -255,6 +265,7 @@ def _setting(
         frame:   typ.Tuple,     # (D, U, L, R)
         sample:  typ.Any,       # ww (the input jets, len=d, elm_shape=F_in_i+W+(Ni,)) | index (entries)
         order:   typ.Any,       # the jet shape
+        centers: typ.Any,       # (Vc, Hc), or None
 ) -> _Setting:
     '''Read the common arguments. Raises only on what cannot be run: a jet shape that is not one, an unknown kind,
     an entries call with jets, a frame that is not four stores or that is stacked, more sites than the einsum letters
@@ -320,7 +331,21 @@ def _setting(
     nodes = tuple(np.exp(2j * np.pi * np.arange(M_j) / M_j)
                   for M_j in (d * (a - 1) + n + 1 for a, n in zip(largest, order)))
     inputs = [_on_grid(nodes, w) for w in clipped]
-    return _Setting(kind, d, order, box, D, U, L, R, ww, leaf_sizes, nodes, inputs, tuple(inputs[0].shape[:-1]))
+    Vc, G = None, None
+    if centers is not None:
+        if not isinstance(centers, (tuple, list)) or len(centers) != 2:
+            raise TypeError('centers is the pair (Vc, Hc), the Tucker and the TT centers')
+        Vc, Hc = (list(c) for c in centers)
+        if len(Vc) != d or len(Hc) != d:
+            raise ValueError('the centers have d = %d cores each; got %d and %d' % (d, len(Vc), len(Hc)))
+        G = L[:d - 1] + [Hc[d - 1]]
+    return _Setting(kind, d, order, box, D, U, L, R, ww, leaf_sizes, nodes, inputs, tuple(inputs[0].shape[:-1]), Vc, G)
+
+
+def _point(S: _Setting, name: str) -> typ.List[NDArray]:
+    '''The point's TT cores ``G = (L[0], ..., L[d-2], Hc[d-1])``, or a ``ValueError`` saying that ``name`` needs the
+    centers.'''
+    return _need(S.G, name, 'the centers (Vc, Hc)')
 
 
 def _complex(
@@ -593,18 +618,19 @@ def _frame_form(
 
 def _raw_form(
         S:                _Setting,
-        core_directions:  typ.Tuple,            # (D_dot, L_dot)
+        core_directions:  typ.Tuple,            # (D_dot, G_dot)
         sites:            typ.Sequence[int],    # the sites of the subnetwork
         leaf_sites:       typ.Sequence[int],    # those of them whose leaf is in the subnetwork
 ) -> typ.List[typ.Tuple[typ.List[NDArray], typ.List[NDArray]]]:    # the networks (tt, tucker), one per place
-    '''The raw form of a direction, at each place it can be put: ``L_dot[j]`` over ``D[j]``, or ``L[j]`` over
-    ``D_dot[j]``, every other TT core an ``L`` core.'''
-    D_dot, L_dot = core_directions
+    '''The raw form of a direction, at each place it can be put: ``G_dot[j]`` over ``D[j]``, or ``G[j]`` over
+    ``D_dot[j]``, every other TT core a ``G`` core (the point's).'''
+    D_dot, G_dot = core_directions
+    G = _point(S, 'the raw form of a direction')
     networks = []
     for j in sites:
-        networks.append((_swap(S.L, j, L_dot[j]), S.D))
+        networks.append((_swap(G, j, G_dot[j]), S.D))
         if j in leaf_sites:
-            networks.append((S.L, _swap(S.D, j, D_dot[j])))
+            networks.append((G, _swap(S.D, j, D_dot[j])))
     return networks
 
 
@@ -620,7 +646,7 @@ def _either_form(
     where ``core_directions`` is given, also when ``variations`` is given too; else the frame's form.'''
     if core_directions is not None:
         return _raw_form(S, core_directions, sites, leaf_sites)
-    return _frame_form(S, _need(variations, name, 'variations (V, H) or core_directions (D_dot, L_dot)'),
+    return _frame_form(S, _need(variations, name, 'variations (V, H) or core_directions (D_dot, G_dot)'),
                        sites, leaf_sites)
 
 
@@ -672,8 +698,14 @@ def _dense_sample(
 
 
 def _z(S: _Setting, sample: typ.Any) -> typ.Any:
-    '''``z``: the dense tensor of the base point ``(D, L)``, sampled. For entries through ``dense_entries``.'''
-    tensor = _tensor(S.L, S.D)
+    '''``z``. For apply and entries: the dense tensor of the base point ``(D, G)``, sampled (for entries through
+    ``dense_entries``). For probe, mode ``i``: the dense tensor of the frame's trunk above Tucker edge ``i``, ``U[i]``
+    over the Tucker center ``Vc[i]``, sampled at mode ``i``.'''
+    if S.kind == 'probe':
+        Vc = _need(S.Vc, 'z', 'the centers (Vc, Hc)')
+        return tuple(_dense_sample(S, _tensor(S.L[:i] + [S.U[i]] + S.R[i + 1:], _swap(S.D, i, Vc[i])))[i]
+                     for i in range(S.d))
+    tensor = _tensor(_point(S, 'z'), S.D)
     if S.kind == 'entries':                         # no jets: indexing
         return entries.dense_entries(tensor, sample)
     return _dense_sample(S, tensor)
@@ -886,13 +918,13 @@ def _jacobian_transpose(
 #############################################################################
 #
 # phi(B, G) = <seed, z(B, G)> is the pairing of a fixed seed with the sampled dense tensor of the cores (B, G).
-# Kp is its second derivative at the base point (D, L), applied to (D_dot, L_dot).
+# Kp is its second derivative at the base point (D, G), applied to (D_dot, G_dot).
 
 def _objective(
         S:       _Setting,
         seed:    typ.Any,                   # of the type of z, stored flipped
         tucker:  typ.Sequence[NDArray],     # B. len=d, elm_shape=(nDi,Ni); one core may carry a stack X
-        tt:      typ.Sequence[NDArray],     # G. len=d, elm_shape=(rLi,nDi,rL(i+1))
+        tt:      typ.Sequence[NDArray],     # G. len=d, elm_shape=(rGi,nDi,rG(i+1))
 ) -> NDArray:                               # shape=X
     '''The dense objective ``phi(B, G) = <seed, z(B, G)>``.'''
     return _pair(S, seed, _dense_sample(S, _tensor(tt, tucker)))
@@ -901,28 +933,29 @@ def _objective(
 def _Kp_by_finite_differences(
         S:                _Setting,
         seed:             typ.Any,          # of the type of z, stored flipped
-        core_directions:  typ.Tuple,        # (D_dot, L_dot)
+        core_directions:  typ.Tuple,        # (D_dot, G_dot)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],            # V_tilde_dot. len=d, elm_shape=(nDi,Ni)
-        typ.Tuple[NDArray, ...],            # H_tilde_dot. len=d, elm_shape=(rLi,nDi,rL(i+1))
+        typ.Tuple[NDArray, ...],            # H_tilde_dot. len=d, elm_shape=(rGi,nDi,rG(i+1))
 ]:
     '''``Kp`` by central finite differences of the gradient of the dense objective.
 
     ``phi`` is linear in each core, so its gradient in one core is ``phi`` with a basis in place of that core,
-    with no step. Along ``(D, L) + e (D_dot, L_dot)`` that gradient is a polynomial in ``e`` of degree at most
+    with no step. Along ``(D, G) + e (D_dot, G_dot)`` that gradient is a polynomial in ``e`` of degree at most
     ``2 d - 1``, and its derivative at ``e = 0`` is taken by the central difference on the ``2 d`` points
     ``e = +-h, ..., +-d h``, which is exact for such a polynomial. So the result is right to rounding, with no
     truncation error.'''
-    D_dot, L_dot = core_directions
+    D_dot, G_dot = core_directions
+    G = _point(S, 'Kp')
     d, h = S.d, 1.0 / S.d
     stencil = [(-1.0) ** (k + 1) * math.factorial(d) ** 2 / (k * math.factorial(d - k) * math.factorial(d + k))
                for k in range(1, d + 1)]                        # f'(0) = sum_k stencil[k] (f(k h) - f(-k h)) / h
 
-    def gradient(e):                                            # of phi at (D, L) + e (D_dot, L_dot), block by block
+    def gradient(e):                                            # of phi at (D, G) + e (D_dot, G_dot), block by block
         tucker = [B + e * B_dot for B, B_dot in zip(S.D, D_dot)]
-        tt = [G + e * G_dot for G, G_dot in zip(S.L, L_dot)]
+        tt = [core + e * core_dot for core, core_dot in zip(G, G_dot)]
         V_blocks = [_objective(S, seed, _swap(tucker, i, _basis(S.D[i].shape, S.D[i])), tt) for i in range(d)]
-        H_blocks = [_objective(S, seed, tucker, _swap(tt, i, _basis(S.L[i].shape, S.L[i]))) for i in range(d)]
+        H_blocks = [_objective(S, seed, tucker, _swap(tt, i, _basis(G[i].shape, G[i]))) for i in range(d)]
         return V_blocks + H_blocks
 
     blocks = None
@@ -935,17 +968,17 @@ def _Kp_by_finite_differences(
 def _Kp_by_jax(
         S:                _Setting,
         seed:             typ.Any,          # of the type of z, stored flipped
-        core_directions:  typ.Tuple,        # (D_dot, L_dot)
+        core_directions:  typ.Tuple,        # (D_dot, G_dot)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],            # V_tilde_dot. len=d, elm_shape=(nDi,Ni)
-        typ.Tuple[NDArray, ...],            # H_tilde_dot. len=d, elm_shape=(rLi,nDi,rL(i+1))
+        typ.Tuple[NDArray, ...],            # H_tilde_dot. len=d, elm_shape=(rGi,nDi,rG(i+1))
 ]:
     '''``Kp`` by automatic differentiation: the derivative, along the direction, of the gradient of the dense
     objective. In jax, in the precision jax is set to.'''
-    D_dot, L_dot = core_directions
+    D_dot, G_dot = core_directions
     gradient = jax.grad(lambda cores: _objective(S, seed, cores[0], cores[1]))
-    cores = (tree_to_jax(S.D), tree_to_jax(S.L))
-    directions = (tree_to_jax(list(D_dot)), tree_to_jax(list(L_dot)))
+    cores = (tree_to_jax(S.D), tree_to_jax(_point(S, 'Kp')))
+    directions = (tree_to_jax(list(D_dot)), tree_to_jax(list(G_dot)))
     V_blocks, H_blocks = jax.jvp(gradient, (cores,), (directions,))[1]
     return tuple(V_blocks), tuple(H_blocks)
 
@@ -954,7 +987,7 @@ def _Kp(S: _Setting, seed: typ.Any, core_directions: typ.Tuple) -> typ.Tuple:
     '''``Kp``, by the route the arrays say, as everything in the library is dispatched: automatic differentiation
     where an array it reads is a jax array, finite differences where all are numpy (so a numpy result does not
     depend on whether jax is installed). The two agree to rounding.'''
-    if tree_contains_jax((S.D, S.L, S.ww, seed, core_directions)):
+    if tree_contains_jax((S.D, S.G, S.ww, seed, core_directions)):
         return _Kp_by_jax(S, seed, core_directions)
     return _Kp_by_finite_differences(S, seed, core_directions)
 
@@ -972,7 +1005,8 @@ def w(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1031,7 +1065,7 @@ def w(
     >>> print(w0.shape, w0[0].tolist())                                    # W + (N0,); sample 0 is at index 3
     (3, 4) [0.0, 0.0, 0.0, 1.0]
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _each(i, range(S.d), lambda i: S.ww[i], 'w')
 
 
@@ -1043,7 +1077,8 @@ def w_tilde(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1084,12 +1119,15 @@ def w_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> pp = [rng.standard_normal((7, n)) for n in N]                      # the direction the inputs move in
     >>> line = [np.stack([w, p]) for w, p in zip(ww, pp)]                  # the input jets: F_in = (2,)
     >>> y = [rng.standard_normal((3, 7, n)) for n in N]                    # the data: F + W + (Ni,), order (2,)
     >>> block = 0.5 + rng.random((3, 3))                                   # (d,) + F: one number per mode and slot
-    >>> args = dict(order=(2,), y=y, block_weight=block)
+    >>> args = dict(order=(2,), y=y, block_weight=block, centers=centers)
     >>> r1 = sdef.r('probe', frame, line, 1, **args)
     >>> w_tilde1 = sdef.w_tilde('probe', frame, line, 1, **args)
     >>> print(w_tilde1.shape)                                              # F + W + (N1,)
@@ -1110,12 +1148,16 @@ def w_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = rng.standard_normal(7)
-    >>> print(bool(np.allclose(sdef.w_tilde('apply', frame, ww, y=y), sdef.z('apply', frame, ww) - y)))
+    >>> print(bool(np.allclose(sdef.w_tilde('apply', frame, ww, y=y, centers=centers),
+    ...                        sdef.z('apply', frame, ww, centers=centers) - y)))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _per_mode(S, i, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'w_tilde'), 'w_tilde')
 
 
@@ -1132,7 +1174,8 @@ def xi(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1168,7 +1211,7 @@ def xi(
     >>> print(bool(np.allclose(xi1, np.einsum('io,Wo->Wi', D[1], ww[1]))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _each(i, range(S.d), lambda i: _taylor(S, _leaf(S.D[i], S.inputs[i]), S.leaf_sizes[i]), 'xi')
 
 
@@ -1180,7 +1223,8 @@ def mu(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1255,7 +1299,7 @@ def mu(
     >>> print(bool(np.allclose(mu2[0, 0], sdef.mu('probe', frame, ww, 2))), bool(np.allclose(mu2[1, 2], 0)))
     True True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _each(i, range(S.d + 1), lambda i: _taylor(S, _left_side(S.L, S.D, S.inputs, i)), 'mu')
 
 
@@ -1267,7 +1311,8 @@ def nu(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1305,7 +1350,7 @@ def nu(
     >>> print(bool(np.allclose(nu[1], np.einsum('aib,Wi,Wb->Wa', R[1], xi[1], nu[2]))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(S.R, S.D, S.inputs, i)), 'nu')
 
 
@@ -1317,7 +1362,8 @@ def eta(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1354,7 +1400,7 @@ def eta(
     >>> print(bool(np.allclose(eta1, np.einsum('Wa,aib,Wb->Wi', mu1, U[1], nu2))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
 
     def eta_at(i):
         return _taylor(S, _trunk(S.L[:i] + [S.U[i]] + S.R[i + 1:], S.D, S.inputs, i))
@@ -1369,23 +1415,25 @@ def nu_L(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
-) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L[i]. shape=F+W+(rLi,)
-    """``nu_L[i]``: the right of bond ``i``, in the ``L`` basis: as ``nu[i]`` with ``L`` cores in place of ``R`` cores.
-    It is the right side at the base point ``(D, L)``.
+) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L[i]. shape=F+W+(rGi,)
+    """``nu_L[i]``: the right of bond ``i`` at the base point: as ``nu[i]`` with the point's cores ``G`` in place of
+    ``R`` cores. In the ``L`` basis at bonds ``0 .. d-1``; at bond ``d`` in the ``R`` basis, the right leg of
+    ``G[d-1] = Hc[d-1]``. Needs ``centers``.
 
-    Recurrence: ``nu_L[i] = nu_term(L[i], xi[i], nu_L[i+1])``, from ``nu_L[d] = 1``.
+    Recurrence: ``nu_L[i] = nu_term(G[i], xi[i], nu_L[i+1])``, from ``nu_L[d] = 1``.
 
     Returns
     -------
     NDArray or tuple of NDArray
         One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_L[i]``. shape=F+W+(rLi,)
+        ``nu_L[i]``. shape=F+W+(rGi,)
 
     Examples
     --------
@@ -1398,16 +1446,20 @@ def nu_L(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> nu_L = sdef.nu_L('probe', frame, ww)
-    >>> print([n.shape for n in nu_L])                                     # W + (rLi,): the L basis, unlike nu
+    >>> nu_L = sdef.nu_L('probe', frame, ww, centers=centers)
+    >>> print([n.shape for n in nu_L])                                     # W + (rGi,): G's bonds, unlike nu
     [(7, 1), (7, 2), (7, 3), (7, 1)]
     >>> xi = sdef.xi('probe', frame, ww)
-    >>> print(bool(np.allclose(nu_L[1], np.einsum('aib,Wi,Wb->Wa', L[1], xi[1], nu_L[2]))))
+    >>> print(bool(np.allclose(nu_L[1], np.einsum('aib,Wi,Wb->Wa', G[1], xi[1], nu_L[2]))))
     True
     """
-    S = _setting(kind, frame, sample, order)
-    return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(S.L, S.D, S.inputs, i)), 'nu_L')
+    S = _setting(kind, frame, sample, order, centers)
+    G = _point(S, 'nu_L')
+    return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(G, S.D, S.inputs, i)), 'nu_L')
 
 
 def eta_D(
@@ -1418,18 +1470,18 @@ def eta_D(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D[i]. shape=F+W+(nDi,)
-    """``eta_D[i]``: the trunk above Tucker edge ``i``, in the ``D`` basis: as ``eta[i]`` with ``L[i]`` in place of
-    ``U[i]`` and ``L`` cores to the right, so every TT core is an ``L`` core. It is the trunk at the base point
-    ``(D, L)``, and the value is read off it: ``z[i] = z_term(eta_D[i], D[i])``.
+    """``eta_D[i]``: the trunk above Tucker edge ``i``, in the ``D`` basis, at the base point: every TT core is the
+    point's, ``G``. Contracted with ``D[i]`` it is the point probed at mode ``i``. Needs ``centers``.
 
-    Recurrence: ``eta_D[i] = eta_term(mu[i], L[i], nu_L[i+1])``.
+    Recurrence: ``eta_D[i] = eta_term(mu[i], G[i], nu_L[i+1])``.
 
     Returns
     -------
@@ -1448,18 +1500,23 @@ def eta_D(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> eta_D1 = sdef.eta_D('probe', frame, ww, 1)
+    >>> eta_D1 = sdef.eta_D('probe', frame, ww, 1, centers=centers)
     >>> print(eta_D1.shape)                                                # W + (nD1,)
     (7, 3)
-    >>> mu1, nu_L2 = sdef.mu('probe', frame, ww, 1), sdef.nu_L('probe', frame, ww, 2)
-    >>> print(bool(np.allclose(eta_D1, np.einsum('Wa,aib,Wb->Wi', mu1, L[1], nu_L2))))
+    >>> mu1, nu_L2 = sdef.mu('probe', frame, ww, 1), sdef.nu_L('probe', frame, ww, 2, centers=centers)
+    >>> print(bool(np.allclose(eta_D1, np.einsum('Wa,aib,Wb->Wi', mu1, G[1], nu_L2))))
     True
-    >>> print(bool(np.allclose(sdef.z('probe', frame, ww, 1), np.einsum('Wi,io->Wo', eta_D1, D[1]))))   # the value
+    >>> T = np.einsum('aib,bjc,ckd,io,jp,kq->opq', G[0], G[1], G[2], D[0], D[1], D[2])     # the base point, dense
+    >>> print(bool(np.allclose(np.einsum('Wi,io->Wo', eta_D1, D[1]), np.einsum('opq,Wo,Wq->Wp', T, ww[0], ww[2]))))
     True
     """
-    S = _setting(kind, frame, sample, order)
-    return _each(i, range(S.d), lambda i: _taylor(S, _trunk(S.L, S.D, S.inputs, i)), 'eta_D')
+    S = _setting(kind, frame, sample, order, centers)
+    G = _point(S, 'eta_D')
+    return _each(i, range(S.d), lambda i: _taylor(S, _trunk(G, S.D, S.inputs, i)), 'eta_D')
 
 
 ######################################################################
@@ -1475,7 +1532,8 @@ def xi_U_dot(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1513,7 +1571,7 @@ def xi_U_dot(
     >>> print(bool(np.allclose(xi_U_dot1, np.einsum('io,Wo->Wi', V[1], ww[1]))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     V, H = _need(variations, 'xi_U_dot', 'variations (V, H)')
     return _each(i, range(S.d), lambda i: _taylor(S, _leaf(V[i], S.inputs[i]), S.leaf_sizes[i]), 'xi_U_dot')
 
@@ -1526,7 +1584,8 @@ def mu_R_dot(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1572,7 +1631,7 @@ def mu_R_dot(
     >>> print(bool(np.all(mu_R_dot[0] == 0)), bool(np.allclose(mu_R_dot[2], step)))
     True True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     _need(variations, 'mu_R_dot', 'variations (V, H)')
 
     def mu_R_dot_at(i):
@@ -1590,32 +1649,34 @@ def nu_L_dot(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
-) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_dot[i]. shape=F+W+(rLi,)
+) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_dot[i]. shape=F+W+(rLi,) or (rGi,)
     """``nu_L_dot[i]``: the right of bond ``i`` with the direction at one of the sites ``i .. d-1``, summed over the
-    sites, in the ``L`` basis. Needs ``variations`` or ``core_directions``.
+    sites. Needs ``variations``, or ``core_directions`` and ``centers``.
 
-    One name for both forms of the direction. With ``variations`` it is the frame's form: at its site ``j`` the
-    direction is ``H[j]`` over ``D[j]``, or ``U[j]`` over ``V[j]``, with ``L`` cores before it and ``R`` cores after
-    it. With ``core_directions`` it is the raw form: ``L_dot[j]`` over ``D[j]``, or ``L[j]`` over ``D_dot[j]``, every
-    other core an ``L`` core. With both given it is the raw form, the one ``Kp`` reads. The two are the same array
-    when ``(D_dot, L_dot)`` is the lift of ``(V, H)``.
+    One name for both forms of the direction. With ``variations`` it is the frame's form, in the ``L`` basis: at its
+    site ``j`` the direction is ``H[j]`` over ``D[j]``, or ``U[j]`` over ``V[j]``, with ``L`` cores before it and ``R``
+    cores after it. With ``core_directions`` it is the raw form, in the basis of the point's cores ``G`` (bond ``d``
+    in ``R``): ``G_dot[j]`` over ``D[j]``, or ``G[j]`` over ``D_dot[j]``, every other core a ``G`` core. With both
+    given it is the raw form, the one ``Kp`` reads. Away from bond ``d`` the two are the same array when
+    ``(D_dot, G_dot)`` is the lift of ``(V, H)``.
 
     Recurrence, the frame's form: ``nu_L_dot[i] = nu_term(L[i], xi[i], nu_L_dot[i+1])
     + nu_term(H[i], xi[i], nu[i+1]) + nu_term(U[i], xi_U_dot[i], nu[i+1])``. The raw form:
-    ``nu_term(L[i], xi[i], nu_L_dot[i+1]) + nu_term(L_dot[i], xi[i], nu_L[i+1]) + nu_term(L[i], xi_dot[i], nu_L[i+1])``.
+    ``nu_term(G[i], xi[i], nu_L_dot[i+1]) + nu_term(G_dot[i], xi[i], nu_L[i+1]) + nu_term(G[i], xi_dot[i], nu_L[i+1])``.
     Both from ``nu_L_dot[d] = 0``.
 
     Returns
     -------
     NDArray or tuple of NDArray
         One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_L_dot[i]``. shape=F+W+(rLi,)
+        ``nu_L_dot[i]``. shape=F+W+(rLi,) in the frame's form, F+W+(rGi,) in the raw form
 
     Examples
     --------
@@ -1654,14 +1715,17 @@ def nu_L_dot(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
-    >>> nu_L_dot = sdef.nu_L_dot('probe', frame, ww, core_directions=(D_dot, L_dot))
-    >>> nu_L, xi = sdef.nu_L('probe', frame, ww), sdef.xi('probe', frame, ww)
-    >>> xi_dot = sdef.xi_dot('probe', frame, ww, core_directions=(D_dot, L_dot))
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
+    >>> nu_L_dot = sdef.nu_L_dot('probe', frame, ww, core_directions=(D_dot, G_dot), centers=centers)
+    >>> nu_L, xi = sdef.nu_L('probe', frame, ww, centers=centers), sdef.xi('probe', frame, ww)
+    >>> xi_dot = sdef.xi_dot('probe', frame, ww, core_directions=(D_dot, G_dot))
     >>> nu_term = lambda G, xi, nu: np.einsum('aib,Wi,Wb->Wa', G, xi, nu)
-    >>> step = nu_term(L[1], xi[1], nu_L_dot[2]) + nu_term(L_dot[1], xi[1], nu_L[2]) + nu_term(L[1], xi_dot[1], nu_L[2])
+    >>> step = nu_term(G[1], xi[1], nu_L_dot[2]) + nu_term(G_dot[1], xi[1], nu_L[2]) + nu_term(G[1], xi_dot[1], nu_L[2])
     >>> print(bool(np.allclose(nu_L_dot[1], step)))
     True
 
@@ -1682,12 +1746,13 @@ def nu_L_dot(
         ...
     ValueError
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
 
     def nu_L_dot_at(i):
         places = _either_form(S, variations, core_directions, range(i, S.d), range(i, S.d), 'nu_L_dot')
         terms = [_right_side(tt, tucker, S.inputs, i) for tt, tucker in places]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.L, i))))
+        tt = S.L if core_directions is None else _point(S, 'nu_L_dot')     # the basis of bond d: L, or G's (R)
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(tt, i))))
     return _each(i, range(S.d + 1), nu_L_dot_at, 'nu_L_dot')
 
 
@@ -1699,7 +1764,8 @@ def eta_D_dot(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1711,13 +1777,13 @@ def eta_D_dot(
 
     One name for both forms of the direction, chosen as for :py:func:`nu_L_dot`. In the frame's form the direction
     at site ``i`` itself can only be ``H[i]`` (the leaf of site ``i`` is not in the trunk); at another site it is
-    ``H``, or ``U`` over ``V``. In the raw form it can only be ``L_dot[i]`` at site ``i``. The direction's output is
+    ``H``, or ``U`` over ``V``. In the raw form it can only be ``G_dot[i]`` at site ``i``. The direction's output is
     read off it: ``Jp[i] = z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])``.
 
     Recurrence, the frame's form: ``eta_D_dot[i] = eta_term(mu_R_dot[i], R[i], nu[i+1])
     + eta_term(mu[i], H[i], nu[i+1]) + eta_term(mu[i], L[i], nu_L_dot[i+1])``. The raw form:
-    ``eta_term(mu_dot[i], L[i], nu_L[i+1]) + eta_term(mu[i], L_dot[i], nu_L[i+1])
-    + eta_term(mu[i], L[i], nu_L_dot[i+1])``.
+    ``eta_term(mu_dot[i], G[i], nu_L[i+1]) + eta_term(mu[i], G_dot[i], nu_L[i+1])
+    + eta_term(mu[i], G[i], nu_L_dot[i+1])``.
 
     Returns
     -------
@@ -1755,7 +1821,7 @@ def eta_D_dot(
     >>> print(bool(np.allclose(sdef.Jp('probe', frame, ww, 1, **p), Jp1)))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
 
     def eta_D_dot_at(i):
         places = _either_form(S, variations, core_directions, range(S.d), _others(S.d, i), 'eta_D_dot')
@@ -1765,7 +1831,7 @@ def eta_D_dot(
 
 
 ##########################################################################
-########    Dot: the raw form of the direction, (D_dot, L_dot)    ########
+########    Dot: the raw form of the direction, (D_dot, G_dot)    ########
 ##########################################################################
 
 
@@ -1777,7 +1843,8 @@ def xi_dot(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1815,8 +1882,8 @@ def xi_dot(
     >>> print(bool(np.allclose(xi_dot1, np.einsum('io,Wo->Wi', D_dot[1], ww[1]))))
     True
     """
-    S = _setting(kind, frame, sample, order)
-    D_dot, L_dot = _need(core_directions, 'xi_dot', 'core_directions (D_dot, L_dot)')
+    S = _setting(kind, frame, sample, order, centers)
+    D_dot, _ = _need(core_directions, 'xi_dot', 'core_directions (D_dot, G_dot)')
     return _each(i, range(S.d), lambda i: _taylor(S, _leaf(D_dot[i], S.inputs[i]), S.leaf_sizes[i]), 'xi_dot')
 
 
@@ -1828,27 +1895,28 @@ def mu_dot(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
-) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_dot[i]. shape=F+W+(rLi,)
+) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_dot[i]. shape=F+W+(rGi,)
     """``mu_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1``, summed over the
-    sites, in the ``L`` basis. Needs ``core_directions``.
+    sites, in the basis of the point's cores ``G`` (bond ``d`` in ``R``). Needs ``core_directions`` and ``centers``.
 
-    At its site ``j`` the direction is ``L_dot[j]`` over ``D[j]``, or ``L[j]`` over ``D_dot[j]``; every other TT core
-    is an ``L`` core. It is the derivative of ``mu[i]`` along ``(D_dot, L_dot)``.
+    At its site ``j`` the direction is ``G_dot[j]`` over ``D[j]``, or ``G[j]`` over ``D_dot[j]``; every other TT core
+    is a ``G`` core. It is the derivative of the point's left side at bond ``i`` along ``(D_dot, G_dot)``.
 
-    Recurrence: ``mu_dot[i+1] = mu_term(mu_dot[i], L[i], xi[i]) + mu_term(mu[i], L_dot[i], xi[i])
-    + mu_term(mu[i], L[i], xi_dot[i])``, from ``mu_dot[0] = 0``.
+    Recurrence: ``mu_dot[i+1] = mu_term(mu_dot[i], G[i], xi[i]) + mu_term(mu[i], G_dot[i], xi[i])
+    + mu_term(mu[i], G[i], xi_dot[i])``, from ``mu_dot[0] = 0``.
 
     Returns
     -------
     NDArray or tuple of NDArray
         One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``mu_dot[i]``. shape=F+W+(rLi,)
+        ``mu_dot[i]``. shape=F+W+(rGi,)
 
     Examples
     --------
@@ -1863,31 +1931,34 @@ def mu_dot(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
-    >>> mu_dot = sdef.mu_dot('probe', frame, ww, core_directions=(D_dot, L_dot))
-    >>> print([m.shape for m in mu_dot])                                   # W + (rLi,)
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
+    >>> mu_dot = sdef.mu_dot('probe', frame, ww, core_directions=(D_dot, G_dot), centers=centers)
+    >>> print([m.shape for m in mu_dot])                                   # W + (rGi,)
     [(7, 1), (7, 2), (7, 3), (7, 1)]
     >>> mu, xi = sdef.mu('probe', frame, ww), sdef.xi('probe', frame, ww)
-    >>> xi_dot = sdef.xi_dot('probe', frame, ww, core_directions=(D_dot, L_dot))
+    >>> xi_dot = sdef.xi_dot('probe', frame, ww, core_directions=(D_dot, G_dot))
     >>> mu_term = lambda mu, G, xi: np.einsum('Wa,aib,Wi->Wb', mu, G, xi)
-    >>> step = mu_term(mu_dot[1], L[1], xi[1]) + mu_term(mu[1], L_dot[1], xi[1]) + mu_term(mu[1], L[1], xi_dot[1])
+    >>> step = mu_term(mu_dot[1], G[1], xi[1]) + mu_term(mu[1], G_dot[1], xi[1]) + mu_term(mu[1], G[1], xi_dot[1])
     >>> print(bool(np.allclose(mu_dot[2], step)))
     True
-    >>> moved = lambda e: ([B + e * B_dot for B, B_dot in zip(D, D_dot)], U,
-    ...                    [G + e * G_dot for G, G_dot in zip(L, L_dot)], R)
-    >>> difference = (sdef.mu('probe', moved(1e-5), ww, 3) - sdef.mu('probe', moved(-1e-5), ww, 3)) / 2e-5
+    >>> plus, minus = ([X + e * X_dot for X, X_dot in zip(D + G, D_dot + G_dot)] for e in (1e-5, -1e-5))  # (D, G) moved
+    >>> left = lambda cores: sdef.mu('probe', (cores[:3],) + (cores[3:],) * 3, ww, 3)  # of the point (B, G, G, G)
+    >>> difference = (left(plus) - left(minus)) / 2e-5
     >>> print(bool(np.allclose(mu_dot[3], difference)))
     True
     """
-    S = _setting(kind, frame, sample, order)
-    _need(core_directions, 'mu_dot', 'core_directions (D_dot, L_dot)')
+    S = _setting(kind, frame, sample, order, centers)
+    _need(core_directions, 'mu_dot', 'core_directions (D_dot, G_dot)')
 
     def mu_dot_at(i):
         places = _raw_form(S, core_directions, range(i), range(i))
         terms = [_left_side(tt, tucker, S.inputs, i) for tt, tucker in places]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.L, i))))
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'mu_dot'), i))))
     return _each(i, range(S.d + 1), mu_dot_at, 'mu_dot')
 
 
@@ -1904,7 +1975,8 @@ def xi_tilde(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -1940,9 +2012,12 @@ def xi_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3))                 # the seed of z - y; one weight per mode
+    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> xi_tilde1 = sdef.xi_tilde('probe', frame, ww, 1, **seed)
     >>> print(xi_tilde1.shape)                                             # W + (nD1,)
     (7, 3)
@@ -1950,7 +2025,7 @@ def xi_tilde(
     >>> print(bool(np.allclose(xi_tilde1, np.einsum('io,Wo->Wi', D[1], w_tilde1))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'xi_tilde'))
 
     def xi_tilde_at(i):
@@ -1968,7 +2043,8 @@ def mu_tilde(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2006,9 +2082,12 @@ def mu_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3))                 # the seed of z - y; one weight per mode
+    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> mu_tilde = sdef.mu_tilde('probe', frame, ww, **seed)
     >>> print([m.shape for m in mu_tilde])                                 # W + (rLi,)
     [(7, 1), (7, 2), (7, 3), (7, 1)]
@@ -2020,7 +2099,7 @@ def mu_tilde(
     >>> print(bool(np.allclose(mu_tilde[2], mu_term(mu_tilde[1], L[1], xi[1]) + mu_term(mu[1], L[1], xi_tilde[1]))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'mu_tilde'))
 
     def mu_tilde_at(i):
@@ -2038,7 +2117,8 @@ def nu_tilde(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2076,9 +2156,12 @@ def nu_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3))                 # the seed of z - y; one weight per mode
+    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> nu_tilde = sdef.nu_tilde('probe', frame, ww, **seed)
     >>> print([n.shape for n in nu_tilde])                                 # W + (rRi,)
     [(7, 1), (7, 3), (7, 2), (7, 1)]
@@ -2107,7 +2190,7 @@ def nu_tilde(
     >>> print(bool(np.allclose(nu_tilde1, c[:, None] * sdef.nu('apply', frame, ww, 1))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'nu_tilde'))
 
     def nu_tilde_at(i):
@@ -2125,7 +2208,8 @@ def eta_tilde(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2160,9 +2244,12 @@ def eta_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3))                 # the seed of z - y; one weight per mode
+    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> eta_tilde1 = sdef.eta_tilde('probe', frame, ww, 1, **seed)
     >>> print(eta_tilde1.shape)                                            # W + (nU1,)
     (7, 2)
@@ -2173,7 +2260,7 @@ def eta_tilde(
     >>> print(bool(np.allclose(eta_tilde1, eta_term(mu_tilde1, U[1], nu2) + eta_term(mu1, U[1], nu_tilde2))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'eta_tilde'))
 
     def eta_tilde_at(i):
@@ -2186,35 +2273,36 @@ def eta_tilde(
 
 def nu_L_tilde(
         kind:             str,                               # 'probe' | 'apply' | 'entries'
-        frame:            typ.Tuple,                         # (D, U, L, R), each len=d
+        frame:            typ.Tuple,                         # (D, U, G, R), each len=d
         sample:           typ.Any,                           # ww (input jets, F_in_i+W+(Ni,)) | index (entries)
         i:                typ.Optional[int] = None,          # the bond, 0 .. d; None = every bond
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
-) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_tilde[i]. shape=F+W+(rLi,)
-    """``nu_L_tilde[i]``: ``nu_L[i]`` with the seed put in, in the ``L`` basis: as ``nu_tilde[i]`` with ``L`` cores in
-    place of ``R`` cores. Needs ``y`` or ``w_tilde``.
+) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_tilde[i]. shape=F+W+(rGi,)
+    """``nu_L_tilde[i]``: ``nu_L[i]`` with the seed put in, in the basis of the point's cores ``G``: as ``nu_tilde[i]``
+    with ``G`` cores in place of ``R`` cores. Needs ``centers``, and ``y`` or ``w_tilde``.
 
-    It is the seeded right side at the base point ``(D, L)``, which ``Kp`` reads. For ``'probe'`` the seed takes
+    It is the seeded right side at the base point ``(D, G)``, which ``Kp`` reads. For ``'probe'`` the seed takes
     the place of one of the inputs ``i .. d-1``, summed over them; for ``'apply'`` and ``'entries'`` it is the seed
     times ``nu_L[i]``.
 
-    Recurrence, probe: ``nu_L_tilde[i] = nu_term(L[i], xi[i], nu_L_tilde[i+1])
-    + nu_term(L[i], xi_tilde[i], nu_L[i+1])``, from ``nu_L_tilde[d] = 0``. Apply and entries: the first term only,
+    Recurrence, probe: ``nu_L_tilde[i] = nu_term(G[i], xi[i], nu_L_tilde[i+1])
+    + nu_term(G[i], xi_tilde[i], nu_L[i+1])``, from ``nu_L_tilde[d] = 0``. Apply and entries: the first term only,
     from ``nu_L_tilde[d] = w_tilde`` times the ones.
 
     Returns
     -------
     NDArray or tuple of NDArray
         One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_L_tilde[i]``. shape=F+W+(rLi,)
+        ``nu_L_tilde[i]``. shape=F+W+(rGi,)
 
     Examples
     --------
@@ -2227,38 +2315,44 @@ def nu_L_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3))                 # the seed of z - y; one weight per mode
+    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> nu_L_tilde = sdef.nu_L_tilde('probe', frame, ww, **seed)
-    >>> print([n.shape for n in nu_L_tilde])                               # W + (rLi,)
+    >>> print([n.shape for n in nu_L_tilde])                               # W + (rGi,)
     [(7, 1), (7, 2), (7, 3), (7, 1)]
-    >>> nu_L, xi = sdef.nu_L('probe', frame, ww), sdef.xi('probe', frame, ww)
+    >>> nu_L, xi = sdef.nu_L('probe', frame, ww, centers=centers), sdef.xi('probe', frame, ww)
     >>> xi_tilde = sdef.xi_tilde('probe', frame, ww, **seed)
     >>> nu_term = lambda G, xi, nu: np.einsum('aib,Wi,Wb->Wa', G, xi, nu)
-    >>> step = nu_term(L[1], xi[1], nu_L_tilde[2]) + nu_term(L[1], xi_tilde[1], nu_L[2])
+    >>> step = nu_term(G[1], xi[1], nu_L_tilde[2]) + nu_term(G[1], xi_tilde[1], nu_L[2])
     >>> print(bool(np.allclose(nu_L_tilde[1], step)))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'nu_L_tilde'))
 
+    G = _point(S, 'nu_L_tilde')
+
     def nu_L_tilde_at(i):
-        terms = [_times(_right_side(S.L, S.D, inputs, i), factor)
+        terms = [_times(_right_side(G, S.D, inputs, i), factor)
                  for inputs, factor in _seeded(S, seed_M, range(i, S.d), True)]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.L, i))))
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(G, i))))
     return _each(i, range(S.d + 1), nu_L_tilde_at, 'nu_L_tilde')
 
 
 def eta_D_tilde(
         kind:             str,                               # 'probe' | 'apply' | 'entries'
-        frame:            typ.Tuple,                         # (D, U, L, R), each len=d
+        frame:            typ.Tuple,                         # (D, U, G, R), each len=d
         sample:           typ.Any,                           # ww (input jets, F_in_i+W+(Ni,)) | index (entries)
         i:                typ.Optional[int] = None,          # the site, 0 .. d-1; None = every site
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2266,14 +2360,14 @@ def eta_D_tilde(
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D_tilde[i]. shape=F+W+(nDi,)
     """``eta_D_tilde[i]``: ``eta_D[i]`` with the seed put in, in the ``D`` basis: as ``eta_tilde[i]`` with every TT
-    core an ``L`` core. Needs ``y`` or ``w_tilde``.
+    core a ``G`` core. Needs ``centers``, and ``y`` or ``w_tilde``.
 
-    It is the seeded trunk at the base point ``(D, L)``: what the gradient reads on the corewise frame
+    It is the seeded trunk at the base point ``(D, G)``: what the gradient reads on the corewise frame
     ``(B, G, G, G)``, where it is the same array as ``eta_tilde``. For ``'probe'`` the seed takes the place of one
     input other than input ``i``, summed over them; for ``'apply'`` and ``'entries'`` it is the seed times
     ``eta_D[i]``.
 
-    Recurrence, every kind: ``eta_D_tilde[i] = eta_term(mu_tilde[i], L[i], nu_L[i+1]) + eta_term(mu[i], L[i],
+    Recurrence, every kind: ``eta_D_tilde[i] = eta_term(mu_tilde[i], G[i], nu_L[i+1]) + eta_term(mu[i], G[i],
     nu_L_tilde[i+1])``; for apply and entries the first term is zero.
 
     Returns
@@ -2293,28 +2387,33 @@ def eta_D_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3))                 # the seed of z - y; one weight per mode
+    >>> seed = dict(y=y, block_weight=0.5 + rng.random(3), centers=centers)   # the seed of z - y; a weight per mode
     >>> eta_D_tilde1 = sdef.eta_D_tilde('probe', frame, ww, 1, **seed)
     >>> print(eta_D_tilde1.shape)                                          # W + (nD1,)
     (7, 3)
-    >>> mu1, nu_L2 = sdef.mu('probe', frame, ww, 1), sdef.nu_L('probe', frame, ww, 2)
+    >>> mu1, nu_L2 = sdef.mu('probe', frame, ww, 1), sdef.nu_L('probe', frame, ww, 2, centers=centers)
     >>> mu_tilde1 = sdef.mu_tilde('probe', frame, ww, 1, **seed)
     >>> nu_L_tilde2 = sdef.nu_L_tilde('probe', frame, ww, 2, **seed)
     >>> eta_term = lambda mu, G, nu: np.einsum('Wa,aib,Wb->Wi', mu, G, nu)
-    >>> print(bool(np.allclose(eta_D_tilde1, eta_term(mu_tilde1, L[1], nu_L2) + eta_term(mu1, L[1], nu_L_tilde2))))
+    >>> print(bool(np.allclose(eta_D_tilde1, eta_term(mu_tilde1, G[1], nu_L2) + eta_term(mu1, G[1], nu_L_tilde2))))
     True
-    >>> corewise = (D, L, L, L)                                            # one basis on each edge
-    >>> print(bool(np.allclose(sdef.eta_tilde('probe', corewise, ww, 1, **seed),
-    ...                        sdef.eta_D_tilde('probe', corewise, ww, 1, **seed))))
+    >>> corewise, at_point = (D, L, L, L), dict(seed, centers=(D, L))       # the point (D, L): one basis on each edge
+    >>> print(bool(np.allclose(sdef.eta_tilde('probe', corewise, ww, 1, **at_point),
+    ...                        sdef.eta_D_tilde('probe', corewise, ww, 1, **at_point))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'eta_D_tilde'))
 
+    G = _point(S, 'eta_D_tilde')
+
     def eta_D_tilde_at(i):
-        terms = [_times(_trunk(S.L, S.D, inputs, i), factor)
+        terms = [_times(_trunk(G, S.D, inputs, i), factor)
                  for inputs, factor in _seeded(S, seed_M, _others(S.d, i), True)]
         return _taylor(S, _sum(terms, _zeros(S, S.D[i].shape[0])))
     return _each(i, range(S.d), eta_D_tilde_at, 'eta_D_tilde')
@@ -2327,13 +2426,14 @@ def eta_D_tilde(
 
 def xi_tilde_dot(
         kind:             str,                               # 'probe' | 'apply' | 'entries'
-        frame:            typ.Tuple,                         # (D, U, L, R), each len=d
+        frame:            typ.Tuple,                         # (D, U, G, R), each len=d
         sample:           typ.Any,                           # ww (input jets, F_in_i+W+(Ni,)) | index (entries)
         i:                typ.Optional[int] = None,          # the site, 0 .. d-1; None = every site
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2345,7 +2445,7 @@ def xi_tilde_dot(
 
     That is the probe kind. Recurrence: ``xi_tilde_dot[i] = xi_term(D_dot[i], w_tilde[i])``. Zero for ``'apply'``
     and ``'entries'``, whose seed is not at an input. For every kind it is the derivative of ``xi_tilde[i]`` along
-    ``(D_dot, L_dot)`` with the seed held fixed.
+    ``(D_dot, G_dot)`` with the seed held fixed.
 
     Returns
     -------
@@ -2364,20 +2464,23 @@ def xi_tilde_dot(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> both = dict(core_directions=(D_dot, L_dot), y=y)                   # the raw direction; the seed of the residual
+    >>> both = dict(core_directions=(D_dot, G_dot), y=y, centers=centers)  # the raw direction; the residual's seed
     >>> xi_tilde_dot1 = sdef.xi_tilde_dot('probe', frame, ww, 1, **both)
     >>> print(xi_tilde_dot1.shape)                                         # W + (nD1,)
     (7, 3)
-    >>> w_tilde1 = sdef.w_tilde('probe', frame, ww, 1, y=y)
+    >>> w_tilde1 = sdef.w_tilde('probe', frame, ww, 1, y=y, centers=centers)
     >>> print(bool(np.allclose(xi_tilde_dot1, np.einsum('io,Wo->Wi', D_dot[1], w_tilde1))))
     True
     """
-    S = _setting(kind, frame, sample, order)
-    D_dot, L_dot = _need(core_directions, 'xi_tilde_dot', 'core_directions (D_dot, L_dot)')
+    S = _setting(kind, frame, sample, order, centers)
+    D_dot, G_dot = _need(core_directions, 'xi_tilde_dot', 'core_directions (D_dot, G_dot)')
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'xi_tilde_dot'))
 
     def xi_tilde_dot_at(i):
@@ -2389,38 +2492,39 @@ def xi_tilde_dot(
 
 def mu_tilde_dot(
         kind:             str,                               # 'probe' | 'apply' | 'entries'
-        frame:            typ.Tuple,                         # (D, U, L, R), each len=d
+        frame:            typ.Tuple,                         # (D, U, G, R), each len=d
         sample:           typ.Any,                           # ww (input jets, F_in_i+W+(Ni,)) | index (entries)
         i:                typ.Optional[int] = None,          # the bond, 0 .. d; None = every bond
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
-) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_tilde_dot[i]. shape=F+W+(rLi,)
+) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_tilde_dot[i]. shape=F+W+(rGi,)
     """``mu_tilde_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1`` and the
-    seed in place of one of the inputs ``0 .. i-1``, summed over both. In the ``L`` basis. Needs
-    ``core_directions``, and ``y`` or ``w_tilde``.
+    seed in place of one of the inputs ``0 .. i-1``, summed over both. In the basis of the point's cores ``G``. Needs
+    ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
 
-    That is the probe kind. The two may be at the same site: ``L_dot[j]`` over a ``D[j]`` that is applied to the
-    seed, or ``L[j]`` over ``D_dot[j]`` applied to the seed. Zero for ``'apply'`` and ``'entries'``, whose seed no
-    left side reaches. For every kind it is the derivative of ``mu_tilde[i]`` along ``(D_dot, L_dot)`` with the seed
-    held fixed.
+    That is the probe kind. The two may be at the same site: ``G_dot[j]`` over a ``D[j]`` that is applied to the
+    seed, or ``G[j]`` over ``D_dot[j]`` applied to the seed. Zero for ``'apply'`` and ``'entries'``, whose seed no
+    left side reaches. For every kind it is the derivative of the point's seeded left side (``mu_tilde[i]`` for
+    ``i < d``) along ``(D_dot, G_dot)`` with the seed held fixed.
 
     Recurrence, six terms, every kind (all zero for apply and entries): ``mu_tilde_dot[i+1]`` is the sum of
-    ``mu_term`` of ``(mu_tilde_dot, L, xi)``, ``(mu_dot, L, xi_tilde)``, ``(mu_tilde, L, xi_dot)``,
-    ``(mu, L, xi_tilde_dot)``, ``(mu_tilde, L_dot, xi)`` and ``(mu, L_dot, xi_tilde)`` at site ``i``, from
+    ``mu_term`` of ``(mu_tilde_dot, G, xi)``, ``(mu_dot, G, xi_tilde)``, ``(mu_tilde, G, xi_dot)``,
+    ``(mu, G, xi_tilde_dot)``, ``(mu_tilde, G_dot, xi)`` and ``(mu, G_dot, xi_tilde)`` at site ``i``, from
     ``mu_tilde_dot[0] = 0``.
 
     Returns
     -------
     NDArray or tuple of NDArray
         One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``mu_tilde_dot[i]``. shape=F+W+(rLi,)
+        ``mu_tilde_dot[i]``. shape=F+W+(rGi,)
 
     Examples
     --------
@@ -2435,68 +2539,73 @@ def mu_tilde_dot(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> both = dict(core_directions=(D_dot, L_dot), y=y)                   # the raw direction; the seed of the residual
+    >>> both = dict(core_directions=(D_dot, G_dot), y=y, centers=centers)  # the raw direction; the residual's seed
     >>> get = lambda name: getattr(sdef, name)('probe', frame, ww, **both)
     >>> mu, mu_dot, mu_tilde, mu_tilde_dot = get('mu'), get('mu_dot'), get('mu_tilde'), get('mu_tilde_dot')
     >>> xi, xi_dot, xi_tilde, xi_tilde_dot = get('xi'), get('xi_dot'), get('xi_tilde'), get('xi_tilde_dot')
-    >>> print([m.shape for m in mu_tilde_dot])                             # W + (rLi,)
+    >>> print([m.shape for m in mu_tilde_dot])                             # W + (rGi,)
     [(7, 1), (7, 2), (7, 3), (7, 1)]
     >>> mu_term = lambda mu, G, xi: np.einsum('Wa,aib,Wi->Wb', mu, G, xi)
-    >>> step = (mu_term(mu_tilde_dot[1], L[1], xi[1]) + mu_term(mu_dot[1], L[1], xi_tilde[1])
-    ...         + mu_term(mu_tilde[1], L[1], xi_dot[1]) + mu_term(mu[1], L[1], xi_tilde_dot[1])
-    ...         + mu_term(mu_tilde[1], L_dot[1], xi[1]) + mu_term(mu[1], L_dot[1], xi_tilde[1]))
+    >>> step = (mu_term(mu_tilde_dot[1], G[1], xi[1]) + mu_term(mu_dot[1], G[1], xi_tilde[1])
+    ...         + mu_term(mu_tilde[1], G[1], xi_dot[1]) + mu_term(mu[1], G[1], xi_tilde_dot[1])
+    ...         + mu_term(mu_tilde[1], G_dot[1], xi[1]) + mu_term(mu[1], G_dot[1], xi_tilde[1]))
     >>> print(bool(np.all(mu_tilde_dot[0] == 0)), bool(np.allclose(mu_tilde_dot[2], step)))
     True True
     """
-    S = _setting(kind, frame, sample, order)
-    _need(core_directions, 'mu_tilde_dot', 'core_directions (D_dot, L_dot)')
+    S = _setting(kind, frame, sample, order, centers)
+    _need(core_directions, 'mu_tilde_dot', 'core_directions (D_dot, G_dot)')
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'mu_tilde_dot'))
 
     def mu_tilde_dot_at(i):
         terms = [_times(_left_side(tt, tucker, inputs, i), factor)
                  for tt, tucker in _raw_form(S, core_directions, range(i), range(i))
                  for inputs, factor in _seeded(S, seed_M, range(i), False)]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.L, i))))
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'mu_tilde_dot'), i))))
     return _each(i, range(S.d + 1), mu_tilde_dot_at, 'mu_tilde_dot')
 
 
 def nu_L_tilde_dot(
         kind:             str,                               # 'probe' | 'apply' | 'entries'
-        frame:            typ.Tuple,                         # (D, U, L, R), each len=d
+        frame:            typ.Tuple,                         # (D, U, G, R), each len=d
         sample:           typ.Any,                           # ww (input jets, F_in_i+W+(Ni,)) | index (entries)
         i:                typ.Optional[int] = None,          # the bond, 0 .. d; None = every bond
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
-) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_tilde_dot[i]. shape=F+W+(rLi,)
+) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_tilde_dot[i]. shape=F+W+(rGi,)
     """``nu_L_tilde_dot[i]``: the right of bond ``i`` with the raw direction at one of the sites ``i .. d-1`` and the
-    seed put in, summed over both. In the ``L`` basis. Needs ``core_directions``, and ``y`` or ``w_tilde``.
+    seed put in, summed over both. In the basis of the point's cores ``G``. Needs ``core_directions``, ``centers``,
+    and ``y`` or ``w_tilde``.
 
     For ``'probe'`` the seed takes the place of one of the inputs ``i .. d-1``, which may be at the site of the
     direction. For ``'apply'`` and ``'entries'`` it multiplies the ones at bond ``d``, so this is the seed times
     ``nu_L_dot[i]`` in its raw form. For every kind it is the derivative of ``nu_L_tilde[i]`` along
-    ``(D_dot, L_dot)`` with the seed held fixed.
+    ``(D_dot, G_dot)`` with the seed held fixed.
 
     Recurrence, six terms, every kind: ``nu_L_tilde_dot[i]`` is the sum of ``nu_term`` of
-    ``(L, xi, nu_L_tilde_dot)``, ``(L, xi_tilde, nu_L_dot)``, ``(L, xi_dot, nu_L_tilde)``,
-    ``(L, xi_tilde_dot, nu_L)``, ``(L_dot, xi, nu_L_tilde)`` and ``(L_dot, xi_tilde, nu_L)`` at site ``i``, from
+    ``(G, xi, nu_L_tilde_dot)``, ``(G, xi_tilde, nu_L_dot)``, ``(G, xi_dot, nu_L_tilde)``,
+    ``(G, xi_tilde_dot, nu_L)``, ``(G_dot, xi, nu_L_tilde)`` and ``(G_dot, xi_tilde, nu_L)`` at site ``i``, from
     ``nu_L_tilde_dot[d] = 0``. For apply and entries the three terms with ``xi_tilde`` or ``xi_tilde_dot`` are zero.
 
     Returns
     -------
     NDArray or tuple of NDArray
         One array; with ``i`` None, a tuple of ``d + 1`` of them.
-        ``nu_L_tilde_dot[i]``. shape=F+W+(rLi,)
+        ``nu_L_tilde_dot[i]``. shape=F+W+(rGi,)
 
     Examples
     --------
@@ -2511,44 +2620,48 @@ def nu_L_tilde_dot(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> both = dict(core_directions=(D_dot, L_dot), y=y)                   # the raw direction; the seed of the residual
+    >>> both = dict(core_directions=(D_dot, G_dot), y=y, centers=centers)  # the raw direction; the residual's seed
     >>> get = lambda name: getattr(sdef, name)('probe', frame, ww, **both)
     >>> nu, nu_dot, nu_tilde, nu_tilde_dot = get('nu_L'), get('nu_L_dot'), get('nu_L_tilde'), get('nu_L_tilde_dot')
     >>> xi, xi_dot, xi_tilde, xi_tilde_dot = get('xi'), get('xi_dot'), get('xi_tilde'), get('xi_tilde_dot')
-    >>> print([n.shape for n in nu_tilde_dot])                             # W + (rLi,)
+    >>> print([n.shape for n in nu_tilde_dot])                             # W + (rGi,)
     [(7, 1), (7, 2), (7, 3), (7, 1)]
     >>> nu_term = lambda G, xi, nu: np.einsum('aib,Wi,Wb->Wa', G, xi, nu)
-    >>> step = (nu_term(L[1], xi[1], nu_tilde_dot[2]) + nu_term(L[1], xi_tilde[1], nu_dot[2])
-    ...         + nu_term(L[1], xi_dot[1], nu_tilde[2]) + nu_term(L[1], xi_tilde_dot[1], nu[2])
-    ...         + nu_term(L_dot[1], xi[1], nu_tilde[2]) + nu_term(L_dot[1], xi_tilde[1], nu[2]))
+    >>> step = (nu_term(G[1], xi[1], nu_tilde_dot[2]) + nu_term(G[1], xi_tilde[1], nu_dot[2])
+    ...         + nu_term(G[1], xi_dot[1], nu_tilde[2]) + nu_term(G[1], xi_tilde_dot[1], nu[2])
+    ...         + nu_term(G_dot[1], xi[1], nu_tilde[2]) + nu_term(G_dot[1], xi_tilde[1], nu[2]))
     >>> print(bool(np.all(nu_tilde_dot[3] == 0)), bool(np.allclose(nu_tilde_dot[1], step)))
     True True
     """
-    S = _setting(kind, frame, sample, order)
-    _need(core_directions, 'nu_L_tilde_dot', 'core_directions (D_dot, L_dot)')
+    S = _setting(kind, frame, sample, order, centers)
+    _need(core_directions, 'nu_L_tilde_dot', 'core_directions (D_dot, G_dot)')
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'nu_L_tilde_dot'))
 
     def nu_L_tilde_dot_at(i):
         terms = [_times(_right_side(tt, tucker, inputs, i), factor)
                  for tt, tucker in _raw_form(S, core_directions, range(i, S.d), range(i, S.d))
                  for inputs, factor in _seeded(S, seed_M, range(i, S.d), True)]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.L, i))))
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'nu_L_tilde_dot'), i))))
     return _each(i, range(S.d + 1), nu_L_tilde_dot_at, 'nu_L_tilde_dot')
 
 
 def eta_D_tilde_dot(
         kind:             str,                               # 'probe' | 'apply' | 'entries'
-        frame:            typ.Tuple,                         # (D, U, L, R), each len=d
+        frame:            typ.Tuple,                         # (D, U, G, R), each len=d
         sample:           typ.Any,                           # ww (input jets, F_in_i+W+(Ni,)) | index (entries)
         i:                typ.Optional[int] = None,          # the site, 0 .. d-1; None = every site
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2556,16 +2669,16 @@ def eta_D_tilde_dot(
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D_tilde_dot[i]. shape=F+W+(nDi,)
     """``eta_D_tilde_dot[i]``: the trunk above Tucker edge ``i`` with the raw direction at one site and the seed put
-    in, summed over both. In the ``D`` basis. Needs ``core_directions``, and ``y`` or ``w_tilde``.
+    in, summed over both. In the ``D`` basis. Needs ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
 
-    At site ``i`` itself the direction can only be ``L_dot[i]``, and for ``'probe'`` the seed takes the place of one
+    At site ``i`` itself the direction can only be ``G_dot[i]``, and for ``'probe'`` the seed takes the place of one
     input other than input ``i``: the leaf of site ``i`` is not in the trunk. For ``'apply'`` and ``'entries'`` this
     is the seed times ``eta_D_dot[i]`` in its raw form. For every kind it is the derivative of ``eta_D_tilde[i]``
-    along ``(D_dot, L_dot)`` with the seed held fixed.
+    along ``(D_dot, G_dot)`` with the seed held fixed.
 
     Recurrence, six terms, every kind: ``eta_D_tilde_dot[i]`` is the sum of ``eta_term`` of
-    ``(mu_tilde_dot, L, nu_L)``, ``(mu_dot, L, nu_L_tilde)``, ``(mu_tilde, L, nu_L_dot)``,
-    ``(mu, L, nu_L_tilde_dot)``, ``(mu_tilde, L_dot, nu_L)`` and ``(mu, L_dot, nu_L_tilde)``, with ``mu`` at bond
+    ``(mu_tilde_dot, G, nu_L)``, ``(mu_dot, G, nu_L_tilde)``, ``(mu_tilde, G, nu_L_dot)``,
+    ``(mu, G, nu_L_tilde_dot)``, ``(mu_tilde, G_dot, nu_L)`` and ``(mu, G_dot, nu_L_tilde)``, with ``mu`` at bond
     ``i``, the core of site ``i`` and ``nu_L`` at bond ``i+1``. For apply and entries the three terms with
     ``mu_tilde`` or ``mu_tilde_dot`` are zero.
 
@@ -2588,11 +2701,14 @@ def eta_D_tilde_dot(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> both = dict(core_directions=(D_dot, L_dot), y=y)                   # the raw direction; the seed of the residual
+    >>> both = dict(core_directions=(D_dot, G_dot), y=y, centers=centers)  # the raw direction; the residual's seed
     >>> get = lambda name, i: getattr(sdef, name)('probe', frame, ww, i, **both)
     >>> mu, mu_dot, mu_tilde, mu_tilde_dot = get('mu', 1), get('mu_dot', 1), get('mu_tilde', 1), get('mu_tilde_dot', 1)
     >>> nu, nu_dot = get('nu_L', 2), get('nu_L_dot', 2)
@@ -2602,13 +2718,13 @@ def eta_D_tilde_dot(
     (7, 3)
     >>> eta_term = lambda mu, G, nu: np.einsum('Wa,aib,Wb->Wi', mu, G, nu)
     >>> print(bool(np.allclose(eta_D_tilde_dot1,
-    ...                        eta_term(mu_tilde_dot, L[1], nu) + eta_term(mu_dot, L[1], nu_tilde)
-    ...                        + eta_term(mu_tilde, L[1], nu_dot) + eta_term(mu, L[1], nu_tilde_dot)
-    ...                        + eta_term(mu_tilde, L_dot[1], nu) + eta_term(mu, L_dot[1], nu_tilde))))
+    ...                        eta_term(mu_tilde_dot, G[1], nu) + eta_term(mu_dot, G[1], nu_tilde)
+    ...                        + eta_term(mu_tilde, G[1], nu_dot) + eta_term(mu, G[1], nu_tilde_dot)
+    ...                        + eta_term(mu_tilde, G_dot[1], nu) + eta_term(mu, G_dot[1], nu_tilde))))
     True
     """
-    S = _setting(kind, frame, sample, order)
-    _need(core_directions, 'eta_D_tilde_dot', 'core_directions (D_dot, L_dot)')
+    S = _setting(kind, frame, sample, order, centers)
+    _need(core_directions, 'eta_D_tilde_dot', 'core_directions (D_dot, G_dot)')
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'eta_D_tilde_dot'))
 
     def eta_D_tilde_dot_at(i):
@@ -2632,25 +2748,28 @@ def z(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Any:                                                # z[i]. probe F+W+(Ni,); apply F+W; entries W
-    """``z``: the value. The whole network at the base point ``(D, L)``, sampled.
+    """``z``: the value, the base point sampled. Needs ``centers``.
 
-    For ``'probe'`` there is one output per mode: ``z[i]`` is the dense tensor of ``(D, L)`` contracted with the
-    inputs of every mode but ``i``, mode edge ``i`` left open. For ``'apply'`` it is the tensor contracted with the
-    inputs of every mode, and for ``'entries'`` its entry at ``index``: one number per sample. With a jet shape it
-    is the jet of that at the input jets, on the box ``F`` (the entries kind has no jets). Computed from the dense
-    tensor, through
+    For ``'apply'`` it is the dense tensor of the base point ``(D, G)`` contracted with the inputs of every mode, and
+    for ``'entries'`` its entry at ``index``: one number per sample. For ``'probe'`` there is one output per mode:
+    ``z[i]`` is the dense tensor of the frame's trunk above Tucker edge ``i`` over the Tucker center ``Vc[i]``
+    (``L`` cores before site ``i``, ``U[i]``, ``R`` cores after it) contracted with the inputs of every mode but
+    ``i``, mode edge ``i`` left open; when the centers belong to the frame that is the base point's. With a jet
+    shape it is the jet of that at the input jets, on the box ``F`` (the entries kind has no jets). Computed from
+    the dense tensor, through
     :py:func:`~t3toolbox.backend.sampling.probing.dense_probe`, :py:func:`~t3toolbox.backend.sampling.apply.dense_apply` or
     :py:func:`~t3toolbox.backend.sampling.entries.dense_entries`.
 
-    In the engine: ``z[i] = z_term(eta_D[i], D[i])``, the contraction ``'Wi,io->Wo'`` (or, off the frame with the
-    Tucker centers, ``z_term(eta[i], Vc[i])``); for apply and entries, ``mu[d]`` summed over bond ``d``.
+    In the engine: probe ``z[i] = z_term(eta[i], Vc[i])``, the contraction ``'Wi,io->Wo'``; apply and entries
+    ``mu_term(mu[d-1], Hc[d-1], xi[d-1])`` summed over bond ``d``.
 
     Returns
     -------
@@ -2660,7 +2779,7 @@ def z(
 
     Examples
     --------
-    The three kinds, against the dense tensor of the base point ``(D, L)``:
+    The three kinds, against dense tensors: the base point ``(D, G)``, and for probe the trunk over ``Vc[i]``:
 
     >>> import numpy as np
     >>> import t3toolbox.backend.reference.sampling_definitions as sdef
@@ -2671,17 +2790,21 @@ def z(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> T = np.einsum('aib,bjc,ckd,io,jp,kq->opq', L[0], L[1], L[2], D[0], D[1], D[2])
-    >>> z = sdef.z('probe', frame, ww)
-    >>> print([z_i.shape for z_i in z])                                    # W + (Ni,), one per mode
-    [(7, 4), (7, 5), (7, 6)]
-    >>> print(bool(np.allclose(z[1], np.einsum('opq,Wo,Wq->Wp', T, ww[0], ww[2]))))
-    True
-    >>> print(bool(np.allclose(sdef.z('apply', frame, ww), np.einsum('opq,Wo,Wp,Wq->W', T, *ww))))
+    >>> T = np.einsum('aib,bjc,ckd,io,jp,kq->opq', G[0], G[1], G[2], D[0], D[1], D[2])     # the base point (D, G)
+    >>> print(bool(np.allclose(sdef.z('apply', frame, ww, centers=centers), np.einsum('opq,Wo,Wp,Wq->W', T, *ww))))
     True
     >>> index = ([3, 0, 1], [4, 4, 2], [0, 5, 5])                          # d members, each of shape W=(3,)
-    >>> print(bool(np.allclose(sdef.z('entries', frame, index), T[index])))
+    >>> print(bool(np.allclose(sdef.z('entries', frame, index, centers=centers), T[index])))
+    True
+    >>> z = sdef.z('probe', frame, ww, centers=centers)
+    >>> print([z_i.shape for z_i in z])                                    # W + (Ni,), one per mode
+    [(7, 4), (7, 5), (7, 6)]
+    >>> T1 = np.einsum('aib,bjc,ckd,io,jp,kq->opq', L[0], U[1], R[2], D[0], Vc[1], D[2])   # the trunk over Vc[1]
+    >>> print(bool(np.allclose(z[1], np.einsum('opq,Wo,Wq->Wp', T1, ww[0], ww[2]))))
     True
 
     Jets: the Taylor coefficients along ``ww + s pp`` (the input jet of two slots) on a leading axis. They sum to
@@ -2696,13 +2819,16 @@ def z(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> pp = [rng.standard_normal((7, n)) for n in N]                      # the direction the inputs move in
     >>> line = [np.stack([w, p]) for w, p in zip(ww, pp)]                  # the input jets: F_in = (2,)
-    >>> z1 = sdef.z('probe', frame, line, 1, order=(2,))
+    >>> z1 = sdef.z('probe', frame, line, 1, order=(2,), centers=centers)
     >>> print(z1.shape)                                                    # F + W + (N1,) = (3,) + (7,) + (5,)
     (3, 7, 5)
-    >>> at_one = sdef.z('probe', frame, [w + p for w, p in zip(ww, pp)], 1)
+    >>> at_one = sdef.z('probe', frame, [w + p for w, p in zip(ww, pp)], 1, centers=centers)
     >>> print(bool(np.allclose(z1.sum(axis=0), at_one)))                   # z[1] has degree d-1 = 2 in s
     True
 
@@ -2718,7 +2844,7 @@ def z(
         ...
     ValueError: the entries kind has no jets: its order is (), got (1,). ...
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _per_mode(S, i, _z(S, sample), 'z')
 
 
@@ -2730,7 +2856,8 @@ def r(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2757,15 +2884,18 @@ def r(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> r1 = sdef.r('probe', frame, ww, 1, y=y)
+    >>> r1 = sdef.r('probe', frame, ww, 1, y=y, centers=centers)
     >>> print(r1.shape)                                                    # W + (N1,)
     (7, 5)
-    >>> print(bool(np.all(r1 == sdef.z('probe', frame, ww, 1) - y[1])))
+    >>> print(bool(np.all(r1 == sdef.z('probe', frame, ww, 1, centers=centers) - y[1])))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _per_mode(S, i, _r(S, sample, _need(y, 'r', 'the data y')), 'r')
 
 
@@ -2777,7 +2907,8 @@ def Jp(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2824,11 +2955,11 @@ def Jp(
     >>> Jp1 = sdef.Jp('probe', corewise(D, L), ww, 1, variations=(D_dot, L_dot))
     >>> print(Jp1.shape)                                                   # W + (N1,)
     (7, 5)
-    >>> z1 = lambda e: sdef.z('probe', corewise(*moved(e)), ww, 1)
+    >>> z1 = lambda e: sdef.z('probe', corewise(*moved(e)), ww, 1, centers=moved(e))
     >>> print(bool(np.allclose(Jp1, (z1(1e-5) - z1(-1e-5)) / 2e-5)))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _per_mode(S, i, _Jp(S, _need(variations, 'Jp', 'variations (V, H)')), 'Jp')
 
 
@@ -2840,7 +2971,8 @@ def g(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2876,6 +3008,9 @@ def g(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
     >>> L_dot = [rng.standard_normal(G.shape) for G in L]
@@ -2883,17 +3018,17 @@ def g(
     >>> moved = lambda e: ([B + e * B_dot for B, B_dot in zip(D, D_dot)],
     ...                    [G + e * G_dot for G, G_dot in zip(L, L_dot)])
     >>> corewise = lambda B, G: (B, G, G, G)                               # a corewise point, as a frame
-    >>> V_tilde, H_tilde = sdef.g('probe', frame, ww, y=y)
+    >>> V_tilde, H_tilde = sdef.g('probe', frame, ww, y=y, centers=centers)
     >>> print([b.shape for b in V_tilde], [b.shape for b in H_tilde])
     [(3, 4), (2, 5), (3, 6)] [(1, 2, 3), (2, 3, 2), (3, 2, 1)]
-    >>> V_tilde, H_tilde = sdef.g('probe', corewise(D, L), ww, y=y)
+    >>> V_tilde, H_tilde = sdef.g('probe', corewise(D, L), ww, y=y, centers=(D, L))
     >>> slope = sum(np.sum(a * b) for a, b in zip(V_tilde + H_tilde, D_dot + L_dot))
-    >>> f = lambda e: sdef.f('probe', corewise(*moved(e)), ww, y=y)
+    >>> f = lambda e: sdef.f('probe', corewise(*moved(e)), ww, y=y, centers=moved(e))
     >>> print(bool(np.allclose(slope, (f(1e-5) - f(-1e-5)) / 2e-5)))
     True
     """
     _no_index(i, 'g')
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _jacobian_transpose(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'g'))
 
 
@@ -2905,7 +3040,8 @@ def JtJp_seed(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -2947,7 +3083,7 @@ def JtJp_seed(
     >>> print(seed1.shape, bool(np.allclose(seed1, Jp1[::-1])))            # F + W + (N1,)
     (3, 7, 5) True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _per_mode(S, i, _dual_jet(S, _Jp(S, _need(variations, 'JtJp_seed', 'variations (V, H)')), block_weight,
                                      full_weight), 'JtJp_seed')
 
@@ -2960,7 +3096,8 @@ def JtJp(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -3005,7 +3142,7 @@ def JtJp(
     True
     """
     _no_index(i, 'JtJp')
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _jacobian_transpose(S, _dual_jet(S, _Jp(S, _need(variations, 'JtJp', 'variations (V, H)')), block_weight,
                                             full_weight))
 
@@ -3018,7 +3155,8 @@ def Kp(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -3026,15 +3164,15 @@ def Kp(
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                             # V_tilde_dot. len=d, elm_shape=(nDi,Ni)
-        typ.Tuple[NDArray, ...],                             # H_tilde_dot. len=d, elm_shape=(rLi,nDi,rL(i+1))
+        typ.Tuple[NDArray, ...],                             # H_tilde_dot. len=d, elm_shape=(rGi,nDi,rG(i+1))
 ]:
     """``Kp = (V_tilde_dot, H_tilde_dot)``: the curvature term. The second derivative of the dense objective
-    ``phi(B, G) = <seed, z(B, G)>`` in the cores of the base point ``(D, L)``, applied to
-    ``core_directions = (D_dot, L_dot)``, with the seed held fixed. Needs ``core_directions``, and ``y`` or
-    ``w_tilde``.
+    ``phi(B, G) = <seed, z(B, G)>`` in the cores of the base point ``(D, G)``, applied to
+    ``core_directions = (D_dot, G_dot)``, with the seed held fixed. Needs ``core_directions``, ``centers``, and ``y``
+    or ``w_tilde``.
 
     ``phi`` pairs a fixed seed with the sampled dense tensor of the cores ``(B, G)``; its first derivative at
-    ``(D, L)`` is the gradient on the corewise frame, and ``Kp`` is the derivative of that along the direction. It is
+    ``(D, G)`` is the gradient on the corewise frame, and ``Kp`` is the derivative of that along the direction. It is
     not the second derivative of ``f``, which has the Gauss-Newton term ``JtJp`` as well. The route is read off
     the arrays, as everywhere in the library: with numpy arrays, central finite differences of the gradient, which
     are exact to rounding because ``phi`` is a polynomial along the direction; with jax arrays, automatic
@@ -3043,7 +3181,7 @@ def Kp(
     Returns
     -------
     typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]]
-        ``(V_tilde_dot, H_tilde_dot)``: blocks with the shapes of ``D`` and ``L``
+        ``(V_tilde_dot, H_tilde_dot)``: blocks with the shapes of ``D`` and ``G``
 
     Examples
     --------
@@ -3059,26 +3197,29 @@ def Kp(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
     >>> moved = lambda e: ([B + e * B_dot for B, B_dot in zip(D, D_dot)],
-    ...                    [G + e * G_dot for G, G_dot in zip(L, L_dot)])
+    ...                    [X + e * X_dot for X, X_dot in zip(G, G_dot)])
     >>> corewise = lambda B, G: (B, G, G, G)                               # a corewise point, as a frame
-    >>> V_tilde_dot, H_tilde_dot = sdef.Kp('probe', frame, ww, core_directions=(D_dot, L_dot), y=y)
-    >>> print([b.shape for b in V_tilde_dot], [b.shape for b in H_tilde_dot])     # the shapes of D and of L
+    >>> V_tilde_dot, H_tilde_dot = sdef.Kp('probe', frame, ww, core_directions=(D_dot, G_dot), y=y, centers=centers)
+    >>> print([b.shape for b in V_tilde_dot], [b.shape for b in H_tilde_dot])     # the shapes of D and of G
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 3), (3, 2, 1)]
-    >>> seed = sdef.w_tilde('probe', frame, ww, y=y)                       # held fixed while the cores move
+    >>> seed = sdef.w_tilde('probe', frame, ww, y=y, centers=centers)      # held fixed while the cores move
     >>> gradient = lambda e: sum(sdef.g('probe', corewise(*moved(e)), ww, w_tilde=seed), ())
     >>> difference = [(a - b) / 2e-5 for a, b in zip(gradient(1e-5), gradient(-1e-5))]
     >>> print(all(bool(np.allclose(a, b)) for a, b in zip(V_tilde_dot + H_tilde_dot, difference)))
     True
     """
     _no_index(i, 'Kp')
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     return _Kp(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'Kp'),
-               _need(core_directions, 'Kp', 'core_directions (D_dot, L_dot)'))
+               _need(core_directions, 'Kp', 'core_directions (D_dot, G_dot)'))
 
 
 def V_tilde(
@@ -3089,7 +3230,8 @@ def V_tilde(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -3121,18 +3263,21 @@ def V_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> V_tilde1 = sdef.V_tilde('probe', frame, ww, 1, y=y)
+    >>> V_tilde1 = sdef.V_tilde('probe', frame, ww, 1, y=y, centers=centers)
     >>> print(V_tilde1.shape)                                              # the shape of V[1]: (nU1, N1)
     (2, 5)
-    >>> eta1, eta_tilde1 = sdef.eta('probe', frame, ww, 1), sdef.eta_tilde('probe', frame, ww, 1, y=y)
-    >>> w_tilde1 = sdef.w_tilde('probe', frame, ww, 1, y=y)
+    >>> eta1, eta_tilde1 = sdef.eta('probe', frame, ww, 1), sdef.eta_tilde('probe', frame, ww, 1, y=y, centers=centers)
+    >>> w_tilde1 = sdef.w_tilde('probe', frame, ww, 1, y=y, centers=centers)
     >>> V_term = lambda eta, w: np.einsum('Wi,Wo->io', eta, w)
     >>> print(bool(np.allclose(V_tilde1, V_term(eta_tilde1, ww[1]) + V_term(eta1, w_tilde1))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     V_blocks, H_blocks = _jacobian_transpose(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'V_tilde'))
     return _each(i, range(S.d), lambda i: V_blocks[i], 'V_tilde')
 
@@ -3145,7 +3290,8 @@ def H_tilde(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -3180,19 +3326,22 @@ def H_tilde(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> H_tilde1 = sdef.H_tilde('probe', frame, ww, 1, y=y)
+    >>> H_tilde1 = sdef.H_tilde('probe', frame, ww, 1, y=y, centers=centers)
     >>> print(H_tilde1.shape)                                              # the shape of H[1]: (rL1, nD1, rR2)
     (2, 3, 2)
-    >>> get = lambda name, i: getattr(sdef, name)('probe', frame, ww, i, y=y)
+    >>> get = lambda name, i: getattr(sdef, name)('probe', frame, ww, i, y=y, centers=centers)
     >>> H_term = lambda mu, xi, nu: np.einsum('Wa,Wi,Wb->aib', mu, xi, nu)
     >>> print(bool(np.allclose(H_tilde1, H_term(get('mu_tilde', 1), get('xi', 1), get('nu', 2))
     ...                                  + H_term(get('mu', 1), get('xi_tilde', 1), get('nu', 2))
     ...                                  + H_term(get('mu', 1), get('xi', 1), get('nu_tilde', 2)))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     V_blocks, H_blocks = _jacobian_transpose(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'H_tilde'))
     return _each(i, range(S.d), lambda i: H_blocks[i], 'H_tilde')
 
@@ -3205,7 +3354,8 @@ def V_tilde_dot(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -3214,7 +3364,7 @@ def V_tilde_dot(
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # V_tilde_dot[i]. shape=(nDi,Ni)
     """``V_tilde_dot[i]``: the Tucker block of ``Kp``, with the shape of ``D[i]``: the network at the base point with
     ``D[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
-    direction can only be ``L_dot[i]``. Needs ``core_directions``, and ``y`` or ``w_tilde``.
+    direction can only be ``G_dot[i]``. Needs ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
 
     In the engine it is the coefficient of ``s^order`` of ``V_term(eta_D_tilde_dot[i], w[i])
     + V_term(eta_D_dot[i], w_tilde[i])``, with ``eta_D_dot`` in its raw form; the second term is there for
@@ -3239,11 +3389,14 @@ def V_tilde_dot(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> both = dict(core_directions=(D_dot, L_dot), y=y)                   # the raw direction; the seed of the residual
+    >>> both = dict(core_directions=(D_dot, G_dot), y=y, centers=centers)  # the raw direction; the residual's seed
     >>> V_tilde_dot1 = sdef.V_tilde_dot('probe', frame, ww, 1, **both)
     >>> print(V_tilde_dot1.shape == D[1].shape)
     True
@@ -3252,9 +3405,9 @@ def V_tilde_dot(
     ...                                      + np.einsum('Wi,Wo->io', get('eta_D_dot'), get('w_tilde')))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     V_blocks, H_blocks = _Kp(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'V_tilde_dot'),
-                             _need(core_directions, 'V_tilde_dot', 'core_directions (D_dot, L_dot)'))
+                             _need(core_directions, 'V_tilde_dot', 'core_directions (D_dot, G_dot)'))
     return _each(i, range(S.d), lambda i: V_blocks[i], 'V_tilde_dot')
 
 
@@ -3266,16 +3419,17 @@ def H_tilde_dot(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
-) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # H_tilde_dot[i]. shape=(rLi,nDi,rL(i+1))
-    """``H_tilde_dot[i]``: the TT block of ``Kp``, with the shape of ``L[i]``: the network at the base point with
-    ``L[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
-    direction can only be ``D_dot[i]``. Needs ``core_directions``, and ``y`` or ``w_tilde``.
+) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # H_tilde_dot[i]. shape=(rGi,nDi,rG(i+1))
+    """``H_tilde_dot[i]``: the TT block of ``Kp``, with the shape of ``G[i]``: the network at the base point with
+    ``G[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
+    direction can only be ``D_dot[i]``. Needs ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
 
     In the engine it is the coefficient of ``s^order`` of nine ``H_term`` s of ``mu[i]``, ``xi[i]`` and
     ``nu_L[i+1]``: the tilde on one of the three and the dot on one of the three. Three terms have both on the same
@@ -3302,11 +3456,14 @@ def H_tilde_dot(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, L)
-    >>> L_dot = [rng.standard_normal(G.shape) for G in L]
+    >>> D_dot = [rng.standard_normal(B.shape) for B in D]                  # a raw core direction at (D, G)
+    >>> G_dot = [rng.standard_normal(core.shape) for core in G]
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
-    >>> both = dict(core_directions=(D_dot, L_dot), y=y)                   # the raw direction; the seed of the residual
+    >>> both = dict(core_directions=(D_dot, G_dot), y=y, centers=centers)  # the raw direction; the residual's seed
     >>> H_tilde_dot1 = sdef.H_tilde_dot('probe', frame, ww, 1, **both)
     >>> print(H_tilde_dot1.shape == L[1].shape)
     True
@@ -3324,9 +3481,9 @@ def H_tilde_dot(
     >>> print(bool(np.allclose(H_tilde_dot1, sum(H_term(mu[a], xi[b], nu[c]) for a, b, c in same + apart))))
     True
     """
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     V_blocks, H_blocks = _Kp(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'H_tilde_dot'),
-                             _need(core_directions, 'H_tilde_dot', 'core_directions (D_dot, L_dot)'))
+                             _need(core_directions, 'H_tilde_dot', 'core_directions (D_dot, G_dot)'))
     return _each(i, range(S.d), lambda i: H_blocks[i], 'H_tilde_dot')
 
 
@@ -3343,7 +3500,8 @@ def f(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -3369,11 +3527,14 @@ def f(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> y = [rng.standard_normal((7, n)) for n in N]                       # the data: of the type of z
     >>> full = [0.5 + rng.random((7, n)) for n in N]                      # the full weight: one per entry
-    >>> r = sdef.r('probe', frame, ww, y=y)
-    >>> f = sdef.f('probe', frame, ww, y=y, full_weight=full)
+    >>> r = sdef.r('probe', frame, ww, y=y, centers=centers)
+    >>> f = sdef.f('probe', frame, ww, y=y, full_weight=full, centers=centers)
     >>> print(bool(np.allclose(f, 0.5 * sum(np.sum(full[i] ** 2 * r[i] ** 2) for i in range(3)))))
     True
 
@@ -3382,16 +3543,16 @@ def f(
 
     >>> per_mode = np.array([1.0, 2.0, 3.0])
     >>> one_each = tuple(per_mode.reshape(3, 1, 1))                       # d arrays, each of shape (1, 1)
-    >>> sdef.f('probe', frame, ww, y=y, full_weight=one_each)               # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> sdef.f('probe', frame, ww, y=y, full_weight=one_each, centers=centers)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: the full weight (mode 0) has shape (1, 1); ... the mode edge exactly ...
-    >>> print(bool(np.allclose(sdef.f('probe', frame, ww, y=y, block_weight=per_mode),
+    >>> print(bool(np.allclose(sdef.f('probe', frame, ww, y=y, block_weight=per_mode, centers=centers),
     ...                        0.5 * sum(per_mode[i] ** 2 * np.sum(r[i] ** 2) for i in range(3)))))
     True
     """
     _no_index(i, 'f')
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     r_ = _r(S, sample, _need(y, 'f', 'the data y'))
     xnp, _, _ = get_backend(False, tree_contains_jax((r_,)))
     halves = _map_type_of_z(S, lambda i, r_TX: 0.5 * xnp.sum(_weight_squared(S, block_weight, full_weight, i,
@@ -3407,7 +3568,8 @@ def r_block_sumsq(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -3435,14 +3597,17 @@ def r_block_sumsq(
     >>> L = [rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)]
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
+    >>> Vc = [rng.standard_normal((nU[i], N[i])) for i in range(3)]         # the centers (Vc, Hc) of the base point
+    >>> Hc = [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]
+    >>> centers, G = (Vc, Hc), L[:2] + [Hc[2]]                             # the base point (D, G)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
     >>> pp = [rng.standard_normal((7, n)) for n in N]                      # the direction the inputs move in
     >>> line = [np.stack([w, p]) for w, p in zip(ww, pp)]                  # the input jets: F_in = (2,)
     >>> y = [rng.standard_normal((3, 7, n)) for n in N]                    # the data at (2,): F + W + (Ni,)
-    >>> sums = sdef.r_block_sumsq('probe', frame, line, order=(2,), y=y)
+    >>> sums = sdef.r_block_sumsq('probe', frame, line, order=(2,), centers=centers, y=y)
     >>> print(sums.shape)                                                  # (d,) + F: one number per mode and slot
     (3, 3)
-    >>> r = sdef.r('probe', frame, line, order=(2,), y=y)
+    >>> r = sdef.r('probe', frame, line, order=(2,), centers=centers, y=y)
     >>> print(bool(np.allclose(sums[1, 2], np.sum(r[1][2] ** 2))))
     True
 
@@ -3452,19 +3617,19 @@ def r_block_sumsq(
     >>> full = [np.ones((3, 7, n)) for n in N]                            # F + W + (Ni,)
     >>> for omega in full:
     ...     omega[:, 3, :] = 0.0
-    >>> sums = sdef.r_block_sumsq('probe', frame, line, order=(2,), y=y, full_weight=full)
+    >>> sums = sdef.r_block_sumsq('probe', frame, line, order=(2,), centers=centers, y=y, full_weight=full)
     >>> print(bool(np.allclose(sums[1, 2], np.sum(np.delete(r[1][2], 3, axis=0) ** 2))))
     True
 
     A block weight scales its block: ``block[i, k]**2`` times the block's sum.
 
     >>> block = 0.5 + rng.random((3, 3))
-    >>> print(bool(np.allclose(sdef.r_block_sumsq('probe', frame, line, order=(2,), y=y, block_weight=block),
-    ...                        block ** 2 * sdef.r_block_sumsq('probe', frame, line, order=(2,), y=y))))
+    >>> sums = lambda **weight: sdef.r_block_sumsq('probe', frame, line, order=(2,), centers=centers, y=y, **weight)
+    >>> print(bool(np.allclose(sums(block_weight=block), block ** 2 * sums())))
     True
     """
     _no_index(i, 'r_block_sumsq')
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     r_ = _r(S, sample, _need(y, 'r_block_sumsq', 'the data y'))
     xnp, _, _ = get_backend(False, tree_contains_jax((r_,)))
     m = len(S.order)
@@ -3484,7 +3649,8 @@ def Jp_norm_sq(
         order:            typ.Tuple[int, ...] = (),          # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         *,
         variations:       typ.Optional[typ.Tuple] = None,    # (V, H), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
-        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, L_dot), the shapes of D and L
+        core_directions:  typ.Optional[typ.Tuple] = None,    # (D_dot, G_dot), the shapes of D and G
+        centers:          typ.Optional[typ.Tuple] = None,    # (Vc, Hc), elm_shapes (nUi,Ni), (rLi,nDi,rR(i+1))
         y:                typ.Optional[typ.Any] = None,      # the data, z's shape exactly: probe len=d, F+W+(Ni,)
         block_weight:     typ.Optional[typ.Any] = None,      # one per block: probe (d,)+F, apply F, entries ();
                                                              #   None = ones
@@ -3521,7 +3687,7 @@ def Jp_norm_sq(
     True
     """
     _no_index(i, 'Jp_norm_sq')
-    S = _setting(kind, frame, sample, order)
+    S = _setting(kind, frame, sample, order, centers)
     Jp_ = _Jp(S, _need(variations, 'Jp_norm_sq', 'variations (V, H)'))
     xnp, _, _ = get_backend(False, tree_contains_jax((Jp_,)))
     squares = _map_type_of_z(S, lambda i, Jp_TX: xnp.sum(_weight_squared(S, block_weight, full_weight, i,

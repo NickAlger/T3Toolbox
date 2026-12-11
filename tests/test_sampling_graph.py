@@ -86,7 +86,7 @@ class TestGraph(unittest.TestCase):
                 self.assertEqual(row[1], index)
                 self.assertEqual(row[2], {'leaf': 'min(F_in_i, F)', 'F': 'F', 'none': 'none'}[jets])
                 self.assertEqual(row[3], {'V': '(nU_i, N_i)', 'H': '(rL_i, nD_i, rR_(i+1))', 'VD': '(nD_i, N_i)',
-                                          'HL': '(rL_i, nD_i, rL_(i+1))'}.get(size, size + '_i'))
+                                          'HG': '(rG_i, nD_i, rG_(i+1))'}.get(size, size + '_i'))
 
     def test_every_step_name_is_a_function_of_the_step_module(self):
         for rule in sv._PROBE_GRAPH:
@@ -105,7 +105,7 @@ class TestGraph(unittest.TestCase):
         for rule in sv._PROBE_GRAPH:
             with self.subTest(name=rule.name, reads=rule.reads):
                 self.assertTrue(set(rule.reads) <= made | sv._STORES | sv._ARGUMENTS)
-                self.assertTrue(rule.needs <= sv._ARGUMENTS | {'variations', 'core_directions', '_manifold',
+                self.assertTrue(rule.needs <= sv._ARGUMENTS | {'variations', 'core_directions', 'centers', '_manifold',
                                                                '_corewise', sv._HELD_JP, sv._HELD_SEED})
 
     def test_the_held_slots_are_the_public_computed_variables(self):
@@ -136,7 +136,7 @@ class TestGraph(unittest.TestCase):
         problem = defs.small()
         mu_tilde, nu_tilde = sv.sampling_variables('probe', problem.frame, problem.input_jets(defs.LINE_1),
                                                    ('mu_tilde', 'nu_tilde'), order=(1,),
-                                                   y=problem.data('probe', defs.LINE_1)[0])
+                                                   y=problem.data('probe', defs.LINE_1)[0], centers=problem.centers)
         self.assertFalse(mu_tilde[0].any() or nu_tilde[-1].any())          # the starts: zero
         self.assertTrue(mu_tilde[1].any() and nu_tilde[-2].any())
 
@@ -164,7 +164,8 @@ class TestGraph(unittest.TestCase):
                     self.assertIn(rule.reads[0], sv._STORES)                # the store it sweeps through
                     self.assertEqual(rule.step[0], 'left' if sv._letter(rule.name) == 'mu' else 'right')
         problem = defs.small()
-        mu, nu, eta = sv.sampling_variables('probe', problem.frame, problem.ww, ('mu', 'nu', 'eta'))
+        mu, nu, eta = sv.sampling_variables('probe', problem.frame, problem.ww, ('mu', 'nu', 'eta'),
+                                            centers=problem.centers)
         U = problem.frame[1]
         for i in range(problem.d):                                         # eta[i] from mu[i] and nu[i+1]
             expected = np.einsum('Wa,aib,Wb->Wi', mu[i], U[i], nu[i + 1])
@@ -177,7 +178,7 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'block_weight',
                                                                           'full_weight'})
         self.assertEqual(sv._DIRECTION_MASKS, {'V': 'variations', 'H': 'variations', 'Vc': 'variations',
-                                               'D_dot': 'D', 'L_dot': 'L'})
+                                               'D_dot': 'D', 'G_dot': 'G'})
 
     def test_carries_K_is_a_field_of_every_row(self):
         self.assertIn('carries_K', sv.Rule._fields)
@@ -248,7 +249,7 @@ class TestGraph(unittest.TestCase):
                                            for call in ('_manifold', '_corewise')})
         for key, graph in sv._GRAPHS.items():
             made = set(sv._made(graph))
-            stores = sv._STORES if key[1] == '_manifold' else {'D', 'L'}
+            stores = sv._STORES if key[1] == '_manifold' else {'D', 'L', 'G'}
             for rule in graph:
                 with self.subTest(graph=repr(key), name=rule.name):
                     self.assertTrue(set(sv._deps(rule)) <= made | stores | sv._ARGUMENTS)
@@ -297,7 +298,7 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(set(several), {'nu_L_dot', 'eta_D_dot', 'Jp', 'JtJp'})
         for name, rules in several.items():
             with self.subTest(name=name):
-                every_fact = frozenset().union(*(rule.needs for rule in rules)) | {'_manifold'}
+                every_fact = frozenset().union(*(rule.needs for rule in rules)) | {'_manifold', 'centers'}
                 chosen = [rule for rule in sv._closure('apply', (name,), held_for(every_fact), every_fact) if rule.name == name]
                 self.assertEqual(chosen, [rules[0]])
         self.assertEqual([rule.reads for rule in rows['Jp']], [('mu_R_dot',), ('mu_dot',)])
@@ -363,7 +364,7 @@ class TestClosure(unittest.TestCase):
         self.d = self.problem.d
         self.y, self.block = self.problem.blocks('probe', defs.LINE_1)
         self.sample = self.problem.input_jets(defs.LINE_1)
-        self.frame, self.Vc = tsv.consistent_frame(seed=3)
+        self.frame, self.centers = tsv.consistent_frame(seed=3)
         rng = np.random.default_rng(4)
         self.ww = [rng.standard_normal((2, D.shape[-1])) for D in self.frame[0]]
 
@@ -376,26 +377,27 @@ class TestClosure(unittest.TestCase):
             if '_corewise' not in rule.needs:
                 rows.setdefault(rule.name, []).append(rule)
         several = {name: rules for name, rules in rows.items() if len(rules) > 1}
-        self.assertEqual(set(several), {'z', 'nu_L_dot', 'eta_D_dot', 'Jp', 'JtJp'})
+        self.assertEqual(set(several), {'nu_L_dot', 'eta_D_dot', 'Jp', 'JtJp'})
         for name, rules in several.items():
             with self.subTest(name=name):
-                every_fact = frozenset().union(*(rule.needs for rule in rules)) | {'_manifold'}
+                every_fact = frozenset().union(*(rule.needs for rule in rules)) | {'_manifold', 'centers'}
                 chosen = [rule for rule in sv._closure('probe', (name,), held_for(every_fact), every_fact) if rule.name == name]
                 self.assertEqual(chosen, [rules[0]])
-                fewer = rules[-1].needs | {'_manifold'}
+                fewer = rules[-1].needs | {'_manifold', 'centers'}
                 chosen = [rule for rule in sv._closure('probe', (name,), held_for(fewer), fewer) if rule.name == name]
                 self.assertEqual(chosen, [rules[-1]])
-        self.assertEqual({rule.name for rule in sv._PROBE_GRAPH if '_corewise' in rule.needs}, {'V_tilde', 'H_tilde'})
+        self.assertEqual({rule.name for rule in sv._PROBE_GRAPH if '_corewise' in rule.needs},
+                         {'z', 'V_tilde', 'H_tilde'})
 
     def test_a_held_variable_does_not_change_the_route(self):
-        """With ``Vc`` given and ``eta_D`` held, ``z`` still takes the route of ``Vc``, and ``eta`` is computed."""
+        """With ``eta_D`` held, ``z`` still takes the route of ``Vc``, and ``eta`` is computed."""
         held = frozenset({'eta_D'})
-        rules = sv._closure('probe', ('z',), held, frozenset({'Vc', '_manifold'}))
+        rules = sv._closure('probe', ('z',), held, frozenset({'centers', '_manifold'}))
         self.assertEqual([rule.name for rule in rules], ['xi', 'mu', 'nu', 'eta', 'z'])
         self.assertEqual(rules[-1].reads, ('eta', 'Vc'))
-        (eta_D,) = sv.sampling_variables('probe', self.frame, self.ww, ('eta_D',))
+        (eta_D,) = sv.sampling_variables('probe', self.frame, self.ww, ('eta_D',), centers=self.centers)
         with CountingSteps() as steps:
-            sv.sampling_variables('probe', self.frame, self.ww, ('z',), Vc=self.Vc,
+            sv.sampling_variables('probe', self.frame, self.ww, ('z',), centers=self.centers,
                                   held=sv.HeldVariables(eta_D=eta_D))
         d = len(self.frame[0])
         self.assertEqual(steps.counts(), {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d})
@@ -422,22 +424,22 @@ class TestClosure(unittest.TestCase):
             ('w',):             {},
             ('z', 'z', 'mu'):   {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d},
         }
-        # the tilde grade: the seed reads r (through z, by D: nu_L and eta_D); nu (through R) is swept for nu_tilde
+        # the tilde grade: the seed reads r (through z, through eta and Vc: the plain mu, nu and eta, which the
+        # frame's tilde sweeps read too)
         seed = {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d, 'r_step': 1, 'w_tilde_step': 1}
         plus = lambda base, **more: dict(base, **{k: base.get(k, 0) + v for k, v in more.items()})
-        sweeps = plus(seed, xi_tilde_step=d, mu_tilde_step=d, nu_tilde_step=d, nu_step=d)
+        sweeps = plus(seed, xi_tilde_step=d, mu_tilde_step=d, nu_tilde_step=d)
         expected.update({
             ('w_tilde',):           seed,
             ('xi_tilde',):          plus(seed, xi_tilde_step=d),
             ('mu_tilde',):          plus(seed, xi_tilde_step=d, mu_tilde_step=d),
-            ('nu_tilde',):          plus(seed, xi_tilde_step=d, nu_tilde_step=d, nu_step=d),
+            ('nu_tilde',):          plus(seed, xi_tilde_step=d, nu_tilde_step=d),
             ('H_tilde',):           plus(sweeps, H_tilde_step=d),
             ('eta_tilde',):         plus(sweeps, eta_tilde_step=d),
-            ('V_tilde',):           plus(sweeps, eta_step=d, eta_tilde_top_step=d, V_tilde_step=d),
-            ('g',):                 plus(sweeps, eta_step=d, eta_tilde_top_step=d, V_tilde_step=d, H_tilde_step=d,
-                                         g_step=1),
-            ('g', 'eta_tilde'):     plus(sweeps, eta_step=d, eta_tilde_top_step=d, V_tilde_step=d, H_tilde_step=d,
-                                         g_step=1, eta_tilde_step=d),
+            ('V_tilde',):           plus(sweeps, eta_tilde_top_step=d, V_tilde_step=d),
+            ('g',):                 plus(sweeps, eta_tilde_top_step=d, V_tilde_step=d, H_tilde_step=d, g_step=1),
+            ('g', 'eta_tilde'):     plus(sweeps, eta_tilde_top_step=d, V_tilde_step=d, H_tilde_step=d, g_step=1,
+                                         eta_tilde_step=d),
         })
         # the dot grade (the frame's form) and JtJp: Jp reads the plain mu, nu (through R) and eta (through U), not
         # nu_L or eta_D; the Jp-seeded adjoint runs each tilde step once more, with no z and no r
@@ -453,7 +455,7 @@ class TestClosure(unittest.TestCase):
             ('Jp',):                dots,
             ('Jp_norm_sq',):        plus(dots, Jp_norm_sq_step=1),
             ('JtJp',):              plus(dots, **jp_adjoint),
-            ('g', 'JtJp'):          {'xi_step': d, 'mu_step': d, 'nu_step': 2 * d, 'eta_step': 2 * d, 'z_step': d,
+            ('g', 'JtJp'):          {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d,
                                      'r_step': 1, 'w_tilde_step': 2, 'xi_tilde_step': 2 * d, 'mu_tilde_step': 2 * d,
                                      'nu_tilde_step': 2 * d, 'eta_tilde_top_step': 2 * d, 'V_tilde_step': 2 * d,
                                      'H_tilde_step': 2 * d, 'g_step': 2, 'xi_dot_step': d, 'mu_dot_step': d,
@@ -464,17 +466,17 @@ class TestClosure(unittest.TestCase):
             with self.subTest(want=want, directions=True):
                 with CountingSteps() as steps:
                     sv.sampling_variables('probe', self.problem.frame, self.sample, want, order=(1,), y=self.y,
-                                          block_weight=self.block, variations=variations)
+                                          block_weight=self.block, variations=variations, centers=self.problem.centers)
                 self.assertEqual(steps.counts(), {k: v for k, v in counts.items() if v})
         for want, counts in expected.items():
             with self.subTest(want=want):
                 with CountingSteps() as steps:
                     sv.sampling_variables('probe', self.problem.frame, self.sample, want, order=(1,), y=self.y,
-                                          block_weight=self.block)
+                                          block_weight=self.block, centers=self.problem.centers)
                 self.assertEqual(steps.counts(), counts)
-        d = len(self.frame[0])                          # with Vc: z through eta, no sweep of nu_L
+        d = len(self.frame[0])                          # z through eta and Vc, no sweep of nu_L
         with CountingSteps() as steps:
-            sv.sampling_variables('probe', self.frame, self.ww, ('z',), Vc=self.Vc)
+            sv.sampling_variables('probe', self.frame, self.ww, ('z',), centers=self.centers)
         self.assertEqual(steps.counts(), {'xi_step': d, 'mu_step': d, 'nu_step': d, 'eta_step': d, 'z_step': d})
         with CountingSteps() as steps:                  # held mu: no mu sweep; xi still read by nu
             (mu,) = sv.sampling_variables('probe', self.frame, self.ww, ('mu',))
@@ -486,17 +488,18 @@ class TestEnds(unittest.TestCase):
 
     def test_a_sweep_starts_from_the_end_bond_of_its_own_store(self):
         """On a frame whose ``L`` and ``R`` end bonds differ at both ends: ``mu[0]`` has the ``L`` store's bond 0,
-        ``nu[d]`` the ``R`` store's bond ``d`` and ``nu_L[d]`` the ``L`` store's; each start is ones in slot
-        ``(0, ..., 0)`` and zero in every other slot."""
+        ``nu[d]`` the ``R`` store's bond ``d`` and ``nu_L[d]`` that of the point's cores ``G`` (its last core the
+        last center, in ``R``); each start is ones in slot ``(0, ..., 0)`` and zero in every other slot."""
         problem = tsv.tails_one_axis()
         D, U, L, R = problem.frame
         self.assertNotEqual(L[-1].shape[-1], R[-1].shape[-1])
         self.assertNotEqual(L[0].shape[0], R[0].shape[0])
         for case in (defs.NO_JETS, defs.PLANE):
             mu, nu, nu_L = sv.sampling_variables('probe', problem.frame, problem.input_jets(case),
-                                                 ('mu', 'nu', 'nu_L'), order=case.order)
+                                                 ('mu', 'nu', 'nu_L'), order=case.order, centers=problem.centers)
             with self.subTest(jets=case.label):
-                for start, size in ((mu[0], L[0].shape[0]), (nu[-1], R[-1].shape[-1]), (nu_L[-1], L[-1].shape[-1])):
+                for start, size in ((mu[0], L[0].shape[0]), (nu[-1], R[-1].shape[-1]),
+                                    (nu_L[-1], problem.G[-1].shape[-1])):
                     expected = np.zeros(case.box + problem.W + (size,))
                     expected[(0,) * case.m] = 1.0
                     self.assertTrue(np.array_equal(start, expected))
@@ -512,12 +515,12 @@ class TestChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unknown sampling kind'):
             sv.sampling_variables('probes', self.frame, self.ww, ('z',))
         with self.assertRaisesRegex(ValueError, "unknown variable 'Hp', 'zz' for the probe kind"):
-            sv.sampling_variables('probe', self.frame, self.ww, ('z', 'Hp', 'zz'))
+            sv.sampling_variables('probe', self.frame, self.ww, ('z', 'Hp', 'zz'), centers=self.problem.centers)
         for private in ('_Jp.mu_tilde', '_frame.nu_L_dot'):
             with self.assertRaisesRegex(ValueError, 'unknown variable %r' % private):
-                sv.sampling_variables('probe', self.frame, self.ww, (private,))
+                sv.sampling_variables('probe', self.frame, self.ww, (private,), centers=self.problem.centers)
         with self.assertRaisesRegex(ValueError, "unknown variable '_eta_tilde_top'"):     # a private node
-            sv.sampling_variables('probe', self.frame, self.ww, ('_eta_tilde_top',))
+            sv.sampling_variables('probe', self.frame, self.ww, ('_eta_tilde_top',), centers=self.problem.centers)
         with self.assertRaisesRegex(TypeError, 'want is a sequence of names'):
             sv.sampling_variables('probe', self.frame, self.ww, 'z')
 
@@ -527,7 +530,7 @@ class TestChecks(unittest.TestCase):
         for bad in (1, [1], None):
             with self.subTest(order=repr(bad)):
                 with self.assertRaisesRegex(TypeError, 'order is the jet shape'):
-                    sv.sampling_variables('probe', self.frame, self.ww, ('z',), order=bad)
+                    sv.sampling_variables('probe', self.frame, self.ww, ('z',), centers=self.problem.centers, order=bad)
 
     def test_every_missing_argument_raises(self):
         for want in (('Jp',), ('JtJp',), ('nu_L_dot',), ('Jp_norm_sq',)):
@@ -537,18 +540,20 @@ class TestChecks(unittest.TestCase):
                     sv.sampling_variables('probe', self.frame, self.ww, want)
         with self.subTest(want='JtJp', message='names JtJp, not a chain of private nodes'):
             with self.assertRaisesRegex(ValueError, "'JtJp' needs the argument variations, which was not given$"):
-                sv.sampling_variables('probe', self.frame, self.ww, ('JtJp',))
+                sv.sampling_variables('probe', self.frame, self.ww, ('JtJp',), centers=self.problem.centers)
         for want, pattern in ((('r',), "'r' needs the argument y, which was not given$"),
                               (('f',), r"'r' needs the argument y, which was not given \(needed through f -> r\)"),
                               (('r_block_sumsq',), r'needed through r_block_sumsq -> r')):
             with self.subTest(want=want):
                 with self.assertRaisesRegex(ValueError, pattern):
                     sv.sampling_variables('probe', self.frame, self.ww, want)
-        (r,) = sv.sampling_variables('probe', self.frame, self.ww, ('r',), y=self.problem.data('probe', defs.NO_JETS)[0])
-        sv.sampling_variables('probe', self.frame, self.ww, ('f',), held=sv.HeldVariables(r=r))     # a held r will do
+        (r,) = sv.sampling_variables('probe', self.frame, self.ww, ('r',),
+                                     centers=self.problem.centers, y=self.problem.data('probe', defs.NO_JETS)[0])
+        sv.sampling_variables('probe', self.frame, self.ww, ('f',),
+                              centers=self.problem.centers, held=sv.HeldVariables(r=r))     # a held r will do
 
     def test_a_held_variable_of_a_wrong_form_raises(self):
-        mu, z = sv.sampling_variables('probe', self.frame, self.ww, ('mu', 'z'))
+        mu, z = sv.sampling_variables('probe', self.frame, self.ww, ('mu', 'z'), centers=self.problem.centers)
         bad = {
             'one array too few':   (sv.HeldVariables(mu=mu[:-1]), r"the held mu must be a tuple of 4; got a tuple of "
                                                                    r"length 3"),
@@ -556,26 +561,33 @@ class TestChecks(unittest.TestCase):
                                     r'the held mu\[1\] has shape \(3, 5\); expected \(3, 2\)'),
             'a jet axis too many': (sv.HeldVariables(z=tuple(z_i[None] for z_i in z)),
                                     r'the held z\[0\] has shape \(1, 3, 4\); expected \(3, 4\)'),
-            'nu where nu_L goes':  (sv.HeldVariables(nu_L=sv.sampling_variables('probe', self.frame, self.ww, ('nu',))[0]),
+            'nu where nu_L goes':  (sv.HeldVariables(nu_L=sv.sampling_variables('probe', self.frame, self.ww, ('nu',),
+                                                                                centers=self.problem.centers)[0]),
                                     r'the held nu_L\[1\] has shape \(3, 3\); expected \(3, 2\)'),
         }
         for label, (held, pattern) in bad.items():
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, pattern):
-                    sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=held)     # checked though unread
+                    sv.sampling_variables('probe', self.frame, self.ww, ('w',),
+                                          centers=self.problem.centers, held=held)     # checked though unread
         with self.subTest(case='one array, not a tuple'):           # the wrong container: a TypeError, its count
             with self.assertRaisesRegex(TypeError, r'on a ragged frame the held mu is a tuple or a list of 4 arrays, '
                                                    r'one per bond \(the two ends included\); got one array'):
-                sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=sv.HeldVariables(mu=mu[0]))
+                sv.sampling_variables('probe', self.frame, self.ww, ('w',),
+                                      centers=self.problem.centers, held=sv.HeldVariables(mu=mu[0]))
         # every filled slot is checked, not only the first, and a slot that nothing wanted reads is checked too: a
         # good mu and a wrong nu, wanting eta_D (which reads mu and nu_L, not nu)
-        bad_nu = sv.sampling_variables('probe', self.frame, self.ww, ('nu_L',))[0]       # rL sizes where rR go
+        bad_nu = sv.sampling_variables('probe', self.frame, self.ww, ('nu_L',),
+                                       centers=self.problem.centers)[0]       # rL sizes where rR go
         with self.assertRaisesRegex(ValueError, r'the held nu\[1\] has shape \(3, 2\); expected \(3, 3\)'):
-            sv.sampling_variables('probe', self.frame, self.ww, ('eta_D',), held=sv.HeldVariables(mu=mu, nu=bad_nu))
+            sv.sampling_variables('probe', self.frame, self.ww, ('eta_D',),
+                                  centers=self.problem.centers, held=sv.HeldVariables(mu=mu, nu=bad_nu))
         # the slots that are not a tuple over an index: f (one array, shape C), r_block_sumsq ((d,) + F), g (a pair)
         y = self.problem.data('probe', defs.NO_JETS)[0]
-        f, blocks, g = sv.sampling_variables('probe', self.frame, self.ww, ('f', 'r_block_sumsq', 'g'), y=y)
-        sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=sv.HeldVariables(f=f, r_block_sumsq=blocks, g=g))
+        f, blocks, g = sv.sampling_variables('probe', self.frame, self.ww, ('f', 'r_block_sumsq', 'g'),
+                                             centers=self.problem.centers, y=y)
+        sv.sampling_variables('probe', self.frame, self.ww, ('w',),
+                              centers=self.problem.centers, held=sv.HeldVariables(f=f, r_block_sumsq=blocks, g=g))
         for label, held, pattern in (
                 ('f with an axis', sv.HeldVariables(f=f[None]), r'the held f has shape \(1,\); expected \(\)'),
                 ('blocks of a jet axis', sv.HeldVariables(r_block_sumsq=blocks[:, None]),
@@ -586,12 +598,13 @@ class TestChecks(unittest.TestCase):
                 ('g a block of V where H goes', sv.HeldVariables(g=(g[0], g[0])), r'the held g\[1\]\[0\] has shape')):
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, pattern):
-                    sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=held)
+                    sv.sampling_variables('probe', self.frame, self.ww, ('w',), centers=self.problem.centers, held=held)
         with self.subTest(case='f as a tuple'):                     # the wrong container: a TypeError
             with self.assertRaisesRegex(TypeError, r'the held f is one array of shape \(\); got a tuple of length 1'):
-                sv.sampling_variables('probe', self.frame, self.ww, ('w',), held=sv.HeldVariables(f=(f,)))
+                sv.sampling_variables('probe', self.frame, self.ww, ('w',),
+                                      centers=self.problem.centers, held=sv.HeldVariables(f=(f,)))
         with self.assertRaisesRegex(TypeError, 'held is a HeldVariables or None'):
-            sv.sampling_variables('probe', self.frame, self.ww, ('z',), held={'mu': mu})
+            sv.sampling_variables('probe', self.frame, self.ww, ('z',), centers=self.problem.centers, held={'mu': mu})
 
     def test_a_frame_of_neither_form(self):
         with self.assertRaisesRegex(ValueError, 'a ragged frame has four stores'):

@@ -30,6 +30,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.reference.sampling_definitions as sdef
 import t3toolbox.backend.sampling.sampling_variables as sv
@@ -51,9 +52,10 @@ class TestSlotZero(unittest.TestCase):
                 y, _ = problem.data('probe', case)
                 zero = (0,) * case.m
                 with_jets = sv.sampling_variables('probe', problem.frame, problem.input_jets(case),
-                                                  INDEXED + ('r_block_sumsq',), order=case.order, y=y)
+                                                  INDEXED + ('r_block_sumsq',), order=case.order, y=y,
+                                                  centers=problem.centers)
                 without = sv.sampling_variables('probe', problem.frame, problem.ww, INDEXED + ('r_block_sumsq',),
-                                                y=[y_i[zero] for y_i in y])
+                                                y=[y_i[zero] for y_i in y], centers=problem.centers)
                 for name, a, b in zip(INDEXED, with_jets, without):
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
                         for a_i, b_i in zip(a, b):
@@ -72,9 +74,9 @@ class TestRestriction(unittest.TestCase):
             for n1, n2 in ((1, 2), (3, 1), (2, 0)):
                 plane = sv.sampling_variables('probe', problem.frame, jets.affine_jet(problem.ww, problem.pp,
                                                                                       problem.qq), INDEXED[:-1],
-                                              order=(n1, n2))
+                                              order=(n1, n2), centers=problem.centers)
                 line = sv.sampling_variables('probe', problem.frame, jets.affine_jet(problem.ww, problem.pp),
-                                             INDEXED[:-1], order=(n1,))
+                                             INDEXED[:-1], order=(n1,), centers=problem.centers)
                 for name, a, b in zip(INDEXED, plane, line):
                     with self.subTest(problem=problem_name, order=(n1, n2), name=name):
                         for a_i, b_i in zip(a, b):
@@ -92,7 +94,8 @@ class TestHeld(unittest.TestCase):
     def call(self, names, **extra):
         return sv.sampling_variables('probe', self.problem.frame, self.sample, names, order=self.case.order,
                                      y=self.y, block_weight=self.block, variations=tsv.stacked_directions(self.problem),
-                                     core_directions=tsv.stacked_core_directions(self.problem), **extra)
+                                     core_directions=tsv.stacked_core_directions(self.problem),
+                                     centers=self.problem.centers, **extra)
 
     def test_a_held_variable_gives_the_recomputed_result(self):
         """Each slot held in turn, everything wanted: the same arrays, bit for bit (the held value is the one a
@@ -151,8 +154,9 @@ class TestGradient(unittest.TestCase):
             block = problem.block_weight('probe', case)
             sample = problem.input_jets(case)
             g, z = sv.sampling_variables('probe', problem.frame, sample, ('g', 'z'), order=case.order, y=y,
-                                         block_weight=block)
-            Jp = sdef.Jp('probe', problem.frame, sample, None, case.order, variations=(problem.V, problem.H))
+                                         block_weight=block, centers=problem.centers)
+            Jp = sdef.Jp('probe', problem.frame, sample, None, case.order, variations=(problem.V, problem.H),
+                         centers=problem.centers)
             weights = [np.asarray(weight[i]) for i in range(problem.d)]     # of the type of z: z's rank
             f = lambda t: 0.5 * sum(float(np.sum((w_i * (z_i + t * p_i - y_i)) ** 2))
                                     for w_i, z_i, p_i, y_i in zip(weights, z, Jp, y))
@@ -178,7 +182,7 @@ class TestTheDirection(unittest.TestCase):
                 sample = problem.input_jets(case)
                 Jp, JtJp, norm_sq, r, g = sv.sampling_variables(
                     'probe', problem.frame, sample, ('Jp', 'JtJp', 'Jp_norm_sq', 'r', 'g'), order=case.order, y=y,
-                    block_weight=block, variations=variations)
+                    block_weight=block, variations=variations, centers=problem.centers)
                 lead = case.m + len(problem.W)
                 weights = [np.asarray(weight[i]) for i in range(problem.d)]     # of the type of z: z's rank
                 pair = lambda blocks, p: sum(float(np.sum(a * b)) for a, b in zip(blocks[0] + blocks[1],
@@ -193,7 +197,8 @@ class TestTheDirection(unittest.TestCase):
                         self.assertLessEqual(abs(pair(JtJp_k, p) - float(norm_sq[k])),
                                              TOL * max(abs(float(norm_sq[k])), 1.0))
                         (g_of_Jp,) = sv.sampling_variables('probe', problem.frame, sample, ('g',), order=case.order,
-                                                           block_weight=block, held=sv.HeldVariables(r=Jp_k))
+                                                           block_weight=block, held=sv.HeldVariables(r=Jp_k),
+                                                           centers=problem.centers)
                         for a, b in zip(tsv.arrays_of(g_of_Jp), tsv.arrays_of(JtJp_k)):
                             self.assertLessEqual(defs.relative_error(a, b), TOL)
 
@@ -207,10 +212,9 @@ class TestTheTwoFormsOfADirection(unittest.TestCase):
     def test_along_the_lift_and_with_both(self):
         import t3toolbox.backend.algebra.fv_operations as fvo
         import t3toolbox.backend.algebra.tv_operations as tvo
-        frame, _ = tsv.consistent_frame(seed=21)
+        frame, centers = tsv.consistent_frame(seed=21)
         np.random.seed(22)
         v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), ()))
-        centers = fvo.fv_centers_from_carrier_frame(frame)
         lift = tuple(tuple(c) for c in tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0)))
         variations = tuple(tuple(c) for c in v)
         rng = np.random.default_rng(23)
@@ -219,7 +223,8 @@ class TestTheTwoFormsOfADirection(unittest.TestCase):
         names = ('nu_L_dot', 'eta_D_dot', 'Jp')
         for order, sample in (((), ww), ((3,), jets.affine_jet(ww, pp))):
             frame_form = sv.sampling_variables('probe', frame, sample, names, order=order, variations=variations)
-            raw_form = sv.sampling_variables('probe', frame, sample, names, order=order, core_directions=lift)
+            raw_form = sv.sampling_variables('probe', frame, sample, names, order=order, core_directions=lift,
+                                             centers=centers)
             for name, a, b in zip(names, frame_form, raw_form):
                 with self.subTest(order=order, name=name):
                     for x, y in zip(a, b):
@@ -227,10 +232,11 @@ class TestTheTwoFormsOfADirection(unittest.TestCase):
         # O-12, on arbitrary directions (where the two forms differ): the public names raw, Jp the frame's
         problem = tsv.tails_one_axis()
         raw = sv.sampling_variables('probe', problem.frame, problem.ww, names,
-                                    core_directions=(problem.D_dot, problem.L_dot))
-        framed = sv.sampling_variables('probe', problem.frame, problem.ww, names, variations=(problem.V, problem.H))
+                                    core_directions=(problem.D_dot, problem.G_dot), centers=problem.centers)
+        framed = sv.sampling_variables('probe', problem.frame, problem.ww, names, variations=(problem.V, problem.H),
+                                       centers=problem.centers)
         both = sv.sampling_variables('probe', problem.frame, problem.ww, names, variations=(problem.V, problem.H),
-                                     core_directions=(problem.D_dot, problem.L_dot))
+                                     core_directions=(problem.D_dot, problem.G_dot), centers=problem.centers)
         for name, a, b in zip(names, both, [raw[0], raw[1], framed[2]]):
             with self.subTest(both=True, name=name):
                 for x, y in zip(a, b):
@@ -241,14 +247,17 @@ class TestTheTwoFormsOfADirection(unittest.TestCase):
 class TestTwoRoutesOfZ(unittest.TestCase):
 
     def test_z_through_D_equals_z_with_the_centers(self):
-        frame, Vc = tsv.consistent_frame(seed=11)
+        """On a frame whose stores and centers agree, the probe ``z`` through the Tucker centers is ``z`` of the base
+        point as a corewise point, through ``D``."""
+        frame, centers = tsv.consistent_frame(seed=11)
+        point = fvo.fv_point_cores(frame, centers)
         rng = np.random.default_rng(12)
         ww = [rng.standard_normal((3, D.shape[-1])) for D in frame[0]]
         pp = [rng.standard_normal((3, D.shape[-1])) for D in frame[0]]
         qq = [rng.standard_normal((3, D.shape[-1])) for D in frame[0]]
         for order, sample in (((), ww), ((3,), jets.affine_jet(ww, pp)), ((1, 2), jets.affine_jet(ww, pp, qq))):
-            (through_D,) = sv.sampling_variables('probe', frame, sample, ('z',), order=order)
-            (with_Vc,) = sv.sampling_variables('probe', frame, sample, ('z',), order=order, Vc=Vc)
+            (through_D,) = sv.sampling_variables('probe', point, sample, ('z',), order=order)
+            (with_Vc,) = sv.sampling_variables('probe', frame, sample, ('z',), order=order, centers=centers)
             with self.subTest(order=order):
                 for a, b in zip(with_Vc, through_D):
                     self.assertLessEqual(defs.relative_error(a, b), TOL)

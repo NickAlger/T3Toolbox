@@ -57,6 +57,7 @@ import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 
+import _centers                                 # the centers of a carrier frame
 from _typing_laws import JetLaw, InputLaw, assert_law, law_error
 
 SHAPE, TUCKER, TT = (4, 5, 3), (2, 3, 2), (1, 2, 2, 1)
@@ -470,7 +471,8 @@ class TestTheEngineTypeColumn(Fixture):
             if base_name == 'frame' else dict(core_directions=self.core)
 
         def run(base, sample, y, weight, dd):
-            return sv.sampling_variables(kind, base, sample, names, order=order, y=y, full_weight=weight, **dd)
+            return sv.sampling_variables(kind, base, sample, names, order=order, y=y, full_weight=weight, **dd,
+                                         centers=_centers.of(base))
         return run, directions
 
     def public(self, kind, base_name):
@@ -629,9 +631,14 @@ class TestTheLegs(unittest.TestCase):
 
     @staticmethod
     def moved(array, legs, i, G):
-        """``array`` at site ``i`` with ``legs`` on its last axes: a plain leg (``-``) by ``G``, a dual one by ``G^-T``."""
+        """``array`` at site ``i`` with ``legs`` on its last axes: a plain leg (``-``) by ``G``, a dual one by ``G^-T``.
+        The end bonds are not moved (`bases`), so their basis is not read: the base point's chains end on bond ``d``
+        in ``R`` where their declared leg says ``L``."""
         first = array.ndim - len(legs)
+        d = max(index for edge, index, _ in G if edge == 'bond')
         for k, (edge, offset, basis, sign) in enumerate(legs):
+            if edge == 'bond' and i + offset in (0, d):
+                continue
             g = G[edge, i + offset if edge == 'bond' else i, basis]
             g = g if sign == '-' else np.linalg.inv(g).T
             array = np.moveaxis(np.tensordot(g, array, axes=(1, first + k)), 0, first + k)
@@ -667,16 +674,22 @@ class TestTheLegs(unittest.TestCase):
         V = tuple(r((self.nU[i], self.N[i])) for i in range(d))
         H = tuple(r((self.rL[i], self.nD[i], self.rR[i + 1])) for i in range(d))
         D_dot, L_dot = tuple(r(a.shape) for a in frame[0]), tuple(r(a.shape) for a in frame[2])
+        Vc, Hc = tuple(r(a.shape) for a in V), tuple(r(a.shape) for a in H)              # the centers: in the holes
+        G_dot = L_dot[:-1] + (r(Hc[-1].shape),)                     # a direction of the point's cores G
         ww = [r((6, n)) for n in self.N]
         G = self.bases()
         frame2 = tuple(self.moved_store(store, core, G) for store, core in zip(frame, 'DULR'))
         V2, H2 = self.moved_store(V, 'V', G), self.moved_store(H, 'H', G)
+        centers, centers2 = (Vc, Hc), (self.moved_store(Vc, 'Vc', G), self.moved_store(Hc, 'Hc', G))
         D_dot2, L_dot2 = self.moved_store(D_dot, 'D', G), self.moved_store(L_dot, 'L', G)
+        G_dot2 = tuple(self.moved(a, sv._CORE_LEGS['G_dot' if i < d - 1 else 'Hc'], i, G) for i, a in enumerate(G_dot))
         self.assertLess(_rel(tv_operations.tv_to_dense(frame2, (V2, H2)), tv_operations.tv_to_dense(frame, (V, H))), 1e-11)
 
         scalars = {'f', 'r_block_sumsq', 'Jp_norm_sq'}
-        cases = (('_manifold', frame, frame2, dict(variations=(V, H)), dict(variations=(V2, H2))),
-                 ('_manifold', frame, frame2, dict(core_directions=(D_dot, L_dot)), dict(core_directions=(D_dot2, L_dot2))),
+        cases = (('_manifold', frame, frame2, dict(variations=(V, H), centers=centers),
+                  dict(variations=(V2, H2), centers=centers2)),
+                 ('_manifold', frame, frame2, dict(core_directions=(D_dot, G_dot), centers=centers),
+                  dict(core_directions=(D_dot2, G_dot2), centers=centers2)),
                  ('_corewise', (frame[0], frame[2]), (frame2[0], frame2[2]),
                   dict(core_directions=(D_dot, L_dot)), dict(core_directions=(D_dot2, L_dot2))))
         seen = set()
@@ -706,15 +719,18 @@ class TestTheLegs(unittest.TestCase):
     def test_the_legs_agree_with_the_shape_table(self):
         """The basis of a variable's leg is the basis its size is declared in: ``rL`` on a bond in ``L``, and so on."""
         size_of = {('bond', 'L'): 'rL', ('bond', 'R'): 'rR', ('tucker', 'D'): 'nD', ('tucker', 'U'): 'nU', ('mode', 'N'): 'N'}
+        point_chains = {'nu_L', 'nu_L_dot', 'mu_dot', 'nu_L_tilde', 'mu_tilde_dot', 'nu_L_tilde_dot'}   # G's bonds:
+                                                                        # L's, but R at bond d (an end bond)
         index_of = {'bond': 'bond', 'tucker': 'site', 'mode': 'mode'}
         corewise_only = set(sv._MANIFOLD_NAME) - set(sv._public(sv._PROBE_GRAPH))
         for name, (index, _, size) in sv._SHAPES.items():
             with self.subTest(name=name):
                 if sv._base(name) in sv._BLOCK_CORES:
-                    self.assertEqual(len(sv._block_legs(name)), {'V': 2, 'VD': 2, 'H': 3, 'HL': 3}[size])
+                    self.assertEqual(len(sv._block_legs(name)), {'V': 2, 'VD': 2, 'H': 3, 'HG': 3}[size])
                     continue
                 edge, basis, _ = sv._leg(name, corewise=name.lstrip('_').replace('_top', '') in corewise_only)
-                self.assertEqual((index_of[edge], size_of[edge, basis]), (index, size))
+                expected = 'rG' if name in point_chains else size_of[edge, basis]
+                self.assertEqual((index_of[edge], expected), (index, size))
 
     # ---- 5. the docs page states these legs -------------------------------------------------------------------------
 
@@ -740,7 +756,7 @@ class TestTheLegs(unittest.TestCase):
         for names, legs in self.docs_table('| Core | Legs, in the order of its axes |'):
             for name in re.findall(r'`([A-Za-z_]+)\[i\]`', names):
                 cores[name] = tuple(self.docs_leg(part) for part in legs.split(';'))
-        self.assertEqual(cores, {name: sv._CORE_LEGS[name] for name in ('D', 'U', 'L', 'R', 'V', 'Vc', 'H')})
+        self.assertEqual(cores, {name: sv._CORE_LEGS[name] for name in ('D', 'U', 'L', 'R', 'V', 'Vc', 'H', 'Hc')})
 
         blocks = {re.findall(r'`([^`]+)`', block)[0]: re.findall(r'`([^`]+)`', core)[0]
                   for block, core in self.docs_table('| Block | Its core |')}

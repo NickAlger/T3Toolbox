@@ -65,13 +65,15 @@ def element(name, value, k, lead):
 def directions(problem, stacked):
     if stacked:
         return tsv.stacked_directions(problem), tsv.stacked_core_directions(problem)
-    return (problem.V, problem.H), (problem.D_dot, problem.L_dot)
+    return (problem.V, problem.H), (problem.D_dot, problem.G_dot)
 
 
 def apply_call(problem, case, want, at=None, **arguments):
     y, block = problem.blocks('apply', case)
-    return sv.sampling_variables('apply', problem.frame if at is None else at, problem.input_jets(case), want,
-                                 order=case.order, **dict(dict(y=y, block_weight=block), **arguments))
+    at = problem.frame if at is None else at
+    centers = dict(centers=problem.centers) if at is problem.frame else {}      # a corewise point: its own cores
+    return sv.sampling_variables('apply', at, problem.input_jets(case), want,
+                                 order=case.order, **dict(dict(y=y, block_weight=block, **centers), **arguments))
 
 
 class TestByDefinition(unittest.TestCase):
@@ -88,7 +90,7 @@ class TestByDefinition(unittest.TestCase):
                         got = apply_call(problem, case, names(call), variations=variations,
                                          core_directions=core_directions)
                     else:
-                        got = apply_call(problem, case, names(call), at=(problem.D, problem.L),
+                        got = apply_call(problem, case, names(call), at=(problem.D, problem.G),
                                          core_directions=core_directions)
                     lead = case.m + len(problem.W)
                     for k in (range(2) if stacked else (None,)):
@@ -98,12 +100,12 @@ class TestByDefinition(unittest.TestCase):
                             if call == '_manifold':
                                 expected = getattr(sdef, name)('apply', problem.frame, problem.input_jets(case), None,
                                                                case.order, y=y, block_weight=block, variations=v,
-                                                               core_directions=c)
+                                                               core_directions=c, centers=problem.centers)
                             else:
-                                B, G = problem.D, problem.L
+                                B, G = problem.D, problem.G
                                 expected = getattr(sdef, tsc.SECTION_9.get(name, name))(
                                     'apply', (B, G, G, G), problem.input_jets(case), None, case.order, y=y,
-                                    block_weight=block, variations=c, core_directions=c)
+                                    block_weight=block, variations=c, core_directions=c, centers=(B, G))
                             value = element(name, value, k, lead) if stacked else value
                             with self.subTest(problem=problem_name, stacked=stacked, jets=case.label, k=k, name=name):
                                 self.assertEqual(len(tsv.arrays_of(value)), len(tsv.arrays_of(expected)))
@@ -136,7 +138,7 @@ class TestNames(unittest.TestCase):
 
     def test_a_zero_name_raises_saying_it_is_zero(self):
         problem = defs.small()
-        for at, call in ((problem.frame, 'manifold'), ((problem.D, problem.L), 'corewise')):
+        for at, call in ((problem.frame, 'manifold'), ((problem.D, problem.G), 'corewise')):
             for name in ZERO:
                 with self.subTest(call=call, name=name):
                     with self.assertRaisesRegex(ValueError, r"unknown variable %r for the apply kind on a %s call "
@@ -144,7 +146,7 @@ class TestNames(unittest.TestCase):
                                                             r"ones that close bond d" % (name, call, name)):
                         sv.sampling_variables('apply', at, problem.ww, (name,))
         with self.assertRaisesRegex(ValueError, r"unknown variable 'zz' for the apply kind on a manifold call; "):
-            sv.sampling_variables('apply', problem.frame, problem.ww, ('zz',))
+            sv.sampling_variables('apply', problem.frame, problem.ww, ('zz',), centers=problem.centers)
 
 
 class TestTheSeedOnBondD(unittest.TestCase):
@@ -168,22 +170,26 @@ class TestTheSeedOnBondD(unittest.TestCase):
                         self.assertTrue(np.array_equal(tilde[-1], w_tilde[..., None] * np.ones(plain[-1].shape[-1])))
 
     def test_z_and_Jp_close_their_own_end_bond(self):
-        """With ``rL_d != rR_d``: ``z`` is ``mu[d]`` summed over its ``rL_d`` axis, ``Jp`` is ``mu_R_dot[d]`` summed
-        over its ``rR_d`` axis (and the raw route ``mu_dot[d]`` over ``rL_d``)."""
+        """With ``rL_d != rR_d``: ``z`` is the base point's (``mu[d-1]`` through ``G[d-1] = Hc[d-1]``, its right leg
+        ``rR_d``), not ``mu[d]`` summed over its ``rL_d`` axis; ``Jp`` is ``mu_R_dot[d]`` summed over its ``rR_d`` axis,
+        and the raw route ``mu_dot[d]``, which ends in ``G``'s bond ``d``, ``rR_d`` too."""
         problem = tsv.tails_one_axis()
         D, U, L, R = problem.frame
         self.assertNotEqual(L[-1].shape[-1], R[-1].shape[-1])
         for case in (defs.NO_JETS, defs.LINE_3):
             z, mu, Jp, mu_R_dot = apply_call(problem, case, ('z', 'mu', 'Jp', 'mu_R_dot'),
                                              variations=(problem.V, problem.H))
-            Jp_raw, mu_dot = apply_call(problem, case, ('Jp', 'mu_dot'), core_directions=(problem.D_dot, problem.L_dot))
+            Jp_raw, mu_dot = apply_call(problem, case, ('Jp', 'mu_dot'), core_directions=(problem.D_dot, problem.G_dot))
             with self.subTest(jets=case.label):
-                self.assertEqual((mu[-1].shape[-1], mu_R_dot[-1].shape[-1]), (L[-1].shape[-1], R[-1].shape[-1]))
-                self.assertTrue(np.array_equal(z, mu[-1].sum(axis=-1)))
+                self.assertEqual((mu[-1].shape[-1], mu_R_dot[-1].shape[-1], mu_dot[-1].shape[-1]),
+                                 (L[-1].shape[-1], R[-1].shape[-1], R[-1].shape[-1]))
+                expected_z = sdef.z('apply', problem.frame, problem.input_jets(case), None, case.order,
+                                    centers=problem.centers)
+                self.assertLessEqual(defs.relative_error(z, expected_z), TOL)
                 self.assertTrue(np.array_equal(Jp, mu_R_dot[-1].sum(axis=-1)))
                 self.assertTrue(np.array_equal(Jp_raw, mu_dot[-1].sum(axis=-1)))
                 expected = sdef.Jp('apply', problem.frame, problem.input_jets(case), None, case.order,
-                                   variations=(problem.V, problem.H))
+                                   variations=(problem.V, problem.H), centers=problem.centers)
                 self.assertLessEqual(defs.relative_error(Jp, expected), TOL)
 
 
@@ -195,7 +201,7 @@ class TestIdentities(unittest.TestCase):
             variations, core_directions = directions(problem, True)
             for call, at, arguments, p_of in (
                     ('manifold', problem.frame, dict(variations=variations), lambda k: tsv.direction(variations, k)),
-                    ('corewise', (problem.D, problem.L), dict(core_directions=core_directions),
+                    ('corewise', (problem.D, problem.G), dict(core_directions=core_directions),
                      lambda k: tsv.direction(core_directions, k))):
                 for case in defs.JET_CASES:
                     y, weight = problem.data('apply', case)        # weight: the block weight placed, z's rank
@@ -226,10 +232,12 @@ class TestIdentities(unittest.TestCase):
         for problem_name, make in tsv.PROBLEMS:
             problem = make()
             for case in defs.JET_CASES:
-                arguments = dict(core_directions=(problem.D_dot, problem.L_dot))
-                got = apply_call(problem, case, [a for a, _ in pairs], at=(problem.D, problem.L), **arguments)
+                arguments = dict(core_directions=(problem.D_dot, problem.G_dot))
+                got = apply_call(problem, case, [a for a, _ in pairs], at=(problem.D, problem.G), **arguments)
                 manifold = apply_call(problem, case, [b for _, b in pairs], **arguments)
                 for (name, _), a, b in zip(pairs, got, manifold):
+                    if name == 'mu':                        # the frame's mu[d] steps through L[d-1], not the point
+                        a, b = a[:-1], b[:-1]
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
                         for x, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
                             self.assertLessEqual(defs.relative_error(x, y_), 1e-12)
@@ -247,9 +255,10 @@ class TestTheStartNode(unittest.TestCase):
         self.assertEqual((twin.start, twin.carries_K, sv._deps(twin)),
                          ('JtJp_seed', True, ('R', 'xi', 'JtJp_seed')))
         corewise = {rule.name: rule for rule in sv._GRAPHS['apply', '_corewise']}
-        self.assertEqual((corewise['nu_tilde'].reads, corewise['nu_tilde'].start), (('L', 'xi'), 'w_tilde'))
+        self.assertEqual((corewise['nu_tilde'].reads, corewise['nu_tilde'].start), (('G', 'xi'), 'w_tilde'))
         self.assertEqual(corewise['_Jp.nu_tilde'].start, 'JtJp_seed')
-        names_ = [rule.name for rule in sv._closure('apply', ('nu_tilde',), frozenset(), frozenset({'y', '_manifold'}))]
+        names_ = [rule.name for rule in sv._closure('apply', ('nu_tilde',), frozenset(),
+                                                    frozenset({'y', 'centers', '_manifold'}))]
         self.assertEqual(names_, ['xi', 'mu', 'z', 'r', 'w_tilde', 'nu_tilde'])        # the seed, through the start
         # apply's own start node is neither dropped nor renamed on a corewise point; later rows whose start node is
         # (a sweep starting from the U-basis eta, one from nu_L_tilde) must be dropped, and renamed with it
@@ -266,14 +275,15 @@ class TestTheStartNode(unittest.TestCase):
         (w_tilde,) = apply_call(problem, case, ('w_tilde',))
         held = sv.HeldVariables(w_tilde=(2.0 * w_tilde).astype(np.float32))
         nu_tilde, nu = sv.sampling_variables('apply', problem.frame, problem.input_jets(case), ('nu_tilde', 'nu'),
-                                             order=case.order, held=held)
+                                             order=case.order, held=held, centers=problem.centers)
         (expected,) = apply_call(problem, case, ('nu_tilde',))
         self.assertEqual(nu_tilde[0].dtype, np.float32)
         self.assertEqual(nu[0].dtype, np.float32)
         for a, b in zip(nu_tilde, expected):
             self.assertLessEqual(defs.relative_error(a, 2.0 * b), 1e-5)
         with self.assertRaisesRegex(ValueError, "'r' needs the argument y, which was not given"):     # no held seed
-            sv.sampling_variables('apply', problem.frame, problem.input_jets(case), ('nu_tilde',), order=case.order)
+            sv.sampling_variables('apply', problem.frame, problem.input_jets(case), ('nu_tilde',), order=case.order,
+                                  centers=problem.centers)
 
     def test_a_held_z_has_the_apply_shape(self):
         problem = defs.small()
@@ -293,14 +303,15 @@ class TestTheStartNode(unittest.TestCase):
 class TestEachSweepOnce(unittest.TestCase):
 
     def test_the_step_counts(self):
-        """Derived by hand from the apply graph: the output and the seed read only ``xi`` and ``mu``; the adjoint
+        """Derived by hand from the apply graph: the output and the seed read only ``xi`` and ``mu`` (``z`` is the
+        sweep to bond ``d - 1`` and one more ``mu_step``, through ``G[d-1]``, in ``mu_close_step``); the adjoint
         sweeps ``nu_step`` once from the seed; there is no plain ``nu`` or ``eta`` sweep."""
         problem = defs.small()
         d = problem.d
-        seed = {'xi_step': d, 'mu_step': d, 'close_step': 1, 'r_step': 1, 'w_tilde_step': 1}
+        seed = {'xi_step': d, 'mu_step': d + 1, 'mu_close_step': 1, 'r_step': 1, 'w_tilde_step': 1}
         adjoint = dict(nu_step=d, eta_top_step=d, V_top_step=d, H_readout_step=d, g_step=1)
         expected = {
-            ('manifold', ('z',)):      {'xi_step': d, 'mu_step': d, 'close_step': 1},
+            ('manifold', ('z',)):      {'xi_step': d, 'mu_step': d + 1, 'mu_close_step': 1},
             ('manifold', ('z', 'g')):  dict(seed, **adjoint),
             ('corewise', ('z', 'g')):  dict(seed, **adjoint),
             ('manifold', ('Kp',)):     dict(seed, nu_step=d, xi_dot_step=d, mu_dot_step=d, nu_dot_step=d,
@@ -309,8 +320,8 @@ class TestEachSweepOnce(unittest.TestCase):
                                         'close_step': 1, 'w_tilde_step': 1, **adjoint},
         }
         for (call, want), counts in expected.items():
-            at = problem.frame if call == 'manifold' else (problem.D, problem.L)
-            arguments = dict(core_directions=(problem.D_dot, problem.L_dot))
+            at = problem.frame if call == 'manifold' else (problem.D, problem.G)
+            arguments = dict(core_directions=(problem.D_dot, problem.G_dot))
             if call == 'manifold' and want == ('JtJp',):
                 arguments = dict(variations=(problem.V, problem.H))
             with self.subTest(call=call, want=want):
@@ -318,15 +329,18 @@ class TestEachSweepOnce(unittest.TestCase):
                     apply_call(problem, defs.LINE_1, want, at=at, **arguments)
                 self.assertEqual(steps.counts(), counts)
 
-    def test_Vc_is_read_by_nothing(self):
-        frame, Vc = tsv.consistent_frame(seed=5)
+    def test_z_is_the_point_through_the_last_center(self):
+        """The apply kind's ``z`` steps ``mu[d-1]`` through ``Hc[d-1]``: not through the frame's ``L[d-1]``, and
+        ``Vc`` is read by nothing."""
+        frame, (Vc, Hc) = tsv.consistent_frame(seed=5)
         rng = np.random.default_rng(6)
         ww = [rng.standard_normal((3, D.shape[-1])) for D in frame[0]]
         with tsg.CountingSteps() as steps:
-            (z,) = sv.sampling_variables('apply', frame, ww, ('z',), Vc=Vc)
-        (z0,) = sv.sampling_variables('apply', frame, ww, ('z',))
+            z, mu, xi = sv.sampling_variables('apply', frame, ww, ('z', 'mu', 'xi'), centers=(Vc, Hc))
+        self.assertTrue(np.allclose(z, np.einsum('Wa,aib,Wi->W', mu[-2], Hc[-1], xi[-1])))
+        (z0,) = sv.sampling_variables('apply', frame, ww, ('z',), centers=(tuple(0 * V for V in Vc), Hc))
         self.assertTrue(np.array_equal(z, z0))
-        self.assertEqual(steps.counts(), {'xi_step': 3, 'mu_step': 3, 'close_step': 1})
+        self.assertEqual(steps.counts(), {'xi_step': 3, 'mu_step': 4, 'mu_close_step': 1})
 
 
 if __name__ == '__main__':

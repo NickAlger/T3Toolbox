@@ -48,8 +48,8 @@ WITH_K = ('xi_dot', 'mu_dot', 'nu_dot', 'eta_dot', 'Jp', 'Jp_norm_sq', 'xi_tilde
 
 def corewise(problem, case, names, core_directions=None, **extra):
     y, block = problem.blocks('probe', case)
-    core_directions = (problem.D_dot, problem.L_dot) if core_directions is None else core_directions
-    return sv.sampling_variables('probe', (problem.D, problem.L), problem.input_jets(case), names, order=case.order,
+    core_directions = (problem.D_dot, problem.G_dot) if core_directions is None else core_directions
+    return sv.sampling_variables('probe', (problem.D, problem.G), problem.input_jets(case), names, order=case.order,
                                  y=y, block_weight=block, core_directions=core_directions, **extra)
 
 
@@ -57,10 +57,10 @@ def reference(problem, case, name, core_directions):
     """The reference on the frame ``(B, G, G, G)``: the frame's form of a direction there is its raw form."""
     y, _ = problem.data('probe', case)
     block = problem.block_weight('probe', case)             # the reference takes the blocks themselves
-    B, G = problem.D, problem.L
+    B, G = problem.D, problem.G
     return getattr(sdef, SECTION_9.get(name, name))('probe', (B, G, G, G), problem.input_jets(case), None, case.order,
                                                      y=y, block_weight=block, variations=core_directions,
-                                                     core_directions=core_directions)
+                                                     core_directions=core_directions, centers=(B, G))
 
 
 def element(name, value, k, lead):
@@ -75,7 +75,7 @@ class TestByDefinition(unittest.TestCase):
         self.assertEqual(sv._public(sv._PROBE_COREWISE_GRAPH), NAMES)
         for problem_name, make in tsv.PROBLEMS:
             problem = make()
-            for label, core_directions in (('K=()', (problem.D_dot, problem.L_dot)),
+            for label, core_directions in (('K=()', (problem.D_dot, problem.G_dot)),
                                            ('K=(2,)', tsv.stacked_core_directions(problem))):
                 stacked = label != 'K=()'
                 for case in defs.JET_CASES:
@@ -101,7 +101,7 @@ class TestByDefinition(unittest.TestCase):
                 lead = case.m + len(problem.W)
                 for k in range(2):
                     _, block = problem.blocks('probe', case)
-                    (g,) = sv.sampling_variables('probe', (problem.D, problem.L), problem.input_jets(case), ('g',),
+                    (g,) = sv.sampling_variables('probe', (problem.D, problem.G), problem.input_jets(case), ('g',),
                                                  order=case.order, block_weight=block,
                                                  held=sv.HeldVariables(r=tsv.element('Jp', Jp, k, lead)))
                     with self.subTest(problem=problem_name, jets=case.label, k=k):
@@ -112,25 +112,37 @@ class TestByDefinition(unittest.TestCase):
 class TestAgainstTheManifoldCall(unittest.TestCase):
 
     def test_at_the_base_point(self):
-        """At ``(D, L)`` the corewise point is the base point of the frame ``(D, U, L, R)``: the corewise ``nu`` is the
-        manifold ``nu_L``, ``eta`` is ``eta_D``; ``mu``, ``z`` and ``Kp`` (a raw direction at the base point, in both)
-        are the same."""
+        """At a frame of a Tucker tensor train with its centers (``t3_orthogonal_representations``), the corewise
+        point ``(D, G)`` is the frame's base point: the corewise ``nu`` is the manifold ``nu_L``, ``eta`` is ``eta_D``;
+        ``mu`` (but at bond ``d``, which the frame's sweep reaches through ``L[d-1]``), ``z`` (through ``Vc`` on the
+        frame, through ``D`` on the point) and ``Kp`` (a raw direction at the base point, in both) are the same."""
+        import t3toolbox.tucker_tensor_train as t3
+        import t3toolbox.backend.algebra.fv_conversions as fvc
+        import t3toolbox.backend.algebra.fv_operations as fvo
         pairs = (('nu', 'nu_L'), ('eta', 'eta_D'), ('mu', 'mu'), ('z', 'z'), ('Kp', 'Kp'), ('nu_dot', 'nu_L_dot'),
                  ('eta_tilde', 'eta_D_tilde'))
         for problem_name, make in tsv.PROBLEMS:
             problem = make()
+            rng = np.random.default_rng(3)
+            np.random.seed(3)
+            ranks = tuple(A.shape[0] for A in problem.L) + (problem.L[-1].shape[-1],)
+            x = t3.TuckerTensorTrain.randn(problem.shape, tuple(B.shape[0] for B in problem.D), ranks) * 7.0
+            frame, centers = fvc.t3_orthogonal_representations(x.data, squash_tails=False)
+            point = fvo.fv_point_cores(frame, centers)
+            directions = tuple(tuple(rng.standard_normal(A.shape) for A in cores) for cores in point)
             for case in defs.JET_CASES:
                 y, block = problem.blocks('probe', case)
                 sample = problem.input_jets(case)
-                arguments = dict(order=case.order, y=y, block_weight=block, core_directions=(problem.D_dot,
-                                                                                            problem.L_dot))
-                got = sv.sampling_variables('probe', (problem.D, problem.L), sample, [a for a, _ in pairs], **arguments)
-                manifold = sv.sampling_variables('probe', problem.frame, sample, [b for _, b in pairs], **arguments)
+                arguments = dict(order=case.order, y=y, block_weight=block, core_directions=directions)
+                got = sv.sampling_variables('probe', point, sample, [a for a, _ in pairs], **arguments)
+                manifold = sv.sampling_variables('probe', frame, sample, [b for _, b in pairs], centers=centers,
+                                                 **arguments)
                 for (name, _), a, b in zip(pairs, got, manifold):
+                    if name == 'mu':
+                        a, b = a[:-1], b[:-1]
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
-                        for x, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
-                            self.assertLessEqual(defs.relative_error(x, y_), TOL)
-
+                        for x_, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
+                            self.assertLessEqual(defs.relative_error(x_, y_), 1e-9)
 
 class TestTheDerivedGraph(unittest.TestCase):
 
@@ -144,8 +156,9 @@ class TestTheDerivedGraph(unittest.TestCase):
                 self.assertFalse(any(read.startswith('_frame.') for read in rule.reads))
                 self.assertNotIn('variations', rule.needs)
                 self.assertNotIn('_manifold', rule.needs)
+                self.assertNotIn('centers', rule.needs)                             # a point is given its cores
                 self.assertNotIn(rule.name, sv._COREWISE_RENAME)                     # every name renamed
-                self.assertTrue(set(rule.reads) <= made | {'D', 'L'} | sv._ARGUMENTS)
+                self.assertTrue(set(rule.reads) <= made | {'D', 'L', 'G'} | sv._ARGUMENTS)
         self.assertEqual({r.name for r in sv._PROBE_COREWISE_GRAPH if r.name.startswith('_Jp.')} | {'JtJp_seed'},
                          {sv._twin(n) for n in sv._JP_PATHS['probe', '_corewise']})
         jtjp = [r for r in sv._PROBE_COREWISE_GRAPH if r.name == 'JtJp']
@@ -173,10 +186,10 @@ class TestTheDerivedGraph(unittest.TestCase):
             with self.subTest(name=name):
                 with self.assertRaisesRegex(ValueError, r"unknown variable %r for the probe kind on a corewise call"
                                             % name):
-                    sv.sampling_variables('probe', (problem.D, problem.L), problem.ww, (name,))
+                    sv.sampling_variables('probe', (problem.D, problem.G), problem.ww, (name,))
         with self.assertRaisesRegex(ValueError, 'a corewise point has one form of a direction'):
-            sv.sampling_variables('probe', (problem.D, problem.L), problem.ww, ('z',),
-                                  variations=(problem.D_dot, problem.L_dot))
+            sv.sampling_variables('probe', (problem.D, problem.G), problem.ww, ('z',),
+                                  variations=(problem.D_dot, problem.G_dot))
 
 
 class TestEachSweepOnce(unittest.TestCase):
@@ -206,14 +219,14 @@ class TestHeld(unittest.TestCase):
         """On a frame whose ``L`` and ``R`` bonds differ, the corewise ``nu`` has the ``L`` (= ``G``) sizes: one of
         those passes, and the manifold ``nu`` (the ``R`` sizes) raises."""
         problem = tsv.tails_one_axis()
-        nu_L, nu = sv.sampling_variables('probe', problem.frame, problem.ww, ('nu_L', 'nu'))
-        (eta,) = sv.sampling_variables('probe', (problem.D, problem.L), problem.ww, ('eta',),
+        nu_L, nu = sv.sampling_variables('probe', problem.frame, problem.ww, ('nu_L', 'nu'), centers=problem.centers)
+        (eta,) = sv.sampling_variables('probe', (problem.D, problem.G), problem.ww, ('eta',),
                                        held=sv.HeldVariables(nu=nu_L))
-        (eta_D,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('eta_D',))
+        (eta_D,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('eta_D',), centers=problem.centers)
         for a, b in zip(eta, eta_D):
             self.assertLessEqual(defs.relative_error(a, b), TOL)
         with self.assertRaisesRegex(ValueError, re.escape('the held nu[0] has shape (3, 3); expected (3, 2)')):
-            sv.sampling_variables('probe', (problem.D, problem.L), problem.ww, ('eta',), held=sv.HeldVariables(nu=nu))
+            sv.sampling_variables('probe', (problem.D, problem.G), problem.ww, ('eta',), held=sv.HeldVariables(nu=nu))
 
 
 if __name__ == '__main__':

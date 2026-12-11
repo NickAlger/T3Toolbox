@@ -130,7 +130,9 @@ index = tuple(rng.integers(0, n, size=5) for n in N)
 line = [np.stack([w, p]) for w, p in zip(ww, pp)]      # the input jet of w + s p, built by hand: jets is not imported
 arguments = dict(variations=([rng.standard_normal((nU[i], N[i])) for i in range(3)],
                                       [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]),
-                 core_directions=([rng.standard_normal(B.shape) for B in D], [rng.standard_normal(G.shape) for G in L]))
+                 core_directions=([rng.standard_normal(B.shape) for B in D], [rng.standard_normal(G.shape) for G in L]),
+                 centers=([rng.standard_normal((nU[i], N[i])) for i in range(3)],
+                          [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]))
 leaves = lambda value: sum((leaves(v) for v in value), []) if isinstance(value, (tuple, list)) else [value]
 for kind, sample, order in (('probe', line, (2,)), ('apply', line, (2,)), ('entries', index, ())):
     F = tuple(n + 1 for n in order)
@@ -311,7 +313,9 @@ y = [rng.standard_normal((3, 2, n)) for n in N]
 with warnings.catch_warnings():
     warnings.simplefilter('error')       # nothing here may ask for jax (the jax-absent warning would be an error)
     line = jets.affine_jet(ww, pp)
-    mu, z, f, g = sv.sampling_variables('probe', frame, line, ('mu', 'z', 'f', 'g'), order=(2,), y=y)
+    centers = ([rng.standard_normal((nU[i], N[i])) for i in range(3)],
+               [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)])
+    mu, z, f, g = sv.sampling_variables('probe', frame, line, ('mu', 'z', 'f', 'g'), order=(2,), y=y, centers=centers)
     assert all(isinstance(a, np.ndarray) for a in mu + z + g[0] + g[1]) and isinstance(f, np.ndarray), (mu, z, f)
     variations = ([rng.standard_normal((2, nU[i], N[i])) for i in range(3)],
                   [rng.standard_normal((2, rL[i], nD[i], rR[i + 1])) for i in range(3)])
@@ -319,21 +323,23 @@ with warnings.catch_warnings():
     assert all(isinstance(a, np.ndarray) for a in Jp + JtJp[0] + JtJp[1]) and Jp[0].shape == (3, 2, 2, 4)
     core_directions = ([rng.standard_normal((2, nD[i], N[i])) for i in range(3)],
                        [rng.standard_normal((2, rL[i], nD[i], rL[i + 1])) for i in range(3)])
-    (Kp,) = sv.sampling_variables('probe', frame, line, ('Kp',), order=(2,), y=y, core_directions=core_directions)
+    (Kp,) = sv.sampling_variables('probe', frame, line, ('Kp',), order=(2,), y=y, core_directions=core_directions,
+                                  centers=centers)
     nu, g = sv.sampling_variables('probe', (frame[0], frame[2]), line, ('nu', 'g'), order=(2,), y=y)
     assert all(isinstance(a, np.ndarray) for a in Kp[0] + Kp[1] + nu + g[0] + g[1]) and Kp[0][0].shape == (2, 2, 4)
     y_apply = rng.standard_normal((3, 2))
     z_a, Kp_a, JtJp_a = sv.sampling_variables('apply', frame, line, ('z', 'Kp', 'JtJp'), order=(2,), y=y_apply,
-                                              variations=variations, core_directions=core_directions)
+                                              variations=variations, core_directions=core_directions, centers=centers)
     assert isinstance(z_a, np.ndarray) and z_a.shape == (3, 2), z_a
     assert all(isinstance(a, np.ndarray) for a in Kp_a[0] + Kp_a[1] + JtJp_a[0] + JtJp_a[1])
     index = tuple(np.array([[0, 3], [1, 1], [2, 2]]))
-    z_e, g_e = sv.sampling_variables('entries', frame, index, ('z', 'g'), y=rng.standard_normal(2))
+    z_e, g_e = sv.sampling_variables('entries', frame, index, ('z', 'g'), y=rng.standard_normal(2), centers=centers)
     assert isinstance(z_e, np.ndarray) and z_e.shape == (2,) and all(isinstance(a, np.ndarray) for a in g_e[0])
     held = sv.HeldVariables(mu=mu)
     assert held.keys() == ('mu',) and 'mu' in held and len(held) == 1
     assert held.with_values(z=z).keys() == ('mu', 'z') and held.keys() == ('mu',)
-    (f2,) = sv.sampling_variables('probe', frame, line, ('f',), order=(2,), y=y, held=held.with_values(z=z))
+    (f2,) = sv.sampling_variables('probe', frame, line, ('f',), order=(2,), y=y, held=held.with_values(z=z),
+                                  centers=centers)
     assert float(f2) == float(f), (f2, f)
 print('JAX_ABSENT_OK')
 '''

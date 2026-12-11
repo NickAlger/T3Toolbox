@@ -50,6 +50,8 @@ import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 
+import _centers                                 # the centers of a carrier frame
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
 import oracle as dense_oracle                    # noqa: E402  the dense oracle (expand: np.repeat, no broadcasting)
 
@@ -159,9 +161,9 @@ class TestTheEngineAdditions(Fixture):
                 for want in patterns:
                     args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
                                 **dirs)                                    # the oracle's form (K1 part 4)
+                    if call == 'manifold':                                 # the base point's centers
+                        args['centers'] = _centers.of(frame)
                     variants = [('plain', args)]
-                    if kind == 'probe' and call == 'manifold' and layout == 'ragged' and 'z' in want:
-                        variants.append(('Vc', dict(args, Vc=self.frame.data[0])))      # a z route through Vc
                     if 'JtJp' in want:                                               # JtJp from a held Jp
                         (Jp,) = sv.sampling_variables(kind, frame, b.sample, ('Jp',), **args)
                         no_dirs = {k: v for k, v in args.items() if k not in ('variations', 'core_directions')}
@@ -192,9 +194,9 @@ class TestTheEngineAdditions(Fixture):
         for kind, frame, want, args in cases:
             with self.subTest(kind=kind, want=want, args=sorted(args)):
                 with self.assertRaises(Exception) as engine:
-                    sv.sampling_variables(kind, frame, b.sample, want, **args)
+                    sv.sampling_variables(kind, frame, b.sample, want, **args, centers=_centers.of(frame))
                 with self.assertRaises(type(engine.exception)) as query:
-                    sv.computed_names(kind, frame, None, want, **args)
+                    sv.computed_names(kind, frame, None, want, **args, centers=_centers.of(frame))
                 self.assertEqual(str(query.exception), str(engine.exception))
 
     def test_the_oracle_holds_what_is_free(self):
@@ -214,11 +216,13 @@ class TestTheEngineAdditions(Fixture):
                         _, held = oracle.query(self.frame.data, b, want, **d)
                     args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
                                 **d)                                       # the oracle's form (K1 part 4)
-                    free = sv.computed_names(kind, self.frame.data, b.sample, want, **args)
+                    free = sv.computed_names(kind, self.frame.data, b.sample, want, **args,
+                                             centers=_centers.of(self.frame.data))
                     # holding adds no work: the oracle runs exactly what want alone runs (nothing computed to be held)
                     self.assertEqual(frozenset(n for n in ran if not n.startswith('_')), free)
                     self.assertEqual(set(held.keys()), set(HOLD) & free)
-                    fresh = sv.sampling_variables(kind, self.frame.data, b.sample, held.keys(), **args)
+                    fresh = sv.sampling_variables(kind, self.frame.data, b.sample, held.keys(), **args,
+                                                  centers=_centers.of(self.frame.data))
                     for name, value in zip(held.keys(), fresh):
                         self.assertEqual(relerr(held[name], value), 0.0, name)
                     # a later query at the same frame and batch: the held passed in comes back, plus what is new
@@ -228,7 +232,8 @@ class TestTheEngineAdditions(Fixture):
                     self.assertEqual(set(held2.keys()) - set(held.keys()),
                                      set(HOLD) & sv.computed_names(kind, self.frame.data, b.sample, ('g',),
                                                                    order=order, y=b.y, block_weight=b.block_weight,
-                                                                   full_weight=b.full_weight, held=held))
+                                                                   full_weight=b.full_weight, held=held,
+                                                                   centers=_centers.of(self.frame.data)))
 
     def test_frame_shape(self):
         """The mode sizes for the four forms: from the Tucker cores on ragged, from the static shape on uniform (not
@@ -278,12 +283,14 @@ class TestQuery(Fixture):
                         d = dict(core_directions=self.dirs, **({'variations': self.v} if call == 'manifold' else {}))
                         got, held = oracle.query(frame, b, WANT, **d)
                         ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y,
-                                                    block_weight=b.block_weight, full_weight=b.full_weight, **d)
+                                                    block_weight=b.block_weight, full_weight=b.full_weight, **d,
+                                                    centers=_centers.of(frame))
                         for name, a, c in zip(WANT, got, ref):
                             self.assertEqual(relerr(a, c), 0.0, name)
                         self.assertTrue(set(held.keys()) <= set(HOLD))
                         free = sv.computed_names(kind, frame, b.sample, WANT, order=order, y=b.y,
-                                                 block_weight=b.block_weight, full_weight=b.full_weight, **d)
+                                                 block_weight=b.block_weight, full_weight=b.full_weight, **d,
+                                                 centers=_centers.of(frame))
                         self.assertEqual(set(held.keys()), free & set(HOLD))
                         (ybs, fres, f), _ = oracle.query(frame, b, ('y_block_sumsq', 'f_resolution', 'f'))
                         ybs_ref = y_block_metric_y(kind, order, b.y, b.block_weight, b.full_weight,
@@ -365,7 +372,7 @@ class TestTheCorewiseDirection(Fixture):
         (JtJp, Kp), _ = oracle.query(self.frame.data, b, ('JtJp', 'Kp'), variations=self.v, core_directions=self.dirs)
         ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y,
                                     block_weight=b.block_weight, full_weight=b.full_weight, variations=self.v,
-                                    core_directions=self.dirs)
+                                    core_directions=self.dirs, centers=_centers.of(self.frame.data))
         self.assertEqual(relerr((JtJp, Kp), ref), 0.0)
 
 

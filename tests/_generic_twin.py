@@ -99,9 +99,10 @@ def run(B, G, w, left, right, box):
     return dict(X=X, M=M, N=N, E=E, Z=Z, dG=dG, dB=dB)
 
 
-def twin(frame, ww, order, y, weight):
+def twin(frame, ww, order, y, weight, Vc):
     """The probe kind's variables at a manifold frame ``(D, U, L, R)`` and input jets ``ww`` (``F_in_i + W +
-    (N_i,)``), the jet shape ``order``, the data ``y`` (``F + W + (N_i,)`` per mode) and the weight ``(d,) + F``.
+    (N_i,)``), the jet shape ``order``, the data ``y`` (``F + W + (N_i,)`` per mode) and the weight ``(d,) + F``; the
+    value is read through the Tucker centers ``Vc``, the frame's trunk over ``Vc[i]``.
 
     Returns a dict of tuples over the index (the engine's shapes): ``z``, ``r``, ``w_tilde``, ``xi``, ``mu``, ``nu``,
     ``eta``, ``xi_tilde``, ``mu_tilde``, ``nu_tilde``, ``eta_tilde`` (in full), ``V_tilde``, ``H_tilde``."""
@@ -115,11 +116,11 @@ def twin(frame, ww, order, y, weight):
     unflat = lambda x, lead: x.reshape(x.shape[:lead] + W + x.shape[lead + 1:])
     inputs = [lift(flat(np.asarray(w), m), box) for w in ww]
 
-    # the value at the base point (D, L): the corewise frame (D, L, L, L), the Tucker core open on its mode edge
-    Bz = [PointedCore({'i': D[i], 'o': D[i]}) for i in range(d)]
-    Gz = [PointedCore({'a': L[i], 'b': L[i], 'i': L[i]}) for i in range(d)]
+    # the value: the frame's trunk above Tucker edge i over the Tucker center Vc[i], open on its mode edge
+    Bz = [PointedCore({'i': D[i], 'o': Vc[i]}) for i in range(d)]
+    Gz = [PointedCore({'a': R[i], 'b': L[i], 'i': U[i]}) for i in range(d)]
     plain = [{'': inputs[i]} for i in range(d)]
-    out = run(Bz, Gz, plain, {'': ones_jet(box, nW, L[0].shape[0])}, {'': ones_jet(box, nW, L[-1].shape[-1])}, box)
+    out = run(Bz, Gz, plain, {'': ones_jet(box, nW, L[0].shape[0])}, {'': ones_jet(box, nW, R[-1].shape[-1])}, box)
     z = [out['Z'][i][''] for i in range(d)]
     r = [z[i] - flat(np.asarray(y[i]), m) for i in range(d)]
     flip = (slice(None, None, -1),) * m

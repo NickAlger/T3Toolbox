@@ -230,8 +230,9 @@ def evaluate(jet, s):
 #######################################
 
 class Problem:
-    """Random stores (not orthogonal, not consistent with each other: no definition needs that), a sample for
-    each kind and jet case, both forms of a direction, data and a weight."""
+    """Random stores and centers (not orthogonal, not consistent with each other: no definition needs that), a sample
+    for each kind and jet case, both forms of a direction, data and a weight. The base point is ``(D, G)``,
+    ``G = L[:d-1] + [Hc[d-1]]``."""
 
     def __init__(self, seed, shape, nD, nU, rL, rR, W):
         rng = np.random.default_rng(seed)
@@ -245,8 +246,12 @@ class Problem:
         self.frame = (self.D, self.U, self.L, self.R)
         self.V = [rn((nU[i], shape[i])) for i in range(d)]
         self.H = [rn((rL[i], nD[i], rR[i + 1])) for i in range(d)]
+        self.Vc = [rn((nU[i], shape[i])) for i in range(d)]
+        self.Hc = [rn((rL[i], nD[i], rR[i + 1])) for i in range(d)]
+        self.centers = (self.Vc, self.Hc)
+        self.G = self.L[:d - 1] + [self.Hc[d - 1]]
         self.D_dot = [rn(B.shape) for B in self.D]
-        self.L_dot = [rn(G.shape) for G in self.L]
+        self.G_dot = [rn(G.shape) for G in self.G]
         self.ww = [rn(self.W + (n,)) for n in shape]
         self.pp = [rn(self.W + (n,)) for n in shape]
         self.qq = [rn(self.W + (n,)) for n in shape]
@@ -302,11 +307,15 @@ class Problem:
         """The blocks of `blocks`: the reference's form of the weight of `data`, one number per block."""
         return self.blocks(kind, case)[1]
 
+    def at(self, case):
+        """The jet shape and the centers: what every call of a case is given."""
+        return dict(order=case.order, centers=self.centers)
+
     def arguments(self, kind, case):
         """The reference's arguments: the block weight, one number per block."""
         y, _ = self.data(kind, case)
-        return dict(order=case.order, variations=(self.V, self.H), core_directions=(self.D_dot, self.L_dot),
-                    y=y, block_weight=self.block_weight(kind, case))
+        return dict(order=case.order, variations=(self.V, self.H), core_directions=(self.D_dot, self.G_dot),
+                    centers=self.centers, y=y, block_weight=self.block_weight(kind, case))
 
 
 def small():        # no tails; one sample axis; every size different from its neighbours
@@ -422,6 +431,15 @@ def sample_dense_jet(P, kind, T, case, which=0):
     return value if kind == 'probe' else value[0]
 
 
+def sample_dense_z(P, kind, case):
+    """``z`` by its definition, through dense tensors: probe, mode ``i``, the frame's trunk above Tucker edge ``i``
+    over the center ``Vc[i]``; apply and entries the base point ``(D, G)``. Of the type of ``z``."""
+    if kind == 'probe':
+        return [sample_dense_jet(P, kind, t3_conversions.t3_to_dense(
+            (P.D[:i] + [P.Vc[i]] + P.D[i + 1:], P.L[:i] + [P.U[i]] + P.R[i + 1:])), case)[i] for i in range(P.d)]
+    return sample_dense_jet(P, kind, t3_conversions.t3_to_dense((P.D, P.G)), case)
+
+
 def modes_of(kind, value):
     """An object of the type of ``z`` as a list of arrays: the modes for probe, one array otherwise."""
     return list(value) if kind == 'probe' else [value]
@@ -436,9 +454,9 @@ class TestOutputsAgainstDense(unittest.TestCase):
     def test_z_is_the_dense_tensor_contracted_with_the_inputs(self):
         for labels, P, kind, case in cases():
             with self.subTest(**labels):
-                T = t3_conversions.t3_to_dense((P.D, P.L))
-                expected = modes_of(kind, sample_dense_jet(P, kind, T, case))
-                got = modes_of(kind, sdef.z(kind, P.frame, P.sample(kind, case), order=case.order))
+                expected = modes_of(kind, sample_dense_z(P, kind, case))
+                got = modes_of(kind, sdef.z(kind, P.frame, P.sample(kind, case), order=case.order,
+                                                centers=P.centers))
                 self.assertEqual(len(got), len(expected))
                 for a, b in zip(got, expected):
                     self.check(a, b)
@@ -459,7 +477,7 @@ class TestOutputsAgainstDense(unittest.TestCase):
                 ring = Jets(case.order)
                 sample, args = P.sample(kind, case), P.arguments(kind, case)
                 y, weight = args['y'], P.data(kind, case)[1]       # the block weight placed on the jet axes
-                z = ring.lift(modes_of(kind, sdef.z(kind, P.frame, sample, order=case.order)))
+                z = ring.lift(modes_of(kind, sdef.z(kind, P.frame, sample, order=case.order, centers=P.centers)))
                 r = ring.lift(modes_of(kind, sdef.r(kind, P.frame, sample, **args)))
                 for r_i, z_i, y_i in zip(r, z, ring.lift(modes_of(kind, y))):
                     self.check(r_i, z_i - y_i)
@@ -621,7 +639,7 @@ class TestTheTwoWeights(unittest.TestCase):
             rng = np.random.default_rng(10 + count)
             sample = P.sample(kind, case)
             m, n_W = case.m, len(P.W)
-            z = modes_of(kind, sample_dense_jet(P, kind, t3_conversions.t3_to_dense((P.D, P.L)), case))
+            z = modes_of(kind, sample_dense_z(P, kind, case))
             p = ([rng.standard_normal(V.shape) for V in P.V], [rng.standard_normal(H.shape) for H in P.H])
             q = ([rng.standard_normal(V.shape) for V in P.V], [rng.standard_normal(H.shape) for H in P.H])
             Jp = modes_of(kind, sample_dense_jet(P, kind, tv_operations.tv_to_dense(P.frame, p), case))
@@ -634,8 +652,8 @@ class TestTheTwoWeights(unittest.TestCase):
                     y = [rng.standard_normal(sh) - 0.5 for sh in shapes]
                     as_array = kind == 'probe' and len(set(shapes)) == 1 and full is not None
                     f_arg = np.stack(full) if as_array else full
-                    args = dict(order=case.order, y=y if kind == 'probe' else y[0], block_weight=block,
-                                full_weight=f_arg)
+                    args = dict(order=case.order, centers=P.centers, y=y if kind == 'probe' else y[0],
+                                block_weight=block, full_weight=f_arg)
 
                     def weight2(i, index):              # b**2 f**2 at one entry of mode i, read by hand
                         b2 = 1.0
@@ -691,7 +709,7 @@ class TestTheTwoWeights(unittest.TestCase):
                                  else [np.asarray(value)])
         for kind, case in (('probe', LINE_3), ('probe', PLANE), ('apply', LINE_3), ('entries', NO_JETS)):
             sample, m = P.sample(kind, case), case.m
-            z = modes_of(kind, sample_dense_jet(P, kind, t3_conversions.t3_to_dense((P.D, P.L)), case))
+            z = modes_of(kind, sample_dense_z(P, kind, case))
             shapes = [a.shape for a in z]
             block, full = self.weights(rng, 'both', kind, P.d, case.box, shapes, m, len(P.W))
             y = [rng.standard_normal(sh) for sh in shapes]
@@ -705,7 +723,7 @@ class TestTheTwoWeights(unittest.TestCase):
                     f = at(np.asarray(full[i] if kind == 'probe' else full), flipped)
                     seed_i[index] = b ** 2 * f ** 2 * (z_i[flipped] - y_i[flipped])
                 seed.append(seed_i)
-            common_args = dict(variations=(P.V, P.H), core_directions=(P.D_dot, P.L_dot))
+            common_args = dict(variations=(P.V, P.H), core_directions=(P.D_dot, P.G_dot), centers=P.centers)
             for name in self.SEED_NAMES:
                 with self.subTest(kind=kind, jets=case.label, name=name):
                     got = getattr(sdef, name)(kind, P.frame, sample, None, case.order,
@@ -724,7 +742,8 @@ class TestTheTwoWeights(unittest.TestCase):
         for kind, case in (('probe', LINE_3), ('apply', LINE_3), ('entries', NO_JETS)):
             sample = P.sample(kind, case)
             y, blocks = P.blocks(kind, case)
-            z = modes_of(kind, sdef.z(kind, P.frame, sample, order=case.order))
+            z = modes_of(kind, sdef.z(kind, P.frame, sample, order=case.order,
+                                                centers=P.centers))
             full = [0.5 + rng.random(a.shape) for a in z]                         # per entry: z's shape
             of_kind = (lambda arrays: arrays) if kind == 'probe' else (lambda arrays: arrays[0])
             d, F, m = P.d, case.box, case.m
@@ -751,30 +770,30 @@ class TestTheTwoWeights(unittest.TestCase):
             for label, weight in bad_block.items():
                 with self.subTest(kind=kind, block_weight=label):
                     with self.assertRaises(ValueError):
-                        sdef.f(kind, P.frame, sample, order=case.order, y=y, block_weight=weight)
+                        sdef.f(kind, P.frame, sample, order=case.order, centers=P.centers, y=y, block_weight=weight)
             with self.subTest(kind=kind, block_weight='a sequence'):
                 with self.assertRaises(TypeError):
-                    sdef.f(kind, P.frame, sample, order=case.order, y=y, block_weight=list(np.atleast_1d(blocks)))
+                    sdef.f(kind, P.frame, sample, **P.at(case), y=y, block_weight=list(np.atleast_1d(blocks)))
             container = ('one per mode, (d,) + (1,) + (1,) + (1,)', 'a mode axis of 1', 'a tuple')   # the wrong form
             for label, weight in bad_full.items():
                 with self.subTest(kind=kind, full_weight=label):
                     with self.assertRaises(TypeError if label in container else ValueError):
-                        sdef.f(kind, P.frame, sample, order=case.order, y=y, full_weight=weight)
+                        sdef.f(kind, P.frame, sample, order=case.order, centers=P.centers, y=y, full_weight=weight)
             with self.subTest(kind=kind, weight='the right forms'):
-                sdef.f(kind, P.frame, sample, order=case.order, y=y, block_weight=blocks, full_weight=of_kind(full))
+                sdef.f(kind, P.frame, sample, **P.at(case), y=y, block_weight=blocks, full_weight=of_kind(full))
                 if kind == 'probe':                             # a tuple and a list are one object
-                    self.assertEqual(sdef.f(kind, P.frame, sample, order=case.order, y=y, full_weight=tuple(full)),
-                                     sdef.f(kind, P.frame, sample, order=case.order, y=y, full_weight=full))
+                    self.assertEqual(sdef.f(kind, P.frame, sample, **P.at(case), y=y, full_weight=tuple(full)),
+                                     sdef.f(kind, P.frame, sample, **P.at(case), y=y, full_weight=full))
         # The plan's E3b coincidence: a (d,) block weight at order (n,) with d = n + 1 has F's length; for probe the
         # block shape is (d,) + F, so it is refused (for apply the block shape is F, and it is one weight per slot).
         P, case = small(), CURVE
         self.assertEqual((P.d,), case.box)
         y, blocks = P.blocks('probe', case)
         with self.assertRaises(ValueError):
-            sdef.f('probe', P.frame, P.sample('probe', case), order=case.order, y=y, block_weight=np.ones(P.d))
+            sdef.f('probe', P.frame, P.sample('probe', case), **P.at(case), y=y, block_weight=np.ones(P.d))
         apply_y, apply_blocks = P.blocks('apply', case)
         self.assertEqual(np.shape(apply_blocks), (P.d,))
-        sdef.f('apply', P.frame, P.sample('apply', case), order=case.order, y=apply_y, block_weight=np.ones(P.d))
+        sdef.f('apply', P.frame, P.sample('apply', case), **P.at(case), y=apply_y, block_weight=np.ones(P.d))
 
     def test_an_object_larger_than_z_where_z_has_a_size_of_one_raises(self):
         # "each axis z's size" where z's own axis is 1: a one-sample batch (W = (1,)) and the jet axis of the
@@ -785,21 +804,22 @@ class TestTheTwoWeights(unittest.TestCase):
         for label, P, case, axis in (('W = (1,)', one_sample, NO_JETS, 0), ('order (0,)', small(), order_0, 0)):
             for kind in ('probe', 'apply'):
                 sample = P.sample(kind, case)
-                z = modes_of(kind, sdef.z(kind, P.frame, sample, order=case.order))
+                z = modes_of(kind, sdef.z(kind, P.frame, sample, order=case.order,
+                                                centers=P.centers))
                 self.assertEqual({a.shape[axis] for a in z}, {1})             # z's axis is 1 there
                 y = [a + 1.0 for a in z] if kind == 'probe' else z[0] + 1.0   # data of z's own shape
                 larger = lambda a: np.repeat(np.asarray(a), 3, axis=axis)       # the same object, 3 there
                 weight = [np.ones(a.shape) for a in z]
                 with self.subTest(what='the weight', where=label, kind=kind):
                     good = weight if kind == 'probe' else weight[0]
-                    sdef.f(kind, P.frame, sample, order=case.order, y=y, full_weight=good)    # z's own shape: fine
+                    sdef.f(kind, P.frame, sample, **P.at(case), y=y, full_weight=good)    # z's own shape: fine
                     bad = [larger(w) for w in weight] if kind == 'probe' else larger(weight[0])
                     with self.assertRaises(ValueError):
-                        sdef.f(kind, P.frame, sample, order=case.order, y=y, full_weight=bad)
+                        sdef.f(kind, P.frame, sample, order=case.order, centers=P.centers, y=y, full_weight=bad)
                 with self.subTest(what='the data y', where=label, kind=kind):
                     bad_y = [larger(y_i) for y_i in y] if kind == 'probe' else larger(y)
                     with self.assertRaises(ValueError):
-                        sdef.r(kind, P.frame, sample, order=case.order, y=bad_y)
+                        sdef.r(kind, P.frame, sample, order=case.order, centers=P.centers, y=bad_y)
 
     def test_data_of_another_form_raises(self):
         P = small()
@@ -809,23 +829,23 @@ class TestTheTwoWeights(unittest.TestCase):
             fewer = [y_i[..., 0, :] for y_i in y] if kind == 'probe' else np.asarray(y)[..., 0]   # W dropped
             with self.subTest(kind=kind):
                 with self.assertRaises(ValueError):
-                    sdef.r(kind, P.frame, sample, order=case.order, y=fewer)
+                    sdef.r(kind, P.frame, sample, order=case.order, centers=P.centers, y=fewer)
             constant = ([y_i[..., :1, :] for y_i in y] if kind == 'probe'         # W of 1: the same for every sample
                         else np.asarray(y)[..., :1])
             with self.subTest(kind=kind, y='constant in W, a size-1 W'):
                 with self.assertRaises(ValueError):
-                    sdef.r(kind, P.frame, sample, order=case.order, y=constant)
+                    sdef.r(kind, P.frame, sample, order=case.order, centers=P.centers, y=constant)
             if kind == 'probe':
                 with self.subTest(kind=kind, y='a mode axis of 1'):
                     with self.assertRaises(TypeError):                  # one array: the wrong container
-                        sdef.r(kind, P.frame, sample, order=case.order, y=np.asarray(y[0])[None])
+                        sdef.r(kind, P.frame, sample, order=case.order, centers=P.centers, y=np.asarray(y[0])[None])
                 with self.subTest(kind=kind, y='an edge of 1'):
                     with self.assertRaises(ValueError):
-                        sdef.r(kind, P.frame, sample, order=case.order, y=[y_i[..., :1] for y_i in y])
+                        sdef.r(kind, P.frame, sample, **P.at(case), y=[y_i[..., :1] for y_i in y])
             if case.m:
                 with self.subTest(kind=kind, y='a jet axis of 1'):
                     with self.assertRaises(ValueError):
-                        sdef.r(kind, P.frame, sample, order=case.order,
+                        sdef.r(kind, P.frame, sample, order=case.order, centers=P.centers,
                                y=[y_i[:1] for y_i in y] if kind == 'probe' else np.asarray(y)[:1])
 
 
@@ -860,17 +880,18 @@ class TestRecurrences(unittest.TestCase):
             with self.subTest(**labels):
                 v, d, ring = Variables(P, kind, case), P.d, Jets(case.order)
                 D, U, L, R = P.frame
+                G = P.G                                     # the base point's TT cores
                 for i in range(d):
                     self.check(v.xi[i], ring.xi(D[i], v.w[i]), 'xi')
                     self.check(v.mu[i + 1], ring.mu(v.mu[i], L[i], v.xi[i]), 'mu')
                     self.check(v.nu[i], ring.nu(R[i], v.xi[i], v.nu[i + 1]), 'nu')
-                    self.check(v.nu_L[i], ring.nu(L[i], v.xi[i], v.nu_L[i + 1]), 'nu_L')
+                    self.check(v.nu_L[i], ring.nu(G[i], v.xi[i], v.nu_L[i + 1]), 'nu_L')
                     self.check(v.eta[i], ring.eta(v.mu[i], U[i], v.nu[i + 1]), 'eta')
-                    self.check(v.eta_D[i], ring.eta(v.mu[i], L[i], v.nu_L[i + 1]), 'eta_D')
+                    self.check(v.eta_D[i], ring.eta(v.mu[i], G[i], v.nu_L[i + 1]), 'eta_D')
                 # the starts: ones in slot 0 and zero elsewhere, sized by the end bond of the cores (tails). Exact
                 # with no jets; with jets they come out of the interpolation, so to rounding.
                 for start, size in ((v.mu[0], L[0].shape[0]), (v.nu[d], R[d - 1].shape[2]),
-                                    (v.nu_L[d], L[d - 1].shape[2])):
+                                    (v.nu_L[d], G[d - 1].shape[2])):
                     self.assertEqual(start.shape, case.box + P.W + (size,))
                     if case.m == 0:
                         self.assertTrue(np.array_equal(start, ring.ones(P.W, size)))
@@ -901,18 +922,18 @@ class TestRecurrences(unittest.TestCase):
             with self.subTest(**labels):
                 v, d, ring = Variables(P, kind, case, variations=None), P.d, Jets(case.order)
                 D, U, L, R = P.frame
-                D_dot, L_dot = P.D_dot, P.L_dot
+                G, D_dot, G_dot = P.G, P.D_dot, P.G_dot
                 for i in range(d):
                     self.check(v.xi_dot[i], ring.xi(D_dot[i], v.w[i]), 'xi_dot')
                     self.check(v.mu_dot[i + 1],
-                               ring.mu(v.mu_dot[i], L[i], v.xi[i]) + ring.mu(v.mu[i], L_dot[i], v.xi[i])
-                               + ring.mu(v.mu[i], L[i], v.xi_dot[i]), 'mu_dot')
+                               ring.mu(v.mu_dot[i], G[i], v.xi[i]) + ring.mu(v.mu[i], G_dot[i], v.xi[i])
+                               + ring.mu(v.mu[i], G[i], v.xi_dot[i]), 'mu_dot')
                     self.check(v.nu_L_dot[i],
-                               ring.nu(L[i], v.xi[i], v.nu_L_dot[i + 1]) + ring.nu(L_dot[i], v.xi[i], v.nu_L[i + 1])
-                               + ring.nu(L[i], v.xi_dot[i], v.nu_L[i + 1]), 'nu_L_dot (raw)')
+                               ring.nu(G[i], v.xi[i], v.nu_L_dot[i + 1]) + ring.nu(G_dot[i], v.xi[i], v.nu_L[i + 1])
+                               + ring.nu(G[i], v.xi_dot[i], v.nu_L[i + 1]), 'nu_L_dot (raw)')
                     self.check(v.eta_D_dot[i],
-                               ring.eta(v.mu_dot[i], L[i], v.nu_L[i + 1]) + ring.eta(v.mu[i], L_dot[i], v.nu_L[i + 1])
-                               + ring.eta(v.mu[i], L[i], v.nu_L_dot[i + 1]), 'eta_D_dot (raw)')
+                               ring.eta(v.mu_dot[i], G[i], v.nu_L[i + 1]) + ring.eta(v.mu[i], G_dot[i], v.nu_L[i + 1])
+                               + ring.eta(v.mu[i], G[i], v.nu_L_dot[i + 1]), 'eta_D_dot (raw)')
                 self.assertTrue(np.all(v.mu_dot[0] == 0) and np.all(v.nu_L_dot[d] == 0))
 
     def seed_starts(self, v):
@@ -935,6 +956,7 @@ class TestRecurrences(unittest.TestCase):
             with self.subTest(**labels):
                 v, d, ring = Variables(P, kind, case), P.d, Jets(case.order)
                 D, U, L, R = P.frame
+                G = P.G
                 xi_tilde, _, start = self.seed_starts(v)
                 for i in range(d):
                     self.check(v.xi_tilde[i], xi_tilde[i], 'xi_tilde')
@@ -944,17 +966,17 @@ class TestRecurrences(unittest.TestCase):
                                ring.nu(R[i], v.xi[i], v.nu_tilde[i + 1]) + ring.nu(R[i], v.xi_tilde[i], v.nu[i + 1]),
                                'nu_tilde')
                     self.check(v.nu_L_tilde[i],
-                               ring.nu(L[i], v.xi[i], v.nu_L_tilde[i + 1]) + ring.nu(L[i], v.xi_tilde[i], v.nu_L[i + 1]),
+                               ring.nu(G[i], v.xi[i], v.nu_L_tilde[i + 1]) + ring.nu(G[i], v.xi_tilde[i], v.nu_L[i + 1]),
                                'nu_L_tilde')
                     self.check(v.eta_tilde[i],
                                ring.eta(v.mu_tilde[i], U[i], v.nu[i + 1]) + ring.eta(v.mu[i], U[i], v.nu_tilde[i + 1]),
                                'eta_tilde')
                     self.check(v.eta_D_tilde[i],
-                               ring.eta(v.mu_tilde[i], L[i], v.nu_L[i + 1]) + ring.eta(v.mu[i], L[i], v.nu_L_tilde[i + 1]),
+                               ring.eta(v.mu_tilde[i], G[i], v.nu_L[i + 1]) + ring.eta(v.mu[i], G[i], v.nu_L_tilde[i + 1]),
                                'eta_D_tilde')
                 self.assertTrue(np.all(v.mu_tilde[0] == 0))
                 self.check(v.nu_tilde[d], start(R[d - 1].shape[2]), 'the start of nu_tilde')
-                self.check(v.nu_L_tilde[d], start(L[d - 1].shape[2]), 'the start of nu_L_tilde')
+                self.check(v.nu_L_tilde[d], start(G[d - 1].shape[2]), 'the start of nu_L_tilde')
                 if kind != 'probe':                         # no left side and no leaf holds the seed: exact zeros
                     for i in range(d):
                         self.assertTrue(np.all(v.xi_tilde[i] == 0) and np.all(v.mu_tilde[i + 1] == 0))
@@ -964,29 +986,29 @@ class TestRecurrences(unittest.TestCase):
             with self.subTest(**labels):
                 v, d, ring = Variables(P, kind, case, variations=None), P.d, Jets(case.order)    # the raw dots
                 D, U, L, R = P.frame
-                D_dot, L_dot = P.D_dot, P.L_dot
+                G, D_dot, G_dot = P.G, P.D_dot, P.G_dot
                 _, xi_tilde_dot, _ = self.seed_starts(v)
                 for i in range(d):
                     self.check(v.xi_tilde_dot[i], xi_tilde_dot[i], 'xi_tilde_dot')
                     self.check(v.mu_tilde_dot[i + 1],
-                               ring.mu(v.mu_tilde_dot[i], L[i], v.xi[i]) + ring.mu(v.mu_dot[i], L[i], v.xi_tilde[i])
-                               + ring.mu(v.mu_tilde[i], L[i], v.xi_dot[i]) + ring.mu(v.mu[i], L[i], v.xi_tilde_dot[i])
-                               + ring.mu(v.mu_tilde[i], L_dot[i], v.xi[i]) + ring.mu(v.mu[i], L_dot[i], v.xi_tilde[i]),
+                               ring.mu(v.mu_tilde_dot[i], G[i], v.xi[i]) + ring.mu(v.mu_dot[i], G[i], v.xi_tilde[i])
+                               + ring.mu(v.mu_tilde[i], G[i], v.xi_dot[i]) + ring.mu(v.mu[i], G[i], v.xi_tilde_dot[i])
+                               + ring.mu(v.mu_tilde[i], G_dot[i], v.xi[i]) + ring.mu(v.mu[i], G_dot[i], v.xi_tilde[i]),
                                'mu_tilde_dot')
                     self.check(v.nu_L_tilde_dot[i],
-                               ring.nu(L[i], v.xi[i], v.nu_L_tilde_dot[i + 1])
-                               + ring.nu(L[i], v.xi_tilde[i], v.nu_L_dot[i + 1])
-                               + ring.nu(L[i], v.xi_dot[i], v.nu_L_tilde[i + 1])
-                               + ring.nu(L[i], v.xi_tilde_dot[i], v.nu_L[i + 1])
-                               + ring.nu(L_dot[i], v.xi[i], v.nu_L_tilde[i + 1])
-                               + ring.nu(L_dot[i], v.xi_tilde[i], v.nu_L[i + 1]), 'nu_L_tilde_dot')
+                               ring.nu(G[i], v.xi[i], v.nu_L_tilde_dot[i + 1])
+                               + ring.nu(G[i], v.xi_tilde[i], v.nu_L_dot[i + 1])
+                               + ring.nu(G[i], v.xi_dot[i], v.nu_L_tilde[i + 1])
+                               + ring.nu(G[i], v.xi_tilde_dot[i], v.nu_L[i + 1])
+                               + ring.nu(G_dot[i], v.xi[i], v.nu_L_tilde[i + 1])
+                               + ring.nu(G_dot[i], v.xi_tilde[i], v.nu_L[i + 1]), 'nu_L_tilde_dot')
                     self.check(v.eta_D_tilde_dot[i],
-                               ring.eta(v.mu_tilde_dot[i], L[i], v.nu_L[i + 1])
-                               + ring.eta(v.mu_dot[i], L[i], v.nu_L_tilde[i + 1])
-                               + ring.eta(v.mu_tilde[i], L[i], v.nu_L_dot[i + 1])
-                               + ring.eta(v.mu[i], L[i], v.nu_L_tilde_dot[i + 1])
-                               + ring.eta(v.mu_tilde[i], L_dot[i], v.nu_L[i + 1])
-                               + ring.eta(v.mu[i], L_dot[i], v.nu_L_tilde[i + 1]), 'eta_D_tilde_dot')
+                               ring.eta(v.mu_tilde_dot[i], G[i], v.nu_L[i + 1])
+                               + ring.eta(v.mu_dot[i], G[i], v.nu_L_tilde[i + 1])
+                               + ring.eta(v.mu_tilde[i], G[i], v.nu_L_dot[i + 1])
+                               + ring.eta(v.mu[i], G[i], v.nu_L_tilde_dot[i + 1])
+                               + ring.eta(v.mu_tilde[i], G_dot[i], v.nu_L[i + 1])
+                               + ring.eta(v.mu[i], G_dot[i], v.nu_L_tilde[i + 1]), 'eta_D_tilde_dot')
                 self.assertTrue(np.all(v.mu_tilde_dot[0] == 0) and np.all(v.nu_L_tilde_dot[d] == 0))
 
 
@@ -1005,10 +1027,10 @@ class TestReadouts(unittest.TestCase):
                 D, U, L, R = P.frame
                 if kind == 'probe':
                     for i in range(d):
-                        self.check(v.z[i], ring.z(v.eta_D[i], D[i]), 'z')
+                        self.check(v.z[i], ring.z(v.eta[i], P.Vc[i]), 'z')
                         self.check(v.Jp[i], ring.z(v.eta_D_dot[i], D[i]) + ring.z(v.eta[i], P.V[i]), 'Jp')
-                else:                                       # read at the right end: bond d, summed with the ones
-                    self.check(v.z, v.mu[d].sum(axis=-1), 'z')
+                else:                                       # the last step through G[d-1], summed with the ones
+                    self.check(v.z, ring.mu(v.mu[d - 1], P.G[d - 1], v.xi[d - 1]).sum(axis=-1), 'z')
                     self.check(v.Jp, v.mu_R_dot[d].sum(axis=-1), 'Jp')
 
     def test_the_blocks_of_g(self):
@@ -1203,15 +1225,17 @@ class TestApplyAndEntries(unittest.TestCase):
                 sample, args = P.sample(kind, case), P.arguments(kind, case)
                 seed = sdef.w_tilde(kind, P.frame, sample, **args)
 
-                def moved(e):                               # the base point (D, L) moved along the raw direction
-                    return ([X + e * X_dot for X, X_dot in zip(P.D, P.D_dot)], P.U,
-                            [X + e * X_dot for X, X_dot in zip(P.L, P.L_dot)], P.R)
+                def moved(e):                               # the base point (D, G) moved along the raw direction
+                    B = [X + e * X_dot for X, X_dot in zip(P.D, P.D_dot)]
+                    G = [X + e * X_dot for X, X_dot in zip(P.G, P.G_dot)]
+                    return (B, P.U, G, P.R), (P.Vc, P.Hc[:-1] + G[-1:])     # L = G here: mu_tilde is the point's
                 for name in ('xi_tilde', 'mu_tilde', 'nu_L_tilde', 'eta_D_tilde'):
-                    at = lambda e: getattr(sdef, name)(kind, moved(e), sample, order=case.order, w_tilde=seed)
+                    at = lambda e: getattr(sdef, name)(kind, moved(e)[0], sample, order=case.order, w_tilde=seed,
+                                                       centers=moved(e)[1])
                     quotient = [(8 * (a - b) - (c - d_)) / (12 * h)
                                 for a, b, c, d_ in zip(at(h), at(-h), at(2 * h), at(-2 * h))]
                     dotted = getattr(sdef, name + '_dot')(kind, P.frame, sample, order=case.order, w_tilde=seed,
-                                                          core_directions=args['core_directions'])
+                                                          core_directions=args['core_directions'], centers=P.centers)
                     for a, b in zip(dotted, quotient):
                         self.assertLessEqual(relative_error(a, b), 1e-8, name + '_dot')
 
@@ -1241,7 +1265,7 @@ class TestJetsTwoWays(unittest.TestCase):
                 seed_s = [evaluate(c, s) for c in seed] if kind == 'probe' else evaluate(seed, s)
                 return getattr(sdef, name)(kind, P.frame, [evaluate(x, s) for x in inputs], i,
                                            variations=args['variations'], core_directions=args['core_directions'],
-                                           w_tilde=seed_s)
+                                           centers=P.centers, w_tilde=seed_s)
 
             for name in self.JETTED:
                 got = getattr(sdef, name)(kind, P.frame, sample, **args)
@@ -1323,7 +1347,7 @@ class TestKp(unittest.TestCase):
         sample = tuple(jnp.asarray(P.index)) if kind == 'entries' else to_jax(P.input_jets(case))
         return (tuple(to_jax(store) for store in P.frame), sample,
                 dict(order=case.order, variations=(to_jax(P.V), to_jax(P.H)),
-                     core_directions=(to_jax(P.D_dot), to_jax(P.L_dot)),
+                     core_directions=(to_jax(P.D_dot), to_jax(P.G_dot)), centers=to_jax(P.centers),
                      y=to_jax(args['y']) if kind == 'probe' else jnp.asarray(args['y']),
                      block_weight=jnp.asarray(args['block_weight'])))
 
@@ -1336,12 +1360,12 @@ class TestKp(unittest.TestCase):
         for labels, P, kind, case in cases(jet_cases=(NO_JETS, LINE_3, MIXED_MODES)):
             with self.subTest(**labels):
                 sample, args = P.sample(kind, case), P.arguments(kind, case)
-                S = sdef._setting(kind, P.frame, sample, case.order)
+                S = sdef._setting(kind, P.frame, sample, case.order, P.centers)
                 seed = sdef.w_tilde(kind, P.frame, sample, **args)
                 by_differences = sdef._Kp_by_finite_differences(S, seed, args['core_directions'])
                 with jax_in_double_precision():
                     jax_frame, jax_sample, jax_args = self.jax_problem(P, kind, case)
-                    S_jax = sdef._setting(kind, jax_frame, jax_sample, case.order)
+                    S_jax = sdef._setting(kind, jax_frame, jax_sample, case.order, jax_args['centers'])
                     seed_jax = sdef.w_tilde(kind, jax_frame, jax_sample, **jax_args)
                     by_jax = sdef._Kp_by_jax(S_jax, seed_jax, jax_args['core_directions'])
                     for a in blocks_of(by_jax):
@@ -1357,7 +1381,7 @@ class TestKp(unittest.TestCase):
         # is made to raise here, and is not reached). A jax array among them: automatic differentiation.
         P, kind, case = small(), 'probe', LINE_1
         sample, args = P.sample(kind, case), P.arguments(kind, case)
-        S = sdef._setting(kind, P.frame, sample, case.order)
+        S = sdef._setting(kind, P.frame, sample, case.order, P.centers)
         seed = sdef.w_tilde(kind, P.frame, sample, **args)
         by_differences = sdef._Kp_by_finite_differences(S, seed, args['core_directions'])
 
@@ -1386,7 +1410,7 @@ class TestKp(unittest.TestCase):
 
     def test_Kp_is_the_derivative_of_the_corewise_gradient_with_the_seed_held(self):
         # g on the corewise frame (B, G, G, G) with a FIXED seed is the gradient of <seed, z(B, G)>; Kp is its
-        # derivative along (D_dot, L_dot). g is pinned by the dense Jacobian (TestOutputsAgainstDense).
+        # derivative along (D_dot, G_dot). g is pinned by the dense Jacobian (TestOutputsAgainstDense).
         h = 1e-4
         for labels, P, kind, case in cases(problems=PROBLEMS[:2], jet_cases=(NO_JETS, LINE_3, PLANE)):
             with self.subTest(**labels):
@@ -1395,12 +1419,12 @@ class TestKp(unittest.TestCase):
 
                 def gradient(e):
                     B = [X + e * X_dot for X, X_dot in zip(P.D, P.D_dot)]
-                    G = [X + e * X_dot for X, X_dot in zip(P.L, P.L_dot)]
+                    G = [X + e * X_dot for X, X_dot in zip(P.G, P.G_dot)]
                     return blocks_of(sdef.g(kind, (B, G, G, G), sample, order=case.order, w_tilde=seed))
                 quotient = [(8 * (a - b) - (c - d)) / (12 * h)             # a fourth-order central difference
                             for a, b, c, d in zip(gradient(h), gradient(-h), gradient(2 * h), gradient(-2 * h))]
                 Kp = blocks_of(sdef.Kp(kind, P.frame, sample, **args))
-                self.assertEqual([b.shape for b in Kp], [X.shape for X in P.D + P.L])       # the shapes of D, L
+                self.assertEqual([b.shape for b in Kp], [X.shape for X in P.D + P.G])       # the shapes of D, G
                 for a, b in zip(Kp, quotient):
                     self.assertLessEqual(relative_error(a, b), 1e-8)
 
@@ -1416,9 +1440,9 @@ class TestKp(unittest.TestCase):
                 r = ring.lift(modes_of(kind, sdef.r(kind, P.frame, sample, **args)))
                 functional = ring.weighted(r, P.data(kind, case)[1], kind)     # the block weight, placed
                 rng = np.random.default_rng(5)
-                q = [rng.standard_normal(X.shape) for X in P.D + P.L]
-                p = P.D_dot + P.L_dot
-                x = P.D + P.L
+                q = [rng.standard_normal(X.shape) for X in P.D + P.G]
+                p = P.D_dot + P.G_dot
+                x = P.D + P.G
 
                 def phi(a, b):
                     cores = [X + a * Q + b * X_dot for X, Q, X_dot in zip(x, q, p)]
@@ -1437,7 +1461,7 @@ class TestKp(unittest.TestCase):
         P, kind, case = small(), 'probe', LINE_1
         sample, args = P.sample(kind, case), P.arguments(kind, case)
         rng = np.random.default_rng(6)
-        a = ([rng.standard_normal(X.shape) for X in P.D], [rng.standard_normal(X.shape) for X in P.L])
+        a = ([rng.standard_normal(X.shape) for X in P.D], [rng.standard_normal(X.shape) for X in P.G])
         b = args['core_directions']
         K = lambda direction: blocks_of(sdef.Kp(kind, P.frame, sample, **dict(args, core_directions=direction)))
         dot = lambda u, v: sum(np.sum(x * y) for x, y in zip(u, v))
@@ -1453,11 +1477,11 @@ class TestCorewiseFrame(unittest.TestCase):
 
     def test_the_two_bases_are_one(self):
         P = small()
-        corewise = (P.D, P.L, P.L, P.L)
-        raw = (P.D_dot, P.L_dot)
+        corewise = (P.D, P.G, P.G, P.G)                     # its centers are its cores: (P.D, P.G)
+        raw = (P.D_dot, P.G_dot)
         for kind in KINDS:
             for case in ((NO_JETS,) if kind == 'entries' else (NO_JETS, LINE_3, MIXED_MODES)):
-                sample, args = P.sample(kind, case), P.arguments(kind, case)
+                sample, args = P.sample(kind, case), dict(P.arguments(kind, case), centers=(P.D, P.G))
                 get = lambda name, **more: getattr(sdef, name)(kind, corewise, sample, **dict(args, **more))
                 pairs = [('nu', 'nu_L', {}), ('eta', 'eta_D', {}), ('nu_tilde', 'nu_L_tilde', {}),
                          ('eta_tilde', 'eta_D_tilde', {}),
@@ -1578,6 +1602,7 @@ class TestStructure(unittest.TestCase):
                     ('order', inspect.Parameter.POSITIONAL_OR_KEYWORD, ()),
                     ('variations', inspect.Parameter.KEYWORD_ONLY, None),
                     ('core_directions', inspect.Parameter.KEYWORD_ONLY, None),
+                    ('centers', inspect.Parameter.KEYWORD_ONLY, None),
                     ('y', inspect.Parameter.KEYWORD_ONLY, None),
                     ('block_weight', inspect.Parameter.KEYWORD_ONLY, None),
                     ('full_weight', inspect.Parameter.KEYWORD_ONLY, None),
@@ -1688,7 +1713,7 @@ class TestStructure(unittest.TestCase):
                     self.assertEqual(([b.shape for b in V_blocks], [b.shape for b in H_blocks]), (V_shapes, H_shapes))
                 V_blocks, H_blocks = sdef.Kp(kind, P.frame, sample, **args)
                 self.assertEqual(([b.shape for b in V_blocks], [b.shape for b in H_blocks]),
-                                 ([B.shape for B in P.D], [G.shape for G in P.L]))
+                                 ([B.shape for B in P.D], [G.shape for G in P.G]))
                 self.assertEqual([b.shape for b in sdef.V_tilde(kind, P.frame, sample, **args)], V_shapes)
                 self.assertEqual([b.shape for b in sdef.H_tilde(kind, P.frame, sample, **args)], H_shapes)
 
@@ -1725,7 +1750,9 @@ class TestStructure(unittest.TestCase):
         needs_a_seed = NAMES['tilde'] + NAMES['tilde-dot'] + ('w_tilde', 'g', 'Kp', 'V_tilde', 'H_tilde',
                                                                'V_tilde_dot', 'H_tilde_dot')
         needs_y = ('r', 'f', 'r_block_sumsq')
+        needs_centers = needs_a_seed + needs_y + ('z', 'nu_L', 'eta_D', 'mu_dot')     # the point, or a seed from y
         for names, without in ((needs_variations, dict(variations=None)),
+                               (needs_centers, dict(centers=None)),
                                (needs_core_directions, dict(core_directions=None)),
                                (('nu_L_dot', 'eta_D_dot'), dict(variations=None, core_directions=None)),
                                (needs_a_seed, dict(y=None, w_tilde=None)),
@@ -1742,6 +1769,8 @@ class TestStructure(unittest.TestCase):
             reads[name].add('core_directions')
         for name in needs_a_seed + needs_y:
             reads[name].add('y')
+        for name in needs_centers:
+            reads[name].add('centers')
         for name in ALL_NAMES:
             with self.subTest(name=name, what='runs with only what it reads'):
                 getattr(sdef, name)(kind, P.frame, sample, **{key: args[key] for key in reads[name]})

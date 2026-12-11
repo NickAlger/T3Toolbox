@@ -27,6 +27,8 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_manifold as uniform_manifold
 import t3toolbox.uniform_tucker_tensor_train as ut3
 
+import _centers                                 # the centers of a carrier frame
+
 try:
     import jax
     import jax.numpy as jnp
@@ -675,7 +677,7 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                         checker = (lambda: data_check(kind, y, ragged, order, C)) if which == 'y' else \
                             (lambda: full_check(kind, full, ragged, order, C))
                         engine = lambda: sv.sampling_variables(kind, frame, tuple(sample), ('f',), order=order, y=y,
-                                                               full_weight=full)
+                                                               full_weight=full, centers=_centers.of(frame))
                         with self.subTest(kind=kind, order=order, C=C, object=which, change=change):
                             self.assertEqual(expected, _verdict(checker))
                             self.assertEqual(expected, _verdict(engine))

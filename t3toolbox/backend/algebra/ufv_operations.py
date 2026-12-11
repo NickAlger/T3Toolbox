@@ -487,12 +487,19 @@ def ufv_point_cores(
     def pad_bonds(G):   # (k,)+C+(a, n, b) -> (k,)+C+(r, n, r), zeros in the new slots
         return xnp.pad(G, [(0, 0)] * (G.ndim - 3) + [(0, r - G.shape[-3]), (0, 0), (0, r - G.shape[-1])])
 
-    def pad_mask(m):    # (k,)+C+(a,) -> (k,)+C+(r,), False in the new slots
-        return np.pad(m, [(0, 0)] * (m.ndim - 1) + [(0, r - m.shape[-1])])
-
     tt_sc = xnp.concatenate([pad_bonds(left_sc[:-1]), pad_bonds(Hc_sc[-1:])], axis=0)
-    tt_mask = np.concatenate([pad_mask(left_mask[:-1]), pad_mask(right_mask[-1:])], axis=0)
-    return down_sc, tt_sc, tuple(shape), (down_mask, tt_mask)
+    return down_sc, tt_sc, tuple(shape), (down_mask, _point_tt_mask(left_mask, right_mask, r))
+
+
+def _point_tt_mask(
+        left_mask:   NDArray,   # HOST bool, (d+1,)+C+(rL,): the frame's left masks
+        right_mask:  NDArray,   # HOST bool, (d+1,)+C+(rR,): the frame's right masks
+        r:           int,       # the padded width, >= max(rL, rR)
+) -> NDArray:                   # HOST bool, (d+1,)+C+(r,): left at bonds 0 .. d-1, right at bond d
+    '''The bond masks of the point's TT cores ``(L[0], ..., L[d-2], Hc[d-1])`` in the layout of
+    :py:func:`ufv_point_cores`.'''
+    pad = lambda m: np.pad(np.asarray(m, dtype=bool), [(0, 0)] * (np.ndim(m) - 1) + [(0, r - np.shape(m)[-1])])
+    return np.concatenate([pad(left_mask[:-1]), pad(right_mask[-1:])], axis=0)
 
 
 def ufv_point_coordinates(
@@ -673,10 +680,11 @@ def ufv_lift_factors(
     holds tuples:
 
     - ``tucker_pinvs`` ``(d,)+C+(nD, nU)`` and ``tucker_svals`` ``(d,)+C+(min(nU, nD),)``;
-    - ``bond_pinvs`` ``(d,)+C+(rR, rL)``: the ``d - 1`` bond factors ``T_i^{+eps}`` and, in the last slot, the
-      boundary pass-through (the identity from the right basis's real slots at bond ``d`` to the left basis's,
-      the k-th to the k-th), so the undamped last TT slot ``Gdot_{d-1} = H_{d-1}`` is one more slice of the same
-      contraction;
+    - ``bond_pinvs`` ``(d,)+C+(rR, r)``, ``r = max(rL, rR)``: the ``d - 1`` bond factors ``T_i^{+eps}`` (into the
+      left basis, its padded width widened to ``r``) and, in the last slot, the boundary pass-through: the identity on
+      the right basis's real slots at bond ``d``, so the undamped last TT slot ``Gdot_{d-1} = H_{d-1}`` is one more
+      slice of the same contraction, its right leg in the right basis as the point's last core is
+      (:py:func:`ufv_point_cores`' layout);
     - ``bond_svals`` ``(d-1,)+C+(min(rL, rR),)`` and ``eps`` ``C``, as the ragged twin.
 
     **Padding.** A masked factor is the real block bordered by exact zeros, so its padded singular values are
@@ -690,11 +698,6 @@ def ufv_lift_factors(
 
     Requires an orthogonal frame (check-free, like all backend functions). Dispatch is inferred; the masks
     stay host numpy.
-
-    What must hold: the left and the right basis have the same number of real slots at bond ``d``
-    (``rL[d] == rR[d]``, true of every frame the library builds today). The lift stores its last TT slot in the
-    left basis there, the point's last core is in the right basis, and the pass-through pairs them slot by slot;
-    other frames raise ``ValueError``.
 
     Examples
     --------
@@ -728,10 +731,6 @@ def ufv_lift_factors(
         raise ValueError('ufv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
                          'got %r' % (curvature_damping,))
     down_mask, up_mask, left_mask, right_mask = frame_data[5]
-    if np.any(np.sum(left_mask[-1], axis=-1) != np.sum(right_mask[-1], axis=-1)):
-        raise ValueError('ufv_lift_factors: the left and the right basis have different real sizes at bond d '
-                         '(left %s, right %s); the uniform lift does not support this layout yet'
-                         % (np.sum(left_mask[-1], axis=-1).tolist(), np.sum(right_mask[-1], axis=-1).tolist()))
     shape = frame_data[4]
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)   # guards: host masks
     _Vc_sc, Hc_sc = ufv_masking.ufv_apply_variations_masks(
@@ -753,7 +752,9 @@ def ufv_lift_factors(
     tucker_pinvs = tucker_pinvs * (down_mask[..., :, None] & up_mask[..., None, :])   # (d,)+C+(nD, nU)
     tucker_svals = tucker_svals * _real_values(up_mask, down_mask, tucker_svals.shape[-1])
 
-    boundary = _pair_real_slots(right_mask[-1], left_mask[-1])[None]     # (1,)+C+(rR, rL): Gdot_{d-1} = H_{d-1}
+    r = max(rL, rR)                                                       # the width of the point's TT cores
+    boundary = np.asarray(right_mask[-1:], dtype=bool)[..., :, None] & np.eye(rR, r, dtype=bool)
+    boundary = boundary.astype(float)                                     # (1,)+C+(rR, r): Gdot_{d-1} = H_{d-1}
     if d == 1:
         bond_pinvs = xnp.asarray(boundary, dtype=dtype)
         bond_svals = xnp.zeros((0,) + C + (min(rL, rR),), dtype=dtype)
@@ -764,6 +765,7 @@ def ufv_lift_factors(
         bond_pinvs, bond_svals = linalg.damped_pseudo_inverse(bonds, eps, bd_rcond)
         bond_pinvs = bond_pinvs * (cols[..., :, None] & rows[..., None, :])           # (d-1,)+C+(rR, rL)
         bond_svals = bond_svals * _real_values(rows, cols, bond_svals.shape[-1])
+        bond_pinvs = xnp.pad(bond_pinvs, [(0, 0)] * (bond_pinvs.ndim - 1) + [(0, r - rL)])      # (d-1,)+C+(rR, r)
         bond_pinvs = xnp.concatenate([bond_pinvs, xnp.asarray(boundary, dtype=bond_pinvs.dtype)], axis=0)
     return fv_operations.LiftFactors(tucker_pinvs=tucker_pinvs, bond_pinvs=bond_pinvs, tucker_svals=tucker_svals,
                                      bond_svals=bond_svals, eps=eps)
@@ -824,8 +826,7 @@ def ufv_tied_lift_factors(
     one, and stays a real level (the smallest lift singular value reports it).
 
     The per-mode fields are :py:func:`ufv_lift_factors`'s, bit for bit (a group mode's entries go unused). Requires
-    an orthogonal frame and its own uniform companion (check-free; the lift checks the companion's layout), and
-    raises as :py:func:`ufv_lift_factors` does when the two bases differ in real size at bond ``d``.
+    an orthogonal frame and its own uniform companion (check-free; the lift checks the companion's layout).
     Dispatch is inferred; the masks stay host numpy.
 
     Examples

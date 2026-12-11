@@ -7,7 +7,7 @@
   held as ``r`` (``K = ()``), the per-element ``g`` for a vector with a stack ``K``, the same steps as ``g``; a
   direction, when given, wins and its ``K`` must agree; a call with neither still names ``JtJp``'s missing argument;
 - **the ragged mode size**: a ragged ``ww[i]`` whose mode axis is not ``N_i`` raises (a size-1 axis would broadcast);
-- **the core sizes of the directions** (round 1): ``V``, ``H``, ``Vc``, ``D_dot``, ``L_dot`` with any core axis cut
+- **the core sizes of the directions** (round 1): ``V``, ``H``, ``Vc``, ``D_dot``, ``G_dot`` with any core axis cut
   to size 1 raise, naming the operand, on a manifold frame and a corewise point, ragged and uniform;
 - **a residual with a stack** ``K``: every transpose, at ``K = (2,)`` and ``(2, 3)``, summed or not, is the call on
   each element's residual, and each element satisfies its own adjoint identity;
@@ -52,6 +52,8 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 from t3toolbox.backend.sampling import apply as bapply
 from t3toolbox.backend.sampling import entries as bentries
 from t3toolbox.backend.sampling import probing
+
+import _centers                                 # the centers of a carrier frame
 
 STRUCT = ((4, 5, 3), (2, 3, 2), (1, 2, 2, 1))
 W = (3,)
@@ -134,7 +136,7 @@ class TestTheHeldJpRoute(unittest.TestCase):
         self.rng = rng
 
     def residual(self, kind, frame, K=()):
-        (z,) = sv.sampling_variables(kind, frame, self.samples[kind], ('z',))
+        (z,) = sv.sampling_variables(kind, frame, self.samples[kind], ('z',), centers=_centers.of(frame))
         lead = len(W)
         if kind == 'probe':
             return [self.rng.standard_normal(a.shape[:lead] + K + a.shape[lead:]) for a in z]
@@ -147,7 +149,8 @@ class TestTheHeldJpRoute(unittest.TestCase):
                     c = self.residual(kind, frame)
                     (JtJp,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',),
                                                     held=sv.HeldVariables(Jp=c))
-                    (g,) = sv.sampling_variables(kind, frame, self.samples[kind], ('g',), held=sv.HeldVariables(r=c))
+                    (g,) = sv.sampling_variables(kind, frame, self.samples[kind], ('g',), held=sv.HeldVariables(r=c),
+                                                 centers=_centers.of(frame))
                     self.assertLess(relerr(JtJp, g), 1e-14)
 
     def test_a_residual_with_a_stack_K_is_the_per_element_g(self):
@@ -161,7 +164,7 @@ class TestTheHeldJpRoute(unittest.TestCase):
                     for k in range(K[0]):
                         ck = [a[:, k] for a in c] if kind == 'probe' else c[:, k]
                         (g,) = sv.sampling_variables(kind, frame, self.samples[kind], ('g',),
-                                                     held=sv.HeldVariables(r=ck))
+                                                     held=sv.HeldVariables(r=ck), centers=_centers.of(frame))
                         self.assertLess(relerr([B[k] for B in JtJp[0]] + [G[k] for G in JtJp[1]],
                                                list(g[0]) + list(g[1])), 1e-14)
 
@@ -221,9 +224,9 @@ class TestTheRaggedModeSize(unittest.TestCase):
 
 
 class TestTheCoreSizesOfTheDirections(unittest.TestCase):
-    """Round 1: a direction (or ``Vc``) whose core axis has size 1 where the stores give more would broadcast in a
-    contraction and give a wrong answer with no error; the engine refuses it, naming the operand. Each operand alone,
-    every core, every axis whose size is more than 1."""
+    """Round 1: a direction (or the center ``Vc``) whose core axis has size 1 where the stores give more would
+    broadcast in a contraction and give a wrong answer with no error; the engine refuses it, naming the operand. Each
+    operand alone, every core, every axis whose size is more than 1."""
 
     def setUp(self):
         rng = np.random.default_rng(11)
@@ -237,7 +240,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
         D, L = frame[0], frame[1] if corewise else frame[2]
         if uniform:
             like = lambda A: rng.standard_normal(np.shape(A))
-            out = [('D_dot', like(D)), ('L_dot', like(L))]
+            out = [('D_dot', like(D)), ('G_dot', like(L))]
             if not corewise:
                 U, R = frame[1], frame[3]
                 C = np.shape(D)[1:-2]
@@ -247,7 +250,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
                 out.append(('Vc', out[2][1]))
             return out
         out = [('D_dot', tuple(rng.standard_normal(np.shape(B)) for B in D)),
-               ('L_dot', tuple(rng.standard_normal(np.shape(G)) for G in L))]
+               ('G_dot', tuple(rng.standard_normal(np.shape(G)) for G in L))]
         if not corewise:
             U, R = frame[1], frame[3]
             out += [('V', tuple(rng.standard_normal(np.shape(B)[:-2] + (np.shape(G)[-2], np.shape(B)[-1]))
@@ -260,9 +263,9 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
     def call(self, frame, sample, corewise, cores, name, value):
         given = dict(cores)
         given[name] = value
-        kw = dict(core_directions=(given['D_dot'], given['L_dot']))
+        kw = dict(core_directions=(given['D_dot'], given['G_dot']))
         if not corewise:
-            kw.update(variations=(given['V'], given['H']), Vc=given['Vc'])
+            kw.update(variations=(given['V'], given['H']), centers=(given['Vc'], _centers.of(frame)[1]))
         return sv.sampling_variables('apply', frame, sample, ('z',), **kw)
 
     def test_a_core_axis_of_size_one_raises(self):
@@ -278,7 +281,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
                     seen = 0
                     for i in range(1 if layout == 'uniform' else len(good)):
                         core = good if layout == 'uniform' else good[i]
-                        for axis in range(np.ndim(core) - (3 if name in ('H', 'L_dot') else 2), np.ndim(core)):
+                        for axis in range(np.ndim(core) - (3 if name in ('H', 'G_dot') else 2), np.ndim(core)):
                             if np.shape(core)[axis] == 1:
                                 continue
                             cut = np.take(core, [0], axis=axis)

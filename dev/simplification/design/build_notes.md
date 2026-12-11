@@ -170,3 +170,64 @@ store and of `G_dot`: one layout, settled where the engine reads it.
   matches the rest of the library, which suggests that guideline line is the one to revisit (reviewer, step 3a).
 - A documented recipe (`u + point coordinates` on uniform data) was silently wrong for stacked tangents when
   `K == d`: a docstring example that runs on one case is not a check of the recipe it states.
+
+## Step 3c: the sampling engine reads the point from the centers (2026-12-12)
+
+**For the changelog:**
+
+- `centers=(Vc, Hc)` replaces `Vc=` on `sampling_variables`, `computed_names` and the named entries; the dense
+  reference's functions take `centers=`.
+- The raw direction is `(D_dot, G_dot)`: `L_dot` is renamed `G_dot` (engine, reference, `docs/sampling_variables.md`).
+  New store `G` (the base point's TT cores) and size family `rG`.
+- On a frame call, probe `z` always goes through `Vc` (`z[i] = eta[i]·Vc[i]`); the route through `eta_D` is for T3
+  calls only. A frame queried without `Vc` therefore holds `nu` and `eta`, as the path with `Vc` already did.
+- The uniform lift returns `G_dot` in the layout of `ufv_point_cores` (width `max(rL, rR)`, the last core's right
+  leg in the right basis). `bond_pinvs` has shape `(d,) + C + (rR, r)`.
+- A corewise point given `centers` raises.
+
+**Rows of the graph that changed** (the entries kind follows apply's):
+
+| Row | Kind | Before | After |
+|---|---|---|---|
+| `nu_L` | all | reads `L, xi`; size `rL` | reads `G, xi`; needs centers; size `rG` |
+| `eta_D` | all | `mu, L, nu_L` | `mu, G, nu_L`; needs centers |
+| `z` (route 1) | probe | `eta, Vc`; needs `Vc` | needs `centers` |
+| `z` (route 2) | probe | `eta_D, D`; no needs | a T3 call only |
+| `z` | apply, entries | `close_step(mu)` | `mu_close_step(mu, G, xi)`: `mu[d−1]` through `Hc[d−1]`, closed with ones |
+| `nu_L_tilde` | probe, apply | `L`; size `rL` | `G`; size `rG` |
+| `eta_D_tilde`, `_eta_D_tilde_top` | probe, apply | `L` | `G` |
+| `mu_dot`, raw `nu_L_dot`, `mu_tilde_dot`, `nu_L_tilde_dot` | | `L…L, L_dot`; size `rL` | `G…G, G_dot`; size `rG` |
+| raw `eta_D_dot`, `eta_D_tilde_dot`, `_eta_D_tilde_dot_top` | | `L, L_dot` | `G, G_dot` |
+| `H_tilde_dot` | probe, apply | shape of `L[i]` | shape of `G[i]` |
+
+**Checks:** against the engine before the change, 2,240 outputs bitwise equal (with `Vc` given); the reviewer's own
+dense reference agrees to 7e-14 on carrier frames and on frames with genuine end cores built by hand
+(`rL[d] = 4 < rR[d] = 5`), with jets; fits (Gauss-Newton, exact Hessian, gradient descent; probe and apply; both
+layers; shared and unshared) are bitwise equal to before.
+
+**The uniform width at bond `d` (was "not yet worked out").** Inside the engine the point's cores are read in the left
+basis's padded width; the lift and `ufv_point_cores` produce `max(rL, rR)`. A check raises when the right basis's real
+slots at bond `d` do not fit the left width. The library's own uniform frames choose a left width that covers them
+by default, so the check is a backstop. The alternative, running the engine at `max(rL, rR)`, makes `mu` and every
+left-basis chain wider, a memory cost in exactly the cases that would otherwise raise.
+
+**Costs accepted:** the apply and entries `z` run `d + 1` `mu_step`s where they ran `d`: `mu[d]` is still computed
+through the end core and not used (the specification: the drivers do not skip).
+
+**For step 3b, from the reviewer:**
+
+- `fitting._centers` builds an `Hc` that is zero except its last slice, taken from the carrier. Safe today because no
+  engine row reads another slice; replace with real centers.
+- `geometry.base_point` is `(D, L)` (about lines 297-302, 853-855); `_uniform_point` likewise (639-645), used by
+  `tangential_curvature`; the `z_sweep` at 195. The exact Hessian's `K_grad` still reads the point through
+  `L[d−1]`, and on the uniform layer combines a lift in the point's layout with `(D, L)` in `L`'s layout: equal today
+  only because carrier frames make the slots coincide.
+- 65 test call sites go through `tests/_centers.py`, which reads centers through the carriers. Once carriers are
+  unit cores those tests would hand engine and reference the same wrong centers and pass. Replace with the centers
+  `t3_orthogonal_representations` returns (by step 5a at the latest).
+
+**Docstring guidelines, observations:**
+
+- Aim G pulled uniform width mechanics into the engine's conceptual introduction (reviewer, step 3c).
+- The self-contained-example aim repeats the same three setup lines in about 15 reference doctests; acceptable
+  (reviewer, step 3c).

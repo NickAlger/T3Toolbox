@@ -486,7 +486,7 @@ class ManifoldGeometryOps(ValueHashedFields):
                                         shared_data=aux if aux is not None else self.precompute(frame))
 
     def lift(self, frame, variations, curvature_data):
-        """Gauged (or not) coordinates -> raw core variations of the base point ``(D, L)``, ``theta_hat``, the lift
+        """Gauged (or not) coordinates -> raw core variations of the base point ``(D, G)``, ``theta_hat``, the lift
         of ``v`` (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift`; tied -- one factor direction per
         sharing group -- on a shared geometry); stack ``K + C``."""
         return tops.tv_corewise_lift(frame, variations, curvature_data.lift_factors)
@@ -1050,9 +1050,10 @@ class UniformManifoldGeometryOps(ValueHashedFields):
                                                 shared_data=aux if aux is not None else self.precompute(frame_data))
 
     def lift(self, frame_data, var_sc, curvature_data):
-        """Coordinates -> raw core variations of the base point ``(D, L)``, ``theta_hat``, the lift of ``v``, on bare
+        """Coordinates -> raw core variations of the base point ``(D, G)``, ``theta_hat``, the lift of ``v``, on bare
         supercore pairs (stack ``K + C``): :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift`, masked on
-        entry with the frame's variation masks and re-masked on exit with its ``(down, left)`` masks."""
+        entry with the frame's variation masks and re-masked on exit with the point's masks, in the layout of
+        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`."""
         stack = var_sc[0].shape[1:-2]
         variations = (var_sc[0], var_sc[1], tuple(frame_data[4]),
                       ufv_masking.ufv_variation_masks_over_stack(frame_data[5], frame_data[0].shape[1:-2], stack))

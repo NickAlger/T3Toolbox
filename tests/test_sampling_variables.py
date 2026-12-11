@@ -40,6 +40,7 @@ import numpy as np
 
 import t3toolbox.safety as safety
 import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.reference.sampling_definitions as sdef
 import t3toolbox.backend.sampling.sampling_steps as sampling_steps
@@ -79,7 +80,7 @@ def engine(problem, case, names, **extra):
     """The engine on the problem's frame and the case's input jets, with data, a block weight and both directions."""
     y, block = problem.blocks('probe', case)
     arguments = dict(order=case.order, y=y, block_weight=block, variations=(problem.V, problem.H),
-                     core_directions=(problem.D_dot, problem.L_dot))
+                     core_directions=(problem.D_dot, problem.G_dot), centers=problem.centers)
     arguments.update(extra)
     return sv.sampling_variables('probe', problem.frame, problem.input_jets(case), names, **arguments)
 
@@ -88,9 +89,10 @@ def reference(problem, case, name, variations=None, core_directions=None):
     y, _ = problem.data('probe', case)
     block = problem.block_weight('probe', case)             # the reference takes the blocks themselves
     variations = (problem.V, problem.H) if variations is None else variations
-    core_directions = (problem.D_dot, problem.L_dot) if core_directions is None else core_directions
+    core_directions = (problem.D_dot, problem.G_dot) if core_directions is None else core_directions
     return getattr(sdef, name)('probe', problem.frame, problem.input_jets(case), None, case.order, y=y,
-                               block_weight=block, variations=variations, core_directions=core_directions)
+                               block_weight=block, variations=variations, core_directions=core_directions,
+                               centers=problem.centers)
 
 
 def stacked_directions(problem, seed=0):
@@ -104,7 +106,7 @@ def stacked_core_directions(problem, seed=1):
     """A stack of two directions in the raw form, K = (2,): the problem's own, and a second one."""
     rng = np.random.default_rng(seed)
     return ([np.stack([B, rng.standard_normal(B.shape)]) for B in problem.D_dot],
-            [np.stack([G, rng.standard_normal(G.shape)]) for G in problem.L_dot])
+            [np.stack([G, rng.standard_normal(G.shape)]) for G in problem.G_dot])
 
 
 def direction(variations, k):
@@ -151,38 +153,41 @@ class TestByDefinition(unittest.TestCase):
     def test_w_is_the_sample_as_given(self):
         problem = defs.small()
         sample = problem.input_jets(defs.LINE_3)
-        (w,) = sv.sampling_variables('probe', problem.frame, sample, ('w',), order=(3,))
+        (w,) = sv.sampling_variables('probe', problem.frame, sample, ('w',), order=(3,), centers=problem.centers)
         self.assertIs(w, sample)
-        w, z = sv.sampling_variables('probe', problem.frame, sample, ('w', 'z'), order=(3,))   # w read by xi
+        w, z = sv.sampling_variables('probe', problem.frame, sample, ('w', 'z'), order=(3,),
+                                     centers=problem.centers)   # w read by xi
         self.assertIs(w, sample)
         w32 = [w_i.astype(np.float32) for w_i in sample]
-        w, z = sv.sampling_variables('probe', problem.frame, w32, ('w', 'z'), order=(3,))      # not cast
+        w, z = sv.sampling_variables('probe', problem.frame, w32, ('w', 'z'), order=(3,),
+                                     centers=problem.centers)      # not cast
         self.assertIs(w, w32)
 
     def test_z_through_the_tucker_centers_against_the_reference(self):
-        """With ``Vc`` given, ``z`` is ``z_term(eta[i], Vc[i])``: on a frame whose stores and centers agree it is the
-        reference's ``z`` (the reference contracts the dense tensor of ``(D, L)``)."""
-        frame, Vc = consistent_frame(seed=7)
+        """``z`` is ``z_term(eta[i], Vc[i])``: on a frame whose stores and centers agree it is the base point's, the
+        reference's ``z`` on the corewise point ``(D, G)``."""
+        frame, centers = consistent_frame(seed=7)
+        D, G = fvo.fv_point_cores(frame, centers)
         rng = np.random.default_rng(8)
         ww = [rng.standard_normal((3, D.shape[-1])) for D in frame[0]]
         pp = [rng.standard_normal((3, D.shape[-1])) for D in frame[0]]
         line = list(jets.affine_jet(ww, pp))
         for order, sample in (((), ww), ((2,), line)):
-            (z,) = sv.sampling_variables('probe', frame, sample, ('z',), order=order, Vc=Vc)
-            expected = sdef.z('probe', frame, sample, None, order)
+            (z,) = sv.sampling_variables('probe', frame, sample, ('z',), order=order, centers=centers)
+            expected = sdef.z('probe', (D, G, G, G), sample, None, order, centers=(D, G))
             with self.subTest(order=order):
                 for a, b in zip(z, expected):
                     self.assertLessEqual(defs.relative_error(a, b), TOL)
 
 
 def consistent_frame(seed):
-    """A frame of a random Tucker tensor train, its stores consistent, and its Tucker centers ``Vc``."""
+    """A frame of a random Tucker tensor train, its stores consistent, and its centers ``(Vc, Hc)``."""
     import t3toolbox.backend.algebra.fv_conversions as fv_conversions
     import t3toolbox.backend.algebra.t3_constructors as t3_constructors
     np.random.seed(seed)
     x = t3_constructors.t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     frame, (Vc, Hc) = fv_conversions.t3_orthogonal_representations(x)
-    return tuple(tuple(store) for store in frame), tuple(Vc)
+    return tuple(tuple(store) for store in frame), (tuple(Vc), tuple(Hc))
 
 
 class TestTheDirectionStack(unittest.TestCase):
@@ -220,29 +225,32 @@ class TestTheDirectionStack(unittest.TestCase):
         for label, (V_, H_, pattern) in bad.items():
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, 'the directions must share one stack of directions K'):
-                    sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), variations=(V_, H_))
+                    sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), variations=(V_, H_),
+                                          centers=problem.centers)
                 with self.assertRaisesRegex(ValueError, pattern):
-                    sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), variations=(V_, H_))
+                    sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), variations=(V_, H_),
+                                          centers=problem.centers)
         # the two forms of a direction share the one K of the call
-        D_dot, L_dot = stacked_core_directions(problem)
+        D_dot, G_dot = stacked_core_directions(problem)
         bad = {
-            'raw K of another size':  ((V, H), ([B[:1] for B in D_dot], [G[:1] for G in L_dot]),
+            'raw K of another size':  ((V, H), ([B[:1] for B in D_dot], [G[:1] for G in G_dot]),
                                        r'D_dot\[0\] has shape \(1, 2, 4\), where V\[0\] gives K = \(2,\)'),
-            'a size-1 K on L_dot[2]': ((V, H), (D_dot, L_dot[:2] + [L_dot[2][:1]]), r'L_dot\[2\] has shape \(1, '),
-            'no K on D_dot[0]':       (None, ([D_dot[0][0]] + D_dot[1:], L_dot), r'D_dot\[1\] has shape \(2, 3, 3\), '
+            'a size-1 K on G_dot[2]': ((V, H), (D_dot, G_dot[:2] + [G_dot[2][:1]]), r'G_dot\[2\] has shape \(1, '),
+            'no K on D_dot[0]':       (None, ([D_dot[0][0]] + D_dot[1:], G_dot), r'D_dot\[1\] has shape \(2, 3, 3\), '
                                                                                  r'where D_dot\[0\] gives K = \(\)'),
         }
         for label, (variations, core_directions, pattern) in bad.items():
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, pattern):
                     sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), variations=variations,
-                                          core_directions=core_directions)
+                                          core_directions=core_directions, centers=problem.centers)
         # a held Jp must have the call's K (P12: its K is read and compared with the direction's at entry)
-        (Jp,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), variations=(V, H))
+        (Jp,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), variations=(V, H),
+                                      centers=problem.centers)
         with self.assertRaisesRegex(ValueError, r'the held Jp has the stack of directions K = \(\), where the '
                                                 r'directions give K = \(2,\)'):
             sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp_norm_sq',), variations=(V, H),
-                                  held=sv.HeldVariables(Jp=tuple(a[:, 0] for a in Jp)))
+                                  held=sv.HeldVariables(Jp=tuple(a[:, 0] for a in Jp)), centers=problem.centers)
 
 
 class TestAgainstTheGenericTwin(unittest.TestCase):
@@ -259,7 +267,7 @@ class TestAgainstTheGenericTwin(unittest.TestCase):
             for case in (defs.NO_JETS, defs.LINE_3, defs.PLANE, defs.MIXED_MODES, defs.MIXED_SIZES):
                 y, weight = problem.data('probe', case)
                 sample = problem.input_jets(case)
-                twin = generic_twin.twin(problem.frame, sample, case.order, y, weight)
+                twin = generic_twin.twin(problem.frame, sample, case.order, y, weight, problem.Vc)
                 got = dict(zip(self.NAMES, engine(problem, case, self.NAMES)))
                 for name in self.NAMES:
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
@@ -334,7 +342,7 @@ class TestDeclaredJetSizes(unittest.TestCase):
                 sample = problem.input_jets(case)
                 setting = sv._read_setting('probe', dict(zip('DULR', problem.frame)),
                                            sv.frame_stack_shape(problem.frame), sample, case.order,
-                                           (problem.V, problem.H), sv._PROBE_GRAPH, (problem.D_dot, problem.L_dot))
+                                           (problem.V, problem.H), sv._PROBE_GRAPH, (problem.D_dot, problem.G_dot))
                 got = dict(zip(names, engine(problem, case, names)))
                 for name in names:
                     with self.subTest(problem=problem_name, jets=case.label, name=name):
@@ -380,7 +388,7 @@ class TestDeclaredJetSizes(unittest.TestCase):
             with unittest.mock.patch.object(contractions, 'jet_contract', side_effect=recording):
                 engine(problem, case, ('z', 'eta', 'f'))
             with self.subTest(jets=case.label):
-                self.assertEqual(len(calls), 7 * problem.d)         # xi, mu, nu, nu_L, eta, eta_D, z: d each
+                self.assertEqual(len(calls), 5 * problem.d)         # xi, mu, nu, eta, z (through Vc): d each
                 leaves = [call for call in calls if call[0] == 'PWo,Cio->PWCi']
                 self.assertEqual(len(leaves), problem.d)
                 for i, (_, operands, lens, order, form, shape) in enumerate(leaves):
@@ -406,22 +414,25 @@ class TestResultDtype(unittest.TestCase):
         full = [0.5 + np.random.default_rng(0).random(np.shape(y_i)) for y_i in y]
         sample = problem.input_jets(case)
         frame32 = tuple(tuple(G.astype(np.float32) for G in store) for store in problem.frame)
+        centers32 = tuple(tuple(G.astype(np.float32) for G in part) for part in problem.centers)
         sample32 = [w.astype(np.float32) for w in sample]
         y32 = [y_i.astype(np.float32) for y_i in y]
         block32, full32 = block.astype(np.float32), [f_i.astype(np.float32) for f_i in full]
-        for label, frame, sample_, y_, b, w, expected in (
-                ('all float64', problem.frame, sample, y, block, full, np.float64),
-                ('float32 frame', frame32, sample, y, block, full, np.float32),
-                ('float32 sample', problem.frame, sample32, y, block, full, np.float32),
-                ('float32 data', problem.frame, sample, y32, block, full, np.float32),
-                ('float32 block weight', problem.frame, sample, y, block32, full, np.float32),
-                ('float32 full weight', problem.frame, sample, y, block, full32, np.float32)):
+        point, point32 = (problem.frame, problem.centers), (frame32, centers32)
+        for label, (frame, centers), sample_, y_, b, w, expected in (
+                ('all float64', point, sample, y, block, full, np.float64),
+                ('float32 frame and centers', point32, sample, y, block, full, np.float32),
+                ('float32 sample', point, sample32, y, block, full, np.float32),
+                ('float32 data', point, sample, y32, block, full, np.float32),
+                ('float32 block weight', point, sample, y, block32, full, np.float32),
+                ('float32 full weight', point, sample, y, block, full32, np.float32)):
             z, f = sv.sampling_variables('probe', frame, sample_, ('z', 'f'), order=case.order, y=y_,
-                                         block_weight=b, full_weight=w)
+                                         block_weight=b, full_weight=w, centers=centers)
             with self.subTest(case=label):
                 self.assertEqual({z_i.dtype for z_i in z}, {np.dtype(expected)})   # one dtype for the call
                 self.assertEqual(f.dtype, np.dtype(expected))
-        (z,) = sv.sampling_variables('probe', problem.frame, sample, ('z',), order=case.order, y=y32)
+        (z,) = sv.sampling_variables('probe', problem.frame, sample, ('z',), order=case.order, y=y32,
+                                     centers=problem.centers)
         self.assertEqual({z_i.dtype for z_i in z}, {np.dtype(np.float64)})     # y is not read for z
 
 
@@ -433,7 +444,7 @@ class TestResultDtype(unittest.TestCase):
         problem = defs.small()
         frame32 = tuple(tuple(G.astype(np.float32) for G in store) for store in problem.frame)
         ww32 = [w.astype(np.float32) for w in problem.ww]
-        (mu64,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('mu',))
+        (mu64,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('mu',), centers=problem.centers)
         mu32 = tuple(m.astype(np.float32) for m in mu64)
         mu, eta = sv.sampling_variables('probe', frame32, ww32, ('mu', 'eta'), held=sv.HeldVariables(mu=mu64))
         self.assertEqual({a.dtype for a in mu + eta}, {np.dtype(np.float32)})
@@ -444,10 +455,11 @@ class TestResultDtype(unittest.TestCase):
             self.assertTrue(np.array_equal(a, b))                       # the rows read the cast value
         (nu,) = sv.sampling_variables('probe', frame32, ww32, ('nu',), held=sv.HeldVariables(mu=mu64))
         self.assertEqual({a.dtype for a in nu}, {np.dtype(np.float32)})   # neither read nor wanted: not counted
-        (nu,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('nu',), held=sv.HeldVariables(mu=mu32))
+        (nu,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('nu',), held=sv.HeldVariables(mu=mu32),
+                                      centers=problem.centers)
         self.assertEqual({a.dtype for a in nu}, {np.dtype(np.float64)})
         nu, mu = sv.sampling_variables('probe', problem.frame, problem.ww, ('nu', 'mu'),
-                                       held=sv.HeldVariables(mu=mu32))
+                                       held=sv.HeldVariables(mu=mu32), centers=problem.centers)
         self.assertEqual({a.dtype for a in nu + mu}, {np.dtype(np.float32)})   # wanted: an output, counted
 
 
@@ -467,10 +479,10 @@ class TestNoSafetyMode(unittest.TestCase):
             with self.subTest(mode=mode):
                 with (safety.unsafe() if mode == 'unsafe' else contextlib.nullcontext()):
                     with self.assertRaisesRegex(ValueError, "'r' needs the argument y"):
-                        sv.sampling_variables('probe', problem.frame, problem.ww, ('f',))
+                        sv.sampling_variables('probe', problem.frame, problem.ww, ('f',), centers=problem.centers)
                     with self.assertRaisesRegex(ValueError, "the held mu must be a tuple of 4; got"):
                         sv.sampling_variables('probe', problem.frame, problem.ww, ('eta',),
-                                              held=sv.HeldVariables(mu=problem.ww))
+                                              held=sv.HeldVariables(mu=problem.ww), centers=problem.centers)
 
     @unittest.skipUnless(HAS_JAX, 'jax not available')
     def test_the_same_numbers_under_jit(self):
@@ -483,10 +495,11 @@ class TestNoSafetyMode(unittest.TestCase):
         names = NAMES[1:]
         variations, core_directions = stacked_directions(problem), stacked_core_directions(problem)
         eager = sv.sampling_variables('probe', problem.frame, sample, names, order=case.order, y=y, block_weight=block,
-                                      variations=variations, core_directions=core_directions)
-        jitted = jax.jit(lambda frame, sample, y, block, variations, core_directions: sv.sampling_variables(
+                                      variations=variations, core_directions=core_directions, centers=problem.centers)
+        jitted = jax.jit(lambda frame, sample, y, block, variations, core_directions, centers: sv.sampling_variables(
             'probe', frame, sample, names, order=case.order, y=y, block_weight=block, variations=variations,
-            core_directions=core_directions))(problem.frame, sample, y, block, variations, core_directions)
+            core_directions=core_directions, centers=centers))(problem.frame, sample, y, block, variations,
+                                                              core_directions, problem.centers)
         tol = 1e-12 if jnp.zeros(()).dtype == jnp.float64 else 1e-5
         for name, a, b in zip(names, eager, jitted):
             with self.subTest(name=name):
@@ -494,8 +507,8 @@ class TestNoSafetyMode(unittest.TestCase):
                     self.assertTrue(isinstance(j, jax.Array))
                     self.assertLessEqual(defs.relative_error(np.asarray(j), x), tol)
         with self.assertRaisesRegex(ValueError, "'r' needs the argument y"):
-            jax.jit(lambda frame, sample: sv.sampling_variables('probe', frame, sample, ('f',), order=case.order))(
-                problem.frame, sample)
+            jax.jit(lambda frame, sample: sv.sampling_variables('probe', frame, sample, ('f',), order=case.order,
+                                                                centers=problem.centers))(problem.frame, sample)
 
 
 if __name__ == '__main__':

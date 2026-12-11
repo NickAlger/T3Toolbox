@@ -60,6 +60,7 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.reference.sampling_definitions as sdef
 from t3toolbox.backend.sampling.jets import affine_jet
 
+import _centers                                 # the centers of a carrier frame
 from _typing_laws import JetLaw, InputLaw, assert_law
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -172,8 +173,8 @@ class TestAgainstTheReference(unittest.TestCase):
             V2 = [np.stack([V, rng.standard_normal(V.shape)]) for V in P.V]               # K = (2,)
             H2 = [np.stack([H, rng.standard_normal(H.shape)]) for H in P.H]
             D2 = [np.stack([B, rng.standard_normal(B.shape)]) for B in P.D_dot]
-            L2 = [np.stack([G, rng.standard_normal(G.shape)]) for G in P.L_dot]
-            shapes = [np.shape(a) for a in leaves(sdef.z(kind, P.frame, sample, None, case.order))]
+            L2 = [np.stack([G, rng.standard_normal(G.shape)]) for G in P.G_dot]
+            shapes = [np.shape(a) for a in leaves(sdef.z(kind, P.frame, sample, None, case.order, centers=P.centers))]
             for j, pattern in enumerate(self.PATTERNS):
                 count += 1
                 y_constant = j % 2 == 1                     # alternately: the data constant in W, written out
@@ -185,8 +186,8 @@ class TestAgainstTheReference(unittest.TestCase):
                 with self.subTest(pattern=pattern, y_constant_in_W=y_constant, **labels):
                     got = dict(zip(self.PLAIN + self.WITH_K, sv.sampling_variables(
                         kind, P.frame, sample, self.PLAIN + self.WITH_K, order=case.order, y=y_arg, **reference,
-                        variations=(V2, H2), core_directions=(D2, L2))))
-                    arguments = dict(y=y_arg, **reference)
+                        variations=(V2, H2), core_directions=(D2, L2), centers=P.centers)))
+                    arguments = dict(y=y_arg, centers=P.centers, **reference)
                     for name in self.PLAIN:
                         expected = getattr(sdef, name)(kind, P.frame, sample, None, case.order, **arguments)
                         for a, b in zip(leaves(got[name]), leaves(expected)):
@@ -210,7 +211,7 @@ class TestTheCheck(unittest.TestCase):
         self.frame = t3m.MANIFOLD.frame(self.x).data
 
     def call(self, kind, sample, **arguments):
-        return sv.sampling_variables(kind, self.frame, sample, ('f',), **arguments)
+        return sv.sampling_variables(kind, self.frame, sample, ('f',), **arguments, centers=_centers.of(self.frame))
 
     def test_a_y_without_C_on_a_stack_raises_where_plain_broadcasting_would_not(self):
         """``W = C = (2,)`` with no jets: a ``y`` of shape ``W + (N_i,)`` against ``z``'s ``W + C + (N_i,)``. Plain
@@ -367,9 +368,10 @@ class TestTheCheck(unittest.TestCase):
                     arguments = dict(y=value) if name == 'y' else dict(y=y_N, full_weight=value)
                     if raises:
                         with self.assertRaises(ValueError):
-                            sv.sampling_variables('probe', frame, sample, ('f',), **arguments)
+                            sv.sampling_variables('probe', frame, sample, ('f',), **arguments,
+                                                  centers=_centers.of(frame))
                     else:
-                        sv.sampling_variables('probe', frame, sample, ('f',), **arguments)
+                        sv.sampling_variables('probe', frame, sample, ('f',), **arguments, centers=_centers.of(frame))
 
 
 class TestAZeroWeightDeletesASample(unittest.TestCase):
@@ -410,13 +412,15 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
                 for layout, fr, direction, pk in layouts:
                     with self.subTest(kind=kind, order=repr(order), layout=layout):
                         got = sv.sampling_variables(kind, fr, pk(sample, m), names, order=order, y=pk(y),
-                                                    full_weight=pk(of_kind(kind, zeroed)), variations=direction)
+                                                    full_weight=pk(of_kind(kind, zeroed)), variations=direction,
+                                                    centers=_centers.of(fr))
                         without = sv.sampling_variables(kind, fr, pk(sample_without, m), names, order=order,
                                                         y=pk(y_without), full_weight=pk(weight_without),
-                                                        variations=direction)
+                                                        variations=direction, centers=_centers.of(fr))
                         close(self, got, without)
                         (f_kept,) = sv.sampling_variables(kind, fr, pk(sample, m), ('f',), order=order, y=pk(y),
-                                                          full_weight=pk(of_kind(kind, per_sample)))
+                                                          full_weight=pk(of_kind(kind, per_sample)),
+                                                          centers=_centers.of(fr))
                         self.assertGreater(abs(float(f_kept) - float(got[0])), 1e-3 * abs(float(got[0])))
 
 
@@ -433,7 +437,7 @@ class TestAZeroBlockDeletesTheBlock(unittest.TestCase):
         for labels, P, kind, case in defs.cases(problems=problems, jet_cases=(defs.NO_JETS, defs.LINE_3, defs.PLANE)):
             rng = np.random.default_rng(7)
             sample = P.sample(kind, case)
-            shapes = [np.shape(a) for a in leaves(sdef.z(kind, P.frame, sample, None, case.order))]
+            shapes = [np.shape(a) for a in leaves(sdef.z(kind, P.frame, sample, None, case.order, centers=P.centers))]
             y = of_kind(kind, [rng.standard_normal(sh) for sh in shapes])
             lead = (P.d,) if kind == 'probe' else ()
             block = np.asarray(0.5 + rng.random(lead + case.box))
@@ -448,17 +452,19 @@ class TestAZeroBlockDeletesTheBlock(unittest.TestCase):
             names = ('f', 'g', 'Jp_norm_sq', 'JtJp')
             with self.subTest(**labels):
                 got = dict(zip(names, sv.sampling_variables(kind, P.frame, sample, names, order=case.order, y=y,
-                                                            block_weight=zero, variations=(P.V, P.H))))
-                reference = dict(y=y, block_weight=restored, full_weight=of_kind(kind, mask))
+                                                            block_weight=zero, variations=(P.V, P.H),
+                                                            centers=P.centers)))
+                reference = dict(y=y, block_weight=restored, full_weight=of_kind(kind, mask), centers=P.centers)
                 for name in names:
                     extra = dict(variations=(P.V, P.H)) if name in ('Jp_norm_sq', 'JtJp') else {}
                     expected = getattr(sdef, name)(kind, P.frame, sample, None, case.order, **reference, **extra)
                     for a, b in zip(leaves(got[name]), leaves(expected)):
                         self.assertLessEqual(defs.relative_error(a, b), defs.TOL, name)
-                sums = sdef.r_block_sumsq(kind, P.frame, sample, None, case.order, y=y)    # unweighted, per block
+                sums = sdef.r_block_sumsq(kind, P.frame, sample, None, case.order, y=y,
+                                          centers=P.centers)                # unweighted, per block
                 self.assertLessEqual(defs.relative_error(got['f'], 0.5 * np.sum(zero ** 2 * sums)), defs.TOL)
                 (f_kept,) = sv.sampling_variables(kind, P.frame, sample, ('f',), order=case.order, y=y,
-                                                  block_weight=block)
+                                                  block_weight=block, centers=P.centers)
                 self.assertGreater(abs(float(f_kept) - float(got['f'])), 1e-6 * abs(float(f_kept)))
 
 
@@ -481,23 +487,26 @@ class TestStackedDataAreSeparateFits(unittest.TestCase):
                 block = 0.5 + rng.random(((d,) if kind == 'probe' else ()) + tuple(n + 1 for n in order))
                 with self.subTest(kind=kind, order=repr(order)):
                     stacked = dict(zip(names, sv.sampling_variables(kind, frame, sample, names, order=order, y=y,
-                                                                    block_weight=block, full_weight=weight)))
+                                                                    block_weight=block, full_weight=weight,
+                                                                    centers=_centers.of(frame))))
                     lead = m + len(W)
                     for c in range(C[0]):
                         at = lambda v: of_kind(kind, [a[(slice(None),) * lead + (c,)] for a in leaves(v)])
                         frame_c = tuple(tuple(core[c] for core in store) for store in frame)
                         alone = dict(zip(names, sv.sampling_variables(kind, frame_c, sample, names, order=order,
                                                                       y=at(y), block_weight=block,
-                                                                      full_weight=at(weight))))
+                                                                      full_weight=at(weight),
+                                                                      centers=_centers.of(frame_c))))
                         close(self, np.asarray(stacked['f'])[c], alone['f'])
                         close(self, at(stacked['r']), alone['r'])
                         close(self, at(stacked['w_tilde']), alone['w_tilde'])
                         close(self, [b[c] for b in leaves(stacked['g'])], alone['g'])
-                    other = dict(zip(names, sv.sampling_variables(kind, tuple(tuple(core[1] for core in store)
-                                                                              for store in frame), sample, names,
+                    frame_1 = tuple(tuple(core[1] for core in store) for store in frame)
+                    other = dict(zip(names, sv.sampling_variables(kind, frame_1, sample, names,
                                                                   order=order, y=of_kind(kind, [a[(slice(None),) *
                                                                   lead + (0,)] for a in leaves(y)]),
-                                                                  block_weight=block, full_weight=None)))
+                                                                  block_weight=block, full_weight=None,
+                                                                  centers=_centers.of(frame_1))))
                     self.assertGreater(abs(float(other['f']) - float(np.asarray(stacked['f'])[1])), 1e-6)
 
 
@@ -552,7 +561,8 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                     with self.subTest(order=repr(order), object=key, layout=layout, form=form.__name__):
                         with self.assertRaisesRegex(refused, words):
                             sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order,
-                                                  **{key: form(value)}, **(dict(y=y_of[layout]) if with_y else {}))
+                                                  **{key: form(value)}, **(dict(y=y_of[layout]) if with_y else {}),
+                                                  centers=_centers.of(frame))
 
     def test_mixed_edges(self):
         """Given ragged, the edge 1 in some modes and ``N_i`` in others: refused (M2 broadcast the edges of 1 over
@@ -571,7 +581,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                     with self.subTest(order=repr(order), object=label, layout=layout):
                         with self.assertRaises(ValueError):
                             sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order,
-                                                  **arguments)
+                                                  **arguments, centers=_centers.of(frame))
 
     def test_modes_with_different_size_1_axes(self):
         """Given ragged, each mode legal alone, the modes differing in their size-1 stack axes: ``y`` with ``C`` of 1
@@ -591,7 +601,8 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             for layout, frame in (('ragged', self.frame),):
                 with self.subTest(object=label, layout=layout):
                     with self.assertRaisesRegex(ValueError, 'np.broadcast_to'):
-                        sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order, **arguments)
+                        sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order, **arguments,
+                                              centers=_centers.of(frame))
 
     def test_finite_junk_in_the_padding_of_y_and_the_full_weight(self):
         """Packed ``y`` and full weight (``W`` of 1) with finite junk in their padding, and a block weight (drawn at
@@ -611,16 +622,19 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             for i, n in enumerate(SHAPE):
                 y_packed[i, ..., :n], w_packed[i, ..., :n] = y[i], weight[i]
             ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
-                                           block_weight=block, full_weight=weight)
+                                           block_weight=block, full_weight=weight, centers=_centers.of(self.frame))
             sample_u = self.uniform_sample(sample, order)
             for form, (y_u, w_u) in (('packed, junk in the padding', (y_packed, w_packed)),):
                 with self.subTest(order=repr(order), form=form):
                     self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
-                                                           y=y_u, block_weight=block, full_weight=w_u), ragged)
-            alone = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y, block_weight=block)
+                                                           y=y_u, block_weight=block, full_weight=w_u,
+                                                           centers=_centers.of(self.ufr)), ragged)
+            alone = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y, block_weight=block,
+                                          centers=_centers.of(self.frame))
             with self.subTest(order=repr(order), form='packed y alone, junk in the padding, no full weight'):
                 self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
-                                                       y=y_packed, block_weight=block), alone)
+                                                       y=y_packed, block_weight=block,
+                                                       centers=_centers.of(self.ufr)), alone)
 
 class TestTheLaws(unittest.TestCase):
     """The jet law (``s_j -> ell_j s_j``) and the input law (``w_i -> Delta_i w_i``) on the engine's outputs at a
@@ -638,7 +652,7 @@ class TestTheLaws(unittest.TestCase):
     def run_engine(self, kind, order):
         def function(x, sample, y, weight, cd):
             return sv.sampling_variables(kind, x, sample, self.NAMES, order=order, y=y, full_weight=weight,
-                                         core_directions=cd)
+                                         core_directions=cd, centers=_centers.of(x))
         return function
 
     def test_the_jet_law(self):
@@ -719,7 +733,7 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
                     held = sv.HeldVariables(JtJp_seed=seed)
                     (bare,) = sv.sampling_variables(kind, base, sample, ('JtJp',), order=order, held=held)
                     (weighted,) = sv.sampling_variables(kind, base, sample, ('JtJp',), order=order, held=held,
-                                                        full_weight=full, block_weight=block)
+                                                        full_weight=full, block_weight=block, centers=_centers.of(base))
                     close(self, weighted, bare, tol=0.0)
                     frame = base if len(base) == 4 else (base[0], base[1], base[1], base[1])
                     close(self, bare, sdef.g(kind, frame, sample, None, order, w_tilde=seed))     # J^T c
@@ -771,7 +785,8 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
             calls = {
                 'held w_tilde': lambda: sv.sampling_variables(kind, self.x.data, sample, ('Kp',), order=order,
                                                               core_directions=cd,
-                                                              held=sv.HeldVariables(w_tilde=self.flip(kind, order, c))),
+                                                              held=sv.HeldVariables(w_tilde=self.flip(kind, order, c)),
+                                                              centers=_centers.of(self.x.data)),
                 'ragged hessian': lambda: getattr(module, 't3_%s_corewise_hessian' % kind)(self.x.data, sample, c, cd,
                                                                                            **o),
                 'uniform hessian': lambda: getattr(ut3_sampling, 'ut3_%s_corewise_hessian' % kind)(

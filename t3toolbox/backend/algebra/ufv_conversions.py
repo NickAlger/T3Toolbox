@@ -204,7 +204,7 @@ def t3frame_to_ut3frame(
         N:  typ.Optional[int] = None,   # padded mode dim   (default max(shape))
         nD: typ.Optional[int] = None,   # padded down rank  (default max(down_ranks))
         nU: typ.Optional[int] = None,   # padded up rank    (default max(up_ranks))
-        rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
+        rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks + (right_ranks[d],)))
         rR: typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
 ) -> typ.Tuple[
     NDArray,                          # down_tucker_supercore,  (d,)+C+(nD, N)
@@ -220,7 +220,10 @@ def t3frame_to_ut3frame(
     stack, so the masks come out **uniform across the stack** (varying-rank uniform batches arise only by
     ``stack``-ing a heterogeneous tree). Pads each family to common dims (default: max over modes; pass
     ``N``/``nD``/``nU``/``rL``/``rR`` to force larger) and records the real extents as prefix masks
-    (``ufv_make_frame_masks``; the real content lands in the upper-left, so the prefix masks are correct).
+    (``ufv_make_frame_masks``; the real content lands in the upper-left, so the prefix masks are correct). The default
+    left width also covers the right basis's size at bond ``d``, as a uniform frame must for the sampling engine to
+    read its base point (:py:mod:`~t3toolbox.backend.sampling.sampling_variables`, "Masking on the uniform layout");
+    :py:func:`t3variations_to_ut3variations` covers it too.
     '''
     down_cores, up_cores, left_cores, right_cores = frame_data
     d = len(down_cores)
@@ -236,7 +239,7 @@ def t3frame_to_ut3frame(
     N  = max(shape)       if N  is None else N
     nD = max(down_ranks)  if nD is None else nD
     nU = max(up_ranks)    if nU is None else nU
-    rL = max(left_ranks)  if rL is None else rL
+    rL = max(left_ranks + right_ranks[-1:]) if rL is None else rL      # covers the right basis at bond d
     rR = max(right_ranks) if rR is None else rR
     require_pads_cover([('N', N, max(shape)), ('nD', nD, max(down_ranks)), ('nU', nU, max(up_ranks)),
                         ('rL', rL, max(left_ranks)), ('rR', rR, max(right_ranks))])
@@ -313,7 +316,7 @@ def t3variations_to_ut3variations(
         N:  typ.Optional[int] = None,   # padded mode dim   (default max(shape))
         nD: typ.Optional[int] = None,   # padded down rank  (default max(down_ranks))
         nU: typ.Optional[int] = None,   # padded up rank    (default max(up_ranks))
-        rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
+        rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks + (right_ranks[d],)))
         rR: typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
 ) -> typ.Tuple[
     NDArray,                          # tucker_variations supercore, (d,)+C+(nU, N)
@@ -326,7 +329,8 @@ def t3variations_to_ut3variations(
     Inverse of :py:func:`ut3variations_to_t3variations`. The variation masks are all ``(d,)``-leading (a
     variation occupies one TT slot, not a boundary edge), so the left/right ranks are the per-slot bonds
     ``rLi`` / ``rR(i+1)`` -- NOT a ``(d+1,)`` edge sequence. ``ufv_make_frame_masks`` builds the prefix masks
-    from whatever leading shape its rank args carry, so it serves here too.
+    from whatever leading shape its rank args carry, so it serves here too. The default widths are those of
+    :py:func:`t3frame_to_ut3frame` for the frame of these variations.
     '''
     tucker_cores, tt_cores = variations_data
     use_jax = tree_contains_jax(variations_data)
@@ -341,7 +345,7 @@ def t3variations_to_ut3variations(
     N  = max(shape)       if N  is None else N
     nD = max(down_ranks)  if nD is None else nD
     nU = max(up_ranks)    if nU is None else nU
-    rL = max(left_ranks)  if rL is None else rL
+    rL = max(left_ranks + right_ranks[-1:]) if rL is None else rL      # covers the right basis at bond d
     rR = max(right_ranks) if rR is None else rR
     require_pads_cover([('N', N, max(shape)), ('nD', nD, max(down_ranks)), ('nU', nU, max(up_ranks)),
                         ('rL', rL, max(left_ranks)), ('rR', rR, max(right_ranks))])

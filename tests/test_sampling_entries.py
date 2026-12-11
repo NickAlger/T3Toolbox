@@ -45,13 +45,21 @@ def names(call):
 
 
 def at_of(problem, call):
-    return problem.frame if call == '_manifold' else (problem.D, problem.L)
+    return problem.frame if call == '_manifold' else (problem.D, problem.G)
+
+
+def centers_of(problem, call, dtype=None):
+    """The engine's ``centers`` argument of a call: the problem's on a frame, none on a corewise point."""
+    if call != '_manifold':
+        return {}
+    cast = (lambda a: a) if dtype is None else (lambda a: a.astype(dtype))
+    return dict(centers=tuple(tuple(cast(a) for a in part) for part in problem.centers))
 
 
 def directions_of(problem, call, stacked):
     variations, core_directions = tsa.directions(problem, stacked)
     if call == '_manifold':
-        return dict(variations=variations, core_directions=core_directions)
+        return dict(variations=variations, core_directions=core_directions, centers=problem.centers)
     return dict(core_directions=core_directions)
 
 
@@ -80,12 +88,13 @@ class TestByDefinition(unittest.TestCase):
                         for name, value in zip(names(call), got):
                             if call == '_manifold':
                                 expected = getattr(sdef, name)('entries', problem.frame, problem.index, None, (), y=y,
-                                                               block_weight=block, variations=v, core_directions=c)
+                                                               block_weight=block, variations=v, core_directions=c,
+                                                               centers=problem.centers)
                             else:
-                                B, G = problem.D, problem.L
+                                B, G = problem.D, problem.G
                                 expected = getattr(sdef, tsc.SECTION_9.get(name, name))(
                                     'entries', (B, G, G, G), problem.index, None, (), y=y, block_weight=block,
-                                    variations=c, core_directions=c)
+                                    variations=c, core_directions=c, centers=(B, G))
                             value = tsa.element(name, value, k, lead) if stacked else value
                             with self.subTest(call=call, problem=problem_name, stacked=stacked, k=k, name=name):
                                 self.assertEqual(len(tsv.arrays_of(value)), len(tsv.arrays_of(expected)))
@@ -167,7 +176,8 @@ class TestTheIndex(unittest.TestCase):
         for frame_dtype, index_dtype in ((np.float32, np.int64), (np.float64, np.int32)):
             frame = tuple(tuple(core.astype(frame_dtype) for core in store) for store in problem.frame)
             index = tuple(np.asarray(problem.index).astype(index_dtype))
-            z, xi = sv.sampling_variables('entries', frame, index, ('z', 'xi'))
+            z, xi = sv.sampling_variables('entries', frame, index, ('z', 'xi'),
+                                          **centers_of(problem, '_manifold', frame_dtype))
             with self.subTest(frame=np.dtype(frame_dtype).name, index=np.dtype(index_dtype).name):
                 self.assertEqual((z.dtype, xi[0].dtype), (np.dtype(frame_dtype),) * 2)
 
@@ -182,30 +192,31 @@ class TestTheIndex(unittest.TestCase):
             for frame_dtype in (np.float32, np.float64):
                 at = tuple(tuple(core.astype(frame_dtype) for core in store) for store in at_of(problem, call))
                 for want in (('w',), ('w', 'z')):
-                    got = sv.sampling_variables('entries', at, problem.index, want)[0]
+                    got = sv.sampling_variables('entries', at, problem.index, want,
+                                                **centers_of(problem, call, frame_dtype))[0]
                     with self.subTest(call=call, frame=np.dtype(frame_dtype).name, want=want):
                         self.assertEqual(len(got), problem.d)
                         for a, b in zip(got, expected):
                             self.assertEqual(a.dtype, np.dtype(frame_dtype))
                             self.assertTrue(np.array_equal(a, b.astype(frame_dtype)))
         with tsg.CountingSteps() as steps:
-            sv.sampling_variables('entries', problem.frame, problem.index, ('z',))
+            sv.sampling_variables('entries', problem.frame, problem.index, ('z',), centers=problem.centers)
         self.assertNotIn('w_one_hot_step', steps.counts())
         with tsg.CountingSteps() as steps:
-            sv.sampling_variables('entries', problem.frame, problem.index, ('w',))
+            sv.sampling_variables('entries', problem.frame, problem.index, ('w',), centers=problem.centers)
         self.assertEqual(steps.counts(), {'w_one_hot_step': 1})
         bad = np.array(problem.index)                                   # a copy, as one array to edit
         bad[1, 0] = problem.shape[1]
         with self.assertRaises(IndexError):
-            sv.sampling_variables('entries', problem.frame, tuple(bad), ('w',))
+            sv.sampling_variables('entries', problem.frame, tuple(bad), ('w',), centers=problem.centers)
         ww = problem.ww
-        self.assertIs(sv.sampling_variables('apply', problem.frame, ww, ('w',))[0], ww)
+        self.assertIs(sv.sampling_variables('apply', problem.frame, ww, ('w',), centers=problem.centers)[0], ww)
 
     def test_a_zero_name_raises(self):
         problem = defs.small()
         with self.assertRaisesRegex(ValueError, r"unknown variable 'xi_tilde' for the entries kind on a corewise "
                                                 r"call \('xi_tilde' is zero for the entries kind"):
-            sv.sampling_variables('entries', (problem.D, problem.L), problem.index, ('xi_tilde',))
+            sv.sampling_variables('entries', (problem.D, problem.G), problem.index, ('xi_tilde',))
 
 
 class TestIdentities(unittest.TestCase):
@@ -234,7 +245,7 @@ class TestIdentities(unittest.TestCase):
                         self.assertLessEqual(abs(pair(JtJp_k, p) - float(norm_sq[k])),
                                              1e-12 * max(abs(float(norm_sq[k])), 1.0))
                         (g_of_Jp,) = sv.sampling_variables('entries', at, problem.index, ('g',), block_weight=block,
-                                                           held=sv.HeldVariables(r=Jp_k))
+                                                           held=sv.HeldVariables(r=Jp_k), **centers_of(problem, call))
                         for a, b in zip(tsv.arrays_of(g_of_Jp), tsv.arrays_of(JtJp_k)):
                             self.assertLessEqual(defs.relative_error(a, b), 1e-12)
 
@@ -246,7 +257,7 @@ class TestEachSweepOnce(unittest.TestCase):
         scatters, and the trunk's tilde is the full ``eta_step`` (no short node at ``order = ()``)."""
         problem = defs.small()
         d = problem.d
-        seed = {'xi_gather_step': d, 'mu_step': d, 'close_step': 1, 'r_step': 1, 'w_tilde_step': 1}
+        seed = {'xi_gather_step': d, 'mu_step': d + 1, 'mu_close_step': 1, 'r_step': 1, 'w_tilde_step': 1}
         expected = {
             ('_manifold', ('z', 'g')): dict(seed, nu_step=d, eta_step=d, V_scatter_step=d, H_readout_step=d, g_step=1),
             ('_corewise', ('z', 'g')): dict(seed, nu_step=d, eta_step=d, V_scatter_step=d, H_readout_step=d, g_step=1),
@@ -258,7 +269,7 @@ class TestEachSweepOnce(unittest.TestCase):
             with self.subTest(call=call, want=want):
                 with tsg.CountingSteps() as steps:
                     sv.sampling_variables('entries', at_of(problem, call), problem.index, want, y=y, block_weight=block,
-                                          core_directions=(problem.D_dot, problem.L_dot))
+                                          core_directions=(problem.D_dot, problem.G_dot), **centers_of(problem, call))
                 self.assertEqual(steps.counts(), counts)
 
 

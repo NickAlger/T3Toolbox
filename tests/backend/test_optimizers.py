@@ -1473,8 +1473,8 @@ class TestOracleSeam(unittest.TestCase):
         """The review's structural test: at a frame with centers (every frame the library builds), a Gauss-Newton
         model's gradient, gn_quadratic and hvp, given its held, run no plain sweep (xi, mu, nu, eta, z, r and the
         frame's nu_L, eta_D): the build computed them and held them. Probe, apply and entries, ragged and uniform, on a
-        manifold frame and a corewise point. Without centers the probe kind's hvp recomputes its right sweep (the
-        documented cost of a start frame with none)."""
+        manifold frame and a corewise point. A frame given without centers too: the oracle reads them off the frame's
+        carriers, so the build holds the same sweeps."""
         import t3toolbox.backend.optimization.uniform_fitting as uf
         plain = {'xi', 'mu', 'nu', 'eta', 'z', 'r', 'nu_L', 'eta_D'}
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
@@ -1500,8 +1500,8 @@ class TestOracleSeam(unittest.TestCase):
                             self.assertEqual(ran & plain, set(), name)
         frame, _ = bgeo.ManifoldGeometryOps().frame(x.data)
         lm = F.fit(bgeo.ManifoldGeometryOps(), 'probe', ww, data['probe'][1]).local_model(x.data, frame=frame)
-        self.assertEqual(lm.held.keys(), ('xi', 'mu', 'r'))
-        self.assertEqual(set(self._rules_run(lambda: lm.hvp(lm.gradient))) & plain, {'nu', 'eta'})
+        self.assertEqual(lm.held.keys(), ('xi', 'mu', 'nu', 'eta', 'r'))
+        self.assertEqual(set(self._rules_run(lambda: lm.hvp(lm.gradient))) & plain, set())
 
     def test_the_models_f_is_point_objective_at_four_frames(self):
         """The review's test: the model's f (read through the frame, its centers when it has them) equals

@@ -699,8 +699,10 @@ def utv_corewise_lift(
 
     as two ``d``-prefixed grouped contractions over the whole supercores (the last TT slot is the factors'
     boundary pass-through slice, so it needs no special case). The variations are masked on entry with their
-    own masks, and the output carries the frame's ``(down, left)`` masks -- the base point's -- broadcast over
-    ``K``, re-masked with them, so its padding is exactly zero. Per stack element, the real block is the ragged
+    own masks. The output is in the layout of the point's cores
+    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`): TT supercore padded to ``max(rL, rR)``,
+    the last core's right leg in the right basis; it carries those masks, broadcast over ``K``, and is re-masked with
+    them, so its padding is exactly zero. Per stack element, the real block is the ragged
     lift of the real blocks (``to_uniform -> lift -> to_ragged == lift``).
 
     **Shared points.** With tied lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`)
@@ -744,8 +746,12 @@ def utv_corewise_lift(
         (sharing_module._tied_filtered_solve(lift_factors.shared_data, gi, tkv, lift_factors.tied_filters[gi]),)
         * len(group) for gi, group in enumerate(groups)])
     Gdot = contractions.contract('dKCaib,dCbc->dKCaic', ttv, lift_factors.bond_pinvs)
-    down_mask, _up, left_mask, _right = frame_data[5]
-    masks = ufv_masking._masks_over_stack((down_mask, left_mask), frame_data[0].shape[1:-2], tkv.shape[1:-2])
+    r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
+    xnp, _, _ = get_backend(True, tree_contains_jax((Gdot,)))
+    Gdot = xnp.pad(Gdot, [(0, 0)] * (Gdot.ndim - 3) + [(0, r - Gdot.shape[-3]), (0, 0), (0, 0)])
+    down_mask, _up, left_mask, right_mask = frame_data[5]
+    point_masks = (down_mask, ufv_operations._point_tt_mask(left_mask, right_mask, r))
+    masks = ufv_masking._masks_over_stack(point_masks, frame_data[0].shape[1:-2], tkv.shape[1:-2])
     return tuple(ut3_masking.ut3_apply_masks((Bdot, Gdot, shape, masks))) + (shape, masks)
 
 
@@ -770,6 +776,10 @@ def utv_corewise_lift_transpose(
         sharing_module._tied_filtered_solve_transpose(lift_factors.shared_data, gi, _group_sum(Bd, group),
                                                       lift_factors.tied_filters[gi])
         for gi, group in enumerate(groups)])
+    r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
+    xnp, _, _ = get_backend(True, tree_contains_jax((Gd,)))
+    Gd = Gd[..., :frame_data[2].shape[-1], :, :]                                   # the left leg: rL's width
+    Gd = xnp.pad(Gd, [(0, 0)] * (Gd.ndim - 1) + [(0, r - Gd.shape[-1])])           # the right leg: r (it may be rL)
     H = contractions.contract('dKCaic,dCbc->dKCaib', Gd, lift_factors.bond_pinvs)
     masks = ufv_masking.ufv_variation_masks_over_stack(frame_data[5], frame_data[0].shape[1:-2], Bd.shape[1:-2])
     return tuple(ufv_masking.ufv_apply_variations_masks((V, H, shape, masks))) + (shape, masks)

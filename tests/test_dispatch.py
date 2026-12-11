@@ -1231,18 +1231,20 @@ class TestDispatch(unittest.TestCase):
                  tuple(rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)))
         ww = [rng.standard_normal((2, n)) for n in N]
         pp = [rng.standard_normal((2, n)) for n in N]
+        centers = (tuple(rng.standard_normal((nU[i], N[i])) for i in range(3)),
+                   tuple(rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)))
         for order, sample in (((), ww), ((2,), list(jets.affine_jet(ww, pp)))):
             F = tuple(n + 1 for n in order)
             y = [rng.standard_normal(F + (2, n)) for n in N]
             weight = 0.5 + rng.random((3,) + F)                                      # the block weight
-            fn = lambda frame, sample, y, weight: sv.sampling_variables('probe', frame, sample,
-                                                                        ('f', 'g', 'r_block_sumsq'), order=order,
-                                                                        y=y, block_weight=weight)
+            fn = lambda frame, sample, y, weight, centers=centers: sv.sampling_variables(
+                'probe', frame, sample, ('f', 'g', 'r_block_sumsq'), order=order, y=y, block_weight=weight,
+                centers=centers)
             on_numpy, g_numpy, blocks_numpy = fn(frame, sample, y, weight)
             to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
             with self.subTest(order=order):
-                self.assert_jit_jax(fn, *to_jax((frame, sample, y, weight)))
-                jitted, g_jitted, blocks_jitted = jax.jit(fn)(*to_jax((frame, sample, y, weight)))
+                self.assert_jit_jax(fn, *to_jax((frame, sample, y, weight, centers)))
+                jitted, g_jitted, blocks_jitted = jax.jit(fn)(*to_jax((frame, sample, y, weight, centers)))
                 self.assertLess(abs(float(jitted) - float(on_numpy)), 1e-12 * abs(float(on_numpy)))
                 self.assertLess(norm(np.asarray(blocks_jitted) - blocks_numpy), 1e-12 * norm(blocks_numpy))
                 for a, b in zip(jax.tree_util.tree_leaves(g_jitted), jax.tree_util.tree_leaves(g_numpy)):
@@ -1299,11 +1301,15 @@ class TestDispatch(unittest.TestCase):
         y = [rng.standard_normal((3, 2, n)) for n in N]
         weight = 0.5 + rng.random((3, 3))                                              # the block weight
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
-        for label, at, want in (('manifold', frame, ('Kp',)), ('corewise', (frame[0], frame[2]), ('Kp', 'g', 'JtJp'))):
-            fn = lambda at, sample, y, weight, core_directions: sv.sampling_variables(
-                'probe', at, sample, want, order=(2,), y=y, block_weight=weight, core_directions=core_directions)
-            on_numpy = fn(at, sample, y, weight, core_directions)
-            jargs = to_jax((at, sample, y, weight, core_directions))
+        centers = (tuple(rng.standard_normal((nU[i], N[i])) for i in range(3)),       # G's shapes are L's here
+                   tuple(rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)))
+        for label, at, want, cen in (('manifold', frame, ('Kp',), centers),
+                                     ('corewise', (frame[0], frame[2]), ('Kp', 'g', 'JtJp'), None)):
+            fn = lambda at, sample, y, weight, core_directions, cen: sv.sampling_variables(
+                'probe', at, sample, want, order=(2,), y=y, block_weight=weight, core_directions=core_directions,
+                centers=cen)
+            on_numpy = fn(at, sample, y, weight, core_directions, cen)
+            jargs = to_jax((at, sample, y, weight, core_directions, cen))
             with self.subTest(call=label):
                 self.assert_jit_jax(fn, *jargs)
                 for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(*jargs)), jax.tree_util.tree_leaves(on_numpy)):
@@ -1332,13 +1338,18 @@ class TestDispatch(unittest.TestCase):
         y = rng.standard_normal((3, 2))
         weight = 0.5 + rng.random(3)                                                   # the block weight
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
-        for label, at, want, var in (('manifold', frame, ('z', 'f', 'g', 'Kp', 'JtJp', 'Jp_norm_sq'), variations),
-                                     ('corewise', (frame[0], frame[2]), ('g', 'Kp'), None)):
-            fn = lambda at, sample, y, weight, var, core_directions: sv.sampling_variables(
+        centers = (tuple(rng.standard_normal((nU[i], N[i])) for i in range(3)),
+                   tuple(rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)))
+        G_directions = (core_directions[0], core_directions[1][:-1]           # the point's last core: rR at bond d
+                        + (rng.standard_normal((2,) + centers[1][-1].shape),))
+        for label, at, want, var, cen, dirs in (
+                ('manifold', frame, ('z', 'f', 'g', 'Kp', 'JtJp', 'Jp_norm_sq'), variations, centers, G_directions),
+                ('corewise', (frame[0], frame[2]), ('g', 'Kp'), None, None, core_directions)):
+            fn = lambda at, sample, y, weight, var, core_directions, cen: sv.sampling_variables(
                 'apply', at, sample, want, order=(2,), y=y, block_weight=weight, variations=var,
-                core_directions=core_directions)
-            on_numpy = fn(at, sample, y, weight, var, core_directions)
-            jargs = to_jax((at, sample, y, weight, var, core_directions))
+                core_directions=core_directions, centers=cen)
+            on_numpy = fn(at, sample, y, weight, var, dirs, cen)
+            jargs = to_jax((at, sample, y, weight, var, dirs, cen))
             with self.subTest(call=label):
                 self.assert_jit_jax(fn, *jargs)
                 for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(*jargs)), jax.tree_util.tree_leaves(on_numpy)):
@@ -1364,12 +1375,18 @@ class TestDispatch(unittest.TestCase):
         y = rng.standard_normal(4)
         weight = np.asarray(0.7)                                                       # the block weight
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
-        for label, at, want, var in (('manifold', frame, ('z', 'g', 'Kp', 'JtJp'), variations),
-                                     ('corewise', (frame[0], frame[2]), ('g', 'Kp'), None)):
-            fn = lambda at, index, y, weight, var, core_directions: sv.sampling_variables(
-                'entries', at, index, want, y=y, block_weight=weight, variations=var, core_directions=core_directions)
-            on_numpy = fn(at, index, y, weight, var, core_directions)
-            jargs = to_jax((at, index, y, weight, var, core_directions))
+        centers = (tuple(rng.standard_normal((nU[i], N[i])) for i in range(3)),
+                   tuple(rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)))
+        G_directions = (core_directions[0], core_directions[1][:-1]           # the point's last core: rR at bond d
+                        + (rng.standard_normal((2,) + centers[1][-1].shape),))
+        for label, at, want, var, cen, dirs in (
+                ('manifold', frame, ('z', 'g', 'Kp', 'JtJp'), variations, centers, G_directions),
+                ('corewise', (frame[0], frame[2]), ('g', 'Kp'), None, None, core_directions)):
+            fn = lambda at, index, y, weight, var, core_directions, cen: sv.sampling_variables(
+                'entries', at, index, want, y=y, block_weight=weight, variations=var, core_directions=core_directions,
+                centers=cen)
+            on_numpy = fn(at, index, y, weight, var, dirs, cen)
+            jargs = to_jax((at, index, y, weight, var, dirs, cen))
             with self.subTest(call=label):
                 self.assert_jit_jax(fn, *jargs)
                 for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(*jargs)), jax.tree_util.tree_leaves(on_numpy)):
@@ -1388,12 +1405,13 @@ class TestDispatch(unittest.TestCase):
             case = tsu.UniformCase('probe', C, K, True, varying, order, (2,), '_manifold', seed=3)
             shape, masks, s = case.frame[4], case.frame[5], case.supercores
 
-            def fn(D, U, L, R, sample, y, V, H, D_dot, L_dot):
+            def fn(D, U, L, R, sample, y, V, H, D_dot, G_dot, Vc, Hc):
                 return sv.sampling_variables('probe', (D, U, L, R, shape, masks), sample, ('z', 'g', 'Kp', 'JtJp'),
                                              order=order, y=y, block_weight=case.block_weight,
                                              full_weight=case.weight, variations=(V, H),
-                                             core_directions=(D_dot, L_dot))
-            args = (s['D'], s['U'], s['L'], s['R'], case.sample, case.y, s['V'], s['H'], s['D_dot'], s['L_dot'])
+                                             core_directions=(D_dot, G_dot), centers=(Vc, Hc))
+            args = (s['D'], s['U'], s['L'], s['R'], case.sample, case.y, s['V'], s['H'], s['D_dot'], s['G_dot'],
+                    s['Vc'], s['Hc'])
             return fn, args
 
         fn, args = jitted((2,), (2,), (2,), True)
@@ -1423,8 +1441,10 @@ class TestDispatch(unittest.TestCase):
         try:
             case = tsu.UniformCase('apply', (), (), True, False, (2,), (2,), '_manifold', seed=4)
             frame = tuple(jnp.asarray(a) for a in case.frame[:4]) + case.frame[4:]
+            centers = tuple(jnp.asarray(case.supercores[name]) for name in ('Vc', 'Hc'))
             call = lambda: sv.sampling_variables('apply', frame, jnp.asarray(case.sample), ('g',), order=case.order,
-                                                 y=jnp.asarray(case.y), full_weight=jnp.asarray(case.weight))
+                                                 y=jnp.asarray(case.y), full_weight=jnp.asarray(case.weight),
+                                                 centers=centers)
             call()
             compiles = lambda: sum('backend_compile' in name for name in events)
             if not compiles():
@@ -4529,20 +4549,21 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
         import t3toolbox.backend.sampling.sampling_variables as sv
         frame, V, H, sample, y, block, full, order = self.setting(d, kind)
         statics = frame[4:]                                 # shape and masks: closed over, host constants
-        if extra == 'oracle':
-            def f(D, U, L, R, w, yy, bw, fw):
+        import _centers                                 # the centers of the frame, read through its carriers
+        if extra == 'oracle':                           # given Vc, as the optimizers give it
+            def f(D, U, L, R, w, yy, bw, fw, Vc):
                 batch = bfit.LeastSquaresBatch(kind, order, w, yy, block_weight=bw, full_weight=fw)
-                return bfit.LeastSquaresOracle().query((D, U, L, R) + statics, batch, want)[0]
-            extras = ()
+                return bfit.LeastSquaresOracle().query((D, U, L, R) + statics, batch, want, Vc=Vc)[0]
+            extras = (_centers.of(frame)[0],)
         else:
-            def f(D, U, L, R, w, yy, bw, fw, VV, HH):
-                given = dict(order=order, y=yy, block_weight=bw, full_weight=fw)
+            def f(D, U, L, R, w, yy, bw, fw, VV, HH, Vc, Hc):
+                given = dict(order=order, y=yy, block_weight=bw, full_weight=fw, centers=(Vc, Hc))
                 if extra == 'variations':
                     given['variations'] = (VV, HH)
                 if extra == 'held Jp':
                     given.update(held=sv.HeldVariables(Jp=yy), y=None)
                 return sv.sampling_variables(kind, (D, U, L, R) + statics, w, want, **given)
-            extras = (V, H)
+            extras = (V, H) + tuple(_centers.of(frame))
         args = [None if a is None else jnp.asarray(a) for a in tuple(frame[:4]) + (sample, y, block, full) + extras]
         return (_n_instructions(jax.jit(f).lower(*args).compile().as_text()),
                 _n_equations(jax.make_jaxpr(f)(*args).jaxpr))

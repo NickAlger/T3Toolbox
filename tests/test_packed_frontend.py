@@ -25,6 +25,8 @@ from t3toolbox import PackedVectors
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.base.common import jax_available
 
+import _centers                                 # the centers of a carrier frame
+
 JUNK = 1e3
 
 
@@ -1089,7 +1091,8 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
              'the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check '
              'before packing, since a packed array has lost the widths N_i)'),
             ('O5d', 'a ragged fit, the engine: y', c,
-             lambda a: sv.sampling_variables('probe', vr.frame.data, ww, ('r',), y=a),
+             lambda a: sv.sampling_variables('probe', vr.frame.data, ww, ('r',), y=a,
+                                             centers=_centers.of(vr.frame.data)),
              'sampling_variables: on a ragged frame y of the probe kind is a tuple or a list of d arrays, one per '
              'mode')]
 

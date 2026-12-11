@@ -201,7 +201,8 @@ class TestJunkInTheEndCores(unittest.TestCase):
 
     def test_uniform_end_cores_of_other_shapes(self):
         """Junk end cores one wider than the other basis at the end bonds, packed at common widths: the same real
-        results, except the lift, which raises on this layout (the two bases differ in real size at bond ``d``)."""
+        results, the lift's included (the two bases differ in real size at bond ``d``: its last slot is in the right
+        basis, as the point's last core)."""
         for case in CASES:
             x, frame, centers = _point(case, self.rng)
             junk = _with_reshaped_junk(frame, self.rng)
@@ -213,6 +214,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             functions = {
                 'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f, ucenters)[:2],
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
+                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
             }
             if len(CASES[case][0]) > 1:
                 functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
@@ -220,9 +222,6 @@ class TestJunkInTheEndCores(unittest.TestCase):
             for name, f in functions.items():
                 with self.subTest(case=case, function=name):
                     self.assert_same(f, uframe, ujunk, name)
-            with self.subTest(case=case, function='ufv_lift_factors raises'):
-                with self.assertRaisesRegex(ValueError, 'does not support this layout'):
-                    ufo.ufv_lift_factors(ujunk, ucenters, 1e-3)
 
     def test_uniform_shared(self):
         for d in (2, 4):

@@ -83,14 +83,14 @@ def t3_to_dense_chain(
 
     modes = T.shape[len(vs) + 1:-1]
     r0, rd = T.shape[len(vs)], T.shape[-1]
-    T_Camb = T.reshape(vs + (r0, math.prod(modes), rd))
+    T_Caob = T.reshape(vs + (r0, math.prod(modes), rd))
     if mu_L_Ca is not None:
-        T_Camb = contractions.contract('Ca,Camb->Cmb', mu_L_Ca, T_Camb)[..., None, :, :]
+        T_Caob = contractions.contract('Ca,Caob->Cob', mu_L_Ca, T_Caob)[..., None, :, :]
     if mu_R_Cb is not None:
-        T_Camb = contractions.contract('Camb,Cb->Cam', T_Camb, mu_R_Cb)[..., None]
+        T_Caob = contractions.contract('Caob,Cb->Cao', T_Caob, mu_R_Cb)[..., None]
 
     out_shape = vs + (() if mu_L_Ca is not None else (r0,)) + modes + (() if mu_R_Cb is not None else (rd,))
-    return T_Camb.reshape(out_shape)
+    return T_Caob.reshape(out_shape)
 
 
 def t3_to_vector(
