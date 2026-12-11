@@ -228,7 +228,8 @@ any function still reading the point through a carrier would keep running and si
 | 9 | The engine's boundary: vectors as start values; open legs; sampling a piece | dense; two pieces sampled in turn equal the whole |
 | 10 | Names (revision 4's slice) | mechanical |
 
-**The backend folders (asked by the maintainer on 2026-12-12; proposed, pending his choice).** Scouted in
+**The backend folders: no split (D, 2026-12-12).** The maintainer asked whether `backend/algebra/` should be split by
+the two levels and, on the finding below, decided against it. Kept here for the record. Scouted in
 `scout/S4_folder_split.md`. Splitting `backend/algebra/` by the two levels is feasible, and it does not make the
 folder lighter: the distinction cuts cleanly between functions but not between modules. No module is wholly analytic.
 The analytic code is about 35 functions and 1,500 of 14,712 lines, in five modules that would each be split
@@ -237,9 +238,9 @@ projections, the lift and its factors, the retraction, the shared frame data. Th
 them, are algebraic: algebraic functions call the tools (the T3 norm orthogonalizes first), so the tools cannot sit
 above them.
 
-What the split would buy is a pinned rule, in `tests/test_import_graph.py`: algebraic code never imports analytic
+What a split would have bought is a pinned rule, in `tests/test_import_graph.py`: algebraic code never imports analytic
 code. The folder order would be `base`, `algebra`, `sampling`, `analytic`, `optimization`, `reference`, with five
-wrong-way imports to resolve first (each by moving or reclassifying one function). Proposed: keep the name
+wrong-way imports to resolve first (each by moving or reclassifying one function). The variant considered: keep the name
 `algebra/` and add `analytic/` (55 files and about 560 lines change; renaming the folder to `algebraic/` as well
 would touch 190 files), as one commit that only moves code, with slice 10. Not earlier: the retraction, the lift
 factors and the projections change level or signature in slices 3 and 5. Until then each slice records the level of

@@ -567,3 +567,8 @@ frame, cotangent), not only the first three. He also asked whether `backend/alge
 `algebraic/` and `analytic/` on the same distinction, with the sampling code staying in `sampling/`; an agent was
 sent to find out what that takes.
 
+Decided the same day: no split of `backend/algebra/`. The scout (`redesign/scout/S4_folder_split.md`) found that the
+two levels cut between functions and not modules: the analytic code is about a tenth of the folder, in five modules
+that would each be split, so the folder would not get lighter. The record of the option is in
+`redesign/REDESIGN.md`, section 10.
+
