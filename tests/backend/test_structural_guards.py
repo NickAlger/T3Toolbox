@@ -37,6 +37,18 @@ class TestTreeHelperGuards(unittest.TestCase):
             stacking.tree_zip((np.ones(2), (np.ones(2),)), (np.ones(2), np.ones(2)))  # depth mismatch
 
 
+    def test_ragged_scan_and_map_reject_unequal_lengths(self):
+        """The ragged scan and map zip their sequences; unequal lengths raise, as jax's scan does, instead of
+        dropping the extra items."""
+        body = lambda carry, x: (carry, (x[0],))
+        for xs in (((1, 2, 3), (1, 2)), (np.zeros((3, 2)), (1, 2, 3, 4))):
+            with self.assertRaisesRegex(ValueError, 'different lengths'):
+                common.ragged_scan(body, 0, xs)
+            with self.assertRaisesRegex(ValueError, 'different lengths'):
+                common.ragged_map(lambda x: (x[0],), xs)
+        self.assertEqual(common.ragged_map(lambda x: (x[0] + x[1],), ((1, 2), (3, 4))), ((4, 6),))
+
+
 class TestLinalgCornerGuards(unittest.TestCase):
     def test_truncated_svd_min_gt_max_raises(self):
         """R3-6: min_rank used to silently override max_rank."""

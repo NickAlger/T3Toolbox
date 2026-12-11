@@ -141,6 +141,15 @@ to_numpy = lambda x: np.array(x)
 
 CarryType = typ.TypeVar('CarryType')
 
+
+def _common_length(xs, who: str) -> int:
+    """The length shared by the sequences in ``xs``; a ``ValueError`` if they differ, as ``jax.lax.scan`` raises."""
+    lengths = [len(x) for x in xs]
+    if len(set(lengths)) > 1:
+        raise ValueError('%s: the sequences have different lengths %s' % (who, lengths))
+    return lengths[0]
+
+
 def ragged_scan(
         f: typ.Callable[
             [CarryType,
@@ -169,7 +178,7 @@ def ragged_scan(
     https://docs.jax.dev/en/latest/_autosummary/jax.lax.scan.html
 
     """
-    scan_length = len(xs[0])
+    scan_length = _common_length(xs, 'ragged_scan')
     carry = init
 
     ys_list = []
@@ -237,7 +246,7 @@ def ragged_map(
     typ.Tuple[NDArray, ...],  # len=map_length
     ...
 ]:  # len=num_outputs
-    map_length = len(xs[0])
+    map_length = _common_length(xs, 'ragged_map')
 
     ys_list = []
     for ii in range(map_length):
