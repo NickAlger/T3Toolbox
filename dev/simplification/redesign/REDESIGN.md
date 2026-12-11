@@ -10,7 +10,9 @@ replaced by sections 2 to 4 below. The principle is in `PRINCIPLES.md`. The evid
 
 ## 0. Decided by the maintainer on 2026-12-12
 
-He answered the twelve decisions of `REPORT.html`: the recommendation in every case but one.
+He answered the twelve decisions of `REPORT.html`: the recommendation in every case. (On decision 5 he first chose
+to offer `squash_tails` on all five objects, then returned to the recommendation the same day: the rest is clear,
+and the two missing ones are easy to add later.)
 
 | # | Decision |
 |---|---|
@@ -18,7 +20,7 @@ He answered the twelve decisions of `REPORT.html`: the recommendation in every c
 | 2 | A frame holds no centers. Its two end cores are genuine; the same-frame check compares every core. |
 | 3 | The base point's datum stays the centers. |
 | 4 | Metric and gauge functions take the two boundary arguments: with the default a wide leg raises; `None` is right at any size. |
-| 5 | **Not the recommendation:** `squash_tails` is offered on all of them now: T3, base point, tangent, bare frame and cotangent. |
+| 5 | `squash_tails` on a T3 is the contraction; on a base point and on a tangent it returns the object at the closed point's frame. Not offered on a bare frame or a cotangent until needed. |
 | 6 | `+`, `−` and products take no boundary arguments; they are operations on chains. |
 | 7 | Rank functions take the same two arguments, read for `None` (left to the orchestrating session). |
 | 8 | An output's shape may depend on whether a boundary argument is `None`. (Considered and set aside: having the user pass a vector of shape `()`.) |
@@ -27,11 +29,7 @@ He answered the twelve decisions of `REPORT.html`: the recommendation in every c
 | 11 | The uniform layer stops squashing boundaries inside `+` and `from_t3`. |
 | 12 | Sampling a piece with incoming data comes last, or after this arc. |
 
-Where the sections below say **(O)** on these points, read **(D)**. Section 5's sentence on `squash_tails` is
-replaced by decision 5: on a bare frame it returns the closed frame (the end cores contracted with the vectors and
-re-orthogonalized) together with what is needed to re-express coordinates; on a cotangent, the covector at the closed
-frame that keeps the pairing with every squashed tangent. Both are to be worked out and checked numerically when the
-slice is built.
+Where the sections below say **(O)** on these points, read **(D)**.
 
 ## 1. The principle and the three kinds of function
 

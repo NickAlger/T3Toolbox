@@ -572,3 +572,8 @@ two levels cut between functions and not modules: the analytic code is about a t
 that would each be split, so the folder would not get lighter. The record of the option is in
 `redesign/REDESIGN.md`, section 10.
 
+Also the same day: on decision 5 the maintainer returned to the recommendation. `squash_tails` is offered on a T3
+(the contraction), a base point and a tangent (the object at the closed point's frame), and not on a bare frame or a
+cotangent until needed. His reason: everything else is clear, and those two are easy to add later. So all twelve
+decisions follow the recommendation.
+
