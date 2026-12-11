@@ -192,6 +192,13 @@ More, of the same kind but smaller, are at the end of `readability_by_area.html`
 | `survey/` | the first round: `BRIEF_COMMON.md`, fifteen lane reports, the per-function measurements and the usage census |
 | `v1/` | the first report and its second page, superseded |
 
+Added 2026-12-11: the build of T1 was paused after its first slice and a redesign proposed
+(`redesign/REPORT.html`, `redesign/REDESIGN.md`), awaiting the maintainer's review. Four more wrong answers were found by
+its scouts, all from a closed boundary of size 1 assumed and not stated (`redesign/REDESIGN.md` section 8): the uniform
+`norm()` when the left boundary rank is above 1 (reachable by a user today); the uniform orthogonalization with gaps in
+an end mask; the center factors, lift factors and sharing companion on a frame with wide boundary legs; the dense
+ambient projection on a wide leg.
+
 Added 2026-12-11, for after the design of T1 is built: an audit of whether `allclose` is used consistently across the
 library (arrays against what the arrays represent). The design settles it for frames, tangents and cotangents only.
 

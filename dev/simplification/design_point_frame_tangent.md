@@ -521,3 +521,41 @@ instruction for the whole build: a reviewer assesses newly written documentation
 its own judgement only. The arc is the test of the guidelines, and extra guidance to the reviewer (the plan had
 listed four failures seen in the trial runs) would hide where the guidelines fall short.
 
+### 2026-12-11: the build paused; a redesign around two levels
+
+After slice 1 (the scan guard and the anchor tests, committed) and the engine's graph table
+(`design/engine_graph/`), the maintainer followed the idea of segments to its end and paused the build. His framing:
+an algebraic level (chains of cores with consistent shapes: surgery, sums, sampling, coordinates, duality) and an
+analytic level (metrics and manifolds, which ask for orthonormality, gauge, boundary size 1, minimal ranks and give
+inner products and retractions), with tools between (squash, orthogonalization, `t3svd`, the oblique projection).
+Layouts are algebraic; requirements are analytic and attach to functions. Segments are to be added so that the
+general case is in the open. Boundary vectors become arguments of functions (default ones; `None` open), not data.
+
+Consequences found in the discussion: the boundary bonds are edges like the others, so every store has a core per
+site and each basis has a size at every bond: today's shapes. What was wrong today is the content of the two end
+slots (carriers). The tangent is a block-triangular chain; the engine's plain and dot chains are the two components
+of one environment of it; the corewise tangent is the same chain with `L = R = G`. Revision 4's layout decisions
+(`d − 1` stores, ranks by site, `d` entries per environment, the graph page's questions) are reopened; its typing
+decisions stand. The redesign is in `redesign/` (`PRINCIPLES.md` the seed, `REDESIGN.md` the proposal,
+`REPORT.html` the report).
+
+### 2026-12-11: the redesign proposal
+
+Written after four scouting agents (numerical checks; three censuses of the code): `redesign/REDESIGN.md` and
+`redesign/REPORT.html`, awaiting the maintainer's review, with twelve decisions. What the scouting changed in the
+working design of `redesign/PRINCIPLES.md`:
+
+- Closing a frame or a tangent with a boundary vector is not a contraction into the end core: that breaks
+  orthonormality and the gauge. It is a tool that returns the object at the closed point's frame.
+- The coordinate metric is the metric of the tensor with its boundary legs open, at any leg size. So the requirement
+  of the metric functions is "each boundary leg open or of size 1", and the earlier wrong answers on tailed frames
+  were right answers for the open tensor.
+- Each end has two sizes, one per basis; with a wide open leg they differ.
+- The point reaches the engine as a store of the base point's T3 cores, not as the frame's left chain with a
+  boundary vector: the second needs an orthonormal last core and does not serve the curvature rows.
+- With genuine end cores the left chain of a frame is `x / ‖x‖`, and the `2d` centers follow from the frame and one
+  boundary center. The decision that the base point's datum is the centers was kept.
+- A function still reading the point through a carrier would silently compute at `x / ‖x‖` once the carriers are
+  normalized (46 functions), so the carriers are removed in two steps, as in the earlier plan.
+- Properties (gauge, consistent centers) do not survive a join; the functions that need them say so.
+

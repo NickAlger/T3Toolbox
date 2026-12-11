@@ -30,22 +30,24 @@ says where we are and what is next, and points to where the detail lives. Keep i
   that standard. Done in the library that day: the T4S paper's citations removed from the code; a new
   `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
   the engine module and tested, with the docs page checked against them.
-- **The design of frame, base point, tangent, cotangent and geometry is decided (2026-12-11). Nothing of it is
-  built.** Read in this order: `dev/simplification/design/PLAN.html` (the nouns, where each operation lives, the
-  types, the build order in nine slices, the decisions, and the calls made on the maintainer's behalf that he has not
-  ruled on); `dev/simplification/design/SPEC.md` (revision 4, the precise version);
-  `dev/simplification/design_point_frame_tangent.md` (each decision with its reason and the checks behind it). In
-  brief: a frame holds `d − 1` left and right cores and no part of the point; ranks, masks and the sampling engine's
-  environments are indexed by site; preconditions (orthonormal frame, gauge, boundary size 1) belong to functions and
-  not to data; tangents and cotangents are separate classes, and the Riesz map takes a covector only; the local
-  model states the Newton system `H p = −g` with `H: T → T*`, and CG takes the Riesz map as its preconditioner; one
-  geometry object serves ragged and uniform data; the shared manifold geometry is a class of its own. Six mapping
-  reports on an earlier revision are in `dev/simplification/design/lanes/` (a map of the code, with every site that
-  indexes a left or right store; several decisions were made after them). The arc is also the trial of new docstring
-  guidelines, scoped to it (`dev/simplification/design/DOCSTRING_GUIDELINES.md`, as the maintainer edited it).
-  Next: the maintainer's last read of the plan, then the build, slice by slice, starting with the guards and the
-  dense-anchored tests; slice 2 begins with the engine's new graph table written out for his review. After that,
-  the arc's other open questions (the README).
+- **The build is paused, and a redesign proposal awaits the maintainer's review (2026-12-11).** Read first
+  `dev/simplification/redesign/REPORT.html` (the page for him, twelve decisions), then
+  `dev/simplification/redesign/REDESIGN.md` (the proposal, written as a change to `dev/simplification/design/SPEC.md`
+  revision 4) and `dev/simplification/redesign/PRINCIPLES.md`. The principle is his: layouts are algebraic (chains of
+  cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge, boundary legs,
+  minimal ranks), added at the functions that need them; segments (cut and join) are added; boundary vectors are
+  keyword arguments of functions (default ones, `None` open). What follows: every store keeps one core per site and
+  environments stay on bonds (today's shapes); the two "carrier" slots become genuine cores and the point's centers
+  are separate data; the metric functions need each boundary leg open or of size 1. Revision 4's typed design
+  (classes, where methods live, the geometries, the Riesz map, the Newton system) stands; its layout decisions
+  (`d − 1` stores, ranks and environments by site) are replaced. Four scouting reports with numerical checks and a
+  classification of about 1,300 functions are in `dev/simplification/redesign/scout/`.
+  Built so far: slice 1 only (the length guard in the ragged scan and map; the anchor tests
+  `tests/test_anchor_tangent_geometry.py`), which does not depend on the layout. The engine's graph page
+  (`dev/simplification/design/engine_graph/`) was written for the `d − 1` layout: a map of the graph, its plan
+  superseded. The record of every decision is `dev/simplification/design_point_frame_tangent.md`. Docstrings in this
+  arc follow `dev/simplification/design/DOCSTRING_GUIDELINES.md`. Next: the maintainer's answers to the twelve
+  decisions, then a revised plan and the build.
 - **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at
