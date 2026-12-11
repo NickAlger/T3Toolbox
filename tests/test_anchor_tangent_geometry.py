@@ -142,7 +142,7 @@ class _Anchors:
         if not self.uniform:
             return bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame')
         if self.kind == 'tailed_frame':
-            ux = ut3.UniformTuckerTensorTrain.from_t3(x, squash_tails=False)
+            ux = ut3.UniformTuckerTensorTrain.from_t3(x)
             uf, uc = ubv.ut3_orthogonal_representations(ux, squash_tails=False)
         else:
             uf, uc = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))

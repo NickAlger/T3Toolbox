@@ -18,8 +18,8 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 | To check | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
 | The dense tensor | [`x.to_dense()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense) | [`t3_to_dense(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense) | [`ut3_to_dense(x)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense) |
-| Distance `‖x − y‖`, no dense tensor | [`(x - y).norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(t3_add(x, t3_scale(y, -1.0)))`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_squash_tails(ut3_add(x, ut3_scale(y, -1.0))))`](#uniform-supercores) |
-| Same tensor, to a tolerance | [`x.allclose(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose) | `distance <= rtol * max(t3_norm(x), t3_norm(y))` | `distance <= rtol * max(ut3_norm(x), ut3_norm(y))`, each squashed first |
+| Distance `‖x − y‖`, no dense tensor | [`(x - y).norm()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.norm) | [`t3_norm(t3_add(x, t3_scale(y, -1.0)))`](#t3toolbox.backend.algebra.t3_linalg.t3_norm) | [`ut3_norm(ut3_add(x, ut3_scale(y, -1.0)))`](#uniform-supercores) |
+| Same tensor, to a tolerance | [`x.allclose(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose) | `distance <= rtol * max(t3_norm(x), t3_norm(y))` | `distance <= rtol * max(ut3_norm(x), ut3_norm(y))` |
 | Same stored arrays | [`x.corewise_equal(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.corewise_equal) | [`corewise_equal(x, y)`](#t3toolbox.backend.base.corewise.corewise_equal) | `corewise_equal(x, y)` |
 
 **Tangent vectors**
@@ -29,11 +29,10 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 | The dense tensor | [`u.to_dense()`](#t3toolbox.manifold.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `ut3_to_dense(utv_to_ut3(frame, u))` |
 | Distance (gauged vectors, same frame) | [`MANIFOLD.norm(u - v)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_err(u, v)`](#t3toolbox.backend.base.corewise.corewise_err) | `utv_corewise_inner(w, w, 0) ** 0.5`, `w` the difference |
 | Same vector, to a tolerance (same frame, same gauge) | [`u.allclose(v)`](#t3toolbox.manifold.T3Tangent.allclose) | `corewise_err(u, v) <= rtol * max(corewise_norm(u), corewise_norm(v))` | as for the distance |
-| Same tensor, any gauge or frame | `u.to_t3().allclose(v.to_t3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3), then `ut3_squash_tails` |
+| Same tensor, any gauge or frame | `u.to_t3().allclose(v.to_t3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 | Same stored arrays | [`u.corewise_equal(v)`](#t3toolbox.manifold.T3Tangent.corewise_equal) | `corewise_equal(u, v)` | `corewise_equal(u, v)` |
 
-On uniform objects the geometry is `UNIFORM_MANIFOLD` and the conversion is `u.to_ut3()`, whose
-result must be [squashed](#uniform-tangent-vectors) before `norm`, `inner` or `allclose`.
+On uniform objects the geometry is `UNIFORM_MANIFOLD` and the conversion is `u.to_ut3()`.
 
 **The properties operations rely on**
 
@@ -410,30 +409,6 @@ True
 True False True
 ```
 
-The uniform T3 that `to_ut3` returns keeps its boundary TT rank in the middle of the padding
-instead of in the first slot. On it, `norm` returns zero (up to roundoff) and `inner` is wrong, so `allclose` is
-`False` even against itself. Its `to_dense`, `-` and `t3svd` are right. Call
-[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails)
-first:
-
-```python
-t = u.to_ut3()
-print(t.masks.tt_edge_mask[0])                                 # the leading boundary mask
-print(np.allclose(t.to_dense(), U))
-print(np.isclose(t.norm(), np.linalg.norm(U)), t.allclose(t))  # wrong
-t = t.squash_tails()
-print(t.masks.tt_edge_mask[0])
-print(np.isclose(t.norm(), np.linalg.norm(U)), t.allclose(t))  # right
-```
-
-```text
-[False False False  True False False]
-True
-False False
-[ True False False False False False]
-True True
-```
-
 ## Float32 and jax
 
 Complete program: [checking_jax.py](../../examples/howdoi/checking_jax.py)
@@ -619,24 +594,14 @@ True
 Complete program: [checking_backend_uniform.py](../../examples/howdoi/checking_backend_uniform.py)
 
 The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`.
-`corewise_equal` compares all four, padding included.
-
-[`ut3_add`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add) does not squash the boundary TT ranks to 1, and
-[`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) is wrong on a T3 whose boundary TT masks are
-not `[True, False, ...]` (gaps on interior edges are harmless);
-[`ut3_inner`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) is wrong when they are not a prefix. Their
-default orthogonalizes first, and that step reads the masks as prefixes; with
-`use_orthogonalization=False` they are right, but less stable. `from_t3` and `ut3svd` return
-squashed T3s. Apply [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails)
-before every norm: it is cheap, and a no-op on a squashed T3. (The frontend `+` and `-` squash for
-you; the frontend `norm` does not.)
+`corewise_equal` compares all four, padding included. The distance is a
+[`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm) of a difference:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.algebra import ut3_linalg, ut3_svd
-from t3toolbox.backend.algebra.ut3_operations import ut3_squash_tails
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 from t3toolbox.backend.algebra.ut3_orthogonalization import ut3_orthogonality_residual
 
@@ -652,15 +617,8 @@ z, _, _ = ut3_svd.ut3svd(s)
 print(np.linalg.norm(ut3_to_dense(z) - (X + Y)) / np.linalg.norm(X + Y) < 1e-12)
 print(cw.corewise_equal(z, s), cw.corewise_equal(x, x))
 
-print(np.isclose(ut3_linalg.ut3_norm(s), np.linalg.norm(X + Y)))  # wrong: s is not squashed
-print(s[3][1][0], s[3][1][-1])                                     # the boundary TT masks
-
-def norm(x):  # the norm of a uniform T3, squashed first
-    return ut3_linalg.ut3_norm(ut3_squash_tails(x))
-
-print(np.isclose(norm(s), np.linalg.norm(X + Y)))
-distance = norm(ut3_linalg.ut3_add(z, ut3_linalg.ut3_scale(s, -1.0)))
-print(distance <= 1e-9 * max(norm(z), norm(s)))  # allclose
+distance = ut3_linalg.ut3_norm(ut3_linalg.ut3_add(z, ut3_linalg.ut3_scale(s, -1.0)))
+print(distance <= 1e-9 * max(ut3_linalg.ut3_norm(z), ut3_linalg.ut3_norm(s)))  # allclose
 
 print(ut3_orthogonality_residual(z, 'left') < 1e-12)
 ```
@@ -668,9 +626,6 @@ print(ut3_orthogonality_residual(z, 'left') < 1e-12)
 ```text
 True
 False True
-False
-[ True False False  True False] [ True False False  True False]
-True
 True
 True
 ```
@@ -826,9 +781,7 @@ Everything used on this page.
 [`allclose`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.allclose),
 [`corewise_equal`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.corewise_equal),
 [`is_left_orthogonal`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.is_left_orthogonal),
-[`has_minimal_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.has_minimal_ranks),
-[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails),
-[`masks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.masks)
+[`has_minimal_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.has_minimal_ranks)
 
 [`T3Tangent`](#t3toolbox.manifold.T3Tangent):
 [`to_dense`](#t3toolbox.manifold.T3Tangent.to_dense),
@@ -881,7 +834,6 @@ Backend, T3s.
 [`ut3_scale`](#t3toolbox.backend.algebra.ut3_linalg.ut3_scale),
 [`ut3_norm`](#t3toolbox.backend.algebra.ut3_linalg.ut3_norm),
 [`ut3_inner`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner).
-[`ut3_operations.ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
 [`ut3_svd.ut3svd`](#t3toolbox.backend.algebra.ut3_svd.ut3svd).
 [`ut3_orthogonality_residual`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual)
 

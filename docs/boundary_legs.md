@@ -92,3 +92,36 @@ True
 A segment ([`segment`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment)) is cut at interior
 bonds, so its natural reading is with both legs open. The default closure with ones still applies to
 it and sums over those bonds, which is rarely what you want; pass `None`.
+
+## The uniform layer
+
+A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain) takes the same two
+arguments, with the same meanings. Its boundary legs are padded like every bond, so a leg's length is its number of
+**real slots**, `tt_ranks[0]` or `tt_ranks[-1]`, not the padded width `r`:
+
+- A closing vector has the leg's real length, shape `(k,)` or `stack_shape + (k,)`, and closes the real slots in
+  order. An open leg in a dense result is an axis of that length.
+- The end masks may have gaps: `+` and `sum_stack` concatenate them, as they do the interior masks, and `from_t3`
+  keeps the legs as they are. A closed leg is brought to one real slot, slot 0, by `squash_tails`, and by the
+  truncation tools (`t3svd`, `rank_adjustment_sweep`), which close it first; an open leg is kept.
+- An open leg is contracted between two operands real slot by real slot, so their real lengths must agree; their
+  gaps and padded widths need not. A closing vector or an open leg needs one length across a stack.
+- [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) keeps the padded widths;
+  [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate) pads the pieces to
+  common widths and requires the masks at each seam to agree slot by slot, since the join contracts slot with slot.
+
+```python
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> np.random.seed(0)
+>>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 2, 2, 1))
+>>> y = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 2))
+>>> s = ut3.UniformTuckerTensorTrain.from_t3(x) + ut3.UniformTuckerTensorTrain.from_t3(y)
+>>> s.tt_ranks.tolist(), s.masks.tt_edge_mask[-1].astype(int).tolist()   # a gap in the right end mask
+([3, 4, 4, 3], [1, 0, 1, 1])
+>>> b = np.random.randn(3)                                                # the right leg's real length
+>>> bool(np.allclose(s.to_dense(right_boundary=b), (x + y).to_dense(right_boundary=b)))
+True
+
+```

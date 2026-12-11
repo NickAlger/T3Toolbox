@@ -72,7 +72,8 @@ def t3svd(
     ``assume_orthogonal=True`` skips the initial orthogonalization, asserting the input is already
     **right-orthogonal** (Tucker down-orthogonal + TT right-orthogonal -- the form the L->R sweep needs).
     **Not enforced** (verify with ``TuckerTensorTrain.is_right_orthogonal``). A left-orthogonal input must
-    be reversed by the caller (a left-orthogonal T3 reversed is right-orthogonal).
+    be reversed by the caller (a left-orthogonal T3 reversed is right-orthogonal). Closing a right leg wider
+    than 1 would void the right-orthogonality of the last core, so that raises ``ValueError``.
 
     ``sharing`` (SF-T3 grouped truncation): a per-mode tuple of hashable group labels ties the
     Tucker factors within each group -- ONE truncated SVD of the concatenated group centers picks
@@ -90,6 +91,9 @@ def t3svd(
     replaced by the ``sqrt(k)``-inflated group version (cancels in condition-number ratios).
     '''
     num_cores = len(x[0])
+    if assume_orthogonal and num_cores > 1:   # the last core is claimed right-orthogonal, its right leg included
+        tt_operations.tt_require_open_or_size_one(right_boundary, x[1][-1].shape[-1], 'right',
+                                                  't3svd(assume_orthogonal=True)')
 
     # Accept scalar or per-position max ranks (None entry = no cap at that position).
     max_tucker_ranks = ranks.normalize_max_ranks(max_tucker_ranks, num_cores)

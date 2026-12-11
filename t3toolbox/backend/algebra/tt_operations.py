@@ -20,6 +20,7 @@ import t3toolbox.backend.base.linalg as linalg
 __all__ = [
     'tt_boundary_is_open',
     'tt_boundary_vector',
+    'tt_require_open_or_size_one',
     'tt_reverse',
     'tt_squash_tails',
     'tt_change_core_shapes',
@@ -76,6 +77,28 @@ def tt_boundary_vector(
     return xnp.broadcast_to(boundary, stack_shape + (size,))
 
 
+def tt_require_open_or_size_one(
+        boundary:  typ.Union[NDArray, None, typ.Literal['ones']],  # the boundary argument of that leg
+        size:      int,                                            # the leg's size (uniform: its most real slots)
+        side:      typ.Literal['left', 'right'],                   # which end
+        needs:     str,                                            # the call that needs that end core orthogonal
+        open_hint: typ.Optional[str] = None,                       # how to keep the leg open; default side_boundary=None
+) -> None:
+    """Raise ``ValueError`` if a call that needs the end core at ``side`` orthogonal would close a leg wider than 1.
+
+    Closing a boundary leg contracts its vector into the end core, which voids any orthogonality of that core
+    unless the leg has size 1. A structural check on sizes only, so it runs in every mode and under ``jit``.
+    See :doc:`/boundary_legs`.
+    """
+    if tt_boundary_is_open(boundary) or size <= 1:
+        return
+    raise ValueError(
+        '%s needs the %s end core orthogonal, but the %s boundary leg is closed and has size %d: closing it '
+        'contracts a vector into that core, which voids its orthogonality. Keep the leg open (%s), or squash '
+        'first (squash_tails) and drop the claim of orthogonality.'
+        % (needs, side, side, size, open_hint or '%s_boundary=None' % side))
+
+
 def tt_reverse(
         tt_cores: typ.Union[
             typ.Sequence[NDArray],  # ragged. len=d, elm_shape=stack_shape+(rLi,ni,rR(i+1))
@@ -101,7 +124,7 @@ def tt_squash_tails(
         right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
 ) -> typ.Union[
     typ.Tuple[NDArray, ...],  # ragged: a closed end has size 1. len=d, elm_shape=stack_shape+(r0',n0,r1),...,(r(d-1),n(d-1),rd')
-    NDArray,                  # uniform: same shape, boundary bond summed into slot 0, rest zeroed
+    NDArray,                  # uniform: same shape; a closed end's leg contracted into slot 0, the rest zeroed
 ]:
     """Contract the boundary vectors into the end cores, so that each closed end has size 1.
 
@@ -109,13 +132,13 @@ def tt_squash_tails(
     contracted leg as an axis of size 1. The tensor closed with ones afterwards is the tensor closed with
     the given vectors before. An end given ``None`` is left as it is. See :doc:`/boundary_legs`.
 
-    A uniform supercore keeps its shape (the bond is summed into slot 0 and the remaining slots zeroed,
-    so the boundary rank *mask* becomes 1); it takes only the default ``'ones'``.
+    A uniform supercore has no masks, so here a leg has the padded size ``r`` and a closing vector has
+    shape ``(r,)`` or ``stack_shape + (r,)``; the supercore keeps its shape, with the contracted leg in
+    slot 0 and the other slots of that end zero. Closing the real slots of a masked uniform T3 is
+    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`.
     """
     if is_ndarray(tt_cores):
-        if not all(isinstance(b, str) and b == 'ones' for b in (left_boundary, right_boundary)):
-            raise NotImplementedError("the uniform supercore path of tt_squash_tails takes only 'ones'")
-        return _tt_squash_tails_uniform(tt_cores)
+        return _tt_squash_tails_uniform(tt_cores, left_boundary, right_boundary)
     return _tt_squash_tails_ragged(tt_cores, left_boundary, right_boundary)
 
 
@@ -141,39 +164,29 @@ def _tt_squash_tails_ragged(
 
 
 def _tt_squash_tails_uniform(
-        tt_supercore: NDArray,  # shape=(d,)+stack_shape+(r,n,r)
-) -> NDArray:                   # shape=(d,)+stack_shape+(r,n,r), leading/trailing bond summed into slot 0
-    """Make the leading bond of the first TT core and the trailing bond of the last collapse to one,
-    by summing them into slot 0 (and zeroing the rest), so the represented tensor is unchanged.
-    """
-    use_jax = is_jax_ndarray(tt_supercore)
-    xnp, _, _ = get_backend(True, use_jax)
+        tt_supercore:   NDArray,                                        # shape=(d,)+C+(r,n,r)
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']],  # shape=(r,) or C+(r,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']],  # shape=(r,) or C+(r,)
+) -> NDArray:  # shape=(d,)+C+(r,n,r); a closed end's leg contracted into slot 0, its other slots zero
+    """The uniform path of :py:func:`tt_squash_tails`. With ``d = 1`` both ends are the one core."""
+    G = tt_supercore
+    e0 = np.eye(G.shape[-1], dtype=G.dtype)[0]                        # slot 0 of the padded leg, HOST
 
-    stack_shape = tt_supercore.shape[1:-3]
-    n = tt_supercore.shape[-2]
-    r = tt_supercore.shape[-1]
+    b_L_Ca = tt_boundary_vector(left_boundary, G[0], 'left')
+    if b_L_Ca is not None:
+        xnp, _, _ = get_backend(True, tree_contains_jax((G, b_L_Ca)))
+        G0_Cib = contractions.contract('Ca,Caib->Cib', b_L_Ca, G[0])
+        G0_Caib = e0[:, None, None] * G0_Cib[..., None, :, :]
+        G = xnp.concatenate([G0_Caib[None], G[1:]], axis=0)
 
-    def squash_left(G):                                               # (1,)+stack+(r,n,r)
-        return xnp.concatenate([
-            xnp.sum(G, axis=-3, keepdims=True),                       # (1,)+stack+(1,n,r)
-            xnp.zeros((1,) + stack_shape + (r - 1, n, r)),
-        ], axis=-3)
+    b_R_Cb = tt_boundary_vector(right_boundary, G[-1], 'right')
+    if b_R_Cb is not None:
+        xnp, _, _ = get_backend(True, tree_contains_jax((G, b_R_Cb)))
+        Gf_Cai = contractions.contract('Caib,Cb->Cai', G[-1], b_R_Cb)
+        Gf_Caib = Gf_Cai[..., None] * e0
+        G = xnp.concatenate([G[:-1], Gf_Caib[None]], axis=0)
 
-    def squash_right(G):                                              # (1,)+stack+(r,n,r)
-        return xnp.concatenate([
-            xnp.sum(G, axis=-1, keepdims=True),                       # (1,)+stack+(r,n,1)
-            xnp.zeros((1,) + stack_shape + (r, n, r - 1)),
-        ], axis=-1)
-
-    if tt_supercore.shape[0] == 1:
-        # d = 1: the first and last core are the SAME core -- squash both bonds of it (the ragged twin does
-        # this naturally); concatenating [first, middle, last] would duplicate it into a 2-core supercore.
-        return squash_right(squash_left(tt_supercore))
-
-    new_G0 = squash_left(tt_supercore[:1])
-    GG_mid = tt_supercore[1:-1]
-    new_Gf = squash_right(tt_supercore[-1:])
-    return xnp.concatenate([new_G0, GG_mid, new_Gf], axis=0)
+    return G
 
 
 def tt_change_core_shapes(

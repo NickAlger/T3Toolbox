@@ -144,23 +144,23 @@ ValueError: Cannot add UniformTuckerTensorTrains with different padded mode widt
 
 ### Boundary TT ranks
 
-By default `from_t3` first sums the boundary TT ranks down to 1 (`squash_tails=True`). The tensor is
-the same, but then the cores that come back differ from the ones that went in. Pass
-`squash_tails=False` to keep them:
+`from_t3` keeps the boundary TT ranks as they are, so the cores that come back are the ones that went
+in. To bring the boundary ranks to 1 first, squash the ragged train
+([Boundary legs](../boundary_legs.md)):
 
 ```python
 w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 3))  # boundary TT ranks 2 and 3
 W = w.to_dense()
 
 w1 = t3t.UniformTuckerTensorTrain.from_t3(w).to_t3()
-w2 = t3t.UniformTuckerTensorTrain.from_t3(w, squash_tails=False).to_t3()
+w2 = t3t.UniformTuckerTensorTrain.from_t3(w.squash_tails()).to_t3()
 print(w1.tt_ranks, np.allclose(w1.to_dense(), W))
 print(w2.tt_ranks, np.allclose(w2.to_dense(), W))
 ```
 
 ```text
-(1, 3, 2, 1) True
 (2, 3, 2, 3) True
+(1, 3, 2, 1) True
 ```
 
 ## Stacked Tucker tensor trains
@@ -406,8 +406,8 @@ The frontend methods delegate to plain functions in
 [`t3toolbox.backend.algebra.ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions). The ragged raw data is
 `(tucker_cores, tt_cores)`; the uniform raw data is
 `(tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask))`.
-[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) takes the same `N`, `n`, `r` and
-`squash_tails` as `from_t3`:
+[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) takes the same `N`, `n` and `r` as
+`from_t3`:
 
 ```python
 import numpy as np

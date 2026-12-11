@@ -20,11 +20,3 @@ U, V = u.to_dense(), v.to_dense()
 
 print(np.isclose(t3t.UNIFORM_MANIFOLD.norm(u - v), np.linalg.norm(U - V)))
 print(u.allclose(u + 1e-12 * v), u.allclose(v), u.corewise_equal(u))
-
-t = u.to_ut3()
-print(t.masks.tt_edge_mask[0])                                 # the leading boundary mask
-print(np.allclose(t.to_dense(), U))
-print(np.isclose(t.norm(), np.linalg.norm(U)), t.allclose(t))  # wrong
-t = t.squash_tails()
-print(t.masks.tt_edge_mask[0])
-print(np.isclose(t.norm(), np.linalg.norm(U)), t.allclose(t))  # right

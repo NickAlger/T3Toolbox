@@ -1239,7 +1239,7 @@ class TestProblemContracts(unittest.TestCase):
                 self.assertLess(abs(float(problem.objective(x.data)) - truth) / truth, 1e-10)
                 geom = bgeo.ManifoldGeometryOps()
                 self.assertLess(abs(float(geom.point_norm_sq(x.data)) - float(x.norm()) ** 2) / truth, 1e-10)
-                ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+                ux = ut3.UniformTuckerTensorTrain.from_t3(x.squash_tails())   # the geometry needs boundary size 1
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(ux.data)
                 self.assertLess(abs(float(ugeom.point_norm_sq(ux.data[:2])) - float(x.norm()) ** 2) / truth, 1e-10)
 

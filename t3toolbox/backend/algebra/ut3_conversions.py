@@ -18,6 +18,7 @@ import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.t3_operations as t3_ops
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.base.common import *
+import t3toolbox.backend.base.contractions as contractions
 
 __all__ = [
     't3_to_ut3',
@@ -36,7 +37,6 @@ def t3_to_ut3(
         N: int = None,              # padded mode dim   (default max(Ni)); pass to force a larger pad
         n: int = None,              # padded Tucker rank (default max(tucker_ranks))
         r: int = None,              # padded TT rank    (default max(tt_ranks))
-        squash_tails: bool = True,
 ) -> typ.Tuple[
     NDArray,                          # tucker_supercore, shape=(d,)+stack_shape+(n,N)
     NDArray,                          # tt_supercore,     shape=(d,)+stack_shape+(r,n,r)
@@ -46,14 +46,12 @@ def t3_to_ut3(
     """Convert a (ragged) TuckerTensorTrain core pair to uniform supercores + shape + masks (nested .data).
 
     Pads each core to common sizes ``(n, N)`` / ``(r, n, r)``, stacks the ``d`` cores onto a leading
-    axis, and records the real extent as prefix masks. ``use_jax`` is inferred from the input cores for
+    axis, and records the real extent as prefix masks. The boundary legs are kept as they are
+    (:doc:`/boundary_legs`). ``use_jax`` is inferred from the input cores for
     the SUPERCORES; the masks are always numpy (host) structure (``docs/contributor/uniform_pytree_composition.md``).
     """
     use_jax = tree_contains_jax(x)
     xnp, _, _ = get_backend(False, use_jax)
-
-    if squash_tails:
-        x = (x[0], tt_operations.tt_squash_tails(x[1]))
 
     tucker_cores, tt_cores = x
     stack_shape = tucker_cores[0].shape[:-2]
@@ -86,17 +84,20 @@ def t3_to_ut3(
 
 
 def ut3_to_dense(
-        x: typ.Tuple[
+        x:              typ.Tuple[
             NDArray,                          # tucker_supercore
             NDArray,                          # tt_supercore
             typ.Tuple[int, ...],              # shape, static int tuple
             typ.Tuple[NDArray, NDArray],      # (tucker_edge_mask, tt_edge_mask), HOST bool, static
         ],
-) -> NDArray:  # shape = stack_shape + (N0,...,N(d-1))
-    """Form the dense tensor from a uniform Tucker tensor train: mask the supercores, chain-contract
-    (shared with the ragged path), then static-prefix-slice the padded physical axes to the real shape.
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+) -> NDArray:  # shape=stack_shape+[(k0,)]+(N0,...,N(d-1))+[(kd,)]; a bracketed leg is present when open
+    """The dense tensor of a uniform Tucker tensor train, with its boundary legs closed or open as given.
 
-    The real ``shape`` is the static int tuple ``x[2]``; the padded physical axes are sliced to it.
+    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_conversions.t3_to_dense`. A closing vector
+    has the leg's real length (the real slots of its end mask, which may have gaps); an open leg is an axis
+    of that length, the real slots in order. See :doc:`/boundary_legs`.
 
     Jitting this functionally (no frontend): close over the host masks as constants and trace only the
     supercores. Tracing the whole ``.data`` instead would put the masks among the traced args, which the
@@ -118,10 +119,22 @@ def ut3_to_dense(
     ValueError: uniform masks must be concrete host (numpy) arrays, ...
     """
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(x)
-    T = t3_conversions.t3_to_dense_chain(masked_tucker, masked_tt)   # stack + (N,)*d (padded)
+    ttm = x[3][1]
+    b_L = ut3_masking.ut3_boundary_vector(left_boundary, ttm[0], 'left', masked_tt)
+    b_R = ut3_masking.ut3_boundary_vector(right_boundary, ttm[-1], 'right', masked_tt)
+    T = t3_conversions.t3_to_dense_chain(masked_tucker, masked_tt, b_L, b_R)   # stack+[(r,)]+(N,)*d+[(r,)]
+    stack_shape = masked_tucker.shape[1:-2]
     shape = x[2]                                             # static int tuple (N0,...,N(d-1))
-    sl = (Ellipsis,) + tuple(slice(0, Ni) for Ni in shape)
-    return T[sl]
+    lead = len(stack_shape) + (1 if b_L is None else 0)                # the stack, and an open left leg
+    T = T[(slice(None),) * lead + tuple(slice(0, Ni) for Ni in shape)]
+    # An open leg is an axis over the padded slots: keep its real slots, in order (the mask may have gaps).
+    if b_R is None:
+        E_R = ut3_masking.ut3_end_slots(ttm[-1], 'right').astype(T.dtype)  # C+(kd, r)
+        T = contractions.contract('CXb,Ckb->CXk', T, E_R)
+    if b_L is None:
+        E_L = ut3_masking.ut3_end_slots(ttm[0], 'left').astype(T.dtype)   # C+(k0, r)
+        T = contractions.contract('CaX,Cka->CkX', T, E_L)
+    return T
 
 
 def ut3_to_t3(

@@ -30,8 +30,8 @@ says where we are and what is next, and points to where the detail lives. Keep i
   that standard. Done in the library that day: the T4S paper's citations removed from the code; a new
   `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
   the engine module and tested, with the docs page checked against them.
-- **The design is decided and merged into one specification (2026-12-12); the build is paused after its first
-  slice and resumes at slice 2 on the maintainer's word.** The principle is the maintainer's: layouts are algebraic
+- **The design is decided and merged into one specification (2026-12-12); the build is under way, slice by slice,
+  by the orchestrating session on its own (the maintainer's word, 2026-12-12); slice 3 is next.** The principle is the maintainer's: layouts are algebraic
   (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,
   boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added; boundary
   vectors are keyword arguments of functions (`left_boundary=`, `right_boundary=`: default ones, `None` open).
@@ -48,8 +48,13 @@ says where we are and what is next, and points to where the detail lives. Keep i
     vectors are separate classes; the Riesz map takes a covector only; the local model states the Newton system and
     CG takes the Riesz map as preconditioner; one geometry object serves both layers; the shared manifold geometry
     is a class of its own. `backend/algebra/` is not split (decided).
-  - **Built so far:** slice 1 only: the length guard in the ragged scan and map, and the anchor tests
-    `tests/test_anchor_tangent_geometry.py`. Neither depends on the layout. Slice 1 still owes anchors for the
+  - **Built so far:** slices 1 and 2. Slice 2 (2026-12-12): `left_boundary=`, `right_boundary=` on the T3 functions
+    of both layers outside the sampling engine; the uniform layer no longer squashes in `+`, `sum_stack`, `from_t3`;
+    uniform `segment` and `concatenate`; two uniform wrong answers fixed; user page `docs/boundary_legs.md`; tests
+    `tests/test_boundary_arguments_t3.py`, `_ut3.py`. What a user sees change, the calls made and the docstring
+    trial's observations are kept slice by slice in `dev/simplification/design/build_notes.md`: the raw material
+    of the final report and of the changelog. Slice 1: the length guard in the ragged scan and map, and the anchor tests
+    `tests/test_anchor_tangent_geometry.py`. Slice 1 still owes anchors for the
     wrong answers of the specification's section 14, and dense tests with closing vectors and open legs; its
     expected failures marked "slice 4" keep their contract and are renumbered (`PLAN.html`, the build table).
   - **Still to work out** (the specification's section 15): the uniform widths of the engine's `G` store and of open

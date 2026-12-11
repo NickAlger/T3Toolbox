@@ -19,7 +19,7 @@ section its heading links to. Frontend: `x` is an object. Backend: `x` is the ra
 | Mean | `x.sum() / math.prod(x.shape)`; `x.sum(axis=1) / x.shape[1]` ragged only | the sum divided by the mode sizes | the sum divided by the mode sizes |
 | Weight each mode | scale the Tucker cores, or [`x * W`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__); ragged only (uniform: via `to_t3`) | `(tuple(B * w for B, w in zip(x[0], ws)), x[1])` | multiply the Tucker supercore by the weights, zero-padded to `(d, N)` |
 | Integral against weights | [`x.inner(W)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner), or weight then `sum()` | weight, then `t3_sum`; or [`t3_inner_product(x, W)`](#t3toolbox.backend.algebra.t3_linalg.t3_inner_product) | weight, then `ut3_full_sum`; or [`ut3_inner(x, W)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner) |
-| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)`.`[`squash_tails()`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3), then [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), first |
+| Any of these for a tangent vector `u` | [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) first (uniform: [`u.to_ut3()`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 On uniform objects the frontend partial sum raises; convert with `to_t3` first. In the backend, `W`
 is the raw data of a rank-1 T3, from
@@ -317,21 +317,17 @@ True
 True
 ```
 
-The integral against a rank-1 weight T3 is an `inner`, and on a uniform tangent vector it needs
-[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails)
-after `to_ut3`; without it the number is wrong:
+The integral against a rank-1 weight T3 is an `inner`:
 
 ```python
 ws = [np.random.rand(N) for N in x.shape]
 uW = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.from_canonical([w[None, :] for w in ws]))
 integral = np.einsum('ijk,i,j,k->', uu.to_dense(), *ws)
-print(np.isclose(uu.to_ut3().inner(uW), integral))  # wrong: not squashed
-print(np.isclose(uu.to_ut3().squash_tails().inner(uW), integral))
+print(np.isclose(uu.to_ut3().inner(uW), integral))
 ```
 
 ```text
-False
 True
 ```
 
@@ -408,7 +404,7 @@ every mode padded to the largest size `N` (and stack axes after `d`, if any), so
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, utv_operations
 from t3toolbox.backend.sampling import ut3_sampling
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
@@ -445,8 +441,7 @@ True
 ```
 
 For a tangent vector, [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) gives the
-supercores of a uniform T3 first. The full sum is right on them as they are; `ut3_inner` needs
-[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) first:
+supercores of a uniform T3 first:
 
 ```python
 point = t3t.UNIFORM_MANIFOLD.frame(x_object)
@@ -458,13 +453,11 @@ print(np.isclose(ut3_sampling.ut3_full_sum(utv_operations.utv_to_ut3(frame, u)),
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
 t = utv_operations.utv_to_ut3(frame, u)
-print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))  # wrong: not squashed
-print(np.isclose(ut3_linalg.ut3_inner(ut3_operations.ut3_squash_tails(t), W), integral))
+print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))
 ```
 
 ```text
 True
-False
 True
 ```
 
@@ -503,8 +496,7 @@ Everything used on this page.
 [`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
 [`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
 [`sum`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.sum),
-[`inner`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.inner),
-[`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails)
+[`inner`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.inner)
 
 Tangent vectors: [`T3Tangent.to_t3`](#t3toolbox.manifold.T3Tangent.to_t3),
 [`T3Tangent.to_dense`](#t3toolbox.manifold.T3Tangent.to_dense),
@@ -529,8 +521,6 @@ Backend, uniform. [`ut3_sampling`](#t3toolbox.backend.sampling.ut3_sampling):
 [`ut3_full_sum`](#t3toolbox.backend.sampling.ut3_sampling.ut3_full_sum).
 [`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg):
 [`ut3_inner`](#t3toolbox.backend.algebra.ut3_linalg.ut3_inner).
-[`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
-[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
 [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),

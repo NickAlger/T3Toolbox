@@ -759,8 +759,8 @@ class TestPlainKindsTwoHole(unittest.TestCase):
                         _, theta, sample, z, dirs = _plain_problem(kind, struct, K, C, (7,), rng)
                         rag = hess(z, tuple(sample), theta, dirs)
                         N, n, r = max(shape), max(tr) + 1, max(ttr) + 1      # forced-larger padding everywhere
-                        th_u = u3c.t3_to_ut3(theta, N=N, n=n, r=r, squash_tails=False)   # P12: the uniform .data
-                        dir_u = u3c.t3_to_ut3(dirs, N=N, n=n, r=r, squash_tails=False)[:2]
+                        th_u = u3c.t3_to_ut3(theta, N=N, n=n, r=r)   # P12: the uniform .data
+                        dir_u = u3c.t3_to_ut3(dirs, N=N, n=n, r=r)[:2]
                         s_u = sample if kind == 'entries' else packing.pack_vectors(sample, N)
                         z_u = packing.pack_vectors(z, N) if kind == 'probe' else z
                         oB, oG = uhess(z_u, s_u, th_u, dir_u)

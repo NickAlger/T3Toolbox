@@ -662,9 +662,9 @@ True
 True
 ```
 
-The frontend `sum_stack` also applies
-[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails), which resets the boundary
-TT ranks to 1 without changing the tensor.
+The sum keeps boundary TT ranks of `S` times the original, here 2, as the frontend `sum_stack` does;
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) brings them back to 1 without
+changing the tensor.
 
 ## Backend: tangent vectors
 

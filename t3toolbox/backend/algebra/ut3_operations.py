@@ -4,7 +4,7 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Structural operations on uniform supercore data, and the uniform weighted-layer core ops.
 
-``ut3_squash_tails``/``ut3_reverse``, stack/unstack + leaf structure. The per-mode objects of the uniform layer
+``ut3_squash_tails``/``ut3_reverse``/``ut3_segment``/``ut3_concatenate``, stack/unstack + leaf structure. The per-mode objects of the uniform layer
 (packing, unpacking, the form reader) are :py:mod:`~t3toolbox.backend.sampling.packing`'s.
 
 The weighted layer (uniform twins of the ragged ``t3_*_weights`` ops, same module split):
@@ -26,6 +26,8 @@ from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_squash_tails
 __all__ = [
     'ut3_squash_tails',
     'ut3_reverse',
+    'ut3_segment',
+    'ut3_concatenate',
     'ut3_pad_ranks',
     'ut3_unstack',
     'ut3_stack',
@@ -69,25 +71,28 @@ def _first_data_leaf(xx):  # drill to the first .data leaf without recursing int
     return xx
 
 
-def ut3_squash_tails(data: UT3Data) -> UT3Data:
-    """Sum the leading/trailing TT bonds down to rank 1 (preserves the tensor), updating those edge
-    masks to rank 1. Operates on the full .data tuple."""
-    use_jax = tree_contains_jax(data[:2])
-    xnp, _, _ = get_backend(True, use_jax)
+def ut3_squash_tails(
+        data:           UT3Data,                                                 # (tucker_supercore, tt_supercore, shape, masks)
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+) -> UT3Data:  # the same tensor closed with ones; a closed end has one real slot, slot 0
+    """Contract the boundary vectors into the end TT cores, so that each closed end has one real slot.
 
+    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_squash_tails`. A closing vector
+    has the leg's real length (the number of real slots of its end mask, which may have gaps) and closes the
+    real slots in order. A closed end is left with slot 0 real; an end given ``None`` is left as it is. The
+    supercores are masked first, so junk in the padding never reaches the sum. See :doc:`/boundary_legs`.
+    """
     tk, tt, shape, (tkm, ttm) = data
     require_concrete_masks(tkm, ttm)  # masks are host, not traced
-    # Mask on entry: the boundary-bond sums below run over EVERY slot of the leading/trailing bond, so any
-    # nonzero padding there (don't-care by contract, and exactly what a corewise gradient step leaves
-    # behind) would be summed into the real slot and change the represented tensor. The masked Tucker
-    # supercore is returned too.
     tk, tt = ut3_masking.ut3_apply_masks(data)
-    new_tt = tt_squash_tails(tt)
-    r = tt.shape[-1]
-    stack = tt.shape[1:-3]
-    # np (host): the rank-1 boundary masks are static structure, not supercore data. Intentional.
-    rank1 = np.broadcast_to(prefix_mask(1, r), stack + (r,))                   # [True, False, ...]
-    new_ttm = np.concatenate([rank1[None], ttm[1:-1], rank1[None]], axis=0)
+    b_L_Cr = ut3_masking.ut3_boundary_vector(left_boundary, ttm[0], 'left', tt)
+    b_R_Cr = ut3_masking.ut3_boundary_vector(right_boundary, ttm[-1], 'right', tt)
+    new_tt = tt_squash_tails(tt, b_L_Cr, b_R_Cr)
+    # np (host): the one-slot boundary masks are static structure, not supercore data.
+    one_slot = np.broadcast_to(prefix_mask(1, tt.shape[-1]), ttm.shape[1:])     # [True, False, ...]
+    new_ttm = np.concatenate([(ttm[0] if b_L_Cr is None else one_slot)[None], ttm[1:-1],
+                              (ttm[-1] if b_R_Cr is None else one_slot)[None]], axis=0)
     return tk, new_tt, shape, (tkm, new_ttm)
 
 
@@ -112,6 +117,64 @@ def ut3_pad_ranks(
     tt = xnp.pad(tt, zero * (tt.ndim - 3) + ((0, r - r0), (0, n - n0), (0, r - r0)))
     tkm = np.pad(tkm, ((0, 0),) * (tkm.ndim - 1) + ((0, n - n0),))      # host np: masks are static structure
     ttm = np.pad(ttm, ((0, 0),) * (ttm.ndim - 1) + ((0, r - r0),))
+    return tk, tt, shape, (tkm, ttm)
+
+
+def ut3_segment(
+        data:  UT3Data,                    # (tucker_supercore, tt_supercore, shape, masks)
+        start: typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
+        stop:  typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
+) -> UT3Data:  # the sites start..stop-1 with the bonds start..stop, at the same padded widths
+    """The piece of a uniform T3 at the sites ``start, ..., stop - 1``: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_segment`. A piece with no site raises ``ValueError``.
+
+    The supercores and the Tucker mask are sliced over the sites, the TT mask over the bonds
+    ``start..stop``; the padded widths stay. Inverse of :py:func:`ut3_concatenate`.
+    """
+    tk, tt, shape, (tkm, ttm) = data
+    d = tk.shape[0]
+    sites = range(d)[slice(start, stop)]
+    if len(sites) < 1:
+        raise ValueError('a segment has at least one site; got start=%r, stop=%r for d=%d' % (start, stop, d))
+    i0, i1 = sites.start, sites.stop
+    return tk[i0:i1], tt[i0:i1], tuple(shape[i0:i1]), (tkm[i0:i1], ttm[i0:i1 + 1])
+
+
+def ut3_concatenate(
+        xx: typ.Sequence[UT3Data],  # uniform T3 pieces, in order; equal stacks; seam masks equal slot by slot
+) -> UT3Data:                       # the joined chain, at the largest padded widths of the pieces
+    """Join uniform T3 pieces end to end: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_concatenate` (inverse of :py:func:`ut3_segment`).
+
+    The pieces are zero-padded to common widths ``N``, ``n``, ``r`` (the represented tensors do not change).
+    At each seam the right end mask of one piece must equal the left end mask of the next slot by slot,
+    since the join contracts slot with slot; equal real counts are not enough when a mask has gaps. A seam
+    that does not match, or pieces with different stacks, raise ``ValueError``.
+    """
+    if len(xx) < 1:
+        raise ValueError('ut3_concatenate needs at least one piece; got none')
+    stacks = {x[0].shape[1:-2] for x in xx}
+    if len(stacks) > 1:
+        raise ValueError('ut3_concatenate: the pieces have different stack shapes %s' % sorted(stacks))
+    N = max(x[0].shape[-1] for x in xx)
+    n = max(x[0].shape[-2] for x in xx)
+    r = max(x[1].shape[-1] for x in xx)
+    xnp, _, _ = get_backend(True, tree_contains_jax([x[:2] for x in xx]))
+    padded = []
+    for x in xx:
+        tk, tt, shape, masks = ut3_pad_ranks(x, n, r)
+        tk = xnp.pad(tk, ((0, 0),) * (tk.ndim - 1) + ((0, N - tk.shape[-1]),))
+        padded.append((tk, tt, shape, masks))
+    for i, (x, y) in enumerate(zip(padded[:-1], padded[1:])):
+        if not np.array_equal(x[3][1][-1], y[3][1][0]):
+            raise ValueError('ut3_concatenate: at seam %d the right end mask of one piece and the left end mask '
+                             'of the next differ (%s and %s); they must agree slot by slot'
+                             % (i, x[3][1][-1].astype(int).tolist(), y[3][1][0].astype(int).tolist()))
+    tk = xnp.concatenate([x[0] for x in padded], axis=0)
+    tt = xnp.concatenate([x[1] for x in padded], axis=0)
+    shape = sum((tuple(x[2]) for x in padded), ())
+    tkm = np.concatenate([x[3][0] for x in padded], axis=0)                 # host np: masks are structure
+    ttm = np.concatenate([padded[0][3][1][:1]] + [x[3][1][1:] for x in padded], axis=0)
     return tk, tt, shape, (tkm, ttm)
 
 

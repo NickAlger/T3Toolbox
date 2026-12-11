@@ -556,14 +556,17 @@ def compute_continuation_ranks(
 
 
 def compute_raw_sweep_ranks(
-        shape:        typ.Sequence[int],  # (N0, ..., N(d-1))
-        tucker_ranks,                     # current Tucker ranks: seq (n0,...) or array (d,)+stack
-        tt_ranks,                         # current TT ranks:     seq (r0,...) or array (d+1,)+stack
-        cap_tucker_ranks,                 # min(current, max) Tucker ranks, same form as tucker_ranks
-        cap_tt_ranks,                     # min(current, max) TT ranks,     same form as tt_ranks
-        sharing: typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
-        use_jax: bool = False,
-) -> typ.Tuple:                           # (raw_tucker_ranks, raw_tt_ranks), same form as inputs
+        shape:            typ.Sequence[int],                  # (N0, ..., N(d-1))
+        tucker_ranks,                                         # current Tucker ranks: seq (n0,...) or array (d,)+stack
+        tt_ranks,                                             # current TT ranks:     seq (r0,...) or array (d+1,)+stack
+        cap_tucker_ranks,                                     # min(current, max) Tucker ranks, same form as tucker_ranks
+        cap_tt_ranks,                                         # min(current, max) TT ranks,     same form as tt_ranks
+        sharing:          typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+        use_jax:          bool = False,
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
+) -> typ.Tuple:  # (raw_tucker_ranks, raw_tt_ranks), same form as inputs
     '''Ranks the T3-SVD sweep produces under hard rank caps -- i.e. the ranks ``t3svd`` returns (it does
     not minimize; see :py:func:`rank_adjustment_sweep`). The sweep is down-orthogonalize,
     right-orthogonalize, then a left-to-right pass that caps each Tucker/TT edge: at each mode the SVD
@@ -581,6 +584,9 @@ def compute_raw_sweep_ranks(
     randomized structures/caps. Input Tucker ranks and caps must be equal within each group
     (structural error otherwise). ``sharing=None`` or an all-singleton partition is the unshared
     recurrence above.
+
+    A closed boundary leg is squashed to 1 before the sweep; an open one (``None``, :doc:`/boundary_legs`)
+    keeps its size and is never truncated, as in ``t3svd``. Only whether a boundary argument is ``None`` is read.
     '''
     groups = None
     if sharing is not None:
@@ -612,8 +618,11 @@ def compute_raw_sweep_ranks(
     for ii in range(d):
         n[ii] = xnp.minimum(n[ii], shape[ii])              # down-orthogonalize: n_i <= N_i
 
-    r[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
-    r[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    if not tt_operations.tt_boundary_is_open(left_boundary):
+        r[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    if not tt_operations.tt_boundary_is_open(right_boundary):
+        r[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
+    rd = r[-1]                                              # an open right leg is never truncated
     for ii in range(d - 1, 0, -1):                          # right-orthogonalize: r_i <- min(r_i, n_i*r_{i+1})
         r[ii] = xnp.minimum(r[ii], n[ii] * r[ii + 1])
 
@@ -635,6 +644,8 @@ def compute_raw_sweep_ranks(
                 n[jj] = n_g
         for ii in range(d - 1):                             # phase 4: lossless left re-orthogonalization
             r[ii + 1] = xnp.minimum(r[ii + 1], r[ii] * n[ii])
+    if tt_operations.tt_boundary_is_open(right_boundary):
+        r[-1] = rd
 
     if is_sequence:
         return tuple(int(v) for v in n), tuple(int(v) for v in r)

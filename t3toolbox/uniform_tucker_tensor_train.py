@@ -557,9 +557,33 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         mtk, mtt = ut3_masking.ut3_apply_masks(self.data)
         return UniformTuckerTensorTrain(mtk, mtt, self.shape, self.masks)
 
-    def to_dense(self) -> NDArray:
-        """Form the dense tensor, ``shape = stack_shape + (N0,...,N(d-1))``. (Inspection/tests only.)"""
-        return ut3_conversions.ut3_to_dense(self.data)
+    def to_dense(
+            self,
+            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or stack_shape+(k0,)
+            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or stack_shape+(kd,)
+    ) -> NDArray:  # shape=stack_shape+[(k0,)]+(N0,...,N(d-1))+[(kd,)]; a bracketed leg is present when open
+        """The dense tensor of this uniform Tucker tensor train (for inspection and tests: it is the full array).
+
+        Each boundary leg is closed with ones (the default), closed with a given vector, or left open (``None``),
+        as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_dense`. A leg's length
+        here is its number of real slots, ``k0 = tt_ranks[0]`` and ``kd = tt_ranks[-1]``; the end mask may
+        have gaps, and an open leg lists the real slots in order. See :doc:`/boundary_legs`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
+        >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        >>> ux.to_dense(left_boundary=None).shape          # the left leg, of length 2, is an axis
+        (2, 4, 5, 6)
+        >>> a = np.random.randn(2)
+        >>> print(np.allclose(ux.to_dense(left_boundary=a), x.to_dense(left_boundary=a)))
+        True
+        """
+        return ut3_conversions.ut3_to_dense(self.data, left_boundary, right_boundary)
 
     # ----------------------------------------------------------------- ragged <-> uniform conversions
     @staticmethod
@@ -568,11 +592,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             N:  Optional[int] = None,   # padded mode dim   (default max(Ni)); pass to force a larger pad
             n:  Optional[int] = None,   # padded Tucker rank (default max(tucker_ranks))
             r:  Optional[int] = None,   # padded TT rank    (default max(tt_ranks))
-            squash_tails: bool = True,
     ) -> 'UniformTuckerTensorTrain':
         """Pack a ragged :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` into a uniform one.
 
-        Padding never truncates: to reduce ranks, first use
+        The cores, the boundary legs included, are padded as they are (:doc:`/boundary_legs`; close the legs
+        first with :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails` if wanted). Padding
+        never truncates: to reduce ranks, first use
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize` (by slicing) or
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd`.
 
@@ -580,9 +605,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ------
         ValueError
             If a padded size is too small for ``x``: ``N`` below a mode size, ``n`` below a Tucker
-            rank, or ``r`` below a TT rank (counted after the tails are squashed, when ``squash_tails``).
+            rank, or ``r`` below a TT rank.
         """
-        return _from_data(ut3_conversions.t3_to_ut3(x.data, N=N, n=n, r=r, squash_tails=squash_tails))
+        return _from_data(ut3_conversions.t3_to_ut3(x.data, N=N, n=n, r=r))
 
     def to_t3(self):  # -> TuckerTensorTrain (unstacked) or a nested tree (shaped like stack_shape) of them
         """Convert back to ragged form.
@@ -602,9 +627,84 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Reverse the mode order."""
         return _from_data(ut3_operations.ut3_reverse(self.data))
 
-    def squash_tails(self) -> 'UniformTuckerTensorTrain':
-        """Sum the leading/trailing TT bonds down to rank 1 (preserves the represented tensor)."""
-        return _from_data(ut3_operations.ut3_squash_tails(self.data))
+    def segment(
+            self,
+            start: int,  # the first site; Python slice rules
+            stop:  int,  # one past the last site
+    ) -> 'UniformTuckerTensorTrain':  # the sites start..stop-1 and the bonds start..stop, at the same padded widths
+        """The piece of this train at the sites ``start, ..., stop - 1``, as on the ragged
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment`. Its boundary legs are the cut
+        bonds, so its natural reading is with both legs open (:doc:`/boundary_legs`). A piece with no site
+        raises ``ValueError``. The inverse is :py:meth:`concatenate`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6, 7), (2, 3, 2, 3), (1, 3, 2, 3, 1))
+        >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        >>> piece = ux.segment(1, 3)
+        >>> piece.shape, piece.tt_ranks.tolist()
+        ((5, 6), [3, 2, 3])
+        >>> print(np.allclose(piece.to_dense(None, None), x.segment(1, 3).to_dense(None, None)))
+        True
+        """
+        return _from_data(ut3_operations.ut3_segment(self.data, start, stop))
+
+    @staticmethod
+    def concatenate(
+            xx: Sequence['UniformTuckerTensorTrain'],  # the pieces, in order; equal stacks
+    ) -> 'UniformTuckerTensorTrain':                   # the joined chain, at the largest padded widths
+        """Join pieces end to end, as on the ragged
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate`; the inverse of :py:meth:`segment`.
+
+        The pieces are zero-padded to common widths ``N``, ``n``, ``r``. At each seam the right end mask of one
+        piece must equal the left end mask of the next slot by slot (the join contracts slot with slot), and the
+        stacks must be equal; otherwise ``ValueError``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 3, 2, 1)))
+        >>> uy = ut3.UniformTuckerTensorTrain.concatenate([ux.segment(0, 1), ux.segment(1, 3)])
+        >>> print(np.allclose(uy.to_dense(), ux.to_dense()))
+        True
+        """
+        return _from_data(ut3_operations.ut3_concatenate([x.data for x in xx]))
+
+    def squash_tails(
+            self,
+            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or stack_shape+(k0,)
+            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or stack_shape+(kd,)
+    ) -> 'UniformTuckerTensorTrain':  # a closed end has one real slot, slot 0; an open end is unchanged
+        """Contract the boundary vectors into the end TT cores, so that each closed end has one real slot: the
+        closed tensor is unchanged, ``x.squash_tails(a, b).to_dense() == x.to_dense(a, b)``.
+
+        As on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails`, with a closing
+        vector of the leg's real length (``tt_ranks[0]``, ``tt_ranks[-1]``); an end given ``None`` is left as it
+        is. See :doc:`/boundary_legs`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        >>> s = ux + ux
+        >>> s.tt_ranks.tolist(), s.squash_tails().tt_ranks.tolist()
+        ([2, 4, 4, 2], [1, 4, 4, 1])
+        >>> a = np.random.randn(2)
+        >>> print(np.allclose(s.squash_tails(a, None).to_dense(right_boundary=None), s.to_dense(a, None)))
+        True
+        """
+        return _from_data(ut3_operations.ut3_squash_tails(self.data, left_boundary, right_boundary))
 
     def unscale_coordinates(
             self:    'UniformTuckerTensorTrain',
@@ -712,8 +812,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return self * (-1.0)
 
     def __add__(self, other: 'UniformTuckerTensorTrain') -> 'UniformTuckerTensorTrain':
-        """Add two uniform Tucker tensor trains (direct sum, then squash). Requires matching shape / d /
-        stack_shape (structural ValueError); padded ``n``/``r`` need not match."""
+        """The sum of two uniform Tucker tensor trains: the direct sum of the chains, boundary legs included, so
+        the ranks and the masks are concatenated (the end masks then have gaps when a leg is padded). Closed with
+        ones it is the sum of the tensors closed with ones (:doc:`/boundary_legs`); :py:meth:`squash_tails`
+        brings the legs back to one slot. Requires matching shape / d / stack_shape (structural ValueError);
+        padded ``n``/``r`` need not match."""
         if self.shape != other.shape:
             raise ValueError('Cannot add UniformTuckerTensorTrains with different shapes: %s vs %s.'
                              % (self.shape, other.shape))
@@ -724,23 +827,52 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             raise ValueError('Cannot add UniformTuckerTensorTrains with different padded mode widths N: %d vs %d '
                              '(the same shape padded differently -- re-pad one operand with from_t3(..., N=%d)).'
                              % (self.N, other.N, max(self.N, other.N)))
-        return _from_data(ut3_operations.ut3_squash_tails(ut3_linalg.ut3_add(self.data, other.data)))
+        return _from_data(ut3_linalg.ut3_add(self.data, other.data))
 
     def __sub__(self, other: 'UniformTuckerTensorTrain') -> 'UniformTuckerTensorTrain':
         return self + (-other)
 
     def sum_stack(self) -> 'UniformTuckerTensorTrain':
         """Sum the represented tensors over the entire stack -> one unstacked uniform T3 (genuine tensor
-        sum, not corewise).
+        sum, not corewise): the direct sum of the ``S`` chains, so the boundary legs are ``S`` times as long;
+        closed with ones it is the sum of the tensors closed with ones (:doc:`/boundary_legs`).
 
         Unlike ragged ``sum_stack(axis=)``, there is no per-axis form here -- a **documented deferred
         asymmetry** (ruled 2026-08-24): a subset sum needs the S-fold rank-mask algebra per kept/summed
         axis split. Meanwhile: sum a subset on the ragged side (``.to_t3()`` -> ``sum_stack(axis)`` ->
         ``from_t3``), or ``unstack``/restack. See ``docs/contributor/deferred_and_rejected.md``."""
-        return _from_data(ut3_operations.ut3_squash_tails(ut3_linalg.ut3_sum_stack(self.data)))
+        return _from_data(ut3_linalg.ut3_sum_stack(self.data))
 
-    def inner(self, other: 'UniformTuckerTensorTrain', use_orthogonalization: bool = True):
-        """Hilbert-Schmidt inner product with another uniform Tucker tensor train (shape=stack_shape)."""
+    def inner(
+            self,
+            other:                 'UniformTuckerTensorTrain',
+            use_orthogonalization: bool = True,
+
+            left_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or stack_shape+(k0,)
+            right_boundary:        typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or stack_shape+(kd,)
+    ) -> NDArray:  # shape=stack_shape
+        """Hilbert-Schmidt inner product with another uniform Tucker tensor train.
+
+        Boundary legs as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.inner`:
+        ``'ones'`` closes each operand's leg with ones, an array closes both (its length is the leg's real
+        length in each), ``None`` contracts the leg between the operands real slot by real slot (their real
+        lengths must agree). See :doc:`/boundary_legs`. ``use_orthogonalization=True`` orthogonalizes both
+        operands first, for numerical stability; ``False`` is the plain zipper.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 1))
+        >>> y = t3.TuckerTensorTrain.randn((4, 5, 6), (3, 2, 2), (2, 2, 2, 2))
+        >>> ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
+        >>> print(np.allclose(ux.inner(uy), np.sum(x.to_dense() * y.to_dense())))
+        True
+        >>> print(np.allclose(ux.inner(uy, left_boundary=None), x.inner(y, left_boundary=None)))
+        True
+        """
         if self.shape != other.shape:
             raise ValueError('Cannot inner-product UniformTuckerTensorTrains with different shapes: %s vs %s.'
                              % (self.shape, other.shape))
@@ -748,13 +880,35 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             raise ValueError('Cannot inner-product UniformTuckerTensorTrains with different padded mode widths N: '
                              '%d vs %d (the same shape padded differently -- re-pad one operand with '
                              'from_t3(..., N=%d)).' % (self.N, other.N, max(self.N, other.N)))
-        return ut3_linalg.ut3_inner(self.data, other.data, use_orthogonalization)
+        return ut3_linalg.ut3_inner(self.data, other.data, use_orthogonalization, left_boundary, right_boundary)
 
-    def norm(self, use_orthogonalization: bool = True):
-        """Hilbert-Schmidt (Frobenius) norm of the represented tensor (shape=stack_shape). Orthogonalizes
-        first by default (stable); ``jax.grad`` through it is finite on any padded train (the derivative
-        never goes through the SVD -- :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_norm`)."""
-        return ut3_linalg.ut3_norm(self.data, use_orthogonalization)
+    def norm(
+            self,
+            use_orthogonalization: bool = True,
+
+            left_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or stack_shape+(k0,)
+            right_boundary:        typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or stack_shape+(kd,)
+    ) -> NDArray:  # shape=stack_shape
+        """Hilbert-Schmidt (Frobenius) norm of the represented tensor, ``np.linalg.norm(x.to_dense(a, b))`` over
+        the non-stack axes: a closed leg is contracted with its vector, an open leg (``None``) is an axis
+        (:doc:`/boundary_legs`). Orthogonalizes first by default (stable); ``jax.grad`` through it is finite on
+        any padded train (the derivative never goes through the SVD --
+        :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_norm`).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 3, 2))
+        >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        >>> print(np.allclose(ux.norm(), np.linalg.norm(x.to_dense())))
+        True
+        >>> print(np.allclose(ux.norm(left_boundary=None), np.linalg.norm(x.to_dense(left_boundary=None))))
+        True
+        """
+        return ut3_linalg.ut3_norm(self.data, use_orthogonalization, left_boundary, right_boundary)
 
     # ----------------------------------------------------------------- sampling / evaluation
     def entries(
@@ -1147,14 +1301,19 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def oversampled_ranks(
             self,
-            p:        int,                                 # the rank increment, p >= 0
-            sharing:  typ.Optional[typ.Sequence] = None,   # len=d group labels; None = unshared
+            p:              int,                                 # the rank increment, p >= 0
+            sharing:        typ.Optional[typ.Sequence] = None,   # len=d group labels; None = unshared
+
+            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or stack_shape+(k0,)
+            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or stack_shape+(kd,)
     ) -> typ.Tuple[
         NDArray,   # tucker ranks, HOST int (d,)+stack_shape
         NDArray,   # tt ranks, HOST int (d+1,)+stack_shape
     ]:
         """This point's ranks plus ``p`` per stack element: the uniform twin of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks`.
+        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks`. An open boundary leg
+        (``None``) keeps its size and bounds the bonds next to it; only whether an argument is ``None`` is read
+        (:doc:`/boundary_legs`).
 
         Examples
         --------
@@ -1164,7 +1323,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> [a.tolist() for a in x.oversampled_ranks(2)]
         [[4, 5, 4], [1, 4, 4, 1]]
         """
-        return ranks.oversampled_ranks(self.shape, np.asarray(self.tucker_ranks), np.asarray(self.tt_ranks), p, sharing)
+        return ranks.oversampled_ranks(self.shape, np.asarray(self.tucker_ranks), np.asarray(self.tt_ranks), p, sharing,
+                                       left_boundary=left_boundary, right_boundary=right_boundary)
 
     @property
     def has_minimal_ranks(self) -> NDArray:  # bool array, shape = stack_shape (per element; uniform ranks vary)
@@ -1175,8 +1335,20 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 & np.all(np.asarray(self.tt_ranks) == np.asarray(mn[1]), axis=0))
 
     # ----------------------------------------------------------------- T3-SVD
-    def t3svd(self, max_tt_ranks=None, max_tucker_ranks=None, assume_orthogonal=False,
-              sharing: typ.Sequence = None):
+    def t3svd(
+            self,
+            max_tt_ranks:      typ.Union[int, typ.Sequence[int], NDArray, None] = None,  # scalar, len=d+1 or (d+1,)+stack_shape
+            max_tucker_ranks:  typ.Union[int, typ.Sequence[int], NDArray, None] = None,  # scalar, len=d or (d,)+stack_shape
+            assume_orthogonal: bool = False,
+            sharing:           typ.Optional[typ.Sequence] = None,                        # len=d; one hashable group label per mode
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # shape=(k0,) or stack_shape+(k0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # shape=(kd,) or stack_shape+(kd,)
+    ) -> typ.Tuple[
+        'UniformTuckerTensorTrain',  # left-orthogonal
+        NDArray,                     # Tucker singular values, (d,)+stack_shape+(n',)
+        NDArray,                     # TT singular values, (d+1,)+stack_shape+(r',)
+    ]:
         """Mask-truncated T3-SVD -- the basic algorithm, matching ragged :py:meth:`TuckerTensorTrain.t3svd`
         on real parts. Always **left-orthogonal**; under truncation **not** necessarily minimal (use
         :py:meth:`rank_adjustment_sweep` to minimize). ``assume_orthogonal=True`` skips the
@@ -1189,7 +1361,13 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``sharing`` (one hashable group label per mode) is the grouped SF-T3 truncation, matching the
         ragged ``t3svd(sharing=)`` on real parts: one shared basis per group (one rank mask at every
         group mode), the group spectrum ``s_g`` reported at every group mode. The factors must already
-        be tied within groups (safe mode checks; see :py:meth:`has_shared_tucker_factors`)."""
+        be tied within groups (safe mode checks; see :py:meth:`has_shared_tucker_factors`).
+
+        Boundary legs as on the ragged :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd`: a closed
+        leg is contracted into its end core first, so the result has one real slot there; an open leg (``None``)
+        is kept as an outer leg and never truncated, its real slots moved to the front of the padded leg
+        (:doc:`/boundary_legs`). With ``assume_orthogonal=True``, a closed right leg of more than one real slot
+        raises ``ValueError``: closing it would void the right-orthogonality of the last core."""
         if sharing is not None and safety.checks_active(self.data[:2]):
             atol_check = safety.effective_rtol(self.data[:2])
             residual = backend_sharing.ut3_sharing_residual(self.data, sharing)
@@ -1199,7 +1377,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                            'first, or run in unsafe mode (safety.unsafe()).')
         new_data, ss_tucker, ss_tt = ut3_svd.ut3svd(
             self.data, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
-            assume_orthogonal=assume_orthogonal, sharing=sharing)
+            assume_orthogonal=assume_orthogonal, sharing=sharing,
+            left_boundary=left_boundary, right_boundary=right_boundary)
         return _from_data(new_data), ss_tucker, ss_tt
 
     def has_shared_tucker_factors(
@@ -1229,8 +1408,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         return backend_sharing.ut3_tucker_factors_shared(self.data, sharing, rtol=rtol)
 
-    def rank_adjustment_sweep(self, direction: str = 'right_to_left',
-                              sharing: typ.Sequence = None) -> 'UniformTuckerTensorTrain':
+    def rank_adjustment_sweep(
+            self,
+            direction:      str = 'right_to_left',                                   # 'right_to_left' or 'left_to_right'
+            sharing:        typ.Optional[typ.Sequence] = None,                       # len=d; one hashable group label per mode
+
+            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or stack_shape+(k0,)
+            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or stack_shape+(kd,)
+    ) -> 'UniformTuckerTensorTrain':
         """A single directional sweep that drops structurally-redundant ranks (the separate
         rank-minimization step; :py:meth:`t3svd` does not minimize). ``'right_to_left'`` returns a
         right-orthogonal UT3, ``'left_to_right'`` a left-orthogonal one (fully so when the input's Tucker
@@ -1265,6 +1450,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         With ``sharing``, the reduction is the SHARED one (the group ceiling; tied factors stay tied --
         the per-mode reduction would clip a group rank the ceiling admits and untie the group). The
         factors must already be tied within groups (safe mode checks).
+
+        Boundary legs as in :py:meth:`t3svd`: a closed leg is contracted into its end core first; an open one is
+        kept and bounds the minimal ranks next to it (:doc:`/boundary_legs`). Closing a leg of more than one real
+        slot at the end the input must be orthogonal at (left for ``'right_to_left'``) raises ``ValueError``.
         """
         if sharing is not None and safety.checks_active(self.data[:2]):
             atol_check = safety.effective_rtol(self.data[:2])
@@ -1273,7 +1462,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                            'rank_adjustment_sweep(sharing=...) requires the Tucker factors to be tied '
                            'within each sharing group. Tie them first, or run in unsafe mode '
                            '(safety.unsafe()).')
-        return _from_data(ut3_svd.ut3_rank_adjustment_sweep(self.data, direction, sharing=sharing))
+        return _from_data(ut3_svd.ut3_rank_adjustment_sweep(self.data, direction, sharing=sharing,
+                                                            left_boundary=left_boundary,
+                                                            right_boundary=right_boundary))
 
     # ----------------------------------------------------------------- stacking
     def unstack(self):
@@ -1725,7 +1916,7 @@ class UT3Weights(common.ExplicitEquality):
 
             n: Optional[int] = None,   # padded Tucker width of the result; must be >= the t3svd result's (only grows)
             r: Optional[int] = None,   # padded TT width of the result;     e.g. n=x.n, r=x.r to pair with x itself
-            **kwargs,                  # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, ...)
+            **kwargs,                  # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, the boundary arguments)
     ) -> 'UT3Weights':
         """The singular values of ``x`` as a weight object -- the canonical (unmodified) sigmas, so
         ``from_ut3svd(x).reciprocal()`` is the inverse-sigma (Grasedyck-Kramer) weighting. Uniform twin of

@@ -47,6 +47,6 @@ w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (2, 3, 2, 3))  # bounda
 W = w.to_dense()
 
 w1 = t3t.UniformTuckerTensorTrain.from_t3(w).to_t3()
-w2 = t3t.UniformTuckerTensorTrain.from_t3(w, squash_tails=False).to_t3()
+w2 = t3t.UniformTuckerTensorTrain.from_t3(w.squash_tails()).to_t3()
 print(w1.tt_ranks, np.allclose(w1.to_dense(), W))
 print(w2.tt_ranks, np.allclose(w2.to_dense(), W))

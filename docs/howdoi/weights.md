@@ -414,9 +414,9 @@ True
 True
 ```
 
-The uniform `+` resets the boundary TT ranks to 1, so concatenated weights do not fit `ux + uy`.
-They fit the unsquashed sum of the [backend](#backend-uniform). `kronecker` exists, but there is no
-uniform elementwise product for its weights to fit:
+The uniform `+` concatenates the ranks and the masks, the boundary ones included, so concatenated
+weights fit `ux + uy`. `kronecker` exists, but there is no uniform elementwise product for its weights
+to fit:
 
 ```python
 print(uw.concatenate(uwy).tt_ranks.tolist(), (ux + uy).tt_ranks.tolist())
@@ -424,8 +424,8 @@ print(uw.concatenate(uwy).is_consistent_with(ux + uy))
 ```
 
 ```text
-[2, 5, 4, 2] [1, 5, 4, 1]
-False
+[2, 5, 4, 2] [2, 5, 4, 2]
+True
 ```
 
 ### The padding

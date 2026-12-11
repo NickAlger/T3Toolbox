@@ -4,7 +4,8 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """The plain-ut3 mask layer: build, validate, apply.
 
-``ut3_make_masks`` and ``ut3_apply_masks``. (The jit tracer guard ``require_concrete_masks`` is
+``ut3_make_masks`` and ``ut3_apply_masks``; ``ut3_end_slots`` and ``ut3_boundary_vector``, which read a boundary
+argument (``docs/boundary_legs.md``) against the real slots of an end mask. (The jit tracer guard ``require_concrete_masks`` is
 infrastructure and lives in ``common``, beside the ``ValueHashedMasks`` mixin -- the two halves of the
 uniform mask-representation contract, shared by every uniform object's masks.)
 Masks are boolean vectors (prefix in canonical form, possibly gappy after arithmetic),
@@ -15,10 +16,14 @@ import numpy as np
 import typing as typ
 
 from t3toolbox.backend.base.common import *
+import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.algebra.tt_operations as tt_operations
 
 __all__ = [
     'ut3_make_masks',
     'ut3_apply_masks',
+    'ut3_end_slots',
+    'ut3_boundary_vector',
 ]
 
 
@@ -87,3 +92,52 @@ def ut3_apply_masks(
         tt_supercore, tt_edge_mask[:-1], tucker_edge_mask, tt_edge_mask[1:],
     )
     return masked_tucker_supercore, masked_tt_supercore
+
+
+def ut3_end_slots(
+        end_mask: NDArray,                       # HOST bool, shape=C+(r,): one boundary row of the tt_edge_mask
+        side:     typ.Literal['left', 'right'],  # which end, for the error message
+) -> NDArray:                                    # HOST float, shape=C+(k, r); k = the leg's real length
+    """The 0/1 matrix ``E`` whose row ``j`` picks the ``j``-th real slot of a boundary leg, in ascending order.
+
+    ``E`` scatters a vector of the leg's real length into its padded slots (``b @ E``) and gathers the real
+    slots of a padded axis (``E @ v``); the mask may have gaps. Raises ``ValueError`` if the leg's real length
+    differs across the stack, since a closing vector or an open axis needs one length.
+    """
+    counts = np.asarray(end_mask).sum(axis=-1)
+    if counts.size and not np.all(counts == counts.flat[0]):
+        raise ValueError('the %s boundary leg has different real lengths across the stack (%s); a closing '
+                         'vector or an open leg needs one length' % (side, sorted(set(counts.flat))))
+    k = int(counts.flat[0]) if counts.size else 0
+    rank_of_slot = np.cumsum(end_mask, axis=-1) - 1                       # C+(r,): j for the j-th real slot
+    E = (np.arange(k)[:, None] == rank_of_slot[..., None, :]) & end_mask[..., None, :]
+    return E.astype(float)
+
+
+def ut3_boundary_vector(
+        boundary: typ.Union[NDArray, None, typ.Literal['ones']],  # a boundary argument; an array has shape (k,) or C+(k,)
+        end_mask: NDArray,                                        # HOST bool, shape=C+(r,): the leg's end mask
+        side:     typ.Literal['left', 'right'],                   # which end
+        like:     NDArray,                                        # a supercore: gives the dtype and numpy or jax
+) -> typ.Optional[NDArray]:  # the closing vector at the padded slots, shape=C+(r,), zero off the real slots; None if open
+    """A uniform leg's closing vector, scattered into its padded slots; ``None`` if the leg is open.
+
+    ``'ones'`` gives the mask itself (ones on the real slots). An array has the leg's real length ``k`` (the
+    number of real slots of the end mask) and is placed in the real slots in order. A wrong length raises
+    ``ValueError``; numpy or jax is inferred from ``like`` and the array. See :doc:`/boundary_legs`.
+    """
+    if boundary is None:
+        return None
+    if isinstance(boundary, str):
+        tt_operations.tt_boundary_is_open(boundary)                      # raises on a string other than 'ones'
+        return np.asarray(end_mask).astype(like.dtype)
+    tt_operations.tt_boundary_is_open(boundary)                          # raises on a wrong type
+    E_Ckr = ut3_end_slots(end_mask, side)
+    stack_shape, k = E_Ckr.shape[:-2], E_Ckr.shape[-2]
+    if boundary.shape not in ((k,), stack_shape + (k,)):
+        raise ValueError('the %s boundary vector has shape %s; the leg has %d real slots, so it needs shape '
+                         '(%d,) or stack_shape + (%d,) = %s'
+                         % (side, boundary.shape, k, k, k, stack_shape + (k,)))
+    xnp, _, _ = get_backend(False, tree_contains_jax((like, boundary)))
+    b_Ck = xnp.broadcast_to(boundary, stack_shape + (k,))
+    return contractions.contract('Ck,Ckr->Cr', b_Ck, E_Ckr.astype(like.dtype))

@@ -438,13 +438,13 @@ print([G.shape for G in tt_again])
 ```
 
 ```text
-[1 3 2 1] True
-[(1, 10, 3), (3, 11, 2), (2, 12, 1)]
+[2 3 2 4] True
+[(2, 10, 3), (3, 11, 2), (2, 12, 4)]
 ```
 
-`t3_to_ut3` made the boundary ranks 1 on the way in. They grow again under addition
+`t3_to_ut3` keeps the boundary ranks, here 2 and 4. They grow under addition
 ([arithmetic](arithmetic.md#uniform-supercores)), and
-[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) brings them back:
+[`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) brings them to 1:
 
 ```python
 y = ut3_linalg.ut3_add(x, x)
@@ -454,7 +454,7 @@ print(y[3][1].sum(-1), np.allclose(ut3_conversions.ut3_to_dense(y), 2 * T))
 ```
 
 ```text
-[2 6 4 2]
+[4 6 4 8]
 [1 6 4 1] True
 ```
 
@@ -469,7 +469,7 @@ print(np.allclose(np.einsum('...aib,...bjc,...ckd->...ijk', *tts), ut3_conversio
 ```
 
 ```text
-[(2, 1, 10, 3), (2, 3, 11, 2), (2, 2, 12, 1)]
+[(2, 2, 10, 3), (2, 3, 11, 2), (2, 2, 12, 4)]
 True
 ```
 

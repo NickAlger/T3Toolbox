@@ -107,14 +107,17 @@ def _tt_left_sweep_pad_masks(
     rows = kron(recurrence bond ``j``, mid ``j``), cols = the ORIGINAL bond ``j+1`` mask, out =
     recurrence bond ``j+1`` (zeroing the don't-care completion columns keeps the pushed chain
     bitwise-clean for the next step's pad-safe SVD). For the RIGHT sweep pass everything reversed
-    along the mode axis (``[::-1]``) -- the executed scan runs on the reversed chain. HOST numpy."""
+    along the mode axis (``[::-1]``) -- the executed scan runs on the reversed chain. HOST numpy.
+
+    The sweep does not re-base its first bond (the boundary leg it starts from), so step 0 reads that
+    bond's own mask, which may have gaps; the bonds it re-bases come out as prefixes."""
     d = mid_masks.shape[0]
     if d <= 1:
         return None
     r = bond_masks.shape[-1]
     rows, cols, outs = [], [], []
     for j in range(d - 1):
-        lm = prefix_mask(new_bond_ranks[j], r)
+        lm = bond_masks[0] if j == 0 else prefix_mask(new_bond_ranks[j], r)
         kron2 = lm[..., :, None] & mid_masks[j][..., None, :]
         rows.append(kron2.reshape(kron2.shape[:-2] + (-1,)))
         cols.append(bond_masks[j + 1])
@@ -232,6 +235,18 @@ def ut3_up_orthogonalize_tt_cores(data: UT3Data) -> UT3Data:
     return new_tk, new_tt, shape, (new_tkm, ttm)
 
 
+def _rebased_bond_masks(
+        bond_masks:     NDArray,  # HOST bool, (d+1,)+stack+(r,): the input TT bond masks
+        new_bond_ranks: NDArray,  # HOST int,  (d+1,)+stack: the sweep's bond recurrence
+        r:              int,      # the padded width
+) -> NDArray:                     # HOST bool, (d+1,)+stack+(r,)
+    """The TT bond masks after a left or right sweep: the interior bonds are re-based by the sweep's SVDs, so
+    their real slots are a prefix; the two boundary legs are not, so they keep their masks, gaps included."""
+    new = prefix_mask(new_bond_ranks, r)
+    new[0], new[-1] = bond_masks[0], bond_masks[-1]
+    return new
+
+
 def ut3_left_orthogonalize_tt_cores(data: UT3Data) -> UT3Data:
     """Left-orthogonalize the TT cores (shared polymorphic sweep). Bond ranks: L->R recurrence."""
     use_jax = tree_contains_jax(data[:2])
@@ -241,7 +256,7 @@ def ut3_left_orthogonalize_tt_cores(data: UT3Data) -> UT3Data:
     tkm, ttm = data[3]                              # HOST bool rank masks
     new_tt_ranks = _left_orthogonalized_tt_ranks(ttm.sum(axis=-1), tkm.sum(axis=-1))
     new_tt = orth.tt_left_orthogonalize(mtt, pad_masks=_tt_left_sweep_pad_masks(ttm, tkm, new_tt_ranks))
-    new_ttm = prefix_mask(new_tt_ranks, new_tt.shape[-1])
+    new_ttm = _rebased_bond_masks(ttm, new_tt_ranks, new_tt.shape[-1])
     return mtk, new_tt, data[2], (tkm, new_ttm)
 
 
@@ -256,5 +271,5 @@ def ut3_right_orthogonalize_tt_cores(data: UT3Data) -> UT3Data:
     new_tt = orth.tt_right_orthogonalize(                      # executed as a LEFT sweep on the
         mtt, pad_masks=_tt_left_sweep_pad_masks(               # reversed chain -> reversed masks
             ttm[::-1], tkm[::-1], new_tt_ranks[::-1]))
-    new_ttm = prefix_mask(new_tt_ranks, new_tt.shape[-1])
+    new_ttm = _rebased_bond_masks(ttm, new_tt_ranks, new_tt.shape[-1])
     return mtk, new_tt, data[2], (tkm, new_ttm)

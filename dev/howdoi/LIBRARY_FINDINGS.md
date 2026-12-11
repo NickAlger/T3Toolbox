@@ -41,6 +41,10 @@ Both reproduce on the released library (`main`, 2026.5.0) and on the refactor he
 the writer of `docs/howdoi/checking.md`, reproduced independently by its critic, and reproduced a
 third time by hand. Neither raises or warns.
 
+_Both A and B are fixed (2026-12-12, slice 2b of `dev/simplification/design/PLAN.html`): the uniform orthogonalization
+keeps its input end masks and the uniform norm closes the legs before orthogonalizing. Checked on A's input: `norm()`
+now equals the dense norm. The pages' squash-first advice was removed in the same change._
+
 A. **`UT3Tangent.to_ut3()` returns a uniform T3 whose default `norm()` is 0.** With
    `ux = UniformTuckerTensorTrain.from_t3(TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))`,
    `u = UNIFORM_MANIFOLD.randn(UNIFORM_MANIFOLD.frame(ux))`, `t = u.to_ut3()`:

@@ -19,14 +19,13 @@ original exactly. Two T3s with boundary TT ranks 1 join into their
 
 | To do | [Frontend](#tucker-tensor-trains) | [Ragged backend](#ragged-cores) | [Uniform backend](#uniform-supercores) |
 |---|---|---|---|
-| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment), ragged only | [`t3_segment(x, a, b)`](#t3toolbox.backend.algebra.t3_operations.t3_segment) | `(x[0][a:b], x[1][a:b], x[2][a:b], (x[3][0][a:b], x[3][1][a:b + 1]))`, for `0 <= a < b <= d` |
-| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate), ragged only | [`t3_concatenate([x, y])`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate) | concatenate the supercores ([how](#uniform-supercores)) |
+| Take modes `a` to `b - 1` | [`x.segment(a, b)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment) | [`t3_segment(x, a, b)`](#t3toolbox.backend.algebra.t3_operations.t3_segment) | [`ut3_segment(x, a, b)`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment) |
+| Join end to end | [`TuckerTensorTrain.concatenate([x, y])`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.concatenate) | [`t3_concatenate([x, y])`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate) | [`ut3_concatenate([x, y])`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate) |
 | Reverse the mode order | [`x.reverse()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.reverse) | `(x[0][::-1], `[`tt_reverse(x[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ut3_reverse(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse) |
 | Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) |
 
-On a uniform T3 the frontend has `reverse` and `squash_tails`; to take a segment or join, convert
-an unstacked one [with `to_t3`](#uniform-tucker-tensor-trains), or slice the supercores, which
-also works on a stack. The library has no function to permute the modes, insert or fix a mode, or
+On a uniform T3 the frontend has `segment`, `concatenate`, `reverse` and `squash_tails`
+([Uniform Tucker tensor trains](#uniform-tucker-tensor-trains)). The library has no function to permute the modes, insert or fix a mode, or
 take some of the indices of a mode; [Other changes to the modes](#other-changes-to-the-modes) shows
 how to do each.
 
@@ -274,35 +273,30 @@ stack shapes differ
 
 Complete program: [modes_uniform.py](../../examples/howdoi/modes_uniform.py)
 
-A uniform T3 has [`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse)
-and [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails),
-but no `segment` or `concatenate`. For an unstacked one, go through
-[`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3) and
-[`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3), with
-`squash_tails=False` so that `from_t3` keeps the open bonds
-([Boundary TT ranks](ragged_uniform.md#boundary-tt-ranks)). For a stacked one, wrap the
-[backend slice](#uniform-supercores) of its `.data`:
+A uniform T3 has [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment),
+[`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate),
+[`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse)
+and [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails), on a
+stack too. A segment keeps the padded sizes; a join pads the pieces to common sizes, and the masks at each
+seam must agree slot by slot ([Boundary legs](../boundary_legs.md#the-uniform-layer)):
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.uniform_tucker_tensor_train import UT3Masks
-
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 X = x.to_dense()
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 print(np.allclose(ux.reverse().to_dense(), X.transpose(2, 1, 0)))
 
-us = t3t.UniformTuckerTensorTrain.from_t3(ux.to_t3().segment(1, 3), squash_tails=False)
+us = ux.segment(1, 3)
 print(us.tt_ranks)
-w = t3t.TuckerTensorTrain.concatenate([x.segment(0, 1), us.to_t3()])
-print(w.allclose(x))
+w = t3t.UniformTuckerTensorTrain.concatenate([ux.segment(0, 1), us])
+print(w.allclose(ux))
 
 uxs = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,)))
-tk, tt, shape, (tkm, ttm) = uxs.data
-uss = t3t.UniformTuckerTensorTrain(tk[1:3], tt[1:3], shape[1:3], UT3Masks(tkm[1:3], ttm[1:4]))
+uss = uxs.segment(1, 3)
 print(uss.stack_shape, uss.tt_ranks[:, 0])
 ```
 
@@ -490,11 +484,9 @@ print(z[2], np.allclose(ut3_to_dense(z), np.einsum('sijk,slm->sijklm', X, Y)))
 (10, 11, 12, 9, 12) True
 ```
 
-An unstacked uniform T3 can also go through the ragged functions:
-[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3), then `t3_segment` or
-`t3_concatenate`, then [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) with
-`squash_tails=False` to keep open bonds. On a stack, `ut3_to_t3` returns a nested tuple of T3s,
-one per element.
+[`ut3_segment`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment) and
+[`ut3_concatenate`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate) do the same with the
+checks: a join pads the pieces to common sizes and raises when the masks at a seam differ.
 
 ## Backend: tangent vectors
 
@@ -599,9 +591,11 @@ Everything used on this page.
 [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
 [`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
 [`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3),
+[`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment),
+[`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate),
 [`reverse`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.reverse),
 [`squash_tails`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.squash_tails),
-[`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
+[`allclose`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.allclose)
 
 Weights: [`T3Weights.reverse`](#t3toolbox.tucker_tensor_train.T3Weights.reverse),
 [`T3FrameWeights.reverse`](#t3toolbox.frame_variations_format.T3FrameWeights.reverse)
@@ -638,11 +632,12 @@ Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 
 Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_reverse`](#t3toolbox.backend.algebra.ut3_operations.ut3_reverse),
+[`ut3_segment`](#t3toolbox.backend.algebra.ut3_operations.ut3_segment),
+[`ut3_concatenate`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate),
 [`ut3_squash_tails`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails),
 [`ut3_pad_ranks`](#t3toolbox.backend.algebra.ut3_operations.ut3_pad_ranks).
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
-[`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
-[`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3).
+[`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_frame_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse),
 [`ufv_variations_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_variations_reverse).

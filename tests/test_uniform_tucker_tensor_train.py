@@ -100,9 +100,9 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                 self.assertLessEqual(relerr(ux.reverse().to_dense(), np.transpose(x.to_dense(), perm)), TOL)
 
     def test_squash_tails_preserves_tensor(self):
-        # use squash_tails=False on conversion so the boundary bonds are nontrivial, then squash
+        # from_t3 keeps the boundary bonds, so they are nontrivial here; then squash
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 2), (2, 3, 2, 2), stack_shape=(2,))
-        ux = ut3.UniformTuckerTensorTrain.from_t3(x, squash_tails=False)
+        ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         squashed = ux.squash_tails()
         self.assertLessEqual(relerr(squashed.to_dense(), x.to_dense()), TOL)
         # boundary TT ranks are now 1
@@ -623,7 +623,7 @@ class TestPaddedSizesBelowRanks(unittest.TestCase):
                     for where, convert in self.converters.items():
                         with self.subTest(stack=ss, squash_tails=squash, size=size, where=where):
                             with self.assertRaisesRegex(ValueError, 'is too small.*>=.* t3svd'):
-                                convert(x, squash_tails=squash, **size)
+                                convert(x.squash_tails() if squash else x, **size)
 
     def test_sizes_at_or_above_keep_the_tensor(self):
         for ss in [(), (2,)]:
@@ -632,7 +632,7 @@ class TestPaddedSizesBelowRanks(unittest.TestCase):
                 for extra in [0, 2]:
                     with self.subTest(stack=ss, squash_tails=squash, extra=extra):
                         ux = ut3.UniformTuckerTensorTrain.from_t3(
-                            x, N=8 + extra, n=5 + extra, r=max(ttr) + extra, squash_tails=squash)
+                            x.squash_tails() if squash else x, N=8 + extra, n=5 + extra, r=max(ttr) + extra)
                         self.assertTrue(np.allclose(ux.to_dense(), x.to_dense()))
                         ones = np.ones(ss, dtype=int)
                         np.testing.assert_array_equal(ux.tucker_ranks, np.stack([k * ones for k in self.TR]))
@@ -648,14 +648,14 @@ class TestUniformGarbageAndDegenerate(unittest.TestCase):
 
     def test_squash_and_arithmetic_are_garbage_robust(self):
         # ut3_squash_tails used to sum the UNMASKED boundary bonds, so garbage in a padded boundary-bond
-        # slot changed the tensor -- through squash_tails, +, -, and sum_stack (all squash).
+        # slot changed the tensor -- through squash_tails, and through +, -, and sum_stack when they squashed.
         for shape, tr, ttr in STRUCTURES + [((5, 6, 7), (3, 4, 2), (2, 3, 2, 2))]:   # incl. unsquashed tails
             for ss in STACK_SHAPES:
                 with self.subTest(shape=shape, tt=ttr, stack=ss):
                     x = t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=ss)
                     y = t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=ss)
-                    ux = _corrupt(ut3.UniformTuckerTensorTrain.from_t3(x, squash_tails=False))
-                    uy = _corrupt(ut3.UniformTuckerTensorTrain.from_t3(y, squash_tails=False))
+                    ux = _corrupt(ut3.UniformTuckerTensorTrain.from_t3(x))
+                    uy = _corrupt(ut3.UniformTuckerTensorTrain.from_t3(y))
                     xd, yd = x.to_dense(), y.to_dense()
                     self.assertLessEqual(relerr(ux.squash_tails().to_dense(), xd), TOL)
                     self.assertLessEqual(relerr((ux + uy).to_dense(), xd + yd), TOL)
@@ -673,8 +673,8 @@ class TestUniformGarbageAndDegenerate(unittest.TestCase):
             with self.subTest(tt=ttr, stack=ss):
                 x = t3.TuckerTensorTrain.randn((7,), (3,), ttr, stack_shape=ss)
                 y = t3.TuckerTensorTrain.randn((7,), (3,), ttr, stack_shape=ss)
-                ux = ut3.UniformTuckerTensorTrain.from_t3(x, squash_tails=False)
-                uy = ut3.UniformTuckerTensorTrain.from_t3(y, squash_tails=False)
+                ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+                uy = ut3.UniformTuckerTensorTrain.from_t3(y)
                 xd, yd = x.to_dense(), y.to_dense()
                 self.assertLessEqual(relerr(ux.squash_tails().to_dense(), xd), TOL)
                 self.assertLessEqual(relerr((ux + uy).to_dense(), xd + yd), TOL)
@@ -839,8 +839,8 @@ class TestExactOutputMasks(unittest.TestCase):
                     self.assertLessEqual(relerr(a.apply_masks().to_dense(), a.to_dense()), TOL)
 
     def test_add_masks_exact_concatenation(self):
-        # + concatenates the edge masks (interior), boundary bonds -> [True, False, ...] (rank 1); the
-        # result may be GAPPY (working form) -- to_t3 must still be exact and t3svd re-canonicalizes.
+        # + concatenates the edge masks, the boundary bonds included; the result may be GAPPY (working
+        # form) -- to_t3 must still be exact and t3svd re-canonicalizes.
         for ss, fp in _CONFIGS:
             with self.subTest(ss=ss, fp=fp):
                 x, ux = self._pair(ss, fp)
@@ -849,8 +849,6 @@ class TestExactOutputMasks(unittest.TestCase):
                 self.assertLessEqual(relerr(s.to_dense(), sr.to_dense()), TOL)
                 tkm_e = np.concatenate([ux.masks.data[0], uy.masks.data[0]], axis=-1)
                 ttm_e = np.concatenate([ux.masks.data[1], uy.masks.data[1]], axis=-1)
-                b = np.zeros_like(ttm_e[0]); b[..., 0] = True
-                ttm_e[0] = b; ttm_e[-1] = b
                 self.assertTrue(np.array_equal(s.masks.data[0], tkm_e))
                 self.assertTrue(np.array_equal(s.masks.data[1], ttm_e))
                 self.assertLessEqual(relerr(s.to_t3().to_dense() if not ss else
@@ -867,7 +865,7 @@ class TestExactOutputMasks(unittest.TestCase):
         for ss, fp in [c for c in _CONFIGS if c[0]]:
             with self.subTest(ss=ss, fp=fp):
                 x, ux = self._pair(ss, fp)
-                u, r = ux.sum_stack(), x.sum_stack().squash_tails()   # the uniform sum_stack squashes
+                u, r = ux.sum_stack(), x.sum_stack()
                 self.assertLessEqual(relerr(u.to_dense(), r.to_dense()), TOL)
                 self.assertEqual(tuple(u.masks.data[0].sum(-1).tolist()), tuple(r.tucker_ranks))
                 self.assertEqual(tuple(u.masks.data[1].sum(-1).tolist()), tuple(r.tt_ranks))

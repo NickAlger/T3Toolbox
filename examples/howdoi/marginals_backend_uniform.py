@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/marginals.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, utv_operations
 from t3toolbox.backend.sampling import ut3_sampling
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
@@ -46,5 +46,4 @@ print(np.isclose(ut3_sampling.ut3_full_sum(utv_operations.utv_to_ut3(frame, u)),
 
 integral = np.einsum('ijk,i,j,k->', U, *ws)
 t = utv_operations.utv_to_ut3(frame, u)
-print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))  # wrong: not squashed
-print(np.isclose(ut3_linalg.ut3_inner(ut3_operations.ut3_squash_tails(t), W), integral))
+print(np.isclose(ut3_linalg.ut3_inner(t, W), integral))

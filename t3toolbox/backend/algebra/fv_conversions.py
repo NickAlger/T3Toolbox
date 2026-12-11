@@ -167,6 +167,8 @@ def t3_orthogonal_representations(
     '''Construct frame-variation representations of TuckerTensorTrain with orthogonal frame.
 
     A sweeping orthogonalization: the Tucker cores down, a left sweep, a right sweep, then the up cores.
+    With ``already_left_orthogonal=True`` and ``squash_tails``, a left leg wider than 1 raises ``ValueError``:
+    squashing it would void the left-orthogonality of the first core.
     '''
     is_uniform = is_ndarray(x[0])
 
@@ -181,6 +183,12 @@ def t3_orthogonal_representations(
         down_orthogonalize_tucker_cores = ragged_orth.t3_down_orthogonalize_tucker_cores
         up_orthogonalize_tt_cores = ragged_orth.t3_up_orthogonalize_tt_cores
 
+    if already_left_orthogonal and squash_tails and len(x[0]) > 1:   # the first core is claimed left-orthogonal
+        left_size = (x[1][0].shape[-3] if uniform_masks is None
+                     else int(np.asarray(uniform_masks[2][0]).sum(axis=-1).max(initial=0)))
+        tt_operations.tt_require_open_or_size_one('ones', left_size, 'left',
+                                                  'orthogonal_representations(already_left_orthogonal=True)',
+                                                  open_hint='squash_tails=False')
     if squash_tails:
         # tt_squash_tails is polymorphic over the representation (ragged core tuple / supercore)
         x = (x[0], tt_operations.tt_squash_tails(x[1]))

@@ -438,7 +438,7 @@ class TestUniformInnerProductTwoHole(unittest.TestCase):
                     if n == 1 and not K and len(structs[0][0]) > 1:      # negative control: the mask matters
                         bare = t3la.t3_inner_product_corewise_hessian_from_sweep(
                             ut3mask.ut3_apply_masks(Z), ut3mask.ut3_apply_masks(TH), D,
-                            ut3la.ut3_precompute_inner_product_sweep(Z, TH))
+                            ut3la.ut3_precompute_inner_product_sweep(Z, TH)[2])   # the kernel's sweep
                         masked = ut3mask.ut3_apply_masks(bare + TH[2:])
                         self.assertFalse(np.allclose(masked[1], out[1]), 'an unmasked direction went unnoticed')
 
