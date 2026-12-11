@@ -516,3 +516,8 @@ The maintainer read the final plan and accepted the calls made on his behalf (20
 arc, at his request: an audit of whether `allclose` is used consistently across the library, since elsewhere it may
 compare arrays where it should compare what they represent.
 
+Building began on 2026-12-11 on the maintainer's word, slice by slice, with a commit and push after each. One
+instruction for the whole build: a reviewer assesses newly written documentation with the docstring guidelines and
+its own judgement only. The arc is the test of the guidelines, and extra guidance to the reviewer (the plan had
+listed four failures seen in the trial runs) would hide where the guidelines fall short.
+
