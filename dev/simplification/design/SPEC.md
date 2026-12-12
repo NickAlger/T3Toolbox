@@ -242,7 +242,7 @@ vector through `to_t3`, which asks nothing of the vector's frame.
 | orthonormal frame: every core of every store (section 2) | numerical | the coordinate metric, the Riesz map, `gauged`. The exemption of the two end slots goes |
 | each boundary leg open or of size 1 | structural | the functions of section 4.1 |
 | gauged coordinates | numerical | nothing in the frontend (`inner` and `pair` gauge); a caveat of the bare `coordinate_dot` |
-| the vector's frame is the point's | numerical, with a structural part | `retract`; the shared `riesz`, `project_ambient`, `transport` |
+| the vector's frame is the point's | numerical, with a structural part | `retract`; the shared `riesz`, `project_tied` (a transport's vector is at the old point by definition) |
 | tied Tucker factors | numerical | the shared geometry |
 | minimal ranks | caveat | what a result means |
 

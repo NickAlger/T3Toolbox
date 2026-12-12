@@ -288,3 +288,64 @@ makes them fail loudly, which is the safeguard.
 - `fv_padded_centers` and `ufv_padded_centers` follow the guidelines well: what is computed first, what must hold,
   a doctest of the defining identity. The uniform doctest needs seven imports for a near-internal function;
   tolerable, and writing it caught a layout question (reviewer, step 3b).
+
+## Step 5a-R: the ragged frontend nouns and the ragged manifold geometry (2026-12-12/13)
+
+**For the changelog** (ragged frontend):
+
+- New `T3BasePoint(frame, centers)`, `T3Cotangent(frame, coordinates)`. `T3Variations` is gone: coordinates are plain
+  arrays `(V, H)`. `T3Tangent` lives in `frame_variations_format` (still re-exported from `manifold` for now).
+- `T3Frame`: `variation_shapes` → `coordinate_shapes`; `allclose` compares the cores; gone: `to_t3`, `to_dense`,
+  `orthogonalize`, `from_t3`, `consistency_residual`, `is_consistent`, `padded` (on `T3BasePoint`). The transposes
+  `probe_transpose`, `apply_transpose`, `entries_transpose` are methods of the frame and return a `T3Cotangent`.
+- `T3Tangent`: `to_t3()` without `include_shift` (`(x.as_tangent() + v).to_t3()`); `gauged()`; `gauge_residual`,
+  `is_gauged` without a recorded scale; `coordinate_dot`, `coordinate_norm` for `corewise_inner`, `corewise_norm`;
+  `allclose` compares the vectors; `corewise_equal` gone; the delegating copies of frame members gone.
+- `MANIFOLD`: `base_point(x)` for `frame(x)`; `riesz(g)` for `project`; `T3Tangent.gauged()` for `project_oblique`;
+  `retract(x, v)`; `inner` and `norm` gauge their operands and no longer raise on ungauged input;
+  `randn(frame, …, entrywise=False)`; `randn_like` and `random_orthogonal` gone.
+- `shared(MANIFOLD, s)` is a `SharedManifoldGeometry`: its members take the base point; new `project_tied`.
+- `t3_orthogonal_representations(x)` returns a `T3BasePoint`; `t3svd_orthogonal_representations` a pair
+  `(T3BasePoint, T3Weights)`; `fv_aligned_padded_frame` a pair `(T3BasePoint, movements)`. A given start for a fit
+  (`start_frame=`, `local_model(frame=)`) is a `T3BasePoint`.
+- A fit with a given start returns the same tensor in another gauge than before (raw cores differ by 30 to 55%;
+  losses agree to 2e-14): the centers are now passed exactly where they were read back out of the frame.
+- Frontend re-exports gone: `fv_to_t3`, `check_fv_pair`, `check_fw_pair`, `fv_absorb_weights`.
+
+**Checks:** a reviewer's own dense reference (the tangent space as the image of the frame map, the gauge directions
+as its null space, the gauged subspace from the gauge conditions, the tied space from a tied parametrization) agrees
+with every typed operation to 1e-14 over 14 unshared and 6 shared configurations; sampled covariances of `randn`
+match the dense projectors within Monte Carlo noise; frontend fits are bitwise equal to before, ragged and uniform.
+
+**Decisions the specification did not settle** (for the final report's table):
+
+| Call | Alternative |
+|---|---|
+| `T3Tangent` and `T3Cotangent` share one private base class holding `frame`, `coordinates` and their common members (about 225 lines were written out twice) | two independent classes; shared plain functions |
+| `normalized()` divides by the vector's norm (the coordinate norm of the gauged coordinates) | drop it: `v / MANIFOLD.norm(v)`; or keep dividing by the bare coordinate norm |
+| `pair(v)` requires the `K` stacks of covector and vector to match exactly | broadcast one gradient against a stack of directions |
+| `MANIFOLD.retract` checks only that the vector's frame is the point's, not orthonormality | |
+| The four shared members that take a base point check that it is tied | |
+
+**For the naming slice (10), from the review:** the keyword `stack_shape` on `randn` and `zeros` means `K`, while a
+tangent's `.stack_shape` is `K + C` and `from_vector` calls `K` `tangent_stack_shape`: a user passing `v.stack_shape`
+gets `K + C + C`; `tangent_stack_shape` is the consistent keyword. `local_model(frame=)` and `newton_cg(start_frame=)`
+take a base point under a keyword that says "frame". `shared_manifold()` (115 uses) and the `T3Tangent` re-export from
+`manifold` (309 uses) go with the uniform wrapper and the rename.
+
+**Process fault found here.** The per-step gate (`affected`) chooses tests by the functions they execute, so it
+missed tests that scan source text (`test_contractions_interpreter`: two `contract` call sites from slice 2b lacked
+a group-split supplement and 17 subscripts were not frozen) and the how-do-I guard is not part of it (the
+`orthogonalize` page broke with slice 2b's raise on `assume_orthogonal`). From this step on, each step ends with the
+source-scanning tests, the how-do-I guard and the quickstart doctests as well; this step ends with the full suite.
+
+**Docstring guidelines, observations:**
+
+- "The most useful example checks the defining identity" produced examples that end in
+  `bool(np.isclose(...))` → `True` almost everywhere, and none shows what a call returns. The guideline could ask
+  for one printed result beside the identity check (reviewer, step 5a-R).
+- The class docstring of `T3Frame` was written for the target design ("each core is an isometry", "holds no
+  point"), not for the library as it is at this step: "describes the library as it is today" needs saying to an
+  implementer working from a specification of the future.
+- Every docstring still has an `Examples` heading (third reviewer to note it).
+- The diagrams help, most of all the two slot diagrams of `T3Frame` (reviewer).
