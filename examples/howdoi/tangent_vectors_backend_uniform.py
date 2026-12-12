@@ -19,7 +19,7 @@ X, Y = ut3_to_dense(x), ut3_to_dense(y)
 
 frame, v = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
-point = (frame[0], frame[3], frame[4], (frame[5][0], frame[5][3]))  # down and right supercores
+point = ufv_operations.ufv_point_cores(frame, v[:2])  # the point, from its centers (the first two of v)
 print(np.allclose(ut3_to_dense(point), X))
 print(ufv_operations.ufv_variation_shapes(frame))
 

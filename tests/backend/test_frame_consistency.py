@@ -85,11 +85,13 @@ def dense_centers_residual(frame, centers, n_stack):
 
 
 # ---------------------------------------------------------------------------------- fixtures
-def library_frame(struct, C=(), squash_tails=True, scale=1.0, dtype=np.float64):
-    """A frame and its centers as the library's orthogonalization returns them, the tensor scaled by ``scale``."""
+def library_frame(struct, C=(), closed=True, scale=1.0, dtype=np.float64):
+    """A frame and its centers as the library's orthogonalization returns them, the tensor scaled by ``scale``; its
+    boundary legs closed with ones, or open."""
     tucker_cores, tt_cores = t3_constructors.t3_corewise_randn(*struct, stack_shape=C)
     tucker_cores = (scale * tucker_cores[0],) + tuple(tucker_cores[1:])
-    frame, centers = fv_conversions.t3_orthogonal_representations((tucker_cores, tt_cores), squash_tails=squash_tails)
+    frame, centers = fv_conversions.t3_orthogonal_representations(
+        (tucker_cores, tt_cores), **({} if closed else dict(left_boundary=None, right_boundary=None)))
     cast = lambda families: tuple(tuple(np.asarray(core, dtype=dtype) for core in family) for family in families)
     return cast(frame), cast(centers)
 
@@ -118,14 +120,14 @@ class TestRaggedCentersResidual(unittest.TestCase):
         residual is the largest of the dense mismatches over the sites and the families given."""
         for struct in _STRUCTS:
             for C in _STACKS:
-                for squash_tails in (True, False):
-                    frame, centers = library_frame(struct, C, squash_tails)
+                for closed in (True, False):
+                    frame, centers = library_frame(struct, C, closed)
                     hand_frame, hand_centers = random_like(frame, self.rng), random_like(centers, self.rng)
                     d = len(struct[0])
                     for name, args in (('both', (hand_frame, hand_centers)),
                                        ('Hc alone', (hand_frame, (None, hand_centers[1]))),
                                        ('library frame', (frame, hand_centers))):
-                        with self.subTest(struct=struct, C=C, squash_tails=squash_tails, case=name):
+                        with self.subTest(struct=struct, C=C, closed=closed, case=name):
                             residual = fvo.fv_centers_consistency_residual(*args)
                             self.assertEqual(residual.shape, C)
                             expected = dense_centers_residual(*args, len(C))
@@ -140,9 +142,9 @@ class TestRaggedCentersResidual(unittest.TestCase):
         at every site and in both families: by the dense definition, and by the checker."""
         for struct in _STRUCTS:
             for C in _STACKS:
-                for squash_tails in (True, False):
-                    with self.subTest(struct=struct, C=C, squash_tails=squash_tails):
-                        frame, centers = library_frame(struct, C, squash_tails)
+                for closed in (True, False):
+                    with self.subTest(struct=struct, C=C, closed=closed):
+                        frame, centers = library_frame(struct, C, closed)
                         self.assertLess(float(np.max(dense_centers_residual(frame, centers, len(C)))), 1e-12)
                         self.assertLess(float(np.max(fvo.fv_centers_consistency_residual(frame, centers))), 1e-12)
 
@@ -238,7 +240,7 @@ class TestNormsThatDoNotOverflow(unittest.TestCase):
 
     def _frames(self, scale, C=()):
         frame, centers = library_frame(self._STRUCT, C, scale=scale, dtype=np.float32)
-        norm = np.linalg.norm(np.asarray(frame[3][0], dtype=np.float64).reshape(C + (-1,)), axis=-1)
+        norm = np.linalg.norm(np.asarray(centers[1][-1], dtype=np.float64).reshape(C + (-1,)), axis=-1)   # ||Hc[d-1]|| = ||x||
         return frame, centers, norm
 
     def test_a_consistent_float32_frame_of_norm_1e20_passes(self):

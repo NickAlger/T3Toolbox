@@ -284,26 +284,23 @@ def ufv_frame_orthogonality_residual(data):  # UT3Frame .data -> max orthogonali
     require its Gram == ``diag(outgoing_mask)`` -- the masked-Gram pattern, over the four senses (down ``D``,
     up ``U``, left ``L``, right ``R``), with the correct outgoing mask per sense (left core ``i`` ->
     ``frame_left_mask[i+1]``). The uniform analog of
-    :py:func:`fv_operations.fv_frame_orthogonality_residual`; the per-element oracle is the ragged
-    one via ``to_t3frame``. The boundary left/right cores are remainders and are not checked (so left
-    checks cores ``0..d-2``, right checks ``1..d-1``)."""
+    :py:func:`fv_operations.fv_frame_orthogonality_residual`, every core of every store; the per-element oracle is
+    the ragged one via ``to_t3frame``."""
     down_sc, up_sc, left_sc, right_sc, shape, (dm, um, lm, rm) = data
     mdown, mup, mleft, mright = ufv_masking.ufv_apply_frame_masks(data)   # zero the padding (mask-once)
     use_jax = tree_contains_jax((down_sc, up_sc, left_sc, right_sc))
     xnp, _, _ = get_backend(True, use_jax)
-    d = down_sc.shape[0]
     nD, nU, rL, rR = mdown.shape[-2], mup.shape[-2], mleft.shape[-1], mright.shape[-1]
 
-    def dev(G, mask, n):  # max over the leading core axis + the two gram axes -> keep stack
-        return xnp.max(xnp.abs(G - xnp.eye(n) * mask[..., None, :]), axis=(0, -2, -1))
+    def dev(G, mask, n):  # max over the leading core axis + the two gram axes -> keep stack; an empty core is 0
+        return xnp.max(xnp.abs(G - xnp.eye(n) * mask[..., None, :]), axis=(0, -2, -1), initial=0.0)
 
     devs = [
         dev(xnp.einsum('...io,...jo->...ij', mdown, mdown), dm, nD),      # down: rows orthonormal over mode
         dev(xnp.einsum('...iaj,...ibj->...ab', mup, mup), um, nU),        # up: mode orthonormal over bonds
+        dev(xnp.einsum('...iaj,...iak->...jk', mleft, mleft), lm[1:], rL),      # left: outgoing bonds 1..d
+        dev(xnp.einsum('...iaj,...kaj->...ik', mright, mright), rm[:-1], rR),   # right: incoming bonds 0..d-1
     ]
-    if d > 1:   # interior left/right cores; the boundary core of each is the unchecked remainder
-        devs.append(dev(xnp.einsum('...iaj,...iak->...jk', mleft[:-1], mleft[:-1]), lm[1:-1], rL))   # outgoing edges 1..d-1
-        devs.append(dev(xnp.einsum('...iaj,...kaj->...ik', mright[1:], mright[1:]), rm[1:-1], rR))   # incoming edges 1..d-1
     return xnp.max(xnp.stack(devs), axis=0)   # max over the four senses, keep stack_shape
 
 

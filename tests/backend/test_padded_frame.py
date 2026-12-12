@@ -15,8 +15,9 @@ platform-independently:
   against an independent numpy reference (unshared and shared, two seeds, a single-bond increase, d = 1); another
   seed moves every completion and leaves the old blocks bitwise; the Tucker completion is nested; a stack ``C``
   equals per-element calls; one Tucker array per sharing group.
-- **Validity at resized points.** Orthonormal, both base-point reconstructions ``X_old``, the old block present
-  bitwise with zeros beside it, the carriers zero on every new index.
+- **Validity at resized points.** Every core orthonormal, both chains ``X_old / ||X_old||`` (unit chains at the zero
+  tensor), the old block present bitwise with zeros beside it, the end cores zero on every new index unless the old
+  frame is empty.
 - **The empty frame** is the orthogonal representation of the rank-0 Tucker tensor train.
 - **Structural errors**, each isolated by its message.
 
@@ -26,7 +27,7 @@ T1-T3, the step ``tv_align_padded_frame``, against the dense per-edge reference 
 - **T1.** The new frames (largest principal-angle sine per directed edge) and the movement against the dense update,
   for d = 1, 2, 3, 5, uneven increments, non-minimal ranks, a tangent part 10x the normal part, truncating steps, the
   empty old frame, sharing groups, a stack C, and transported stores (``update`` subsets). Every output is a valid
-  padded frame: orthonormal, the old block bitwise, the carriers and both base-point reconstructions X_old.
+  padded frame: orthonormal, the old block bitwise, the end cores and both chains ``X_old / ||X_old||``.
 - **T2.** Ungauged variations give the same frames; the hint's scale (1e-14 ... 1e14) changes nothing; a float32 step
   is within a small multiple of float32's unit roundoff of the float64 one.
 - **T3.** Degenerate hints (zero, rank one, an information-free increase) give valid frames; the structural
@@ -105,8 +106,8 @@ def seeded_qr(P, S):
 
 def convention_reference(old, tucker, tt, sharing=None, seed=0, pivots=None):
     """The hint-free start rebuilt from the convention's definition (unstacked): each store's new slots are the seeded
-    pinned QR of [the old block embedded | the stream's rows w .. w+k-1]; carriers the old content. ``pivots``, a
-    list, collects every seed pivot."""
+    pinned QR of [the old block embedded | the stream's rows w .. w+k-1]; the end cores the old content, or the
+    unit core from the zero tensor. ``pivots``, a list, collects every seed pivot."""
     down0, up0, left0, right0 = old
     d = len(down0)
     shape = tuple(D.shape[-1] for D in down0)
@@ -140,11 +141,29 @@ def convention_reference(old, tucker, tt, sharing=None, seed=0, pivots=None):
         down.append(np.concatenate([D0, new.T], axis=0))
     pad = lambda A, w: np.pad(A, [(0, t - a) for t, a in zip(w, A.shape)])
     up = [core(up0[i], (rL[i], nU[i], rR[i + 1]), -2, 'up', i) for i in range(d)]
+    def end(old_core, widths):                    # the old content; from the zero tensor, a one in the first entry
+        if old_core.size:
+            return pad(old_core, widths)
+        unit = np.zeros(widths)
+        unit[0, 0, 0] = 1.0
+        return unit
     left = [core(left0[i], (rL[i], nD[i], rL[i + 1]), -1, 'left', i) for i in range(d - 1)]
-    left.append(pad(left0[d - 1], (rL[d - 1], nD[d - 1], rL[d])))
-    right = [pad(right0[0], (rR[0], nD[0], rR[1]))] + [core(right0[i], (rR[i], nD[i], rR[i + 1]), -3, 'right', i)
+    left.append(end(left0[d - 1], (rL[d - 1], nD[d - 1], rL[d])))
+    right = [end(right0[0], (rR[0], nD[0], rR[1]))] + [core(right0[i], (rR[i], nD[i], rR[i + 1]), -3, 'right', i)
                                                        for i in range(1, d)]
     return tuple(down), tuple(up), tuple(left), tuple(right)
+
+
+def assert_chains(test, frame, X_old, tol):
+    """The frame's left and right chains, closed, are ``X_old / ||X_old||``; at ``X_old = 0``, unit tensors."""
+    down, _, left, right = frame
+    nX = np.linalg.norm(X_old)
+    for tt in (left, right):
+        chain = t3c.t3_to_dense((down, tt))
+        if nX > 0:
+            test.assertLessEqual(np.linalg.norm(chain - X_old / nX), tol)
+        else:
+            test.assertLessEqual(abs(float(np.linalg.norm(chain)) - 1.0), tol)
 
 
 def worst_difference(Fa, Fb):
@@ -194,15 +213,14 @@ def inside_count(old, new, axis):
 class PaddedFrameAsserts(unittest.TestCase):
 
     def assert_valid(self, padded, old, expected_shapes, X_old):
-        """A valid padded frame of X_old (unstacked): the target's shapes, orthonormal, both reconstructions
-        X_old, the old block bitwise with zeros beside it, the carriers zero on every new index."""
+        """A valid padded frame of X_old (unstacked): the target's shapes, every core orthonormal, both chains
+        X_old / ||X_old|| (of norm 1 at the zero tensor), the old block bitwise with zeros beside it, the end cores zero
+        on every new index unless the old frame is empty."""
         for got, want in zip(padded, expected_shapes):
             self.assertEqual([g.shape for g in got], [w.shape for w in want])
         self.assertLessEqual(float(fvo.fv_frame_orthogonality_residual(padded)), 1e-14)
         down, up, left, right = padded
-        nX = max(np.linalg.norm(X_old), 1.0)
-        for tt in (left, right):
-            self.assertLessEqual(np.linalg.norm(t3c.t3_to_dense((down, tt)) - X_old), 1e-13 * nX)
+        assert_chains(self, padded, X_old, 1e-13)
         D0, U0, L0, R0 = old
         for i in range(len(down)):                         # the old block, embedded as a copy (structural)
             self.assertTrue(np.array_equal(down[i][:D0[i].shape[0]], D0[i]))
@@ -215,11 +233,13 @@ class PaddedFrameAsserts(unittest.TestCase):
             self.assertTrue(np.all(right[i][:a, :, b:] == 0.0) and np.all(right[i][:a, n:, :b] == 0.0))
             a, m, b = U0[i].shape
             self.assertTrue(np.all(up[i][a:, :m] == 0.0) and np.all(up[i][:a, :m, b:] == 0.0))
-        d = len(down)                                      # the carriers: zero on every new index
-        a, n, b = L0[d - 1].shape
-        self.assertTrue(np.all(left[d - 1][a:] == 0.0) and np.all(left[d - 1][:, n:] == 0.0))
+        d = len(down)                                      # the end cores: zero on every new index, but from the
+        a, n, b = L0[d - 1].shape                          #   empty frame, whose end cores have no outer slot
+        if b:
+            self.assertTrue(np.all(left[d - 1][a:] == 0.0) and np.all(left[d - 1][:, n:] == 0.0))
         a, n, b = R0[0].shape
-        self.assertTrue(np.all(right[0][:, :, b:] == 0.0) and np.all(right[0][:, n:] == 0.0))
+        if a:
+            self.assertTrue(np.all(right[0][:, :, b:] == 0.0) and np.all(right[0][:, n:] == 0.0))
 
 
 class TestZeroTensor(unittest.TestCase):
@@ -498,16 +518,14 @@ class StepAsserts(unittest.TestCase):
 
     def assert_padded(self, F, old, X_old, stores, groups=()):
         """A valid padded frame (unstacked): the stores, orthonormal to 1e-12, the old block bitwise in the leading
-        slots, both base-point reconstructions X_old to 1e-12, one Tucker array per group."""
+        slots, both chains X_old / ||X_old|| to 1e-12 (of norm 1 at the zero tensor), one Tucker array per group."""
         self.assertEqual(stores_of(F), tuple(tuple(int(n) for n in st) for st in stores))
         self.assertLessEqual(float(fvo.fv_frame_orthogonality_residual(F)), 1e-12)
         for new, o in zip(F, old):
             for i in range(len(new)):
                 self.assertTrue(np.array_equal(new[i][tuple(slice(0, n) for n in o[i].shape)], o[i]))
         down, up, left, right = F
-        nX = max(np.linalg.norm(X_old), 1.0)
-        for tt in (left, right):
-            self.assertLessEqual(np.linalg.norm(t3c.t3_to_dense((down, tt)) - X_old), 1e-12 * nX)
+        assert_chains(self, F, X_old, 1e-12)
         for group in groups:
             self.assertTrue(all(down[i] is down[group[0]] for i in group))
 

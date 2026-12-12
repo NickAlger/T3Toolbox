@@ -9,11 +9,11 @@ Everything runs in both layers (ragged, uniform) at ``d = 1, 2, 4`` on three kin
 
 - ``one``: a point with boundary TT ranks 1;
 - ``tails``: a point with boundary TT ranks above 1, through the default path (which squashes the tails);
-- ``tailed_frame``: a frame whose boundary legs are above 1 (``squash_tails=False``).
+- ``tailed_frame``: a frame whose boundary legs are above 1 (``left_boundary=None, right_boundary=None``).
 
 On ``tailed_frame`` the operations that use the metric or the gauge give wrong numbers today; the design makes them
-raise (``dev/simplification/design/SPEC.md`` section 3.7). Those tests state the designed contract and are expected
-failures until slice 4. Wrong answers already recorded in ``dev/simplification/README.md`` ("Wrong answers found along
+raise (``dev/simplification/design/SPEC.md`` section 4.1). Those tests state the designed contract and are expected
+failures until that rule is built. Wrong answers already recorded in ``dev/simplification/README.md`` ("Wrong answers found along
 the way") are expected failures that name their row.
 """
 import unittest
@@ -31,10 +31,6 @@ import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
 
 
-SLICE4 = 'slice 4: on a frame with boundary legs above 1 this gives a wrong number today; the design makes it raise'
-ROW_ORTHREP = 'README wrong answers, row 2: ut3_orthogonal_representations(squash_tails=False) with tails'
-ROW_D1 = 'README wrong answers, row 5: the uniform doubled-rank tangent (to_dense, retract) raises at d = 1'
-ROW_SAME_SPACE = 'README wrong answers, row 13: tangents at x and 2x are refused although the tangent space is one'
 
 # Minimal ranks once the tails are squashed, so that the retraction keeps them all; at d = 1 and d = 2 minimality
 # leaves no room for the ranks to differ from one another.
@@ -95,11 +91,16 @@ class _Anchors:
     def setUp(self):
         np.random.seed(0)
 
+    @property
+    def boundaries(self):
+        """The boundary arguments of the orthogonal representation: open for ``tailed_frame``, else the default."""
+        return dict(left_boundary=None, right_boundary=None) if self.kind == 'tailed_frame' else {}
+
     # -- input, in the layer under test
     def ragged_frame(self, d):
         """``(x, frame, centers)``: the dense point and its ragged orthogonal representation for this kind."""
         x = _point(d, self.kind != 'one')
-        p = bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame')
+        p = bvf.t3_orthogonal_representations(x, **self.boundaries)
         return x.to_dense(), p.frame, p.centers
 
     @staticmethod
@@ -163,9 +164,9 @@ class _Anchors:
     # -- the orthogonal representation of a point
     def orthogonal_representation(self, x):
         if not self.uniform:
-            return bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame').data
+            return bvf.t3_orthogonal_representations(x, **self.boundaries).data
         up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x),
-                                                squash_tails=self.kind != 'tailed_frame').to_t3basepoint()
+                                                **self.boundaries).to_t3basepoint()
         return up.frame, up.centers
 
     def test_orthogonal_representation(self):
@@ -388,7 +389,7 @@ class _TailedFrame(_Anchors):
     def test_inner_product(self):
         self.assert_raises_for_tails(lambda a, b: self.geometry.inner(a, b))
 
-    @unittest.expectedFailure  # slice 4; in the uniform layer also README row 3 (the last slot's pass-through)
+    @unittest.expectedFailure  # slice 4; in the uniform layer also row 3 of the same table (the last slot's pass-through)
     def test_lift(self):
         self.assert_raises_for_tails(lambda a, b: self.lift(a, self.centers))
 
@@ -417,19 +418,16 @@ class TestUniformTails(_Anchors, unittest.TestCase):
 class TestUniformTailedFrame(_TailedFrame, unittest.TestCase):
     uniform = True
 
-    @unittest.expectedFailure  # README row 2
-    def test_orthogonal_representation(self):
-        super().test_orthogonal_representation()
-
 
 # ------------------------------------------------------------------------------------------------ other known wrong answers
 class TestKnownWrongAnswers(unittest.TestCase):
-    """Rows of the README's table of wrong answers not covered above, each stated as the correct behaviour."""
+    """Rows of the table "Wrong answers found along the way" in ``dev/simplification/README.md`` not covered above,
+    each stated as the correct behaviour."""
 
     def setUp(self):
         np.random.seed(0)
 
-    @unittest.expectedFailure  # README row 5
+    @unittest.expectedFailure  # dev/simplification/README.md, "Wrong answers found along the way", row 5
     def test_uniform_doubled_rank_tangent_at_d1(self):
         """At ``d = 1`` the uniform tangent's tensor is ``V_0`` under ``U_0`` plus ``D_0`` under ``H_0``, and its
         retraction at zero is the point, as on the ragged layer."""
@@ -445,7 +443,6 @@ class TestKnownWrongAnswers(unittest.TestCase):
         np.testing.assert_allclose(t3m.MANIFOLD.retract(up, ubv.UT3Tangent.zeros(up.frame)).to_dense(), X,
                                    atol=1e-10)
 
-    @unittest.expectedFailure  # README row 13
     def test_tangents_at_x_and_2x_add(self):
         """``x`` and ``2x`` have one tangent space, so tangents there add, to the sum of their tensors."""
         x = _point(2, tails=False)

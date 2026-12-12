@@ -15,7 +15,7 @@
    ``mu_R_dot[d]`` with the ones of their own end bonds (``rL_d != rR_d`` there).
 4. **The identities** (`TestIdentities`): per element of a stack of two directions, ``<Jp, omega^2 r> = <p, g>``,
    ``<p, JtJp> = Jp_norm_sq`` and ``JtJp`` equal to ``g`` with ``Jp`` held as ``r``, on both call types; the corewise
-   call at ``(D, L)`` against the manifold call. (The multiplier rows of ``mu_tilde`` and ``xi_tilde`` do not hold for
+   call at the point's cores against the manifold call. (The multiplier rows of ``mu_tilde`` and ``xi_tilde`` do not hold for
    apply: ``SAMPLE_VARIABLES.md`` section 8.)
 5. **The start node** (`TestTheStartNode`): ``_deps`` lists a start node; the twin and the corewise rename carry it; a
    held seed is counted for the dtype and read as the start.

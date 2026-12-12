@@ -130,10 +130,12 @@ class UT3Frame(common.ExplicitEquality):
                        T             | r   r   .   r
 
     A mask need not be a prefix, as here, and the masks may differ across the stack ``C``, so the ranks of a stack
-    may vary. The tensors a frame defines, its orthonormality
-    and its slots are those of the ragged frame, element by element: the slots ``V[i]: (nU, N)`` and
-    ``H[i]: (rL, nD, rR)``, real on ``up[i] x shape[i]`` and ``left[i] x down[i] x right[i+1]``. The point with its
-    frame is a :py:class:`UT3BasePoint`; ``to_t3frame`` and ``from_t3frame`` convert to and from the ragged layer.
+    may vary. The tensors a frame defines, its orthonormality (of every core, the end cores ``L[d-1]`` and ``R[0]``
+    included) and its slots are those of the ragged frame, element by element: the slots ``V[i]: (nU, N)`` and
+    ``H[i]: (rL, nD, rR)``, real on ``up[i] x shape[i]`` and ``left[i] x down[i] x right[i+1]``. At each end the two
+    bases may differ in size: ``left[0]`` and ``right[d]`` are the tensor's boundary legs, ``right[0]`` and
+    ``left[d]`` the end cores' outer legs (:doc:`/boundary_legs`). The point with its frame is a
+    :py:class:`UT3BasePoint`; ``to_t3frame`` and ``from_t3frame`` convert to and from the ragged layer.
 
     Examples
     --------
@@ -286,19 +288,22 @@ class UT3Frame(common.ExplicitEquality):
     @ft.cached_property
     def minimal_ranks(self):  # (min_tucker (d,)+C, min_tt (d+1,)+C) -- host int, per stack element
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks, per stack
-        element (the ranks may vary across the stack). Host integers."""
-        return ranks.compute_minimal_ranks(self.shape, self.down_ranks, self.left_ranks)
+        element (the ranks may vary across the stack). Host integers. For a frame whose boundary legs have size 1;
+        ``ValueError`` on a frame of an open tensor with a wider leg."""
+        bvf._require_boundary_legs_of_size_one(self, 'UT3Frame.minimal_ranks', 'is defined')
+        return ranks.compute_minimal_ranks(self.shape, self.down_ranks, bvf._tensor_tt_ranks(self))
 
     @ft.cached_property
     def has_minimal_ranks(self) -> NDArray:  # bool, shape=C
         """True, per stack element, if the frame's ranks are structurally minimal: ``left == right``,
         ``down == up``, and those ranks minimal for the shape (:py:attr:`minimal_ranks`). Integer arithmetic on the
-        masks; minimal rank is a precondition of no operation."""
+        masks; minimal rank is a precondition of no operation. For a frame whose boundary legs have size 1."""
         down, up = np.asarray(self.down_ranks), np.asarray(self.up_ranks)        # (d,)+stack
         left, right = np.asarray(self.left_ranks), np.asarray(self.right_ranks)  # (d+1,)+stack
         mn_tk, mn_tt = self.minimal_ranks
         return (np.all(left == right, axis=0) & np.all(down == up, axis=0)
-                & np.all(down == np.asarray(mn_tk), axis=0) & np.all(left == np.asarray(mn_tt), axis=0))
+                & np.all(down == np.asarray(mn_tk), axis=0)
+                & np.all(bvf._tensor_tt_ranks(self) == np.asarray(mn_tt), axis=0))
 
     def has_numerically_minimal_ranks(self, atol: float = 1e-9) -> NDArray:  # bool, shape=C
         """True, per stack element, if the frame is orthonormal and its ranks are structurally minimal
@@ -308,10 +313,12 @@ class UT3Frame(common.ExplicitEquality):
     @ft.cached_property
     def tangent_space_dimension(self):  # int (C = ()) or an int array of shape C
         """The dimension of the tangent space at this frame, per stack element: that of the manifold of Tucker
-        tensor trains of the frame's shape, down ranks and left ranks, after their reduction to minimal ranks
-        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers."""
+        tensor trains of the frame's shape and ranks, after their reduction to minimal ranks
+        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers. For a frame whose boundary
+        legs have size 1; ``ValueError`` on a frame of an open tensor with a wider leg."""
+        bvf._require_boundary_legs_of_size_one(self, 'UT3Frame.tangent_space_dimension', 'is defined')
         down = np.asarray(self.down_ranks)    # (d,)   + C
-        left = np.asarray(self.left_ranks)    # (d+1,) + C
+        left = bvf._tensor_tt_ranks(self)     # (d+1,) + C: the tensors' TT ranks
 
         def dim_at(idx):  # idx: an index tuple into C
             sel = (slice(None),) + idx
@@ -409,9 +416,11 @@ class UT3Frame(common.ExplicitEquality):
 
     @staticmethod
     def random_orthogonal_like(frame: 'UT3Frame') -> 'UT3Frame':
-        """A random orthonormal frame with the shape, ranks and stack of ``frame``."""
-        return UT3Frame.random_orthogonal(frame.shape, frame.down_ranks, frame.left_ranks,
-                                          stack_shape=frame.stack_shape, use_jax=frame.contains_jax)
+        """A random orthonormal frame with the shape, ranks, boundary legs and stack of ``frame``: the frame, with its
+        legs open, of a random tensor of the ranks of ``frame``'s tensors."""
+        x = ut3.UniformTuckerTensorTrain.randn(frame.shape, frame.down_ranks, bvf._tensor_tt_ranks(frame),
+                                               stack_shape=tuple(frame.stack_shape), use_jax=frame.contains_jax)
+        return ut3_orthogonal_representations(x, left_boundary=None, right_boundary=None).frame
 
     # ------------------------------------------------------------- save / load
     def save(self, file) -> None:
@@ -1695,12 +1704,14 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
 
 def ut3_orthogonal_representations(
         x:                        ut3.UniformTuckerTensorTrain,
-        already_left_orthogonal:  bool = False,   # x's TT cores are left-orthogonal and its Tucker cores orthonormal
-        squash_tails:             bool = True,    # close the boundary legs with ones first
-) -> UT3BasePoint:                                # x at an orthonormal frame
+        already_left_orthogonal:  bool = False,                                            # x's TT cores are left-orthogonal and its Tucker cores orthonormal
+        left_boundary:            typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+        right_boundary:           typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+) -> UT3BasePoint:                                                                         # x at an orthonormal frame
     '''``x`` with an orthonormal frame at it: the frame and ``x``'s centers. The uniform twin of
-    :py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations`, element by element; the masks of the
-    frame are prefix masks from the representation's ranks
+    :py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations`, element by element, with the same
+    boundary arguments (a closing vector has the leg's real length). The masks of the frame are prefix masks from the
+    representation's ranks, except the two boundary legs ``left[0]`` and ``right[d]``, which keep ``x``'s masks
     (:py:func:`~t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations`).
 
     Examples
@@ -1718,7 +1729,8 @@ def ut3_orthogonal_representations(
     True
     '''
     frame_data, variation_data = ufv_conversions.ut3_orthogonal_representations(
-        x.data, already_left_orthogonal=already_left_orthogonal, squash_tails=squash_tails)
+        x.data, already_left_orthogonal=already_left_orthogonal, left_boundary=left_boundary,
+        right_boundary=right_boundary)
     return UT3BasePoint(_frame_of(frame_data), tuple(variation_data[:2]))
 
 # --------------------------------------------------------------------------------------------------
@@ -2000,18 +2012,20 @@ def _frame_weights_from_data(data: typ.Tuple) -> 'UT3FrameWeights':
 
 
 def ut3svd_orthogonal_representations(
-        x: ut3.UniformTuckerTensorTrain,
-        **t3svd_kwargs,                 # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, ...)
+        x:               ut3.UniformTuckerTensorTrain,
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+        **t3svd_kwargs,                                                           # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, ...)
 ) -> typ.Tuple[
     UT3BasePoint,        # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge
     'ut3.UT3Weights',    # the singular values (the result's masks), ready for UT3FrameWeights.from_ut3weights
 ]:
     '''The T3-SVD of ``x`` at an orthonormal frame whose Tucker basis is the singular basis, with the singular
     values: the uniform twin of :py:func:`~t3toolbox.frame_variations_format.t3svd_orthogonal_representations`
-    (``x.t3svd(**t3svd_kwargs)``, then :py:func:`ut3_orthogonal_representations` with
-    ``already_left_orthogonal=True``).'''
-    xs, tucker_svals, tt_svals = x.t3svd(**t3svd_kwargs)
-    return (ut3_orthogonal_representations(xs, already_left_orthogonal=True),
+    (``x.t3svd(left_boundary=..., right_boundary=..., **t3svd_kwargs)``, then :py:func:`ut3_orthogonal_representations`
+    with ``already_left_orthogonal=True``).'''
+    xs, tucker_svals, tt_svals = x.t3svd(left_boundary=left_boundary, right_boundary=right_boundary, **t3svd_kwargs)
+    return (ut3_orthogonal_representations(xs, already_left_orthogonal=True, left_boundary=None, right_boundary=None),
             ut3.UT3Weights(tucker_svals, tt_svals, xs.masks))
 
 

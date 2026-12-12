@@ -591,23 +591,21 @@ class TestFrameVariationsFormat(unittest.TestCase):
                     for ii in range(1, d):
                         self._assert_orthonormal(np.einsum('...iaj,...kaj->...ik', R[ii], R[ii]), R[ii].shape[-3])
 
-    def test_orthogonal_representations_squash_tails_flag(self):
-        # Regression: `squash_tails` used to be shadowed by a local helper of the same name, so
-        # `squash_tails=False` silently still squashed. On an already-squashed input the two flag
-        # values agree exactly; on a fat-boundary input (a concatenation) only True collapses the
-        # boundary bonds to 1.
+    def test_orthogonal_representations_boundary_arguments(self):
+        # On an input with boundary legs of size 1, closing them with ones and keeping them open agree exactly; on
+        # wider legs (a sum) a closed leg has size 1 in the frame and an open one keeps its size.
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-        frame_t, var_t = fvc.t3_orthogonal_representations(x.data, squash_tails=True)
-        frame_f, var_f = fvc.t3_orthogonal_representations(x.data, squash_tails=False)
+        frame_t, var_t = fvc.t3_orthogonal_representations(x.data)
+        frame_f, var_f = fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
         for fam_t, fam_f in zip(frame_t + var_t, frame_f + var_f):
             self._equal_cores(fam_t, fam_f)
 
         y = (x + x).data                                             # boundary bonds become 2
         self.assertEqual(np.asarray(y[1][0]).shape[-3], 2)
-        frame_t2 = fvc.t3_orthogonal_representations(y, squash_tails=True)[0]
+        frame_t2 = fvc.t3_orthogonal_representations(y)[0]
         self.assertEqual(np.asarray(frame_t2[2][0]).shape[-3], 1)    # left-chain boundary squashed
-        frame_f2 = fvc.t3_orthogonal_representations(y, squash_tails=False)[0]
-        self.assertEqual(np.asarray(frame_f2[2][0]).shape[-3], 2)    # ...preserved when skipped
+        frame_f2 = fvc.t3_orthogonal_representations(y, left_boundary=None, right_boundary=None)[0]
+        self.assertEqual(np.asarray(frame_f2[2][0]).shape[-3], 2)    # ...preserved when open
 
     def test_t3frame_is_orthogonal(self):
         # bases from t3_orthogonal_representations are orthogonal

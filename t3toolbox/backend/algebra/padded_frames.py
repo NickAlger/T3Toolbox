@@ -229,19 +229,19 @@ def fv_empty_frame(
 ) -> typ.Tuple[                                 # the frame of the zero tensor (default float), b = (1, 0, ..., 0, 1):
     typ.Tuple[NDArray, ...],    # down.  len=d, elm_shape=C+(0, Ni)
     typ.Tuple[NDArray, ...],    # up.    len=d, elm_shape=C+(bi, 0, b(i+1))
-    typ.Tuple[NDArray, ...],    # left.  len=d, elm_shape=C+(bi, 0, b(i+1))
-    typ.Tuple[NDArray, ...],    # right. len=d, elm_shape=C+(bi, 0, b(i+1))
+    typ.Tuple[NDArray, ...],    # left.  len=d, elm_shape=C+(bi, 0, 0)
+    typ.Tuple[NDArray, ...],    # right. len=d, elm_shape=C+(0, 0, b(i+1))
 ]:
     """The frame of the zero tensor: the orthogonal representation's layout at Tucker ranks 0 and TT ranks ``b``.
 
     Examples
     --------
-    Every rank axis has width 0 except the boundary bonds:
+    Every rank axis has width 0 except the tensor's two boundary legs, ``rL[0]`` and ``rR[d]``:
 
     >>> import t3toolbox.backend.algebra.padded_frames as padded_frames
     >>> down, up, left, right = padded_frames.fv_empty_frame((5, 6, 7))
-    >>> print([D.shape for D in down], [G.shape for G in left])
-    [(0, 5), (0, 6), (0, 7)] [(1, 0, 0), (0, 0, 0), (0, 0, 1)]
+    >>> print([D.shape for D in down], [G.shape for G in left], [G.shape for G in right])
+    [(0, 5), (0, 6), (0, 7)] [(1, 0, 0), (0, 0, 0), (0, 0, 0)] [(0, 0, 0), (0, 0, 0), (0, 0, 1)]
 
     It is the orthogonal representation of the rank-0 Tucker tensor train, here with a stack ``C = (2,)``:
 
@@ -311,10 +311,14 @@ def fv_padded_frame(
 ) -> typ.Tuple[                 # (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(shape, tucker_ranks, tt_ranks)
     typ.Tuple[NDArray, ...],    # down.  len=d, elm_shape=C+(nDi, Ni): the old rows bitwise, then the seeded completion
     typ.Tuple[NDArray, ...],    # up.    len=d, elm_shape=C+(rLi, nUi, rR(i+1)): the old block bitwise, then seeded
-    typ.Tuple[NDArray, ...],    # left.  len=d, elm_shape=C+(rLi, nDi, rL(i+1)); left[d-1] = the old carrier, zero-padded
-    typ.Tuple[NDArray, ...],    # right. len=d, elm_shape=C+(rRi, nDi, rR(i+1)); right[0] = the old carrier, zero-padded
+    typ.Tuple[NDArray, ...],    # left.  len=d, elm_shape=C+(rLi, nDi, rL(i+1)): the old block bitwise, then seeded; left[d-1] see below
+    typ.Tuple[NDArray, ...],    # right. len=d, elm_shape=C+(rRi, nDi, rR(i+1)): the old block bitwise, then seeded; right[0] see below
 ]:
-    """The hint-free padded frame: the old frame in the leading slots, the new slots by the hint-free convention."""
+    """The hint-free padded frame: the old frame in the leading slots, the new slots by the hint-free convention.
+
+    The end cores ``left[d-1]`` and ``right[0]`` keep the old content, zero-padded: from a nonzero old point their
+    outer legs gain no slot. From the zero tensor, whose end cores are empty, they are the unit core with a one in
+    the first entry, as after an alignment step."""
     xnp, _, _ = get_backend(False, tree_contains_jax(old_frame))
     down0, up0, left0, right0 = (tuple(xnp.asarray(c) for c in cores) for cores in old_frame)
     old_stores = _frame_stores((down0, up0, left0, right0), 'old_frame')
@@ -338,8 +342,8 @@ def fv_padded_frame(
     down = tuple(factors[first[i]] for i in range(d))                                   # one array per group
     up = tuple(_padded_core(up0[i], (rL[i], nU[i], rR[i + 1]), -2, 'up', i, seed) for i in range(d))
     left = (tuple(_padded_core(left0[i], (rL[i], nD[i], rL[i + 1]), -1, 'left', i, seed) for i in range(d - 1))
-            + (_embed(left0[d - 1], (rL[d - 1], nD[d - 1], rL[d])),))                   # the carrier: old content only
-    right = ((_embed(right0[0], (rR[0], nD[0], rR[1])),)
+            + (_end_core(left0[d - 1], left0[d - 1].shape[-3:], (rL[d - 1], nD[d - 1], rL[d]), -1),))
+    right = ((_end_core(right0[0], right0[0].shape[-3:], (rR[0], nD[0], rR[1]), -3),)
              + tuple(_padded_core(right0[i], (rR[i], nD[i], rR[i + 1]), -3, 'right', i, seed) for i in range(1, d)))
     return down, up, left, right
 
@@ -606,6 +610,24 @@ def _up_edge(
     return _fold(xnp.concatenate([Abar, P], axis=-1), A.shape[-3:], -2), movement
 
 
+def _end_core(
+        A:        NDArray,                   # C+(a, n, b): an end core of the frame, its old block leading
+        old:      typ.Tuple[int, int, int],  # the old block's widths
+        out:      typ.Tuple[int, int, int],  # the output core's widths, each >= old's
+        axis:     int,                       # -1 (left[d-1]) | -3 (right[0]): the outer leg
+) -> NDArray:                                # C+out: the old block, zero-padded; the unit core if it is empty
+    """An end core of a padded frame (the start, and after each alignment step): its old block, which spans the outer
+    leg, zero-padded; where the old block is empty (the zero tensor's frame) the unit core with a one in its first
+    entry. Its outer leg gains no slot from a nonzero old point."""
+    xnp, _, _ = get_backend(False, tree_contains_jax(A))
+    if old[axis] > 0:
+        return _embed(A[..., :old[0], :old[1], :old[2]], out)
+    row_widths = [w for j, w in enumerate(out) if j != 3 + axis]
+    unit = xnp.moveaxis(xnp.asarray(fv_operations._identity_prefix(row_widths[0] * row_widths[1], out[axis]),
+                                    dtype=A.dtype).reshape(tuple(row_widths) + (out[axis],)), -1, axis)
+    return xnp.broadcast_to(unit, A.shape[:-3] + tuple(out))
+
+
 def tv_align_padded_frame(
         frame:             FrameData,                                # a padded frame: old blocks in the leading slots, stack C
         variations:        VariationsData,                           # a tangent vector at `frame` (gauged or not), stack C
@@ -717,8 +739,9 @@ def tv_align_padded_frame(
         oL, PsiL, oR, PsiR, tuple(PhiU[i][..., nD0[i]:] for i in range(d)), XiU,
         tuple(nU1[i] - nU0[i] for i in range(d)), ('U' in update,) * d))
 
-    left = left + (_embed(L[d - 1][..., :rL0[d - 1], :nD0[d - 1], :], (rL1[d - 1], nD1[d - 1], rL1[d])),)   # carriers:
-    right = (_embed(R[0][..., :nD0[0], :rR0[1]], (rR1[0], nD1[0], rR1[1])),) + right    # old content only
+    last = _end_core(L[d - 1], (rL0[d - 1], nD0[d - 1], rL0[d]), (rL1[d - 1], nD1[d - 1], rL1[d]), -1)
+    first = _end_core(R[0], (rR0[0], nD0[0], rR0[1]), (rR1[0], nD1[0], rR1[1]), -3)
+    left, right = left + (last,), (first,) + right
     movement = xnp.max(xnp.stack(tuple(moves_D) + tuple(moves_L) + tuple(moves_R) + tuple(moves_U)), axis=0)
     return (down, tuple(up), left, right), movement
 
@@ -832,7 +855,8 @@ def _fv_aligned_padded_frame(
     if jitted:                                                  # asking for jit opts into jax: the old frame is
         old_frame = tree_to_jax(old_frame)                      #   converted (the optimizers' auto-convert); the
     old_stores = _frame_stores(old_frame, 'old_frame')          #   hint is opaque and handed on as is
-    old_tucker_ranks, old_tt_ranks = old_stores[0], old_stores[2]       # an orthogonal representation's own widths
+    old_tucker_ranks = old_stores[0]                                    # the ranks of the old point: the left basis's
+    old_tt_ranks = old_stores[2][:-1] + old_stores[3][-1:]              #   bonds, then its right leg
     shape = tuple(int(D.shape[-1]) for D in old_frame[0])
     target_stores = _rank_stores(shape, tucker_ranks, tt_ranks, 'target')
     _require_contains(old_stores, target_stores)

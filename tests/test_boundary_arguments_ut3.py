@@ -385,9 +385,9 @@ class TestOrthogonalityClaims(_Case):
     def test_orthogonal_representations_already_left_orthogonal_with_a_wide_left_leg_raises(self):
         x = self.randn_t3((4, 5, 6), (3, 4, 3), (3, 4, 4, 1), ())
         u = UT3.from_t3(x).down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()
-        with self.assertRaisesRegex(ValueError, 'squash_tails=False'):
+        with self.assertRaisesRegex(ValueError, 'left_boundary=None'):
             ufv_conversions.ut3_orthogonal_representations(u.data, already_left_orthogonal=True)
-        with self.assertRaisesRegex(ValueError, 'squash_tails=False'):
+        with self.assertRaisesRegex(ValueError, 'left_boundary=None'):
             fv_conversions.t3_orthogonal_representations(_ragged(u).data, already_left_orthogonal=True)
         ufv_conversions.ut3_orthogonal_representations(u.data)                 # without the claim: fine
 

@@ -21,8 +21,9 @@ A frame has four **stores**: the families of frame cores (down, up, left, right)
 edges that its cores occupy and each one rank axis per mode or bond (see
 [Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)). At a rank
 increase every store gains slots. A **padded frame** keeps `x_old`'s own frame in the leading slots of every store,
-bitwise, and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`
-(the carriers `left[d-1]` and `right[0]` keep the old content only).
+bitwise, and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`.
+The end cores `left[d-1]` and `right[0]` gain no slot on their outer legs, except from the zero tensor, whose frame
+has none there.
 
 **The hint-free start** (`T3BasePoint.padded`, `newton_cg(..., padded_max_passes=0)`) fills the new slots by a
 data-independent convention. In every store, new slot `s` is seeded by row `s` of a keyed Gaussian stream, and the

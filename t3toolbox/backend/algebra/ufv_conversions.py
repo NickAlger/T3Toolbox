@@ -15,6 +15,7 @@ import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
+import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 from t3toolbox.backend.base.common import *
 
 __all__ = [
@@ -65,7 +66,8 @@ def ut3_orthogonal_representations(
             typ.Tuple[NDArray, NDArray],      # (tucker_edge_mask, tt_edge_mask) -- the plain-UT3 rank masks
         ],
         already_left_orthogonal: bool = False,
-        squash_tails:            bool = True,
+        left_boundary:           typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+        right_boundary:          typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
 ) -> typ.Tuple[
     typ.Tuple[                                # frame .data:
         NDArray, NDArray, NDArray, NDArray,   #   down_sc, up_sc, left_sc, right_sc
@@ -84,6 +86,10 @@ def ut3_orthogonal_representations(
     ``UT3BasePoint``). Takes a plain ``UniformTuckerTensorTrain.data`` and returns the
     **frame** and **variation** ``.data`` tuples (supercores + ``shape`` + the rank masks).
 
+    A closed boundary leg is contracted with its vector first
+    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`; the vector has the leg's real length);
+    an open leg (``None``) is kept, with its mask, gaps included (:doc:`/boundary_legs`).
+
     WHY THIS IS A BACKEND FUNCTION (and not something to open-code): the output frame masks are **prefix**
     masks built from the orthogonal-representation *ranks* (``ufv_make_frame_masks`` = ``arange < rank``) --
     they assert the real orthonormal content sits in the **upper-left** ``[0, rank)`` slots of each
@@ -91,12 +97,17 @@ def ut3_orthogonal_representations(
     by singular value into the leading slots, with zeros / orthonormal completion trailing. A QR-based
     orthogonalization would scatter the real content across non-prefix positions and these masks would be
     WRONG -- see ``docs/contributor/uniform_svd_prefix_orthogonalization.md``. Building the masks any other way (e.g.
-    from raw supercore magnitudes) is the easy mistake this function exists to prevent.
+    from raw supercore magnitudes) is the easy mistake this function exists to prevent. The two boundary legs,
+    which no sweep re-bases, keep the input's masks.
 
     The frame masks come from the orthogonal-representation ranks; the variation masks reuse the down/up
     masks and the frame left/right masks shifted by one (a variation occupies one TT slot, not a boundary
     edge -- hence ``left[:-1]`` / ``right[1:]``).
     '''
+    if already_left_orthogonal and data[0].shape[0] > 1:   # before the leg is closed: the claim is about the input
+        fv_conversions.require_left_orthogonality_kept(
+            left_boundary, int(np.asarray(data[3][1][0]).sum(axis=-1).max(initial=0)))
+    data = ut3_operations.ut3_squash_tails(data, left_boundary, right_boundary)
     tk_sc, tt_sc, shape, (tkm, ttm) = data
     masked_tk, masked_tt = ut3_masking.ut3_apply_masks(data)   # zero the garbage before the SVD sweep
 
@@ -105,14 +116,16 @@ def ut3_orthogonal_representations(
     # rank-deficient point a black-box SVD may put sigma~0 completion columns in padded slots, which
     # the masks then erase -- a lost tangent direction).
     (c_down, c_up, lc, rc), (tkv, ttv) = fv_conversions.t3_orthogonal_representations(
-        (masked_tk, masked_tt), already_left_orthogonal=already_left_orthogonal, squash_tails=squash_tails,
-        uniform_masks=(shape, tkm, ttm))
+        (masked_tk, masked_tt), already_left_orthogonal=already_left_orthogonal, left_boundary=None,
+        right_boundary=None, uniform_masks=(shape, tkm, ttm))
 
     down_ranks, up_ranks, left_ranks, right_ranks = ranks.compute_orthogonal_representation_ranks(
-        shape, tkm.sum(axis=-1), ttm.sum(axis=-1))
+        shape, tkm.sum(axis=-1), ttm.sum(axis=-1), left_boundary=None, right_boundary=None)
 
     nD, nU, rL, rR = c_down.shape[-2], c_up.shape[-2], lc.shape[-1], rc.shape[-1]
     dm, um, lm, rm = ufv_masking.ufv_make_frame_masks(down_ranks, up_ranks, left_ranks, right_ranks, nD, nU, rL, rR)
+    lm, rm = np.array(lm), np.array(rm)
+    lm[0], rm[-1] = ttm[0], ttm[-1]                            # the boundary legs: the input's masks
 
     frame_data     = (c_down, c_up, lc, rc, shape, (dm, um, lm, rm))
     variation_data = (tkv, ttv, shape, ufv_masking.ufv_variation_masks((dm, um, lm, rm)))

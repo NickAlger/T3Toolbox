@@ -8,7 +8,7 @@
    frame ``(B, G, G, G)``, through the table of ``SAMPLE_VARIABLES.md`` section 9 (``nu`` is the reference's ``nu_L``,
    ``eta_dot`` its ``eta_D_dot``, ...), with ``K = ()`` and, element by element, ``K = (2,)``; and ``JtJp`` equals ``g``
    with ``Jp`` held as ``r``.
-2. **Against the manifold call** (`TestAgainstTheManifoldCall`): at the frame's base point ``(D, L)``, the corewise
+2. **Against the manifold call** (`TestAgainstTheManifoldCall`): at the point's cores (``fv_point_cores``), the corewise
    ``nu`` is the manifold ``nu_L``, ``eta`` is ``eta_D``, and ``z``, ``mu`` and ``Kp`` are the manifold call's.
 3. **The derived graph** (`TestTheDerivedGraph`): the rename table (in the docstring too); no corewise row reads ``U``,
    ``R``, ``V``, ``H``, ``Vc`` or a frame node, or needs ``variations``; the two import-time assertions (a rename that
@@ -127,7 +127,7 @@ class TestAgainstTheManifoldCall(unittest.TestCase):
             np.random.seed(3)
             ranks = tuple(A.shape[0] for A in problem.L) + (problem.L[-1].shape[-1],)
             x = t3.TuckerTensorTrain.randn(problem.shape, tuple(B.shape[0] for B in problem.D), ranks) * 7.0
-            frame, centers = fvc.t3_orthogonal_representations(x.data, squash_tails=False)
+            frame, centers = fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
             point = fvo.fv_point_cores(frame, centers)
             directions = tuple(tuple(rng.standard_normal(A.shape) for A in cores) for cores in point)
             for case in defs.JET_CASES:

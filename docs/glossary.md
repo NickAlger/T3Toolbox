@@ -234,7 +234,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [A tangent is a sum of terms](frame_variations.md#a-tangent-is-a-sum-of-2d-terms)
 - **base-point tangent** (`v_X`; `fv_point_coordinates`). The point written as a gauged tangent at its own frame: all
   variations zero except the last TT variation, the last TT center `Hc[d-1]`, so `‖X‖² = ‖Hc[d-1]‖²`.
-  [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds--and-the-carriers-ld-1-r0)
+  [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds-and-the-two-end-cores)
 - **block layout** (split `(Na, Rb)`). The uniform alignment's internal layout: every rank slot is `[old block | new
   block]`, each padded to one width with its own mask; `(Na, Rb)` are the old block's Tucker and bond widths.
   [The uniform layer](aligned_padded_frame.md#the-uniform-layer)
@@ -244,9 +244,6 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **centers** (`T3BasePoint.centers`, `UT3BasePoint.centers`, `tucker_centers` `Vc`, `tt_centers` `Hc`; also: center cores, the point's
   coordinates). The `2d` arrays of a base point, one in each slot of its frame, each of which alone in its slot gives
   the point. `consistency_residual` measures how far they are from that. [Frame-variations](frame_variations.md)
-- **carrier** (`left[d-1]`, `right[0]`; also: `Ld` / `R0`, frame-internal padding cores, base-point padding). The last
-  left and first right frame cores. They hold the base point, not an edge's frame; a padded frame keeps their old
-  content only. [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds--and-the-carriers-ld-1-r0)
 - **compaction** (`ufv_compact_frame`). Rewrite a block-layout frame at a level's widths, real slots first with prefix
   masks, so Newton reuses its compiled programs. [The uniform layer](aligned_padded_frame.md#the-uniform-layer)
 - **completion** (also: orthonormal completion). The orthonormal content of a store's new block, orthogonal to the
@@ -275,8 +272,13 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; uniform: `UT3Tangent.to_ut3`). The tangent as one
   T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (uniform: `.to_ut3()`; in the
   backend: add `fv_point_coordinates` to the variations first). [Frame-variations](frame_variations.md)
-- **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the boundary bonds,
-  so every slot of a padded frame built from it is a completion. [The zero point](aligned_padded_frame.md#the-zero-point)
+- **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the tensor's
+  boundary legs `rL0` and `rRd`, so every slot of a padded frame built from it is a completion.
+  [The zero point](aligned_padded_frame.md#the-zero-point)
+- **end cores** (`left[d-1]`, `right[0]`; also: `L(d-1)` / `R0`; formerly carriers). The last left and the first
+  right frame cores, which no slot's network contains. Orthonormal like the others: the orthogonalization runs each
+  sweep one step further (at boundary size 1, `Hc[d-1] / ‖Hc[d-1]‖` and `Hc[0] / ‖Hc[0]‖`). Their outer legs `rLd`,
+  `rR0` are the frame's second size at each end. [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds-and-the-two-end-cores)
 - **fixed point** (of the alignment). Every store's completion spans the leading new directions of its own content,
   given the others, so a pass moves nothing. Stationary for the captured hint energy but a saddle of it, per store a
   minimum (proved for matrices); measured to be a strict local maximum of the cone merit.

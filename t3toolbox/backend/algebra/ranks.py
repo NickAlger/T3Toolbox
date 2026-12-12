@@ -159,7 +159,8 @@ def compute_minimal_ranks(
             rR  = new_tt_ranks[ii+1]
 
             n = xnp.minimum(n, rL*rR)
-            rR = xnp.minimum(rR, rL*n)
+            if ii < d - 1 or not right_open:     # an open leg keeps its size: it bounds its bond, not the reverse
+                rR = xnp.minimum(rR, rL*n)
             new_tucker_ranks[ii] = n
             new_tt_ranks[ii+1] = rR
     else:
@@ -176,7 +177,8 @@ def compute_minimal_ranks(
             n_g = xnp.minimum(new_tucker_ranks[ii], xnp.minimum(N_g, ceiling))
             for jj in group:
                 new_tucker_ranks[jj] = n_g
-            new_tt_ranks[ii+1] = xnp.minimum(new_tt_ranks[ii+1], new_tt_ranks[ii] * n_g)
+            if ii < d - 1 or not right_open:     # an open leg keeps its size
+                new_tt_ranks[ii+1] = xnp.minimum(new_tt_ranks[ii+1], new_tt_ranks[ii] * n_g)
 
     if is_sequence:
         new_tucker_ranks = tuple(int(n) for n in new_tucker_ranks)
@@ -653,45 +655,66 @@ def compute_raw_sweep_ranks(
 
 
 def compute_orthogonal_representation_ranks(
-        shape: typ.Sequence[int], # (N0, ..., N(d-1))
-        tucker_ranks: typ.Union[
-            typ.Sequence[int], # (n0,...,n(d-1))
-            NDArray, # dtype=int, shape=(d,) + stack_shape
+        shape:          typ.Sequence[int],  # (N0, ..., N(d-1))
+        tucker_ranks:   typ.Union[
+            typ.Sequence[int],  # (n0,...,n(d-1))
+            NDArray,            # dtype=int, shape=(d,) + stack_shape
         ],
-        tt_ranks: typ.Union[
-            typ.Sequence[int], # (r0,...,rd)
-            NDArray, # dtype=int, shape=(d+1,) + stack_shape
+        tt_ranks:       typ.Union[
+            typ.Sequence[int],  # (r0,...,rd)
+            NDArray,            # dtype=int, shape=(d+1,) + stack_shape
         ],
-        use_jax: bool = False,
+        use_jax:        bool = False,
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # only whether it is None is read
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # only whether it is None is read
 ) -> typ.Tuple[
     typ.Union[
         typ.Tuple[int,...],  # (nD0,...,nD(d-1))
-        NDArray,  # dtype=int, shape=(d,) + stack_shape
-    ], # down_ranks
+        NDArray,             # dtype=int, shape=(d,) + stack_shape
+    ],                       # down_ranks
     typ.Union[
-        typ.Tuple[int, ...],  # (nU0',...,nU(d-1)')
-        NDArray,  # dtype=int, shape=(d,) + stack_shape
-    ],  # up_ranks
+        typ.Tuple[int, ...], # (nU0,...,nU(d-1))
+        NDArray,             # dtype=int, shape=(d,) + stack_shape
+    ],                       # up_ranks
     typ.Union[
-        typ.Tuple[int,...],  # (rL0',...,rLd')
-        NDArray,  # dtype=int, shape=(d+1,) + stack_shape
-    ], # left_tt_ranks
+        typ.Tuple[int,...],  # (rL0,...,rLd)
+        NDArray,             # dtype=int, shape=(d+1,) + stack_shape
+    ],                       # left_ranks
     typ.Union[
-        typ.Tuple[int, ...],  # (rR0',...,rRd')
-        NDArray,  # dtype=int, shape=(d+1,) + stack_shape
-    ],  # right_tt_ranks
+        typ.Tuple[int, ...], # (rR0,...,rRd)
+        NDArray,             # dtype=int, shape=(d+1,) + stack_shape
+    ],                       # right_ranks
 ]:
-    '''The ranks the orthogonal-representation sweep (``fv_conversions.t3_orthogonal_representations``)
-    produces, without running it -- the uniform frame masks are built from these, so this recurrence must
-    follow the sweep's ORDER exactly:
+    '''The ranks of the frame that the orthogonal representation of a T3 with these ranks has, without computing it.
 
-    1. Tucker down-orthogonalization: ``down_i = min(n_i, N_i)``;
-    2. a LEFT sweep on the original TT bonds: ``left_{i+1} = min(left_i * down_i, r_{i+1})``;
-    3. a RIGHT sweep over the left-orthogonal chain: ``right_i = min(left_i, down_i * right_{i+1})``;
-    4. the up cores: ``up_i = min(down_i, left_i * right_{i+1})``.
+    The recurrence follows the sweeps of
+    :py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations` in their order:
 
-    The boundary bonds are 1 (the sweep squashes the tails).
-    Host numpy throughout: ranks are static structure (``use_jax`` is accepted for compatibility and ignored).
+    1. the Tucker cores down: ``nD[i] = min(n[i], N[i])``;
+    2. the left sweep, on the T3's own bonds: ``rL[i+1] = min(rL[i] * nD[i], r[i+1])`` for ``i < d-1``;
+    3. the right sweep, over the left chain: ``rR[i] = min(rL[i], nD[i] * rR[i+1])`` for ``i >= 1``;
+    4. the two end cores, one more step of each sweep: ``rL[d] = min(rL[d-1] * nD[d-1], rR[d])`` and
+       ``rR[0] = min(rL[0], nD[0] * rR[1])``;
+    5. the up cores: ``nU[i] = min(nD[i], rL[i] * rR[i+1])``.
+
+    The tensor's own boundary legs are ``rL[0]`` and ``rR[d]``. A closed leg (``'ones'`` or an array; only whether
+    the argument is ``None`` is read) has size 1, an open leg (``None``) keeps its size ``r[0]`` or ``r[d]``. Each end
+    has a second size, ``rR[0]`` and ``rL[d]``, which is smaller than the first only when an open leg is wider than
+    the rest of the network can fill (:doc:`/boundary_legs`). Host integers; ``use_jax`` is ignored.
+
+    Examples
+    --------
+    >>> import t3toolbox.backend.algebra.ranks as ranks
+    >>> ranks.compute_orthogonal_representation_ranks((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
+    ((2, 3, 2), (2, 3, 2), (1, 2, 2, 1), (1, 2, 2, 1))
+
+    With both legs open, the last mode's Tucker rank 1 leaves room for only ``2 * 1 = 2`` of the right leg's 5 in
+    the left basis at bond ``d``:
+
+    >>> ranks.compute_orthogonal_representation_ranks((5, 6, 7), (3, 4, 1), (2, 3, 2, 5), left_boundary=None,
+    ...                                               right_boundary=None)
+    ((3, 4, 1), (3, 4, 1), (2, 3, 2, 2), (2, 3, 2, 5))
     '''
     tucker_ranks_arr = np.asarray(tucker_ranks)
     tt_ranks_arr = np.asarray(tt_ranks)
@@ -704,15 +727,17 @@ def compute_orthogonal_representation_ranks(
     one = np.ones(stack_shape, dtype=int)
     down = [np.minimum(tucker_ranks_arr[i], shape[i]) * one for i in range(d)]
     left = [tt_ranks_arr[i] * one for i in range(d + 1)]
-    left[0] = one
-    for i in range(d - 1):                                   # left sweep on the ORIGINAL bonds
+    if not tt_operations.tt_boundary_is_open(left_boundary):
+        left[0] = one
+    right_leg = tt_ranks_arr[d] * one if tt_operations.tt_boundary_is_open(right_boundary) else one
+    for i in range(d - 1):                                   # the left sweep, on the T3's own bonds
         left[i + 1] = np.minimum(left[i] * down[i], tt_ranks_arr[i + 1])
-    left[d] = one
-    right = list(left)                                       # right sweep over the LEFT-orthogonal chain
-    right[d] = one
+    left[d] = np.minimum(left[d - 1] * down[d - 1], right_leg)
+    right = list(left)                                       # the right sweep, over the left chain
+    right[d] = right_leg
     for i in range(d - 1, 0, -1):
         right[i] = np.minimum(left[i], down[i] * right[i + 1])
-    right[0] = one
+    right[0] = np.minimum(left[0], down[0] * right[1])
     up = [np.minimum(down[i], left[i] * right[i + 1]) for i in range(d)]
     if isinstance(tucker_ranks, typ.Sequence):
         return (tuple(int(n) for n in down), tuple(int(n) for n in up),
@@ -725,6 +750,9 @@ def compute_manifold_dim(
         tt_ranks:       typ.Sequence[int],  # (r0, ..., rd)
 
         sharing:        typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # only whether it is None is read
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # only whether it is None is read
 ) -> int:
     '''Dimension of the fixed-rank Tucker tensor train manifold for the given structure.
 
@@ -741,9 +769,12 @@ def compute_manifold_dim(
     Cf. Molozhavenko & Rakhuba (2026), Thm. 5, which proves a single trailing block (and
     over-subtracts by one: the boundary bond ``r_d = 1`` carries no gauge); arbitrary partitions
     are our extension, validated empirically against dense tied-tangent ranks.
+
+    An open boundary leg (``None``) is a leg of the tensor, and the manifold is that of the tensors with the leg
+    open; a closed leg has size 1 (:doc:`/boundary_legs`).
     '''
-    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, tucker_ranks, tt_ranks,
-                                                           sharing=sharing)
+    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing,
+                                                           left_boundary=left_boundary, right_boundary=right_boundary)
 
     num_cores = len(shape)
     manifold_dim: int = 0
@@ -785,7 +816,8 @@ def frame_has_minimal_ranks(
     each group (False otherwise -- untied ranks cannot carry tied factors), and the group ceiling
     can keep a rank the per-mode reduction would clip. A diagnostic, never a precondition (minimal
     rank -- shared or not -- is not a correctness precondition for any verified operation, and a
-    freshly rank-padded warm start legitimately sits below full shared rank).
+    freshly rank-padded warm start legitimately sits below full shared rank). For a frame whose boundary legs have
+    size 1.
     '''
     if tuple(left_ranks) != tuple(right_ranks):
         return False
@@ -795,7 +827,6 @@ def frame_has_minimal_ranks(
         for group in sharing_module.validate_sharing(sharing, shape):
             if len(set(int(down_ranks[jj]) for jj in group)) > 1:   # untied ranks: not shared-minimal
                 return False
-    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, down_ranks, left_ranks,
-                                                           sharing=sharing)
+    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, down_ranks, left_ranks, sharing=sharing)
     return (tuple(int(n) for n in min_tucker_ranks) == tuple(int(n) for n in down_ranks)
             and tuple(int(r) for r in min_tt_ranks) == tuple(int(r) for r in left_ranks))

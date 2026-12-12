@@ -121,8 +121,9 @@ def max_difference(Fa, Fb):
 class TestEmptyFrame(unittest.TestCase):
 
     def test_the_table(self):
-        """D (d,)+C+(0, N), U / L / R (d,)+C+(1, 0, 1); down and up masks empty; left and right masks real at bonds
-        0 and d only; N = max(shape) by default, or given; numpy, default float."""
+        """D (d,)+C+(0, N), U / L / R (d,)+C+(1, 0, 1); down and up masks empty; the left mask real at bond 0 only,
+        the right mask at bond d only (the tensor's two boundary legs); N = max(shape) by default, or given; numpy,
+        default float."""
         for shape, C, N in [((5, 6, 7), (), None), ((4,), (2,), 6), ((3, 4, 5, 6), (2, 3), None)]:
             with self.subTest(shape=shape, C=C, N=N):
                 d, Nw = len(shape), N or max(shape)
@@ -132,9 +133,9 @@ class TestEmptyFrame(unittest.TestCase):
                                   shape))
                 self.assertEqual((mD.shape, mU.shape, mL.shape, mR.shape),
                                  ((d,) + C + (0,), (d,) + C + (0,), (d + 1,) + C + (1,), (d + 1,) + C + (1,)))
-                bonds = np.zeros((d + 1,) + C + (1,), bool)
-                bonds[0], bonds[d] = True, True
-                self.assertTrue(np.array_equal(mL, bonds) and np.array_equal(mR, bonds))
+                left, right = np.zeros((d + 1,) + C + (1,), bool), np.zeros((d + 1,) + C + (1,), bool)
+                left[0], right[d] = True, True
+                self.assertTrue(np.array_equal(mL, left) and np.array_equal(mR, right))
                 self.assertTrue(all(isinstance(a, np.ndarray) and a.dtype == float for a in (D, U, L, R)))
 
     def test_it_is_the_scatter_of_the_ragged_empty_frame(self):

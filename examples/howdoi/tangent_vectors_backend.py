@@ -20,7 +20,7 @@ X, Y = t3_to_dense(x), t3_to_dense(y)
 
 frame, centers = fv_conversions.t3_orthogonal_representations(x)  # (down, up, left, right), (Vc, Hc)
 print(fv_operations.fv_frame_orthogonality_residual(frame) < 1e-12)
-print(np.allclose(t3_to_dense((frame[0], frame[3])), X))  # the point: down and right cores
+print(np.allclose(t3_to_dense(fv_operations.fv_point_cores(frame, centers)), X))  # the point, from its centers
 print(ranks.compute_manifold_dim((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 
 shapes = fv_operations.fv_variation_shapes(frame)

@@ -357,7 +357,7 @@ class TestFrameStructure(unittest.TestCase):
             with self.subTest(boundary=store):
                 m = [np.array(a) for a in masks]
                 m[2 + k][bond][..., -1] = True                                 # a second real slot on the boundary
-                with self.assertRaisesRegex(ValueError, 'its %s boundary bond mask' % store):
+                with self.assertRaisesRegex(ValueError, 'its %s mask at the far boundary bond' % store):
                     problem.local_model(x, frame=(D, U, L, R, shape, tuple(m)), centers=C)
         with self.subTest(part='shape'), self.assertRaisesRegex(ValueError, 'shape'):
             problem.local_model(x, frame=(D, U, L, R, tuple(shape[:-1]) + (shape[-1] - 1,), masks), centers=C)

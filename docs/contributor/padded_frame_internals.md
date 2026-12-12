@@ -28,8 +28,9 @@ its name (the up store's edges point down, from chain to leaf;
 | `c_i → c_(i+1)` | `left[i]`, `i ≤ d-2` | bond `i+1` |
 | `c_i → c_(i-1)` | `right[i]`, `i ≥ 1` | bond `i` |
 
-`left[d-1]` and `right[0]` are the carriers of the base point. They hold the old content only and are never
-completed. A padded frame has the old frame bitwise in the leading slots of each store (the **old block**) and the
+The end cores `left[d-1]` and `right[0]` face no edge of the tree: their outer legs are the boundary bonds. From a
+nonzero old point they keep the old content, which spans those legs; from the zero tensor the padded start seeds
+their one new slot like any other, and an alignment step sets them to the unit core with a one in the first entry. A padded frame has the old frame bitwise in the leading slots of each store (the **old block**) and the
 completion in the trailing ones (the **new block**).
 
 `tv_align_padded_frame` replaces every completion by the leading new directions of a tangent vector's normal content

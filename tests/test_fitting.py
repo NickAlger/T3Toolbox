@@ -287,7 +287,7 @@ class TestLocalModel(unittest.TestCase):
                     self.assertTrue(np.allclose(model.evaluate(p), two_form, rtol=RTOL, atol=ATOL))
                     self.assertTrue(np.allclose(model.gn_quadratic(p),
                                                 _dot(p, model.gn_hessian(p)), rtol=RTOL, atol=ATOL))
-                    rho = float(R.value(BOPS[geom_name], (model.frame.data[0], model.frame.data[2])))
+                    rho = float(R.value(BOPS[geom_name], s['x'].data))                   # at the point
                     self.assertTrue(np.allclose(model.objective_value, s['c'] + rho, rtol=RTOL, atol=ATOL))
 
     def test_uniform_regularizer(self):

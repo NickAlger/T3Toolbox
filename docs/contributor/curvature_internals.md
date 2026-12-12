@@ -63,7 +63,7 @@ T3 knowledge in the optimizer probably belongs in the geometry.
 
 The lift turns gauged frame coordinates into raw core directions of the base point, so that a corewise
 second derivative can act on a tangent direction. It is a pseudo-inverse, exact on one side:
-`tv_to_dense(t3_corewise_frame(D, L), L v) == tv_to_dense(frame, v)` for every tangent `v`, at zero
+`tv_to_dense(t3_corewise_frame(fv_point_cores(frame, centers)), L v) == tv_to_dense(frame, v)` for every tangent `v`, at zero
 damping, on every frame `t3_orthogonal_representations` builds, minimal or not. On a Tucker-slack frame
 `S_iᵀ` is wide and on a TT-slack frame `T_i` is tall, and the pinv is still an exact one-sided inverse
 there (6e-15 and 9e-16). Only a hand-built frame with a wide `T_i` would give a least-squares lift; the
@@ -187,7 +187,8 @@ Q, R = np.linalg.qr(G.T)
 D_g = (Q * sign(diag(R))).T                  # replicated over the group's modes
 ```
 
-and identity-prefix TT cores with `L[d−1] = R[0] = 0`. Three properties hold by construction:
+and identity-prefix TT cores (the end cores `L[d−1]`, `R[0]` unit cores, as the orthogonal representation gives
+the zero tensor). Three properties hold by construction:
 
 - **Rank independence.** Each group draws from its own keyed stream, so a factor never depends on
   another mode's rank or size (bit-identical when they change).
@@ -210,8 +211,8 @@ and identity-prefix TT cores with `L[d−1] = R[0] = 0`. Three properties hold b
 True
 >>> bool(np.array_equal(hi[0][1], lo[0][1]))         # rank-independent: mode 1 unchanged by modes 0 and 2
 True
->>> float(np.abs(t3.TuckerTensorTrain(lo[0], lo[2]).to_dense()).max())   # the base point is the zero tensor
-0.0
+>>> bool(np.isclose(np.linalg.norm(t3.TuckerTensorTrain(lo[0], lo[2]).to_dense()), 1.0))   # the left chain: a unit tensor
+True
 
 ```
 

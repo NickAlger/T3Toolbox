@@ -625,7 +625,8 @@ from t3toolbox.backend.algebra import fv_conversions, fv_operations
 frame, (tucker_vars, tt_vars) = fv_conversions.t3_orthogonal_representations(x)
 down, up, left, right = frame
 print(fv_operations.fv_frame_orthogonality_residual(frame) < 1e-12)
-print(np.allclose(t3_to_dense((down, left)), X), t3_orth.t3_orthogonality_residual((down, left), 'left') < 1e-12)
+point = fv_operations.fv_point_cores(frame, (tucker_vars, tt_vars))   # down, left[:-1] and the last tt_vars core
+print(np.allclose(t3_to_dense(point), X), t3_orth.t3_orthogonality_residual(point, 'left') < 1e-12)
 print(np.allclose(t3_to_dense((down, left[:1] + (tt_vars[1],) + right[2:])), X),
       np.isclose(np.linalg.norm(tt_vars[1]), np.linalg.norm(X)))
 ```

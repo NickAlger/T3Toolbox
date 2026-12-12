@@ -197,14 +197,10 @@ def fv_frame_orthogonality_residual(
             typ.Sequence[NDArray],  # right_tt_cores
         ],
 ) -> NDArray:  # shape = stack_shape (per stack element; scalar/0-d when unstacked)
-    '''Max deviation from orthogonality of the four frame core families, **per stack element**.
+    '''The largest deviation of a frame's cores from orthonormal, **per stack element**.
 
-    Checks each stacked block's gram against the identity:
-
-    - down_tucker D_i (all i), outer/up U_i (all i),
-    - left L_i (i=0..d-2), right R_i (i=1..d-1).
-
-    The last left core and first right core are boundary remainders and are not checked. Returns the max
+    Every core of every store, each Gram matrix against the identity: ``D[i]`` over its mode leg, ``U[i]`` over its
+    two bond legs, ``L[i]`` over its left and mode legs, ``R[i]`` over its mode and right legs. Returns the max
     absolute deviation reduced over the **non-stack** axes (shape ``stack_shape``); a caller thresholds it
     (``<= atol``) for a per-element boolean orthogonality test.
     '''
@@ -212,8 +208,8 @@ def fv_frame_orthogonality_residual(
     d = len(DD)
     xnp, _, _ = get_backend(False, tree_contains_jax(frame))
 
-    def _dev(gram, n):  # max over the two gram axes only -> keep stack (the leading '...')
-        return xnp.max(xnp.abs(gram - xnp.eye(n)), axis=(-2, -1))
+    def _dev(gram, n):  # max over the two gram axes only -> keep stack (the leading '...'); an empty core is 0
+        return xnp.max(xnp.abs(gram - xnp.eye(n)), axis=(-2, -1), initial=0.0)
 
     devs = []
     for ii in range(d):
@@ -221,10 +217,8 @@ def fv_frame_orthogonality_residual(
         U = UU[ii]
         devs.append(_dev(xnp.einsum('...io,...jo->...ij', D, D), D.shape[-2]))
         devs.append(_dev(xnp.einsum('...iaj,...ibj->...ab', U, U), U.shape[-2]))
-    for ii in range(d - 1):
         L = LL[ii]
         devs.append(_dev(xnp.einsum('...iaj,...iak->...jk', L, L), L.shape[-1]))
-    for ii in range(1, d):
         R = RR[ii]
         devs.append(_dev(xnp.einsum('...iaj,...kaj->...ik', R, R), R.shape[-3]))
     return xnp.max(xnp.stack(devs), axis=0)   # max over the checks, keep stack_shape
@@ -637,8 +631,8 @@ def fv_zero_point_frame(
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # down:  seeded Haar rows, one draw per group.     len=d, elm_shape=(nDi, Ni)
     typ.Tuple[NDArray, ...],  # up:    identity-prefix, orthonormal.             len=d, elm_shape=(rLi, nUi, rR(i+1))
-    typ.Tuple[NDArray, ...],  # left:  identity-prefix, left-orthogonal; L[d-1] = 0
-    typ.Tuple[NDArray, ...],  # right: identity-prefix, right-orthogonal; R[0] = 0
+    typ.Tuple[NDArray, ...],  # left:  identity-prefix, left-orthogonal.           len=d, elm_shape=(rLi, nDi, rL(i+1))
+    typ.Tuple[NDArray, ...],  # right: identity-prefix, right-orthogonal.          len=d, elm_shape=(rRi, nDi, rR(i+1))
 ]:
     '''The canonical orthonormal frame **at the zero tensor**, with ``frame``'s structure (its core shapes).
 
@@ -654,8 +648,9 @@ def fv_zero_point_frame(
       ``k_g = min(g)``, draw ``G = RandomState([seed, k_g]).standard_normal((n_g, N_g))``, take the
       sign-fixed reduced QR of ``G.T``, and set ``D_g = Q.T``: Haar-distributed orthonormal rows, the same
       array for every mode of the group.
-    - **TT cores** (``up`` / ``left`` / ``right``): identity prefixes -- exactly orthonormal, no draw --
-      with ``left[d-1] = right[0] = 0``, so both base-point reconstructions are the zero tensor.
+    - **TT cores** (``up`` / ``left`` / ``right``): identity prefixes -- exactly orthonormal, no draw. The end
+      cores ``left[d-1]`` and ``right[0]`` are the unit cores that the orthogonal representation gives the zero
+      tensor. The point is the zero tensor through its centers, which are zero.
 
     Three properties follow, and are what the reference relies on:
 
@@ -700,8 +695,6 @@ def fv_zero_point_frame(
     [(2, 5), (3, 6), (2, 7)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     >>> bool(fvo.fv_frame_orthogonality_residual((down, up, left, right)) < 1e-14)
     True
-    >>> print(float(np.abs(t3c.t3_to_dense((down, left))).max()))   # the base point is the zero tensor
-    0.0
 
     Nested across ranks, and independent of the other modes' ranks:
 
@@ -740,8 +733,8 @@ def fv_zero_point_frame(
     for i in range(d):                                     # structural: the shapes must admit an orthonormal frame
         (nD, N), (rL, nU, rR) = down[i].shape, up[i].shape
         admissible = (nD <= N and nU <= rL * rR
-                      and (i == d - 1 or left[i].shape[2] <= left[i].shape[0] * left[i].shape[1])
-                      and (i == 0 or right[i].shape[0] <= right[i].shape[1] * right[i].shape[2]))
+                      and left[i].shape[2] <= left[i].shape[0] * left[i].shape[1]
+                      and right[i].shape[0] <= right[i].shape[1] * right[i].shape[2])
         if not admissible:
             raise ValueError("fv_zero_point_frame: the template's core shapes at mode %d admit no orthonormal "
                              "frame (down %r, up %r, left %r, right %r)"
@@ -761,9 +754,9 @@ def fv_zero_point_frame(
         rL, nU, rR = up[i].shape
         U = np.moveaxis(_identity_prefix(nU, rL * rR).reshape(nU, rL, rR), 0, 1)   # orthonormal over nU
         a, n, b = left[i].shape
-        L = _identity_prefix(a * n, b).reshape(a, n, b) if i < d - 1 else np.zeros((a, n, b))
+        L = _identity_prefix(a * n, b).reshape(a, n, b)
         a, n, b = right[i].shape
-        R = _identity_prefix(a, n * b).reshape(a, n, b) if i > 0 else np.zeros((a, n, b))
+        R = _identity_prefix(a, n * b).reshape(a, n, b)
         up_out.append(xnp.asarray(U, dtype=dtype))
         left_out.append(xnp.asarray(L, dtype=dtype))
         right_out.append(xnp.asarray(R, dtype=dtype))

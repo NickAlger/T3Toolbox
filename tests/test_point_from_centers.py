@@ -1,7 +1,8 @@
 """The backend algebra reads the point through its centers ``(Vc, Hc)``, never through the frame's two end cores.
 
-Today the last left core ``L[d-1]`` and the first right core ``R[0]`` of a frame built by orthogonalization are
-carriers: they hold the point. The functions here take the point as its centers. The main check
+The last left core ``L[d-1]`` and the first right core ``R[0]`` appear in no slot's network; in a frame built by
+orthogonalization their chains give ``x / ||x||``, not the point. The functions here take the point as its centers. The
+main check
 (:class:`TestJunkInTheEndCores`) overwrites the two end cores with junk, passes the true centers, and asks for the
 same result as on the untouched frame: a function that still read the point through an end core would fail it.
 The points have norms far from 1, so a reading of ``x / ||x||`` would also show.
@@ -33,15 +34,16 @@ CASES = {'d=1':           ((7,),            (3,),            (1, 1),          ()
          'd=4, stacked':  ((5, 6, 7, 8),    (3, 4, 2, 5),    (1, 3, 4, 5, 1), (2,)),
          'd=4, tails':    ((5, 6, 7, 8),    (3, 4, 2, 5),    (2, 3, 4, 5, 3), ())}
 SCALE = 37.0          # the point's norm is far from 1
+_OPEN = dict(left_boundary=None, right_boundary=None)
 
 
 def _point(case, rng):
     """``(x, frame, centers)``: a random T3 of norm far from 1 and its orthogonal representation. The tails case
-    keeps its boundary legs open (``squash_tails=False``)."""
+    keeps its boundary legs open (``left_boundary=None, right_boundary=None``)."""
     shape, tucker, tt, C = CASES[case]
     np.random.seed(int(rng.integers(1 << 30)))
     x = t3.TuckerTensorTrain.randn(shape, tucker, tt, stack_shape=C) * SCALE
-    frame, centers = fvc.t3_orthogonal_representations(x.data, squash_tails='tails' not in case)
+    frame, centers = fvc.t3_orthogonal_representations(x.data, **({} if 'tails' not in case else _OPEN))
     return x, frame, centers
 
 

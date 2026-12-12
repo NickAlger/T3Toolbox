@@ -143,7 +143,7 @@ def ufv_empty_frame(
     NDArray,               # left.  shape=(d,)+C+(1, 0, 1)
     NDArray,               # right. shape=(d,)+C+(1, 0, 1)
     typ.Tuple[int, ...],   # shape, len=d
-    typ.Tuple[NDArray, NDArray, NDArray, NDArray],   # masks, HOST bool: down/up (d,)+C+(0,); left/right (d+1,)+C+(1,), True at bonds 0 and d only
+    typ.Tuple[NDArray, NDArray, NDArray, NDArray],   # masks, HOST bool: down/up (d,)+C+(0,); left/right (d+1,)+C+(1,), True at left bond 0 and right bond d only
 ]:
     """The frame of the zero tensor in block layout: its orthogonal representation's prefix masks at widths (0, 0, 1, 1).
 
@@ -153,8 +153,8 @@ def ufv_empty_frame(
     >>> down, up, left, right, shape, masks = uniform_padded_frames.ufv_empty_frame((5, 6, 7), stack_shape=(2,))
     >>> print(down.shape, up.shape, shape)
     (3, 2, 0, 7) (3, 2, 1, 0, 1) (5, 6, 7)
-    >>> print(masks[2][:, 0].ravel().tolist())         # left masks, stack element 0: real at bonds 0 and d only
-    [True, False, False, True]
+    >>> print(masks[2][:, 0].ravel().tolist())         # left masks, stack element 0: real at bond 0 only
+    [True, False, False, False]
     """
     xnp, _, _ = get_backend(True, use_jax)
     d = len(shape)
@@ -243,17 +243,17 @@ def ufv_padded_frame(
         prefix_mask(kD[first], Ka), mN[first].reshape((len(groups),) + (1,) * len(C) + (N,)))
     D = xnp.concatenate([D0[first[group_of]], new_D[group_of].swapaxes(-2, -1)], axis=-2)   # tied within groups
 
-    # -- left cores 0 .. d-2: new columns in the (a, n) unfolding; left[d-1] is the carrier
+    # -- left cores 0 .. d-2: new columns in the (a, n) unfolding; the end core left[d-1] below
     P_L = _unfold(_pad_trailing(L0[:d - 1], (rT, nT, Rb)), -1)
     seeds_L, real_L = _store_seeds('left', np.arange(d - 1), mL[:d - 1], mD[:d - 1], mL0[1:d], kL[1:d], Kb, seed)
     new_L = _store_completion(P_L, mL0[1:d], seeds_L, real_L, kL[1:d])
     L = xnp.concatenate([xnp.concatenate([P_L, new_L], axis=-1).reshape((d - 1,) + C + (rT, nT, rT)),
-                         _pad_trailing(L0[d - 1:], (rT, nT, rT))], axis=0)
-    # -- right cores 1 .. d-1: new rows in the (n, b) unfolding; right[0] is the carrier
+                         _end_core(L0[d - 1], old[2][-1] == 0, (mL[-2], mD[-1], mL[-1]), (rT, nT, rT))[None]], axis=0)
+    # -- right cores 1 .. d-1: new rows in the (n, b) unfolding; the end core right[0] below
     P_R = _unfold(_pad_trailing(R0[1:], (Rb, nT, rT)), -3)
     seeds_R, real_R = _store_seeds('right', np.arange(1, d), mD[1:], mR[2:], mR0[1:d], kR[1:d], Kb, seed)
     new_R = _store_completion(P_R, mR0[1:d], seeds_R, real_R, kR[1:d])
-    R = xnp.concatenate([_pad_trailing(R0[:1], (rT, nT, rT)),
+    R = xnp.concatenate([_end_core(R0[0], old[3][0] == 0, (mR[0], mD[0], mR[1]), (rT, nT, rT))[None],
                          xnp.moveaxis(xnp.concatenate([P_R, new_R], axis=-1).reshape((d - 1,) + C + (nT, rT, rT)),
                                       -1, -3)], axis=0)
     # -- up cores, all modes: new up slots in the (a, b) bond space
@@ -578,6 +578,20 @@ def _selection(
     return (np.arange(A + K1)[:, None] == np.asarray(pins)[..., None, None] + np.arange(K1)) & k_mask[..., None, :]
 
 
+def _end_core(
+        old:     NDArray,                          # C+(a, n, b): an end core of the old frame, masked
+        empty:   NDArray,                          # HOST bool, C: the old frame has no slot on the outer leg (the zero tensor)
+        masks:   typ.Tuple[NDArray, NDArray, NDArray],   # HOST bool, the padded core's three legs' masks, C+(wa,), C+(wn,), C+(wb,)
+        widths:  typ.Tuple[int, int, int],         # the padded core's widths (wa, wn, wb)
+) -> NDArray:                                      # C+widths
+    """An end core of a padded frame: the old core, zero-padded; from the zero tensor, the unit core with its one at
+    the first real slot of every leg. Its outer leg gains no slot from a nonzero old point."""
+    xnp, _, _ = get_backend(True, tree_contains_jax(old))
+    first = [(np.cumsum(m, axis=-1) == 1) & m for m in masks]          # one-hot at each leg's first real slot
+    unit = first[0][..., :, None, None] & first[1][..., None, :, None] & first[2][..., None, None, :]
+    return xnp.where(empty[..., None, None, None], xnp.asarray(unit, dtype=old.dtype), _pad_trailing(old, widths))
+
+
 def _utv_align_kernel(
         dynamic:   typ.Tuple[NDArray, ...],   # partition_static's dynamic leaves: the supercores and the variations
         skeleton:  StaticSkeleton,            # the rest: shape, masks, row masks, pins, selections, group tables
@@ -592,7 +606,7 @@ def _utv_align_kernel(
 ]:
     """The arithmetic of :py:func:`utv_align_padded_frame` (jittable: every static is in ``skeleton``, ``split``, ``update``)."""
     (D, U, L, R), (V, H), host = rebuild_static(dynamic, skeleton)
-    shape, masks, (rowD, rowL, rowR, rowU), (pinD, pinL, pinR, pinU), (selD, selL, selR, selU), groups = host
+    shape, masks, (rowD, rowL, rowR, rowU), (pinD, pinL, pinR, pinU), (selD, selL, selR, selU), groups, ends = host
     members, valid, first, group_of = (np.asarray(t) for t in groups)
     xnp, _, xscan = get_backend(True, tree_contains_jax((D, U, L, R, V, H)))
     Na, Rb = split
@@ -666,8 +680,10 @@ def _utv_align_kernel(
     U1 = _fold(xnp.concatenate([Abar, P], axis=-1), (rT1, nT1, rT1), -2)
     moves.append(mvU)
 
-    L1 = xnp.concatenate([L1, _pad_trailing(L[d - 1:, ..., :Rb, :Na, :Rb], (rT1, nT1, rT1))], axis=0)   # carriers:
-    R1 = xnp.concatenate([_pad_trailing(R[:1, ..., :Rb, :Na, :Rb], (rT1, nT1, rT1)), R1], axis=0)       # old only
+    # -- the end cores: the old block, or where it is empty (the zero tensor's frame) the unit core
+    (empty_L, masks_L), (empty_R, masks_R) = ends
+    L1 = xnp.concatenate([L1, _end_core(L[d - 1, ..., :Rb, :Na, :Rb], empty_L, masks_L, (rT1, nT1, rT1))[None]], axis=0)
+    R1 = xnp.concatenate([_end_core(R[0, ..., :Rb, :Na, :Rb], empty_R, masks_R, (rT1, nT1, rT1))[None], R1], axis=0)
     movement = xnp.max(xnp.concatenate([mv.reshape((-1,) + C) for mv in moves], axis=0), axis=0)
     return D1, U1, L1, R1, movement
 
@@ -713,7 +729,7 @@ def utv_align_padded_frame(
     own = (mD.sum(-1), mU.sum(-1), mL.sum(-1), mR.sum(-1))
     for which, counts in (('old-block', old), ('frame', own)):
         layout = ranks.compute_orthogonal_representation_ranks(shape, counts[0], counts[2])
-        bounds = (counts[2][0], counts[2][-1], counts[3][0], counts[3][-1])
+        bounds = (counts[2][0], counts[3][-1])                                    # the tensor's boundary legs
         if any(not np.array_equal(c, w) for c, w in zip(counts, layout)) or any(np.any(b != 1) for b in bounds):
             raise ValueError('the %s masks do not count an orthogonal representation (stores %r, which its down and left '
                              'counts give as %r, boundary bonds 1)' % (which, [c.tolist() for c in counts],
@@ -764,7 +780,9 @@ def utv_align_padded_frame(
     pins = (mD[list(first)][..., :Na], mL[1:-1][..., :Rb], mR[1:-1][..., :Rb], mU[..., :Na])
     sels = (_selection(pins[0].sum(-1), pD[list(first)], Na), _selection(pins[1].sum(-1), pL[1:-1], Rb),
             _selection(pins[2].sum(-1), pR[1:-1], Rb), _selection(pins[3].sum(-1), pU, Na))
-    host = (shape, (mD, mU, mL, mR), rows, pins, sels, (members, valid, first, group_of))
+    ends = ((old[2][-1] == 0, (mL1[-2], mD1[-1], mL1[-1])),   # left[d-1], right[0]: whether their old blocks are
+            (old[3][0] == 0, (mR1[0], mD1[0], mR1[1])))        #   empty, and their legs' masks
+    host = (shape, (mD, mU, mL, mR), rows, pins, sels, (members, valid, first, group_of), ends)
     dynamic, skeleton = partition_static(((D, U, L, R), (V, H), host))
     D1, U1, L1, R1, movement = _utv_align_kernel(dynamic, skeleton, (Na, Rb), update)
     return (D1, U1, L1, R1, shape, (mD1, mU1, mL1, mR1)), movement

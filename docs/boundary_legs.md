@@ -61,6 +61,7 @@ closing vectors `a` and `b`, `x.squash_tails(a, b).to_dense()` is `x.to_dense(a,
 | `t3svd`, `rank_adjustment_sweep`, `share` | contracted into the end core first, so the result has that leg of size 1 | kept as an outer leg, never truncated |
 | `get_minimal_ranks`, `oversampled_ranks`, `continuation_ranks` | its minimal size is 1 | keeps its size, and bounds the bonds next to it |
 | `left_svd_tt_core` at the last core, `right_svd_tt_core` at the first | the factor is contracted with the vector | raises |
+| `t3_orthogonal_representations`, `MANIFOLD.base_point` | contracted into the end core first, so the frame has that leg of size 1 | kept: a frame of the tensor with that leg open ([below](#frames-of-open-tensors)) |
 
 ## Sums and products take no boundary arguments
 
@@ -92,6 +93,41 @@ True
 A segment ([`segment`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment)) is cut at interior
 bonds, so its natural reading is with both legs open. The default closure with ones still applies to
 it and sums over those bonds, which is rarely what you want; pass `None`.
+
+## Frames of open tensors
+
+With a leg open, [`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations)
+returns a frame of the tensor with that leg as an axis: every core is orthonormal as a 3-tensor, and every center
+alone in its slot is the open tensor. The coordinate dot of two gauged tangents there is the inner product of their
+tensors with the leg open. On a frame with a leg wider than 1, `project_ambient` and `transport` are not yet
+available, and the frame's rank properties (`minimal_ranks`, `has_minimal_ranks`, `tangent_space_dimension`), which
+are defined for boundary size 1, raise `ValueError`.
+
+Each end of a frame has two sizes. The tensor's own legs are `left_ranks[0]` and `right_ranks[d]`; the other two,
+`right_ranks[0]` and `left_ranks[d]`, are the outer legs of the end cores `R[0]` and `L[d-1]`. They are
+
+    left_ranks[d]  = min(left_ranks[d-1] * down_ranks[d-1], right_ranks[d])
+    right_ranks[0] = min(left_ranks[0], down_ranks[0] * right_ranks[1])
+
+so they are smaller only when an open leg is wider than the rest of the network can fill. At a closed leg all of
+them are 1.
+
+```python
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.frame_variations_format as bvf
+>>> np.random.seed(0)
+>>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 1), (2, 3, 2, 5))
+>>> p = bvf.t3_orthogonal_representations(x, left_boundary=None, right_boundary=None)
+>>> p.frame.left_ranks, p.frame.right_ranks        # bond 3: 2 * 1 = 2 slots on the left, the leg's 5 on the right
+((2, 3, 2, 2), (2, 3, 2, 5))
+>>> bool(p.frame.is_orthogonal())
+True
+>>> X = x.to_dense(left_boundary=None, right_boundary=None)
+>>> bool(np.allclose(p.to_t3().to_dense(left_boundary=None, right_boundary=None), X))
+True
+
+```
 
 ## The uniform layer
 

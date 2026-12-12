@@ -169,6 +169,15 @@ def _uniform_tangent(frame, variations_data) -> ubv.UT3Tangent:   # backend vari
     return ubv.UT3Tangent(frame, tuple(variations_data[:2]))
 
 
+def _require_closed_frame(
+        frame,      # T3Frame or UT3Frame
+        who:  str,
+) -> None:
+    """Structural, every mode: the projection onto the tangent space of a frame of an open tensor is not yet
+    available (it needs the boundary arguments on every operand); ``ValueError`` on a boundary leg wider than 1."""
+    bvf._require_boundary_legs_of_size_one(frame, who, 'is not yet available')
+
+
 def _project_ambient(
         frame:        T3Frame,
         z:            typ.Union[t3.TuckerTensorTrain, NDArray],
@@ -268,17 +277,24 @@ class ManifoldGeometry:
     """
 
     @typ.overload
-    def base_point(self, x: t3.TuckerTensorTrain) -> T3BasePoint: ...
+    def base_point(self, x: t3.TuckerTensorTrain, left_boundary=..., right_boundary=...) -> T3BasePoint: ...
     @typ.overload
-    def base_point(self, x: ut3.UniformTuckerTensorTrain) -> ubv.UT3BasePoint: ...
+    def base_point(self, x: ut3.UniformTuckerTensorTrain, left_boundary=..., right_boundary=...) -> ubv.UT3BasePoint: ...
 
-    def base_point(self, x):
+    def base_point(
+            self,
+            x,                                                                        # TuckerTensorTrain or UniformTuckerTensorTrain
+            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
+    ):                                                                                # T3BasePoint or UT3BasePoint
         """``x`` with an orthonormal frame at it: :py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations`,
-        or on the uniform layer :py:func:`~t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations`."""
+        or on the uniform layer :py:func:`~t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations`,
+        with their boundary arguments: a closed leg has size 1 in the frame, an open leg (``None``) is kept
+        (:doc:`/boundary_legs`)."""
         if isinstance(x, ut3.UniformTuckerTensorTrain):
-            return ubv.ut3_orthogonal_representations(x)
+            return ubv.ut3_orthogonal_representations(x, left_boundary=left_boundary, right_boundary=right_boundary)
         _require_type(x, t3.TuckerTensorTrain, 'ManifoldGeometry.base_point', 'x')
-        return bvf.t3_orthogonal_representations(x)
+        return bvf.t3_orthogonal_representations(x, left_boundary=left_boundary, right_boundary=right_boundary)
 
     @typ.overload
     def riesz(self, g: T3Cotangent) -> T3Tangent: ...
@@ -450,9 +466,11 @@ class ManifoldGeometry:
         if _layer('ManifoldGeometry.project_ambient', frame, z) == 'uniform':
             _require_type(frame, ubv.UT3Frame, 'ManifoldGeometry.project_ambient', 'frame')
             _require_orthogonal_frame(frame, 'ManifoldGeometry.project_ambient')
+            _require_closed_frame(frame, 'ManifoldGeometry.project_ambient')
             return _project_ambient_uniform(frame, z, method, None, 'ManifoldGeometry.project_ambient')
         _require_type(frame, T3Frame, 'ManifoldGeometry.project_ambient', 'frame')
         _require_orthogonal_frame(frame, 'ManifoldGeometry.project_ambient')
+        _require_closed_frame(frame, 'ManifoldGeometry.project_ambient')
         return _project_ambient(frame, z, 'contraction' if method is None else method, None)
 
     @typ.overload
@@ -484,10 +502,12 @@ class ManifoldGeometry:
             _require_type(v, ubv.UT3Tangent, 'ManifoldGeometry.transport', 'v')
             _require_type(frame, ubv.UT3Frame, 'ManifoldGeometry.transport', 'frame')
             _require_orthogonal_frame(frame, 'ManifoldGeometry.transport')
+            _require_closed_frame(frame, 'ManifoldGeometry.transport')
             return _project_ambient_uniform(frame, v.to_ut3(), None, None, 'ManifoldGeometry.transport')
         _require_type(v, T3Tangent, 'ManifoldGeometry.transport', 'v')
         _require_type(frame, T3Frame, 'ManifoldGeometry.transport', 'frame')
         _require_orthogonal_frame(frame, 'ManifoldGeometry.transport')
+        _require_closed_frame(frame, 'ManifoldGeometry.transport')
         return _project_ambient(frame, v.to_t3(), 'contraction', None)
 
     @typ.overload
@@ -640,22 +660,30 @@ class SharedManifoldGeometry:
         return shared_data
 
     @typ.overload
-    def base_point(self, x: t3.TuckerTensorTrain) -> T3BasePoint: ...
+    def base_point(self, x: t3.TuckerTensorTrain, left_boundary=..., right_boundary=...) -> T3BasePoint: ...
     @typ.overload
-    def base_point(self, x: ut3.UniformTuckerTensorTrain) -> ubv.UT3BasePoint: ...
+    def base_point(self, x: ut3.UniformTuckerTensorTrain, left_boundary=..., right_boundary=...) -> ubv.UT3BasePoint: ...
 
-    def base_point(self, x):   # x, tied, at an orthonormal frame
+    def base_point(
+            self,
+            x,                                                                        # TuckerTensorTrain or UniformTuckerTensorTrain
+            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
+    ):                                                                                # x, tied, at an orthonormal frame
         """``x`` with an orthonormal frame at it, after tying its factors by the mean over each group.
 
-        A tied ``x`` is a fixed point of the tying, bit for bit."""
+        A tied ``x`` is a fixed point of the tying, bit for bit. The boundary arguments are those of
+        :py:meth:`ManifoldGeometry.base_point`."""
         if isinstance(x, ut3.UniformTuckerTensorTrain):
             self.groups(x.shape)
             return ubv.ut3_orthogonal_representations(
-                ubv._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, self.sharing)))
+                ubv._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, self.sharing)),
+                left_boundary=left_boundary, right_boundary=right_boundary)
         _require_type(x, t3.TuckerTensorTrain, 'SharedManifoldGeometry.base_point', 'x')
         self.groups(x.shape)
         return bvf.t3_orthogonal_representations(
-            t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, self.sharing)))
+            t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, self.sharing)),
+            left_boundary=left_boundary, right_boundary=right_boundary)
 
     @typ.overload
     def shared_frame_data(self, x: T3BasePoint) -> backend_sharing.SharedFrameData: ...
@@ -767,8 +795,10 @@ class SharedManifoldGeometry:
         who = 'SharedManifoldGeometry.project_ambient'
         if _layer(who, x, z) == 'uniform':
             self._require_point(x, who)
+            _require_closed_frame(x.frame, who)
             return _project_ambient_uniform(x.frame, z, method, self._companion(x, shared_data), who)
         self._require_point(x, who)
+        _require_closed_frame(x.frame, who)
         return _project_ambient(x.frame, z, 'contraction' if method is None else method,
                                 self._companion(x, shared_data))
 
@@ -786,9 +816,11 @@ class SharedManifoldGeometry:
         if _layer(who, v, x) == 'uniform':
             _require_type(v, ubv.UT3Tangent, who, 'v')
             self._require_point(x, who)
+            _require_closed_frame(x.frame, who)
             return _project_ambient_uniform(x.frame, v.to_ut3(), None, self._companion(x, shared_data), who)
         _require_type(v, T3Tangent, who, 'v')
         self._require_point(x, who)
+        _require_closed_frame(x.frame, who)
         return _project_ambient(x.frame, v.to_t3(), 'contraction', self._companion(x, shared_data))
 
     @typ.overload

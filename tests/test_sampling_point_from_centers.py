@@ -8,9 +8,9 @@ The engine is given the frame and the centers; the rows that treat the base poin
   centers passed, every public variable of every kind is what it is on the untouched frame, but for the entries
   computed through those two cores themselves.
 - **The dense reference** (:class:`TestAgainstTheDenseReference`), which shares no code with the engine, on frames
-  with **genuine end cores**, built here by hand (the library does not build them yet): ``L[d-1]`` an orthonormal
-  basis of the last center's left unfolding, ``R[0]`` of the first center's right unfolding. With wide boundary legs
-  the two bases then differ in size at the end bonds (``rL[d] < rR[d]``), which a carrier frame cannot show. Mode
+  with **genuine end cores**, as the library's orthogonal representation builds them with its legs open: ``L[d-1]``
+  an orthonormal basis of the last center's left unfolding, ``R[0]`` of the first center's right unfolding. With wide
+  boundary legs the two bases then differ in size at the end bonds (``rL[d] < rR[d]``). Mode
   sizes and ranks differ, ``d = 1, 2, 3, 4``, the point's norm is far from 1, and the uniform layer is padded above
   the ranks with junk in the padding. A stacked case (``C`` and ``K``) against its elements.
 - **The uniform lift** (:class:`TestTheUniformLift`) on a genuine frame: against the ragged lift, and its derivative
@@ -46,27 +46,13 @@ KINDS = ('probe', 'apply', 'entries')
 
 
 def _point(case, rng, stack=()):
-    """``(x, carrier frame, centers)``: a random T3 of norm far from 1, its orthogonal representation, its boundary
-    legs kept."""
+    """``(x, frame, centers)``: a random T3 of norm far from 1, its orthogonal representation, its boundary legs
+    kept."""
     shape, tucker, tt = CASES[case]
     np.random.seed(int(rng.integers(1 << 30)))
     x = t3.TuckerTensorTrain.randn(shape, tucker, tt, stack_shape=stack) * SCALE
-    frame, centers = fvc.t3_orthogonal_representations(x.data, squash_tails=False)
+    frame, centers = fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
     return x, tuple(tuple(s) for s in frame), tuple(tuple(c) for c in centers)
-
-
-def _genuine(frame, centers):
-    """The frame with genuine end cores, unstacked: ``L[d-1]`` an orthonormal basis of the range of ``Hc[d-1]``'s left
-    unfolding, ``R[0]`` of the row space of ``Hc[0]``'s right unfolding (by the SVD, rank by rank). The centers stay."""
-    D, U, L, R = frame
-    Vc, Hc = centers
-    a, n, b = Hc[-1].shape
-    Q, s, _ = np.linalg.svd(Hc[-1].reshape(a * n, b), full_matrices=False)
-    last = Q[:, s > 1e-12 * s[0]].reshape(a, n, -1)
-    a, n, b = Hc[0].shape
-    _, s, Vt = np.linalg.svd(Hc[0].reshape(a, n * b), full_matrices=False)
-    first = Vt[s > 1e-12 * s[0]].reshape(-1, n, b)
-    return D, U, L[:-1] + (last,), (first,) + R[1:]
 
 
 def _with_junk(frame, rng):
@@ -241,7 +227,6 @@ class TestAgainstTheDenseReference(unittest.TestCase):
 
     def check(self, layer, case):
         x, frame, centers = _point(case, self.rng)
-        frame = _genuine(frame, centers)
         P = _Problem(frame, centers, self.rng)
         for kind in KINDS:
             names = _names(kind)
@@ -267,7 +252,6 @@ class TestAgainstTheDenseReference(unittest.TestCase):
         both layers are the dense tensor of ``x`` (``t3_to_dense``) contracted with the inputs by hand."""
         rng = np.random.default_rng(6)
         x, frame, centers = _point('d=3, wide ends', rng)
-        frame = _genuine(frame, centers)
         T = t3c.t3_to_dense(x.data)
         ww = [rng.standard_normal((4, n)) for n in x.shape]
         probe = [np.einsum('ijk,Wj,Wk->Wi', T, ww[1], ww[2]), np.einsum('ijk,Wi,Wk->Wj', T, ww[0], ww[2]),
@@ -288,7 +272,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
         """The case built for it: on the genuine frame the two bases differ at both end bonds, and the point's chains
         end in the right basis at bond ``d``."""
         _, frame, centers = _point('d=3, wide ends', self.rng)
-        D, U, L, R = _genuine(frame, centers)
+        D, U, L, R = frame
         self.assertLess(L[-1].shape[-1], R[-1].shape[-1])           # rL[d] < rR[d]
         self.assertLess(R[0].shape[-3], L[0].shape[-3])             # rR[0] < rL[0]
         P = _Problem((D, U, L, R), centers, self.rng)
@@ -358,7 +342,6 @@ class TestTheUniformLift(unittest.TestCase):
     def test_on_a_genuine_frame(self):
         rng = np.random.default_rng(3)
         x, frame, centers = _point('d=3, wide ends', rng)
-        frame = _genuine(frame, centers)
         v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
         ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
         widths = _widths(frame)
@@ -394,8 +377,8 @@ class TestTheUniformLift(unittest.TestCase):
         rng = np.random.default_rng(5)
         np.random.seed(5)
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 3, 2, 5)) * SCALE
-        frame, centers = fvc.t3_orthogonal_representations(x.data, squash_tails=False)
-        frame = _genuine(tuple(tuple(s) for s in frame), tuple(tuple(c) for c in centers))
+        frame, centers = fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
+        frame, centers = tuple(tuple(s) for s in frame), tuple(tuple(c) for c in centers)
         self.assertEqual((frame[2][-1].shape[-1], frame[3][-1].shape[-1]), (4, 5))
         ww = [rng.standard_normal((3, n)) for n in x.shape]
         uframe = ufc.t3frame_to_ut3frame(frame)
@@ -421,7 +404,6 @@ class TestTheUniformLift(unittest.TestCase):
         frame where they do not raises when the point is read, and the frame alone still runs."""
         rng = np.random.default_rng(4)
         x, frame, centers = _point('d=3, wide ends', rng)
-        frame = _genuine(frame, centers)
         ww = [rng.standard_normal((3, n)) for n in x.shape]
         theta = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
         ragged_lift = tvo.tv_corewise_lift(frame, theta, fvo.fv_lift_factors(frame, centers, 0.0))
@@ -439,7 +421,6 @@ class TestTheUniformLift(unittest.TestCase):
                 self.assertEqual(lift[1].shape[-1], rR)
                 _assert_close(self, (uz, uJp), (z, Jp), 'z, Jp')
         x, frame, centers = _point('d=3, wide right', rng)     # rL = (1, 2, 2, 4), rR = (., 2, 2, 5)
-        frame = _genuine(frame, centers)
         self.assertEqual((max(A.shape[-1] for A in frame[2]), frame[3][-1].shape[-1]), (4, 5))
         widths = dict(_widths(frame), rL=4, rR=5)
         uframe = ufc.t3frame_to_ut3frame(frame, **widths)

@@ -3,8 +3,8 @@
 # https://github.com/NickAlger/T3Toolbox
 """The backend optimization code reads the point from its centers, never from the frame's two end cores.
 
-A frame's last left core ``L[d-1]`` and first right core ``R[0]`` hold the point today (they are its carriers), and
-will be unit cores later. Here a geometry whose ``base_point`` overwrites both with random junk, beside the true
+A frame's last left core ``L[d-1]`` and first right core ``R[0]`` appear in no slot's network, and their chains give
+``x / ||x||``, not the point. Here a geometry whose ``base_point`` overwrites both with random junk, beside the true
 centers, must give the same numbers as the clean geometry: the local model's value, gradient, Gauss-Newton and exact
 Hessian products, the retraction, the regularizer's terms, and a few iterations of ``newton_cg`` (Gauss-Newton and
 exact) and of ``gradient_descent``. Both layers, shared and unshared, probe and apply data, ``d = 2, 4``, with ``|x|``

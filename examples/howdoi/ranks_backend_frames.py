@@ -19,11 +19,11 @@ hint = (y - x).data
 x = x.data
 n, r = (4, 6, 3), (1, 4, 3, 1)
 
-old_frame = fv_conversions.t3_orthogonal_representations(x)[0]
+old_frame, old_centers = fv_conversions.t3_orthogonal_representations(x)
 F = padded_frames.fv_padded_frame(old_frame, n, r)
 print([D.shape for D in F[0]], fv_operations.fv_frame_orthogonality_residual(F) < 1e-12)
-down, up, left, right = F
-print(np.allclose(t3_to_dense((down, left)), t3_to_dense(x)))  # the base point is x
+centers = padded_frames.fv_padded_centers(old_centers, F)
+print(np.allclose(t3_to_dense(fv_operations.fv_point_cores(F, centers)), t3_to_dense(x)))  # the base point is x
 
 project = tv_operations.tv_project_t3_onto_tangent_space
 Fa, movements = padded_frames.fv_aligned_padded_frame(old_frame, n, r, hint, project)

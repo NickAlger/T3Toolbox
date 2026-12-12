@@ -89,17 +89,19 @@ class T3Frame(common.ExplicitEquality):
     The slots have the shapes ``V[i]: (nU[i], N[i])`` and ``H[i]: (rL[i], nD[i], rR[i+1])``
     (:py:attr:`coordinate_shapes`). The legs ``rL[0]`` and ``rR[d]`` are the tensor's boundary legs.
 
-    The last left core ``L[d-1]`` and the first right core ``R[0]`` appear in no slot's network: the frame's
-    coordinates, its tangents and its covectors do not read them. Today they still hold what the orthogonalization
-    leaves there (``L[d-1]`` is the point's last TT center, of norm ``||x||``), so the frames of ``x`` and ``2x``
-    differ in them, and tangents at the two do not combine.
+    A frame is **orthonormal** when every core is an isometry on the legs that face the slot: ``D[i]`` has
+    orthonormal rows; ``L[i]`` over its left and mode legs, ``R[i]`` over its mode and right legs, and ``U[i]`` over
+    its two bond legs are each the identity (:py:meth:`is_orthogonal`). The coordinate metric, the Riesz map and the
+    gauge need an orthonormal frame.
 
-    A frame is **orthonormal** when the other cores are isometries on the legs that face the slot: ``D[i]`` has
-    orthonormal rows; ``L[i]`` (``i < d-1``) over its left and mode legs, ``R[i]`` (``i > 0``) over its mode and right
-    legs, and ``U[i]`` over its two bond legs are each the identity (:py:meth:`is_orthogonal`, which does not check
-    ``L[d-1]`` and ``R[0]``). The coordinate metric, the Riesz map and the gauge need an orthonormal frame. The point
-    with its frame is a :py:class:`T3BasePoint`, made by :py:func:`t3_orthogonal_representations`. Two tangents at one
-    frame combine (:py:class:`T3Tangent`). The orthogonal representations and the gauge conditions:
+    The last left core ``L[d-1]`` and the first right core ``R[0]`` appear in no slot's network, so no tangent reads
+    them; their outer legs ``rL[d]`` and ``rR[0]`` are the frame's second size at each end (:doc:`/boundary_legs`). In
+    a frame made by :py:func:`t3_orthogonal_representations` they are orthonormal like the others. At boundary size
+    1 the left chain ``D, L[0], ..., L[d-1]``, closed, is ``x / ||x||``, as is the right chain; so scaling the cores of
+    ``x`` by a positive number gives the same frame, and negating them negates these two cores only.
+
+    The point with its frame is a :py:class:`T3BasePoint`, made by :py:func:`t3_orthogonal_representations`. Two
+    tangents at one frame combine (:py:class:`T3Tangent`). The orthogonal representations and the gauge conditions:
     :doc:`/frame_variations`.
 
     Examples
@@ -246,15 +248,14 @@ class T3Frame(common.ExplicitEquality):
     def is_orthogonal(self, atol: float = 1e-9) -> NDArray:  # bool, shape=C
         '''True, per stack element, where the frame is orthonormal to within ``atol``.
 
-        Checks, each as a deviation from the identity:
+        Checks every core, each as a deviation from the identity:
 
-        - ``D[i]`` for every ``i``: ``einsum('...io,...jo->...ij', D, D) = I``
-        - ``U[i]`` for every ``i``: ``einsum('...iaj,...ibj->...ab', U, U) = I``
-        - ``L[i]`` for ``i = 0, ..., d-2``: ``einsum('...iaj,...iak->...jk', L, L) = I``
-        - ``R[i]`` for ``i = 1, ..., d-1``: ``einsum('...iaj,...kaj->...ik', R, R) = I``
+        - ``D[i]``: ``einsum('...io,...jo->...ij', D, D) = I``
+        - ``U[i]``: ``einsum('...iaj,...ibj->...ab', U, U) = I``
+        - ``L[i]``: ``einsum('...iaj,...iak->...jk', L, L) = I``
+        - ``R[i]``: ``einsum('...iaj,...kaj->...ik', R, R) = I``
 
-        The last left core and the first right core appear in no slot's network and are not checked. Reduce the
-        result with ``.all()`` for one verdict.
+        Reduce the result with ``.all()`` for one verdict.
 
         Examples
         --------
@@ -281,16 +282,20 @@ class T3Frame(common.ExplicitEquality):
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks.
 
         Computed from the rank tuples and the shape, not the core values
-        (:py:meth:`TuckerTensorTrain.get_minimal_ranks`)."""
-        return t3.TuckerTensorTrain.get_minimal_ranks(self.shape, self.down_ranks, self.left_ranks)
+        (:py:meth:`TuckerTensorTrain.get_minimal_ranks`). For a frame whose boundary legs have size 1;
+        ``ValueError`` on a frame of an open tensor with a wider leg."""
+        _require_boundary_legs_of_size_one(self, 'T3Frame.minimal_ranks', 'is defined')
+        return t3.TuckerTensorTrain.get_minimal_ranks(self.shape, self.down_ranks, _tensor_tt_ranks(self))
 
     @ft.cached_property
     def tangent_space_dimension(self) -> int:
         """The dimension of the tangent space at this frame: the dimension of the manifold of Tucker tensor trains
-        of the frame's shape, down ranks and left ranks, after their reduction to minimal ranks
+        of the frame's shape and ranks, after their reduction to minimal ranks
         (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Rank beyond minimal adds no
-        direction."""
-        return ranks.compute_manifold_dim(self.shape, self.down_ranks, self.left_ranks)
+        direction. For a frame whose boundary legs have size 1; ``ValueError`` on a frame of an open tensor with a
+        wider leg."""
+        _require_boundary_legs_of_size_one(self, 'T3Frame.tangent_space_dimension', 'is defined')
+        return ranks.compute_manifold_dim(self.shape, self.down_ranks, _tensor_tt_ranks(self))
 
     @ft.cached_property
     def has_minimal_ranks(self) -> bool:
@@ -299,7 +304,8 @@ class T3Frame(common.ExplicitEquality):
         That is: ``left_ranks == right_ranks``, ``down_ranks == up_ranks``, and those ranks are minimal for a Tucker
         tensor train of this shape (:py:meth:`TuckerTensorTrain.get_minimal_ranks`). Integer arithmetic on the
         ranks; :py:meth:`has_numerically_minimal_ranks` also asks that the cores be orthonormal. Minimal rank is a
-        precondition of no operation (``docs/numerical_contracts.md``). See :doc:`/t3svd_minimal_ranks`.
+        precondition of no operation (``docs/numerical_contracts.md``). See :doc:`/t3svd_minimal_ranks`. For a frame
+        whose boundary legs have size 1; ``ValueError`` on a frame of an open tensor with a wider leg.
 
         Examples
         --------
@@ -314,6 +320,7 @@ class T3Frame(common.ExplicitEquality):
         >>> print(x2.frame.has_minimal_ranks)     # Tucker rank 4 > 1*3
         False
         '''
+        _require_boundary_legs_of_size_one(self, 'T3Frame.has_minimal_ranks', 'is defined')
         return ranks.frame_has_minimal_ranks(
             self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks)
 
@@ -508,9 +515,11 @@ class T3Frame(common.ExplicitEquality):
 
     @staticmethod
     def random_orthogonal_like(frame: 'T3Frame') -> 'T3Frame':
-        """A random orthonormal frame with the shape, ranks and stack of ``frame``."""
-        return T3Frame.random_orthogonal(frame.shape, frame.down_ranks, frame.left_ranks,
-                                         stack_shape=frame.stack_shape, use_jax=frame.contains_jax)
+        """A random orthonormal frame with the shape, ranks, boundary legs and stack of ``frame``: the frame, with its
+        legs open, of a random tensor of the ranks of ``frame``'s tensors."""
+        x = t3.TuckerTensorTrain.randn(frame.shape, frame.down_ranks, _tensor_tt_ranks(frame),
+                                       stack_shape=frame.stack_shape, use_jax=frame.contains_jax)
+        return t3_orthogonal_representations(x, left_boundary=None, right_boundary=None).frame
 
     def save(self, file) -> None:
         """Save the frame cores to a ``.npz`` file (load with :py:meth:`load`)."""
@@ -640,6 +649,28 @@ class T3Frame(common.ExplicitEquality):
         packing.check_index(index, self.shape)
         V, H = entries.tv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples)
         return T3Cotangent(self, (V, H))
+
+
+def _tensor_tt_ranks(frame) -> typ.Tuple[int, ...]:   # len=d+1; uniform: an int array (d+1,)+C
+    """The TT ranks of the tensors at a frame: the left basis's at bonds ``0 .. d-1``, the right basis's at ``d``."""
+    if isinstance(frame, T3Frame):
+        return tuple(frame.left_ranks[:-1]) + tuple(frame.right_ranks[-1:])
+    return np.concatenate([np.asarray(frame.left_ranks)[:-1], np.asarray(frame.right_ranks)[-1:]], axis=0)
+
+
+def _require_boundary_legs_of_size_one(
+        frame,           # T3Frame or UT3Frame
+        who:   str,      # the member, for the message
+        what:  str,      # 'is defined' (a property for boundary size 1) or 'is not yet available' (an operation)
+) -> None:
+    """Structural, every mode: ``ValueError`` if a boundary leg of ``frame`` (``left_ranks[0]``, ``right_ranks[d]``)
+    is wider than 1, i.e. it is a frame of an open tensor."""
+    left, right = int(np.max(np.asarray(frame.left_ranks)[0])), int(np.max(np.asarray(frame.right_ranks)[-1]))
+    if left > 1 or right > 1:
+        claim = ('is defined for a frame whose boundary legs have size 1; this frame is' if what == 'is defined'
+                 else 'is not yet available on')
+        raise ValueError('%s %s a frame of an open tensor, with boundary legs of sizes %d and %d (made with '
+                         'left_boundary=None or right_boundary=None)' % (who, claim, left, right))
 
 
 def _cores_allclose(
@@ -1641,16 +1672,24 @@ class T3Cotangent(_CoordinatesAtFrame):
 
 def t3_orthogonal_representations(
         x:                        t3.TuckerTensorTrain,
-        already_left_orthogonal:  bool = False,   # x's TT cores are left-orthogonal and its Tucker cores orthonormal
-        squash_tails:             bool = True,    # close the boundary legs with ones first
-) -> T3BasePoint:                                 # x at an orthonormal frame
+        already_left_orthogonal:  bool = False,                                            # x's TT cores are left-orthogonal and its Tucker cores orthonormal
+        left_boundary:            typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary:           typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
+) -> T3BasePoint:                                                                          # x at an orthonormal frame
     '''``x`` with an orthonormal frame at it: the frame and ``x``'s centers.
 
-    Computed by sweeps: the Tucker cores down, a left sweep, a right sweep, then the up cores. In the networks of
-    :py:class:`T3Frame`, every center alone in its slot is ``x``; the frame is orthonormal
-    (:py:meth:`T3Frame.is_orthogonal`) and the centers are consistent (:py:meth:`T3BasePoint.is_consistent`).
-    ``already_left_orthogonal=True`` skips the left sweep and keeps the input's Tucker basis, for a T3-SVD result
-    (:py:func:`t3svd_orthogonal_representations`).
+    Computed by sweeps: the Tucker cores down, a left sweep, a right sweep, then the up cores. Every core of the
+    frame is orthonormal (:py:meth:`T3Frame.is_orthogonal`), and every center alone in its slot of the networks of
+    :py:class:`T3Frame` is ``x`` (:py:meth:`T3BasePoint.is_consistent`). The frame depends on how ``x`` is
+    represented, but not on a positive scale: ``2 x`` has the same frame as ``x``. At boundary size 1, ``-x`` has the
+    frame with the two end cores ``L[d-1]``, ``R[0]`` negated; an end core at a wider open leg comes from an SVD,
+    and there ``-x`` gives the same core.
+
+    A closed boundary leg (``'ones'``, the default, or an array) is contracted with its vector first, so the frame
+    has that leg of size 1. An open leg (``None``) is kept: the result is a frame of the tensor with that leg open
+    (:doc:`/boundary_legs`, "Frames of open tensors"). ``already_left_orthogonal=True`` skips the left sweep and keeps
+    the input's Tucker basis, for a T3-SVD result (:py:func:`t3svd_orthogonal_representations`); the left leg must
+    then be open, or of size 1 and closed with ones, and ``ValueError`` is raised otherwise.
 
     Examples
     --------
@@ -1664,9 +1703,24 @@ def t3_orthogonal_representations(
     True True (2, 3)
     >>> print(bool(p.to_t3().allclose(x).all()))
     True
+
+    The left chain, closed with ones, is ``x / ||x||``:
+
+    >>> L_chain = t3.TuckerTensorTrain(p.frame.down_tucker_cores, p.frame.left_tt_cores)
+    >>> print(bool(np.allclose(L_chain.to_dense() * x.norm()[..., None, None, None], x.to_dense())))
+    True
+
+    With the left leg open, the frame keeps it:
+
+    >>> q = bvf.t3_orthogonal_representations(x, left_boundary=None)
+    >>> print(q.frame.left_ranks, bool(q.frame.is_orthogonal().all()))
+    (3, 3, 2, 1) True
+    >>> print(bool(np.allclose(q.to_t3().to_dense(left_boundary=None), x.to_dense(left_boundary=None))))
+    True
     '''
     frame, centers = fv_conversions.t3_orthogonal_representations(
-        x.data, already_left_orthogonal=already_left_orthogonal, squash_tails=squash_tails,
+        x.data, already_left_orthogonal=already_left_orthogonal, left_boundary=left_boundary,
+        right_boundary=right_boundary,
     )
     return T3BasePoint(T3Frame(*frame), centers)
 
@@ -1820,19 +1874,22 @@ class T3FrameWeights(common.ExplicitEquality):
 
 
 def t3svd_orthogonal_representations(
-        x: 't3.TuckerTensorTrain',
-        **t3svd_kwargs,                 # passed to TuckerTensorTrain.t3svd (max_*_ranks, rtol, atol, sharing, ...)
+        x:               't3.TuckerTensorTrain',
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
+        **t3svd_kwargs,                                                           # passed to TuckerTensorTrain.t3svd (max_*_ranks, rtol, atol, sharing, ...)
 ) -> typ.Tuple[
     T3BasePoint,       # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge (its Tucker basis the singular one)
     't3.T3Weights',    # the singular values
 ]:
     '''The T3-SVD of ``x`` at an orthonormal frame whose Tucker basis is the singular basis, with the singular values.
 
-    ``x.t3svd(**t3svd_kwargs)``, then :py:func:`t3_orthogonal_representations` with ``already_left_orthogonal=True``.
-    The flag matters: a T3-SVD result is left-orthogonal, and the default sweep would re-SVD its orthonormal Tucker
-    factors, whose spectrum is degenerate, and return a Tucker basis rotated by an arbitrary orthogonal matrix.
-    Per-coordinate singular-value weights (``T3FrameWeights.from_t3weights``, ``docs/weighting.md``) mean something
-    only in the singular basis.
+    ``x.t3svd(left_boundary=..., right_boundary=..., **t3svd_kwargs)``, then :py:func:`t3_orthogonal_representations`
+    with ``already_left_orthogonal=True``. The flag matters: a T3-SVD result is left-orthogonal, and the default sweep
+    would re-SVD its orthonormal Tucker factors, whose spectrum is degenerate, and return a Tucker basis rotated by an
+    arbitrary orthogonal matrix. Per-coordinate singular-value weights (``T3FrameWeights.from_t3weights``,
+    ``docs/weighting.md``) mean something only in the singular basis. The boundary arguments are those of
+    :py:func:`t3_orthogonal_representations`; the T3-SVD closes a closed leg first.
 
     Examples
     --------
@@ -1849,8 +1906,9 @@ def t3svd_orthogonal_representations(
     >>> print(W.is_consistent_with(bvf.T3Tangent.zeros(p.frame)))
     True
     '''
-    xs, tucker_svals, tt_svals = x.t3svd(**t3svd_kwargs)
-    return t3_orthogonal_representations(xs, already_left_orthogonal=True), t3.T3Weights(tuple(tucker_svals), tuple(tt_svals))
+    xs, tucker_svals, tt_svals = x.t3svd(left_boundary=left_boundary, right_boundary=right_boundary, **t3svd_kwargs)
+    p = t3_orthogonal_representations(xs, already_left_orthogonal=True, left_boundary=None, right_boundary=None)
+    return p, t3.T3Weights(tuple(tucker_svals), tuple(tt_svals))
 
 
 def _check_fw_pair(

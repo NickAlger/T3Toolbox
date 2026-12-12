@@ -1037,9 +1037,13 @@ class UniformManifoldGeometryOps(ValueHashedFields):
             if np.shape(got) != np.shape(want) or not np.array_equal(got, want):
                 raise ValueError('start frame: its %s masks differ from the geometry\'s variation masks. %s'
                                  % (name, fix))
-        for name, bond in (('left', np.asarray(masks[2])[-1]), ('right', np.asarray(masks[3])[0])):
-            if not np.array_equal(bond, np.broadcast_to(prefix_mask(np.array(1), bond.shape[-1]), bond.shape)):
-                raise ValueError('start frame: its %s boundary bond mask is not (True, False, ...). %s' % (name, fix))
+        down_n, left_n, right_n = (np.asarray(m).sum(axis=-1) for m in (masks[0], masks[2], masks[3]))
+        far = (('left', np.asarray(masks[2])[-1], np.minimum(left_n[-2] * down_n[-1], right_n[-1])),   # the end cores'
+               ('right', np.asarray(masks[3])[0], np.minimum(left_n[0], down_n[0] * right_n[1])))      #   outer legs
+        for name, bond, count in far:
+            if not np.array_equal(bond, prefix_mask(count, bond.shape[-1])):
+                raise ValueError('start frame: its %s mask at the far boundary bond is not the prefix of %s slots. %s'
+                                 % (name, count.tolist(), fix))
         widths = ((D.shape[-2], masks[0].shape[-1]), (U.shape[-2], masks[1].shape[-1]),
                   (L.shape[-3], L.shape[-1], masks[2].shape[-1]), (R.shape[-3], R.shape[-1], masks[3].shape[-1]))
         for name, w in zip(names, widths):

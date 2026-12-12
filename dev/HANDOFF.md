@@ -31,10 +31,10 @@ says where we are and what is next, and points to where the detail lives. Keep i
   `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
   the engine module and tested, with the docs page checked against them.
 - **The design is decided and merged into one specification (2026-12-12); the build is under way, slice by slice,
-  by the orchestrating session on its own (the maintainer's word, 2026-12-12). Slices 1 to 3 and the frontend nouns and manifold geometry of both layers (steps 5a-R, 5a-U) are built; nothing reads the
+  by the orchestrating session on its own (the maintainer's word, 2026-12-12). Slices 1 to 4 and the frontend nouns and manifold geometry of both layers (steps 5a-R, 5a-U) are built; nothing reads the
   point out of a frame any more. The order of the rest is in `dev/simplification/design/build_notes.md` ("The order of the
-  remaining slices"): next is step 4, genuine end cores and open frames; then 5b (cut, join, squash and the boundary rule on
-  the four classes), the solver, the corewise slice (which removes the last of the old `SharedGeometry` wrapper and
+  remaining slices"): step 4 (genuine end cores; frames of open tensors) is built too; next is 5b (cut, join, squash and the boundary rule on
+  the four classes; `project_ambient`, `transport` and the frame's rank properties raise on open frames until then), the solver, the corewise slice (which removes the last of the old `SharedGeometry` wrapper and
   `UNIFORM_COREWISE`), the engine's boundary, and names. Each step ends with the full gate and the how-do-I guard, since the
   per-step selection misses tests that scan source text.** The principle is the maintainer's: layouts are algebraic
   (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,

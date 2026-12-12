@@ -30,9 +30,9 @@ types that each say what they are.
 ## The tangent weight is a metric
 
 The tangent weight is a metric on the variation coordinates, absorbed into `V` and `H`, with the frame
-left orthonormal. The carriers `left[d-1]` and `right[0]` hold the base point and are not really part of
-the frame ([`../frame_variations.md`](../frame_variations.md)), so a tangent has `d` natural edges,
-matching its `d` variation cores. The metric reading is also what Grasedyck–Kramer needs.
+left orthonormal. The end cores `left[d-1]` and `right[0]` appear in no slot's network
+([`../frame_variations.md`](../frame_variations.md)), so a tangent has `d` natural edges, matching its `d`
+variation cores. The metric reading is also what Grasedyck–Kramer needs.
 
 Keeping the frame orthonormal makes the weighted norm the corewise norm of the weight-scaled
 variations: `O(ranks)`, with no doubled tensor. Absorbing into the frame instead would break its

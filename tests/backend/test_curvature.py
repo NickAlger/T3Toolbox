@@ -7,7 +7,7 @@
 * **T1 factors** -- ``fv_center_factors`` / ``fv_lift_factors``: the centers are the construction's, the
   bond and Tucker factors are ``<L_i, H_i>`` and ``V_i D_i^T``, their spectra are the dense unfoldings',
   and ``sum sigma(S_0)^2 = ||X||^2`` (so ``eps = curvature_damping * ||X||``).
-* **T2 lift identity** -- ``tv_to_dense(t3_corewise_frame(D, L), theta_hat) == tv_to_dense(frame, v)``
+* **T2 lift identity** -- ``tv_to_dense(t3_corewise_frame(point cores), theta_hat) == tv_to_dense(frame, v)``
   for ``theta_hat``, the lift of ``v``, at ``eps = 0``, gauged and ungauged, on minimal, Tucker-slack and
   TT-slack frames.
 * **T3 lift adjoint** -- ``<L v, y> == <v, L^T y>`` per ``K + C`` element, at several dampings.
@@ -226,7 +226,7 @@ class TestLiftIdentity(unittest.TestCase):
             for K, C in _STACKS:
                 with self.subTest(structure=name, K=K, C=C):
                     _, frame, centers = _point_and_frame(_STRUCTURES[name], C)
-                    corewise_frame = fvc.t3_corewise_frame((frame[0], frame[2]))
+                    corewise_frame = fvc.t3_corewise_frame(fvo.fv_point_cores(frame, centers))
                     lf = fvo.fv_lift_factors(frame, centers, 0.0)
                     kappa = max(float(np.max(s[..., 0] / s[..., -1])) for s in lf.tucker_svals + lf.bond_svals)
                     tol = 1e-13 * max(1.0, kappa)              # the lift applies 1/sigma: roundoff * kappa
@@ -850,7 +850,7 @@ class TestFlatSlotsAndVerticalDirections(unittest.TestCase):
     def _setup(struct, rng):
         x = t3.TuckerTensorTrain.randn(*struct)
         frame, centers = fvc.t3_orthogonal_representations(x.data)
-        theta = (tuple(frame[0]), tuple(frame[2]))                 # the frame's own raw cores (D, L)
+        theta = fvo.fv_point_cores(frame, centers)                 # the point's cores (D, L[:-1] + Hc[-1:])
         R = rng.standard_normal(struct[0])                         # an ambient tensor (A^T r)
         g = tv.tv_project_dense_onto_tangent_space(frame, R)       # P_X R, gauged coordinates
         Zg = tv.tv_to_t3(frame, g)                                 # ... as a doubled-rank T3
@@ -2225,7 +2225,7 @@ class TestSharedExactLift(unittest.TestCase):
                     sfd = sharing.fv_shared_frame_data(frame, centers, sharing.validate_sharing(labels, struct[0]))
                     v = tv.tv_orthogonal_gauge_projection(frame, _random_variations(frame, K + C), shared_data=sfd)
                     th = tv.tv_corewise_lift(frame, v, sharing.fv_tied_lift_factors(frame, centers, 0.0, sfd))
-                    corewise_frame = fvc.t3_corewise_frame((frame[0], frame[2]))
+                    corewise_frame = fvc.t3_corewise_frame(fvo.fv_point_cores(frame, centers))
                     n = len(K + C)
                     self.assertLess(_relerr_per_element(tv.tv_to_dense(corewise_frame, th),
                                                         tv.tv_to_dense(frame, v), n), 1e-12)

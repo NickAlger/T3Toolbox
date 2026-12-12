@@ -88,8 +88,9 @@ class TestZeroPointFrame(unittest.TestCase):
         np.random.seed(0)
 
     def test_valid_frame_at_the_zero_tensor(self):
-        """(c): orthonormal, base point exactly zero (both reconstructions), the template's core shapes, a
-        gauge projection that is idempotent there -- and, shared, one factor per group (exactly tied)."""
+        """(c): every core orthonormal (the two chains closed are unit tensors), the point exactly zero (its
+        centers), the template's core shapes, a gauge projection that is idempotent there -- and, shared, one factor
+        per group (exactly tied)."""
         for label, shape, tk, tt, sharing in _VALIDITY_CASES:
             with self.subTest(case=label):
                 geom = _ragged_geometry(shape, sharing)
@@ -98,8 +99,9 @@ class TestZeroPointFrame(unittest.TestCase):
                 self.assertFalse(any(np.any(c) for part in C0 for c in part))        # the zero tensor: zero centers
                 self.assertEqual([[c.shape for c in fam] for fam in F0], [[c.shape for c in fam] for fam in template])
                 self.assertLessEqual(float(fvo.fv_frame_orthogonality_residual(F0)), 1e-14)
-                self.assertEqual(float(np.abs(t3c.t3_to_dense((F0[0], F0[2]))).max()), 0.0)   # (D, L): left
-                self.assertEqual(float(np.abs(t3c.t3_to_dense((F0[0], F0[3]))).max()), 0.0)   # (D, R): right
+                self.assertEqual(float(np.abs(t3c.t3_to_dense(fvo.fv_point_cores(F0, C0))).max()), 0.0)
+                for chain in (F0[2], F0[3]):                                          # (D, L), (D, R): unit
+                    self.assertAlmostEqual(float(np.linalg.norm(t3c.t3_to_dense((F0[0], chain)))), 1.0, places=14)
                 aux = geom.precompute(F0, C0)
                 v = fvo.fv_variations_randn(fvo.fv_variation_shapes(F0))
                 p1 = geom.project(F0, v, aux=aux)
