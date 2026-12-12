@@ -524,3 +524,67 @@ identity. The uniform `project_ambient` fails at `d = 1` with an unhelpful error
 
 **Docstring guidelines, observations:** a `:py:meth:` role in a docstring's first line that wraps to a second line
 makes the docs' summary table warn; the guidelines' advice to link neighbours meets a limit of the tooling there.
+
+## Slice 7: the Newton system typed; the solver (2026-12-12)
+
+**For the changelog** (to be completed from the implementer's final list):
+
+- Backend geometries: the member `project` is renamed `riesz(frame, coordinates, aux)`; a custom geometry must
+  rename it.
+- Backend `LocalModel`: `gradient`, `hvp`, `curvature_hvp` return covectors, with no projection applied; new
+  `riesz`; the quadratic forms and the exact operator take gauged (and, on a shared geometry, tied) vectors.
+- The regularizer's `gradient` and `hessian` are covectors (`hessian(p) = λ p` for gauged `p`).
+- Newton-CG applies the Riesz map once per CG iteration where it applied `Π` twice; same iterates to rounding.
+- Frontend `fitting.LocalModel` on the manifold geometries: `gradient` is a `T3Cotangent` / `UT3Cotangent`;
+  `hessian`, `gn_hessian`, `curvature_hessian` take a tangent and return a cotangent; a tangent argument is read as
+  the vector (it is gauged first), where before `Π` was applied to its coordinates (another vector, when the
+  coordinates were not gauged); on a shared geometry it must be tied (checked in safe mode).
+
+**A finding about the mathematics, for the maintainer.** The decided form was CG preconditioned by `Π`:
+`r = −g − H p` a covector, `z = riesz(r)`, `α = ⟨r, z⟩ / ⟨H d, d⟩`. It is right in exact arithmetic, and the first
+build of it matched the old code on 117 fits. A reviewer then found it loses precision in floating point. A
+covector's coordinates are defined up to something orthogonal to the gauged subspace `G`, and the raw residual `r`
+carries such a component that CG never reduces: the misfit's covectors lie in `N⊥` (they annihilate the gauge
+directions), the regularizer's lie in `G`, and `N⊥ ≠ G`; on a shared geometry the untied part of `g` stays too. Then
+`⟨r, Πr⟩`, which is `‖Πr‖²`, is computed with absolute error `ε‖r‖²`, and `‖r‖/‖Πr‖` reached 4e8 late in shared
+fits: the stopping quantity had relative error 0.92 and was often negative. Regularized fits that converged before
+stopped early; CG counts in the tails rose from 7-18 to 49-200; a negative value crashed the verbose display.
+
+The remedy keeps the typing and the one `Π` per iteration: **store the residual covector in its gauged
+coordinates** (`r ← Π r` after each projection; legitimate because `Π r` represents the same covector). Read the
+other way round, this is the old sandwiched iteration without its redundant inner projection: the direction `d` is
+already gauged, so `Π H Π d = Π H d`. So the two formulations are one algorithm, differing in which representative
+of the residual covector is stored, and the representative matters numerically.
+
+Consequence: the loop is not a general preconditioned CG (setting `r = z` is right only for the Riesz map of the
+geometry's own metric, and the trust-region test already measured `‖p‖` in that metric), so CG does **not** gain a
+general preconditioner argument. It is conjugate gradients on the tangent space with the Riesz map applied once
+per iteration. A further, genuine preconditioner on top would be an addition.
+
+**The two points the specification left open:**
+
+| Question | Answer |
+|---|---|
+| Does the exact `H p` depend on which coordinates represent `p`? | Unshared: no (4e-15 at zero damping; 1e-9 with the default damping, the damping's own effect). Shared: yes, by 2 to 4%: the tied lift reads the Tucker coordinates. Gauged input is a stated requirement; CG's iterates satisfy it; the frontend gauges a user's tangent |
+| Are CG's iterates tied on a shared fit? | Yes, to 1e-14 on both layers |
+
+**Measured:** `Π` applications per CG iteration: 2 before, 1 after (plus one for the start). Wall time of a
+Newton-CG fit on one ragged and one uniform problem (shape `(12,)⁵`, 600 probes): unchanged within noise (0.57 s
+and 0.61 s; 0.77 s and 0.75 s); the sampling sweeps dominate there.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| CG has no general preconditioner argument; it calls the model's `riesz` | a general argument, which the stored-in-gauged-coordinates residual would make wrong for any other preconditioner |
+| The backend `LocalModel` has a `riesz(c)` method (it holds the shared companion) | callers call the geometry with the model's frame and aux |
+| The backend uses `geom.inner` as the pairing of a covector with a gauged vector | a separate pairing member |
+| The frontend gauges every tangent given to the local model (one oblique projection per call) | require gauged input |
+
+**Noticed and left:** `docs/fitting_and_optimization.md` section 3 describes types that no longer exist
+(`Problem`, `SamplingKind`, `least_squares_problem`); it predates this work and belongs to the documentation slice.
+
+**Process observation.** The implementer's comparison (117 fits, zero differences in CG counts) missed the fault
+because its fits were short and mostly unregularized; the reviewer found it by instrumenting late iterations of
+tight, regularized and shared fits. A comparison "against the code before" is only as good as the paths it runs to
+convergence.
